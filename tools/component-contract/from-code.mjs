@@ -1434,9 +1434,13 @@ export function unsetSlots(props, design, joins = {}, twice = {}) {
 export const axisSlots = (props) => new Set(Object.values(props || {}).filter((p) => p.unsetAt !== undefined && Object.values(props).some((q) => q.type === 'slot' && q.code === p.code)).map((p) => p.code));
 /* Whether a code slot is spoken for by such an axis (unsetSlots): its args are the axis's, never the slot's own. */
 const unsetBy = (props, q) => q.type === 'slot' && Object.values(props).some((p) => p.unsetAt !== undefined && p.code === q.code);
-/* A code boolean as its argType and the story's starting value say it: true where either says true, else false; one
-   neither says (no declared default, no start) is `unsent`, its false the component's own. Tested by test-from-code.mjs. */
-export const booleanProp = (k, a, start) => ({ type: 'boolean', default: a.default === true || (a.default == null && start === true), code: k, ...(a.required && { required: true }), ...(a.default == null && start === undefined && { unsent: true }) });
+/* A code boolean as its argType and the story's starting value say it: true where either says true, else false. One
+   neither says (no declared default, no start) that is the controlled half of a pair, with an uncontrolled twin of its
+   name (checked beside defaultChecked, `argTypes`), is `unsent`: its false would make the input controlled and hold it
+   so, so its default is the component's own; any other is sent false (a showIcon the component defaults true, with no
+   docgen default, still drawn off). Tested by test-from-code.mjs. */
+export const booleanProp = (k, a, start, argTypes = {}) => ({ type: 'boolean', default: a.default === true || (a.default == null && start === true), code: k, ...(a.required && { required: true }),
+  ...(a.default == null && start === undefined && `default${k[0].toUpperCase()}${k.slice(1)}` in (argTypes || {}) && { unsent: true }) });
 /* The args every render starts from: each prop at its default, a slot at its stand-in, a text and a slot an axis speaks
    for (unsetBy) left out. An `unsent` boolean goes unset, never false: React takes checked={false} as controlled and holds
    the input unchecked, so its uncontrolled twin (defaultChecked, which the mapping drives) drew nothing (a radio's and a
@@ -3749,7 +3753,7 @@ async function main() {
       // required as the source says it (the docgen's), for the props a contract holds
       const must = a.required ? { required: true } : {};
       if (a.options && a.options.length) props[argId(k)] = { type: 'enum', values: a.options.map(String), default: String(a.default ?? start ?? a.options[0]), code: k, ...must, ...(a.default == null && { undeclared: true }) };
-      else if (a.control === 'boolean' || a.type === 'boolean') props[argId(k)] = booleanProp(k, a, start);
+      else if (a.control === 'boolean' || a.type === 'boolean') props[argId(k)] = booleanProp(k, a, start, story.argTypes);
       // (its sample, the words that bind a text to it: the story's, else its own default where the story starts it empty)
       else if ((a.control === 'text' || a.type === 'string') && typeof start === 'string') props[argId(k)] = { type: 'string', code: k, sample: start || (typeof a.default === 'string' ? a.default : start), ...must };
       else if (a.control === 'number' || a.type === 'number') props[argId(k)] = { type: 'number', code: k, ...((a.default ?? start) != null && { default: a.default ?? start }), ...must };

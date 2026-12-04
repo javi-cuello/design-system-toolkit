@@ -2952,11 +2952,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 { // a boolean the code declares no default for and the story does not start is sent unset at its default, never false: a
   // controlled twin sent false (checked={false}) holds the input unchecked, so the mapping's defaultChecked drew nothing
   const { booleanProp, startArgs } = await import('./from-code.mjs');
-  const props = { checked: booleanProp('checked', { control: 'boolean' }, undefined), defaultChecked: booleanProp('defaultChecked', { control: 'boolean' }, undefined),
-    disabled: booleanProp('disabled', { control: 'boolean', default: false }, undefined), open: booleanProp('open', { control: 'boolean' }, false), shown: booleanProp('shown', { control: 'boolean' }, true) };
+  const types = { checked: { control: 'boolean' }, defaultChecked: { control: 'boolean' }, disabled: { control: 'boolean', default: false }, open: { control: 'boolean' }, shown: { control: 'boolean' }, showIcon: { control: 'boolean' } };
+  const props = { checked: booleanProp('checked', types.checked, undefined, types), defaultChecked: booleanProp('defaultChecked', types.defaultChecked, undefined, types),
+    disabled: booleanProp('disabled', types.disabled, undefined, types), open: booleanProp('open', types.open, false, types), shown: booleanProp('shown', types.shown, true, types), showIcon: booleanProp('showIcon', types.showIcon, undefined, types) };
   const s = startArgs(props);
-  ok('a boolean with no declared default and no starting value is sent unset; one declared or started is sent as it is',
-    'checked' in s && s.checked === undefined && s.defaultChecked === undefined && s.disabled === false && s.open === false && s.shown === true && props.checked.default === false, JSON.stringify(s));
+  ok('a controlled boolean with an uncontrolled twin (default…), no declared default and no starting value, is sent unset; any other is sent as it is',
+    'checked' in s && s.checked === undefined && s.defaultChecked === false && s.disabled === false && s.open === false && s.shown === true && s.showIcon === false && props.checked.default === false && !props.showIcon.unsent, JSON.stringify(s));
 }
 { // a mapped layer the store keeps inside another component's instance (a button's Spinner > Spinner) is that component's
   const { instanceInsides } = await import('./from-code.mjs');
