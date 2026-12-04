@@ -769,6 +769,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     && !listWrapper(li({ 'data-figma-id': 'x' }), S(), clear) && !listWrapper(li({}, [kid], 'Home'), S(), clear) && !listWrapper(li({}, [kid, kid]), S(), clear)
     && !listWrapper({ ...li(), tagName: 'DIV' }, S(), clear));
 }
+// a part the code repeats among its siblings is numbered as derive numbers a repeated layer (Item, Item#2: item, item_2),
+// never as a layer whose name ends in a number (Item 2: item2)
+{
+  const { repeatId } = await import('./from-code.mjs');
+  ok('repeatId: the first keeps its id, the second and on take _N, as derive spells a repeat', repeatId('list/navigationItem', 1) === 'list/navigationItem' && repeatId('list/navigationItem', 2) === 'list/navigationItem_2' && repeatId('li', 4) === 'li_4');
+}
 // the layers a mapping names, shallowest first, the root before all: a label mapped to the root's own element is its words
 {
   const { namedLayers } = await import('./from-code.mjs');
