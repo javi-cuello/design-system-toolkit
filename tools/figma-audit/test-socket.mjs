@@ -94,6 +94,7 @@ try {
   // and the silent socket is neither counted as a file nor sent the call
   const mute = await connect();
   await sleep(200);
+  ok("a file's plugin connecting is logged with its name and key", await waitFor(async () => /bridge: "Real library" \(FILE\) connected/.test(log)));
   const st = await status();
   ok("a socket that never said its file is not listed as an open file", mute.upgraded && st.plugin === true && st.files.length === 1 && st.files[0].fileKey === "FILE");
   const lone = exec("return 3");
@@ -136,6 +137,8 @@ try {
   await waitFor(async () => back.got.some((m) => m.method === "EXECUTE_CODE"));
   back.s.destroy();
   const failed = await lost;
+  ok("a file's plugin closing is logged, with the calls it took down", await waitFor(async () => /bridge: "Reloaded, again" \(GONE\) closed; 1 call lost/.test(log)), log.slice(-400));
+  ok("…and a file's plugin closing leaves every other file connected", (await status()).files.some((f) => f.fileKey === "FILE") && !plugin.closed);
   ok("a call whose socket closed fails at once, not timing out", failed.ok === false && failed.error === "plugin_not_connected");
   // Figma runs one plugin a file: the snapshot closes the bridge, so the next call names the file to reopen
   const reopen = await exec("return 5", "GONE");

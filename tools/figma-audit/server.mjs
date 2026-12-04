@@ -658,6 +658,7 @@ function attach(socket) {
         const take = () => {
           if (socket.destroyed) return;
           plugins.set(key, { socket, fileName, at: new Date().toISOString() });
+          console.log(`bridge: ${named(fileName || key)} (${key}) connected; open now: ${[...plugins.values()].filter((e) => !e.socket.destroyed).length}`);
         };
         // A reconnect from the same file replaces that file's socket only when
         // the old one is gone: Figma restarts plugin runtimes constantly, and
@@ -678,8 +679,14 @@ function attach(socket) {
       }
     }
   });
+  // Each file's plugin coming and going is logged, with what it took down: a file dropped mid-run (2026-12-04: the
+  // scratch's when the library's was run, the library's at a restart) left no line to say when, or which.
   const gone = () => {
-    for (const [k, e] of plugins) if (e.socket === socket) { plugins.delete(k); if (e.fileName) remember(k, e.fileName); }
+    const lost = [...pending.values()].filter((e) => e.socket === socket).length;
+    for (const [k, e] of plugins) if (e.socket === socket) {
+      plugins.delete(k); if (e.fileName) remember(k, e.fileName);
+      console.log(`bridge: ${named(e.fileName || k)} (${k}) closed; ${lost} call${lost === 1 ? "" : "s"} lost; open now: ${[...plugins.values()].filter((x) => !x.socket.destroyed).length}`);
+    }
     // Figma tears the plugin runtime down mid-call routinely. Fail the calls
     // sent down this socket now rather than making the page sit out a
     // 35-second timeout for an answer that can no longer arrive: no other
