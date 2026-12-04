@@ -637,6 +637,9 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
   ok('…and with none listed, a component whose spec records no props has the empty API, said as none; one with props, or a spec without the field (not known), gets none (null), which the caller refuses',
     JSON.stringify(controlsApi(undefined, {})) === JSON.stringify({ declared: 'none', args: {}, argTypes: {} }) && controlsApi({}, { Size: ['sm', 'md'] }) === null
     && controlsApi(undefined, undefined) === null && controlsApi(undefined, null) === null);
+  ok('…and one whose Figma props are slots alone (a menu its code fills from a list of items) reads each slot as the host draws it at its own content, said as slots; a slot beside another prop is still refused',
+    JSON.stringify(controlsApi([], { 'Content slot': 'SLOT' })) === JSON.stringify({ declared: 'slots', args: {}, argTypes: { contentSlot: { control: 'slot', placed: true } } })
+    && controlsApi([], { 'Content slot': 'SLOT', Size: { type: 'VARIANT' } }) === null);
 }
 
 {

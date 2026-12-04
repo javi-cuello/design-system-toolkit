@@ -2973,8 +2973,14 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
 /* A host that declares no props (a site's fragments): the mapping's `controls`, as a story's controls read. With none
    listed, a component whose stored spec says its Figma props are none (`props`, the spec's own field: one missing is
    not known, so null), an illustration, has the empty API, `declared: 'none'`: nothing to list, and the code's own
-   props, if any, not read (said as such, never as none); else null. */
+   props, if any, not read (said as such, never as none). One whose Figma props are slots alone (a menu the code fills
+   from a list of items, looping a placed component) has each slot as content the host draws at its own (`placed`, no
+   stand-in: what it draws given nothing is the slot's content), `declared: 'slots'`; else null. */
 export function controlsApi(controls, props = null) {
+  const isSlotProp = (v) => v === 'SLOT' || (!!v && typeof v === 'object' && v.type === 'SLOT');
+  if ((!controls || !Object.keys(controls).length) && props && typeof props === 'object' && Object.keys(props).length && Object.values(props).every(isSlotProp)) {
+    return { declared: 'slots', args: {}, argTypes: Object.fromEntries(Object.keys(props).map((k) => [argId(k), { control: 'slot', placed: true }])) };
+  }
   if (!controls || !Object.keys(controls).length) return props && typeof props === 'object' && !Object.keys(props).length ? { declared: 'none', args: {}, argTypes: {} } : null;
   return { declared: true, args: Object.fromEntries(Object.entries(controls).map(([k, x]) => [k, x.default])),
     argTypes: Object.fromEntries(Object.entries(controls).map(([k, x]) => [k, { options: x.options || null, control: x.options ? 'select' : x.type, default: x.default }])) };
@@ -3817,7 +3823,8 @@ async function main() {
       // content a caller passes (a ReactNode, a snippet, a template): a slot, found where a stand-in for it lands
       else if (isSlot(a, (L.lib.codeProfile || {}).slotTypes)) props[argId(k)] = slotProp(k, a, must);
     }
-    if (story.declared === 'none') notes.push('no props: Figma gives it none and the mapping lists no `controls`, and the host does not say the code\'s, so any the code takes are not read');
+    if (story.declared === 'slots') notes.push('the props are Figma\'s slots alone, which the host fills at its own content (the mapping lists no `controls`): each read as the slot it is, its content as drawn');
+    else if (story.declared === 'none') notes.push('no props: Figma gives it none and the mapping lists no `controls`, and the host does not say the code\'s, so any the code takes are not read');
     else if (story.declared) notes.push('the props are the ones the mapping declares (`controls`): the host does not say them, so they are taken as stated, not read');
     // the pointer states the mapping says how to force: a State prop of the contract's own kind (role
     // interaction), read like any other prop. A governed mapping states them per variant; a compared one
