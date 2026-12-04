@@ -3594,4 +3594,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…the mark RUNTIME writes is the one BEFORE reads', pluginCode(contract, keys).includes(`setPluginData('${MADE}'`));
   } finally { globalThis.setTimeout = quietT; }
 }
+// (report 871fe503: a padding drawn in another value on every side the same way is one difference, one row at the
+// padding; split per side only where its sides differ apart)
+{ const box = (pad) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', padding: pad } } }, variants: [] });
+  const rows = (a, b) => roundTrip(box(a), box(b), { layoutUnit: true }).rows;
+  const zero = rows({ top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/0' }, { top: 0, end: 0, bottom: 0, start: 0 });
+  ok('a padding whose every side differs the same way is one row at the padding', zero.length === 1 && zero[0].at === 'root.layout.padding' && zero[0].library === 'S/0' && zero[0].drawn === 0, JSON.stringify(zero));
+  const apart = rows({ top: 12, end: 16, bottom: 12, start: 16 }, { top: 16, end: 32, bottom: 16, start: 32 });
+  ok('…one whose sides differ apart, a row per side', apart.map((r) => r.at).join() === 'root.layout.padding.top,root.layout.padding.end,root.layout.padding.bottom,root.layout.padding.start', JSON.stringify(apart));
+  const two = rows({ top: 0, end: 16, bottom: 0, start: 16 }, { top: 0, end: 32, bottom: 0, start: 32 });
+  ok('…and one with some sides the same, a row per side that differs', two.map((r) => r.at).join() === 'root.layout.padding.end,root.layout.padding.start', JSON.stringify(two));
+  ok('…and the same on every side, none', rows({ top: 4, end: 4, bottom: 4, start: 4 }, { top: 4, end: 4, bottom: 4, start: 4 }).length === 0); }
 console.log(`${n}/${n} passed`);

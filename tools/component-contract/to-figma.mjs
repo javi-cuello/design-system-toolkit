@@ -539,6 +539,12 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     const bool = (v) => (typeof v === 'boolean' ? v : typeof v === 'string' && /^(true|false)$/i.test(v) ? v.toLowerCase() === 'true' : undefined);
     if (/\.with\.[^.]+$/.test(at) && bool(a) !== undefined && bool(a) === bool(b)) return;
     if (/(^|\.)component$/.test(at) && typeof a === 'string' && typeof b === 'string' && !b.includes('/') && a.split('/').pop() === b) return;
+    // a padding drawn in another value on every side the same way (a zero token drawn as 0 all round) is one difference,
+    // one row at the padding; split per side only where its sides differ apart (report 871fe503)
+    if (/(^|\.)layout\.padding$/.test(at) && a && b && typeof a === 'object' && typeof b === 'object') {
+      const sides = ['top', 'end', 'bottom', 'start'], pair = (s) => JSON.stringify([a[s] ?? null, b[s] ?? null]);
+      if (Object.keys({ ...a, ...b }).every((k) => sides.includes(k)) && sides.every((s) => pair(s) === pair('top')) && !sameAt(a.top ?? null, b.top ?? null, `${at}.top`)) { add(at, a.top, b.top); return; }
+    }
     if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
       // (an instance's component before its key: where the components already differ, a key that differs with them is the
       // same difference, counted once)
