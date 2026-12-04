@@ -873,6 +873,13 @@ export function outlineIsOwn(x, focused, inPlaced, ringed) {
   return !!x.outline && !x.outline.after && (!focused || (inPlaced && !ringed)) && !x.border && !/^(rgba\((?:[^,)]*,){3}\s*0\)|transparent)$/.test(String(x.outline.color).trim());
 }
 
+/* The layers a governed mapping names, as the walk marks them: [selector, id, kind], shallowest first and the root before
+   all, since the shallowest layer an element plays names it and a deeper one on it is its own words. The mapping's root
+   is added after its layers (elements()), so a label mapped to the root's own element (a link whose words are its label)
+   would otherwise take the element's name and leave the root's words a second root. Tested by test-from-code.mjs. */
+export const namedLayers = (elements, kindOf) => Object.entries(elements).map(([id, e]) => [e.selector, id, kindOf(id)])
+  .sort((a, b) => (a[1] === 'root' ? 0 : a[1].split('/').length) - (b[1] === 'root' ? 0 : b[1].split('/').length));
+
 /* The element a mapped layer names. A placed component's own layer is mapped to that component's root, inside its host
    (ds-button > button): the host is the instance, so it takes the layer's id and the walk names it by its layer, not by
    the component it places. Only an instance moves: another layer mapped to that root (an override there) stays on it,
@@ -3840,7 +3847,7 @@ async function main() {
     // a governed mapping states which element is which Figma layer: those take Figma's ids; a compared
     // library's are paired by rule, a guess, so its parts keep the names their markup gives them
     // (each with its kind in the design, for where a placed component's layer lands: elementOfLayer)
-    const named = L.governed ? Object.entries(m.elements).map(([id, e]) => [e.selector, id, figmaContract ? kindIn(figmaContract, id) || null : null]).sort((a, b) => a[1].split('/').length - b[1].split('/').length) : [];
+    const named = L.governed ? namedLayers(m.elements, (id) => (figmaContract ? kindIn(figmaContract, id) || null : null)) : [];
     // and its name there (none where its id spells it), for a layer placed inside another component's markup: nameInside
     // (on --second, the first reading's, which the markup was drawn from: layerNames)
     const designNames = L.governed ? layerNames(named.map(([, id]) => id), figmaContract, L.drawnFrom) : null;

@@ -741,6 +741,13 @@ ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark
 ok('a flag written "false" is off, and one written "true", bare or empty is on', !carries({ selected: 'false' }, 'selected', true) && carries({ selected: 'false' }, 'selected', false) && carries({ selected: 'true' }, 'selected', true) && carries({ selected: '' }, 'selected', true) && carries({ 'data-selected': 'true' }, 'selected', true) && carries({}, 'selected', false) && !carries({}, 'selected', true));
 ok('an arg by its own attribute, else by a data attribute holding its value, never the walk\'s own marks', carries({ size: 'sm' }, 'size', 'sm') && !carries({ size: 'md' }, 'size', 'sm') && carries({ 'data-hierarchy': 'primary' }, 'variant', 'primary') && !carries({ 'data-figma-id': 'primary' }, 'variant', 'primary'));
 ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that attribute, as its markup writes it', carries({ type: 'revealed' }, 'typeOption', 'revealed') && !carries({ type: 'revealed' }, 'typeOption', 'swipe-action') && carries({ 'type-option': 'x' }, 'typeOption', 'x'));
+// the layers a mapping names, shallowest first, the root before all: a label mapped to the root's own element is its words
+{
+  const { namedLayers } = await import('./from-code.mjs');
+  const n = namedLayers({ label: { selector: 'ds-x > a' }, 'icon/icon': { selector: 'ds-x svg' }, icon: { selector: 'ds-x ds-icon' }, root: { selector: 'ds-x > a' } }, (id) => (id === 'label' ? 'text' : null));
+  ok('namedLayers: the root first, then by depth, each with its selector and kind (a label the mapping lists before the root it shares an element with is that root\'s words, never its name)',
+    JSON.stringify(n) === JSON.stringify([['ds-x > a', 'root', null], ['ds-x > a', 'label', 'text'], ['ds-x ds-icon', 'icon', null], ['ds-x svg', 'icon/icon', null]]), JSON.stringify(n));
+}
 // a placed component's layer mapped to its root inside its host: the host takes the id; a layer inside it stays
 {
   const { elementOfLayer } = await import('./from-code.mjs');
