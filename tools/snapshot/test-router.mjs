@@ -1278,6 +1278,32 @@ test('asked about a file, the router says which kind its routing records, so the
   });
 });
 
+test('"Update audit": the router says audit only for a project with an audit service, and records an unticked box with the delivery', async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs');
+  const { projectsDir, made } = two();
+  // alpha's project block names the port its audit service serves on; beta's names none
+  fs.appendFileSync(made[0].doc, '\n```json project\n{ "name": "Alpha", "port": 9229 }\n```\n');
+  const index = () => JSON.parse(fs.readFileSync(store.paths(made[0].repo).index, 'utf8'));
+  await serving(projectsDir, async ({ post, port }) => {
+    const said = async (q) => (await fetch(`http://127.0.0.1:${port}/${paired(q)}`)).json();
+    assert.equal((await said('?file=KEYA')).audit, true, 'a library of a project with a port');
+    assert.equal((await said('?file=SIDA')).audit, true, 'and its screens file');
+    assert.equal('audit' in (await said('?file=KEYB')), false, 'a project with no port is told nothing');
+    assert.equal('audit' in (await said('?file=NOBODYS')), false, 'nor is a file nobody claims');
+    assert.equal('audit' in (await said('')), false, 'nor the bare question');
+    assert.equal((await post('/library?audit=0', lib('IDA'))).status, 200);
+    assert.deepEqual(index()._meta, { audit: false }, 'unticked: recorded at the head of index.json');
+    assert.equal(Object.keys(index())[0], '_meta');
+    assert.equal((await post('/library', lib('IDA'))).status, 200);
+    assert.equal('_meta' in index(), false, 'ticked: no flag, the earlier one removed');
+    assert.equal((await post('/screens?audit=0', scr('SIDA'))).status, 200);
+    assert.equal(index()._meta.audit, false, 'a screens delivery records it the same way');
+    assert.equal((await post('/screens?audit=1', scr('SIDA'))).status, 200);
+    assert.equal('_meta' in index(), false, 'any value but 0 is ticked');
+  });
+});
+
 test('a file is one file under either of its ids: a payload under the key prunes what an earlier one stored under the document id', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');

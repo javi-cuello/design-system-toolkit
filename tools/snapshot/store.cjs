@@ -64,6 +64,15 @@ function paths(root, overrides = {}) {
 
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } };
 const text = (data) => JSON.stringify(data, null, 2) + '\n';
+/* The index as written, with whether the audit service re-runs on this delivery: the snapshot plugin's "Update audit"
+   box unticked (`audit: false`) is `_meta.audit: false` at the head of index.json, where the service watching the
+   store reads it; ticked, or a delivery that does not say (deliver.cjs re-run by hand, mcp.mjs), leaves no flag, so a
+   stale `false` never outlives the delivery that set it. */
+const withAudit = (index, audit) => {
+  const { _meta: { audit: _, ...meta } = {}, ...rest } = index;
+  if (audit === false) meta.audit = false;
+  return Object.keys(meta).length ? { _meta: meta, ...rest } : rest;
+};
 
 /** Write only when the content differs, so a repeat snapshot moves no files. */
 function writeIfChanged(file, content) {
@@ -1219,7 +1228,7 @@ function recordOf(c, known, deriveWith = {}, platform = null) {
   catch (e) { return { spec, contract: null, error: e.message }; }
 }
 
-function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAfter, ids = [], files = [], deriveWith = {} } = {}) {
+function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAfter, ids = [], files = [], deriveWith = {}, audit = true } = {}) {
   const problems = payload.library(p);
   if (problems.length) throw new Error(`malformed library payload:\n    ${problems.slice(0, 8).join('\n    ')}`);
   // A lookup the plugin gave up on (a library variable, a collection, the file's own list or a component import Figma left unanswered,
@@ -1465,7 +1474,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     }
     say('previews', `${written} written, ${removed} removed`);
   }
-  writeIfChanged(P.index, text(index));
+  writeIfChanged(P.index, text(withAudit(index, audit)));
 
   // What moved: logged by name for the docs and the tracker, and graded.
   // (the index beside the earlier side: which file each component came from, for its release, alignReleases)
@@ -1582,7 +1591,7 @@ function keepLog(dir, kind, text, now) {
  *
  * Returns `{ lines }`, or `{ lines, refused }` when writing would be wrong.
  */
-function writeScreens(p, P, { now = new Date(), version, states = [], ids: routed = [] } = {}) {
+function writeScreens(p, P, { now = new Date(), version, states = [], ids: routed = [], audit = true } = {}) {
   const problems = payload.screens(p);
   if (problems.length) throw new Error(`malformed screens payload:\n    ${problems.slice(0, 8).join('\n    ')}`);
   const fileId = p._meta.fileKey || p._meta.fileId;
@@ -1669,7 +1678,7 @@ function writeScreens(p, P, { now = new Date(), version, states = [], ids: route
   // (each layer's place among its parent's children left out, as screenChanges leaves it: it moves the release with nothing drawn changed)
   const hash = hashOf(JSON.stringify(ready.map((s) => [s.page, s.frame, s.tree]), (k, v) => (k === 'index' && typeof v === 'number' ? undefined : v)));
   Object.assign(meta, { file: p._meta.file || null, snapshotAt: meta.hash === hash ? meta.snapshotAt : now.toISOString(), hash, version: version || null });
-  writeIfChanged(P.index, text(index));
+  writeIfChanged(P.index, text(withAudit(index, audit)));
 
   say('ready', `${ready.length} of ${p.screens.length} frames marked ready for dev${images ? `, ${images} exported as images` : ''}`);
   const fresh = changes.filter((c) => c.lines[0] === '+ new frame'), moved = changes.filter((c) => /^renamed from /.test(c.lines[0]));

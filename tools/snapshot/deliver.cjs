@@ -101,7 +101,7 @@ function refusalOf(project, P) {
   return require('../shared/trial.cjs').projectWriteRefusal({ repo: project.repo, paths: P });
 }
 
-async function deliver(project, kind, payload, { say, under } = {}) {
+async function deliver(project, kind, payload, { say, under, audit = true } = {}) {
   const mods = load();
   const { contract, store } = mods;
   say = say || contract.say; under = under || contract.under;
@@ -126,8 +126,8 @@ async function deliver(project, kind, payload, { say, under } = {}) {
   // the newest version the file has as its snapshot arrives: the snapshot is at or after it
   const atOrAfter = kind === 'library' ? await newestOf(project, config, mods, say, entry.key || meta.fileKey || null) : undefined;
   const r = kind === 'library'
-    ? store.writeLibrary(payload, P, { platform: entry.platform || null, version, atOrAfter, deriveWith: contract.deriveOptions(contract.auditContext(project.doc), entry.key), ids: [entry.key, entry.id].filter(Boolean), files: Object.values(project.files).flatMap((f) => contract.entries(f)).map((e) => [e.key, e.id].filter(Boolean)) })
-    : store.writeScreens(payload, P, { version, states: (config.screens || {}).states || [], ids: [entry.key, entry.id].filter(Boolean) });
+    ? store.writeLibrary(payload, P, { platform: entry.platform || null, version, atOrAfter, deriveWith: contract.deriveOptions(contract.auditContext(project.doc), entry.key), ids: [entry.key, entry.id].filter(Boolean), audit, files: Object.values(project.files).flatMap((f) => contract.entries(f)).map((e) => [e.key, e.id].filter(Boolean)) })
+    : store.writeScreens(payload, P, { version, states: (config.screens || {}).states || [], ids: [entry.key, entry.id].filter(Boolean), audit });
   for (const l of r.lines) { say(l.label, l.text); for (const d of l.detail || []) under(d); }
   if (r.refused) { say('refused', r.refused); return { result: 'refused', why: r.refused }; }
   ran(entry.key || meta.fileKey || null);

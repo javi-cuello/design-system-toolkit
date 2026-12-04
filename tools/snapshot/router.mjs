@@ -110,7 +110,7 @@ function keep(project, kind, payload) {
  */
 const queues = new Map();
 
-function deliver(project, kind, payload) {
+function deliver(project, kind, payload, options = {}) {
   // work until it ends, queued or running: a stale router waits for it before restarting (stale-self.mjs)
   const file = keep(project, kind, payload);
   const release = hold();
@@ -119,7 +119,7 @@ function deliver(project, kind, payload) {
     try {
       // Every project through the one path (deliver.cjs): the store writes,
       // the project's own steps run after.
-      const result = await load().deliver(project, kind, payload);
+      const result = await load().deliver(project, kind, payload, options);
       /* A refusal already said why. Only a FAILURE needs the payload pointed
          at, because that is the one you re-run. */
       if (result && result.result === 'failed') {
@@ -189,14 +189,14 @@ const server = (req, res) => {
     // Asked with ?file=<id>, it also says which kind the routing records that
     // file as, so the plugin collects the right thing without guessing.
     // a module that fails to load is answered as the post's failure is, never a crash
-    let list, contract, kind, asset, settings;
+    let list, contract, kind, asset, settings, audit;
     const ids = url.searchParams.getAll('file');
     // which kind a file is names a project's file, so only the paired plugin is told
     if (ids.length && !paired(url)) {
       res.writeHead(401, { 'content-type': 'application/json', ...cors(req) });
       return res.end(JSON.stringify({ ok: false, paired: false, error: UNPAIRED }));
     }
-    try { ({ contract } = load()); ({ list } = contract.projects(PROJECTS)); kind = ids.length ? contract.kindOf(list, ids) : null; asset = ids.length ? contract.assetOf(list, ids) : false; settings = ids.length ? contract.fileSettings(list, ids) : {}; } catch (e) {
+    try { ({ contract } = load()); ({ list } = contract.projects(PROJECTS)); kind = ids.length ? contract.kindOf(list, ids) : null; asset = ids.length ? contract.assetOf(list, ids) : false; settings = ids.length ? contract.fileSettings(list, ids) : {}; audit = ids.length && contract.auditOf(list, ids); } catch (e) {
       console.error(`  failed: ${e.message}`);
       res.writeHead(500, { 'content-type': 'application/json', ...cors(req) });
       return res.end(JSON.stringify({ ok: false, error: e.message }));
@@ -205,7 +205,8 @@ const server = (req, res) => {
     // a count, never the names: a sandboxed iframe on any page also sends `Origin: null`,
     // and the list of projects is the list of the people this machine works for
     // (and the file's own settings the plugin reads, fileSettings: its project's conventions, never another's)
-    return res.end(JSON.stringify({ ok: true, projects: list.length, kind, asset, settings }));
+    // (`audit` only where the file's project has an audit service, auditOf: the plugin's "Update audit" box shows then)
+    return res.end(JSON.stringify({ ok: true, projects: list.length, kind, asset, settings, ...(audit && { audit: true }) }));
   }
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
   // refused before a byte is held, routed or kept: a page that posts gets this and nothing else
@@ -289,7 +290,8 @@ const server = (req, res) => {
      * is worth waiting to be told it worked.
      */
     let out;
-    try { out = await deliver(project, kind, payload); } catch (e) {
+    // "Update audit" unticked in the plugin (`?audit=0`): recorded with the delivery, for the audit service to read
+    try { out = await deliver(project, kind, payload, { audit: url.searchParams.get('audit') !== '0' }); } catch (e) {
       console.error(e.stack || e);
       return answer(500, `${project.name}: the snapshot failed, so it may be half written: ${e.message}. Snapshot again; if it repeats, ${TRACE}.`);
     }
