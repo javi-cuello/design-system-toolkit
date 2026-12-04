@@ -99,7 +99,7 @@ export function warnNote(source = fs.readFileSync(fileURLToPath(import.meta.url)
   return m ? `${m[1]}: ${m[2]}` : null;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const args = process.argv.slice(2), ri = args.indexOf('--root');
   const root = ri >= 0 ? path.resolve(args[ri + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   if (!args.includes('--check')) {
