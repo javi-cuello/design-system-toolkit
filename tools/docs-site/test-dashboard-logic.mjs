@@ -102,8 +102,15 @@ ok('a refused write takes back only its own keys, and only where they still hold
 ok('every row write goes through that one helper', (queue.match(/store\.doc\("rows\/"/g) || []).length === 1);
 ok('no row write sends undefined, which the merge would read as "keep the old value"',
   !/\b(verified|verifiedAt|verifyNote|noteAnswer|noteAnsweredAt|failedWhy|failedAt)\s*[:=][^\n]*\bundefined\b/.test(queue));
-ok('a fix that ran clears the last failure, and Fix all counts only the rows its re-check closed',
-  /failedWhy: null, failedAt: null/.test(lift(queue, 'doRow', 'queue.js')) && /\.verified === true\) ok\+\+/.test(lift(queue, 'doAllLike', 'queue.js')));
+const fixRows = lift(queue, 'fixRows', 'queue.js'), planFix = lift(queue, 'planFix', 'queue.js');
+ok('a fix that ran clears the last failure, and the result counts only the rows their re-check cleared',
+  /failedWhy: null, failedAt: null/.test(fixRows) && /if \(still === false\) \{ fixed\+\+;/.test(fixRows));
+ok('the code\'s own {error} is a failure, never "applied" (fix.txt asks the code to return one when the node is not found)',
+  /if \(out && typeof out === "object" && out\.error\) throw/.test(fixRows) && fixRows.indexOf('out.error) throw') < fixRows.indexOf('applied.push(id)'));
+ok('the prompt\'s refusal ("Not fixed: …") is never offered to run', /if \(REFUSED\.test\(plan\.summary \|\| ""\)\) return \{ why/.test(planFix));
+ok('Figma closing mid-run stops the rest, rather than failing each row in turn', /e\.code === "no_plugin"\) gone = /.test(fixRows) && /if \(stop \|\| gone\)/.test(fixRows));
+ok('the settings and the fix instruction are read once per run, and each owner\'s check runs once over every changed component',
+  (fixRows.match(/contextRules\(\)/g) || []).length === 1 && /found = await run\(targets, rules\)/.test(fixRows) && !/contextRules|api\.scripts/.test(planFix));
 ok('a row stands open, done or ruled by its verdict, the tab it shows under and the menus count by',
   W.standingOf({ done: true }) === 'open' && W.standingOf({ verified: null }) === 'open' && W.standingOf({ verified: true }) === 'done' && W.standingOf({ verified: true, ruledAt: 'x' }) === 'ruled');
 ok('a ticked row whose re-check could not run (verdict cleared to null) is offered to Verify again, a closed one is not',
@@ -138,7 +145,7 @@ ok('Verify writes a note\'s answer only when it answered: no Claude, or a failed
   /if \(answered\) Object\.assign\(verdict, \{ noteAnswer: answered, noteAnsweredAt: now \}\)/.test(vt) && !/noteAnswer: answered \|\| null/.test(vt));
 ok('…a refused row write is counted and the rows after it still run, and a stop part-way never says nothing was stamped',
   /try \{ await writeRow\(id, verdict\); \}\s*catch \(e\) \{ unsaved\+\+;[^\n]*continue; \}/.test(vt) && /stamped \? /.test(vt));
-ok('a fix that ran in Figma and was refused its record says so, not "Nothing was stamped"', /ranInFigma \? "Applied in Figma but not recorded/.test(lift(queue, 'doRow', 'queue.js')));
+ok('a fix that ran in Figma and was refused its record says so, not "Nothing was stamped"', /ran \? "Applied in Figma but not recorded/.test(fixRows));
 ok('taking a ruling back sends the date cell its record call wrote (and when it was ruled), so the service can tell a renamed component from another',
   /api\.unrule\(r\.ruling \|\| r\.note \|\| "", r\.where \|\| id, r\.ruledAt, r\.ruledOn\)/.test(queue) && /ruledOn: already \? null : \(res\.date \|\| null\)/.test(queue) && /res\.elsewhere/.test(lift(queue, 'unrecordRuling', 'queue.js')));
 const runAuditSrc = lift(read('./src/dashboard/audit.js'), 'runAudit', 'audit.js');

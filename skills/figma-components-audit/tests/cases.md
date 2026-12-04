@@ -2064,3 +2064,9 @@ Walked live: 2026-11-30, read-only on a chart library after its copies were fixe
 Fixture: stand-in nodes (`tests/test-probes.mjs`): a screen with three Button variants (two Primary, one Ghost) in a set whose description has Usage and Don't lines, a single Badge with a plain description, and an orphan; a page of a frame, a section holding an instance and a hidden frame, a component and a text.
 Assert: `uses` counts Button by its set, 3, with each variant's count and the set's description, and Badge by itself; the orphan is not counted; `FCA.guidelines` opens a section on a heading alone on its line (a colon allowed), closes it unread on Behaviour, drops a bullet; `FCA.screensIn` returns the frame and the section's instance, never the hidden frame, the component or the text.
 Runs: node tests/test-probes.mjs — "composed: what was placed is counted by its set…", "guidelines: a heading alone on its line opens its section…", "guidelines: no description, none", "screens: frames and placed instances at the top or in a section…".
+
+## A145 · A fix's summary is shown before it runs, so it says what the change will do — WALKED 2026-12-04
+Fixture: the dashboard's Fix this on a description finding (`scanner/fix.txt` filled as the dashboard fills it); live, Sonnet 5 at low effort.
+Assert: the reply's `summary` reads as a plan in the present tense ("Adds a description to Chip bar"), never as done ("Added …"), because the dashboard's approval window shows it under the Run button before anything runs; the refusal reply keeps its fixed text, which starts "Not fixed", and the dashboard offers no Run for it.
+Runs: node tools/docs-site/test-dashboard-logic.mjs — "the prompt's refusal ("Not fixed: …") is never offered to run"; the tense is the model's, so walked live, not run.
+Walked live: 2026-12-04, three low-effort calls on the filled prompt (~/Projects/temp/fix-latency/probe.mjs).

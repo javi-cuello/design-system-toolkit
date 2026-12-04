@@ -346,7 +346,21 @@
   /* the fix's code, read before it runs: scrolls inside the dialog rather than stretching it */
   .fix-approve > * + * { margin-block-start: var(--space-12); }
   .fix-approve p { margin: 0; }
-  .fix-where { color: var(--fg-muted); }
+  /* one row per change: its row number and component, then one line of what happened to it, the code folded under */
+  #fixDialog { --modal-width: 40rem; } /* (40rem: a change's sentence on one or two lines, the code readable) */
+  .fix-progress { display: grid; gap: var(--space-8); }
+  .fix-progress progress { inline-size: 100%; }
+  .fix-list { list-style: none; margin: 0; padding: 0; max-block-size: 55svh; overflow: auto; border-block: var(--stroke-1) solid var(--line); }
+  .fix-item { display: grid; gap: var(--space-4); padding-block: var(--space-12); }
+  .fix-item + .fix-item { border-block-start: var(--stroke-1) solid var(--line); }
+  .fix-item__head { display: flex; align-items: center; gap: var(--space-8); font-weight: 600; } /* (600: the weight this sheet's other headings use) */
+  .fix-item__line, .fix-item .fix-code-more { padding-inline-start: calc(1rem + var(--space-8)); } /* (1rem: the checkbox's width, so the line starts under the name) */
+  .fix-item__line { color: var(--fg-muted); }
+  .fix-item[data-state="ready"] .fix-item__line, .fix-item[data-state="run"] .fix-item__line { color: var(--fg); }
+  .fix-item[data-state="ok"] .fix-item__line { color: var(--good); }
+  .fix-item[data-state="warn"] .fix-item__line { color: var(--warn); }
+  .fix-item[data-state="fail"] .fix-item__line { color: var(--bad); }
+  .fix-actions [aria-disabled="true"] { opacity: var(--disabled-opacity); cursor: not-allowed; }
   .fix-code { margin: 0; padding: var(--space-12); max-block-size: 50svh; overflow: auto; font-family: var(--font-mono); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border: var(--stroke-1) solid var(--line); }
   .fix-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
   /* a row's own message, a line of its footer under the buttons: the warning's colour and icon-free text */

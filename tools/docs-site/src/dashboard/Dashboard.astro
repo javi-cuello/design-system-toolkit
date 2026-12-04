@@ -215,17 +215,18 @@ const files = dashboardStatic.libraries;
     </form>
   </Modal>
   <!-- Fix this: the code Claude wrote, shown before it runs in Figma (queue.js approveFix) -->
-  <Modal id="fixDialog" title="Run this change in Figma?">
+  <!-- Fix this and Fix all (queue.js fixRows): opens on the press and is the one place the run is told: planned, approved, run, checked -->
+  <Modal id="fixDialog" title="Fix">
     <form method="dialog" class="fix-approve">
-      <p id="fixDialogSummary"></p>
-      <p class="fix-where" id="fixDialogWhere"></p>
-      <!-- the sentence leads; the code, for whoever wants to read it, folds under it -->
-      <details class="fix-code-more"><summary>Show the code</summary>
-        <pre class="fix-code" id="fixDialogCode" tabindex="0" aria-label="The code that will run"></pre>
-      </details>
-      <div class="fix-actions">
-        <button class="button" value="cancel" autofocus>Cancel</button>
-        <button class="button button--primary" value="run">Run in Figma</button>
+      <div class="fix-progress">
+        <p class="fix-status" id="fixStatus" role="status"></p>
+        <progress id="fixProgress" max="1" value="0" aria-labelledby="fixDialog-title" aria-describedby="fixStatus" hidden></progress>
+      </div>
+      <ol class="fix-list" id="fixList"></ol>
+      <div class="fix-actions" id="fixFoot">
+        <button class="button" value="cancel" id="fixCancel" autofocus>Cancel</button>
+        <button class="button" type="button" id="fixStop" hidden>Stop after this one</button>
+        <button class="button button--primary" type="button" id="fixRun" aria-disabled="true">Run in Figma</button>
       </div>
     </form>
   </Modal>

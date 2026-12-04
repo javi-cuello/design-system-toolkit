@@ -38,4 +38,6 @@ If the node genuinely cannot be found after all three, return
 
 {{DESCRIPTION_STRUCTURE}}
 
-Reply with JSON only: {"summary":"<one sentence, past tense>","code":"<the code>"}
+Reply with JSON only: {"summary":"<one sentence saying what the change does, present tense, e.g. Adds a description to Chip bar>","code":"<the code>"}
+
+The summary is shown to the maintainer BEFORE the code runs, to decide whether to run it: say what it will change, never that it has.

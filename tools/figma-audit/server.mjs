@@ -273,6 +273,8 @@ const TEST_API = process.env.FIGMA_AUDIT_TEST_PORT === "1" && /^http:\/\/127\.0\
 const API = TEST_API || (PROVIDER ? PROVIDER.api : "");
 // the most one call may ask for: the page's largest is the judge's 16000, so no page spends past it
 const MAX_TOKENS = 16000;
+// how long one model call may take before the page is told it did not answer; the tests' own bound under the test seam
+const AI_TIMEOUT_MS = process.env.FIGMA_AUDIT_TEST_PORT === "1" && Number(process.env.FIGMA_AUDIT_TEST_AI_TIMEOUT_MS) || 180000;
 
 // Where the skill's scanner lives. Default resolves to the skill in this repo;
 // --scanner points elsewhere when the skill is installed somewhere else.
@@ -1348,13 +1350,17 @@ const server = createServer(held(async (req, res) => {
       // no redirect followed: fetch would carry a custom key header (x-api-key) to whatever host a 30x names, and from
       // https to http; an API that moved is an error to read, never a place to send the key
       let r;
+      // bounded: a call that never answers left the page on "Asking the AI…" for good (b5d8b9a3). 180 s is five times
+      // the slowest call this service's log holds (35 s, at the default effort fixes then ran at; the judge's at most 14 s)
       try { r = await fetch(API + PROVIDER.path, {
-        method: "POST", redirect: "error",
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(AI_TIMEOUT_MS),
         headers: PROVIDER.headers(AI_KEY),
         body: JSON.stringify(PROVIDER.body({ model, maxTokens: Math.max(1, Math.floor(Math.min(Number(max_tokens) || 2000, MAX_TOKENS))),
           effort: judge && judge.effort, system, prompt })),
       }); } catch (e) {
         // unreachable, or a redirect refused: said, as an answer the page reads, not a 500
+        if (e && e.name === "TimeoutError") { console.log(`${PROVIDER.id} ← no answer in ${AI_TIMEOUT_MS / 1000}s`);
+          return json(res, 200, { ok: false, error: PROVIDER.name + " did not answer within " + AI_TIMEOUT_MS / 1000 + " s" }); }
         console.log(`${PROVIDER.id} ← no answer: ${(e.cause && e.cause.message) || e.message}`);
         return json(res, 200, { ok: false, error: "the AI service could not be reached (" + ((e.cause && e.cause.message) || e.message) + ")" });
       }

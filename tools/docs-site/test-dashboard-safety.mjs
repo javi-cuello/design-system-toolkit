@@ -31,16 +31,18 @@ ok('a row\'s check, quoting the file, reaches the markup cell escaped', cells[0]
 const ask = read('./src/dashboard/ask.js');
 ok('Ask quotes the library name and each row\'s where, problem and recommendation', /JSON\.stringify\(ctx\.libName\)/.test(ask) && ['r.where', 'r.fix', 'r.rec'].every((f) => ask.includes(`JSON.stringify(strip(${f}))`)));
 
-// Fix this: the model's code is shown and approved before the bridge runs it, and stored only then
-const doRow = fnBody(queue, 'doRow');
-const approve = doRow.indexOf('await approveFix(r, plan)'), stored = doRow.indexOf('appliedCode: plan.code'), run = doRow.indexOf('bridge.exec(plan.code)');
-ok('Fix this runs the code only after the maintainer approves it, and records it only then', approve > 0 && approve < stored && stored < run && /return "cancelled"/.test(doRow));
-ok('the approval shows the code as text, never markup', /fixDialogCode"\)\.textContent = plan\.code/.test(fnBody(queue, 'askToRun')) && !/innerHTML/.test(fnBody(queue, 'askToRun')));
-ok('the dialog asks before it runs, with Cancel first and focused', /id="fixDialog"/.test(astro) && /value="cancel" autofocus/.test(astro) && /value="run">Run in Figma/.test(astro));
-ok('Fix all stops at the first fix the maintainer cancels', /=== "cancelled"\) \{ stopped = ids\.length - i; break; \}/.test(fnBody(queue, 'doAllLike')));
+// Fix this and Fix all: the model's code is shown and approved before the bridge runs it, and stored only then
+const doRow = fnBody(queue, 'fixRows'), planFix = fnBody(queue, 'planFix'), fixUi = lift(queue, 'fixUi');
+const approve = doRow.indexOf('await waitForRun()'), stored = doRow.indexOf('appliedCode: plan.code'), run = doRow.indexOf('bridge.exec(plan.code)');
+ok('a fix runs only after the maintainer approves it, and is recorded only then', approve > 0 && approve < stored && stored < run && /if \(!chosen\) \{/.test(doRow));
+ok('only the changes left ticked run', /const chosen = await waitForRun\(\)/.test(doRow) && /for \(let i = 0; i < chosen\.length; i\+\+\)/.test(doRow));
+ok('the approval shows the code and every model sentence as text, never markup', /pre\.textContent = plan\.code/.test(fixUi) && !/innerHTML|insertAdjacentHTML/.test(fixUi + doRow + planFix));
+ok('the window asks before it runs, with Cancel first and focused, and Run a plain button the run listens to', /id="fixDialog"/.test(astro) && /value="cancel" id="fixCancel" autofocus/.test(astro) && /type="button" id="fixRun"/.test(astro));
+ok('Run does nothing while it is aria-disabled', /if \(run\.getAttribute\("aria-disabled"\) === "true"\) return;/.test(fnBody(queue, 'waitForRun')));
+ok('Stop ends the run after the change in hand', /if \(stop \|\| gone\) \{ fixUi\.set\(id, "skip"/.test(doRow));
 
 // the fix prompt is filled with JSON strings, in one pass, which the template frames as data
-for (const k of ['FINDING', 'REC', 'WHERE']) ok(`the fix prompt's ${k} is a JSON string, so a quote in a name cannot end it`, new RegExp(`${k}: JSON\\.stringify\\(`).test(doRow));
+for (const k of ['FINDING', 'REC', 'WHERE']) ok(`the fix prompt's ${k} is a JSON string, so a quote in a name cannot end it`, new RegExp(`${k}: JSON\\.stringify\\(`).test(planFix));
 // every prompt the page fills from file text is filled in one pass, by one function
 const { fillPrompt } = await import('./src/dashboard/prompt.js');
 const filled = fillPrompt('FIGMA\n{{FIGMA}}\nCODE\n{{CODE}}\n{{OTHER}}', { FIGMA: JSON.stringify([{ name: 'Card {{CODE}}' }]), CODE: JSON.stringify([{ name: 'Card' }]) });
@@ -48,9 +50,9 @@ ok('a {{…}} inside a value is left as written, and a key the values lack stays
   filled.includes('"Card {{CODE}}"') && filled.split('"Card"').length === 2 && filled.endsWith('{{OTHER}}'), filled);
 const audit = read('./src/dashboard/audit.js');
 ok('the fix, judge and pairing prompts are each filled by fillPrompt in one pass, never key by key',
-  /fillPrompt\(fixTemplate, values\)/.test(doRow) && /fillPrompt\(judgeTemplate, \{/.test(fnBody(audit, 'judgeOnce')) && /fillPrompt\(sc\.pairing, \{/.test(audit)
+  /fillPrompt\(fixTemplate, values\)/.test(planFix) && /fillPrompt\(judgeTemplate, \{/.test(fnBody(audit, 'judgeOnce')) && /fillPrompt\(sc\.pairing, \{/.test(audit)
   && !/split\("\{\{" \+/.test(audit + queue) && !/\.replace\(\/\\\{\\\{/.test(audit + queue));
-ok('a second approval waits for the first, and the dialog is never refilled while open', /approving\.then\(\(\) => askToRun/.test(queue) && /dlg\.open\) return Promise\.resolve\(false\)/.test(fnBody(queue, 'askToRun')));
+ok('one window at a time: a press while a fix runs does nothing', /if \(fixing \|\| !ids\.length\) return;/.test(doRow));
 const note = fnBody(queue, 'answerNote');
 ok('the note prompt gives the file\'s text as JSON strings', ['THE FINDING: " + JSON.stringify(', 'THE ADVICE GIVEN: " + JSON.stringify(', 'THE COMPONENT: " + JSON.stringify('].every((x) => note.includes(x)));
 console.log(`${n}/${n} passed`);

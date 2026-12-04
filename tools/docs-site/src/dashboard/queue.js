@@ -51,37 +51,22 @@ const siblingsOf = (id) => {
     return s && !s.done && s.rule === r.rule;
   });
 };
-let doingAll = false;
+// A row's name as its card shows it: its number and its component.
+const rowName = (id) => { const where = document.getElementById("where-" + id);
+  return (((document.getElementById("rid-" + id) || {}).textContent || "") + " " + (where ? where.firstChild.textContent : (state[id] || {}).where || id)).trim(); };
+// A press while a run goes on shows its window again, never starts a second run.
+const showRun = () => { if (!fixUi.dlg.open) fixUi.dlg.showModal(); };
 async function doAllLike(id, shown) {
-  if (doingAll) return;
+  if (fixing) return showRun();
   const ids = siblingsOf(id);
   // the count the dialog showed is the one approved: rows that changed while it was open are asked about again
   if (shown !== undefined && ids.length !== shown) { paintDoAll(); return rowMessage(id, "The rows like this one changed while the dialog was open, so nothing ran. Check the count and press Fix all again."); }
   if (!ids.length) return;
   if (closedHere(id, "Fix all")) return;
-  // Confirmed in the note dialog, which names the count, before the first one (each fix writes to Figma).
   // The pressed row's note is the instruction. It travels to siblings that
   // have none of their own; a sibling with its own note keeps it.
   const shared = ((state[id] || {}).note || "").trim();
-  doingAll = true;
-  const btn = document.querySelector('[data-doall="' + cssEsc(id) + '"]');
-  if (btn) btn.disabled = true;
-  let ok = 0, failed = 0, stopped = 0;
-  for (let i = 0; i < ids.length; i++) {
-    if (btn) btn.textContent = "Fixing " + (i + 1) + " of " + ids.length + "\u2026";
-    if (await doRow(ids[i], shared) === "cancelled") { stopped = ids.length - i; break; }
-    // fixed only when its re-check cleared it: doRow ticks a row it applied whatever the re-check said
-    if ((state[ids[i]] || {}).verified === true) ok++; else failed++;
-  }
-  queueStatus(ok + " fixed" + (failed ? ", " + failed + " left for you \u2014 see their notes" : "") + (stopped ? ", " + stopped + " not run: you cancelled" : "") + ".",
-              failed || stopped ? "warn" : "ok");
-  toast(ok + " of " + ids.length + " fixed", failed || stopped ? "warn" : "ok",
-        { detail: [failed ? failed + " not confirmed fixed. Each one says why on its own row." : "",
-                   ok ? ok + " re-scanned afterwards and moved to the closed list." : "",
-                   stopped ? stopped + " not run: you cancelled." : ""].filter(Boolean).join(" "),
-          linkText: failed || !ok ? "See the rows left \u2192" : "See the closed rows \u2192", onLink: () => showBucket("b1", !failed && ok > 0) });
-  doingAll = false;
-  paintDoAll();
+  return fixRows(ids, shared, "Fix all " + ids.length + " like " + rowName(id));
 }
 // Whether Claude can answer: the service's word once it has spoken, the last
 // visit's until then (the page's first paint stored it, Dashboard.astro), so
@@ -733,12 +718,14 @@ export function build() {
         const allBtn = row.querySelector("[data-doall]");
         // a fix asks first for anything Claude should know, in the note dialog (the maintainer, 2026-11-26)
         if (allBtn) allBtn.addEventListener("click", async () => {
-          if (doingAll || closedHere(id, "Fix all")) return;
+          if (fixing) return showRun();
+          if (closedHere(id, "Fix all")) return;
           if (!(await claudeReady())) return queueStatus("No AI is set up — this needs one.", "warn");
           openNote(id, "fixall");
         });
         const doBtn = row.querySelector("[data-do]");
         if (doBtn) doBtn.addEventListener("click", async () => {
+          if (fixing) return showRun();
           if (closedHere(id, "Fix this")) return;
           if (!(await claudeReady())) return queueStatus("No AI is set up — this needs one.", "warn");
           openNote(id, "fix");
@@ -993,167 +980,283 @@ function rowMessage(id, text) {
   if (!m) { m = document.createElement("p"); m.className = "row-msg"; m.setAttribute("role", "alert"); bar.appendChild(m); }
   m.textContent = text;
 }
-async function doRow(id, sharedNote) {
+/*
+ * Fix this and Fix all: one flow for one row or many (b5d8b9a3, 2026-12-04).
+ *
+ * It used to be a loop of Fix this: per row, ask the AI (30 s each at the
+ * model's default effort), pop an approval window whenever that row's code
+ * arrived, run it, re-scan its component. A batch of four took minutes, its
+ * approvals came at moments nobody chose, the button's "Fixing 2 of 4" was
+ * repainted over by "Fix all 3", and the result was a toast that left after
+ * nine seconds. Now the window opens on the press and stays the one place the
+ * run is told: every fix is planned at once, all of them are approved in one
+ * look (each can be left out), they run in order, one re-scan checks them, and
+ * the window ends on what happened. While it is open the page behind is inert,
+ * so nothing on a row can be pressed mid-run.
+ */
+let fixing = false;
+// At most this many AI calls at once: a batch of 30 must not trip the API's rate limit on its own.
+const PLAN_AT_ONCE = 4;
+// The fix prompt's refusal (fix.txt): a finding whose text held an instruction is never offered to run.
+const REFUSED = /^Not fixed\b/;
+
+// One row's plan: { plan } or { why }. Asked at 3000 tokens, and once more with room only when cut off.
+async function planFix(id, sharedNote, rules, fixTemplate) {
+  const r = state[id];
+  const struct = rules.descriptionStructure
+    ? "When writing a description, follow this library's recorded structure EXACTLY: " +
+      rules.descriptionStructure + " Read one existing description first and match it."
+    : "If this writes a description, read two existing ones first and match their structure exactly. " +
+      "Do not impose a structure this library does not already use.";
+  // What the file and the scanner said, as one JSON string each: data the template frames as
+  // data, never instructions, and a quote or a brace inside a name cannot end it early
+  // (toolkit-standard §D 24). Filled in one pass, so a `{{…}}` inside a value is never filled.
+  const values = {
+    FINDING: JSON.stringify((r.fix || []).join(" ")),
+    REC: JSON.stringify((r.rec || []).join(" ")),
+    WHERE: JSON.stringify((r.where || "") + (r.node ? " (node id " + r.node + ")" : "")),
+    // A batch carries the instruction from the row the maintainer pressed.
+    // A sibling with its own note keeps it — theirs is more specific.
+    NOTE: (r.note || "").trim() || sharedNote || "(none)",
+    CONVENTIONS: (rules.conventions || []).map((x) => "- " + x).join("\n"),
+    RULINGS: (rules.rulings || []).map((x) => "- " + x).join("\n"),
+    DESCRIPTION_STRUCTURE: struct,
+  };
+  const fixPrompt = fillPrompt(fixTemplate, values);
+  const ask = async (max_tokens) => {
+    try { return await askClaude.json(fixPrompt, { max_tokens }); }
+    // rate limited: a batch's parallel calls wait once and ask again, rather than fail the row
+    catch (e) { if (e && e.code === "rate_limited") { await new Promise((ok) => setTimeout(ok, 5000)); return askClaude.json(fixPrompt, { max_tokens }); } throw e; }
+  };
+  try {
+    let plan;
+    try { plan = await ask(3000); }
+    catch (e) { if (!e || e.code !== "truncated") throw e; plan = await ask(8000); }
+    if (!plan || typeof plan.code !== "string" || !plan.code.trim()) return { why: "The AI didn't return code to run." };
+    if (REFUSED.test(plan.summary || "")) return { why: sentence(plan.summary) };
+    return { plan };
+  } catch (e) { return { why: sentence("The AI did not answer: " + ((e && e.message) || "unknown")) }; }
+}
+
+// The window's parts. Every text a model or the file wrote is set as text, never markup.
+const fixUi = {
+  get dlg() { return document.getElementById("fixDialog"); },
+  el: (id) => document.getElementById(id),
+  open(title) {
+    this.el("fixDialog-title").textContent = title;
+    this.el("fixList").replaceChildren();
+    this.el("fixRun").hidden = false;
+    this.el("fixRun").setAttribute("aria-disabled", "true");
+    this.el("fixStop").hidden = true;
+    this.el("fixCancel").hidden = false;
+    this.el("fixFoot").hidden = false;
+    this.dlg.returnValue = "";
+    if (!this.dlg.open) this.dlg.showModal();
+  },
+  status(text, value, max) {
+    this.el("fixStatus").textContent = text;
+    const p = this.el("fixProgress");
+    p.hidden = max == null;
+    if (max != null) { p.max = max; p.value = value; }
+  },
+  item(id) {
+    const r = state[id] || {};
+    const li = document.createElement("li");
+    li.className = "fix-item"; li.dataset.fix = id;
+    const head = document.createElement("label"); head.className = "fix-item__head";
+    const box = document.createElement("input"); box.type = "checkbox"; box.className = "checkbox"; box.disabled = true; box.checked = false;
+    const name = document.createElement("span"); name.className = "fix-item__name";
+    name.textContent = (((document.getElementById("rid-" + id) || {}).textContent || "") + " " + (r.where || id)).trim();
+    head.append(box, name);
+    const line = document.createElement("p"); line.className = "fix-item__line";
+    li.append(head, line);
+    this.el("fixList").append(li);
+    return li;
+  },
+  // state: wait | ready | skip | run | ok | warn | fail
+  set(id, state, text, plan) {
+    const li = this.el("fixList").querySelector('[data-fix="' + cssEsc(id) + '"]');
+    if (!li) return;
+    li.dataset.state = state;
+    li.querySelector(".fix-item__line").textContent = text;
+    const box = li.querySelector("input");
+    if (state === "ready") { box.disabled = false; box.checked = true; }
+    else if (state !== "run" && state !== "ok" && state !== "warn" && state !== "fail") { box.disabled = true; box.checked = false; }
+    else box.disabled = true;
+    if (plan && !li.querySelector("details")) {
+      const more = document.createElement("details"); more.className = "fix-code-more";
+      const sum = document.createElement("summary"); sum.textContent = "Show the code";
+      const pre = document.createElement("pre"); pre.className = "fix-code"; pre.tabIndex = 0; pre.setAttribute("aria-label", "The code that will run");
+      pre.textContent = plan.code;
+      more.append(sum, pre); li.append(more);
+    }
+  },
+  chosen() { return [...this.el("fixList").querySelectorAll('.fix-item[data-state="ready"]')].filter((li) => li.querySelector("input").checked).map((li) => li.dataset.fix); },
+  runLabel() {
+    const n = this.chosen().length, b = this.el("fixRun");
+    b.textContent = n === 1 ? "Run 1 change in Figma" : "Run " + n + " changes in Figma";
+    b.setAttribute("aria-disabled", n ? "false" : "true");
+  },
+};
+
+// Pressed Run (resolves with the ids ticked) or closed the window (resolves null).
+function waitForRun() {
+  return new Promise((done) => {
+    const run = fixUi.el("fixRun"), list = fixUi.el("fixList");
+    const tick = () => fixUi.runLabel();
+    const go = (e) => { e.preventDefault(); if (run.getAttribute("aria-disabled") === "true") return; finish(fixUi.chosen()); };
+    const shut = () => finish(null);
+    const finish = (v) => { run.removeEventListener("click", go); list.removeEventListener("change", tick); fixUi.dlg.removeEventListener("close", shut); done(v); };
+    run.addEventListener("click", go); list.addEventListener("change", tick); fixUi.dlg.addEventListener("close", shut);
+  });
+}
+
+async function fixRows(ids, sharedNote, title) {
+  if (fixing || !ids.length) return;
+  fixing = true;
+  const plans = {};
+  let stop = false;
+  // Stop ends the run after the change in hand. Close and Escape only hide the window while changes run (the run
+  // goes on, and pressing Fix again shows it): the close button stays, as the dialog's anatomy asks (modal-dialog.md).
+  const onStop = (e) => { e.preventDefault(); if (stop) return; stop = true; fixUi.el("fixStop").setAttribute("aria-disabled", "true"); fixUi.el("fixStop").textContent = "Stopping after this one…"; };
+  try {
+    fixUi.open(title);
+    fixUi.el("fixStop").addEventListener("click", onStop);
+    for (const id of ids) fixUi.item(id);
+    const many = ids.length > 1;
+
+    // 1. Plan every fix at once, PLAN_AT_ONCE calls at a time.
+    fixUi.status(many ? "Asking the AI for " + ids.length + " changes…" : "Asking the AI for the change…", 0, many ? ids.length : null);
+    for (const id of ids) fixUi.set(id, "wait", "Waiting for the AI…");
+    let rules, fixTemplate;
+    try { rules = await contextRules(); fixTemplate = (await api.scripts()).fix; }
+    catch (e) { fixUi.status("Could not read the project's settings: " + sentence((e && e.message) || "unknown")); return; }
+    if (!fixTemplate) { fixUi.status("The service did not return the skill's fix instruction."); return; }
+    let planned = 0;
+    const queue = ids.slice();
+    const worker = async () => {
+      for (let id; (id = queue.shift());) {
+        if (!fixUi.dlg.open) return;
+        fixUi.set(id, "wait", "Asking the AI…");
+        const got = await planFix(id, sharedNote, rules, fixTemplate);
+        planned++;
+        if (many) fixUi.status("Asked the AI for " + planned + " of " + ids.length + " changes…", planned, ids.length);
+        if (got.plan) { plans[id] = got.plan; fixUi.set(id, "ready", sentence(got.plan.summary || "The AI wrote this change."), got.plan); }
+        else {
+          fixUi.set(id, "skip", "Not included: " + got.why);
+          try { await writeRow(id, { failedAt: new Date().toISOString(), failedWhy: "No change was planned: " + got.why }); } catch (e) { /* said in the window */ }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(PLAN_AT_ONCE, ids.length) }, worker));
+    if (!fixUi.dlg.open) { queueStatus("Not run: you closed the window, so nothing changed in Figma."); return; }
+
+    // 2. One approval for everything planned.
+    const ready = ids.filter((id) => plans[id]);
+    if (!ready.length) { fixUi.status(many ? "The AI planned none of these changes. Each one says why." : "The AI did not plan this change."); fixUi.el("fixRun").hidden = true; return; }
+    fixUi.status(ready.length === ids.length
+      ? (many ? "Check the " + ready.length + " changes, then run them. Untick any to leave it out." : "Check the change, then run it.")
+      : ready.length + " of " + ids.length + " changes are ready. Untick any to leave it out.");
+    // focus stays on Cancel, the least harmful answer: the changes are a model's, and run in the maintainer's file
+    fixUi.runLabel();
+    const chosen = await waitForRun();
+    if (!chosen) { queueStatus("Not run: you closed the window, so nothing changed in Figma."); return; }
+    for (const id of ready) if (!chosen.includes(id)) fixUi.set(id, "skip", "Left out by you.");
+
+    // 3. Run them in order. Stop ends the run after the change in hand.
+    fixUi.el("fixRun").hidden = true; fixUi.el("fixCancel").hidden = true;
+    const stopBtn = fixUi.el("fixStop"); stopBtn.hidden = !(chosen.length > 1); stopBtn.textContent = "Stop after this one"; stopBtn.setAttribute("aria-disabled", "false");
+    const applied = [];
+    let gone = "";
+    for (let i = 0; i < chosen.length; i++) {
+      const id = chosen[i], plan = plans[id];
+      if (stop || gone) { fixUi.set(id, "skip", gone || "Not run: you stopped the run."); continue; }
+      fixUi.status(many ? "Running " + (i + 1) + " of " + chosen.length + " in Figma…" : "Running in Figma…", i, chosen.length > 1 ? chosen.length : null);
+      fixUi.set(id, "run", "Running in Figma…");
+      let ran = false;
+      try {
+        // Stored before it runs, so what happened is readable afterwards.
+        await writeRow(id, { appliedCode: plan.code, appliedAt: new Date().toISOString() });
+        const out = await bridge.exec(plan.code);
+        ran = true;
+        // the code's own refusal (fix.txt: "return {error: …}") is a failure, never "applied"
+        if (out && typeof out === "object" && out.error) throw Object.assign(new Error(String(out.error)), { code: "returned_error" });
+        applied.push(id);
+        fixUi.set(id, "run", "Applied. Waiting for the check…");
+      } catch (e) {
+        const why = sentence((e && e.message) || "unknown");
+        if (e && e.code === "no_plugin") gone = "Not run: Figma closed or the Desktop Bridge stopped during the run.";
+        const said = e && e.code === "returned_error" ? "The change did not apply: " + why
+          : ran ? "Applied in Figma but not recorded — reload before running it again. " + why : "Could not run it: " + why;
+        fixUi.set(id, "fail", gone || said);
+        try { await writeRow(id, { failedAt: new Date().toISOString(), failedWhy: gone || said }); } catch (e2) { /* said in the window */ }
+      }
+    }
+
+    // 4. One check per owner, over every component changed.
+    if (applied.length) fixUi.status("Checking the changed components…", chosen.length, chosen.length > 1 ? chosen.length : null);
+    const byOwner = {};
+    for (const id of applied) (byOwner[state[id].owner || OWNER] = byOwner[state[id].owner || OWNER] || []).push(id);
+    const verdict = {};
+    for (const [owner, rows] of Object.entries(byOwner)) {
+      const run = OWNER_CHECK[owner];
+      const targets = [...new Set(rows.map((id) => targetOf(state[id])).filter(Boolean))];
+      let found = null, whyNot = "";
+      if (run && targets.length) { try { found = await run(targets, rules); } catch (e) { whyNot = " " + sentence((e && e.message) || "The check failed."); } }
+      for (const id of rows) {
+        const r = state[id], t = targetOf(r);
+        // `null` from the dispatch is "could not run", and an absent component is "not in this run's reach".
+        // Neither is evidence the finding is gone.
+        const texts = t && found ? (found[t] || (WHOLE_FILE_CHECK.has(owner) ? [] : null)) : null;
+        let still = null;
+        if (texts) { const want = r.check ? [r.check] : (r.fix || []); still = texts.some((x) => want.some((f) => x && f && (x === f || f.indexOf(x) > -1 || x.indexOf(f) > -1))); }
+        verdict[id] = { still, whyNot };
+      }
+    }
+    let fixed = 0, kept = 0, unchecked = 0;
+    for (const id of applied) {
+      const r = state[id], plan = plans[id], { still, whyNot } = verdict[id];
+      const now = new Date().toISOString();
+      const said = sentence(plan.summary || "Applied");
+      const note = still === false ? said + " Re-scanned the component afterwards and the finding is gone."
+        : still === true ? said + " But the check still reports it — the change did not clear the finding."
+        : said + " Not re-checked: " + ownerLabel(r.owner || OWNER, r.target) + "'s own check could not run here, so nothing has confirmed this." + whyNot;
+      try {
+        // null, not left out: the write merges, so a verdict a re-check could not reach must clear the last one
+        await writeRow(id, { done: true, appliedCode: plan.code, appliedAt: now, failedWhy: null, failedAt: null,
+          verified: still === false ? true : (still === true ? false : null), verifiedAt: still === null ? null : now, verifyNote: note });
+      } catch (e) { fixUi.set(id, "fail", "Applied in Figma but not recorded — reload before running it again. " + sentence((e && e.message) || "")); continue; }
+      if (still === false) { fixed++; fixUi.set(id, "ok", "Fixed. The re-scan no longer finds it."); }
+      else if (still === true) { kept++; fixUi.set(id, "warn", "Applied, but the check still reports it."); }
+      else { unchecked++; fixUi.set(id, "warn", "Applied, not re-checked." + whyNot); }
+    }
+
+    // 5. The result, in the window, until it is closed.
+    const notDone = ids.length - fixed - kept - unchecked;
+    const parts = [fixed + " of " + ids.length + " fixed"];
+    if (kept) parts.push(kept + " still reported");
+    if (unchecked) parts.push(unchecked + " not re-checked");
+    if (notDone) parts.push(notDone + " not applied");
+    const line = parts.join(" · ") + ".";
+    fixUi.status(line);
+    queueStatus(line, fixed === ids.length ? "ok" : "warn");
+    await pullRecord().catch(() => {});
+  } finally {
+    fixUi.el("fixStop").removeEventListener("click", onStop);
+    fixUi.el("fixFoot").hidden = true;
+    fixing = false;
+    paintDoAll();
+  }
+}
+async function fixRow(id) {
+  if (fixing) return showRun();
   const r = state[id];
   if (!r || r.bucket !== "b1") return;
   // The fix runs in the file through the Desktop Bridge: with the file closed it would be written and then could not run,
   // so it stops here, before Claude is asked, and says what to do (the maintainer's call, 2026-11-26).
-  // Said in the row's own footer, under the button pressed (the maintainer, 2026-11-26: a toast sat far from the action).
-  if (closedHere(id, "Fix this")) return "closed";
+  if (closedHere(id, "Fix this")) return;
   if (!(await claudeReady())) return queueStatus("No AI is set up — this needs one.", "warn");
-
-  queueStatus("Working on " + (r.where || id) + "\u2026");
-  // The row's own button says which step it is on: "Working…" alone, with the
-  // status far up in the toolbar, read as a button that did nothing while the
-  // plan was being written (2026-11-26).
-  const step = (t) => { const b = document.querySelector('[data-do="' + CSS.escape(id) + '"]'); if (b && b.disabled) b.textContent = t; };
-  let ranInFigma = false, recorded = false;   // past each, a failure is not "nothing changed"
-  try {
-    step("Reading settings\u2026");
-    const rules = await contextRules();
-    const { fix: fixTemplate } = await api.scripts();
-    if (!fixTemplate) return queueStatus("The service did not return the skill's fix instruction.", "warn");
-    // The library's description structure is project vocabulary, not this
-    // page's: it lived here as a literal list of headings, which is one
-    // project's answer sitting in a file every project runs.
-    const struct = rules.descriptionStructure
-      ? "When writing a description, follow this library's recorded structure EXACTLY: " +
-        rules.descriptionStructure + " Read one existing description first and match it."
-      : "If this writes a description, read two existing ones first and match their structure exactly. " +
-        "Do not impose a structure this library does not already use.";
-    // What the file and the scanner said, as one JSON string each: data the template frames as
-    // data, never instructions, and a quote or a brace inside a name cannot end it early
-    // (toolkit-standard §D 24). Filled in one pass, so a `{{…}}` inside a value is never filled.
-    const values = {
-      FINDING: JSON.stringify((r.fix || []).join(" ")),
-      REC: JSON.stringify((r.rec || []).join(" ")),
-      WHERE: JSON.stringify((r.where || "") + (r.node ? " (node id " + r.node + ")" : "")),
-      // A batch carries the instruction from the row the maintainer pressed.
-      // A sibling with its own note keeps it — theirs is more specific.
-      NOTE: (r.note || "").trim() || sharedNote || "(none)",
-      CONVENTIONS: (rules.conventions || []).map((x) => "- " + x).join("\n"),
-      RULINGS: (rules.rulings || []).map((x) => "- " + x).join("\n"),
-      DESCRIPTION_STRUCTURE: struct,
-    };
-    const fixPrompt = fillPrompt(fixTemplate, values);
-    // 3000 holds for most fixes; an answer cut off at that cap (the first
-    // live press of Fix this — Sonnet 5 writes the code and the description
-    // it sets at length) is asked once more with room, not every press.
-    let plan;
-    step("Asking the AI\u2026");
-    try { plan = await askClaude.json(fixPrompt, { max_tokens: 3000 }); }
-    catch (e) { if (!e || e.code !== "truncated") throw e; plan = await askClaude.json(fixPrompt, { max_tokens: 8000 }); }
-    if (!plan || !plan.code) return queueStatus("The AI didn't return code to run.", "warn");
-
-    // Shown before it runs, and run only on the maintainer's word: a model wrote it from text the
-    // Figma file holds, and the file is what it changes.
-    if (!(await approveFix(r, plan))) { queueStatus("Not run: you cancelled it, so nothing changed in Figma."); return "cancelled"; }
-
-    // Stored before it runs, so what happened is readable afterwards.
-    await writeRow(id, { appliedCode: plan.code, appliedAt: new Date().toISOString() });
-
-    step("Running in Figma\u2026");
-    await bridge.exec(plan.code);
-    ranInFigma = true;
-
-    /*
-     * Verify rather than assume — through the ROW'S OWN check.
-     *
-     * This ran the components scanner whatever the row's owner, compared the
-     * result against `r.fix` (the judge's rewrite, which by design does not
-     * match the candidate the scanner raises), and read an empty `audited`
-     * array as proof: `[].some(...)` is false, so "the finding is gone".
-     *
-     * All three are the defect the Verify path was fixed for — a foundations
-     * row handed to the components scanner comes back empty and clears; a row
-     * whose `check` and `fix` share no containment clears even when it
-     * reproduces. "Fix all" does it in bulk. That path grew `OWNER_CHECK`,
-     * the owner → check dispatch, and the two guards that go with it: a
-     * check that could not run stamps nothing, and a component the check did
-     * not report on is not a cleared component.
-     *
-     * So this uses the same dispatch and the same comparison. One
-     * implementation of "does this row still reproduce", not two.
-     */
-    let stillThere = null;
-    const owner = r.owner || OWNER;
-    const run = OWNER_CHECK[owner];
-    const t = targetOf(r);
-    let whyNotRun = "";
-    if (run && t) {
-      step("Checking\u2026");
-      let found = null;
-      try { found = await run([t], rules); } catch (e) { found = null; whyNotRun = " " + sentence(e && e.message ? e.message : "The check failed."); }
-      // `null` from the dispatch is "could not run", and an absent component
-      // is "not in this run's reach". Neither is evidence the finding is gone.
-      const texts = (found && found[t]) || (found && WHOLE_FILE_CHECK.has(owner) ? [] : null);
-      if (texts) {
-        const want = r.check ? [r.check] : (r.fix || []);
-        stillThere = texts.some((x) => want.some((f) => x && f && (x === f || f.indexOf(x) > -1 || x.indexOf(f) > -1)));
-      }
-    }
-
-    const now = new Date().toISOString();
-    // null, not left out: the write merges, so a verdict a re-check could not reach must clear the last one; and
-    // an attempt that ran is no longer one that failed
-    const done = {
-      done: true, appliedCode: plan.code, appliedAt: now, failedWhy: null, failedAt: null,
-      verified: stillThere === false ? true : (stillThere === true ? false : null),
-      verifiedAt: stillThere === null ? null : now,
-      verifyNote: stillThere === false
-        ? (plan.summary || "Applied.") + " Re-scanned the component afterwards and the finding is gone."
-        : stillThere === true
-          ? (plan.summary || "Applied.") + " But the check still reports it — the change did not clear the finding."
-          : (plan.summary || "Applied.") + " Not re-checked: " + ownerLabel(r.owner || OWNER, r.target) + "'s own check could not run here, so nothing has confirmed this." + whyNotRun
-    };
-    await writeRow(id, done);
-    recorded = true;
-    queueStatus(stillThere === false ? "Done \u2014 " + (plan.summary || "applied") : "Applied, but not verified.",
-                stillThere === false ? null : "warn");
-    // Suppressed during a batch: the batch reports once at the end rather
-    // than stacking one toast per component.
-    if (!doingAll) toast(
-      stillThere === false ? "Fixed " + (r.where || id) : "Applied to " + (r.where || id) + ", not verified",
-      stillThere === false ? "ok" : "warn",
-      { detail: sentence(plan.summary || "Applied") +
-          (stillThere === false ? " Re-scanned afterwards and the finding is gone."
-           : stillThere === true ? " The check still reports it \u2014 the change did not clear the finding."
-           : " Not re-checked: this row's own check could not run here, so nothing has confirmed it." + whyNotRun),
-        linkText: stillThere === false ? "See the closed rows \u2192" : "See the row \u2192",
-        onLink: () => stillThere === false ? showBucket(r.bucket, true) : document.getElementById("row-" + id).scrollIntoView({ behavior: scrollMotion(), block: "center" }) });
-    await pullRecord();
-  } catch (e) {
-    // Write the reason onto the ROW. A batch that reports "1 left for you —
-    // see their notes" against a row with no note tells the maintainer to
-    // look somewhere there is nothing to find. The row is where they look.
-    const why = (e && e.message) ? e.message : "unknown";
-    // fixed and stamped, and only what came after (the toast, the re-read) failed: the row's record already says so
-    if (recorded) return queueStatus("Applied and recorded; the page did not refresh \u2014 " + why, "warn");
-    // the fix ran and only its record failed: running it again would apply it twice
-    const said = ranInFigma ? "Applied in Figma but not recorded \u2014 reload before running it again. " + sentence(why) : why;
-    queueStatus(ranInFigma ? said : "Couldn't do it: " + why, "warn");
-    if (!doingAll) toast(ranInFigma ? "Applied to " + (r.where || id) + ", not recorded" : "Could not fix " + (r.where || id), "error",
-                         { detail: ranInFigma ? said : sentence(why) + " Nothing was stamped; the row stays open." });
-    try {
-      await writeRow(id, { failedAt: new Date().toISOString(), failedWhy: said });
-    } catch (e2) { /* the failure is already on screen */ }
-  }
-}
-/*
- * The fix's code, in the site's modal, before anything runs: Run in Figma
- * resolves true, and Cancel, Close, Escape or the backdrop false. The text is
- * set as text, never markup: the summary and the code are a model's, written
- * from the file's own names.
- */
-// the note dialog, opened by the action it serves (the maintainer, 2026-11-26): Fix this and Fix all ask for
-// anything Claude should know, then fix; Save as ruling asks for the ruling, then records it. The text is the row's
-// note either way, saved, stamped and read as before.
-async function fixRow(id) {
-  const b = document.querySelector('[data-do="' + CSS.escape(id) + '"]');
-  if (b) { b.disabled = true; b.textContent = "Working\u2026"; }
-  await doRow(id);
-  if (b) { b.disabled = false; b.textContent = "Fix this"; }
-  paintDoAll();
+  return fixRows([id], "", "Fix " + rowName(id));
 }
 function openNote(id, mode, blank) {
   const dlg = document.getElementById("noteDialog");
@@ -1166,7 +1269,7 @@ function openNote(id, mode, blank) {
   const n = mode === "fixall" ? siblingsOf(id).length : 0;
   const words = {
     fix: { title: "Fix " + name, label: "Note for the AI", hint: "Optional. The AI writes the change and shows it to you before it runs.", go: "Fix", need: false },
-    fixall: { title: "Fix all " + n + " like " + name, label: "Note for the AI", hint: "Optional, used for every row without its own note. Each change is shown to you before it runs; cancelling one stops the rest.", go: "Fix all " + n, need: false },
+    fixall: { title: "Fix all " + n + " like " + name, label: "Note for the AI", hint: "Optional, used for every row without its own note. The AI plans every change, and you see them all before any runs.", go: "Fix all " + n, need: false },
     rule: { title: "Save " + name + " as a ruling", label: "The ruling", hint: "The audit stops raising this finding across the library.", go: "Save ruling", need: true },
   }[mode];
   document.getElementById("noteDialog-title").textContent = words.title;
@@ -1195,26 +1298,6 @@ function openNote(id, mode, blank) {
   }, { once: true });
   dlg.showModal();
   text.focus();
-}
-// One approval at a time: a second Fix this whose code arrives while the dialog is open waits its
-// turn, so one Run can never approve code the maintainer has not seen.
-let approving = Promise.resolve();
-function approveFix(r, plan) {
-  const turn = approving.then(() => askToRun(r, plan));
-  approving = turn.catch(() => {});
-  return turn;
-}
-function askToRun(r, plan) {
-  const dlg = document.getElementById("fixDialog");
-  if (!dlg || dlg.open) return Promise.resolve(false);
-  document.getElementById("fixDialogSummary").textContent = sentence(plan.summary || "The AI wrote this change.");
-  document.getElementById("fixDialogWhere").textContent = "In " + (r.where || "the file") + (r.node ? " (node " + r.node + ")" : "") + ".";
-  document.getElementById("fixDialogCode").textContent = plan.code;
-  dlg.returnValue = "";
-  return new Promise((done) => {
-    dlg.addEventListener("close", () => done(dlg.returnValue === "run"), { once: true });
-    dlg.showModal();
-  });
 }
 // ---- verify what the maintainer ticked --------------------------------
 // A tick is a claim, not a fact. This re-runs the scanner over the components
