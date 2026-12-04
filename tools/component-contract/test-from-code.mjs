@@ -3669,5 +3669,18 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
     && drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], {}, [el([-8, 4, 20, 20])])]), style)
     && !drawsPast(el([0, 0, 24, 24], {}, [el([0.3, 0, 24.4, 24])]), style));
   ok('…nor does a part the page hides, one of no size, or one under a box of its own that clips',
-    !drawsPast(el([0, 0, 24, 24], {}, [el([-8, 0, 40, 24], { visibility: 'hidden' }), el([-8, 0, 40, 24], { display: 'none' }), el([30, 30, 30, 40]), el([0, 0, 24, 24], { overflow: 'hidden' }, [el([-8, 0, 40, 24])])]), style)); }
+    !drawsPast(el([0, 0, 24, 24], {}, [el([-8, 0, 40, 24], { visibility: 'hidden' }), el([-8, 0, 40, 24], { display: 'none' }), el([30, 30, 30, 40]), el([0, 0, 24, 24], { overflow: 'hidden' }, [el([-8, 0, 40, 24])])]), style));
+  // (review of 6e4e7509: what no child's box says draws past too, a text run or a pseudo-element the box's scroll size
+  // holds, and a child's shadow or outline; a hidden child's own child shown again; the edge a clip cuts at, the padding box)
+  const sized = (r, st, kids, sw, sh) => Object.assign(el(r, st, kids), { scrollWidth: sw, scrollHeight: sh, clientWidth: r[2] - r[0], clientHeight: r[3] - r[1] });
+  ok('drawsPast: a text run or pseudo-element past the box, by its scroll size, is past it; one within is not',
+    drawsPast(sized([0, 0, 24, 24], {}, [], 60, 24), style) && !drawsPast(sized([0, 0, 24, 24], {}, [], 24, 24), style));
+  ok('…a child\'s shadow or outline past the box is too; an inset shadow, or one within, is not',
+    drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], { boxShadow: 'rgba(0, 0, 0, 0.2) 0px 2px 4px 0px' })]), style)
+    && drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], { outlineStyle: 'solid', outlineWidth: '2px', outlineOffset: '0px' })]), style)
+    && !drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], { boxShadow: 'rgba(0, 0, 0, 0.2) 0px 2px 4px 0px inset', outlineStyle: 'none', outlineWidth: '2px' })]), style)
+    && !drawsPast(el([0, 0, 24, 24], {}, [el([4, 4, 20, 20], { boxShadow: 'rgba(0, 0, 0, 0.2) 0px 1px 2px 0px' })]), style));
+  ok('…a hidden child\'s child shown again is read; and the edge is the padding box, inside the border',
+    drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], { visibility: 'hidden' }, [el([-8, 0, 20, 24], { visibility: 'visible' })])]), style)
+    && drawsPast(el([0, 0, 24, 24], { borderLeftWidth: '2px' }, [el([1, 0, 20, 24])]), style)); }
 console.log(`${n}/${n} passed`);

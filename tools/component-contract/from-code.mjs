@@ -2359,17 +2359,34 @@ export function placedSpills(box, style, spilling = spillingParts, clips = clips
   return spilling(box, t).map(r).filter((b) => b[2] - b[0] > 0 && b[3] - b[1] > 0);
 }
 
-/* Whether anything a box holds draws past it: a part the page shows, of some size, lying outside the box by more than half
-   a pixel, at any depth, never under a box of its own that clips (clipsOverflow). A clip with nothing past the box draws nothing, so a placed component computing no clip where its
+/* Whether anything a box holds draws past it: where its overflow would clip, the padding box. Past it is the box's scroll
+   size beyond its own (a text run, or a pseudo-element, which no child's box says), or a part the page shows, of some
+   size, its box with its outer shadows and outline lying outside by more than half a pixel, at any depth, never under a
+   box of its own that clips (clipsOverflow); a part hidden by visibility draws nothing itself, but a child of it shown
+   again does. A clip with nothing past the box draws nothing, so a placed component computing no clip where its
    component clips is no clip stopped unless this holds (report 6e4e7509). `style` is getComputedStyle. Runs in the page
    (passed as source); tested by test-from-code.mjs. */
 export function drawsPast(box, style, clips = clipsOverflow) {
-  const r = (n) => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }, at = r(box);
+  const r = (n) => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+  const px = (v) => parseFloat(v) || 0, bs = style(box), b = r(box);
+  const at = [b[0] + px(bs.borderLeftWidth), b[1] + px(bs.borderTopWidth), b[2] - px(bs.borderRightWidth), b[3] - px(bs.borderBottomWidth)];
+  if (box.scrollWidth > box.clientWidth + 0.5 || box.scrollHeight > box.clientHeight + 0.5) return true;
+  // (a part's ink beyond its box, [left, top, right, bottom]: each outer shadow's offset, blur and spread, and its outline)
+  const ink = (x) => {
+    const out = [0, 0, 0, 0];
+    for (const sh of String(x.boxShadow || 'none').replace(/\([^)]*\)/g, '').split(',')) {
+      if (/none|inset/.test(sh)) continue;
+      const [dx = 0, dy = 0, blur = 0, spread = 0] = (sh.match(/-?[\d.]+px/g) || []).map(px), e = blur + spread;
+      out[0] = Math.max(out[0], e - dx); out[1] = Math.max(out[1], e - dy); out[2] = Math.max(out[2], e + dx); out[3] = Math.max(out[3], e + dy);
+    }
+    if (x.outlineStyle && x.outlineStyle !== 'none') { const o = px(x.outlineWidth) + px(x.outlineOffset); for (let k = 0; k < 4; k++) out[k] = Math.max(out[k], o); }
+    return out;
+  };
   const past = (n) => [...n.children].some((c) => {
     const x = style(c);
-    if (x.display === 'none' || x.visibility === 'hidden' || +x.opacity === 0) return false;
-    const q = r(c);
-    if (q[2] - q[0] > 0 && q[3] - q[1] > 0 && (q[0] < at[0] - 0.5 || q[1] < at[1] - 0.5 || q[2] > at[2] + 0.5 || q[3] > at[3] + 0.5)) return true;
+    if (x.display === 'none' || +x.opacity === 0) return false;
+    const q = r(c), e = ink(x);
+    if (x.visibility !== 'hidden' && q[2] - q[0] > 0 && q[3] - q[1] > 0 && (q[0] - e[0] < at[0] - 0.5 || q[1] - e[1] < at[1] - 0.5 || q[2] + e[2] > at[2] + 0.5 || q[3] + e[3] > at[3] + 0.5)) return true;
     return !clips(x.overflow) && past(c);
   });
   return past(box);
