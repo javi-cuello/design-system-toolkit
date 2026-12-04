@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), "utf8");
 const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null }, getStyleByIdAsync: async () => null };
 const ctx = vm.createContext({ figma, console, setTimeout, clearTimeout });
-const { walk, unrecorded, slotPaths, markSlots, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike } = vm.runInContext(src + "\n;({ sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, slotPaths, markSlots, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
+const { walk, unrecorded, slotPaths, markSlots, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow } = vm.runInContext(src + "\n;({ timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, slotPaths, markSlots, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? name + "\n" + why : name); console.log("ok", name); };
@@ -990,5 +990,21 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const even = await walk({ ...box("Carat", "VECTOR"), cornerRadius: 3, vectorNetwork: net }, 1);
   ok("a vector of mixed corners records each rounded vertex's radius at its place, and still says its radius is mixed",
     JSON.stringify(arrow.vertexRadii) === "[[7.5,0,2]]" && arrow.radius === "mixed" && !("vertexRadii" in even) && even.radius === 3, JSON.stringify(arrow));
+}
+// 0.109.0: a style's name is asked once a run (a screen names a few styles on thousands of layers), asked again the
+// next run; and each Figma call the walk waits on is tallied by kind, `[count, ms]`, for `_meta.timing`
+{
+  const wasStyle = figma.getStyleByIdAsync; let asked = 0;
+  figma.getStyleByIdAsync = async (id) => { asked++; return { id, name: "Surface/raised" }; };
+  freshLookups();
+  const before = (timingNow().style || [0])[0];
+  const styled = { name: "s", type: "RECTANGLE", width: 4, height: 4, x: 0, y: 0, fills: [], strokes: [], fillStyleId: "S:memo", boundVariables: {} };
+  const [x, y] = [await walk(styled, 1), await walk(styled, 1)];
+  const once = asked;
+  freshLookups(); await walk(styled, 1);
+  figma.getStyleByIdAsync = wasStyle;
+  ok("a style's name is asked once a run, and again in the next; each walk still records it",
+    x.fillStyle === "Surface/raised" && y.fillStyle === "Surface/raised" && once === 1 && asked === 2, JSON.stringify({ once, asked }));
+  ok("…and each ask is tallied under its kind, a count and its ms", timingNow().style[0] === before + 2 && typeof timingNow().style[1] === "number");
 }
 console.log(n + "/" + n + " passed");

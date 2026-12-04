@@ -1,4 +1,4 @@
-// Design system snapshot — v0.108.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.109.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -156,7 +156,7 @@ async function collectionOf(cid) {
   // one waited for with no limit could hang the walk)
   if (!(cid in colCache)) {
     const mine = (await ownCollections().catch(() => new Map())).get(cid), skip = timedOut > 2;
-    const got = mine || await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).catch(() => null);
+    const got = mine || await answered(() => timed('collection', figma.variables.getVariableCollectionByIdAsync(cid))).catch(() => null);
     if (got === MISSED) { gaveUp(cid, 'collection', skip); missed.add(cid); colCache[cid] = null; } else colCache[cid] = got;
   }
   return colCache[cid];
@@ -271,11 +271,18 @@ const ownOf = (/** @type {string} */ what, /** @type {() => Promise<{ id: string
     gaveUp(what, 'list', skipped); return new Map();
   });
 };
-const ownVariables = () => (ownVars ||= ownOf('local variables', () => figma.variables.getLocalVariablesAsync()));
-const ownCollections = () => (ownCols ||= ownOf('local collections', () => figma.variables.getLocalVariableCollectionsAsync()));
+const ownVariables = () => (ownVars ||= ownOf('local variables', () => timed('list', figma.variables.getLocalVariablesAsync())));
+const ownCollections = () => (ownCols ||= ownOf('local collections', () => timed('list', figma.variables.getLocalVariableCollectionsAsync())));
+// Where a run's time went: each kind of Figma call it waits on, counted with its total ms (`[count, ms]`), sent as
+// `_meta.timing` and said when the run ends. A screens file read slowly gave no clue which call it waited on (2026-12-04).
+/** @type {Record<string, number[]>} */ let timing = {};
+/** @template T @param {string} kind @param {Promise<T>} p @returns {Promise<T>} */
+const timed = (kind, p) => { const t = Date.now(), k = (timing[kind] ||= [0, 0]); k[0]++; return p.finally(() => { k[1] += Date.now() - t; }); };
+// A style's name, asked once a run by its id: a screen names the same few styles on thousands of layers.
+/** @type {Map<string, Promise<BaseStyle | null>>} */ const styles = new Map();
 // Each run (the window stays open between them) asks again what the last gave up on: its three tries are its own.
 function freshLookups() {
-  unanswered = 0; timedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null;
+  unanswered = 0; timedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null; styles.clear();
   for (const id of missed) { delete varCache[id]; delete colCache[id]; }
   missed.clear(); cols.clear(); sharedNames = null;
 }
@@ -298,7 +305,7 @@ async function variable(id) {
   if (id in varCache) return varCache[id];
   const mine = (await ownVariables().catch(() => new Map())).get(id);
   if (mine) return (varCache[id] = mine);
-  const skip = timedOut > 2, got = await answered(() => figma.variables.getVariableByIdAsync(id));
+  const skip = timedOut > 2, got = await answered(() => timed('variable', figma.variables.getVariableByIdAsync(id)));
   // (one never read is counted once and never asked again: read as none for the rest of the run)
   if (got === MISSED) { gaveUp(id, 'variable', skip); missed.add(id); return (varCache[id] = null); }
   return (varCache[id] = got);
@@ -306,7 +313,9 @@ async function variable(id) {
 /** @param {unknown} id */
 async function styleName(id) {
   if (!id || typeof id !== 'string') return null;
-  const s = await figma.getStyleByIdAsync(id);
+  // a failed ask is not kept: the next layer asks again, as before the memo
+  if (!styles.has(id)) styles.set(id, timed('style', figma.getStyleByIdAsync(id)).catch((e) => { styles.delete(id); throw e; }));
+  const s = await styles.get(id);
   return s ? s.name : null;
 }
 /* The fields of a layer's own bindings numberBindings records: one owner for bindingCollections too. */
@@ -396,7 +405,7 @@ const loadPages = async (tell = false) => {
   // and one call says nothing of where it is. Opening the plugin (detect) keeps the one call.
   if (tell) {
     const all = figma.root.children;
-    for (let i = 0; i < all.length; i++) { say(`loading page "${all[i].name}"`, i, all.length); await all[i].loadAsync(); }
+    for (let i = 0; i < all.length; i++) { say(`loading page "${all[i].name}"`, i, all.length); await timed('pages', all[i].loadAsync()); }
     return;
   }
   try { await figma.loadAllPagesAsync(); } catch (e) {
@@ -560,7 +569,7 @@ const swapCache = {};
 /** @param {string} id */
 async function swapName(id) {
   if (!(id in swapCache)) {
-    const node = await figma.getNodeByIdAsync(id);
+    const node = await timed('node', figma.getNodeByIdAsync(id));
     // a variant is named by its set: "sun / Size=20" reads as sun
     swapCache[id] = node ? (node.parent && node.parent.type === 'COMPONENT_SET' ? node.parent.name : node.name) : id;
   }
@@ -1057,7 +1066,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.108.0';
+const VERSION = '0.109.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1111,7 +1120,7 @@ async function notesOf(n) {
   if (!('annotations' in n) || !n.annotations || !n.annotations.length) return null;
   if (!noteCategories) {
     noteCategories = new Map();
-    try { for (const c of await figma.annotations.getAnnotationCategoriesAsync()) noteCategories.set(c.id, c.label); } catch (e) { /* no categories: notes travel without one */ }
+    try { for (const c of await timed('notes', figma.annotations.getAnnotationCategoriesAsync())) noteCategories.set(c.id, c.label); } catch (e) { /* no categories: notes travel without one */ }
   }
   const out = n.annotations
     .map((a) => ({ text: (a.labelMarkdown || a.label || '').trim(), ...(a.categoryId && noteCategories.get(a.categoryId) && { category: noteCategories.get(a.categoryId) }), ...(a.properties && a.properties.length && { properties: a.properties.map((p) => p.type) }) }))
@@ -1142,7 +1151,7 @@ async function componentNotesOf(n) {
     if (!sourceSeen.has(id)) {
       /** @type {any} */
       let src = null;
-      try { src = await figma.getNodeByIdAsync(id); } catch (e) { /* not in this file */ }
+      try { src = await timed('node', figma.getNodeByIdAsync(id)); } catch (e) { /* not in this file */ }
       let notes = null;
       let c = src && src.parent;
       while (c && c.type !== 'COMPONENT') c = c.parent;
@@ -1440,7 +1449,7 @@ async function walk(n, depth, at, inInstance = false) {
     }
   }
   if (n.type === 'INSTANCE') {
-    const mc = await n.getMainComponentAsync();
+    const mc = await timed('main', n.getMainComponentAsync());
     // named as the library names the component (page namespace included),
     // so an instance of Graphic/Switch is not read as the Switch control
     const owner = mc && mc.parent && mc.parent.type === 'COMPONENT_SET' ? mc.parent : mc;
@@ -1960,7 +1969,7 @@ async function preferredName(/** @type {any} */ x) {
   try {
     // (an import Figma leaves unanswered is a lookup given up on, as a variable's: counted in `unanswered`, so the
     // store refuses the snapshot rather than keep a null it cannot tell from a key that names nothing)
-    const skip = timedOut > 2, node = /** @type {any} */ (await answered(() => x && x.type === 'COMPONENT_SET' ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)));
+    const skip = timedOut > 2, node = /** @type {any} */ (await answered(() => x && x.type === 'COMPONENT_SET' ? timed('import', figma.importComponentSetByKeyAsync(key)) : timed('import', figma.importComponentByKeyAsync(key))));
     if (node === MISSED) gaveUp(key, 'component', skip);
     else name = node ? (node.type === 'COMPONENT' && node.parent && node.parent.type === 'COMPONENT_SET' ? node.parent.name : node.name) : null;
   } catch (e) { name = null; }
@@ -2139,7 +2148,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       if (withIcons) {
         const shown = s.type === 'COMPONENT_SET' ? (s.defaultVariant || s.children[0]) : s;
         try {
-          const bytes = await shown.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } });
+          const bytes = await timed('export', shown.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } }));
           /** @type {{ name: string, w: number, h: number, png: string, dark?: string, anatomy?: any, variants?: {name: string, png: string, dark?: string}[] }} */
           const preview = { name: componentName(s), w: Math.round(shown.width), h: Math.round(shown.height), png: figma.base64Encode(bytes) };
           previews.push(preview);
@@ -2288,13 +2297,13 @@ async function collectScreens() {
       // Scaled so the longest side is 1200: this is compared as regions, not
       // as pixels — two rasterisers never agree pixel for pixel — and a full
       // 9794-tall export would cost more than it tells.
-      let image = null;
-      try {
-        const scale = Math.min(1, 1200 / Math.max(f.width, f.height));
-        const bytes = await f.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: scale } });
-        image = { scale, data: figma.base64Encode(bytes) };
-      } catch (e) { /* a frame that will not export still sends its tree */ }
-      const tree = await walk(f, 0);
+      // (the export runs while the walk reads: the walk changes nothing in the file, so neither sees the other)
+      const scale = Math.min(1, 1200 / Math.max(f.width, f.height));
+      const [image, tree] = await Promise.all([
+        Promise.resolve().then(() => timed('export', f.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: scale } })))
+          .then((bytes) => ({ scale, data: figma.base64Encode(bytes) })).catch(() => null), // a frame that will not export, or encode, still sends its tree
+        walk(f, 0),
+      ]);
       screens.push({ section, page: page.name, frame: f.name, id: f.id, devStatus, image, tree });
     }
   }
@@ -2343,6 +2352,7 @@ if (!HEADLESS) {
         const mode = await kind();
         if (refusedKind) throw new Error(`the router refused to answer for this file, so nothing was read. Its cause: ${refusedKind}`);
         /** @type {any} */ let payload;
+        timing = {}; const began = Date.now();
         try {
           payload = mode === 'library' ? await collectLibrary(msg.icons !== false) : await collectScreens();
         } catch (e) {
@@ -2351,9 +2361,12 @@ if (!HEADLESS) {
           // cause a designer can act on; where it stopped does.
           throw new Error(`the snapshot stopped while reading the file, so nothing was sent (${message(e)}). Snapshot again; if it stops at the same place, reload the plugin (Plugins › Development › Reload).`);
         } finally { if (scratchPage) { scratchPage.remove(); scratchPage = null; } }
-        const report = 'components' in payload
+        const report = ('components' in payload
           ? `${payload.components.length} components, ${payload.iconSets.length} icon sets${msg.icons !== false ? ' exported' : ' named'}, ${(payload.graphics || []).length} graphics`
-          : `${payload.screens.filter((s) => s.tree).length} of ${payload.screens.length} frames ready for dev`;
+          : `${payload.screens.filter((s) => s.tree).length} of ${payload.screens.length} frames ready for dev`)
+          // where the run's time went: its length, then each kind of Figma call it waited on, slowest first (`[count, ms]`)
+          + `, read in ${Math.round((Date.now() - began) / 1000)} s (calls overlap: ${Object.entries(timing).sort((a, b) => b[1][1] - a[1][1]).map(([k, [n, ms]]) => `${k} ${n}× ${(ms / 1000).toFixed(1)} s`).join(', ') || 'no Figma calls'})`;
+        ('tokens' in payload ? payload.tokens : payload)._meta.timing = { ms: Date.now() - began, calls: timing };
         // Nothing listening: the snapshot is handed to the UI as a file to
         // save, so the plugin works for someone with no router and no repo.
         if (!(await reachable())) {

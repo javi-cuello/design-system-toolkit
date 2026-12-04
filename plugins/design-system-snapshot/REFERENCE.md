@@ -42,6 +42,8 @@ A component set Figma holds in error ("Component set has existing errors") canno
 
 The manifest sets `enablePrivatePluginApi`, so a development run carries `_meta.fileKey` too, and the router addresses a payload by it. The plugin also stamps `_meta.fileId` into the document once. A duplicated file carries that id too, but its key is its own, so it is never written as the original. A project's context document states both ids (snapshot-standard rule 2).
 
+A window run says where its time went: `_meta.timing` (a library's under `tokens._meta`) holds the run's length in `ms` and, under `calls`, each kind of Figma call it waited on (`style`, `variable`, `collection`, `list`, `node`, `main`, `import`, `export`, `pages`, `notes`) as `[count, ms]`, and the finished message names them, slowest first (0.109.0 on). Calls made at once (a screen's export and its walk) each count their own wait, so the kinds can add up to more than the run. No reader stores it.
+
 ## Expects of the library
 **Text styles from another library.** A component file whose type lives in a foundations file has no local text style; the walk sends, beside the local ones, each text style another library publishes that its components' text uses, marked `remote` (a local style of the same name is that one).
 

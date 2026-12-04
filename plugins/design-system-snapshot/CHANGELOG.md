@@ -1,6 +1,13 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.109.0] - 2026-12-04
+### Added
+- **A run says where its time went** (`_meta.timing`, a library's under `tokens._meta`: the run's `ms` and, per kind of Figma call it waited on, `[count, ms]`), and the finished message names the kinds, slowest first. A screens file read slowly gave no clue which call it waited on.
+### Changed
+- **A style's name is asked once a run** (`styleName`, cleared with the other lookups each run): a screen names the same few styles on thousands of layers, each asked of Figma again. The output is the same.
+- **A screen's PNG is exported while its tree is walked**, not after: the walk changes nothing in the file, so the export and the tree are the same.
+
 ## [0.108.0] - 2026-12-03
 ### Changed
 - **A component set records its own stroke, minimum and maximum, as a frame does** (`set.strokes`, `strokeSides`, `strokeAlign`, `strokesInLayout`, `bindings.strokeWeight`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`; one owner each, `strokeOf` and `sizeLimits`, for a frame and a set). A set whose stroke takes room in its auto layout keeps its variants that far in from its padding, and a drawing that could not see it took none: 38 components of one library drawn 2 px short, each variant 1 px off. A set in auto layout says whether it takes room either way, so one with no stroke is told from an older walk's. A library snapshotted again records them.
