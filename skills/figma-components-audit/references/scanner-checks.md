@@ -24,6 +24,7 @@
 | Engine | What it is | Who runs it |
 |---|---|---|
 | `scanner/audit.js` | The audit | A session, and the dashboard too. So an audit gives the same result whoever launched it. |
+| `scripts/from-snapshot.mjs` | `scanner/audit.js`'s checks over a stored snapshot | The audit service, whenever a delivery settles ([scan-and-probes.md](scan-and-probes.md)). |
 | `scripts/probes.js` | The session's other deterministic work, as `FCA.*` functions | A session only, loaded once per file ([scan-and-probes.md](scan-and-probes.md), *Loading the probes*). Nothing in it feeds the dashboard. |
 
 `scripts/probes.js` holds discovery, the checks still at `backlog` or `session` in `scanner/checks.json`, and the fix recipes. A probe runs only when a session calls it. It is not in the scanner until it is ported; the backlog lives in `scanner/checks.json` ([the last section](#coverage-and-the-porting-backlog--see-scannerchecksjson)).

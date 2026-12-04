@@ -50,7 +50,11 @@ The service also files rows by itself, with nothing open and no button
 pressed, each from a check that lives elsewhere: the tokens and icon
 libraries' own checks whenever the snapshot's tokens settle
 (`figma-foundations-audit`, `scripts/library.mjs`, the same checks the audit's
-tokens and icons stages run live); a library's consistency
+tokens and icons stages run live); a components library's own audit from
+the store whenever a delivery settles (`figma-components-audit`,
+`scripts/from-snapshot.mjs`, through `stored-components.mjs`: the scanner's
+candidates unjudged, rows minted as `snapshot (unjudged)`, no measures, and no
+row closed under a family the store cannot see, its `unseen`); a library's consistency
 with itself whenever the snapshot index settles
 (`tools/component-contract/analyze.mjs`, under the target `consistency`); the
 breaking changes the store graded (`breaking.mjs`); and the code audit, re-run

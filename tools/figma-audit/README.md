@@ -58,6 +58,7 @@ node tools/figma-audit/check-services.mjs
 | `providers.mjs` | the model providers the chat and judgement call: Anthropic, else OpenAI |
 | `frames.mjs` | the WebSocket transport |
 | `rows.mjs` | the record's one writer |
+| `stored-components.mjs` | the components audit from the stored snapshot, as a payload for the writer |
 | `audit-row.mjs` | a row's component, and whether it is open |
 | `fix-queue.mjs` | prints the open rows |
 | `scores.mjs` | prints component scores |
@@ -85,6 +86,7 @@ The routes, the page's constraints and what needs a restart are in [REFERENCE.md
 
 ```sh
 node tools/figma-audit/test-rows.mjs           # the record's one writer, on fixture records
+node tools/figma-audit/test-stored-components.mjs  # the components audit filed from a stored snapshot
 node tools/figma-audit/test-fix-queue.mjs      # the queue text, against the golden files in fixtures/
 node tools/figma-audit/test-routes.mjs         # the HTTP routes, on a real service over a scratch project
 node tools/figma-audit/test-claude.mjs         # the /claude proxy and its cap, against a fake API; the port guard

@@ -705,5 +705,31 @@ expect("rowId is the page's old key when free", rowId("Icon button", 'hidden lay
   expect("…and one whose account changed takes the run's time", rec2.rows[id].updatedAt, "2026-09-13T10:00:00.000Z");
 }
 
+// `unseen`: a full run names the key prefixes it could not see, and leaves their rows open
+{
+  const seed = () => ({ rows: {}, libraries: { K: { name: "Lib", metrics: {} } } });
+  const base = { owner: "figma-components-audit", fileKey: "K", full: true, scope: ["Chip"], ran: ["structure", "tokens"] };
+  const rows = [
+    { where: "Chip", check: "Icon is hidden in every variant", key: "structure|hidden|/Icon", rule: "structure", fix: ["Hidden."], rec: ["Delete it."] },
+    { where: "Chip", check: "Frame is a group", key: "structure|group|/Frame", rule: "structure", fix: ["Group."], rec: ["Frame it."] },
+    { where: "Chip", check: "Fill binds another library", key: "tokens|off-library|fills|/", rule: "tokens", fix: ["Off."], rec: ["Rebind."] },
+  ];
+  const rec = seed();
+  applyRows(rec, Object.assign({}, base, { findings: rows }), NOW);
+  const out = applyRows(rec, Object.assign({}, base, { unseen: ["structure|hidden", "tokens|off-library"], findings: [] }), NOW);
+  const open = (k) => Object.values(rec.rows).find((r) => r.key === k).done === false;
+  expect("a row under an unseen prefix is not closed by a full run that raised nothing", [open("structure|hidden|/Icon"), open("tokens|off-library|fills|/")], [true, true]);
+  expect("…while a row of the same rule outside it closes", [open("structure|group|/Frame"), out.closed], [false, 1]);
+  const rec2 = seed();
+  applyRows(rec2, Object.assign({}, base, { findings: rows }), NOW);
+  applyRows(rec2, Object.assign({}, base, { unseen: ["structure|hid"], findings: [] }), NOW);
+  expect("a prefix matches whole key segments only, never part of one", Object.values(rec2.rows).filter((r) => !r.done).length, 0);
+  const rec3 = { rows: { x: { where: "Chip", check: "Old hidden layer", rule: "structure", owner: "figma-components-audit", done: false, fix: [], rec: [] } } };
+  applyRows(rec3, Object.assign({}, base, { unseen: ["structure|hidden"], findings: [] }), NOW);
+  expect("a row with no key is held by its rule, since it cannot say which finding it is", rec3.rows.x.done, false);
+  let threw = null; try { applyRows(seed(), Object.assign({}, base, { unseens: [] })); } catch (e) { threw = e.message; }
+  expect("a misspelt field is still refused", /unknown payload field/.test(threw || ""), true);
+}
+
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
 process.exit(failed ? 1 : 0);

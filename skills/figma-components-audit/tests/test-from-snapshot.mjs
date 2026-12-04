@@ -1,0 +1,75 @@
+// The scanner's facts from a stored snapshot (scripts/from-snapshot.mjs), on a hand-made store in the store's own
+// shape: each of the adapter's rules has a layer here that a reading without it gets wrong.
+//   node skills/figma-components-audit/tests/test-from-snapshot.mjs
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { factsFromSnapshot, auditStored, loadCheckFacts, UNSEEN } from "../scripts/from-snapshot.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const FX = JSON.parse(readFileSync(join(here, "fixtures", "stored-slice.json"), "utf8"));
+let failed = 0, passed = 0;
+function expect(name, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) passed++; else { failed++; console.log("FAIL " + name + "\n  got  " + JSON.stringify(got) + "\n  want " + JSON.stringify(want)); }
+}
+const fresh = () => JSON.parse(JSON.stringify(FX));
+const input = (fx) => ({ pages: fx.tokens._meta.sources.K1.pages, specs: fx.specs, tokens: fx.tokens, fileKey: fx.fileKey });
+const keys = (out) => out.audited.flatMap((e) => e.candidates.map((c) => e.set + " | " + c.key));
+const stored = (fx = fresh()) => auditStored(input(fx), fx.settings.tokens, fx.settings.optionOrder);
+const setOf = (facts, name) => facts.pages.flatMap((p) => p.sets).find((s) => s.name === name);
+
+let out = await stored();
+expect("the stored slice raises only its one real finding", keys(out), ["_Label | properties|single-option|Size"]);
+expect("a stored run claims the families checkFacts ran", out.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility", "states", "schema", "annotations"]);
+expect("and names the families it cannot see", out.unseen, UNSEEN);
+
+// Rule 1: only COMPONENT variants
+const F = factsFromSnapshot(input(fresh()));
+expect("rule 1: a FRAME rendering with a boolean on is not a variant", setOf(F.facts, "Button").children.map((v) => v.name), ["State=Rest", "State=Hover", "State=Loading"]);
+{ const fx = fresh(); for (const v of fx.specs[0].variants) v.type = "COMPONENT";
+  expect("…read as variants, they raise a state that renders nothing", keys(await stored(fx)).filter((k) => k.includes("states|")), ["Button | states|State=Hover, Show icon=True", "Button | states|gap|Show icon=True"]); }
+
+// Rule 2: findAll, for a layer at opacity 0 through a variable 0 in every mode
+expect("rule 2: each variant answers findAll", setOf(F.facts, "Button").children.every((v) => typeof v.findAll === "function"), true);
+{ const checkFacts = await loadCheckFacts(), f = factsFromSnapshot(input(fresh()));
+  for (const v of setOf(f.facts, "Button").children) delete v.findAll;
+  const r = await checkFacts(f.facts, FX.settings.tokens, FX.settings.optionOrder, [], f.resolveVar, f.file);
+  expect("…without it the label hidden under the spinner is judged as text on its surface",
+    r.audited.flatMap((e) => e.candidates.map((c) => c.key)).filter((k) => k.startsWith("accessibility|contrast")), ["accessibility|contrast|/Content/Label"]); }
+expect("resolveVar says a variable that is 0 in every mode is zero", await F.resolveVar("Opacity/loading"), { name: "Opacity/loading", collection: "Primitives", key: null, zero: true });
+
+// Rule 3: a property the links name counts as used
+expect("rule 3: the set carries the properties its links name", setOf(F.facts, "Button").linked, ["Show icon", "Label"]);
+{ const fx = fresh(); fx.specs[0].links = { Label: fx.specs[0].links.Label };
+  expect("…without it, the boolean whose layer is hidden by default reads as unused", keys(await stored(fx)).filter((k) => k.includes("unused")), ["Button | properties|unused|Show icon"]); }
+expect("a layer's reference comes from the links, by its path", setOf(F.facts, "Button").children[0].children[0].children[0].componentPropertyReferences, { characters: "Label" });
+
+// Rule 4: an instance the store did not walk takes the stored main's variant's children
+const lab = setOf(F.facts, "Icon button").children[0].children[0];
+expect("rule 4: an unwalked instance holds its main's layers", lab.children.map((c) => c.type + " " + c.name), ["TEXT Label"]);
+expect("…and its main is the stored set's variant", [lab.mainComponent.name, lab.mainComponent.parent.name, lab.mainComponent.parent.children.length], ["Size=md", "_Label", 1]);
+{ const fx = fresh(); fx.specs = fx.specs.filter((s) => s.name !== "_Label");
+  expect("…without the main's layers, an icon button whose label is a part reads as having no name",
+    keys(await stored(fx)).filter((k) => k.includes("accessibility|name")), ["Icon button | accessibility|name"]); }
+
+// Unseen: a finding under a family the store cannot see is never raised from it
+{ const checkFacts = await loadCheckFacts(), f = factsFromSnapshot(input(fresh()));
+  const raw = await checkFacts(f.facts, FX.settings.tokens, FX.settings.optionOrder, [], f.resolveVar, f.file);
+  expect("the store keeps no lock, so the raw scan reads the overlay as unlocked", raw.audited.flatMap((e) => e.candidates.map((c) => c.key)).filter((k) => k.startsWith("structure|overlay")), ["structure|overlay|State layer"]);
+  expect("…and the stored run drops it, since its family is unseen", keys(out).filter((k) => k.includes("overlay")), []); }
+
+// Tokens: bindings by name, a styled text's font bindings from its style, the file's local counts
+const label = setOf(F.facts, "Button").children[0].children[0].children[0];
+expect("a styled text takes its style's font bindings", Object.keys(label.boundVariables).sort(), ["fills", "fontFamily", "fontSize", "fontStyle"]);
+expect("a bound fill's colour is the token's, in the default mode", label.fills[0].color, { r: 17 / 255, g: 17 / 255, b: 17 / 255 });
+expect("the file counts only the tokens it owns, as the live scan does", [F.file.collections.length, F.file.variables, F.file.textStyles, F.file.effectStyles, F.file.pages], [1, 1, 0, 0, 4]);
+{ const g = factsFromSnapshot({ ...input(fresh()), specs: [Object.assign(fresh().specs[0], { variants: [Object.assign(fresh().specs[0].variants[0], { modes: { Semantic: "Dark" } })] })] });
+  expect("a layer set to a mode reads its bound colours in that mode", setOf(g.facts, "Button").children[0].fills[0].color, { r: 0, g: 0, b: 0 }); }
+expect("a page with no stored component is still listed, in order", F.facts.pages.map((p) => p.name), ["Cover", "❖ Button", "❖ Icon button", "_Parts"]);
+{ const fx = fresh(); fx.specs[2].variants[0].children[0] = { name: "Gone", type: "INSTANCE", w: 1, h: 1, instanceOf: null };
+  const f = factsFromSnapshot(input(fx));
+  expect("an instance the plugin recorded with no main has none", await setOf(f.facts, "Spinner").children[0].getMainComponentAsync(), null); }
+
+console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
+process.exit(failed ? 1 : 0);

@@ -11,7 +11,7 @@
 //   node rows.mjs --data <project>/audit/<fileKey>.json [--payload <file>]
 //                                                          (payload from stdin otherwise)
 //
-// Payload: { owner, fileKey?, target?, full?, scope?, exhaustive?, ran?, origin?,
+// Payload: { owner, fileKey?, target?, full?, scope?, exhaustive?, ran?, unseen?, origin?,
 //            language?, findings: [...], dismissed?: [...], dryRun? }
 //   owner    the skill filing, e.g. "figma-foundations-audit"; required
 //   target   component-validator's code target; a row belongs to owner AND target,
@@ -23,6 +23,10 @@
 //            exists and a row naming anything else is about one renamed or removed
 //   ran      the checks the run exercised; a rule it did not run may not close
 //            rows. REQUIRED from an owner whose scanner reports it (REPORTS_RAN).
+//   unseen   key prefixes the run could not see (`structure|hidden`): its rule ran,
+//            but not over what these keys are about, so a row under one is never
+//            closed by it. A stored snapshot keeps no hidden layer, so the
+//            components scan from the store cannot say a hidden layer is gone.
 //   findings [{ where, check, key?, rule?, sev?, bucket?, node?, visible?, lands?, fix?[], rec?[] }]
 //            `check` is the scanner's own wording; `fix`/`rec` short claims;
 //            `key` is what the finding is ABOUT — rule, subject, layer path,
@@ -160,7 +164,7 @@ const list = (v, fallback) => {
  * nothing is closed, and the result names the clause. An unknown field is an
  * error, because there is no honest reading of it.
  */
-export const PAYLOAD_FIELDS = new Set(["owner", "fileKey", "target", "full", "scope", "exhaustive", "ran",
+export const PAYLOAD_FIELDS = new Set(["owner", "fileKey", "target", "full", "scope", "exhaustive", "ran", "unseen",
                                        "origin", "language", "findings", "dismissed", "why", "dryRun", "rekey", "close"]);
 // Owners whose scanner reports the checks it ran. A full run from one of them
 // that says nothing about that is not a run the writer can act on.
@@ -574,11 +578,23 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
      * they all ran.
      */
     const ranRules = Array.isArray(payload.ran) ? new Set(payload.ran.map(norm)) : null;
+    /*
+     * …NOR A CHECK THAT RAN OVER LESS THAN THE FILE. `ran` is by rule, and a
+     * rule can run over a reading that lacks what one of its findings is about:
+     * the components scan from a stored snapshot runs `structure`, but the
+     * store keeps no hidden layer, so it can never raise `structure|hidden`,
+     * and closing those rows would say a hidden layer is gone that nothing
+     * looked for. A row under an unseen prefix stays as it is. A row with no
+     * key cannot say which finding it is, so its rule's head stands for it.
+     */
+    const unseen = (Array.isArray(payload.unseen) ? payload.unseen : []).map(norm).filter(Boolean);
+    const blind = (r) => unseen.some((p) => r.key ? (r.key === p || r.key.startsWith(p + "|")) : r.rule && p.split("|")[0] === norm(r.rule));
     for (const [id, r] of Object.entries(rows)) {
       if (!mine(r) || r.done || raised.has(id)) continue;
       const known = !scope || scope.has(norm(r.where)) || scope.has(componentOf(r.where));
       if (!known && !exhaustive) continue;
       if (ranRules && r.rule && !ranRules.has(norm(r.rule))) continue;
+      if (blind(r)) continue;
       const why = norm(payload.why) ? " " + esc(norm(payload.why)) : "";
       rows[id] = Object.assign({}, r, {
         done: true, verified: true, verifiedAt: now,

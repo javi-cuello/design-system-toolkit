@@ -1,8 +1,10 @@
-# Eval cases — figma-components-audit (v2.58.2)
+# Eval cases — figma-components-audit (v2.59.0)
 
-**Walked: 2026-12-04 for 2.58.2** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
+**Walked: 2026-12-04 for 2.59.0** — A146 added and executed: `node tests/test-from-snapshot.mjs` 22 of 22, `node tools/figma-audit/test-stored-components.mjs` 10 of 10, `node tools/figma-audit/test-rows.mjs` 117 of 117. The scanner's one change (a set's `linked`) is absent on every live read, so `node tests/test-audit.mjs` 158 of 158 and every A-case reading the scan hold.
 
-**Walked: 2026-12-04 for 2.58.1** — SKILL.md step 2b, references/record.md and architecture.md reworded; the settings-home case (*Assert the home*) updated to rulings in `decisions.md`; the dated walks that cite the context document's rulings log record where they ran and still hold.
+**Walked: 2026-12-04 for 2.58.3** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
+
+**Walked: 2026-12-04 for 2.58.2** — SKILL.md step 2b, references/record.md and architecture.md reworded; the settings-home case (*Assert the home*) updated to rulings in `decisions.md`; the dated walks that cite the context document's rulings log record where they ran and still hold.
 
 **Walked: 2026-12-02 for 2.58.0** — judge.json gains an `openai` block the service reads only on an OpenAI key; the Anthropic fields every A-case's judge reads are unchanged, so each holds. `node tools/figma-audit/test-claude.mjs` 37 of 37, both providers' judge settings included.
 
@@ -2069,8 +2071,18 @@ Fixture: stand-in nodes (`tests/test-probes.mjs`): a screen with three Button va
 Assert: `uses` counts Button by its set, 3, with each variant's count and the set's description, and Badge by itself; the orphan is not counted; `FCA.guidelines` opens a section on a heading alone on its line (a colon allowed), closes it unread on Behaviour, drops a bullet; `FCA.screensIn` returns the frame and the section's instance, never the hidden frame, the component or the text.
 Runs: node tests/test-probes.mjs — "composed: what was placed is counted by its set…", "guidelines: a heading alone on its line opens its section…", "guidelines: no description, none", "screens: frames and placed instances at the top or in a section…".
 
+<<<<<<< HEAD
 ## A145 · A fix's summary is shown before it runs, so it says what the change will do — WALKED 2026-12-04
 Fixture: the dashboard's Fix this on a description finding (`scanner/fix.txt` filled as the dashboard fills it); live, Sonnet 5 at low effort.
 Assert: the reply's `summary` reads as a plan in the present tense ("Adds a description to Chip bar"), never as done ("Added …"), because the dashboard's approval window shows it under the Run button before anything runs; the refusal reply keeps its fixed text, which starts "Not fixed", and the dashboard offers no Run for it.
 Runs: node tools/docs-site/test-dashboard-logic.mjs — "the prompt's refusal ("Not fixed: …") is never offered to run"; the tense is the model's, so walked live, not run.
 Walked live: 2026-12-04, three low-effort calls on the filled prompt (~/Projects/temp/fix-latency/probe.mjs).
+=======
+## A146 · A stored snapshot is scanned as the live file would be, and says what it cannot see — WALKED 2026-12-04
+Fixture: `tests/fixtures/stored-slice.json`, a store in its own shape: a Button with a boolean whose layer is hidden by default (absent), two FRAME renderings with the boolean on, a Loading label under a spinner at opacity 0 through a variable 0 in every mode; an Icon button whose only text is in an unwalked `_Label` instance, and a state layer the overlay rule reads; tokens from two libraries, one collection local.
+Assert: the stored run raises only `_Label`'s single-option axis; only COMPONENT variants are read; each variant answers `findAll`; the set's `linked` carries the properties its links name; an unwalked instance holds its stored main's variant's layers; a styled text takes its style's font bindings; bound colours read the default mode or the layer's mode; the file counts only its own tokens; `unseen` names off-library, hidden, disabled-paint, overlay and variant-description, and no finding under one is raised; filed, a row it no longer raises closes, a row under an unseen family stays open, a minted row says `snapshot (unjudged)`, and no measures are sent.
+Negative: each rule removed raises a false row (a state that renders nothing, 1.1:1 contrast, an unused boolean, an icon button with no name); an overlay read as unlocked; an empty store filed as a clean full run.
+Runs: node tests/test-from-snapshot.mjs; node tools/figma-audit/test-stored-components.mjs; node tools/figma-audit/test-rows.mjs ("a row under an unseen prefix is not closed…", "…while a row of the same rule outside it closes", "a prefix matches whole key segments only…", "a row with no key is held by its rule…").
+Walked on a real store: 2026-12-04, read-only on one project's web components library: 43 rows, each one of the 44 open rows its live audit filed (the 44th, a description, written since); 68 without the four rules.
+
+>>>>>>> 42d250352 (figma-components-audit 2.59.0: the components audit re-runs from the stored snapshot (b54c9336))

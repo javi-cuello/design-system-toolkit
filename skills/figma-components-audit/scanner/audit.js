@@ -842,8 +842,9 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           F.push({sev:"review",rule:"accessibility",key:"accessibility|name",text:"This interactive component has no text of its own, no text property and no annotation for its name, so a screen reader has nothing to announce",
             advice:"Add a text property for its accessible name, or a Dev Mode annotation that names it."});
       }
-      // unused non-variant properties
-      const refs=new Set(); const sc=n=>{const r=n.componentPropertyReferences;if(r)for(const k of Object.keys(r))if(r[k])refs.add(r[k]);if("children" in n)n.children.forEach(sc);}; vs.forEach(sc);
+      // unused non-variant properties. `linked`: facts read from a stored snapshot, which keeps no hidden layer, carry
+      // the properties its spec's `links` says some layer takes, hidden ones included (scripts/from-snapshot.mjs).
+      const refs=new Set(set.linked||[]); const sc=n=>{const r=n.componentPropertyReferences;if(r)for(const k of Object.keys(r))if(r[k])refs.add(r[k]);if("children" in n)n.children.forEach(sc);}; vs.forEach(sc);
       // An error, and the text carries the consequence: Figma drops the whole
       // component at publication while one exists. As a bare "warning" the judge
       // wrote "adds noise to the props table" and filed it beside questions,

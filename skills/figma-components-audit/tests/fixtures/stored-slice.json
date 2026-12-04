@@ -1,0 +1,800 @@
+{
+ "_note": "A stored snapshot in the store's own shape (figma.json resolved, tokens.json), hand-made for scripts/from-snapshot.mjs: each adapter rule has a layer here that a reading without it gets wrong.",
+ "settings": {
+  "tokens": {
+   "semantic": "Semantic",
+   "stateAxis": "State",
+   "textRole": "Text",
+   "overlayComponents": [
+    "State layer"
+   ]
+  },
+  "optionOrder": {
+   "State": [
+    "Rest",
+    "Hover",
+    "Loading"
+   ]
+  }
+ },
+ "fileKey": "K1",
+ "tokens": {
+  "_meta": {
+   "sources": {
+    "K1": {
+     "pages": [
+      "Cover",
+      "❖ Button",
+      "❖ Icon button",
+      "_Parts"
+     ],
+     "owns": {
+      "collections": [
+       "Local"
+      ],
+      "textStyles": [],
+      "effects": []
+     }
+    }
+   }
+  },
+  "collections": {
+   "Semantic": {
+    "modes": [
+     "Light",
+     "Dark"
+    ],
+    "defaultMode": "Light",
+    "values": {
+     "Light": {
+      "Colour/Bg/default": "#ffffff",
+      "Colour/Bg/hover": "#eeeeee",
+      "Colour/Text/strong": "#111111",
+      "Colour/Text/on-emphasis": "#ffffff",
+      "Colour/Icon/default": "#333333"
+     },
+     "Dark": {
+      "Colour/Bg/default": "#000000",
+      "Colour/Bg/hover": "#222222",
+      "Colour/Text/strong": "#eeeeee",
+      "Colour/Text/on-emphasis": "#000000",
+      "Colour/Icon/default": "#cccccc"
+     }
+    }
+   },
+   "Primitives": {
+    "modes": [
+     "Value"
+    ],
+    "defaultMode": "Value",
+    "values": {
+     "Value": {
+      "Spacing/0": 0,
+      "Spacing/8": 8,
+      "Opacity/loading": 0,
+      "Font/Family/body": "Inter",
+      "Font/Size/14": 14,
+      "Font/Weight/regular": 400
+     }
+    },
+    "remote": true
+   },
+   "Local": {
+    "modes": [
+     "On",
+     "Off"
+    ],
+    "defaultMode": "On",
+    "values": {
+     "On": {
+      "Flag": "True"
+     },
+     "Off": {
+      "Flag": "False"
+     }
+    }
+   }
+  },
+  "textStyles": [
+   {
+    "name": "Body/md",
+    "family": "Inter",
+    "weight": "Regular",
+    "size": 14,
+    "remote": true,
+    "bound": {
+     "fontFamily": {
+      "collection": "Primitives",
+      "name": "Font/Family/body"
+     },
+     "fontSize": {
+      "collection": "Primitives",
+      "name": "Font/Size/14"
+     },
+     "fontWeight": {
+      "collection": "Primitives",
+      "name": "Font/Weight/regular"
+     }
+    }
+   }
+  ],
+  "effects": [
+   {
+    "name": "Shadow",
+    "remote": true
+   }
+  ],
+  "paintStyles": []
+ },
+ "specs": [
+  {
+   "name": "Button",
+   "id": "1:1",
+   "page": "❖ Button",
+   "description": "A button.",
+   "key": "kb",
+   "props": {
+    "Show icon": "BOOLEAN",
+    "Label": "TEXT",
+    "State": [
+     "Rest",
+     "Hover",
+     "Loading"
+    ]
+   },
+   "defaultVariant": "State=Rest",
+   "links": {
+    "Show icon": {
+     "kind": "visible",
+     "layers": [
+      [
+       "Icon"
+      ]
+     ]
+    },
+    "Label": {
+     "kind": "characters",
+     "layers": [
+      [
+       "Content",
+       "Label"
+      ]
+     ]
+    }
+   },
+   "variants": [
+    {
+     "name": "State=Rest",
+     "type": "COMPONENT",
+     "w": 80,
+     "h": 32,
+     "x": 0,
+     "y": 0,
+     "layout": "HORIZONTAL",
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gap": 8,
+     "align": "MIN/CENTER",
+     "sizing": "HUG/HUG",
+     "bindings": {
+      "pad": [
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0"
+      ],
+      "gap": "Spacing/8"
+     },
+     "children": [
+      {
+       "name": "Content",
+       "type": "FRAME",
+       "w": 80,
+       "h": 32,
+       "x": 0,
+       "y": 0,
+       "layout": "HORIZONTAL",
+       "pad": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "gap": 8,
+       "align": "MIN/CENTER",
+       "sizing": "HUG/HUG",
+       "bindings": {
+        "pad": [
+         "Spacing/0",
+         "Spacing/0",
+         "Spacing/0",
+         "Spacing/0"
+        ],
+        "gap": "Spacing/8"
+       },
+       "children": [
+        {
+         "name": "Label",
+         "type": "TEXT",
+         "w": 40,
+         "h": 20,
+         "x": 0,
+         "y": 0,
+         "sizing": "HUG/HUG",
+         "fills": [
+          "Colour/Text/strong"
+         ],
+         "text": "Label",
+         "textStyle": "Body/md",
+         "textAlign": "LEFT",
+         "textAutoResize": "WIDTH_AND_HEIGHT"
+        }
+       ]
+      }
+     ],
+     "fills": [
+      "Colour/Bg/default"
+     ]
+    },
+    {
+     "name": "State=Hover",
+     "type": "COMPONENT",
+     "w": 80,
+     "h": 32,
+     "x": 0,
+     "y": 0,
+     "layout": "HORIZONTAL",
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gap": 8,
+     "align": "MIN/CENTER",
+     "sizing": "HUG/HUG",
+     "bindings": {
+      "pad": [
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0"
+      ],
+      "gap": "Spacing/8"
+     },
+     "children": [
+      {
+       "name": "Content",
+       "type": "FRAME",
+       "w": 80,
+       "h": 32,
+       "x": 0,
+       "y": 0,
+       "layout": "HORIZONTAL",
+       "pad": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "gap": 8,
+       "align": "MIN/CENTER",
+       "sizing": "HUG/HUG",
+       "bindings": {
+        "pad": [
+         "Spacing/0",
+         "Spacing/0",
+         "Spacing/0",
+         "Spacing/0"
+        ],
+        "gap": "Spacing/8"
+       },
+       "children": [
+        {
+         "name": "Label",
+         "type": "TEXT",
+         "w": 40,
+         "h": 20,
+         "x": 0,
+         "y": 0,
+         "sizing": "HUG/HUG",
+         "fills": [
+          "Colour/Text/strong"
+         ],
+         "text": "Label",
+         "textStyle": "Body/md",
+         "textAlign": "LEFT",
+         "textAutoResize": "WIDTH_AND_HEIGHT"
+        }
+       ]
+      }
+     ],
+     "fills": [
+      "Colour/Bg/hover"
+     ]
+    },
+    {
+     "name": "State=Loading",
+     "type": "COMPONENT",
+     "w": 80,
+     "h": 32,
+     "x": 0,
+     "y": 0,
+     "layout": "HORIZONTAL",
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gap": 8,
+     "align": "MIN/CENTER",
+     "sizing": "HUG/HUG",
+     "bindings": {
+      "pad": [
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0"
+      ],
+      "gap": "Spacing/8"
+     },
+     "children": [
+      {
+       "name": "Spinner",
+       "type": "INSTANCE",
+       "w": 16,
+       "h": 16,
+       "x": 0,
+       "y": 0,
+       "instanceOf": "Spinner",
+       "instanceOfId": "3:1",
+       "props": {}
+      },
+      {
+       "name": "Content",
+       "type": "FRAME",
+       "w": 80,
+       "h": 32,
+       "x": 0,
+       "y": 0,
+       "layout": "HORIZONTAL",
+       "pad": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "gap": 8,
+       "align": "MIN/CENTER",
+       "sizing": "HUG/HUG",
+       "bindings": {
+        "pad": [
+         "Spacing/0",
+         "Spacing/0",
+         "Spacing/0",
+         "Spacing/0"
+        ],
+        "gap": "Spacing/8",
+        "opacity": "Opacity/loading"
+       },
+       "children": [
+        {
+         "name": "Label",
+         "type": "TEXT",
+         "w": 40,
+         "h": 20,
+         "x": 0,
+         "y": 0,
+         "sizing": "HUG/HUG",
+         "fills": [
+          "Colour/Text/on-emphasis"
+         ],
+         "text": "Label",
+         "textStyle": "Body/md",
+         "textAlign": "LEFT",
+         "textAutoResize": "WIDTH_AND_HEIGHT"
+        }
+       ],
+       "opacity": 0
+      }
+     ],
+     "fills": [
+      "Colour/Bg/default"
+     ]
+    },
+    {
+     "name": "State=Rest, Show icon=True",
+     "type": "FRAME",
+     "w": 80,
+     "h": 32,
+     "x": 0,
+     "y": 0,
+     "layout": "HORIZONTAL",
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gap": 8,
+     "align": "MIN/CENTER",
+     "sizing": "HUG/HUG",
+     "bindings": {
+      "pad": [
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0"
+      ],
+      "gap": "Spacing/8"
+     },
+     "children": [
+      {
+       "name": "Content",
+       "type": "FRAME",
+       "w": 80,
+       "h": 32,
+       "x": 0,
+       "y": 0,
+       "layout": "HORIZONTAL",
+       "pad": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "gap": 8,
+       "align": "MIN/CENTER",
+       "sizing": "HUG/HUG",
+       "bindings": {
+        "pad": [
+         "Spacing/0",
+         "Spacing/0",
+         "Spacing/0",
+         "Spacing/0"
+        ],
+        "gap": "Spacing/8"
+       },
+       "children": [
+        {
+         "name": "Label",
+         "type": "TEXT",
+         "w": 40,
+         "h": 20,
+         "x": 0,
+         "y": 0,
+         "sizing": "HUG/HUG",
+         "fills": [
+          "Colour/Text/strong"
+         ],
+         "text": "Label",
+         "textStyle": "Body/md",
+         "textAlign": "LEFT",
+         "textAutoResize": "WIDTH_AND_HEIGHT"
+        }
+       ]
+      }
+     ],
+     "fills": [
+      "Colour/Bg/default"
+     ]
+    },
+    {
+     "name": "State=Hover, Show icon=True",
+     "type": "FRAME",
+     "w": 80,
+     "h": 32,
+     "x": 0,
+     "y": 0,
+     "layout": "HORIZONTAL",
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gap": 8,
+     "align": "MIN/CENTER",
+     "sizing": "HUG/HUG",
+     "bindings": {
+      "pad": [
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0"
+      ],
+      "gap": "Spacing/8"
+     },
+     "children": [
+      {
+       "name": "Content",
+       "type": "FRAME",
+       "w": 80,
+       "h": 32,
+       "x": 0,
+       "y": 0,
+       "layout": "HORIZONTAL",
+       "pad": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "gap": 8,
+       "align": "MIN/CENTER",
+       "sizing": "HUG/HUG",
+       "bindings": {
+        "pad": [
+         "Spacing/0",
+         "Spacing/0",
+         "Spacing/0",
+         "Spacing/0"
+        ],
+        "gap": "Spacing/8"
+       },
+       "children": [
+        {
+         "name": "Label",
+         "type": "TEXT",
+         "w": 40,
+         "h": 20,
+         "x": 0,
+         "y": 0,
+         "sizing": "HUG/HUG",
+         "fills": [
+          "Colour/Text/strong"
+         ],
+         "text": "Label",
+         "textStyle": "Body/md",
+         "textAlign": "LEFT",
+         "textAutoResize": "WIDTH_AND_HEIGHT"
+        }
+       ]
+      }
+     ],
+     "fills": [
+      "Colour/Bg/default"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Icon button",
+   "id": "2:1",
+   "page": "❖ Icon button",
+   "description": "An icon button.",
+   "key": "kib",
+   "props": {
+    "State": [
+     "Rest",
+     "Hover"
+    ]
+   },
+   "defaultVariant": "State=Rest",
+   "links": {},
+   "variants": [
+    {
+     "name": "State=Rest",
+     "type": "COMPONENT",
+     "w": 80,
+     "h": 32,
+     "x": 0,
+     "y": 0,
+     "layout": "HORIZONTAL",
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gap": 8,
+     "align": "MIN/CENTER",
+     "sizing": "HUG/HUG",
+     "bindings": {
+      "pad": [
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0"
+      ],
+      "gap": "Spacing/8"
+     },
+     "children": [
+      {
+       "name": "Label",
+       "type": "INSTANCE",
+       "w": 40,
+       "h": 20,
+       "x": 0,
+       "y": 0,
+       "instanceOf": "_Label / Size=md",
+       "instanceOfId": "4:1",
+       "props": {
+        "Size": "md"
+       }
+      }
+     ],
+     "fills": [
+      "Colour/Bg/default"
+     ]
+    },
+    {
+     "name": "State=Hover",
+     "type": "COMPONENT",
+     "w": 80,
+     "h": 32,
+     "x": 0,
+     "y": 0,
+     "layout": "HORIZONTAL",
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gap": 8,
+     "align": "MIN/CENTER",
+     "sizing": "HUG/HUG",
+     "bindings": {
+      "pad": [
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0"
+      ],
+      "gap": "Spacing/8"
+     },
+     "children": [
+      {
+       "name": "Label",
+       "type": "INSTANCE",
+       "w": 40,
+       "h": 20,
+       "x": 0,
+       "y": 0,
+       "instanceOf": "_Label / Size=md",
+       "instanceOfId": "4:1",
+       "props": {
+        "Size": "md"
+       }
+      },
+      {
+       "name": "State layer",
+       "type": "INSTANCE",
+       "w": 80,
+       "h": 32,
+       "x": 0,
+       "y": 0,
+       "absolute": true,
+       "constraints": "STRETCH/STRETCH",
+       "instanceOf": "State layer",
+       "instanceOfId": "9:1",
+       "instanceOfKey": "ksl",
+       "props": {}
+      }
+     ],
+     "fills": [
+      "Colour/Bg/hover"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Spinner",
+   "id": "3:1",
+   "page": "_Parts",
+   "description": "A spinner.",
+   "key": "ks",
+   "props": {},
+   "variants": [
+    {
+     "name": "Spinner",
+     "type": "COMPONENT",
+     "w": 80,
+     "h": 32,
+     "x": 0,
+     "y": 0,
+     "layout": "HORIZONTAL",
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gap": 8,
+     "align": "MIN/CENTER",
+     "sizing": "HUG/HUG",
+     "bindings": {
+      "pad": [
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0"
+      ],
+      "gap": "Spacing/8"
+     },
+     "children": [
+      {
+       "name": "Shape",
+       "type": "ELLIPSE",
+       "w": 16,
+       "h": 16,
+       "x": 0,
+       "y": 0,
+       "fills": [
+        "Colour/Icon/default"
+       ]
+      }
+     ],
+     "fills": []
+    }
+   ]
+  },
+  {
+   "name": "_Label",
+   "id": "4:1",
+   "page": "_Parts",
+   "description": "The label part of a control.",
+   "key": "kl",
+   "props": {
+    "Size": [
+     "md"
+    ]
+   },
+   "defaultVariant": "Size=md",
+   "variants": [
+    {
+     "name": "Size=md",
+     "type": "COMPONENT",
+     "w": 80,
+     "h": 32,
+     "x": 0,
+     "y": 0,
+     "layout": "HORIZONTAL",
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "gap": 8,
+     "align": "MIN/CENTER",
+     "sizing": "HUG/HUG",
+     "bindings": {
+      "pad": [
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0",
+       "Spacing/0"
+      ],
+      "gap": "Spacing/8"
+     },
+     "children": [
+      {
+       "name": "Label",
+       "type": "TEXT",
+       "w": 40,
+       "h": 20,
+       "x": 0,
+       "y": 0,
+       "sizing": "HUG/HUG",
+       "fills": [
+        "Colour/Text/strong"
+       ],
+       "text": "Label",
+       "textStyle": "Body/md",
+       "textAlign": "LEFT",
+       "textAutoResize": "WIDTH_AND_HEIGHT"
+      }
+     ],
+     "fills": []
+    }
+   ]
+  }
+ ]
+}
