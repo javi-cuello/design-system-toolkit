@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.24.1] - 2026-12-04
+### Changed
+- The snapshot walk it shares regenerated (snapshot plugin 0.109.0): a style's name is asked once a run, and the walk's Figma calls are timed. No check changed.
+
 ## [0.24.0] - 2026-12-03
 ### Changed
 - **The checks show at once.** The open page's checks are listed as the window opens; the whole file's list replaces them once every page is loaded, and Run waits for it. The user found the list slow to appear (2026-12-03).
