@@ -97,8 +97,8 @@ Use Figma's native annotations, which the API can read, or the [GitHub Annotatio
 
 **What good looks like**
 - [moderate] The default order needs no annotation; every layout where visual and logical order could differ has one. <!-- id: design-a11y.focus-order-and-reading-order.1 -->
-- [required] A dialog says where focus lands on open and returns on close (WCAG 2.4.3). <!-- id: design-a11y.focus-order-and-reading-order.2 -->
-- [required] Sticky regions are where a screen risks it; their height and behaviour are designed. <!-- id: design-a11y.focus-order-and-reading-order.3 spec: wcag:2.4.11 -->
+- [required] A dialog says where focus lands on open and returns on close (WCAG 2.4.3). <!-- id: design-a11y.focus-order-and-reading-order.2 spec: wcag:2.4.3 -->
+- [required] Sticky regions are where a screen risks hiding the focused control; their height and behaviour are designed. <!-- id: design-a11y.focus-order-and-reading-order.3 spec: wcag:2.4.11 -->
 
 **How:** [Carbon](https://carbondesignsystem.com/guidelines/accessibility/keyboard/) gives the default: header, main navigation, content "(from left to right, top to bottom)", footer. Annotate the exceptions:
 - [weak] **Multi-column forms:** by row or by column ([Carbon checkbox](https://carbondesignsystem.com/components/checkbox/accessibility)). <!-- id: design-a11y.focus-order-and-reading-order.4 -->
@@ -134,7 +134,7 @@ Give each library component a "needs a focus-order annotation: yes or no" line, 
 - [required] The ring's contrast is measured on every surface a screen places it. <!-- id: design-a11y.focus-visibility.2 spec: wcag:1.4.11 -->
 - [required] Overlays, clipping and sticky regions are checked over the focused control. <!-- id: design-a11y.focus-visibility.3 spec: wcag:2.4.11 -->
 
-**How:** the ring itself is a library decision. At AA, [2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html) and [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) set no thickness; the criterion with numbers is [2.4.13](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html), AAA. Against it an offset 2px ring passes, a ring inside the component needs about 3px, which is why [Red Hat](https://ux.redhat.com/foundations/interactions/focus-indicators/) uses 3px everywhere. A one-colour ring fails on some surface; a two-colour ring built to technique [C40](https://www.w3.org/WAI/WCAG22/Techniques/css/C40) (two bands of at least 2px, 9:1 or more against each other) closes that. On inputs the border can be the indicator, thickened or recoloured with a measured 3:1 change. A field in error keeps its normal ring and the error border thins ([GOV.UK Frontend #1870](https://github.com/alphagov/govuk-frontend/pull/1870) measured red to black at 2.75:1 and fixed the error, not the ring). Controls that take you somewhere may show focus to keyboard users only ([`:focus-visible`](https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-visible)); controls you work inside, text inputs above all, show it to everyone.
+**How:** the ring itself is a library decision. At AA, [2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html) and [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) set no thickness; the criterion with numbers is [2.4.13](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html), AAA (an area of at least a 2px perimeter, 3:1 change contrast). Against it an offset 2px ring passes, a ring inside the component needs about 3px, which is why [Red Hat](https://ux.redhat.com/foundations/interactions/focus-indicators/) uses 3px everywhere. A one-colour ring fails on some surface; a two-colour ring built to technique [C40](https://www.w3.org/WAI/WCAG22/Techniques/css/C40) (two bands of at least 2px, 9:1 or more against each other) closes that. On inputs the border can be the indicator, thickened or recoloured with a measured 3:1 change. A field in error keeps its normal ring and the error border thins ([GOV.UK Frontend #1870](https://github.com/alphagov/govuk-frontend/pull/1870) measured red to black at 2.75:1 and fixed the error, not the ring). Controls that take you somewhere may show focus to keyboard users only ([`:focus-visible`](https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-visible)); controls you work inside, text inputs above all, show it to everyone.
 
 What the screen decides is where the ring lands: on a dark band, over an image, inside a scroll container that clips it, under a sticky header. Draw each control's focused state at least once on each surface it appears on.
 
@@ -164,8 +164,8 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - [weak] A disabled control is dimmed and, where it matters, explained. <!-- id: design-a11y.colour-independence-and-contrast.4 -->
 
 **How:**
-- [required] **Second cue.** Every status colour gets an icon or word; inline links are underlined rather than relying on contrast with the surrounding text ([G183](https://www.w3.org/WAI/WCAG22/Techniques/general/G183)), which needs no measurement; chart series get labels or direct labelling; a selected state changes shape or weight as well. <!-- id: design-a11y.colour-independence-and-contrast.5 spec: wcag:1.4.1 axe:link-in-text-block -->
-- [required] **Text** ([1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)): not rounded: `#767676` on white is 4.54:1 and passes, `#777777` is 4.48:1 and fails, and a one-decimal plugin shows 4.5 for both. Audit pairs, never swatches. <!-- id: design-a11y.colour-independence-and-contrast.6 spec: axe:color-contrast -->
+- [required] **Second cue.** Every status colour gets an icon or word; inline links are underlined ([G183](https://www.w3.org/WAI/WCAG22/Techniques/general/G183) accepts 3:1 against surrounding text instead, but underlining needs no measurement); chart series get labels or direct labelling; a selected state changes shape or weight as well. <!-- id: design-a11y.colour-independence-and-contrast.5 spec: wcag:1.4.1 axe:link-in-text-block -->
+- [required] **Text** ([1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)): large text starts at 18pt or 14pt bold, about 24 and 18.5 CSS px. Not rounded: `#767676` on white is 4.54:1 and passes, `#777777` is 4.48:1 and fails, and a one-decimal plugin shows 4.5 for both. Audit pairs, never swatches. <!-- id: design-a11y.colour-independence-and-contrast.6 spec: axe:color-contrast -->
 - [required] **Non-text** ([1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)): the parts it covers are input borders, meaningful icons, check and radio marks, selected and focused indicators, and chart parts needed to read it. Hover is exempt if it lowers nothing else. Chart lines are measured against the background, not each other; a chart whose values are also in text is exempt. <!-- id: design-a11y.colour-independence-and-contrast.7 spec: wcag:1.4.11 -->
 - [strong] **Composited colour.** Text over images, gradients or translucent fills is measured where it lands. `opacity` on a container lowers everything in it while the tokens still pass (a [code candidate](../../code/candidates.md) records 1.98:1 from tokens measuring 8.5:1). <!-- id: design-a11y.colour-independence-and-contrast.8 -->
 - [required] **Disabled.** The contrast criteria's treatment of inactive components makes disabled a design problem, worked out in [interaction: disabled, hidden or read-only](interaction.md#disabled-hidden-or-read-only). How the dim is drawn is code-standard rule 62; *Composited colour* above is why nothing else is dimmed by opacity. <!-- id: design-a11y.colour-independence-and-contrast.9 spec: wcag:1.4.3 wcag:1.4.11 -->
@@ -181,7 +181,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 
 **Build:**
 - [required] Text and surface come from paired role tokens, never overridden ([tokens: three tiers](../../code/tokens.md#three-tiers)); no `opacity` on a container except for disabled (code-standard rule 62). <!-- id: design-a11y.colour-independence-and-contrast.10 -->
-- [required] Inline links keep their underline; a status carries its word or icon in markup; native controls and the theme are code-standard rule 16. <!-- id: design-a11y.colour-independence-and-contrast.11 spec: axe:link-in-text-block -->
+- [required] Inline links keep their underline (beyond 1.4.1, which G183 also meets at 3:1); a status carries its word or icon in markup; native controls and the theme are code-standard rule 16. <!-- id: design-a11y.colour-independence-and-contrast.11 spec: axe:link-in-text-block -->
 
 **Check:** *Script* — could: on a Figma file, every text variable against every surface it is used on, per mode, unrounded, and border and icon tokens at 3:1; on a built page, each text node against its composited backdrop, underlined inline links, status cells with no text or icon. *Judgement* — does a colour carry meaning here, and is the second cue understood without it?
 
@@ -192,9 +192,9 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 **What good looks like**
 - [strong] Every template has a 320px frame designed alongside the widest. <!-- id: design-a11y.zoom-reflow-and-text-spacing.1 -->
 - [required] Every text container grows with its content. <!-- id: design-a11y.zoom-reflow-and-text-spacing.2 spec: wcag:1.4.12 -->
-- [required] Two-dimensional regions scroll inside a page that does not. <!-- id: design-a11y.zoom-reflow-and-text-spacing.3 spec: wcag:1.4.10 -->
+- [required] Two-dimensional regions (maps, diagrams, data tables) scroll inside a page that does not. <!-- id: design-a11y.zoom-reflow-and-text-spacing.3 spec: wcag:1.4.10 -->
 
-**How:** [1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html), [1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html) and [1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html) give the width, the zoom and the spacing a page is tested at. In the design: hug every text frame vertically; draw the 320px frame with the longest real string; decide what each multi-column region becomes (stacked, a disclosure, its own scroll region); let buttons and chips wrap to two lines. Breakpoints are code-standard rule 54's.
+**How:** [1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html): no two-dimensional scrolling at 320 CSS px wide (256 high for horizontal content), a 1280px window at 400% zoom. [1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html): text to 200% without loss. [1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html): nothing lost at line height 1.5, paragraph spacing 2, letter spacing 0.12 and word spacing 0.16 times the font size; truncation passes only with a way to see the rest ("if there is no mechanism to show the truncated text, it fails"). In the design: hug every text frame vertically; draw the 320px frame with the longest real string; decide what each multi-column region becomes (stacked, a disclosure, its own scroll region); let buttons and chips wrap to two lines. Breakpoints are code-standard rule 54's.
 
 **Cases:**
 - Six navigation links at 320px → wrap them or move them behind a menu button.
@@ -220,7 +220,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - [weak] Visible size and target size are drawn apart: a small icon in a larger frame. <!-- id: design-a11y.target-size.2 -->
 - [required] Each drag's alternative is drawn in the design. <!-- id: design-a11y.target-size.3 spec: wcag:2.5.7 -->
 
-**How:** [2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) sets the minimum and its exceptions; its Understanding text suggests 44px ([2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html), AAA) for important controls. [Apple](https://developer.apple.com/design/human-interface-guidelines/accessibility) defaults to 44pt on iOS, with about 12pt around bezelled controls and 24pt around unbezelled ones; [Android](https://developer.android.com/guide/topics/ui/accessibility/apps) recommends 48dp. The component floor is figma-standard rule 26; the screen adds spacing, density and drag alternatives. For [2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html), a sortable list also moves items with up and down controls; a map also pans with buttons.
+**How:** [2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) sets 24 by 24, with exceptions for spacing (a 24px circle on each small target touches no other), an equivalent control, inline targets, browser-drawn controls and essential presentation; its Understanding text suggests 44px ([2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html), AAA) for important controls. [Apple](https://developer.apple.com/design/human-interface-guidelines/accessibility) defaults to 44pt on iOS, with about 12pt around bezelled controls and 24pt around unbezelled ones; [Android](https://developer.android.com/guide/topics/ui/accessibility/apps) recommends 48dp. The component floor is figma-standard rule 26; the screen adds spacing, density and drag alternatives. For [2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html), a sortable list also moves items with up and down controls; a map also pans with buttons.
 
 **Cases:**
 - Three 16px row actions 4px apart → put each in a 24px frame or move them into a row menu.
@@ -268,7 +268,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 **What good looks like**
 - [weak] One main task and one primary action per screen. <!-- id: design-a11y.cognitive-accessibility.1 -->
 - [weak] Icons that act carry visible labels. <!-- id: design-a11y.cognitive-accessibility.2 -->
-- [weak] No step relies on remembering an earlier one (COGA's objective of processes that do not rely on memory, not a criterion; what 3.3.7 asks is *Redundant entry* below). <!-- id: design-a11y.cognitive-accessibility.3 -->
+- [weak] No step relies on remembering an earlier one ([COGA, Objective 6: ensure processes do not rely on memory](https://www.w3.org/TR/coga-usable/), not a criterion; what 3.3.7 asks is *Redundant entry* below). <!-- id: design-a11y.cognitive-accessibility.3 -->
 - [required] Where help sits across pages is decided once, in the template. <!-- id: design-a11y.cognitive-accessibility.4 spec: wcag:3.2.6 -->
 
 **How:** the W3C note [*Making Content Usable for People with Cognitive and Learning Disabilities*](https://www.w3.org/TR/coga-usable/) (COGA) covers barriers WCAG 2.x does not, and is "not required for conformance". Ask its eight objectives at review of a new template or flow: understand what things are and how to use them; find what they need; clear content; avoid and correct mistakes; help users focus; processes that do not rely on memory; help and support; adaptation and personalisation. In design terms:
@@ -300,7 +300,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - [required] Each sign-in step is read for a memory or transcription test. <!-- id: design-a11y.accessible-authentication.1 spec: wcag:3.3.8 -->
 - [required] Password managers and paste are tested in every credential and code field. <!-- id: design-a11y.accessible-authentication.2 spec: wcag:3.3.8 -->
 
-**How:** [3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html) (AA) sets what a sign-in may ask and the exceptions; its Understanding text counts password managers and copy and paste as aids. Design one code field, or split boxes only if one paste fills them all; a "Show password" control; magic links or passkeys as alternatives.
+**How:** [3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html) (AA) forbids a cognitive function test ("A task that requires the user to remember, manipulate, or transcribe information") in authentication unless there is an alternative, an assisting mechanism, object recognition, or the user's own content; its Understanding text counts password managers and copy and paste as aids. Design one code field, or split boxes only if one paste fills them all; a "Show password" control; magic links or passkeys as alternatives.
 
 **Cases:**
 - A six-box one-time code → one field, or boxes that take a pasted code across all six, tested with a password manager.
@@ -334,7 +334,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 **Accessibility:** 3.3.1 (A); 3.3.3 (AA); 3.3.4 (AA); 1.4.1. Tying the message to the field is code-standard rule 15 and [HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup).
 
 **Build:**
-- [required] The field is styled from `:user-invalid` and `[aria-invalid="true"]`; its message's association is code-standard rule 15, and states as pseudo-classes code-standard rule 9. <!-- id: design-a11y.error-recovery.3 -->
+- [required] The field gets `aria-invalid="true"` and is styled from `:user-invalid` and `[aria-invalid="true"]`; its message's association is code-standard rule 15, and states as pseudo-classes code-standard rule 9. <!-- id: design-a11y.error-recovery.3 -->
 - [weak] Undo restores through the same handler, and a confirm step is a real form. Detail: [HTML semantics: form errors and validation](../../code/html-semantics.md#form-errors-and-validation). <!-- id: design-a11y.error-recovery.4 -->
 
 **Check:** *Script* — could: on a Figma file, inputs with no error variant or no text slot; on a built page, invalid input producing text tied to the field. *Judgement* — does the message say how to fix it, and is every data-changing action recoverable?
@@ -348,7 +348,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - [required] A session that can expire gets its warning and a one-action extend drawn in the design. <!-- id: design-a11y.time-limits.2 spec: wcag:2.2.1 -->
 - [strong] Nothing the user must read or act on disappears by itself. <!-- id: design-a11y.time-limits.3 -->
 
-**How:** [2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html) gives a limit's options and exemptions; the warning and extend is the one a design draws. A toast that vanishes after five seconds is a time limit on reading it ([toasts](../components/toast.md#toasts)).
+**How:** [2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html): each limit can be turned off, adjusted to at least ten times the default, or warned of with at least 20 seconds to extend by a simple action, at least ten times. Real-time events, limits whose extension "would invalidate the activity" and limits over 20 hours are exempt; the warning and extend is the one a design draws. A toast that vanishes after five seconds is a time limit on reading it ([toasts](../components/toast.md#toasts)).
 
 **Cases:**
 - "Row dismissed. Undo" auto-hides after five seconds → keep it until dismissed; it carries an action.
@@ -367,7 +367,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 ## Alternatives for images, media and charts
 
 **What good looks like**
-- [required] Every image instance on a screen is annotated informative (with its text) or decorative (WCAG 1.1.1). <!-- id: design-a11y.alternatives-for-images-media-and-charts.1 -->
+- [required] Every image instance on a screen is annotated informative (with its text) or decorative (WCAG 1.1.1). <!-- id: design-a11y.alternatives-for-images-media-and-charts.1 spec: wcag:1.1.1 -->
 - [required] Every video has a captions control, and captions do not cover essential content. <!-- id: design-a11y.alternatives-for-images-media-and-charts.2 spec: wcag:1.2.2 -->
 - [required] A chart carries its key values or takeaway in text beside it. <!-- id: design-a11y.alternatives-for-images-media-and-charts.3 spec: wcag:1.1.1 -->
 
