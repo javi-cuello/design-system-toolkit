@@ -3037,6 +3037,15 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const two = unsetSlots(code(), { ...design, hasError: { type: 'boolean', default: false, figma: 'Has error' } }, { ...joins, hasError: { arg: 'error', values: { true: 'Label', false: undefined } } });
   ok('one axis to a slot: a second claiming the same slot is left as it was', !!two.validation && !('hasError' in two));
   ok('a boolean so said is read the same way', b.hasError?.type === 'boolean' && b.hasError.default === false && b.hasError.unsetAt === 'false' && emptiedArgs({ error: true }, b).error === slotMark('error') && !('error' in emptiedArgs({ error: false }, b)));
+  { const { wordsOf } = await import('./from-code.mjs');
+    // (a placed message whose Label the slot's stand-in fills: the design draws the mapping's words there, Label, as the
+    // instance's text; the slot is spoken for by the axis, so its stand-in is those words, never a {error} binding)
+    const fc = { props: { label: { type: 'string', figma: 'Label' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: '{label}' } } };
+    const w = wordsOf(fc, [slotMark('error')], p), plain = wordsOf(fc, [slotMark('error')], code());
+    ok('a slot an axis speaks for, its stand-in in a placed component\'s text, is the mapping\'s words there; a slot of its own is still its prop',
+      p.validation.words === 'Label' && w.Label === 'Label' && plain.Label === '{error}', JSON.stringify({ w, plain }));
+    const { axisSlots } = await import('./from-code.mjs');
+    ok('…and that slot is the code\'s alone, the axis the design\'s: listed as spoken for; none where no axis speaks', [...axisSlots(p)].join() === 'error' && axisSlots(code()).size === 0); }
   const none = (d, j, c = code(), twice = {}) => !('validation' in unsetSlots(c, d, j, twice));
   ok('none where the default fills the slot, the other value leaves it unset or empty, the axis has three values, the code prop is no slot or a placed or sampled one, or the mapping moves two args',
     none(design, { validation: { arg: 'error', values: { none: 'x', error: 'Label' } } }) && none(design, { validation: { arg: 'error', values: { none: undefined, error: undefined } } })

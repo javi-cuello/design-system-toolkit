@@ -118,7 +118,7 @@ const sameColour = (a, b) => { const x = parseColour(a), y = parseColour(b); ret
    Run in the page, so it names nothing outside itself. */
 /* Another component's instance, its words: the props that put words in that component's texts, in its tree's order,
    one for each word it shows (counted alike, else none is guessed); a word this component's own prop put there (its
-   stand-in, slotMark) is that prop, as a text's content says it: {prop}. A text under a layer the instance is read not
+   stand-in, slotMark) is that prop, as a text's content says it: {prop}, or, a slot an axis speaks for, the mapping's words. A text under a layer the instance is read not
    to draw (`shown`: a boolean read off, or unseen as a box around it is not drawn, null) shows no word and is no
    one of them. Its texts are the ones it draws at the props read so far (`at`, by Figma's names, derive's atProps: a
    select at hydrate shows its held value, never its placeholder), each bound as its main binds it; none given, its base
@@ -131,7 +131,13 @@ export function wordsOf(fc, texts, own = {}, shown = {}, at = null) {
   const A = at ? expand(fc, propsAt(fc, at)) : fc.anatomy;
   const said = Object.entries(A).filter(([id, t]) => t && t.kind === 'text' && typeof t.content === 'string' && !under(id)).map(([, t]) => /^\{(.+)\}$/.exec(t.content)).filter(Boolean).map((m) => fc.props[m[1]]).filter((q) => q && q.type === 'string');
   if (!texts.length || said.length !== texts.length) return {};
-  const ownProp = (t) => { const m = /^slot·(.+)·here$/.exec(t); const k = m && Object.keys(own).find((k) => own[k].code === m[1] || k === m[1]); return k ? `{${k}}` : t; };
+  // (a slot an axis speaks for, unsetSlots: its stand-in is the mapping's words for the axis's other value, which the
+  // design draws there, never a binding to a prop the design lacks)
+  const ownProp = (t) => {
+    const m = /^slot·(.+)·here$/.exec(t), ax = m && Object.values(own).find((q) => q.unsetAt !== undefined && q.code === m[1] && typeof q.words === 'string');
+    if (ax) return ax.words;
+    const k = m && Object.keys(own).find((k) => own[k].code === m[1] || k === m[1]); return k ? `{${k}}` : t;
+  };
   return Object.fromEntries(said.map((q, i) => [q.figma, ownProp(texts[i])]));
 }
 
@@ -1420,10 +1426,12 @@ export function unsetSlots(props, design, joins = {}, twice = {}) {
     if (!Object.values(props).some((p) => p.type === 'slot' && p.code === j.arg && !p.placed && !p.sample)) continue;
     // (one axis to a slot: a second that claims it would send the slot two answers)
     if (Object.values(props).some((p) => p.unsetAt !== undefined && p.code === j.arg)) continue;
-    props[k] = { type: d.type, ...(d.type === 'enum' && { values: values.map(String) }), default: d.type === 'enum' ? String(d.default) : d.default, code: j.arg, figma: d.figma || k, unsetAt: String(d.default) };
+    props[k] = { type: d.type, ...(d.type === 'enum' && { values: values.map(String) }), default: d.type === 'enum' ? String(d.default) : d.default, code: j.arg, figma: d.figma || k, unsetAt: String(d.default), ...(typeof j.values[String(other)] === 'string' && { words: j.values[String(other)] }) };
   }
   return props;
 }
+/* The code slots such an axis speaks for (unsetSlots), by code prop. Tested by test-from-code.mjs. */
+export const axisSlots = (props) => new Set(Object.values(props || {}).filter((p) => p.unsetAt !== undefined && Object.values(props).some((q) => q.type === 'slot' && q.code === p.code)).map((p) => p.code));
 /* Whether a code slot is spoken for by such an axis (unsetSlots): its args are the axis's, never the slot's own. */
 const unsetBy = (props, q) => q.type === 'slot' && Object.values(props).some((p) => p.unsetAt !== undefined && p.code === q.code);
 /* A code boolean as its argType and the story's starting value say it: true where either says true, else false; one
@@ -4893,7 +4901,7 @@ async function main() {
     // what two props do together that each alone does not explain: read every pair of
     // non-default values, and where expand() mispredicts it, a pair layer (as derive.cjs has)
     const codeNamed = codeName(name, L.figmaOf); if (codeNamed.declared) declared.add('component-name');
-    const fromCode = { contract: 1, component: codeNamed.component, code: { story: m.story, from: 'code' }, props: Object.fromEntries(Object.entries(props).map(([k, p]) => { const { sample, emptied, unsetAt, unsent, ...rest } = p; return [k, rest]; })), anatomy: base, variants };
+    const fromCode = { contract: 1, component: codeNamed.component, code: { story: m.story, from: 'code' }, props: Object.fromEntries(Object.entries(props).map(([k, p]) => { const { sample, emptied, unsetAt, unsent, words, ...rest } = p; return [k, rest]; })), anatomy: base, variants };
     const valuesOf = (p) => (p.type === 'enum' ? p.values.filter((v) => v !== p.default) : p.type === 'boolean' ? [!p.default] : p.type === 'swap' && p.shows ? [p.glyph || 'none'] : []);
     const argOf = (p, v) => (p.type === 'boolean' ? v : String(v));
     const keys = Object.keys(props);
@@ -5444,7 +5452,10 @@ async function main() {
       const matched = new Set(all.filter(([k, p]) => theirs.has(k) || theirs.has(sq(p.figma || k))).map(([, p]) => p.code).filter(Boolean));
       // (a text a boolean of the design's speaks for by being empty shares its code prop, and is still the code's alone)
       {
-      for (const [k, p] of all) if (p.role !== 'interaction' && !theirs.has(k) && !theirs.has(sq(p.figma || k)) && ((!joined.has(p.code) && !matched.has(p.code)) || (p.type === 'string' && textsOnlyInCode.has(p.code)))) p.only = 'code';
+      // (and a slot an axis of the design's speaks for by whether it is given, unsetSlots: the axis is the design's, the
+      // slot's content the code's alone, as the design draws the mapping's words there)
+      const spoken = axisSlots(props);
+      for (const [k, p] of all) if (p.role !== 'interaction' && !theirs.has(k) && !theirs.has(sq(p.figma || k)) && ((!joined.has(p.code) && !matched.has(p.code)) || (p.type === 'string' && textsOnlyInCode.has(p.code)) || (p.type === 'slot' && spoken.has(p.code)))) p.only = 'code';
       }
     }
     const propsCompare = figmaContract ? compareProps(figmaContract, side.map, side.code, side.framework, side.fw || {}) : [];
