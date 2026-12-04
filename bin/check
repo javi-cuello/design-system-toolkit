@@ -882,7 +882,7 @@ steps_list() {
     l -        s_audit_rows
     l tree     s_coverage
     l tree     s_kb_spec
-    l -        s_kb_restated
+    l tree     s_kb_restated
     # cheap, and red in three land batches on 2026-12-03 that --quick had let queue: run before a branch queues
     l -        s_suite "$QUICK_SUITE"
     l -        s_skills_install
