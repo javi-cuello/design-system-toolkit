@@ -118,11 +118,11 @@ Each module's full job is in its header comment and in the [modules](REFERENCE.m
 The round trip judges the machinery; components are only references. Every finding becomes a pipeline fix, tested on a made-up contract. A fix found on one library is measured on every library before it lands, with no rise anywhere.
 
 - One measure command, from a pinned worktree: `eval.mjs --projects <label,label…>`. Re-read only what moved (`eval --changed`).
-- Each multi-library run appends one line per leg to each library's `round-trip/rounds.jsonl`, beside its accepted counts (`--diff --round`): the round-to-round trend. Accepting refuses stale readings unless `--accept-stale`. REFERENCE.md says what a line holds and when two compare.
+- Each multi-library run appends one line per leg to each library's `round-trip/rounds.jsonl` (`--diff --round`); REFERENCE.md says what a line holds. Accepting refuses stale readings unless `--accept-stale`.
 - Every land redraws the Figma leg and re-reads the self legs (REFERENCE). A `Reading:` trailer excuses its component on every leg, from any commit.
-- A project's push holds each reading to the toolkit commit it was read on (`eval.mjs --check --pinned`, which bin/check passes under pre-push): only the project's own inputs (contract, spec, store, tokens, build, Chrome) stale it; the toolkit moved since is said as `pinned`, never a refusal. A reading read before its own key was recorded (`own` in taken.json) is pinned only after one read. Run by hand, `--check` stays strict. The reading gate names each project a land moves as `re-pin owed`; its own session re-reads it (`--refresh`) on the landed commit.
-- Rank causes across all three libraries, the biggest shared one first; read refusals before rows, and rank by components flipped.
-- At most four fixes per review batch. Before a push, re-measure the touched libraries and the projects that use the pipeline against their per-component baselines.
+- A push judges a reading by the project's own inputs only, never by the toolkit moving since (`--pinned`).
+- Rank causes across all libraries, the biggest shared one first; read refusals before rows, and rank by components flipped.
+- At most four fixes per review batch. Before a push, re-measure the touched libraries and projects against their baselines.
 - Brief a fixer with the principle: the reader inverts the writer; settings come from `librarySettingsFor`; one function makes what is written and hashed.
 - Look at the drawn pages before reporting a number: a visible difference with no row is a gap in the measure, fixed first.
 

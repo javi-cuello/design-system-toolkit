@@ -231,7 +231,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), failed: 'tag: text the project\'s faces do not draw' } } }));
   ok('a reading whose last read failed is not counted, the failure said', /its last read failed \(tag: text the project's faces do not draw\): the stored reading is an older one/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.skipped));
   ok('a second trip read from other inputs is stale; from today\'s, current', /inputs changed since/.test(second('i0').second.tag.stale) && !second('i0').self.tag.stale && !second('i1').second.tag.stale);
-  { // pinned (S0 F6b, 2026-12-04: blackbook's push blocked all afternoon, 118 readings re-read twice, each staled again by
+  { // pinned (S0 F6b, 2026-12-04: a project's push blocked all afternoon, 118 readings re-read twice, each staled again by
     // other sessions' lands mid-run): a push holds each reading to the toolkit commit it was read on, so the toolkit moving
     // since is said and never stales it; only the project's own inputs do. Run by hand, unpinned, the same reading is stale.
     const { checkOutcome } = await import('./eval.mjs');
