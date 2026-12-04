@@ -1,6 +1,14 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.1] - 2026-12-04
+### Changed
+- The report's ruling rows name the rulings log as `decisions.md`, or the context document's section 6 where there is none.
+
+## [0.25.0] - 2026-12-04
+### Changed
+- Upload… takes the context document and `decisions.md` together (report 76a11917): a project's rulings log moves out of the context document into `decisions.md` beside it, and both files are read as one, so the run judges by every ruling either holds. The chat's instructions give back the file that holds the log.
+
 ## [0.24.4] - 2026-12-04
 ### Changed
 - The snapshot walk it shares regenerated (snapshot plugin 0.112.0): a flipped tree keeps the layers of an instance placed in a nested instance's slot. No check changed.

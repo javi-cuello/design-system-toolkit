@@ -1,4 +1,8 @@
-# Eval cases — figma-variable-audit (v1.28.3)
+# Eval cases — figma-variable-audit (v1.28.5)
+
+**Walked: 2026-12-04 for 1.28.5** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
+
+**Walked: 2026-12-04 for 1.28.4** — references/results-and-record.md's accepted-orphan line reworded; the cases reading recorded rulings hold, the place aside.
 
 **Walked: 2026-12-02 for 1.28.3** — skill-standard §A clause L, review round 2: every case read against the reworded lines; each still holds.
 

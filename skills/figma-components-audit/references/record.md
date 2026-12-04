@@ -54,7 +54,7 @@ fingerprints/<fileKey> at, sets{}, diff{}, readFile
 
 Every row also carries `owner`, the skill that raised it. **A skill closes only rows it owns**, so a components scan that does not raise a file-level finding leaves it alone.
 
-**The record holds results only**. Settings and rulings live in the context document, read on every run. They are the `audit-settings` block in §5, keyed by file key, and the rulings table in §6. A copy of either kept in the record drifts from the document.
+**The record holds results only**. Settings and rulings live in the project's documents, read on every run. They are the context document's `audit-settings` block in §5, keyed by file key, and the rulings log. That log is `decisions.md` beside it, or the context document's §6 where there is none. A copy of either kept in the record drifts from its document.
 
 **A row's identity is the finding, never its bucket number**. That is its `key` or, for a row written before keys, the component and the check's own wording. Numbers change on every render, so a key that renumbers reattaches the last run's ruling to whatever now sits in that position. A run reconciles by key and writes the definition back whole; a partial write drops the maintainer's ticks.
 
@@ -76,7 +76,7 @@ The writer mints the key and matches a row already there by owner, component and
 
 The maintainer works the queue between runs, so a re-audit starts from what they left, not from a blank scan. Steps 1–5 of the workflow are unchanged; step 6 writes the record instead of composing a fresh queue.
 
-1. **Read the record first**. It holds their ticks and notes, and their rulings are in the context document. A row they have ruled on is never raised again as though new.
+1. **Read the record first**. It holds their ticks and notes, and their rulings are in `decisions.md` (or the context document's §6 where there is none). A row they have ruled on is never raised again as though new.
 2. **Re-scan, then reconcile by key, never by position**. An open row that still reproduces keeps its tick and note untouched. A row that no longer reproduces is **verified**, with a one-line reason. A finding with no stored row is new.
 3. **A row ticked done that still reproduces gets `verified: false`**, with what is still wrong. "The maintainer believes this is done and it is not" is the most useful thing a re-audit produces.
 4. **Only a pass that read the file stamps verification**. The dashboard can record that a fix was applied, and re-scan the one component it touched. Any wider claim is the run's to make, or the record starts asserting what nothing measured.
@@ -122,7 +122,7 @@ Then open `http://localhost:9231/audits/`. Each project's instance runs on its o
 
 **A tick is the maintainer's claim; only a pass that read the file may stamp it**. That is why the two are separate, and why a run still has work to do.
 
-**A ruling recorded from the dashboard is a row in the context document's rulings log, not a note**. A note sits on one row and the judgement pass never sees it, so every sibling finding returns on the next run. *Record as ruling* appends the note as a row in the §6 rulings table, where the judgement pass reads it.
+**A ruling recorded from the dashboard is a row in the rulings log (`decisions.md`), not a note**. A note sits on one row and the judgement pass never sees it, so every sibling finding returns on the next run. *Record as ruling* appends the note as a row in the rulings log, where the judgement pass reads it.
 
 Where the ruling is about a recorded scale (`optionOrder`) rather than an exception, change the scale in `audit-settings` instead. That is deterministic, needs no judgement round, and stops the candidate being raised at all.
 

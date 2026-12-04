@@ -8,7 +8,7 @@ It needs no bridge plugin, toolkit checkout, Node or project setup. It runs the 
 
 1. In Figma desktop, go to Plugins → Development → Import plugin from manifest, and pick this folder's `manifest.json`.
 2. Open the library and run **Audit lite**.
-3. If the project has a context document, upload it. Use **Upload…** in the Context document section of the **Settings** tab.
+3. If the project has a context document, upload it. Use **Upload…** in the Context document section of the **Settings** tab, and pick `decisions.md` with it where the project keeps one.
 4. Without one, turn on the **Draft one** switch there. The chat then drafts one from the file along with the results.
 5. Untick any check you do not want; On a product file, Screens' five checks show on their own. The open page's checks show at once; Run waits until the whole file is read.
 6. Under **What to audit?**, pick **Whole file** or **Selection**: Selection needs components or screens selected. Press **Run audit**. The report downloads as `audit-<file>-<date>.md`.
@@ -21,11 +21,11 @@ A changed manifest needs a re-import, not "Run last plugin".
 
 ## Rulings
 
-Rulings live only in the context document. To record them:
+Rulings live only in the project's rulings log, `decisions.md` beside the context document. A project that has not moved it yet keeps it in the document's section 6. To record them:
 
 1. Decide in the chat.
-2. Ask the chat for the updated context document.
-3. Upload it with **Upload…** in the Context document header.
+2. Ask the chat for the updated rulings log.
+3. Upload it with the context document, both at once, with **Upload…** in the Context document header.
 
 Every later run judges by them.
 
@@ -61,7 +61,7 @@ A document written for one other file, as for a library you duplicated, is taken
 
 It keeps the checks you unticked, as `stages-off`, in the same storage. That list is one for every file.
 
-Nothing is written to the Figma file: rulings travel in the context document, and the report is a download. Versions 0.7 to 0.10 kept rulings as plugin data; 0.11 on neither reads nor writes it.
+Nothing is written to the Figma file: rulings travel in the uploaded documents, and the report is a download. Versions 0.7 to 0.10 kept rulings as plugin data; 0.11 on neither reads nor writes it.
 
 The `teamlibrary` permission lets discovery read the variable collections that the file's enabled libraries publish.
 

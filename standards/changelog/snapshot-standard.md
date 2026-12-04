@@ -1,5 +1,6 @@
 # History — snapshot-standard
 
+- 2.29.4 (2026-12-04): a ruling is recorded in the project's rulings log, `decisions.md` beside the context document, no longer its §6 (toolkit-standard §D 12, report 76a11917).
 - 2.29.3 (2026-12-04): rule 21 is checked on fixtures; the live comparison of every project's filed rows with its grades is a bin/check warning (check-breaking.mjs), since a project may reset its own record. No requirement changed.
 - 2.29.2 (2026-12-03): rule 26 says each call is cut to what it reaches, and a call whose code still passes 40,000 characters is sent in parts: the components call alone reached 50,084 of `use_figma`'s 50,000. No requirement changed.
 - 2.29.1 (2026-11-28): rule 26 says a whole run is two calls, tokens then components: one call held the plugin in 49,507 of `use_figma`'s 50,000 characters. No requirement changed.

@@ -1,4 +1,6 @@
-# Eval cases — checkout (v2.3.1)
+# Eval cases — checkout (v2.3.2)
+
+**Walked: 2026-12-04 for 2.3.2** — step 3's line reworded (a ruling to the project's `decisions.md`); no case asserts where a ruling goes, so each holds.
 
 **Walked: 2026-12-02 for 2.3.1** — skill-standard §A clause L: marked host-bound (its Host line); every case read again, and each still holds. Before, for 2.3.0: — C8 added for this session's own older copy and traced to step 1; C1–C7 unchanged. `node tools/memory-check/test-sessions.mjs` 4 of 4.
 

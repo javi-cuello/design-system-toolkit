@@ -74,6 +74,6 @@ Write each finding as one line a person can act on, the way design-standard rule
 3. the rule it breaks, by handle, in brackets after the sentence, for the maintainer who records it.
 
 - **Order.** Group findings by area, most severe first, and name what was not checked.
-- **The knowledge is the default.** The knowledge pages that apply to a screen are the default it is held to, not suggestions. A deviation from one is a finding, cited by its page and section. The exception is a ruling on it in the project's context document (toolkit-standard §D 14).
+- **The knowledge is the default.** The knowledge pages that apply to a screen are the default it is held to, not suggestions. A deviation from one is a finding, cited by its page and section. The exception is a ruling on it in the project's `decisions.md` (toolkit-standard §D 14).
 - **Only a rule is a breach.** Only a rule is cited as a breach of a standard.
 - **Accepted deviations.** A deviation the project accepts is recorded as that ruling, not raised again next time.

@@ -9,7 +9,7 @@ const SCRIPT = fileURLToPath(new URL('../scripts/generate.mjs', import.meta.url)
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok', name); };
 
-// every choice answered, as a context document's rulings would give them
+// every choice answered, as a project's rulings log (decisions.md) would give them
 const RULED = {
   scope: 'ui', ratio: 1.125, base: 16, lineHeight: 'grid',
   families: { text: 'Text Face', display: 'Text Face Display' },

@@ -14,7 +14,7 @@ How steps 6 to 9 of [SKILL.md](../SKILL.md) fill the template, where the result 
 
 The template is organised by **half-life**, and assembly respects it. That is what keeps the document from going stale the week after capture.
 
-- **Durable facts go in §2–§6**: conventions, rulings, keys and roles.
+- **Durable facts go in §2–§5 and the rulings log**: conventions, keys and roles in the context document, rulings in `decisions.md` beside it ([`assets/decisions-template.md`](../assets/decisions-template.md)). A new project gets both files.
 - **State is omitted, not filed somewhere softer.** State is what a person could change in an afternoon's work. Examples: page counts, variant counts, description coverage, missing artifacts.
 - Skills re-read state live for free. A recorded copy can only be redundant or wrong, and it goes wrong fast.
 - One project's recorded state claimed 18 pages against 4, 3 grid styles against 8 and 47 icons against 43. A live read caught each error; the record itself caught none.
@@ -26,7 +26,7 @@ The template is organised by **half-life**, and assembly respects it. That is wh
 - **Evidence is cited, not enumerated.** A rule carries a one-line justification ("consistent across 12 sampled sets"), never a table of the underlying data.
 - **§1 is for humans.** Two prose paragraphs a new designer could read: the system's shape, its source of truth and its distinctive conventions. No keys and no counts. Write it last, from the filled sections.
 - **Tags mark the exceptions.** An untagged value is confirmed. Tag only `[inferred]` (with its sample) and `[TBD]` (with where it resolves). Do not spray `[confirmed]` everywhere.
-- **The maintainer's corrections at step 5 become rulings in §6**, dated.
+- **The maintainer's corrections at step 5 become rulings in `decisions.md`**, dated.
 - **Fields no pass could reach stay `[TBD]`.** A visible gap beats a plausible fabrication.
 - **The template's routing preamble is kept verbatim.**
 
@@ -34,16 +34,16 @@ The template is organised by **half-life**, and assembly respects it. That is wh
 
 | Environment | Mode | Where |
 |---|---|---|
-| Coding agent | New project | `<project home>/design-system-context.md`, creating the home folder |
-| Coding agent | Add a library, refresh | The same file, updated in place |
-| Chat app | New project | `design-system-context-{project}.md`, the full document, as a file the user downloads |
+| Coding agent | New project | `<project home>/design-system-context.md`, creating the home folder, and `decisions.md` beside it from [`assets/decisions-template.md`](../assets/decisions-template.md) |
+| Coding agent | Add a library, refresh | The same files, updated in place; new rulings appended to `decisions.md` |
+| Chat app | New project | `design-system-context-{project}.md` and `decisions-{project}.md`, both whole, as files the user downloads |
 | Chat app | Add a library, refresh | A `-delta` file the user downloads, holding only the changed sections |
 
 A coding agent commits the document in the project's repo. Only a chat app, which has no home folder, writes a download, and the run presents the file.
 
 ## Overrides
 
-Report which house defaults this project overrode. A §6 ruling from this run that contradicts a figma-standard rule is evidence that the rule has started to vary between projects.
+Report which house defaults this project overrode. A ruling from this run that contradicts a figma-standard rule is evidence that the rule has started to vary between projects.
 
 - This run is the only moment that is visible. The override is a decision taken in the session, and nothing reads it back when it is taken.
 - A capture in a chat app writes a download, so it may never reach the toolkit. Where it does, coverage is recomputed only when someone challenges a rule.

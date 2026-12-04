@@ -8,6 +8,7 @@ The two triggers a project repo fires: its check and its push. Toolkit-standard 
 # from a toolkit branch not on origin/main, the commands here that write refuse a real project; run them on a copy:
 # node tools/shared/trial.cjs copy <label>, then under the TOOLKIT_PROJECTS_ROOT it prints (tools/shared/trial.cjs)
 node tools/project-check/check.mjs --repo <dir> [--quick] [--no-browser] [--plan]
+node tools/project-check/split-decisions.mjs [--dry-run] [<label> ...]   # once per project: its decisions to decisions.md
 ```
 
 This runs every gate the toolkit holds a project to, in one entry. A gate a project cannot feed is RED. It stays RED until the project supplies the fact, or rules it out in `check.without`.

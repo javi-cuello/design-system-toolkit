@@ -213,7 +213,7 @@ ds-card {
 **How**
 - [required] **Custom elements and attributes.** `<ds-button appearance="primary"><button>` names the component and its variant with no class at all; a custom element needs a hyphen and needs no script to be styled (code-standard rule 8).
 - [required] **Rename collisions.** A Figma axis called `Role` becomes `appearance`, because `role` is ARIA's (code-standard rule 9); `align` or `width` on a custom element triggers the browser's presentational hints (code-standard rule 10).
-- [required] **A class convention is a stated choice.** A project that names by class (`.ds-block`, `.ds-block__part`) records it in its context document as a ruling. The rules still hold under it: one block per file naming only its own parts (code-standard rule 5), state as a pseudo-class (code-standard rule 9), hooks as attributes (code-standard rule 6). The *own parts* gate reads either shape (`styles` in `snapshot.config.json` says which).
+- [required] **A class convention is a stated choice.** A project that names by class (`.ds-block`, `.ds-block__part`) records it as a ruling in its rulings log, `decisions.md` (or the context document's §6 where there is none). The rules still hold under it: one block per file naming only its own parts (code-standard rule 5), state as a pseudo-class (code-standard rule 9), hooks as attributes (code-standard rule 6). The *own parts* gate reads either shape (`styles` in `snapshot.config.json` says which).
 - [required] **Utility classes:** the two code-standard rule 6 allows, and no others ([Utilities](#utilities)).
 
 **Cases**
@@ -399,7 +399,7 @@ components/<x>/   one folder per component, its sheet named after it
 **Cases**
 - A page wants `.mt-4` above one heading → use the layout component's gap or a knob; a margin class is a look written into the markup.
 - Screen-reader-only text → `visually-hidden`, in the utilities layer, so no component can unhide it by accident.
-- A project already ships token utilities as its stated method → record it in the context document as a ruling; the gates read the project's facts, and the rest of this page still holds.
+- A project already ships token utilities as its stated method → record it as a ruling in `decisions.md` (or the context document's §6 where there is none); the gates read the project's facts, and the rest of this page still holds.
 
 **Accessibility**
 - [required] `visually-hidden` must stay readable by assistive technology (no `display: none`): WCAG 2.2 1.3.1 Info and Relationships. code-standard rule 18 for icon-only names.

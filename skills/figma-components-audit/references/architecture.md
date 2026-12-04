@@ -139,7 +139,7 @@ Getting this wrong is how a fix reaches one project and not the others.
 | Shared: one copy in the toolkit's `tools/` | Per library: in `<project>/audit/<fileKey>.json` |
 |---|---|
 | `server.mjs`, and the page in `tools/docs-site/src/dashboard/` | The record: rows, runs, scores, fingerprints, measures |
-| `scanner/*`: checks, prompts, buckets, catalogue, scoring, measures | Settings and rulings, in the project's context document, not the record |
+| `scanner/*`: checks, prompts, buckets, catalogue, scoring, measures | Settings in the project's context document and rulings in `decisions.md` (or the context document's §6 where there is none) beside it, not the record |
 | The checks, the scoring model, the queue's shape | `libraries/<fileKey>`: name, title, Figma URL |
 
 **Every project runs the same files with a different `--data`**. A change to the page, the server or the scripts reaches all of them when the service restarts. Nothing is copied, so nothing drifts. The service serves the scripts at `/scripts`; a script kept in a project's record reaches only the projects someone remembers to update.

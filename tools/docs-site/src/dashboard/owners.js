@@ -33,7 +33,7 @@ const projectTarget = () => Object.values((window.DASH_CONTEXT || {}).libraries 
 export const ownerChipLabel = (o, target) => labelFor(o, (ctx.lastRules && ctx.lastRules.codeTarget) || projectTarget(), target);
 // Project preferences live in the context document, and only there. The
 // service reads its audit-settings block, with the house defaults beneath
-// it, and its rulings log on every call, so an edit to the document reaches
+// it, and its rulings log (decisions.md beside it) on every call, so an edit to the document reaches
 // the next run with no copy to update. A library with no settings entry
 // stops the run rather than scanning without its rules: a missing rule
 // skips its check, and a run that skipped everything would read as clean.

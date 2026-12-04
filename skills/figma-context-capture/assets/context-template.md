@@ -4,13 +4,13 @@
 >
 > 1. Match the connected file's `fileKey` in §2; apply that library's rules (§4) + shared conventions (§3) + policies (§5).
 >
-> 2. Rules and §6 rulings outrank file evidence — report conflicts, never re-derive.
+> 2. Rules here and rulings in `decisions.md` beside this file outrank file evidence — report conflicts, never re-derive.
 >
 > 3. **This document records rules and rulings, not state.** Counts, coverage and inventory are always read live, never quoted from here. Where a figure does appear (audit output in §4), it is dated evidence of a past run, never current truth.
 >
 > 4. Discovery only for `[TBD]`. Untagged = confirmed; `[inferred]` = pattern-derived (sample noted).
 >
-> 5. New rulings: end the run by giving back the updated §5/§6, in the form the running tool's instructions ask for.
+> 5. New rulings: end the run by giving back the updated §5 and `decisions.md`, in the form the running tool's instructions ask for.
 >
 > 6. Stale-copy check: file evidence showing a queued fix already completed, or conventions this document doesn't know, suggests an outdated copy of this document — prompt the maintainer to swap in the latest version before treating it as a conflict.
 >
@@ -70,7 +70,7 @@ The five items below are **maintainer-only facts**: no Figma read can reach them
 
 **Platforms & parity** — {which platforms ship · which library serves each · **where they are permitted to diverge**}. Omit this line entirely for a single-platform project. Divergence is the load-bearing half: Carbon ships separate web and native mobile kits, Primer keeps Primer Mobile internal-only, GOV.UK is web-only by decision. "Same component, different platform" is a defect on some projects and the intended design on others, and nothing in the file says which.
 
-**Governance** — {who may change the library · who may issue a §6 ruling · how a change reaches published}. GOV.UK routes contributions through a working group that re-forms twice a year; Primer takes Figma branches but a maintainer merges and publishes. This decides whether a skill's finding is something the person in the session can act on at all, or a proposal that has to go somewhere else first.
+**Governance** — {who may change the library · who may issue a ruling · how a change reaches published}. GOV.UK routes contributions through a working group that re-forms twice a year; Primer takes Figma branches but a maintainer merges and publishes. This decides whether a skill's finding is something the person in the session can act on at all, or a proposal that has to go somewhere else first.
 
 **Screens** — only where §5's snapshot routing names a screens file. The decisions no stored screen shows, one row per screen type; what each type contains, its regions, components and example screens, is derived from the stored screens (`get_screen_recipe`) and never written here.
 
@@ -186,7 +186,7 @@ departs from a preference is filed as one, not as a defect.
 - **properties-table** — target frame · column profile `[TBD until first run]`
 - {other skills as relevant}
 
-**Cross-skill policies.** The toolkit's working rules — finding classification, `[check-token]` on unverified tokens and documentation runs as refills (toolkit-standard §D 14, 15 and 16), and the tracked metric (figma-components-audit, *Reporting: the fix queue*) — apply as written and are **deliberately not restated here**. Record in this section only where this project *deviates* from one, naming the rule number, with a §6 ruling behind it.
+**Cross-skill policies.** The toolkit's working rules — finding classification, `[check-token]` on unverified tokens and documentation runs as refills (toolkit-standard §D 14, 15 and 16), and the tracked metric (figma-components-audit, *Reporting: the fix queue*) — apply as written and are **deliberately not restated here**. Record in this section only where this project *deviates* from one, naming the rule number, with a ruling in `decisions.md` behind it.
 
 *Why the blank:* §3's header makes anything recorded in this document outrank the toolkit's standards. A pre-filled copy of a toolkit rule therefore **silently overrides the rule it copies** — it freezes at the date the document was generated, stops receiving updates to the source, and is indistinguishable from a decision someone actually made. Earlier revisions of this template shipped those four rules pre-filled and had exactly that effect. One rule, one home; cite the handle, never the text.
 
@@ -198,26 +198,8 @@ departs from a preference is filed as one, not as a defect.
 - **Overrides:** figma-standard rule 1 — this project orders Appearance before Size.
 ```
 
-Silence means agreement: the toolkit's standards apply wherever this document is silent, so a rule not listed here counts as holding on this project. List an override here **and** as a dated §6 ruling — this line is what a script reads, the ruling is where the reasoning lives.
+Silence means agreement: the toolkit's standards apply wherever this document is silent, so a rule not listed here counts as holding on this project. List an override here **and** as a dated ruling in `decisions.md` — this line is what a script reads, the ruling is where the reasoning lives.
 
 ---
 
-## 6 · Rulings log (append-only; newest last)
-
-The project's one decision log: library rulings and product, pattern and screen decisions alike, told apart by Scope: the library or platform a ruling is about (the values this log already uses stay valid), or `Product`, `Pattern`, `Screen`; `validate` marks a waiver the code repo's push check reads (tools/project-check). A decision that reverses an older one says `supersedes <date>`, and the older row's decision is struck through (`~~…~~`), which every reader skips. A decision dropped with nothing in its place is struck through where it stands, its Why gaining `retired <date>: <reason>`; no new row. A day's second decision takes a letter in its date (`2026-11-11b`). The last two columns are optional and may be left empty.
-
-| Date | Scope | Ruling | Why | Decided by | Confirms or overrides | Checked by |
-|---|---|---|---|---|---|---|
-| {date} | {a library or platform / Product / Pattern / Screen} | {decision, one line} | {reason, one line — the why is mandatory} | {who — a person or a body} | {a standard rule or knowledge page it confirms or overrides} | {what checks it: an audit rule, a parity waiver, an eval task} |
-
-**Decided by** matters once more than one person can rule. A ruling made by someone without the authority to make it is a preference wearing a ruling's clothes, and the next maintainer has no way to tell the two apart. On a single-maintainer project, fill it once and stop thinking about it.
-
----
-
-## 7 · Open items
-
-{Only genuinely open questions — each with where/when it resolves. **Delete an item when it closes; never keep a struck-through tick-list.** Nothing is lost: the outcome and its reasoning live in §6, the rule it produced lives in §3–§5, and any work it generated lives in §8's queue. A list of ticks buries the few items that still need attention.}
-
-## 8 · Working notes
-
-{Bridge/tooling quirks · suggested first runs · model/effort prefs · project comms constraints · out-of-scope files.}
+Decisions, open items and working notes are in `decisions.md` beside this file: this one holds setup and settings only.

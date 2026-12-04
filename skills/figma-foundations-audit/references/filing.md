@@ -10,7 +10,7 @@ Steps 4 to 6 of [SKILL.md](../SKILL.md): which candidates survive, how they reac
 
 ## Judging
 
-A page position or name that the document's §6 rules on is suppressed, not reported. Nothing else suppresses a finding, since these checks are deterministic.
+A page position or name that a ruling in `decisions.md` (or the context document's §6 where there is none) rules on is suppressed, not reported. Nothing else suppresses a finding, since these checks are deterministic.
 
 **Only the part rule goes to a judgement pass.** The dashboard files the fixed-rule findings (page order, a bare slash, a case collision) as raised. It puts only the part-rule questions to its judgement pass, judged against the rulings alone. A judgement pass over the fixed rules, even one told to keep anything a ruling did not name, dropped a real page-order finding.
 

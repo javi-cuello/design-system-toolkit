@@ -1,5 +1,7 @@
 # Changelog — component-validator
 
+- 2.33.7 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
+- 2.33.6 (2026-12-04): rulings are recorded in decisions.md beside the context document, not its §6 (report 76a11917).
 - 2.33.5 (2026-12-02): the live walk tags a shadow whose spread is bound `:spread` even when its stored value reads 0, which re-binding the effect's colour leaves (tested in Figma, December 2026); a ring lost its spread finding. Test in tests/test-walk-figma.mjs.
 - 2.33.4 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 2.33.3 (2026-12-02): walk-figma.js records a placed layer's `constraints` as the snapshot's walk does, so W13 and I2 read a stretched layer's smoothing as stored on a live run too. Case WF1.

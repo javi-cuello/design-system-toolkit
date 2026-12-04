@@ -5,7 +5,7 @@ description: The housekeeping to run when the user is done in a session, over th
 
 # Checkout — close this session and what it leaves behind
 
-**Version 2.3.1** — history in CHANGELOG.md.
+**Version 2.3.2** — history in CHANGELOG.md.
 
 **Host:** Claude Code — it closes Claude Code sessions, their memory and plans.
 
@@ -29,7 +29,7 @@ This skill is the housekeeping for the end of a session, and covers that session
      - Run `cd "$TOOLKIT" && node tools/memory-check/sessions.mjs --folder <folder> --keep <id> --own`. The folder is the project's main checkout, never a worktree; the id is the folder that holds your scratchpad.
      - Read each copy it marks with `jq`, its own messages only, and fold what is still open into the memory file.
      - Run the same command, `--own` included, with `--prune`.
-2. **Fold the session into memory.** Write what this session learned, and nothing with another home, into the project's one memory file. That is where work stands, each section dated `(as of YYYY-MM-DD)`. How the user likes to work is a rule, and goes to `~/.claude/CLAUDE.md` with the user's go. Rewrite the section that covers it; delete what it supersedes. A rule goes to its standard or CLAUDE.md, a ruling to the context document, a fact the repo records to nowhere (§D 25).
+2. **Fold the session into memory.** Write what this session learned, and nothing with another home, into the project's one memory file. That is where work stands, each section dated `(as of YYYY-MM-DD)`. How the user likes to work is a rule, and goes to `~/.claude/CLAUDE.md` with the user's go. Rewrite the section that covers it; delete what it supersedes. A rule goes to its standard or CLAUDE.md, a ruling to the project's `decisions.md`, a fact the repo records to nowhere (§D 25).
 3. **With `--prune` only: fold, then prune, the stale side sessions.**
    - Run `cd "$TOOLKIT" && node tools/memory-check/sessions.mjs --folder <the project's folder> --keep <this session's id>`. `--folder` is the project's main checkout, never a worktree or a subfolder; the id is the folder that holds your scratchpad.
    - For each session marked stale, read its own messages with `jq`, never the whole transcript. Fold anything still open that the memory and the repo do not hold into the memory file.

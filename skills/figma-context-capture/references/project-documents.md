@@ -22,7 +22,7 @@ For a suite of products, the product file holds only what the apps share.
 
 ## Recording a decision
 
-Append a dated row to the context document's §6, under its columns. A product decision takes Scope `Product`, or `Pattern` or `Screen`. The row gives:
+Append a dated row to the rulings log in `decisions.md`, beside the context document, under its columns. In a project not yet split, the log is the context document's §6. A product decision takes Scope `Product`, or `Pattern` or `Screen`. The row gives:
 
 | Column | What it holds |
 |---|---|
@@ -46,7 +46,7 @@ Dates and what they name:
 - A decision that reverses an older one says so, as in `supersedes 2026-11-02`. Its date replaces the older one in the task's `rulings`.
 - A decision that only drops an older one retires it (below) and removes its date, adding none. A removal is nothing a frame can apply.
 
-A decision about the library itself (a component, a variant, a convention) is a §6 row too. It takes the Scope the log uses for that library, and comes with the §3–§5 line it changes.
+A decision about the library itself (a component, a variant, a convention) is a row in the log too. It takes the Scope the log uses for that library, and comes with the §3–§5 line it changes.
 
 ## Retiring a decision
 

@@ -85,4 +85,4 @@ Write through the record's one writer, never by hand: `POST /rows` on the projec
 
 Each finding also carries `key: link|<kind>|<token key>`. The writer then finds the row after a rewording, rather than orphaning it beside a new twin.
 
-**A run closes only rows it owns**. A link that resolves again, on a run sent with `full: true`, is closed with the run's date. An accepted orphan is a ruling in the context document, never a row.
+**A run closes only rows it owns**. A link that resolves again, on a run sent with `full: true`, is closed with the run's date. An accepted orphan is a ruling in `decisions.md` (or the context document's §6 where there is none), never a row.

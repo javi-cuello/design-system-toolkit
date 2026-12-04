@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.35.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.35.1** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -238,7 +238,7 @@ Cite a rule as `figma-standard rule N`.
 
    *Checked:* `skills/figma-foundations-audit/tests/test-foundations.mjs` "icons: a set missing a size most sets have, an unbound paint and a name the icon set lacks are raised".
 
-51. **A kit draws what its code renders, and only that; a departure is recorded.** Each set draws the variants, parts and defaults the project's code ships, its parts in the code's order (variants in rules 3 and 4's): the rows a text area opens at, the resize handle the browser draws, a separator where the stylesheet puts it. A value another system ships and this code does not (a `Warning` state, `Read-only`, a skeleton, an inline form, multiple selection) is not drawn. Adding one before the code has it, or drawing what the code lacks, is a ruling in the context document; the parity report raises anything unrecorded.
+51. **A kit draws what its code renders, and only that; a departure is recorded.** Each set draws the variants, parts and defaults the project's code ships, its parts in the code's order (variants in rules 3 and 4's): the rows a text area opens at, the resize handle the browser draws, a separator where the stylesheet puts it. A value another system ships and this code does not (a `Warning` state, `Read-only`, a skeleton, an inline form, multiple selection) is not drawn. Adding one before the code has it, or drawing what the code lacks, is a ruling in the project's rulings log (`decisions.md`); the parity report raises anything unrecorded.
 
     *Why:* a frame the code cannot reach is a promise nobody keeps, and a state with no frame a screen nobody designed.
 

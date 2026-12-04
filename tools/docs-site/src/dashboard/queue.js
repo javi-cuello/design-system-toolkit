@@ -92,7 +92,7 @@ function paintDoAll() {
     btn.textContent = "Fix all " + n;
   });
 }
-// Delete ruling on a ruled row's card line: its §6 row goes and the row opens again, as before the ruling (a row
+// Delete ruling on a ruled row's card line: its row in the rulings log goes and the row opens again, as before the ruling (a row
 // ruled before the row kept its ruling's text falls back to its note, which the ruling was made from).
 async function unrecordRuling(id, clearNote) {
   const r = state[id];
@@ -104,11 +104,11 @@ async function unrecordRuling(id, clearNote) {
   for (const k of ["ruledAt", "ruledOn", "ruling", "rulingAlready", "verified", "verifiedAt", "verifyNote"]) open[k] = null;
   if (clearNote) Object.assign(open, { note: "", noteAnswer: null, noteAnsweredAt: null });
   try { await writeRow(id, open); }
-  catch (e) { loadContext(); queueStatus("The row did not reopen \u2014 " + e.message + (res.absent ? "." : "; its ruling is already out of the context document."), "warn"); return false; }
+  catch (e) { loadContext(); queueStatus("The row did not reopen \u2014 " + e.message + (res.absent ? "." : "; its ruling is already out of the rulings log."), "warn"); return false; }
   loadContext();
   // elsewhere: another component's finding still stands on the ruling's row, so the document keeps it and this row opens
-  if (res.elsewhere) { queueStatus("The row is open again; its ruling stays in the context document, because another component's finding still stands on it.", "ok"); return true; }
-  queueStatus(res.absent ? "That ruling was no longer in the context document; the row is open again." : "Ruling taken back; the row is open again.", "ok");
+  if (res.elsewhere) { queueStatus("The row is open again; its ruling stays in the rulings log, because another component's finding still stands on it.", "ok"); return true; }
+  queueStatus(res.absent ? "That ruling was no longer in the rulings log; the row is open again." : "Ruling taken back; the row is open again.", "ok");
   return true;
 }
 // The note deleted, from the card's line: a ruling it was recorded as is taken back with it.
@@ -146,7 +146,7 @@ async function recordRuling(id) {
   const done = busy(document.getElementById("ntoggle-" + id));
   queueStatus("Saving the ruling to the context document\u2026");
   try {
-    // The ruling goes to the context document's rulings log, the one place a
+    // The ruling goes to the project's rulings log (decisions.md), the one place a
     // preference lives. It used to go into a copy in this record that the
     // document never saw and nothing reconciled.
     // With the component and the finding it was written under, so the
@@ -166,10 +166,10 @@ async function recordRuling(id) {
     await writeRow(id, {
       done: true, ruledAt: now, ruledOn: already ? null : (res.date || null), updatedAt: now, ruling: text, rulingAlready: already,
       verified: true, verifiedAt: now,
-      verifyNote: (already ? "Closed by a ruling already in the context document's rulings log, not by a change; " : "Closed by your ruling, not by a change. Recorded in the context document's rulings log, ") + "so the judgement pass suppresses this and its siblings from the next audit on."
+      verifyNote: (already ? "Closed by a ruling already in the project's rulings log (decisions.md), not by a change; " : "Closed by your ruling, not by a change. Recorded in the project's rulings log (decisions.md), ") + "so the judgement pass suppresses this and its siblings from the next audit on."
     });
     loadContext();
-    queueStatus(already ? "That ruling was already in the context document; the row is closed by it." : "Recorded in the context document. The next audit suppresses this across the library.", "ok");
+    queueStatus(already ? "That ruling was already in the rulings log; the row is closed by it." : "Recorded in the rulings log (decisions.md). The next audit suppresses this across the library.", "ok");
     toast("Ruling recorded", "ok",
           { detail: "This row is closed by your ruling, and the judgement pass suppresses it and its siblings from the next audit on.",
             linkText: "See the closed rows \u2192", onLink: () => showBucket(r.bucket, "ruled") });
@@ -1662,7 +1662,7 @@ async function answerNote(r, rules) {
     "argue it against the advice on this row, and never tell them their own decision contradicts",
     "the advice — the advice is what they are overruling, which is theirs to do. Answer in one",
     "sentence: say that this is a ruling rather than a check, and that \"Save as ruling\" on the row, with the",
-    "ruling written in its dialog, writes it into the project's context document, after which the check stops raising it.",
+    "ruling written in its dialog, writes it into the project's rulings log (decisions.md), after which the check stops raising it.",
     "",
     "Any other note is a question about the record.",
     "If the record settles it, quote the ruling that does and say what follows for this row.",

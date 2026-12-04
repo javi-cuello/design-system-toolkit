@@ -41,7 +41,7 @@ export const CODE = /\.(tsx|jsx|ts|js|mjs|vue|svelte|astro|html|php|css|scss)$/;
    never the design system's own (`system`). The push gate and the session's
    Stop check (tools/claude-hooks) read the same files. */
 export const inScope = (f, V = {}) => CODE.test(f) && (!V.code || V.code.some((p) => f.startsWith(p))) && !(V.system || []).some((p) => f.startsWith(p));
-/* The findings a §6 ruling does not waive. A ruling waives a finding only
+/* The findings a ruling (the project's rulings log, decisions.md) does not waive. A ruling waives a finding only
    when it is scoped `validate` (in backticks too) and names the very finding:
    its file, relative to the project, and what was found, each as a whole word
    (`#fff` is not `#ffffff`, `src/a.css` is not `lib/src/a.css` or `src/a.css.map`).

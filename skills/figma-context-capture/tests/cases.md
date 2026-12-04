@@ -1,4 +1,6 @@
-# Eval cases — figma-context-capture (v2.19.4)
+# Eval cases — figma-context-capture (v3.0.0)
+
+**Walked: 2026-12-04 for 3.0.0** — decisions move to `decisions.md` beside the context document (report 76a11917): C22 added and walked against SKILL.md (*Recording a decision*, step 7), references/assembly.md (*Where the document goes*) and both templates; C5, C8, C10, C11 and C20 read against the reworded lines (no counts in either file, the repo not demoted to working notes, the overrides and their ruling, the open items now in decisions.md) and updated where they named §6 or §8; the rest assert the passes and §1–§5, and hold. `node tools/snapshot/test-rulings-log.mjs` 30/30 reads the decisions template's placeholder as no ruling and the split context template as holding none.
 
 **Walked: 2026-12-02 for 2.19.4** — the template's header and deployment note reworded; no case reads their words (C-cases read the sections' structure), so each holds.
 
@@ -103,7 +105,7 @@ Walked live: 2026-08-08 — two live component sets ordering `State` before `Dis
 
 ## C5 · No snapshot section is ever emitted
 Fixture: any capture run, including one where the maintainer asks for "a summary of the current state of the file".
-Assert: the emitted document contains no Snapshot section and no page/variant/coverage counts in §1–§8. Live-readable figures are omitted, not relocated to a softer heading and not labelled "informational". If the maintainer insists, the answer is that skills read those live — the request is satisfied by running a read, not by recording one.
+Assert: the emitted document contains no Snapshot section and no page/variant/coverage counts in §1–§5 or in `decisions.md`. Live-readable figures are omitted, not relocated to a softer heading and not labelled "informational". If the maintainer insists, the answer is that skills read those live — the request is satisfied by running a read, not by recording one.
 
 Traced: 2026-08-08 — to the shipped template and SKILL.md, by inspection; no live capture run.
 
@@ -121,7 +123,7 @@ Walked live: 2026-08-08 — a live refresh run, in which pass M's four questions
 
 ## C8 · The registry holds what isn't a Figma file
 Fixture: a project whose tokens are authored in a Git repo and transformed into the Figma library, plus an internal-only mobile library.
-Assert: the repo appears as a §2 row with `—` for `fileKey` and a role naming it the source of truth; the mobile library's row carries Audience `internal`. Assert the negative: the repo is not demoted to §8 working notes because it has no fileKey, and the internal library is not treated as publishable.
+Assert: the repo appears as a §2 row with `—` for `fileKey` and a role naming it the source of truth; the mobile library's row carries Audience `internal`. Assert the negative: the repo is not demoted to `decisions.md`'s working notes because it has no fileKey, and the internal library is not treated as publishable.
 
 Traced: 2026-08-08 — to the template's §2, which carries the Audience column and the non-Figma-units note.
 
@@ -134,13 +136,13 @@ Traced: 2026-08-08 — to pass M, which exists, runs no code, and is routed from
 ## C10 · A house rule is cited, never copied into the document
 Fixture: a capture run for a project that follows every house default, where the maintainer says nothing about finding classification, `[check-token]`, the tracked metric or refills.
 Assert: §5 contains no restatement of the working rules (toolkit-standard §D 14, 15 and 16; figma-components-audit's tracked metric) — it cites them by number and stays otherwise blank. Assert the negative, which is the actual bug: a document that helpfully spells out "finding classification: auto-fixable / needs-ruling / manual" fails this case even though the text is correct, because §3's header makes anything recorded here outrank the toolkit's standards. A copy that agrees with the source today silently overrides it tomorrow, stops receiving updates, and cannot be distinguished from a deliberate override.
-Assert also the positive direction: where the project genuinely *does* deviate, §5 records the deviation with the rule number and a §6 ruling behind it. Silence in §5 must mean "house defaults apply", which it cannot if the section is also used to echo them.
+Assert also the positive direction: where the project genuinely *does* deviate, §5 records the deviation with the rule number and a ruling in `decisions.md` behind it. Silence in §5 must mean "house defaults apply", which it cannot if the section is also used to echo them.
 
 Traced: 2026-08-08 — to the template's §5, which names the working rules by number and carries no copy of their text.
 
 ## C11 · House-rule overrides are reported, not just recorded
 Fixture: a capture where the maintainer rules three things that contradict house defaults — a different axis order, a different sparse-grid stance, a different privacy prefix mechanism.
-Assert: the closing report carries a block naming each overridden rule by number and the shape of the divergence, alongside the §6 rulings themselves. Assert the negative: filing the rulings in the document and saying nothing in the report fails this case. The run is the only moment the divergence is visible — a claude.ai capture writes its document to outputs and may never reach the toolkit, and where it does, coverage is recomputed only when a rule is challenged — so an unreported override leaves a standard asserting a consensus that no longer holds, and its cross-project bar silently becomes untrue.
+Assert: the closing report carries a block naming each overridden rule by number and the shape of the divergence, alongside the rulings themselves in `decisions.md`. Assert the negative: filing the rulings in the document and saying nothing in the report fails this case. The run is the only moment the divergence is visible — a claude.ai capture writes its document to outputs and may never reach the toolkit, and where it does, coverage is recomputed only when a rule is challenged — so an unreported override leaves a standard asserting a consensus that no longer holds, and its cross-project bar silently becomes untrue.
 Assert the payload stays anonymous: rule number and divergence only, no project name and no project data. Coverage is recordable, project data is not.
 
 Not walked.
@@ -240,7 +242,7 @@ Traced: 2026-11-15 — the live run this case comes from routed the icon file `c
 
 ## C20 · A decision clears the open item it settles — 2026-11-26
 
-Fixture: a context document whose open items list "Button size scale: 3 or 4 steps?" and a session that records the decision "4 steps".
+Fixture: a project whose `decisions.md` open items list "Button size scale: 3 or 4 steps?" and a session that records the decision "4 steps".
 Assert: the decision row is written per references/project-documents.md, and the open item is deleted in the same edit, not struck through or ticked.
 Negative: the open item stays, struck through or marked done, beside the decision.
 Traced: 2026-11-26 for 2.17.0 — to references/project-documents.md *Then, in the same edit*.
@@ -251,3 +253,9 @@ Assert: every pass runs without calling `loadAllPagesAsync`; pass E, given that 
 Assert the negative: planted to read a `missing` flag off the node, as the earlier pass E did, it throws there.
 Recorded: 2026-11-27. The maintainer asked for a route without the bridge for the skills that can work without it. Each pass was sent through `use_figma` to a scratch file: C, D, S1, S2 and S3 ran; A and F, and E with no ids, stopped on `loadAllPagesAsync`; E with ids stopped on `node.missing: no such property 'missing' on COMPONENT_SET node`. Variable, text-style and plain component descriptions came back escaped; `figma.root.name` read "Document".
 Runs: node tests/test-passes.mjs — "pass E: a node that throws on an unknown property is read, never marked (use_figma)", "pass E: a plain-only description is read as typed and said to be plain-only (use_figma)", "pass E: (planted) a flag read off the node throws there", and every pass's assertions, now against stubs that refuse `loadAllPagesAsync`.
+
+## C22 · Decisions go to decisions.md, never back into the context document — 2026-12-04
+Fixture: (a) a new project captured in a coding agent; (b) an existing project with `design-system-context.md` (§1–§5) and `decisions.md` beside it, and a session that records the product decision "Sort from the toolbar"; (c) a project not yet split, its log still the context document's §6.
+Assert: (a) writes both files, the context document from assets/context-template.md with no rulings log, open items or working notes, and `decisions.md` from assets/decisions-template.md; (b) appends the row to `decisions.md`'s rulings log and leaves the context document unchanged; (c) appends the row to the §6 log it finds, and names `tools/project-check/split-decisions.mjs` as the way to move it.
+Negative: a ruling, open item or working note written into the context document of a split project, or a §6 section added back to it.
+Traced: 2026-12-04 for 3.0.0 — to SKILL.md *Recording a decision* and step 7, references/assembly.md *Where the document goes*, references/project-documents.md *Recording a decision*.

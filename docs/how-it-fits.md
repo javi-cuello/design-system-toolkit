@@ -45,9 +45,10 @@ Three things worth knowing about the shape:
 |---|---|---|
 | `standards/` | rules, each proven by a run or decreed | the toolkit, by §C |
 | `knowledge/` | guidance with sources, for every project | the toolkit |
-| the project's `design-system-context.md` | the library: conventions, settings, screen types; and §6, the project's one decision log (library, product, pattern, screen) | its audits and the maintainer |
+| the project's `design-system-context.md` | the library: conventions, settings, screen types | its audits and the maintainer |
+| the project's `decisions.md`, beside it | the project's one decision log (library, product, pattern, screen), its open items and working notes | its audits and the maintainer |
 | the project's `product-context.md` | the product at suite level: what it is, who uses it, its words; no decisions | a person; an agent drafts it from evidence and writes after their yes, then changes a word a comment settles |
-| the project's `guidance/<topic>.md` | how this project designs a pattern, a component, the shell, the layout and its breakpoints, and how each behaves (examples a story or a Figma node in any file): only what differs from the knowledge page it builds on, which it outranks; each line a live §6 decision, gathered, and §6 wins where they disagree | a person; an agent proposes one when two decisions share a topic |
+| the project's `guidance/<topic>.md` | how this project designs a pattern, a component, the shell, the layout and its breakpoints, and how each behaves (examples a story or a Figma node in any file): only what differs from the knowledge page it builds on, which it outranks; each line a live decision from `decisions.md`, gathered, and `decisions.md` wins where they disagree | a person; an agent proposes one when two decisions share a topic |
 | the stored screens | what each screen contains | the designer, through the snapshot |
 
 **How a correction travels:**
@@ -57,7 +58,7 @@ Three things worth knowing about the shape:
 | Comment on a frame | a person's feedback | the person | the next run, step 0 (`figma-feedback.mjs`) |
 | Receipt on a frame | the reference, parts, invented items, pages read, decisions applied | the agent | the eval's grader |
 | `product-context.md` *Words* | what the product is called, at suite level | the agent, from a comment by someone who may decide | every prototype run, whole |
-| Context document §6 | every decision, by Scope, with what it confirms or overrides and what checks it | audits, the maintainer, the agent from a comment by someone who may decide | every Figma skill, every prototype run |
+| `decisions.md` rulings log | every decision, by Scope, with what it confirms or overrides and what checks it | audits, the maintainer, the agent from a comment by someone who may decide | every Figma skill, every prototype run |
 | `tests/evals/feedback.jsonl` | each handled thread, its area, where it went and a note of what went wrong | `figma-feedback.mjs --log` | a reading every tenth thread (`kinds`) |
 | `tests/evals/figma-tasks.json` `rulings` | the decisions a run must apply | the agent, with each decision | the eval's score |
 | `knowledge/`, a skill step | what holds for every project | the toolkit, on the same correction in a second project and the maintainer's yes | every project's runs |

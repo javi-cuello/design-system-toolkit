@@ -32,7 +32,7 @@
  *            path prefixes of the design system's own code (left out: it is the
  *            system); `from`, the import prefixes its components come from; `code`,
  *            the path prefixes held (default: every changed code file). A finding
- *            that must stay is waived by a §6 ruling scoped `validate` whose text
+ *            that must stay is waived by a ruling (decisions.md) scoped `validate` whose text
  *            names its file and what was found, exactly as the gate printed them,
  *            each as a whole word (`#fff` does not waive `#ffffff`)
  */
@@ -185,7 +185,7 @@ const GATES = [
       const rel = (f) => path.relative(REPO, f.file);
       const open = unwaived(found, contract.rulings(contract.layout(null, label).doc || ''), rel);
       if (!open.length) return null;
-      return `${open.length} finding(s)${found.length > open.length ? `, ${found.length - open.length} waived by a ruling` : ''}\n${open.map((f) => `  ${rel(f)}:${f.line}  ${f.kind}: ${f.found}${f.use ? `  → ${f.use}` : ''}`).join('\n')}\n  Fix each in the code: a finding is never judged away. One that must stay is waived by a §6 ruling scoped \`validate\` naming its file and what was found.`;
+      return `${open.length} finding(s)${found.length > open.length ? `, ${found.length - open.length} waived by a ruling` : ''}\n${open.map((f) => `  ${rel(f)}:${f.line}  ${f.kind}: ${f.found}${f.use ? `  → ${f.use}` : ''}`).join('\n')}\n  Fix each in the code: a finding is never judged away. One that must stay is waived by a ruling (decisions.md) scoped \`validate\` naming its file and what was found.`;
     } },
   { id: 'verdicts', name: 'a check\'s verdict reaches whoever runs it', rule: 'code-standard 49',
     needs: () => null, fn: () => {

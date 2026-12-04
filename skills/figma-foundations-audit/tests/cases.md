@@ -1,4 +1,8 @@
-# Eval cases — figma-foundations-audit (v1.33.0)
+# Eval cases — figma-foundations-audit (v1.33.2)
+
+**Walked: 2026-12-04 for 1.33.2** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
+
+**Walked: 2026-12-04 for 1.33.1** — SKILL.md's settings paragraph and references/filing.md's suppression line reworded to `decisions.md`; no case names where rulings live, so every case holds as written.
 
 **Walked: 2026-12-04 for 1.33.0** — F31 added and executed: `node tests/test-foundations.mjs` 106 of 106; without `liveMeasures` the suite fails at its import. F28 and F29 unchanged.
 

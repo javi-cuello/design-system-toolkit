@@ -5,7 +5,7 @@ description: Auto-generate or regenerate documentation pages that mirror a Figma
 
 # Figma Documentation Generator
 
-**Version 1.27.1** — history in CHANGELOG.md.
+**Version 1.27.3** — history in CHANGELOG.md.
 
 This skill writes documentation pages that mirror a Figma library: a page per variable collection, a Shadows page and text-style pages. Every name, count and value comes from the source file at run time. Only the frame chrome (padding, corner radius, spacing) is the skill's own fixed design, and verification asserts it on purpose.
 
@@ -99,7 +99,7 @@ What `generate()` builds, the library-name argument, `sourceIndex()` and its cac
 
 - **Intent checks**. A detector hit is not a defect (governing lesson 3).
 - **The questions:** colour format, per-group units, root size.
-- **Ruled deviations**. A standing exception ("this Value column carries ranges") is applied again *after* the fill. Its ruling lives in the context document; otherwise the generator writes the literal back and reports success.
+- **Ruled deviations**. A standing exception ("this Value column carries ranges") is applied again *after* the fill. Its ruling lives in `decisions.md` (or the context document's §6 where there is none); otherwise the generator writes the literal back and reports success.
 - **Call splitting**. A measurement comes from a later call than the resize it judges, because `resize()` does not reflow at once.
 
 ## Workflow
@@ -221,7 +221,7 @@ A semantic variable's description says when to use it, so a designer or an agent
 2. **One template per element**. Write one sentence template per element the token grammar has, from the context document's naming (§3–§4) or the names themselves. The elements are background, text, icon, stroke, control, shadow, level and state, plus motion or component tokens where a collection holds them.
    - Parametrise by role and emphasis. A feedback role carries its meaning ("error, destructive action, or failure" for danger); a supportive hue says it carries none. Emphasis says where it sits: soft for a tint behind content, inverse on a strong fill.
    - Never write a sentence per variable by hand. The grammar is the source, so the same name always gets the same words.
-3. **A sample first**. Show the user one generated description per template, across every element, in the project's dialect. Write nothing until they say yes. Record their answer as a §6 decision (Scope the library, *Decided by* them).
+3. **A sample first**. Show the user one generated description per template, across every element, in the project's dialect. Write nothing until they say yes. Record their answer as a decision in `decisions.md` (or the context document's §6 where there is none) (Scope the library, *Decided by* them).
 4. **Write all** in the library that owns the variables (Step 0's source role), with the bridge pinned to it (Step 0.1). Send `scripts/describe-write.js` with its CONFIG filled, one call per collection:
    - the collection, the approved text by variable name, and `overwrite`: only the names the user said may be replaced.
    - It writes an empty description, keeps one the variable already has, and reads every write back.

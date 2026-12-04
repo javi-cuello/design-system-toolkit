@@ -164,8 +164,11 @@ try {
   ok("/ruling with no context document says where it looked, and writes nothing", /no context document/.test((await post("/ruling", { text: "a ruling" })).json.error));
   {
     // a ruling recorded, then taken back: the document reads as it did before, and taking back one not there says so
-    const ctxFile = path.join(dir, "design-system-context.md");
-    const before = fs.readFileSync(path.join(HERE, "..", "..", "skills", "figma-context-capture", "assets", "context-template.md"), "utf8");
+    const ctxFile = path.join(dir, "decisions.md"), docFile = path.join(dir, "design-system-context.md");
+    // a split project: the settings in the context document, the log in decisions.md beside it, where rulings are written
+    const settingsDoc = fs.readFileSync(path.join(HERE, "..", "..", "skills", "figma-context-capture", "assets", "context-template.md"), "utf8");
+    fs.writeFileSync(docFile, settingsDoc);
+    const before = fs.readFileSync(path.join(HERE, "..", "..", "skills", "figma-context-capture", "assets", "decisions-template.md"), "utf8");
     fs.writeFileSync(ctxFile, before);
     ok("/ruling records a ruling", (await post("/ruling", { text: "Keep the raw stroke", where: "Alert" })).json.ok === true && fs.readFileSync(ctxFile, "utf8").includes("Keep the raw stroke"));
     ok("/ruling with remove takes it back, the document as before it", (await post("/ruling", { text: "Keep the raw stroke", remove: true })).json.removed === true && fs.readFileSync(ctxFile, "utf8") === before);
@@ -179,7 +182,7 @@ try {
     const after = fs.readFileSync(ctxFile, "utf8");
     ok("each /ruling call answers the date cell it wrote, one per row", new Set(both.map((r) => r.json.date)).size === 6 && both.every((r) => /^\d{4}-\d\d-\d\d[b-z]?$/.test(r.json.date)), both.map((r) => r.json.date).join(" "));
     const dateOf = (w) => both[["First", "Second", "Third", "Fourth", "Fifth", "Sixth"].indexOf(w)].json.date;
-    ok("six /ruling calls at once all land in §6", both.every((r) => r.json.ok === true) && ["First", "Second", "Third", "Fourth", "Fifth", "Sixth"].every((w) => after.includes(w + " at once")), both.map((r) => JSON.stringify(r.json)).join("\n"));
+    ok("six /ruling calls at once all land in the log", both.every((r) => r.json.ok === true) && ["First", "Second", "Third", "Fourth", "Fifth", "Sixth"].every((w) => after.includes(w + " at once")), both.map((r) => JSON.stringify(r.json)).join("\n"));
     // taken back under a name it was not recorded with, and no ruling day: another component's row, whose finding it
     // still closes (a row closed by it before rulingAlready marked such rows), so it stays
     const elsewhere = (await post("/ruling", { text: "Second at once", where: "Chip renamed", remove: true })).json;
@@ -224,7 +227,25 @@ try {
     fs.writeFileSync(ctxFile, hand);
     const byHand = (await post("/ruling", { text: "Hand rule", where: "Alert", remove: true })).json;
     ok("/ruling remove on a ruling written by hand answers byHand and writes nothing", hand !== before && byHand.ok === false && byHand.byHand === true && fs.readFileSync(ctxFile, "utf8") === hand, JSON.stringify(byHand));
-    fs.rmSync(ctxFile);
+    ok("…and the context document beside it is never written", fs.readFileSync(docFile, "utf8") === settingsDoc);
+    fs.rmSync(ctxFile); fs.rmSync(docFile);
+  }
+  {
+    // a project not yet split: its log is the context document's §6, and a ruling is written there, as before
+    const docFile = path.join(dir, "design-system-context.md");
+    const log = fs.readFileSync(path.join(HERE, "..", "..", "skills", "figma-context-capture", "assets", "decisions-template.md"), "utf8").replace("## Rulings log", "## 6 · Rulings log");
+    const old = fs.readFileSync(path.join(HERE, "..", "..", "skills", "figma-context-capture", "assets", "context-template.md"), "utf8") + "\n" + log.slice(log.indexOf("## 6"));
+    fs.writeFileSync(docFile, old);
+    const r = (await post("/ruling", { text: "Kept in six", where: "Alert" })).json;
+    ok("/ruling in a project not yet split writes to the context document's §6, and makes no decisions.md", r.ok === true && r.file === docFile && fs.readFileSync(docFile, "utf8").includes("Kept in six") && !fs.existsSync(path.join(dir, "decisions.md")), JSON.stringify(r));
+    // half moved: decisions.md made while §6 still holds a ruling; that ruling is already recorded, never written again
+    fs.writeFileSync(path.join(dir, "decisions.md"), log.replace("## 6 · Rulings log", "## Rulings log"));
+    const again = (await post("/ruling", { text: "Kept in six", where: "Alert" })).json;
+    ok("/ruling asks both files whether a ruling is recorded: one still in §6 is already there", again.ok === false && again.already === true, JSON.stringify(again));
+    // …and a ruling the dashboard wrote into §6 is taken back from there
+    const back = (await post("/ruling", { text: "Kept in six", where: "Alert", remove: true })).json;
+    ok("/ruling take-back in a half-moved project finds the row in §6 and writes the context document", back.removed === true && back.file === docFile && !fs.readFileSync(docFile, "utf8").includes("Kept in six"), JSON.stringify(back));
+    fs.rmSync(path.join(dir, "decisions.md")); fs.rmSync(docFile);
   }
 
   // the site it serves

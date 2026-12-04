@@ -5,18 +5,20 @@
  *
  *   read(dir, doc?) → { product, decisions, guidance }
  *     product   the product file's text (`product-context.md`), or null
- *     decisions the live §6 rows of the context document: date, scope,
+ *     decisions the live rows of the rulings log (decisions.md beside the
+ *               context document, or its §6 in a project not yet split): date, scope,
  *               decision, why, decided by, and the two optional columns
  *               (confirms or overrides, checked by), "" where absent; a struck
  *               row is dead and left out
  *     guidance  [{ topic, text }] from `guidance/*.md`, by topic
  *
  * Every piece but the context document is optional: an absent one is null or
- * empty, never an error. The §6 walk is projects.cjs's own (walkRulings).
+ * empty, never an error. The log's walk and its two homes are projects.cjs's
+ * own (walkRulings, decisionsText).
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { walkRulings, rulingKey } = require('../snapshot/projects.cjs');
+const { walkRulings, rulingKey, decisionsText } = require('../snapshot/projects.cjs');
 
 const text = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
 
@@ -40,7 +42,7 @@ function read(dir, doc = path.join(dir, 'design-system-context.md')) {
     guidance = fs.readdirSync(gdir).filter((f) => f.endsWith('.md')).sort()
       .map((f) => ({ topic: f.replace(/\.md$/, ''), text: text(path.join(gdir, f)) }));
   } catch {}
-  return { product: text(path.join(dir, 'product-context.md')), decisions: decisionsOf(text(doc)), guidance };
+  return { product: text(path.join(dir, 'product-context.md')), decisions: decisionsOf(decisionsText(doc)), guidance };
 }
 
 module.exports = { read, decisionsOf };

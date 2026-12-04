@@ -5,7 +5,7 @@ description: "Validate Figma components for a target platform before anyone buil
 
 # Component validator
 
-**Version 2.33.5** — history in CHANGELOG.md.
+**Version 2.33.7** — history in CHANGELOG.md.
 
 This skill checks Figma components against one code target (web, iOS or Android) before anyone builds them. Each platform refuses some part of a drawing, and documents it: the web has no centre stroke, SwiftUI no line height. The skill reads the component trees, applies the target's rule set and puts each difference to the designer as a decision. Use it before a component is built, when someone asks whether it can be built as drawn, or as the validator stage of an audit.
 
@@ -40,10 +40,10 @@ Run discovery only for what it marks unresolved. A ruling a run produces is writ
 2. **Choose the target.** Ask, unless the context document already says. One question, one answer per run: **web**, **ios** or **android**. Detail: [engine.md](references/engine.md), *Which target*.
 3. **Get the component trees.** The project's stored snapshot is the default. Read the file live only where there is no snapshot. Detail: [engine.md](references/engine.md), *Inputs*.
 4. **Run the engine**, `tools/component-validator/validate.mjs`, by repo path. Never judge a class by eye that the engine detects. Command and output: [engine.md](references/engine.md), *Running it*.
-5. **Judge each finding against the context document.** A class the project has ruled accepted is not reported again. List it once under "already ruled", with the ruling's date. Read the layer before calling a detector hit a defect. Read the class's entry in the target's reference before judging a class you have not seen.
+5. **Judge each finding against the project's rulings**, in `decisions.md` (or the context document's §6 where there is none). A class the project has ruled accepted is not reported again. List it once under "already ruled", with the ruling's date. Read the layer before calling a detector hit a defect. Read the class's entry in the target's reference before judging a class you have not seen.
 6. **Report in the numbered table**, worst first. Columns and order: [engine.md](references/engine.md), *The report*. A reader should be able to take the table to the designer as is.
 7. **Put the choice to the designer before anything is built.** Each row ends in one word: *Figma*, *code* or *accept*. Until the designer has chosen, nothing under that component starts in code on that target.
-8. **Record the rulings** in the context document, keyed by class id and target. The next run then stays quiet about them, and a later waiver can cite the ruling rather than invent a reason.
+8. **Record the rulings** in `decisions.md` (or the context document's §6 where there is none), keyed by class id and target. The next run then stays quiet about them, and a later waiver can cite the ruling rather than invent a reason.
 9. **Write the findings to the project's record**, where the project keeps one. Detail: [record.md](references/record.md).
 10. **Say what the engine cannot see**, so the report does not read as complete when it is not. The list: [engine.md](references/engine.md), *What the engine cannot see*.
 

@@ -33,7 +33,7 @@ What each tool returns, in full.
 `get_project_knowledge` reads `api/knowledge.json` (`tools/shared/project-knowledge.cjs`). It returns:
 
 - its product file;
-- its live §6 decisions, with scope and the two optional columns;
+- its live decisions from `decisions.md`, with scope and the two optional columns;
 - its guidance pages.
 
 It answers by part, scope or topic. Each part may be absent; a site built before it answers with a note.

@@ -1,5 +1,6 @@
 # Changelog — frontend-build
 
+- 3.5.2 (2026-12-04): decisions are read from and written to decisions.md beside the context document, not its §6 (report 76a11917).
 - 3.5.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 3.5.0 (2026-12-02): the Components step: a toolkit gap a component reveals is reported with `bin/report open` and fixed by the toolkit, never worked around in the project (toolkit-standard 2.57.0 §D 8); T9 amended.
 - 3.4.1 (2026-11-23): the design-system scaffold's button takes `appearance`, as figma-standard 2.33.0 rule 1 names the axis; no rule changed.

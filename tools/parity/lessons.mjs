@@ -38,13 +38,13 @@ const ownerOf = (w) => (w.decision === 'unset' ? 'unset' : w.decision ? 'decisio
 /* An accept that lists lessons and records them in the same breath forgets
    them: the index moves on, and nothing after it — bin/closing included — can
    see they were ever new. So an accept with lessons waits for `--triaged
-   "<where they went>"`: the context document's rulings log, a standard's rule,
+   "<where they went>"`: the project's rulings log (decisions.md), a standard's rule,
    a skill's case. Written 2026-10-03, when fourteen lessons from one ruling
    were listed at an accept and would have been absorbed had the session not
    stopped to file them; the maintainer asked for the loop enforced, not asked. */
 export function triage(found, answer, toolkit) {
   if (!found.length) return null;
-  if (answer === undefined || answer === null) return `${found.length} lesson(s) new since the last accepted run, and nothing says where they went: file each as the project's fact (its context document's rulings log) or report it for the toolkit to fix (bin/report open), then accept again with --triaged "report <id>", --triaged "<toolkit file>" or --triaged "none — <why>" (toolkit-standard §D 8)`;
+  if (answer === undefined || answer === null) return `${found.length} lesson(s) new since the last accepted run, and nothing says where they went: file each as the project's fact (its rulings log, decisions.md) or report it for the toolkit to fix (bin/report open), then accept again with --triaged "report <id>", --triaged "<toolkit file>" or --triaged "none — <why>" (toolkit-standard §D 8)`;
   const bad = where(answer, toolkit);
   return bad ? `--triaged ${bad}` : null;
 }

@@ -32,5 +32,12 @@ ok('live decisions only: a struck one is dead, a later section\'s table is not �
 ok('the two optional columns are read by header, "" on a five-cell row',
   f.decisions[1].confirmsOrOverrides === 'overrides `knowledge/ui/patterns/tables.md`' && f.decisions[1].checkedBy === 'eval add-employee' && f.decisions[0].checkedBy === '' && f.decisions[0].decidedBy === 'Maintainer');
 ok('guidance pages by topic, sorted, markdown only', JSON.stringify(f.guidance.map((g) => g.topic)) === JSON.stringify(['layout', 'tables']));
+const split = mkdtempSync(join(tmpdir(), 'pk-'));
+writeFileSync(join(split, 'design-system-context.md'), '# X\n\n## 5 · Skill configuration\n');
+writeFileSync(join(split, 'decisions.md'), ['# Decisions — X', '', '## Rulings log (append-only; newest last)', '',
+  '| Date | Scope | Ruling | Why | Decided by |', '|---|---|---|---|---|', '| 2026-12-04 | Pattern | Moved out | the report | Maintainer |', '',
+  '## Open items', '', '| Item | Ruling |', '|---|---|', '| not a decision | x |', ''].join('\n'));
+ok('a split project\'s decisions are read from decisions.md, its open items not among them',
+  JSON.stringify(read(split).decisions.map((d) => d.decision)) === JSON.stringify(['Moved out']));
 console.log(`${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

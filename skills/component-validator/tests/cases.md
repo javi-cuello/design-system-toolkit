@@ -1,4 +1,8 @@
-# Eval cases — component-validator (v2.33.5)
+# Eval cases — component-validator (v2.33.7)
+
+**Walked: 2026-12-04 for 2.33.7** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
+
+**Walked: 2026-12-04 for 2.33.6** — step 8 and references/record.md reworded to `decisions.md`; no case names the place, so each holds.
 
 **Walked: 2026-12-02 for 2.33.5** — the live walk tags a bound spread `:spread` though its stored value reads 0; the new assertion fails on 2.33.4 and passes now. Other cases stand: `node skills/component-validator/tests/test-walk-figma.mjs` 5/5.
 

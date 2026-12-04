@@ -2012,6 +2012,7 @@ test('a project made from a library key is one every tool reads, and a taken lab
     assert.equal(where.figmaKey, KEY, 'its library is the one named');
     assert.equal(contract.route(contract.projects().list, 'library', 'doc-acme-1').project.name, 'acme', 'and a snapshot of it routes there by the id the plugin stamps');
     assert.ok(contract.auditContext(made.doc).libraries[KEY], 'its settings have the library\'s entry to write to');
+    assert.ok(contract.rulingsDocOf(made.doc).endsWith('decisions.md') && contract.appendRuling(fs.readFileSync(contract.rulingsDocOf(made.doc), 'utf8'), 'First', 'Button', '2026-12-04'), 'and its decisions.md beside it, whose log takes the first ruling');
     assert.match(contract.create('acme', { library: 'OTHERKEY012345', id: 'doc-2' }).error, /home already/);
     assert.match(contract.create('other', { library: KEY, id: 'doc-2' }).error, /acme already claims/);
     assert.match(contract.create('other', { library: 'OTHERKEY012345', id: 'doc-acme-1' }).error, /acme already claims/);

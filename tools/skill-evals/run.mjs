@@ -280,7 +280,7 @@ for (const t of tasks) {
       let findings = null, graderSaid = '';
       if (!vo && written.length) {
         const r = spawnSync(process.execPath, [path.join(TOOLKIT, 'tools/system-mcp/validate.mjs'), ...written.map((f) => path.join(copy, f)), '--api', path.join(SITE, 'api'), '--json', ...(V.from || []).flatMap((f) => ['--from', f])], { encoding: 'utf8', maxBuffer: 1 << 28 });
-        // the project's own §6 waivers hold here as at the push: an existing file the agent touched is not charged for a ruled finding
+        // the project's own ruled waivers (its rulings log) hold here as at the push: an existing file the agent touched is not charged for a ruled finding
         try { findings = unwaived(JSON.parse(r.stdout).map((f) => ({ ...f, file: path.relative(copy, f.file) })), PROJECTS.rulings(PROJECTS.layout(null, label).doc || ''), (f) => f.file); } catch { findings = null; graderSaid = r.error ? r.error.message : `exit ${r.status}: ${(r.stderr || r.stdout || '').trim().split('\n')[0].slice(0, 160)}`; }
       }
       // the screen's shell is graded with its imports: a page built outside it scored 1 on imports alone (feedback-screen, 2026-11-04)

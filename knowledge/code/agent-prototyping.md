@@ -126,7 +126,7 @@ How a coding agent builds a prototype from the design system's real components i
 
 **Cases**
 - A designer answers a question the agent left on a Sort button: keep the toolbar sort. The next run records it as a project ruling, replies where it went, and from then on applies it with no comment. The question is never asked again.
-- A comment asks for "New employee" as the dialog title. It is fixed on that frame and on every composed frame of the flow that shows the same dialog; if it is the product's term everywhere, it is a §6 decision instead.
+- A comment asks for "New employee" as the dialog title. It is fixed on that frame and on every composed frame of the flow that shows the same dialog; if it is the product's term everywhere, it is a decision in `decisions.md` (or the context document's §6 where there is none) instead.
 
 **Check**
 - *Script:* figma-prototype's `scripts/figma-feedback.mjs` lists the open threads, unresolved with a person's message last, logs each handled one with a note and lists the notes for a reading every ten (`kinds`); the receipt names the decisions each frame applied, and the Figma eval scores a run that drops one.
@@ -151,7 +151,7 @@ How a coding agent builds a prototype from the design system's real components i
 - A project's context document grew to 763 lines about its library and said nothing about its users, domain or flows; a prototype run read all of it and still did not know what the product was. The product went to a file of its own, beside it.
 
 **Check**
-- *Judgement:* Did the run read the product file first, or draft one from evidence with a source per line and the user's yes; is it under 200 lines; does every decision the run recorded go to the context document's §6 and name who made it?
+- *Judgement:* Did the run read the product file first, or draft one from evidence with a source per line and the user's yes; is it under 200 lines; does every decision the run recorded go to `decisions.md` (or the context document's §6 where there is none) beside the context document and name who made it?
 
 **Sources:** vendor documentation (Lovable, Figma, Linear, Claude Code, Cursor, Anthropic); Fowler and Nygard for vocabulary and decision records; Groos is a practitioner. No study measures whether product context improves a design agent's screens; the case rests on vendor practice and the general findings on context length.
 

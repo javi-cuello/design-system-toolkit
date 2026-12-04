@@ -1,4 +1,6 @@
-# Eval cases — frontend-build (v3.5.1)
+# Eval cases — frontend-build (v3.5.2)
+
+**Walked: 2026-12-04 for 3.5.2** — step 6's ruling clause and audit-checks.md reworded; A9's Assert updated to a ruling in `decisions.md`; the others hold.
 
 **Walked: 2026-12-02 for 3.5.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
@@ -295,7 +297,7 @@ Traced: 2026-10-11 for 2.3.0 — to SKILL.md *Audit* step 3 (*Look before you sh
 
 ## A9 · An audit holds the site to the whole of the applicable knowledge
 Fixture: a docs site whose findings list is all fixed, and whose dates are still plain text with no `<time>` element on any page.
-Assert: the audit walks every applicable knowledge page section by section against every page type and reports the dates as a finding cited to `knowledge/ui/patterns/data.md` *Dates and times*, not as a recommendation; a gap the project accepts is a ruling in its context document.
+Assert: the audit walks every applicable knowledge page section by section against every page type and reports the dates as a finding cited to `knowledge/ui/patterns/data.md` *Dates and times*, not as a recommendation; a gap the project accepts is a ruling in its `decisions.md`.
 Negative: calling the audit complete when the findings list is empty.
 Traced: 2026-10-12 for 2.4.0 — to SKILL.md *Audit* steps 4 (*Hold it to the whole of the knowledge*) and 6, detail in audit-checks.md.
 

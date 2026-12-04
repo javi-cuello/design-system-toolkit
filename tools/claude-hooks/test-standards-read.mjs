@@ -73,6 +73,7 @@ ok('a worktree under .claude/worktrees has the area of the same path in the main
   k(`${TK}/.claude/worktrees/a/skills/x/SKILL.md`) === 'skill-standard.md:Part A' && k(`${P}/.claude/worktrees/b/src/a.scss`) === 'code-standard.md:Components+Tokens and literals');
 
 ok('a context document hands over figma-standard, every rule of it', (() => { const a = area(`${TK}/projects/p/design-system-context.md`, TK, []); return a && a.standard === 'figma-standard.md' && ruleIndex(TK, a).some((t) => /^1 · /.test(t)) && ruleIndex(TK, a).length >= 10; })());
+ok('a project\'s decisions.md beside it hands over figma-standard too', (() => { const a = area('/x/acme/figma-design-system/decisions.md', TK, []); return a && a.standard === 'figma-standard.md'; })());
 ok('a command that heals or restores writes, and a read-only check does not', targets('Bash', { command: 'bin/check' }, TK).length === 1 && targets('Bash', { command: 'git restore x.md' }, TK).length === 1 && targets('Bash', { command: 'bin/check --no-fix' }, TK).length === 0);
 // 2026-10-11: an interface file answers to design-standard as well; the docs site's to code-standard too.
 const std = (f, repos) => areas(f, TK, repos).map((a) => a.standard).join(' ');

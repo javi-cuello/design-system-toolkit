@@ -5,7 +5,7 @@ description: Audit a Figma library file as a whole rather than component by comp
 
 # Figma Foundations Audit
 
-**Version 1.33.0** — history in CHANGELOG.md.
+**Version 1.33.2** — history in CHANGELOG.md.
 
 This skill audits a Figma library file as a whole, not one component at a time. It checks the order of pages, names that collide on export, grouped-name separators, and whether a part carries its parent's name. A walk over component sets never reaches these rules, so one script reads the page list and every component's name and parents instead. Use it to check page order, naming across the library or the file's structure, and as the foundations stage of `figma-project-audit`.
 
@@ -19,7 +19,7 @@ A **design system context document**, where one is available, is the authoritati
 
 Rulings recorded there outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
-**The settings** are the library's entry in the document's `audit-settings` block, merged over the `audit-defaults` in `standards/audit-settings.json`. That file's `audit-keys` lists every key with the rule it serves. Rulings are the rows of the document's §6 table.
+**The settings** are the library's entry in the document's `audit-settings` block, merged over the `audit-defaults` in `standards/audit-settings.json`. That file's `audit-keys` lists every key with the rule it serves. Rulings are the rows of the rulings log in `decisions.md` (or the context document's §6 where there is none) beside it.
 
 - `node tools/snapshot/projects.cjs settings <project> <fileKey>` prints the merge as the flat `TOKENS` the script takes.
 - Where the audit dashboard's service runs, `GET /context` returns the same.

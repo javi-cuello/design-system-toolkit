@@ -1,4 +1,8 @@
-# Eval cases — figma-doc-generator (v1.27.1)
+# Eval cases — figma-doc-generator (v1.27.3)
+
+**Walked: 2026-12-04 for 1.27.3** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
+
+**Walked: 2026-12-04 for 1.27.2** — the ruled-exception line and step 3's sample-first line reworded to `decisions.md`; A2, A5 and D36 read against them and hold.
 
 **Walked: 2026-12-02 for 1.27.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 

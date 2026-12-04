@@ -1,4 +1,6 @@
-# Eval cases — figma-component-pass (v1.11.1)
+# Eval cases — figma-component-pass (v1.11.2)
+
+**Walked: 2026-12-04 for 1.11.2** — references/stages.md's vocabulary line reworded; the dated note on a recorded ruling describes where it ran and holds.
 
 **Walked: 2026-12-02 for 1.11.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 

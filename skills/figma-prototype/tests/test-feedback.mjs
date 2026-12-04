@@ -17,7 +17,7 @@ test('a person\'s comment on a layer is open, with the layer it is pinned to', (
 
 test('a thread whose last message is Claude\'s is handled; a person replying after it opens it again', () => {
   const root = c('1', 'Use a drawer here', '2026-11-11T10:00:00Z');
-  const done = c('2', 'From Claude:\nRouted: a ruling in the project\'s context document, §6', '2026-11-11T11:00:00Z', { parent_id: '1', client_meta: null });
+  const done = c('2', 'From Claude:\nRouted: a ruling in the project\'s decisions.md', '2026-11-11T11:00:00Z', { parent_id: '1', client_meta: null });
   assert.equal(openThreads([root, done]).length, 0);
   const again = c('3', 'Only for read-only records', '2026-11-11T12:00:00Z', { parent_id: '1', client_meta: null });
   const t = openThreads([again, root, done]);

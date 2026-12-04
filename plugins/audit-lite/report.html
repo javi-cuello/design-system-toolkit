@@ -132,7 +132,7 @@ const toggle = (list, id) => { const i = list.indexOf(id); if (i < 0) list.push(
 const view = { set: "", area: "" };
 let said = "";
 
-// A ruling as a row of the context document's rulings log (section 6): Date | Scope | Ruling | Why, the Why naming
+// A ruling as a row of the context document's rulings log (decisions.md, or the context document's section 6 where there is none): Date | Scope | Ruling | Why, the Why naming
 // the component and the finding ("on Button, about: …", as the dashboard writes it), which is how the full audit's judge
 // reads a ruling's subject, and how the chat finds the earlier row a re-recorded ruling supersedes. A backtick would open a code span in the
 // table and merge its cells (projects.cjs cells), so it becomes a quote.

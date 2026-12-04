@@ -38,8 +38,9 @@ export function area(file, toolkit, projectRepos) {
   const f = unworktree(file);
   toolkit = unworktree(toolkit);
   projectRepos = projectRepos.map(unworktree);
-  // a context document records a project's design and naming conventions, wherever its home is
-  if (/(^|\/)figma-design-system\/([^/]+\/)?design-system-context\.md$/.test(f)) return { standard: 'figma-standard.md', part: '*' };
+  // a context document records a project's design and naming conventions, wherever its home is, and decisions.md
+  // beside it the rulings that decide or override them
+  if (/(^|\/)figma-design-system\/([^/]+\/)?(design-system-context|decisions)\.md$/.test(f)) return { standard: 'figma-standard.md', part: '*' };
   if (f === toolkit || f.startsWith(toolkit + path.sep)) {
     const rel = path.relative(toolkit, f);
     if (/^(\.claude|node_modules)(\/|$)/.test(rel)) return null;

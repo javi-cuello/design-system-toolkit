@@ -14,6 +14,8 @@ Detail moved from [README.md](README.md).
 | `init.mjs` | Connects a code repo: writes what *Connect a code repo* lists where nothing is, keeps what is, and shows the gate plan |
 | `test-init.mjs` | `init.mjs` over a throwaway repo: a dry run writes nothing, a second run keeps everything; run by `bin/check` |
 | `test-pre-push.mjs` | the push hook over a throwaway repo: it checks only the commit checked out with nothing beside it, and caches only what it checked |
+| `split-decisions.mjs` | Moves a project's decisions (the rulings log, open items and working notes, its context document's old §6–§8) to `decisions.md` beside the document, word for word (toolkit-standard §D 12). `--dry-run` lists per project what would move; refuses a project already split with a log still in the document, one with uncommitted changes in it, and one whose rulings would not read back the same |
+| `test-split-decisions.mjs` | `split-decisions.mjs` over throwaway homes: the dry run writes nothing, the split keeps every line and ruling, a second run changes nothing; run by `bin/check` |
 | `test-check.mjs` | `check.mjs --plan` over a throwaway repo on the canonical layout: a project saying nothing in `paths` is held by the gates that read its stored specs, not skipped for want of a setting; the `validate` gate asks where the system's own code is, and run, is RED on a finding, waived by a ruling naming it, and RED on a base git cannot read |
 
 ## The gates

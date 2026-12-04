@@ -5,7 +5,7 @@ description: Audit and fix components in a Figma component-library file, reporti
 
 # Figma Components Audit
 
-**Version 2.58.1** — history in CHANGELOG.md.
+**Version 2.58.3** — history in CHANGELOG.md.
 
 This skill audits the components in a Figma library file and reports only what needs attention. A script scans every variant, and the agent verifies each candidate before it reaches the maintainer. The output is a fix queue, grouped by the action each finding needs. Use it to check, lint, review or fix how components are built, or to update the audit a previous run left. On request only, it also scores components from 0 to 100.
 
@@ -35,7 +35,7 @@ The grounding, the file layout, what every project shares and how to add a check
 
 - Match a local `systems/` cache by `fileKey` too, since a skill used across projects holds several.
 
-**2b. Read the project's record before anything else**. The context document's file registry names it: `<project>/audit/<fileKey>.json`, one per library. The rulings that suppress findings are in the context document's §6, read in step 2. A run that scans before reading both raises settled questions again.
+**2b. Read the project's record before anything else**. The context document's file registry names it: `<project>/audit/<fileKey>.json`, one per library. The rulings that suppress findings are in the rulings log, `decisions.md` beside the context document, read in step 2. A run that scans before reading both raises settled questions again.
 
 - The record holds the fingerprints of the last run, the maintainer's ticks and notes, and one-off acceptances of single findings.
 - Where the registry names no record and the maintainer expects one, ask for its path rather than starting a second.
@@ -81,7 +81,7 @@ Read the scoped components against each, and raise what breaks one as a candidat
 - Safe fixes are rebinding and adding a property, through `FCA.fix.*` and never a hand-written write. Layer renames applied identically across every variant, and descriptions, are safe too.
 - Apply fixes one at a time. Each writes and then re-scans its own component, so two in parallel verify against each other's writes.
 
-**8. Record rulings**. When the maintainer decides an open question, record it in the context document in the same session. Update it in place where it is a writable file; otherwise emit the sections for the maintainer to paste back. An accepted exception gets an entry with its reason, and a rejected one joins the fix queue.
+**8. Record rulings**. Record the maintainer's decision on an open question in the rulings log that session: `decisions.md`, or the context document's §6 where there is none. Update it in place where it is a writable file; otherwise emit the sections for the maintainer to paste back. An accepted exception gets an entry with its reason, and a rejected one joins the fix queue.
 
 - Update a local `systems/` cache too, where one exists.
 

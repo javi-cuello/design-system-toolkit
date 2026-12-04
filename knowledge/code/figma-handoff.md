@@ -344,7 +344,7 @@ This is code-standard rules 24 and 42 applied: the build matches the design on t
 
 **How**
 - [moderate] Deviate deliberately on: the widths between frames; undesigned focus states; a token pair failing contrast (a design bug, fixed in the token layer where it fixes everywhere); a target under 24px; text that cannot reflow; anything the platform cannot do (an icon inside an input, a centre stroke on a line).
-- [required] Record each one where it will be read: a parity waiver with a reason (code-standard rules 24 and 41), and a ruling in the project's context document when it is a decision rather than a defect.
+- [required] Record each one where it will be read: a parity waiver with a reason (code-standard rules 24 and 41), and a ruling in the project's `decisions.md` when it is a decision rather than a defect.
 - [weak] A build drawn back into the design file shows what the code renders, oddities included; the differences go to the comparison, never trimmed from the drawing.
 - [weak] Report to the designer in their terms: which component, which variant, what differs, why, and what would let the design and build agree.
 

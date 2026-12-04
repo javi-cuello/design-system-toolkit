@@ -76,10 +76,11 @@ A project is a repo beside the toolkit (here `~/Projects/<label>/`) with a `figm
 
 ```
 ~/Projects/<label>/figma-design-system/
-  design-system-context.md   — the library and every decision about the project,
-                               in one log, its §6 (toolkit-standard §D 12)
+  design-system-context.md   — the library: conventions and settings (§1–§5)
+  decisions.md               — every decision about the project, in one log
+                               (toolkit-standard §D 12)
   product-context.md         — the product: what it is, who uses it, its words
-  guidance/<topic>.md        — how the project designs a topic, gathered from §6
+  guidance/<topic>.md        — how the project designs a topic, gathered from decisions.md
   snapshot/                  — what the plugin stored, machine-written (a code
                                repo may keep it elsewhere: snapshot.config.json)
   audit/<fileKey>.json       — one audit record per library: results, never settings

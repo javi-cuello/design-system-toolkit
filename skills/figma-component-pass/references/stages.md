@@ -50,7 +50,7 @@ The stages' walks key the instance dedupe on **the variant and the instance name
 
 That short list is correct as far as it goes, so nothing downstream flags it. The descriptions stage's `composition.js` keys it per variant, and its own suite fails when the key is the name alone. So this skill carries that stage's composition list on and never recounts it.
 
-**The library's vocabulary**: `audit-settings`, the house defaults and §6 rulings. Each stage reads them from the context document itself.
+**The library's vocabulary**: `audit-settings`, the house defaults and the rulings. Each stage reads them itself, from the context document and `decisions.md` beside it.
 
 **The documentation conventions and the slot-only question.** Which targets are consumer-facing, and which are documented through a parent? `figma-component-descriptions` settles both before it writes. The second changes which descriptions are written and how the parent's Composition section reads. Where the library's naming convention and the slot-only heuristic disagree, that stage puts the precedent before the user. This skill carries the answer into the report.
 

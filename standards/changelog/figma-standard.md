@@ -1,5 +1,6 @@
 # History — figma-standard
 
+- 2.35.1 (2026-12-04): a ruling is recorded in the project's rulings log, `decisions.md` beside the context document, no longer its §6 (toolkit-standard §D 12, report 76a11917).
 - 2.35.0 (2026-12-04): rule 9 names a part for its family and its own whole name (`Text input success message`), no longer its last word; the layer inside the parent keeps the last word.
 - 2.34.0 (2026-11-25): rule 55's house words add `sunken` (surface layer) and `ghost` (level, a control with no fill), both already named by the KB.
 - 2.33.0 (2026-11-23): rule 1 names the emphasis axis `Appearance` (code `appearance`), never `Variant`, `Type`, `Role` or `Style`. The house `emphasisAxes` default and `codeProps.sameJob` follow.

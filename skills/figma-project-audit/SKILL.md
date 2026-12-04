@@ -1,11 +1,11 @@
 ---
 name: figma-project-audit
-description: Run a project's whole Figma audit by sequencing the stand-alone audit skills — figma-components-audit, figma-foundations-audit, component-validator for the project's code target, figma-variable-audit where a source library is registered, and figma-screens-audit on a product file's screens (Audit lite only) — into one audit record and one dashboard. Holds nothing of its own. Settings and rulings come from the project's context document, each skill reads them itself and owns the rows it raises, and this skill only decides what runs and in what order, then reports one line per stage. Use when someone asks to "audit everything", "run the full audit", "check the whole library", "update the dashboard", or wants some of the audits run together.
+description: Run a project's whole Figma audit by sequencing the stand-alone audit skills — figma-components-audit, figma-foundations-audit, component-validator for the project's code target, figma-variable-audit where a source library is registered, and figma-screens-audit on a product file's screens (Audit lite only) — into one audit record and one dashboard. Holds nothing of its own. Settings come from the project's context document and rulings from `decisions.md` beside it, each skill reads them itself and owns the rows it raises, and this skill only decides what runs and in what order, then reports one line per stage. Use when someone asks to "audit everything", "run the full audit", "check the whole library", "update the dashboard", or wants some of the audits run together.
 ---
 
 # Figma Project Audit
 
-**Version 1.10.1** — history in CHANGELOG.md.
+**Version 1.10.3** — history in CHANGELOG.md.
 
 This skill runs a project's whole Figma audit by sequencing the stand-alone audit skills into one audit record. Each of those skills owns one subject: the components, the file as a whole, the code target, the token links, a product file's screens. This skill runs them in the one order that keeps their results consistent, so the dashboard shows the whole library. Use it to audit everything, check the whole library, update the dashboard, or run some audits together.
 
@@ -33,7 +33,7 @@ This skill reads from the document only what decides the sequence. Every stage r
 
 ## Who owns what
 
-Ownership is the record contract in `tools/figma-audit/REFERENCE.md`. Settings and rulings live in the context document. Each stage owns the rows it raises, and closes only those. This skill owns only the sequence and the one-line report.
+Ownership is the record contract in `tools/figma-audit/REFERENCE.md`. Settings live in the context document and rulings in `decisions.md` (or the context document's §6 where there is none) beside it. Each stage owns the rows it raises, and closes only those. This skill owns only the sequence and the one-line report.
 
 ## The sequence
 

@@ -3,7 +3,7 @@
  * of a turn, not only at the push. In a registered project that states
  * `check.validate` and has a built docs site, the code files this session
  * wrote and has not committed, in validate's scope (validate.mjs `inScope`),
- * go through tools/system-mcp/validate.mjs; findings the project's §6 rulings
+ * go through tools/system-mcp/validate.mjs; findings the project's rulings (decisions.md)
  * do not waive come back as the reason a Stop is blocked, once.
  *
  * Why at Stop: the push gate catches a raw element or a hard-coded value a
@@ -66,5 +66,5 @@ export function validateTurn(own, { projects = req('../snapshot/projects.cjs'), 
     if (open.length) said.push(`${name}: ${open.length} finding(s) in code this turn wrote\n${open.map((f) => `  ${rel(f)}:${f.line}  ${f.kind}: ${f.found}${f.use ? `  → ${f.use}` : ''}`).join('\n')}`);
   }
   if (!said.length) return null;
-  return { keys, reason: `The system's checker (tools/system-mcp/validate.mjs) read the code this turn wrote, as the push will:\n${said.join('\n')}\nFix each in the code; one that must stay is waived by a §6 ruling scoped \`validate\` naming its file and what was found.` };
+  return { keys, reason: `The system's checker (tools/system-mcp/validate.mjs) read the code this turn wrote, as the push will:\n${said.join('\n')}\nFix each in the code; one that must stay is waived by a ruling in the project's decisions.md scoped \`validate\` naming its file and what was found.` };
 }

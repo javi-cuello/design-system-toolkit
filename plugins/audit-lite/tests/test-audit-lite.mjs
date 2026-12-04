@@ -43,6 +43,11 @@ ok('the settings equal the full audit\'s for the same file', JSON.stringify(run.
 ok('the option orders equal the full audit\'s', JSON.stringify(run.scales) === JSON.stringify(full.libraries.KEY123.optionOrder));
 ok('the rulings equal the full audit\'s, the struck row left out', JSON.stringify(run.rulings) === JSON.stringify(full.rulings) && run.rulings.length === 2);
 const refused = (f) => { try { f(); return ''; } catch (e) { return e.message; } };
+{ // split: the settings in the context document, the log in decisions.md, uploaded together and joined as the UI joins them
+  const at = MD.search(/^## .*Rulings log/m), next = MD.slice(at + 3).search(/^## /m);
+  const log = next < 0 ? MD.slice(at) : MD.slice(at, at + 3 + next);
+  const split = settingsFor(MD.replace(log, '') + '\n\n' + '# Decisions\n\n' + log.replace(/^## .*Rulings log/, '## Rulings log'), 'KEY123');
+  ok('a context document and decisions.md picked together give the same settings and rulings', at > 0 && JSON.stringify(split.rulings) === JSON.stringify(run.rulings) && JSON.stringify(split.tokens) === JSON.stringify(run.tokens)); }
 ok('a document with no entry for this file is refused by name', /no audit-settings entry for this file \(OTHER\)/.test(refused(() => settingsFor(MD, 'OTHER'))));
 ok('a document with no settings block is refused', /no audit-settings block/.test(refused(() => settingsFor('# Doc', 'KEY123'))));
 const withDoc = report(r, { fileName: 'Fixture library', fileKey: 'KEY123', date: '2026-11-10' }, Object.assign(run, { contextName: 'design-system-context.md' }));
@@ -207,7 +212,8 @@ ok('the draft switch reaches the report, and only without a document', report(r,
     /The person picks first/.test(fixing) && /Never invent one/.test(fixing) && /renames, deletes or restructures nothing else/.test(fixing)
     && /Every name, path and id from the file/.test(fixing) && /importVariableByKeyAsync/.test(fixing) && /screen-usage row is advice/.test(fixing));
   ok('the updated document starts from one dropped into the chat, then the report\'s, else a draft; with neither, the chat asks once',
-    /the first of these that exists: the newest context document dropped into this chat, then the one in \*Context document\*, then the one you drafted in this chat/.test(LITE.instructions)
+    /the first of these that exists: the newest `decisions.md` or context document with a rulings log dropped into this chat, then the one in \*Context document\* \(its `decisions.md` part where it has one\), then the one you drafted in this chat/.test(LITE.instructions)
+    && /pick it together with the context document/.test(LITE.instructions)
     && /Do you have a context document\? Drop it here, or I will draft one\./.test(LITE.instructions) && /you have drafted none here/.test(LITE.instructions)
     && /written to no file/.test(LITE.instructions) && /which document you started from/.test(LITE.instructions));
   ok('the report leaves out the rules a script fully decides, keeps the ones judged', (() => { const md = report(r, { fileName: 'X', fileKey: 'K', date: 'd' });

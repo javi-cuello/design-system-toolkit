@@ -5,7 +5,7 @@ description: Build and audit an interface — a Figma design, a built front end,
 
 # Front-end build and audit — interfaces that look, behave, read and build right
 
-**Version 3.5.1** — history in CHANGELOG.md.
+**Version 3.5.2** — history in CHANGELOG.md.
 
 This skill builds and audits an interface against the toolkit's design standard and code standard. **Build** turns a Figma design, or a brief, into simple, accessible, token-driven HTML, Sass and CSS. **Audit** checks a design, a built page, or both, and reports what breaks a rule. Use it to build a design, set up a stylesheet, wire tokens, choose breakpoints or add a theme. Use it too to review how a page looks, behaves and reads, and how its code is built.
 
@@ -111,7 +111,7 @@ The checks for each input, the screenshot look and the report's form are in [aud
 3. **Look before you ship.** No interface change ships, is committed or is pushed before its screenshots are looked at. A person or the session itself does the look. Take them in the same run as the checks, and open every file (audit-checks.md, *Looking at the screenshots*).
 4. **Hold it to the whole of the knowledge.** An audit driven by a list of findings fixes the list and stops. Before an audit of a site is called complete, walk every knowledge page that applies, section by section, against every page type. Record each gap; a gap left open is named, not dropped (audit-checks.md, *Walking the whole of the knowledge*).
 5. **Walk the judgement pass** in [audit-pass.md](references/audit/audit-pass.md): the principles as questions, each area's judgement rules, code-standard's *needs a read* rules and the symptoms. Look at the page or the frames, not only the checks' output: a green check is evidence only about what it checks.
-6. **Report findings**, one line each a person can act on: what it does to people, the fix, then the rule by handle (design-standard rule 10). A deviation from an applicable knowledge page is a finding unless the context document records a ruling (audit-checks.md, *Reporting findings*).
+6. **Report findings**, one line each a person can act on: what it does to people, the fix, then the rule by handle (design-standard rule 10). A deviation from an applicable knowledge page is a finding unless `decisions.md` records a ruling (audit-checks.md, *Reporting findings*).
 
 ## References
 

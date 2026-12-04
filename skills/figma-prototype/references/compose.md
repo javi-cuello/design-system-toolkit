@@ -20,7 +20,7 @@ Read these in order. A project may lack any piece but the context document (no p
 | Order | What | Where | How to use it |
 |---|---|---|---|
 | 1 | The product file | `product-context.md`, beside the context document | Read it whole: what the product is, who uses it, its words. |
-| 2 | The decisions | The context document's §6, the project's one decision log | Library, product, pattern and screen decisions, by Scope. Read the §3–§5 lines they produced too. |
+| 2 | The decisions | `decisions.md` beside the context document, the project's one decision log | Library, product, pattern and screen decisions, by Scope. Read the §3–§5 lines they produced too. |
 | 3 | The guidance pages | `guidance/<topic>.md`, and `layout.md` for the breakpoints | Read the pages for the patterns and components the screen will use. |
 | 4 | The open feedback | `figma-feedback.mjs <fileKey>` (command below) | Handle feedback on a prototype before composing anything new. |
 
@@ -28,7 +28,7 @@ Read these in order. A project may lack any piece but the context document (no p
 
 **The system MCP.** Where it is configured, `get_project_knowledge` serves the same three pieces: the product file, the live decisions and the guidance pages. A code agent reads them the same way.
 
-**Guidance pages.** Each gathers the live §6 decisions on one topic (figma-context-capture's *Retiring a decision, and guidance pages*). Where a page and §6 disagree, §6 wins and the page is stale: say so.
+**Guidance pages.** Each gathers the live decisions on one topic (figma-context-capture's *Retiring a decision, and guidance pages*). Where a page and `decisions.md` disagree, `decisions.md` wins and the page is stale: say so.
 
 **Precedence.** Decisions, and the pages gathering them, outrank the knowledge base and the reference screen. Apply them and never re-ask one. A decision struck through (superseded or retired) is dead. Offer to retire one that has gone stale; [feedback.md](feedback.md), *Step 4*, says which.
 

@@ -5,7 +5,7 @@ description: Runs the full quality-and-documentation pass on a Figma component b
 
 # Figma Component Pass
 
-**Version 1.11.1** — history in CHANGELOG.md.
+**Version 1.11.2** — history in CHANGELOG.md.
 
 This skill runs three skills on a Figma component, always in this order: `figma-components-audit`, then `figma-properties-table`, then `figma-component-descriptions`. The audit is the only stage that can change the component's interface, and the table and the description both mirror that interface. So the audit goes first, and a fix it makes never leaves a stale table or description behind. Use it when two or more of the three are wanted, or when a component was just built, reworked or handed over.
 

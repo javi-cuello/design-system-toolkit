@@ -1,5 +1,7 @@
 # Changelog — figma-components-audit
 
+- 2.58.3 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
+- 2.58.2 (2026-12-04): rulings are read from and written to decisions.md beside the context document, not its §6 (report 76a11917).
 - 2.58.1 (2026-12-04): scanner/fix.txt asks for the summary as what the change will do, in the present tense: the dashboard shows it in the approval window before the code runs, where "Added …" read as already done. A145.
 - 2.58.0 (2026-12-02): scanner/judge.json gains an `openai` block (gpt-6.2-sol, low effort), used when the dashboard service runs on an OpenAI key (toolkit-standard §D 26); the Anthropic settings are unchanged. Unmeasured as the judge until a run with a key.
 - 2.57.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).

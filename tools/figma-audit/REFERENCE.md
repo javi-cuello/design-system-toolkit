@@ -155,10 +155,11 @@ Each was a real defect; the reason is what keeps the next edit from reintroducin
 scans only that range and its manifest permits no other. 9231 sits near the top
 so it will not collide with the MCP servers Claude Code spawns from 9223 upward.
 
-**Settings and rulings come from the project's context document, not the
+**Settings and rulings come from the project's documents, not the
 record.** The service reads `design-system-context.md` beside the record's
 `audit/` folder (`--context <path>` points elsewhere) on every request: its
-fenced `json audit-settings` block, per library, and the rulings table in §6.
+fenced `json audit-settings` block, per library, and the rulings log in
+`decisions.md` beside it (§6 of the context document in a project not yet moved).
 Beneath that it reads `audit-defaults` in `standards/audit-settings.json`, and a
 project key overrides a house key per axis. The record holds results only. A library with no settings
 entry makes the page refuse to audit, and say why, rather than scan without its
@@ -294,7 +295,7 @@ Several skills write to one project's record, so they write rows the same way. T
 - **`bucket`**: `b1` a safe programmatic fix, `b2` a Figma-UI-only step, `b3` a decision. **`sev`**: `error`, `warn` or `pref`; `pref` is a scanner's `preference`, a name that departs from the naming preferences, which holds no component back; the writer maps anything else a scanner says (`warning`, `review`, `hygiene`) to `warn`. **`target`**: the code target, for a skill that runs once per target; it is part of the row's identity.
 - **A dismissal is said as one, with its reason.** A candidate the check raised and a judgement pass dropped is sent as `dismissed` with the judge's `why`, and its row closes saying the judge dismissed it and why; "no longer raised" is reserved for what the check stopped raising.
 - **A skill closes only rows it owns, from a full run that says what it read.** A run sent with `full: true` and the `scope` it read closes its own rows it no longer raises inside that scope, for the `target` it ran, marking each done and verified with the run's date. It never touches another owner's row, and a partial run closes nothing. **The writer refuses the claims it cannot act on**, files the findings anyway, and names the clause in `refused`: `full` without `scope`; `full` from an owner whose scanner reports the checks it ran (`figma-foundations-audit`, `figma-components-audit`) without `ran`; and a payload field it does not take is an error. `exhaustive` says the scope is every component that exists, so a row naming anything else closes as renamed or removed — only a scanner that walks the whole file may say it.
-- **Rulings are not rows.** A ruling goes to the context document's §6 table. A one-off acceptance of a single finding stays on that row, as `done` with a note.
+- **Rulings are not rows.** A ruling goes to the rulings log in `decisions.md` (or the context document's §6 where there is none). A one-off acceptance of a single finding stays on that row, as `done` with a note.
 - **What the judgement pass may do.** A deterministic finding (page order, a bare slash, a case collision, a broken link) is filed as raised and never judged. What is judged — the part-rule questions, the validator's classes — may be dropped only where a ruling names it; a mechanism, a deliberate-looking choice or a library-wide state is not grounds. Two runs of one unchanged file showed why: the judge dropped a real page-order finding both times, and dismissed six stroke findings on one run that it kept on the next.
 
 ## What it exposes
@@ -308,8 +309,8 @@ Several skills write to one project's record, so they write rows the same way. T
 | `POST /claude` | proxied to the provider's API (Anthropic, else OpenAI); the route keeps its old name |
 | `GET /status` | is the plugin attached, and to which file; `claude` says whether a model is set up, `ai` names its provider |
 | `GET /scripts` | the **skills'** scripts: the components scanner, sweep, judgement and fix instructions and measures from `figma-components-audit/scanner/`, the file-level scanner from `figma-foundations-audit`, the live reader from `component-validator`, the link check from `figma-variable-audit`, the pairing instruction from `design-code-parity`, the snapshot plugin's code for headless use, and `stages`, the audit's one list of stages (`figma-project-audit/scripts/stages.json`), which the page runs in order |
-| `GET /context` | the project's settings (house defaults merged beneath) and its §6 rulings, read from the context document |
-| `POST /ruling` | `{text, where, dryRun?}` appended as a row to the context document's §6 rulings table, answering the `date` cell it wrote (never one a row of the audit still holds as its `ruledOn`); refuses a ruling already there; `dryRun` answers without writing. With `remove: true`, takes back a ruling the dashboard recorded (`{removed}`, or `{absent}` when it is not there); given the `where` the record call took, only the row whose Why names that component goes, and when none is under it, the page's `ruledOn` (the `date` cell the record call answered; `ruledAt`'s day from an older row) tells a renamed component from another: that row goes, and no other; one under another component stays (`{absent, elsewhere}`), as that component's finding still stands on it; several that day are refused, to be struck in the document; with no `where`, every row the dashboard wrote with that text goes; a struck row never; one written by hand is refused (`{byHand}`), to be struck in the document. Every read and write of the document goes through one queue, so two rulings at once both land |
+| `GET /context` | the project's settings (house defaults merged beneath) and its rulings, read from the context document and `decisions.md` beside it |
+| `POST /ruling` | `{text, where, dryRun?}` appended as a row to the rulings log in `decisions.md` (the context document's §6 where a project has no `decisions.md` yet), answering the `date` cell it wrote (never one a row of the audit still holds as its `ruledOn`); refuses a ruling already there; `dryRun` answers without writing. With `remove: true`, takes back a ruling the dashboard recorded (`{removed}`, or `{absent}` when it is not there); given the `where` the record call took, only the row whose Why names that component goes, and when none is under it, the page's `ruledOn` (the `date` cell the record call answered; `ruledAt`'s day from an older row) tells a renamed component from another: that row goes, and no other; one under another component stays (`{absent, elsewhere}`), as that component's finding still stands on it; several that day are refused, to be struck in the document; with no `where`, every row the dashboard wrote with that text goes; a struck row never; one written by hand is refused (`{byHand}`), to be struck in the document. Every read and write of the document goes through one queue, so two rulings at once both land |
 | `POST /table-rows` | `{fileKey, pages}`: the Properties table rows of every component on those pages, read from the open file by the snapshot plugin's own walk, recorded as the store records it (`store.cjs` `recordOf`) and read by `contract-rows.mjs` `rowsOf`; figma-properties-table draws them (`contract-rows.mjs --live`) |
 | `POST /audit-stored` | `{fileKey}`: a tokens or icons library's checks from its stored snapshot, now — the snapshot watch's filing for one file. Answers `{filed, snapshotAt}`; nothing stored for the file is a refusal, never an empty clean run |
 | `GET /freshness` | Per routed file: `{edited, snapped, stale}` — Figma's newest version against the file's last snapshot delivery; asked of Figma every five minutes at most. With no Figma token, no files and a `note` |
@@ -349,7 +350,7 @@ same: its read takes the file's settings and roles from `/scripts?file=<key>`, a
 | Shared — this directory, one copy | Per-project — `<project home>/audit/<fileKey>.json`, one per library |
 |---|---|
 | `server.mjs`, the page in `tools/docs-site/src/dashboard/` | rows, runs, scores, fingerprints, measures |
-| the skill's `scanner/*`, `rows.mjs` | settings and rulings — in the project's context document, not the record |
+| the skill's `scanner/*`, `rows.mjs` | settings and rulings — in the project's context document and `decisions.md`, not the record |
 | the checks, the scoring model, the queue's shape | `libraries/<fileKey>` — name, title, Figma URL |
 
 **Every project runs these same files with a different `--data`**, so a change to
@@ -371,7 +372,7 @@ month's scanner and reporting as current.
 4. its rule mapped to a dimension in `scanner/scoring.json`, if it should move
    the score;
 5. any project-specific opinion — a scale, a collection name, an accepted
-   exception — read from that project's `audit-settings` block and §6 rulings
+   exception — read from that project's `audit-settings` block and `decisions.md` rulings
    in its context document (`/context`), never hard-coded. A
    check naming one library's scale reports false findings in the next project;
    it once produced 157 of them.
@@ -383,7 +384,7 @@ This service needs no change and no restart for any of it.
 ## Operating notes
 
 - A service restart (`launchctl kickstart -k gui/$(id -u)/com.toolkit`) does not reload an open tab and disconnects every Figma file; the Desktop Bridge is reopened in each. Ask for a page refresh before any page-code test.
-- Probe a writing route with a dry run (`rows.mjs --dry-run`): a probe without it wrote a test ruling into a real context document.
+- Probe a writing route with a dry run (`rows.mjs --dry-run`): a probe without it wrote a test ruling into a real project's rulings log.
 - An uncommitted audit record may be a reset waiting for its re-audit: check `git log` for the reset commit before leaving it.
 - "The library published list came back empty" can be a 23 s `getAvailableLibraryVariableCollectionsAsync` past its bound, not a dead API (2026-09-29): time it by hand before blaming Figma.
 - A low-effort judge that drops a finding no ruling covers is re-measured on a small library before its effort is raised.
@@ -392,7 +393,7 @@ This service needs no change and no restart for any of it.
 
 One record per LIBRARY (`audit/<fileKey>.json`) — a library is a Figma file and two files have two runs, so one record could not say that web had been audited and mobile had not. Version-controlled beside the project's design
 system context document. Same shape the skill already writes:
-`libraries` · `rows` · `runs` · `scores` · `fingerprints` · `asks`. Results only: settings and rulings are read from the context document.
+`libraries` · `rows` · `runs` · `scores` · `fingerprints` · `asks`. Results only: settings and rulings are read from the context document and `decisions.md`.
 
 Rows are keyed on the finding, never on a bucket number — numbers renumber every
 render, and a key that renumbers reattaches last run's ruling to whatever now

@@ -45,4 +45,4 @@ The payload is `{ owner: "component-validator", target, fileKey, full, scope, fi
 
 - `target` is part of a row's identity, so a web run never closes an iOS row on the same component.
 - Only a run with `full: true` over `scope` closes the classes it no longer raises there.
-- A ruling goes to the context document, never onto the row.
+- A ruling goes to `decisions.md` (or the context document's §6 where there is none), never onto the row.

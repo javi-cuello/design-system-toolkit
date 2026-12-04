@@ -1,4 +1,8 @@
-# Eval cases — figma-project-audit (v1.10.1)
+# Eval cases — figma-project-audit (v1.10.3)
+
+**Walked: 2026-12-04 for 1.10.3** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
+
+**Walked: 2026-12-04 for 1.10.2** — the description and the ownership line reworded; no case names where rulings live, so each holds.
 
 **Walked: 2026-12-02 for 1.10.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 

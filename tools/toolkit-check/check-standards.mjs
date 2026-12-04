@@ -342,6 +342,8 @@ const projectDocs = ROOT === REPO
 for (const { label, doc } of projectDocs) {
   if (!existsSync(doc)) continue;
   const md = readFileSync(doc, "utf8");
+  // an override's ruling may sit in decisions.md beside the document (toolkit-standard §D 12): its Overrides lines count
+  const withDecisions = md + (existsSync(join(dirname(doc), "decisions.md")) ? "\n" + readFileSync(join(dirname(doc), "decisions.md"), "utf8") : "");
   if (/```json\S*\s+audit-settings/.test(md) && !fenced(md, "audit-settings")) { problems.push(`${doc}: an audit-settings fence the parser cannot read`); continue; }
   const raw = fenced(md, "audit-settings");
   if (!raw) continue;
@@ -350,7 +352,7 @@ for (const { label, doc } of projectDocs) {
   for (const k of Object.keys(settings)) if (!(k in keys.project)) problems.push(`${label}: top-level key ${k} is not in audit-keys (project)`);
   // A value that differs from a house default overrides the rule its key serves (the
   // key's description names it), so the document declares it: derived, never remembered.
-  const declared = new Set([...md.matchAll(/\*\*Overrides:\*\* +([a-z]+-standard rule \d+)/g)].map((m) => m[1]));
+  const declared = new Set([...withDecisions.matchAll(/\*\*Overrides:\*\* +([a-z]+-standard rule \d+)/g)].map((m) => m[1]));
   const owed = new Map();
   const ruleOf = (desc) => [...String(desc || "").matchAll(/([a-z]+-standard rule \d+)/g)].map((m) => m[1]);
   // A routed component library with no settings entry is audited by nobody's rules.

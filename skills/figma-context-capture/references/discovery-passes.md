@@ -270,7 +270,7 @@ Ask them all at the step 5 summary, in one block. Each defaults to `[TBD]` if th
 - Record it as `[TBD]` with the observation attached: "`Deprecated` page exists — is this the marking convention?"
 - This matters more here than anywhere else. An inferred naming convention is wrong about a name. An inferred deprecation convention makes later skills silently ignore live components.
 
-**Record:** each answer, or `[TBD]` with where it resolves. Answers here are `[confirmed]` with "maintainer-stated" as evidence. Any answer that overturns a house default becomes a §6 ruling, with the maintainer named in **Decided by**.
+**Record:** each answer, or `[TBD]` with where it resolves. Answers here are `[confirmed]` with "maintainer-stated" as evidence. Any answer that overturns a house default becomes a ruling in `decisions.md`, with the maintainer named in **Decided by**.
 
 ## Pass S — Source or foundations library
 

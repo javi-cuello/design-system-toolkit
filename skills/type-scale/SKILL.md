@@ -5,7 +5,7 @@ description: Generate a design system's type scale (the published size list, lin
 
 # Type scale
 
-**Version 1.2.1** — history in CHANGELOG.md.
+**Version 1.2.3** — history in CHANGELOG.md.
 
 This skill builds one type scale for a design system: the size list, line heights, weights, tracking, style names and a phone mode. A ratio gives every size a reason, and the rounded list is what gets published. Each text style takes its line height, weight and tracking from its role. The skill asks the project's preferences first, and `scripts/generate.mjs` does the arithmetic. Use it for a type scale, a type ramp, text styles, or the variables behind text styles in Figma.
 
@@ -17,16 +17,16 @@ A **design system context document**, where one is available, is the authoritati
 
 Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
-The settings this skill needs are the nine choices in [choices.md](references/choices.md), recorded in the document's rulings log (§6). A choice recorded there is used as it stands and never asked again.
+The settings this skill needs are the nine choices in [choices.md](references/choices.md), recorded in the project's rulings log (`decisions.md`, beside the context document). A choice recorded there is used as it stands and never asked again.
 
 ## Ask before generating
 
 Nothing is generated on a default the project has not chosen. With any choice missing, the script refuses and returns `questions`, each with its recommended answer. From the command line it exits 2.
 
-1. Read the context document's §6 and collect the choices it records.
+1. Read the rulings log in `decisions.md` (or the context document's §6 where there is none) and collect the choices it records.
 2. Run `node scripts/generate.mjs <recorded choices> --table`.
 3. If it lists questions, ask each one as one short question, recommended answer first, and wait for the answer. Never fill a choice with its recommendation yourself.
-4. Write each answer to §6 as a ruling, dated, one line each, in the same turn.
+4. Write each answer as a ruling to the rulings log in `decisions.md`, or §6 where there is none. Date each, one line each, in the same turn.
 5. Run the script again with every choice. Only now is there a scale.
 6. Read what it returns ([script-rules.md](references/script-rules.md)), then do the agent's part below.
 

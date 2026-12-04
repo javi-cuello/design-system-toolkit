@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.60.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.61.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -558,9 +558,9 @@ hook run the merged code, so they catch a mistake, not an edit to themselves.
 the first question; when either names a job twice, the sharing audit runs and
 reports what it found, unasked.
 
-### 12 · A project's truth lives in its context document and its product file
+### 12 · A project's truth lives in its context document, its decisions file and its product file
 
-**Everything project-specific has one home, the project's folder `~/Projects/<label>/figma-design-system/`, and each kind of fact one file in it:** `design-system-context.md` for the library and every decision, `product-context.md` for the product rather than its library, `guidance/<topic>.md` for how a topic is designed.
+**Everything project-specific has one home, the project's folder `~/Projects/<label>/figma-design-system/`, and each kind of fact one file in it:** `design-system-context.md` for the library's setup and settings, short and stable, `decisions.md` beside it for what grows as the project goes (every decision, the open items, the working notes), `product-context.md` for the product rather than its library, `guidance/<topic>.md` for how a topic is designed.
 A project is a repo beside the toolkit with that folder at its root (the label
 is the repo's folder name), so a new project is that folder and nothing else,
 and its files are versioned with the project, outside the toolkit.
@@ -570,7 +570,7 @@ needs to know something about a project reads it there, and a decision taken
 about a project is written back there in the same session. Beside it sit the
 machine-written files the same project owns: its `snapshot/` (the plugin's
 output, never hand-edited) and its `audit/` record (results, never settings).
-The document is what a person decides; the snapshot is what Figma said. The product file is another document a person decides: what the product is, who uses it and its words, at the level a suite's products share (figma-context-capture's `assets/product-context-template.md`). Decisions of every kind (library, product, pattern, screen) have one log, the context document's §6, each with its Scope and, where the log carries them, what it confirms or overrides and what checks it. How the project designs a topic (a pattern, a layout, the shell) is a guidance page, `guidance/<topic>.md` beside them, gathering the live §6 decisions on that topic, holding only what differs from the knowledge page it builds on, which it outranks; §6 wins where they disagree. A project may lack every piece but the context document; a reader skips what is absent and says so.
+The document is what a person decides; the snapshot is what Figma said. The product file is another document a person decides: what the product is, who uses it and its words, at the level a suite's products share (figma-context-capture's `assets/product-context-template.md`). Decisions of every kind (library, product, pattern, screen) have one log, the rulings log in `decisions.md` (figma-context-capture's `assets/decisions-template.md`), each with its Scope and, where the log carries them, what it confirms or overrides and what checks it. How the project designs a topic (a pattern, a layout, the shell) is a guidance page, `guidance/<topic>.md` beside them, gathering the live decisions on that topic, holding only what differs from the knowledge page it builds on, which it outranks; the log wins where they disagree. A project whose log is still the context document's §6 is read as before: every reader reads both files, and a ruling is written to `decisions.md` where it exists (`decisionsText` and `rulingsDocOf` in `tools/snapshot/projects.cjs`); `tools/project-check/split-decisions.mjs` moves the log. A project may lack every piece but the context document; a reader skips what is absent and says so.
 
 The document outranks every shared default in the toolkit's standards. It does not
 outrank an explicit instruction in the session, and where it contradicts the
@@ -584,14 +584,14 @@ waivers and their reasons. Anything else is the toolkit's, and a project that
 needs something different from the toolkit has found a toolkit bug — that is
 the finding, not the workaround.
 
-*Why:* a project fact with two homes has none. Three files are not three homes: each holds a different kind of fact, a decision is written only in §6, and a guidance page gathers decisions without restating one as its own. The alternative to one document
+*Why:* a project fact with two homes has none. Four files are not four homes: each holds a different kind of fact, a decision is written only in the rulings log, and a guidance page gathers decisions without restating one as its own. The alternative to one document
 is the fact living in whichever tool happened to need it first — a collection
 name in a scanner, a file key in a script, a ruling in a chat log — where the
 next tool cannot find it and re-derives it differently. This is the rule §D 6
 and §D 7 depend on: shared code can refuse to know a project's names only
 because there is somewhere those names are written down.
 
-*Evidence:* the product file, maintainer-decreed 2026-11-11: the one project's context document had reached 763 lines with no word on its users, domain or flows, and agent vendors keep product context short and apart from rules (`knowledge/code/agent-prototyping.md`, *Where a project's knowledge lives*). A scanner with one library's collection name compiled in raised 210
+*Evidence:* the product file, maintainer-decreed 2026-11-11: the one project's context document had reached 763 lines with no word on its users, domain or flows, and agent vendors keep product context short and apart from rules (`knowledge/code/agent-prototyping.md`, *Where a project's knowledge lives*). The decisions file, maintainer-reported 2026-12-04 (report 76a11917): a context document had reached 226 lines mixing settings with a rulings log, open items and notes that grow for the project's life, and in another the log was most of the document (659 of 948 lines). A scanner with one library's collection name compiled in raised 210
 false findings against another, and the fix was to read the name from the
 document; the routing block in the same document is what lets one router serve
 four projects; a library id absent from it made the router refuse a real
@@ -664,7 +664,7 @@ which `tools/claude-hooks/README.md` (*Install*) says how to fix.
 
 ### 14 · Every finding is classified, and an accepted deviation becomes a ruling
 
-A finding is `auto-fixable`, `needs-ruling` or `manual`; a deviation the maintainer accepts becomes a ruling in the context document, never a silent skip.
+A finding is `auto-fixable`, `needs-ruling` or `manual`; a deviation the maintainer accepts becomes a ruling in the project's rulings log (`decisions.md`, §D 12), never a silent skip.
 
 A ruling decides only what is open to choice. What a tool does deterministically (how Figma lays out, draws or measures a field) is probed and recorded as a fact (`figma-facts.json`), and the compare follows it; no ruling stands in for a mechanic or overrides one, and a ruling found doing so is replaced by the probed fact. Where a toolkit tool's mechanic is wrong or missing, a project never works around it in its own code or config, nor rules it away: it reports it (`bin/report`, §D 8), and the toolkit fixes it.
 
@@ -740,7 +740,7 @@ A heading, a column label or a sentence a tool writes for a project is spelt in 
 
 | Weight | Its evidence | An agent |
 |---|---|---|
-| `required` | a normative spec or law (WCAG at A or AA, HTML, ARIA, CSS, a browser's specified behaviour), a platform's documented rule, or a toolkit standard's rule the item applies | follows it; departs only by a ruling: the project's, in its context document, or the maintainer's outside a project |
+| `required` | a normative spec or law (WCAG at A or AA, HTML, ARIA, CSS, a browser's specified behaviour), a platform's documented rule, or a toolkit standard's rule the item applies | follows it; departs only by a ruling: the project's, in its rulings log (`decisions.md`), or the maintainer's outside a project |
 | `strong` | a direct study with data, or the toolkit's own measurement or run, with nothing credible against it; or three or more independent shipping systems or authorities agree | follows it; a departure names its reason in the commit message, or in the reply where there is no commit |
 | `moderate` | two independent sources, or one study made in another context | follows it by default; a departure says why in the reply |
 | `weak` | one system or one author | does not act on it: it is a research question, not guidance; where nothing stronger covers the choice, the project or the designer decides and says so |

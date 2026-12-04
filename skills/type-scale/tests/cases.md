@@ -1,4 +1,8 @@
-# Eval cases — type-scale (v1.2.1)
+# Eval cases — type-scale (v1.2.3)
+
+**Walked: 2026-12-04 for 1.2.3** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
+
+**Walked: 2026-12-04 for 1.2.2** — the two fixtures that named §6 now name `decisions.md`'s rulings log; every case read against steps 1 and 4 and holds. `node tests/test-generate.mjs` 24 passed.
 
 **Walked: 2026-12-02 for 1.2.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
@@ -7,13 +11,13 @@
 Evidence marked "the 2026-11-15 run" is the maintainer's build of a project's type scale in Figma that day (Project A). The maintainer's feedback from it became recommended answers here, never silent defaults.
 
 ## A1 · No recorded preferences: the skill asks before it generates
-Fixture: a context document whose §6 records none of the nine choices; the engine called with none.
+Fixture: a `decisions.md` whose rulings log records none of the nine choices; the engine called with none.
 Assert: nine questions come back, each with its recommended answer, and no list or styles; the CLI exits 2. Negative: nothing is generated from recommendations alone.
 Evidence: maintainer instruction, 2026-11-15: the skill asks about preferences rather than applying defaults.
 Runs: node tests/test-generate.mjs — "no recorded preferences: nine questions, nothing generated"; node tests/test-generate.mjs — "the CLI exits 2 with the questions when a choice is missing"
 
 ## A2 · Every preference recorded: the skill asks nothing
-Fixture: a context document whose §6 records all nine choices, passed as options (`none` and `auto` count as answers).
+Fixture: a `decisions.md` whose rulings log records all nine choices, passed as options (`none` and `auto` count as answers).
 Assert: no questions; a scale is returned. With one choice missing, only that one question is asked.
 Runs: node tests/test-generate.mjs — "every choice recorded: no questions, a scale"; node tests/test-generate.mjs — "a fully recorded run asks nothing"; node tests/test-generate.mjs — "the CLI takes every choice with none and auto, and asks nothing"; node tests/test-generate.mjs — "one choice missing: only that question is asked"
 

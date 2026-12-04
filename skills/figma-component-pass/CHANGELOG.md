@@ -1,5 +1,6 @@
 # Changelog — figma-component-pass
 
+- 1.11.2 (2026-12-04): the stages read rulings from decisions.md beside the context document, not its §6 (report 76a11917).
 - 1.11.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.11.0 (2026-11-21): SKILL.md and references meet skill-standard §A clause I; stages 0–3 are workflow steps 1–8, and the order's rationale, stage ownership, the checkpoint's branches and the descriptions judgements move to `references/stages.md`. No rule changed.
 - 1.10.2 (2026-11-11): the interface-check sentence names what the descriptions stage generates since its 1.22.0 (a template's parts, size and reference screens); the change landed unbumped on 2026-11-10.

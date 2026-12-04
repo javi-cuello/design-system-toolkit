@@ -1,4 +1,8 @@
-# Eval cases — figma-components-audit (v2.58.0)
+# Eval cases — figma-components-audit (v2.58.2)
+
+**Walked: 2026-12-04 for 2.58.2** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
+
+**Walked: 2026-12-04 for 2.58.1** — SKILL.md step 2b, references/record.md and architecture.md reworded; the settings-home case (*Assert the home*) updated to rulings in `decisions.md`; the dated walks that cite the context document's rulings log record where they ran and still hold.
 
 **Walked: 2026-12-02 for 2.58.0** — judge.json gains an `openai` block the service reads only on an OpenAI key; the Anthropic fields every A-case's judge reads are unchanged, so each holds. `node tools/figma-audit/test-claude.mjs` 37 of 37, both providers' judge settings included.
 
@@ -1541,7 +1545,7 @@ Fixture: three projects whose audit records carried `meta/rulebook`, a copy of s
 
 Assert the drift. Only 8 of one project's 25 copied rulings still matched the document's wording, 2 of 14 and 7 of 11 in the others. Rulings recorded from the dashboard went to the copy, which the document never saw. A registry row asked the maintainer to copy rulings by hand, and nothing checked that anyone did.
 
-Assert the home. Each context document carries one fenced `json audit-settings` block in §5, per library, keyed by file key. `standards/audit-settings.json` carries `audit-defaults`, which a project key overrides per axis, so a project holding the house state order no longer restates it. Rulings are the rows of the §6 table; a struck row is superseded and not read. The service reads all of it on every request.
+Assert the home. Each context document carries one fenced `json audit-settings` block in §5, per library, keyed by file key. `standards/audit-settings.json` carries `audit-defaults`, which a project key overrides per axis, so a project holding the house state order no longer restates it. Rulings are the rows of the rulings log in `decisions.md` beside it; a struck row is superseded and not read. The service reads all of it on every request.
 
 Assert the failure mode. A missing or malformed block is reported by name, and a library with no entry stops the audit with that message. A missing rule still skips its check, so a run without settings would otherwise read as clean.
 

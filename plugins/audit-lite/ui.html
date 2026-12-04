@@ -334,7 +334,7 @@ License: https://github.com/rogie/figui3/blob/main/LICENSE
   <fig-footer><span class="footer-hint" id="settings-hint" role="status">Kept on this computer; nothing is saved in the Figma file.</span></fig-footer>
 </div>
 
-<input type="file" id="ctx-file" accept=".md,text/markdown" hidden>
+<input type="file" id="ctx-file" accept=".md,text/markdown" multiple hidden>
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
@@ -457,8 +457,11 @@ $('ctx-pick').onclick = function () { if (busy) return; $('ctx-file').value = ''
 $('ctx-adopt').onclick = function () { if (busy || !offer) return; parent.postMessage({ pluginMessage: { type: 'context-set', name: offer.name, text: offer.text, adopt: $('ctx-entry').value } }, '*'); };
 $('ctx-clear').onclick = function () { if (busy) return; parent.postMessage({ pluginMessage: { type: 'context-clear' } }, '*'); };
 $('ctx-file').onchange = function () {
-  var f = this.files && this.files[0]; if (!f || busy) return;
-  f.text().then(function (text) { parent.postMessage({ pluginMessage: { type: 'context-set', name: f.name, text: text } }, '*'); });
+  // the context document and, where the project keeps its rulings apart, decisions.md beside it: picked together, read as one
+  var fs = Array.prototype.slice.call(this.files || []); if (!fs.length || busy) return;
+  Promise.all(fs.map(function (f) { return f.text(); })).then(function (texts) {
+    parent.postMessage({ pluginMessage: { type: 'context-set', name: fs.map(function (f) { return f.name; }).join(' + '), text: texts.join('\n\n') } }, '*');
+  });
 };
 onmessage = function (e) {
   var msg = e.data.pluginMessage;

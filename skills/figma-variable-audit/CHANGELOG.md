@@ -1,5 +1,7 @@
 # Changelog — figma-variable-audit
 
+- 1.28.5 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
+- 1.28.4 (2026-12-04): an accepted orphan is a ruling in decisions.md beside the context document, not its §6 (report 76a11917).
 - 1.28.3 (2026-12-02): a script comment names an agent's skills folder, not Claude Code's.
 - 1.28.2 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.28.1 (2026-11-21): review fixes: link-check.md on SELF's published object, SCOPE filters and the spelling fold; SKILL.md Steps 0 and 3 and the source checks reworded.

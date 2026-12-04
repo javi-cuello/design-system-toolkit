@@ -46,6 +46,17 @@ const MAIN = TOOLKIT.replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, '');
 const defaultRoot = () => { const d = path.dirname(MAIN); try { return fs.realpathSync.native(d); } catch { return d; } };
 const root = () => expand(process.env.TOOLKIT_PROJECTS_ROOT) || defaultRoot();
 const CONTEXT = 'design-system-context.md';
+/* What a project decided and noted over its life (the rulings log, open items, working notes), beside the context
+   document, which keeps only setup and settings (toolkit-standard §D 12). A project not yet split keeps its log in the
+   context document's §6: every reader reads both, and a writer writes where decisions.md is, else to the §6 log. */
+const DECISIONS = 'decisions.md';
+const decisionsOf = (contextDoc) => path.join(path.dirname(contextDoc), DECISIONS);
+const readOr = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
+/** The text every rulings reader walks: the context document's (a §6 not yet moved) and then decisions.md's. */
+// (a heading between the two, so a context document that ends inside its §6 never takes decisions.md's opening lines in)
+const decisionsText = (contextDoc, md = readOr(contextDoc)) => md + '\n\n## decisions.md\n\n' + readOr(decisionsOf(contextDoc));
+/** The file a ruling is written to: decisions.md where it exists, else the context document (its §6). */
+const rulingsDocOf = (contextDoc) => (fs.existsSync(decisionsOf(contextDoc)) ? decisionsOf(contextDoc) : contextDoc);
 /** The folder holding a project's design-system files: `<label>/figma-design-system`, or a system's folder inside one (`<repo>-<system>`). */
 function homeOf(label) {
   const direct = path.join(root(), label, HOME);
@@ -588,6 +599,9 @@ function create(label, { library, id } = {}) {
   try { fs.writeFileSync(doc, `# ${label}\n\nThis project's context document, made by the contract editor: its library and the settings the editor keeps.\n\n`
     + block('snapshot-routing', { files: { library: { key: library, id, roles: ['components', 'tokens'] } } }) + '\n' + block('audit-settings', { libraries: { [library]: {} } }), { flag: 'wx' }); }
   catch (e) { if (e.code === 'EEXIST') return { error: `${label} has a home already, at ${home}` }; throw e; }
+  // and its decisions file, from the template, so the dashboard's first ruling has a log to go to
+  const tpl = path.join(TOOLKIT, 'skills', 'figma-context-capture', 'assets', 'decisions-template.md');
+  try { fs.writeFileSync(decisionsOf(doc), fs.readFileSync(tpl, 'utf8').replace('{PROJECT NAME}', label), { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
   return { home, doc };
 }
 
@@ -705,7 +719,8 @@ function cells(line) {
   out.push(cur.trim());
   return out;
 }
-// Walk §6 and hand back every table row under a header with a Ruling column.
+// Walk the rulings log (decisions.md's, or a context document's §6) and hand back every table row under a header with
+// a Ruling column.
 // `each(lineIndex, cells, header)` is called per data row; the header maps names.
 function walkRulings(lines, each) {
   let inSix = false, header = null;
@@ -721,7 +736,9 @@ function walkRulings(lines, each) {
     // the audit judge as a project ruling. One project's routing table put
     // three of them in the record, `{date: "Route", scope: "Accepts only"}`
     // among them.
-    if (/^[\s|:-]+$/.test(lines[i + 1] || '')) { header = c.some((x) => /^ruling$/i.test(x)) ? c.map((x) => x.toLowerCase()) : null; return; }
+    // (a separator row is a pipe row of dashes: a `---` divider under a table's last row is not one, and read as one it
+    // made that row a header and dropped it, a real ruling unread on one project until its log was moved)
+    if (/^\s*\|[\s|:-]*-[\s|:-]*$/.test(lines[i + 1] || '')) { header = c.some((x) => /^ruling$/i.test(x)) ? c.map((x) => x.toLowerCase()) : null; return; }
     if (!header || /^[\s|:-]+$/.test(l)) return;
     // the context template's sample row ({date}, {decision, one line}) is a placeholder, never a ruling
     if (c.every((x) => !x || /^\{.*\}$/.test(x))) return;
@@ -753,7 +770,7 @@ function appendRuling(md, text, where, today = new Date().toISOString().slice(0,
     for (let i = 0; i < lines.length && at < 0; i++) {
       if (/^## /.test(lines[i])) { inSix = /^## 6\b/.test(lines[i]) || /rulings log/i.test(lines[i]); continue; }
       const c = cells(lines[i]);
-      if (inSix && /^\s*\|/.test(lines[i]) && /^[\s|:-]+$/.test(lines[i + 1] || "") && c.some((x) => /^ruling$/i.test(x))) {
+      if (inSix && /^\s*\|/.test(lines[i]) && /^\s*\|[\s|:-]*-[\s|:-]*$/.test(lines[i + 1] || "") && c.some((x) => /^ruling$/i.test(x))) {
         header = c.map((x) => x.toLowerCase()); at = i + 1;
         while (/^\s*\|/.test(lines[at + 1] || "")) at++;
       }
@@ -989,7 +1006,7 @@ function auditContext(contextDoc, settingsPath = SETTINGS) {
   // what the token build reads, tokenSettings)
   const tokenLibrary = routed.tokens ? flatSettings(house, own[routed.tokens] || {}, naming) : null;
   // (and the block as the project wrote it, `ownSettings` by library key, for what is sent only where the project says it)
-  return { ok: errors.length === 0, file: contextDoc, errors, libraries, files, icons, rulings: rulingsOf(md), language, tokenLibrary, tokensKey: routed.tokens || null, ownSettings: own };
+  return { ok: errors.length === 0, file: contextDoc, errors, libraries, files, icons, rulings: rulingsOf(decisionsText(contextDoc, md)), language, tokenLibrary, tokensKey: routed.tokens || null, ownSettings: own };
 }
 
 /*
@@ -1212,9 +1229,9 @@ function tokenSettings(label, projectsDir) {
   return lib ? { variableOverStyle: lib.variableOverStyle === true, ...(lib.modes && { modes: lib.modes }), ...(lib.breakpointGroup && { breakpointGroup: lib.breakpointGroup }), doc: w.doc } : {};
 }
 
-/** The rulings log of a context document, newest last. */
+/** A project's rulings, newest last: its context document's §6, if not yet moved, then decisions.md beside it. */
 function rulings(contextDoc) {
-  try { return rulingsOf(fs.readFileSync(contextDoc, 'utf8')); } catch { return []; }
+  return contextDoc ? rulingsOf(decisionsText(contextDoc)) : [];
 }
 
 /**
@@ -1335,7 +1352,7 @@ function privateRoots() {
   return all.filter((r, i) => all.indexOf(r) === i);
 }
 
-module.exports = { root, defaultRoot, MAIN, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>

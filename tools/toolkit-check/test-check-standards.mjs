@@ -210,6 +210,9 @@ d = tree({ project: fence("audit-settings", { libraries: { K: { name: "Lib", opt
 ok("an axis whose order differs from the house's owes an Overrides line", /optionOrder\.Open differs/.test(run(d).stdout));
 d = tree({ project: "**Overrides:** figma-standard rule 1 — this project pins B.\n\n" + fence("audit-settings", { libraries: { K: { name: "Lib", tokens: { pinnedLast: ["B"] } } } }) });
 ok("and the declared override passes", run(d).status === 0);
+d = tree({ project: fence("audit-settings", { libraries: { K: { name: "Lib", tokens: { pinnedLast: ["B"] } } } }) });
+writeFileSync(join(d, "projects/p/decisions.md"), "## Rulings log\n\n- **Overrides:** figma-standard rule 1 — this project pins B.\n");
+ok("an override declared in decisions.md beside the document passes too", run(d).status === 0);
 d = tree({ scanner: "const x = TOK.notAKey; const y = TOK['other'];" });
 r = run(d);
 ok("a scanner reading an unregistered key is refused, dotted or bracketed", /reads settings key notAKey/.test(r.stdout) && /reads settings key other/.test(r.stdout));

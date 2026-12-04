@@ -327,7 +327,8 @@ const readIf = (f) => existsSync(f) ? readFile(f, "utf8") : Promise.resolve(null
 // recorded from this page reached the copy and never the document.
 //
 // The document carries one fenced `json audit-settings` block (per library,
-// keyed by file key) and a rulings log in §6. `standards/audit-settings.json`
+// keyed by file key); its rulings log is decisions.md beside it (or, in a project
+// not yet split, the document's own §6). `standards/audit-settings.json`
 // carries the `audit-defaults` beneath them; a project key overrides a house
 // key per axis. Both are read on every request, so an edit reaches the next
 // run with nothing to sync.
@@ -849,11 +850,12 @@ function unknownLib(lib) {
 // of the three that answered ok only two reached the document, the project's source of truth. The tmp name stops
 // only the crash: two rulings that both read the document before either wrote still lose one, so every caller
 // reads, changes and writes it inside chained(CONTEXT), and this is its one writer.
-async function writeContext(next) {
-  const tmp = CONTEXT + "." + process.pid + "." + (globalThis.__rulingN = (globalThis.__rulingN || 0) + 1) + ".tmp";
+// (`file`: the document the ruling lives in, decisions.md beside CONTEXT where it exists; still chained on CONTEXT)
+async function writeContext(next, file = CONTEXT) {
+  const tmp = file + "." + process.pid + "." + (globalThis.__rulingN = (globalThis.__rulingN || 0) + 1) + ".tmp";
   try {
     await writeFile(tmp, next, "utf8");
-    await rename(tmp, CONTEXT);
+    await rename(tmp, file);
   } catch (e) {
     try { await rm(tmp, { force: true }); } catch {}
     throw e;
@@ -1111,7 +1113,9 @@ const server = createServer(held(async (req, res) => {
     // The project's preferences, read from its context document on every call.
     if (url.pathname === "/context" && req.method === "GET") return json(res, 200, await readContext());
 
-    // A ruling goes to the document's rulings log, the one place it lives.
+    // A ruling goes to the project's rulings log, the one place it lives: decisions.md beside the context document, or
+    // the document's own §6 in a project not yet split (contract.rulingsDocOf). Whether a ruling is already recorded is
+    // asked of both, so a half-moved log is never written twice.
     if (url.pathname === "/ruling" && req.method === "POST") {
       const { text, where, about, dryRun, remove, ruledAt, ruledOn } = JSON.parse(await body(req)) || {};
       const clean = String(text || "").replace(/\s+/g, " ").trim();
@@ -1119,7 +1123,9 @@ const server = createServer(held(async (req, res) => {
       // read, checked and written in one turn of the chain: two rulings at once both land
       const [code, out] = await chained(CONTEXT, async () => {
       if (!existsSync(CONTEXT)) return [200, { ok: false, error: "no context document at " + CONTEXT }];
-      const md = await readFile(CONTEXT, "utf8");
+      const FILE = contract.rulingsDocOf(CONTEXT);
+      const md = await readFile(FILE, "utf8");
+      const both = contract.decisionsText(CONTEXT);
       // Taken back (the note's ruling box unticked): the row the dashboard wrote goes; one no longer there is said, not refused.
       if (remove === true) {
         // the component the record call named, when the page sends it: only that row goes, the same ruling made
@@ -1127,56 +1133,68 @@ const server = createServer(held(async (req, res) => {
         const under = typeof where === "string" ? where.replace(/\s+/g, " ").trim() : null;
         // its own date cell, so the same component's row of another day stays
         // by name alone only for a row from before `ruledOn`: given one, a renamed component is the block below's to find
-        let back = typeof ruledOn === "string" && ruledOn ? removeRuling(md, clean, under, ruledOn) : removeRuling(md, clean, under);
-        // none under that component. The row this one recorded, found by its date cell (`ruledOn`, which the record
-        // call answered; from an older page, the day of its `ruledAt`), is this row's own under the name it had then
-        // (the component renamed, or recorded before it had a name): that row goes, and no other. Otherwise the row
-        // stands under another component, whose finding it still closes (a row closed by it before rulingAlready
-        // marked such rows), and it stays; several of that day cannot be told apart, so nothing is removed.
-        if (!back && where) {
-          const mine = rulingsOf(md).filter((r) => r.key === textKey(clean) && DASHBOARD_WHY.test(r.why));
-          const day = typeof ruledAt === "string" ? ruledAt.slice(0, 10) : null;
-          const thatDay = mine.filter((r) => typeof ruledOn === "string" && ruledOn ? r.date === ruledOn : day && r.date.slice(0, 10) === day); // a day's second row is "2026-11-26b"
-          if (thatDay.length > 1) return [200, { ok: false, error: "that ruling has " + thatDay.length + " rows recorded that day, none under this component: strike the one to take back in the context document" }];
-          if (thatDay.length === 1) back = removeRuling(md, clean, thatDay[0].why.replace(/^Recorded from the audit dashboard, on /, "").replace(/(, about: .*)?\.$/, ""), thatDay[0].date);
-          // a row under this very component whose date cell is not the one recorded (re-dated by hand): not taken by name
-          // (the same component's row of another day would go with it), and not called another's
-          else if (under && removeRuling(md, clean, under)) return [200, { ok: false, error: "no row of this ruling is dated " + ruledOn + ", but one under " + under + " of another date stands: strike the one to take back in the context document" }];
-          else if (mine.length) return [200, { ok: true, absent: true, elsewhere: true }];
+        // Tried in the file a ruling is written to, then, in a half-moved project, in the context document's §6 where
+        // the row may still stand: { back } the file's text without it, or { reply } an answer to give as it is.
+        const takeBack = (md, FILE) => {
+          let back = typeof ruledOn === "string" && ruledOn ? removeRuling(md, clean, under, ruledOn) : removeRuling(md, clean, under);
+          // none under that component. The row this one recorded, found by its date cell (`ruledOn`, which the record
+          // call answered; from an older page, the day of its `ruledAt`), is this row's own under the name it had then
+          // (the component renamed, or recorded before it had a name): that row goes, and no other. Otherwise the row
+          // stands under another component, whose finding it still closes (a row closed by it before rulingAlready
+          // marked such rows), and it stays; several of that day cannot be told apart, so nothing is removed.
+          if (!back && where) {
+            const mine = rulingsOf(md).filter((r) => r.key === textKey(clean) && DASHBOARD_WHY.test(r.why));
+            const day = typeof ruledAt === "string" ? ruledAt.slice(0, 10) : null;
+            const thatDay = mine.filter((r) => typeof ruledOn === "string" && ruledOn ? r.date === ruledOn : day && r.date.slice(0, 10) === day); // a day's second row is "2026-11-26b"
+            if (thatDay.length > 1) return { reply: [200, { ok: false, error: "that ruling has " + thatDay.length + " rows recorded that day, none under this component: strike the one to take back in " + basename(FILE) }] };
+            if (thatDay.length === 1) back = removeRuling(md, clean, thatDay[0].why.replace(/^Recorded from the audit dashboard, on /, "").replace(/(, about: .*)?\.$/, ""), thatDay[0].date);
+            // a row under this very component whose date cell is not the one recorded (re-dated by hand): not taken by name
+            // (the same component's row of another day would go with it), and not called another's
+            else if (under && removeRuling(md, clean, under)) return { reply: [200, { ok: false, error: "no row of this ruling is dated " + ruledOn + ", but one under " + under + " of another date stands: strike the one to take back in " + basename(FILE) }] };
+            else if (mine.length) return { reply: [200, { ok: true, absent: true, elsewhere: true }] };
+          }
+          return { back };
+        };
+        let back = null, from = FILE;
+        for (const [file, text] of FILE === CONTEXT ? [[FILE, md]] : [[FILE, md], [CONTEXT, await readFile(CONTEXT, "utf8")]]) {
+          const t = takeBack(text, file);
+          if (t.reply) return t.reply;
+          if (t.back) { back = t.back; from = file; break; }
         }
         // one written by hand stays: it is the maintainer's to strike in the document
-        if (!back && rulingsOf(md).some((r) => r.key === textKey(clean))) return [200, { ok: false, byHand: true, error: "that ruling was written in the context document, not recorded here: strike it there" }];
+        if (!back && rulingsOf(both).some((r) => r.key === textKey(clean))) return [200, { ok: false, byHand: true, error: "that ruling was written in " + basename(FILE) + " by hand, not recorded here: strike it there" }];
         if (!back) return [200, { ok: true, absent: true }];
-        if (dryRun) return [200, { ok: true, dryRun: true, file: CONTEXT }];
-        await writeContext(back);
-        return [200, { ok: true, removed: true, file: CONTEXT }];
+        if (dryRun) return [200, { ok: true, dryRun: true, file: from }];
+        await writeContext(back, from);
+        return [200, { ok: true, removed: true, file: from }];
       }
       // Said as a fact the page can act on: a ruling already recorded still closes the row it is written under.
-      if (rulingsOf(md).some((r) => r.key === textKey(clean))) return [200, { ok: false, already: true, error: "that ruling is already in the document" }];
+      if (rulingsOf(both).some((r) => r.key === textKey(clean))) return [200, { ok: false, already: true, error: "that ruling is already in " + basename(FILE) }];
       // The Why column names the component the ruling was made on and the
       // finding it answered: that is what lets the judge apply it to that
       // component and to the same finding on any other.
-      // one line, always: a newline in `where` would split the §6 row and write lines of its own into the document
+      // one line, always: a newline in `where` would split the log's row and write lines of its own into the document
       const on = String(where || "the queue").replace(/\s+/g, " ").trim() + (about ? ", about: " + String(about).replace(/\s+/g, " ").trim().slice(0, 140) : "");
       // the date cells a row still holds after its line went (a take-back whose reopen failed) are not handed out again
       // (the project's records: the one file a legacy --data names, else the folder's; one unread is said, and its dates
       // are simply not held)
-      const heldDates = [];
+      // (and, in a half-moved log, the dates the context document's §6 still holds)
+      const heldDates = FILE === CONTEXT ? [] : rulingsOf(await readFile(CONTEXT, "utf8")).map((r) => r.date);
       const records = LEGACY ? [DATA_ARG] : (existsSync(AUDIT_DIR) ? readdirSync(AUDIT_DIR).filter((n) => n.endsWith(".json") && !n.endsWith(".tmp")) : []).map((f) => join(AUDIT_DIR, f));
       for (const f of records) {
         try { for (const r of Object.values(JSON.parse(await readFile(f, "utf8")).rows || {})) if (r && typeof r.ruledOn === "string") heldDates.push(r.ruledOn); }
         catch (e) { if (e.code !== "ENOENT") console.warn("ruling: could not read " + f + " for the dates its rows hold \u2014 " + e.message); } // (none yet: nothing held)
       }
       const next = appendRuling(md, clean, on, undefined, heldDates);
-      if (!next) return [200, { ok: false, error: "the context document has no rulings table in §6" }];
+      if (!next) return [200, { ok: false, error: FILE === CONTEXT ? "the context document has no rulings table in §6, and there is no decisions.md beside it" : basename(FILE) + " has no rulings table" }];
       // A dry run answers every check above and writes nothing — the way to
       // probe a live service, after a probe appended a row to a real document.
-      if (dryRun) return [200, { ok: true, dryRun: true, file: CONTEXT, wouldAppend: next.split("\n").find((l, i) => l !== md.split("\n")[i]) || "" }];
-      await writeContext(next);
+      if (dryRun) return [200, { ok: true, dryRun: true, file: FILE, wouldAppend: next.split("\n").find((l, i) => l !== md.split("\n")[i]) || "" }];
+      await writeContext(next, FILE);
       // the date cell written (a day's second row is "…b"): the page keeps it, so a take-back finds this row exactly
       const had = new Set(rulingsOf(md).map((r) => r.date));
       const wrote = rulingsOf(next).find((r) => r.key === textKey(clean) && !had.has(r.date));
-      return [200, { ok: true, file: CONTEXT, date: wrote ? wrote.date : null }];
+      return [200, { ok: true, file: FILE, date: wrote ? wrote.date : null }];
       });
       return json(res, code, out);
     }
@@ -1798,7 +1816,7 @@ if (!TRANSIENT) {
   // the Storybook twice: as the folder, seen from its parent, since a build swaps the whole folder in
   // (tools/parity/session.mjs buildStories) and a watch inside it stays on the one removed; and its
   // index, for a build by hand into the folder in place
-  const files = [CONTEXT, P.tokens, P.changes, P.index, P.parity, P.storybook && P.storybook.dir, P.storybook && join(P.storybook.dir, "index.json")].filter((f) => typeof f === "string");
+  const files = [CONTEXT, contract.decisionsOf(CONTEXT), P.tokens, P.changes, P.index, P.parity, P.storybook && P.storybook.dir, P.storybook && join(P.storybook.dir, "index.json")].filter((f) => typeof f === "string");
   // The engine's source holds the dashboard too (src/dashboard), so one tree covers both.
   // the project's parity folder: the code audit's report, which the Parity pages read
   // DOCS_WATCH_ENGINE=0 leaves the engine out: a test serving a site of its own, which another session's edit to the
