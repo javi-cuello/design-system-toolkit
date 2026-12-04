@@ -103,7 +103,7 @@ export function tables(text, all = ledgers(), before = {}) {
     return [p.label, ...cells, of ? `${Math.round((100 * same) / of)}%` : '–', String(stale)];
   });
   const out = [
-    `Table 0 · stages (current: ${cur || 'none'})`, render(['Stage', 'Progress', '▲▼', 'Measure', 'At'], t0),
+    `Table 0 · stages (current: ${cur || 'none'})`, render(['Stage', 'Bar + %', '▲▼', 'Measure', 'At'], t0),
     `Table 1 · ${cur || 'no current stage'}: fronts`, render(['Front', 'What'], t1.length ? t1 : [['–', 'none listed under the current stage']]),
     'Table 2 · projects × legs (last panel reading)', render(['Project', 'Figma', 'self', 'second', 'browser', 'total', 'stale'], t2.length ? t2 : [['none', '', '', '', '', '', '']]),
   ].join('\n');
