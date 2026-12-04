@@ -11,7 +11,7 @@ In use. The snapshot router writes a contract beside every stored spec on each l
 - Node.
 - A project's stored Figma snapshot, with its component specs.
 - Google Chrome for the commands that read code.
-- The Desktop Bridge for the commands that draw in Figma. It stays the route, ruled 2026-12-04: Figma's cloud write tool (`use_figma` on its remote MCP server) answers only clients Figma approves, so a script reaches it only through an unattended Claude session, which spends model tokens on every draw, needs a full seat, and is a beta Figma says it will charge for.
+- The Desktop Bridge for the commands that draw in Figma.
 
 ## Run it
 
