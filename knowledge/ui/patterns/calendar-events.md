@@ -36,7 +36,7 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 - [required] 2.4.3 Focus Order: the popover or dialog takes focus on open and gives it back on close ([modal dialog: focus](../components/modal-dialog.md#focus-in-trapped-returned)).
 
 **Build**
-- [required] The Create control is a `button`, or a link to the new-entry page with the date in the address (`<a href="/entries/new?date=2026-11-23">`), so it works without script (code-standard rules 20 and 21).
+- [required] The Create control is a `button`, or a link to the new-entry page with the date in the address (`<a href="/entries/new?date=2026-11-23">`), so it works without script (code-standard rule 20) and a modified click opens it in a new tab (code-standard rule 21).
 - [required] A slot that creates is a `button` named for its date and time ("Add entry, Tuesday 23 November"), not a click handler on a `div` ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
 - [required] The quick form is a `popover` opened by `popovertarget`; the full form a `dialog` with `showModal()` or a page ([HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
 
@@ -105,6 +105,7 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 **Build**
 - [required] An entry is a `button` that opens a `popover` or `dialog`, or an `<a href>` to the entry's page; never a `div` with a click handler ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
 - [required] Its accessible name is the full entry ("Design review, Tuesday 23 November, all day"); a truncated label keeps the full text for the name ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
+- [required] The edit form is a `form method="post"`, so an edit saves without script (code-standard rule 20).
 - [strong] The edit `dialog` listens on `cancel` and asks before discarding typed changes ([modal dialog: *Escape, backdrop click and one at a time*](../components/modal-dialog.md#escape-backdrop-click-and-one-at-a-time)).
 
 **Check**

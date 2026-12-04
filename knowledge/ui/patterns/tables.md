@@ -496,7 +496,7 @@ No source gives a boolean-column count for tables themselves: NN/g, Primer, Carb
 - A crowded audit table set in 12px text at 24px rows to fit eleven columns → cut the columns first; then the default density fits.
 
 **Accessibility**
-- [required] 2.5.8 Target Size (Minimum): row actions at least 24 by 24px or spaced; figma-standard rule 26 in a component.
+- [required] 2.5.8 Target Size (Minimum) applies to row actions; figma-standard rule 26 in a component.
 - [required] 1.4.4 and 1.4.12: rows grow with text resize rather than clipping; a minimum height in rem (`min-block-size`), never a fixed height that clips.
 
 **Build**
@@ -597,6 +597,7 @@ What body cells and header cells are set in, read from 14 systems' source on 23 
 
 **Accessibility**
 - [required] 1.4.11 Non-text Contrast: a stripe or hover need not meet 3:1 (it is not needed to understand content); a selected-row indicator that carries state does, or the checkbox carries it.
+- [required] 1.4.1: the checked box, not the fill alone, shows that a row is selected.
 
 **Build**
 - [required] Hover is `tbody tr:hover`; stripes are `tbody tr:nth-child(even)`, switched on by a table attribute (`data-striped`), both from colour tokens (code-standard rule 9, code-standard rule 22).

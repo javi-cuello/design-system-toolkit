@@ -249,11 +249,10 @@ Whenever a screen has two or more facets, design-standard rule 6 applies.
 
 **Accessibility**
 - [required] 4.1.2 (disabled exposed as disabled), 1.4.3 (a disabled control is exempt from contrast, so its zero is not the only cue when it matters), 1.3.1. Disabled options in a native `select` are skipped by the keyboard, so the count in the label carries the information.
-- [required] Implementation: code-standard rule 9 and code-standard rule 62 (disabled is the control's own attribute; the dim is drawn once), code-standard rule 17. Figma: figma-standard rule 31 (Disabled draws differently from Rest).
+- [required] Implementation: code-standard rule 9 and code-standard rule 62 (disabled is the control's own attribute; the dim is drawn once, [tokens: *The disabled opacity, once*](../../code/tokens.md#the-disabled-opacity-once)), code-standard rule 17. Figma: figma-standard rule 31 (Disabled draws differently from Rest).
 
 **Build**
 - [required] An option at zero keeps its place with the control's own `disabled` (an `option`, a radio or a checkbox), and its count still renders ("(0)") (code-standard rule 9, code-standard rule 62).
-- [required] The dim follows code-standard rule 62 ([tokens: *The disabled opacity, once*](../../code/tokens.md#the-disabled-opacity-once)).
 - [required] The selected option is never disabled, even at zero, so the form still submits it (HTML).
 - [required] A whole facet with nothing to choose is a `fieldset disabled` or a disabled `select` (design-standard rule 5).
 - [required] In a custom listbox an unavailable option is `aria-disabled="true"`, so arrows still reach it ([accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars) has the same rule for menus).

@@ -581,7 +581,8 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 ## Emphasis and the attention budget
 
 **What good looks like**
-- [weak] One primary action per view; a region the person opened (a dialog, a side panel) may have its own ([button hierarchy](../components/button.md#button-hierarchy)).
+- [strong] One primary action per view: Carbon and GOV.UK keep one per page, Apple one or two prominent buttons per view ([button hierarchy](../components/button.md#button-hierarchy)).
+- [weak] A region the person opened (a dialog, a side panel) may have its own; Carbon allows a second only in a "temporary flow" ([Carbon button usage](https://carbondesignsystem.com/components/button/usage/); [button hierarchy](../components/button.md#button-hierarchy)).
 - [moderate] The accent colour appears where action is, and rarely elsewhere: Carbon, "Additional colors are used sparingly and purposefully" ([Carbon color](https://carbondesignsystem.com/elements/color/overview/)); Spectrum 2 saves its highlight colour for high-action moments ([Adobe, 2023](https://blog.adobe.com/en/publish/2023/12/12/adobe-unveils-spectrum-2-design-system-reimagining-user-experience-over-100-adobe-applications)).
 - [weak] Button roles are visibly ranked, as [button hierarchy](../components/button.md#button-hierarchy) maps them.
 - [weak] When the important thing does not stand out, its neighbours are turned down.
@@ -603,7 +604,7 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 - [required] Hierarchy carried by colour alone fails [1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) for a reader who cannot see the hue; a secondary button needs a visible boundary at 3:1 ([1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)) or a label that makes it a button.
 
 **Build**
-- [required] Button rank is a variant attribute (`appearance="primary"`) per code-standard rules 9 and 38 ( [figma handoff: variants to attributes](../../code/figma-handoff.md#variants-to-attributes)).
+- [required] Button rank is a variant attribute (`appearance="primary"`) per code-standard rules 9 and 38 ([figma handoff: variants to attributes](../../code/figma-handoff.md#variants-to-attributes)).
 - [weak] Accent colour comes only from the action role tokens ([tokens: three tiers](../../code/tokens.md#three-tiers)).
 
 **Check**
@@ -893,7 +894,7 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 - [required] [2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) and figma-standard rule 26 measure an icon button's target, not its glyph.
 
 **Build**
-- [required] Glyphs and icon-only controls follow code-standard rule 18, and a component with an icon-only shape requires its `aria-label`.
+- [required] Glyphs, icon-only controls and components with an icon-only shape follow code-standard rule 18.
 - [required] Icon size and colour are tokens paired to the text style (`currentColor` for the text's colour); the trailing mark's inset follows design-standard rule 9.
 - [weak] Detail: [accessibility: accessible names and descriptions](../../code/accessibility.md#accessible-names-and-descriptions).
 
@@ -965,7 +966,7 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 - An auto-advancing carousel → a pause control, or no auto-advance.
 
 **Accessibility**
-- [moderate] [2.3.3 Animation from Interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) (AAA, adopted here).
+- [moderate] [2.3.3 Animation from Interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) (AAA, adopted here): met by *Build*'s reduced-motion block.
 - [required] [2.2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) (A) and [2.3.1 Three Flashes](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) (A).
 
 **Build**

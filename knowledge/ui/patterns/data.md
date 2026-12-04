@@ -205,7 +205,7 @@ A record of days or hours holds values nobody entered beside values entered as n
 - [weak] Stale data looks stale.
 
 **How**
-- [required] Apply design-standard rule 1 for the page caption; this section owns how it is written, for pages and their parts, and the profiles link here.
+- [required] Apply design-standard rule 1 for the page caption and the lede; this section owns how they are written, for pages and their parts, and the profiles link here.
 - [moderate] Form: what produced the figures and when, in the reader's terms ("Updated by the snapshot of 9 Oct 2026"). The ONS form is "[source] from [organisation]" directly after a chart ([ONS chart text](https://service-manual.ons.gov.uk/data-visualisation/guidance/chart-text)); the Analysis Function asks for source text in the page body, linked where possible.
 - [weak] Absolute dates in the dialect's format, exact timestamp available (see *Dates and times*). "Updated" reads clearer than "Last synced" or "Generated", which describe the tool.
 - [weak] The date is computed from the record that wrote the figures, never typed into copy and never the page's build time; a typed date is a future lie.
@@ -214,7 +214,6 @@ A record of days or hours holds values nobody entered beside values entered as n
 - [required] State provenance once per page or table, never at the start of every row or message; repeated provenance pushes the change out of the first words (design-standard rule 10).
 - [required] Two sources: name both with their dates, so a reader can see when one is older than the other, and say so when they are out of order (an audit older than the snapshot it judged) (design-standard rule 1).
 - [weak] Freshness: when a source is older than its expected cadence, a warning banner says so (see the feedback patterns); when a source is missing, the page shows what is missing and never mixes stale and fresh figures silently (Primer [degraded experiences](https://primer.style/ui-patterns/degraded-experiences)).
-- [required] The lede follows design-standard rule 1.
 
 **Cases**
 - A page's lede begins "From the snapshot of…" → move the source to the caption; the lede says what the figures mean.
