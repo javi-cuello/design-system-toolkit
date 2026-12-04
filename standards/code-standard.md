@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.40.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.41.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction — it names no framework, no CMS, no file layout. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -424,6 +424,12 @@
     *Why:* a degree matches the design at one proportion and drifts at every other, the kind of number rule 57 rejects; the corner and axis keywords are the two shapes both tools define the same way.
 
     *Evidence:* two projects drew gradients with free handles — a profile card in one, a newsletter block and a header in the other — and each first shipped `135deg`, which is the diagonal only on a square box, and the parity run reported every non-square frame off; each now ships `to bottom right`, with the frames waived as the design's (2026-10-03). **Mechanical** in a parity run, which compares the stops' geometry. *Checked:* `tools/parity/adapt.mjs` "gradient recorded without its transform".
+
+69. **Where Figma is a library's source of truth, its components are the toolkit's output and nothing else.** A project whose library takes Figma as its source (audit-settings `library.source` "figma", or absent) builds each component's stylesheet with `tools/component-contract/to-code.mjs` and its markup and stories with `to-markup.mjs`, from the snapshot; nobody writes or edits a component by hand. A difference from the design is fixed by changing the design or the toolkit and regenerating; what the generator cannot yet produce is a toolkit report (`bin/report`), never a patch in the project. Screens and app code that place components stay the project's own.
+
+    *Why:* a component written once from the design and then patched drifts from both: its rows in the round trip can no longer say whether the reader or the code is wrong, and every fix lands in one project instead of the generator every project shares.
+
+    *Evidence:* two projects' components were built from their snapshots and then edited by hand: a wrapper element, an inline glyph in place of the library's icon and a merged dialog left hundreds of browser rows that no reader fix could clear, and the maintainer ruled on 2026-12-04 that the markup is deleted and regenerated. *Checked:* `tools/component-contract/to-code.mjs` "differs from what the contract generates" (each project's stylesheet check). *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — the markup, until `to-markup.mjs` gains a check mode of its own.
 
 ## Cleanliness and simplicity
 
