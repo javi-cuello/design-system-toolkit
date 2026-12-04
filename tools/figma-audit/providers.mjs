@@ -27,9 +27,12 @@ export const PROVIDERS = {
     price: { "claude-sonnet-5": [2, 10], "claude-opus-5-5": [4, 20], "claude-opus-5": [5, 25] },
     headers: (key) => ({ "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }),
     // No sampling parameters: Sonnet 5 rejects temperature, top_p and top_k with a 400 (server.mjs says how that was found)
+    // A call with no effort of its own (Fix this, Ask) runs at low, as OpenAI's does: at Sonnet 5's default (high) one
+    // description fix took 31 s and 3280 output tokens, past Fix this's 3000 cap and so asked twice (62 s); at low,
+    // 7-10 s and 800-1040 tokens, its code keeping every step fix.txt asks (measured 2026-12-04, three runs each)
     body: ({ model, maxTokens, effort, system, prompt }) => ({
       model, max_tokens: maxTokens,
-      ...(effort && { output_config: { effort } }),
+      output_config: { effort: effort || "low" },
       system: system || undefined,
       messages: [{ role: "user", content: prompt }],
     }),

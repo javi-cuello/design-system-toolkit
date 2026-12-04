@@ -68,7 +68,8 @@ ok("the proxy calls the API with the key and the prompt, and answers with its te
   && sent[0].path === "/v1/messages" && /^sk-ant-test-/.test(sent[0].key) && sent[0].body.messages[0].content === "say fine", JSON.stringify({ first, sent: sent[0] }));
 ok("no max_tokens is 2000", sent[0].body.max_tokens === 2000);
 ok("Anthropic's call is as before: its version header, these keys only, no empty system", sent[0].version === "2023-06-01" && !sent[0].auth
-  && JSON.stringify(Object.keys(sent[0].body)) === '["model","max_tokens","messages"]', JSON.stringify(sent[0]));
+  && JSON.stringify(Object.keys(sent[0].body)) === '["model","max_tokens","output_config","messages"]', JSON.stringify(sent[0]));
+ok("Anthropic's call runs at low effort when the page names none (Fix this, Ask: 31 s at the default, 7-10 s at low)", sent[0].body.output_config.effort === "low", JSON.stringify(sent[0].body));
 ok("a page's largest ask, the judge's 16000, is sent as asked", await asked(16000) === 16000);
 ok("more than that is capped at 16000", await asked(999999) === 16000 && await asked("1e400") === 16000);
 ok("a negative, zero, fraction or word never reaches the API as one", await asked(-5) === 1 && await asked(0.5) === 1 && await asked(100.7) === 100 && await asked("abc") === 2000);
