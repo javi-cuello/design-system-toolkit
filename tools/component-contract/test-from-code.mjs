@@ -3537,6 +3537,12 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
       // (a component's starting value, React's defaultChecked, is taken once, when it mounts: changed in place, set or
       // unset, the element keeps the last render's, so only a reload draws it; a radio read checked where it was not)
       await fresh('ok');
+      // (a controlled boolean set, then left unset, turns the input uncontrolled, and React leaves it as it was: so a
+      // boolean that moves between unset and set reloads too)
+      await call(tab, () => { window.__args = { checked: true, size: 'lg' }; });
+      const loose = await argsInPlace(tab, { checked: undefined, size: 'lg' }, 'Radio'), sized = await argsInPlace(tab, { checked: true, size: undefined }, 'Radio');
+      ok('…a boolean moved between unset and set is refused, so the read reloads; any other arg unset is no bar', loose === false && sized === true, JSON.stringify({ loose, sized }));
+      await fresh('ok');
       const set = await argsInPlace(tab, { defaultChecked: true }, 'Radio'), still = await argsInPlace(tab, { size: 'lg', defaultChecked: undefined }, 'Radio');
       await call(tab, () => { window.__args = { defaultChecked: true }; });
       const unset = await argsInPlace(tab, { defaultChecked: undefined }, 'Radio'), kept = await argsInPlace(tab, { defaultChecked: true, size: 'sm' }, 'Radio');
