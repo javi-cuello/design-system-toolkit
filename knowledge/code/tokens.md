@@ -333,8 +333,9 @@ ds-card[disabled] > * { --dim: 1; }
 **How**
 - [required] DTCG has a `duration` type (`unit` "may only be `ms` or `s`") and a `cubicBezier` type of four numbers whose x values are in [0, 1] ([DTCG 2025.10](https://www.designtokens.org/tr/2025.10/format/)). They become custom properties like any token: `transition: opacity var(--duration-short) var(--easing-standard)`.
 - [required] `prefers-reduced-motion: reduce` says the reader "prefers an interface that removes, reduces, or replaces motion-based animations"; MDN's example swaps a scaling animation for a fade ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion)). Keep fades and colour changes that carry state; remove travel, scale and parallax.
-- [weak] The base block that enforces the preference, and the one `!important` it is allowed, are [accessibility: reduced motion and colour scheme in code](accessibility.md#reduced-motion-and-colour-scheme-in-code).
 - [required] To animate a custom property itself, register it with `@property` ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@property)).
+
+The base block that enforces the preference, and the one `!important` it is allowed, are [accessibility: reduced motion and colour scheme in code](accessibility.md#reduced-motion-and-colour-scheme-in-code).
 
 **Cases**
 - A drawer slides in over 300ms with a literal easing → read the duration and easing tokens; the next motion change is one edit.
