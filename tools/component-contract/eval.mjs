@@ -129,20 +129,32 @@ function noteTimes(home, leg, folder, when) {
 }
 
 /* The rows folded to their causes: a part missing or extra on one side in every combination compared is one cause at the
-   shallowest such part, every row inside it (its children, its fields) folded into it; any other row is its own, a part
-   missing in only some combinations included (its field rows come from the others, and are causes of their own). Rows
-   are merged across combinations, `in` saying how many. { cause: rows }. */
+   shallowest such part, folded into it what is gone with it: the parts inside it missing or extra too, its own fields,
+   and a part's `parent` row naming it (a child the other side places elsewhere). A part inside it that both sides draw
+   keeps its own field rows, causes of their own: they differ whether or not the wrapper is there (2026-12-04: a frame
+   the code folds into its root held 74 rows, its children's own sizes and gaps among them). Any other row is its own, a
+   part missing in only some combinations included (its field rows come from the others, and are causes of their own).
+   Rows are merged across combinations, `in` saying how many. { cause: rows }. */
 export function causes(rows, combinations) {
   const gone = rows.filter((r) => !r.at.includes('.') && r.at !== 'props' && (r.library == null || r.drawn == null));
   const inAll = (at) => combinations == null || gone.filter((r) => r.at === at).reduce((a, r) => a + (r.in || 1), 0) >= combinations;
-  const whole = new Set(gone.map((r) => r.at).filter(inAll));
+  const whole = new Set(gone.map((r) => r.at).filter(inAll)), goneAt = new Set(gone.map((r) => r.at));
+  // (whether a gone part is extra, on the reading's side alone)
+  const extra = (at) => gone.find((x) => x.at === at).library == null;
   const out = {};
   for (const r of rows) {
-    const el = r.at.split('.')[0], segs = el.split('/');
+    const el = r.at.split('.')[0], field = r.at.slice(el.length + 1);
+    // (the part the row is folded by: one gone itself, a field of a part gone in every combination, or a parent row
+    // naming a gone part, which it then is folded by)
+    const by = r.at === el ? (goneAt.has(el) ? el : null) : whole.has(el) ? el
+      : field === 'parent' ? [r.library, r.drawn].find((v) => typeof v === 'string' && whole.has(v)) || null : null;
+    const segs = by ? by.split('/') : [];
     let root = null;
     for (let i = 1; i <= segs.length && !root; i++) if (whole.has(segs.slice(0, i).join('/'))) root = segs.slice(0, i).join('/');
+    // (a part gone the other way from the one it sits in, extra inside a missing one, is gone for its own reason)
+    if (root && r.at === el && (r.library == null) !== extra(root)) root = null;
     // (a design value the code was not driven to, by why: an axis held reads apart from one the code lacks)
-    const key = r.unoffered ? `${r.at} (${r.cause})` : root ? `${root} (${gone.find((x) => x.at === root).library == null ? 'extra' : 'missing'})` : r.at;
+    const key = r.unoffered ? `${r.at} (${r.cause})` : root ? `${root} (${extra(root) ? 'extra' : 'missing'})` : r.at;
     out[key] = (out[key] || 0) + 1;
   }
   return out;

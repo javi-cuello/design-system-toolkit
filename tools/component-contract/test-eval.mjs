@@ -310,6 +310,14 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a missing subtree is one cause at its root, an extra one too, the rest each their own', k['menu (missing)'] === 3 && k['ghost (extra)'] === 1 && k['root.radius'] === 1 && k.props === 1 && Object.keys(k).length === 4);
   const some = causes([{ at: 'cap', library: { kind: 'text' }, drawn: null, in: 2 }, { at: 'cap.kind', library: 'text', drawn: 'slot', in: 2 }], 4);
   ok('a part missing in only some combinations folds nothing: its field rows from the others are causes of their own', some['cap.kind'] === 1 && some.cap === 1 && causes([{ at: 'cap', library: { kind: 'text' }, drawn: null, in: 4 }, { at: 'cap/x', library: 1, drawn: null, in: 4 }], 4)['cap (missing)'] === 2);
+  // (2026-12-04: a wrapper the code folds into its root, its children placed in the root: the children both sides draw
+  // keep their own differences, and only what the wrapper's absence makes is folded into it)
+  const folded = causes([
+    { at: 'content', library: { kind: 'container' }, drawn: null, in: 4 }, { at: 'content/avatar.parent', library: 'content', drawn: 'root', in: 4 },
+    { at: 'content/avatar.width', library: 48, drawn: 64, in: 2 }, { at: 'content/side.minWidth', library: 90, drawn: null, in: 4 },
+    { at: 'content/check', library: { kind: 'instance' }, drawn: null, in: 2 }, { at: 'content/tags', library: null, drawn: { kind: 'container' }, in: 1 },
+  ], 4);
+  ok('a part missing everywhere folds the parts gone with it and the parent rows naming it; a child both sides draw keeps its own rows, and one extra inside it is its own', folded['content (missing)'] === 3 && folded['content/avatar.width'] === 1 && folded['content/side.minWidth'] === 1 && folded['content/tags'] === 1 && Object.keys(folded).length === 4, JSON.stringify(folded));
 }
 // what the markup leaves to its caller is counted apart: a menu drawn only at focus; a focus ring (an outline in code),
 // a part every variant draws and a slot's sample (the markup draws it as the slot's fallback) stay differences
