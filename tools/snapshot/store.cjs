@@ -1797,4 +1797,4 @@ function iconComponents(tokens) {
   return { icons: out, unplaced };
 }
 
-module.exports = { alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
+module.exports = { alignReleases, versionLess, oldestOf, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };

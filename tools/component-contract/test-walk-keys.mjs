@@ -40,16 +40,19 @@ function drawingSource() {
     .join('\n');
 }
 
-const names = (src, k) => new RegExp(`\\.${k}\\b|['"\`]${k}['"\`]`).test(src);
+// a read of the key, never a write alone: `.k` not followed by an assignment, or `'k'` (an `in` test, a field list)
+const names = (src, k) => new RegExp(`\\.${k}\\b(?!\\s*(?:=(?![=>])|\\|\\|=|\\?\\?=|&&=))|['"\`]${k}['"\`]`).test(src);
 
-/* One line per key the walk writes that parity has no declaration for or the drawing never names, and per stale entry
+/* One line per key the walk writes that parity has no declaration for or the drawing never reads, per key inside a
+   value it writes that parity has no declaration for (read through its parent by the drawing), and per stale entry
    of the not-drawn list. */
-function walkGaps(keys, declared, drawing, notDrawn = NOT_DRAWN) {
+function walkGaps({ keys, nested }, declared, drawing, notDrawn = NOT_DRAWN) {
   const out = [];
   for (const k of [...keys].sort()) {
     if (!(k in declared)) out.push(`${k}: the walk writes it and SPEC_KEYS (tools/parity/adapt.mjs) does not declare it: add the rule that reads it, or the reason none can`);
     if (!names(drawing, k) && !(k in notDrawn)) out.push(`${k}: the walk writes it and the Figma leg never reads it: draw it (derive.cjs, to-figma.mjs), or list it in NOT_DRAWN (test-walk-keys.mjs) with why`);
   }
+  for (const k of [...nested].sort()) if (!(k in declared)) out.push(`${k}: the walk writes it inside a value and SPEC_KEYS (tools/parity/adapt.mjs) does not declare it`);
   for (const k of Object.keys(notDrawn).sort()) {
     if (!keys.has(k)) out.push(`${k}: listed as not drawn, and the walk no longer writes it: take it off NOT_DRAWN`);
     else if (names(drawing, k)) out.push(`${k}: listed as not drawn, and the drawing reads it now: take it off NOT_DRAWN`);
@@ -59,32 +62,50 @@ function walkGaps(keys, declared, drawing, notDrawn = NOT_DRAWN) {
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
+const throws = (f, re) => { try { f(); return false; } catch (e) { return re.test(e.message); } };
 
 const code = fs.readFileSync(path.join(HERE, '../../plugins/design-system-snapshot/code.js'), 'utf8');
-const keys = walkKeys(code);
+const walked = walkKeys(code);
+const { keys } = walked;
 const drawing = drawingSource();
+// a planted line right after walk's record is made, and one at the end of a helper's body
+const inWalk = (line) => code.replace(/(async function walk\([^]*?const o = \{[^{}]*\};)/, `$1\n${line}\n`);
+const atEnd = (fn, line) => code.replace(new RegExp(`(function ${fn}\\([^]*?\\n)\\}\\n`), `$1${line}\n}\n`);
 
 // the four keys the class was fixed for, each written by a helper walk hands its record to (autoLayout, strokeOf) or
-// in walk itself: read here, the derivation follows the helpers
-ok('the walk\'s keys are read from its code, its helpers\' included', ['exposed', 'strokesInLayout', 'layout', 'crossGap', 'firstOnTop', 'overrides', 'minWidth'].every((k) => keys.has(k)), [...keys].join(' '));
+// in walk itself, and a key a caller sets on what walk returns (a variant's place in its set)
+ok('the walk\'s keys are read from its code, its helpers\' and its callers\' included', ['exposed', 'strokesInLayout', 'layout', 'crossGap', 'firstOnTop', 'overrides', 'minWidth', 'place'].every((k) => keys.has(k)), [...keys].join(' '));
+ok('keys inside a value are read from the literal, the local and the function that makes it', ['start', 'windingRule', 'blur', 'spread', 'blurType', 'bound'].every((k) => walked.nested.has(k)), [...walked.nested].join(' '));
 
 // failing first: a key planted in the walk and one in a helper are found, and each is a gap on both sides
 {
-  const planted = code
-    .replace(/(async function walk\([^]*?const o = \{[^{}]*\};)/, '$1 o.zzPlanted = 1; // o.zzComment = 1;\n const said = \'o.zzString = 1\';')
+  const planted = inWalk("o.zzPlanted = 1; // o.zzComment = 1;\nconst said = 'o.zzString = 1';")
     .replace(/(function autoLayout\([^]*?return o;)/, (m) => m.replace(/return o;$/, 'o.zzHelper = 2; return o;'));
   const got = walkKeys(planted);
-  ok('a key planted in the walk or a helper it hands its record to is written; one in a comment or a string is not', got.has('zzPlanted') && got.has('zzHelper') && !got.has('zzComment') && !got.has('zzString'));
+  ok('a key planted in the walk or a helper it hands its record to is written; one in a comment or a string is not', got.keys.has('zzPlanted') && got.keys.has('zzHelper') && !got.keys.has('zzComment') && !got.keys.has('zzString'));
   const gaps = walkGaps(got, SPEC_KEYS, drawing);
   ok('a planted key is a gap on both sides, by name', gaps.filter((l) => l.startsWith('zzPlanted:')).length === 2 && gaps.filter((l) => l.startsWith('zzHelper:')).length === 2, gaps.join('\n'));
   ok('declared and read, it is no gap', walkGaps(got, { ...SPEC_KEYS, zzPlanted: { rule: 'x' }, zzHelper: { rule: 'y' } }, drawing + 'c.zzPlanted; c.zzHelper').filter((l) => l.startsWith('zz')).length === 0);
+  ok('a write alone is no read', walkGaps(got, { ...SPEC_KEYS, zzPlanted: { rule: 'x' } }, drawing + ' c.zzPlanted = 1;').some((l) => /^zzPlanted: .*never reads/.test(l)));
 }
+// a helper handed the record at any place, under any name, and the helpers it hands it on to
+{
+  const planted = inWalk('zzOne(c, o); zzTwo(n, o, 3);') + '\nfunction zzOne(c, rec) { rec.zzFirst = 1; zzThree(rec); }\nfunction zzTwo(n, r, x) { r.zzSecond = x; }\nfunction zzThree(deep) { deep.zzDeep = 1; }\n';
+  const got = walkKeys(planted).keys;
+  ok('a helper handed the record at any place is followed, and its own helpers', ['zzFirst', 'zzSecond', 'zzDeep'].every((k) => got.has(k)));
+}
+ok('a key inside a value a helper returns is a nested key, and a gap until declared', (() => {
+  const got = walkKeys(atEnd('effectLayer', '  return { type: x.type, zzInner: 1 };'));
+  return got.nested.has('zzInner') && walkGaps(got, SPEC_KEYS, drawing).some((l) => /^zzInner: .*inside a value/.test(l));
+})());
+ok('a write the reading cannot follow throws: a computed key, a literal merged in', throws(() => walkKeys(inWalk("o[k] = 1;")), /cannot read/) && throws(() => walkKeys(inWalk('Object.assign(o, { zz: 1 });')), /cannot read/));
+ok('a slash after return is a regular expression, so a quote inside it hides no write after it', walkKeys(inWalk("const t = (y) => { return /'/.test(y); }; o.zzAfter = 1;")).keys.has('zzAfter'));
 ok('a not-drawn entry the walk no longer writes, or the drawing reads now, is stale', (() => {
-  const gaps = walkGaps(keys, SPEC_KEYS, drawing + ' e.notes', { ...NOT_DRAWN, zzGone: 'retired' });
+  const gaps = walkGaps(walked, SPEC_KEYS, drawing + ' e.notes', { ...NOT_DRAWN, zzGone: 'retired' });
   return gaps.some((l) => /^zzGone: .*no longer writes/.test(l)) && gaps.some((l) => /^notes: .*reads it now/.test(l));
 })());
 
 // today's tree
-const gaps = walkGaps(keys, SPEC_KEYS, drawing);
-ok(`every one of the walk's ${keys.size} keys is declared to parity and read by the Figma leg, or listed as not drawn (${Object.keys(NOT_DRAWN).length})`, gaps.length === 0, gaps.join('\n'));
+const gaps = walkGaps(walked, SPEC_KEYS, drawing);
+ok(`every one of the walk's ${keys.size} keys is declared to parity and read by the Figma leg, or listed as not drawn (${Object.keys(NOT_DRAWN).length}), and its ${walked.nested.size} keys inside values are declared`, gaps.length === 0, gaps.join('\n'));
 console.log(`${n}/${n} passed`);
