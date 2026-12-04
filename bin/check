@@ -610,6 +610,7 @@ skills/figma-component-descriptions/tests/test-engines.mjs       -
 skills/figma-component-descriptions/tests/test-sections.mjs      -
 skills/figma-component-descriptions/tests/test-verify.mjs        -
 skills/figma-components-audit/tests/test-audit.mjs               -
+skills/figma-components-audit/tests/test-from-snapshot.mjs       -
 skills/figma-components-audit/tests/test-probes.mjs              -
 skills/figma-components-audit/tests/test-sweep.mjs               -
 skills/figma-context-capture/tests/test-passes.mjs               -
@@ -690,6 +691,7 @@ tools/docs-site/test-format.mjs                                  -
 tools/docs-site/test-lib.mjs                                     -
 tools/docs-site/test-parity-pages.mjs                            -
 tools/figma-audit/test-breaking.mjs                              -
+tools/figma-audit/test-stored-components.mjs                     -
 tools/figma-audit/test-check-services.mjs                        -
 tools/figma-audit/test-claude.mjs                                -
 tools/figma-audit/test-fix-queue.mjs                             -
