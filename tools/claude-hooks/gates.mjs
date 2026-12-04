@@ -938,7 +938,7 @@ function checked(st, id, rec) {
 }
 // a repo whose check has a quick mode (the toolkit's): the one named before the work
 const quickOf = (r) => { try { return fs.readFileSync(path.join(r, 'bin', 'check'), 'utf8').includes('--quick'); } catch { return false; } };
-const planGaps = (text, st = {}, work = [], changed = Infinity) => [
+const planGaps = (text, st = {}, work = [], changed = Infinity, file = '') => [
   // a plan kept from a piece already closed: reviewed for this one before it starts (its Goal for this piece, its Impact on
   // the files this one touches, its Measure), or marked done and a new one written
   ...(st.closedAt && changed < Date.parse(st.closedAt) ? [`a review of the kept plan for this piece: it was written for work closed at ${st.closedAt}; update its Goal, Measure and Impact for this piece under the same Aim (or, if this work serves another aim, mark it "Status: done" and write a new plan)`] : []),
@@ -953,7 +953,7 @@ const planGaps = (text, st = {}, work = [], changed = Infinity) => [
   ...(/\(\d+ readers?\)/.test(text) ? [] : ["impact.mjs's output under Impact (its \"(N readers)\" lines, pasted, not summarised)"]),
   ...methodGaps(text),
   // a staged plan (one "Current stage:" line): the piece serves that stage, and a stage passed has a logged exit 0
-  ...phaseGaps(text, section(text, 'Goal'))];
+  ...phaseGaps(text, section(text, 'Goal'), file)];
 
 /* A method agreed with the person, kept by the gate rather than by memory (2026-11-19, "make the method mechanical"):
    an Aim that lists one (a line starting "Method", then bullets) has each bullet's lead term ("Top-down:") ticked by
@@ -1079,7 +1079,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   // the open work, asked of git only for a call that writes a repo (or may: an inline script): a read never pays for it
   const live = writes(call, cwd).some((f) => where(f, repos)) || (call.name === 'Bash' && inlineScript(call.input?.command)) ? openWork(st, repos) : st.total;
   const work = [...new Set([...Object.keys(sessionsOwn(st, live, repos).files), ...writes(call, cwd).filter((f) => !sub || !agentsTree(st, f, repos))].map((f) => where(f, repos)?.repo).filter(Boolean))];
-  const gaps = fs.existsSync(plan) ? planGaps(fs.readFileSync(plan, 'utf8'), st, work, fs.statSync(plan).mtimeMs) : null;
+  const gaps = fs.existsSync(plan) ? planGaps(fs.readFileSync(plan, 'utf8'), st, work, fs.statSync(plan).mtimeMs, plan) : null;
   const planned = gaps !== null && !gaps.length;
   inherit(st, session, repos, cwd);
   // a push carries the work out of reach of the review: unreviewed full-size work stays home

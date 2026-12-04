@@ -26,6 +26,15 @@ project('lib-a', [
   { date: '2026-12-02T10:00:00Z', leg: 'figma', same: 8, strictly: null, measured: 10, stale: 0, of: 10 },
   { date: '2026-12-02T10:00:00Z', leg: 'figma', same: 1, strictly: null, measured: 5, stale: 0, of: 5, set: 'held-out' },
   { date: '2026-12-02T10:00:00Z', leg: 'self', same: 4, strictly: 3, measured: 10, stale: 0, of: 10 },
+  // a draw of two named components after the panel's round: not the library's reading
+  { date: '2026-12-03T10:00:00Z', leg: 'figma', same: 2, strictly: null, measured: 2, stale: 0, of: 2, at: 'draw' },
+]);
+project('lib-c', [
+  // inputs that could not be checked: unmeasured, whatever it counted
+  { date: '2026-12-02T10:00:00Z', leg: 'figma', same: 9, strictly: null, measured: 10, stale: 0, of: 10, unchecked: ['tokens unreadable'] },
+  { date: '2026-12-02T10:00:00Z', leg: 'self', same: 3, strictly: 2, measured: 10, stale: 0, of: 10, definition: 2 },
+  // a later line under an older definition (an old checkout's run) is not compared with the newer one
+  { date: '2026-12-03T10:00:00Z', leg: 'self', same: 9, strictly: 9, measured: 10, stale: 0, of: 10, definition: 1 },
 ]);
 project('app-b', [
   { date: '2026-11-30T10:00:00Z', leg: 'figma', same: 6, strictly: null, measured: 10, stale: 0, of: 10 },
@@ -64,13 +73,14 @@ const row = (id) => rows.find((l) => new RegExp(`^│ ${id} `).test(l)) || '';
 ok('every stage of the plan is a row of Table 0', ['S0', 'S1', 'S2', 'S2b'].every((s) => row(s)), out);
 ok('a measure with no stored source says so, and what it would measure', /not measured/.test(row('S0')) && /coverage cells/.test(row('S0')) && !/\d+%/.test(row('S0')), row('S0'));
 ok('S1: the Figma leg\'s panel lines, held-out left out (8+6 of 20)', /█+░+ +70%/.test(row('S1')) && /2026-11-30/.test(row('S1')), row('S1'));
-ok('S2: strictly, a stale leg counts as not read (3 of 10, one of four legs read)', /30%/.test(row('S2')) && /1\/4 read/.test(row('S2')), row('S2'));
+ok('S2: strictly, a stale leg counts as not read, an older definition left out (3+2 of 20, two of six legs read)', /25%/.test(row('S2')) && /2\/6 read/.test(row('S2')), row('S2'));
 ok('no reading at all: not measured', /not measured/.test(row('S2b')), row('S2b'));
 ok('the first run has no change to show', !rows.some((l) => /^│ S\d/.test(l) && /[▲▼]/.test(l)));
 ok('Table 1: the current stage\'s fronts only', /F0/.test(out) && /F1/.test(out) && !/F9/.test(out) && !/Not a front/.test(out));
 const t2 = (p) => rows.find((l) => l.startsWith(`│ ${p} `)) || '';
 ok('Table 2: a project per stored ledger, none for a project without', t2('lib-a') && t2('app-b') && !t2('no-readings'));
 ok('Table 2: a leg read is same/of, one never read "–"', /│ 8\/10 +│ 4\/10 +│ – +│ – +│ 60% +│/.test(t2('lib-a')), t2('lib-a'));
+ok('Table 2: an unchecked leg reads unmeasured; the newest definition counts', /│ unmeasured +│ 3\/10 +│/.test(t2('lib-c')), t2('lib-c'));
 ok('Table 2: a stale leg reads unmeasured, never its old number, and its stale count shows', /6\/10 +│ unmeasured/.test(t2('app-b')) && /│ +7 +│$/.test(t2('app-b')), t2('app-b'));
 
 // a new reading moves the measure: the next run shows the change since this one
@@ -78,10 +88,25 @@ fs.appendFileSync(path.join(root, 'app-b', 'figma-design-system', 'round-trip', 
 const second = run().stdout.split('\n').find((l) => /^│ S1 /.test(l)) || '';
 ok('the change since the last run, in points', /85%/.test(second) && /▲15/.test(second), second);
 
+// the change is against the same plan's last run, and only what is measured now is kept
+const plan2 = path.join(tmp, 'plan2.md');
+fs.writeFileSync(plan2, fs.readFileSync(plan, 'utf8'));
+const other = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan2], { encoding: 'utf8', env }).stdout.split('\n').find((l) => /^│ S1 /.test(l)) || '';
+ok('another plan\'s first run shows no change', !/[▲▼]/.test(other), other);
+const kept = JSON.parse(fs.readFileSync(path.join(state, 'toolkit-status-last.json'), 'utf8'));
+ok('the last run is kept per plan, measured stages only', Object.keys(kept).sort().join() === [plan, plan2].map((p) => path.resolve(p)).sort().join() && Object.keys(kept[path.resolve(plan)]).sort().join() === 'S1,S2', JSON.stringify(kept));
+
+// the table holds its edges whatever the text: padded by what is shown, and a bar past 100 is clamped
+const { render, bar } = await import('./status.mjs');
+const wide = render(['a', 'b'], [['𝔸𝔸𝔸', 'x'], ['y', 'z']]).split('\n');
+ok('every line of a table is one length, an astral character counted once', new Set(wide.map((l) => [...l].length)).size === 1, wide.join('\n'));
+ok('a bar past 100% is clamped, never thrown', (() => { try { return /██████████ 100%/.test(bar(130)) && /░░░░░░░░░░   0%/.test(bar(-5)); } catch { return false; } })());
+
 // a stage's exit: run from the plan's Exit cell, its code logged
 const exits = path.join(state, 'toolkit-stage-exits.jsonl');
 const pass = run('--exit', 'S0');
-ok('an exit that passes: 0, logged', pass.status === 0 && JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop()).code === 0, pass.stderr);
+const logged = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());
+ok('an exit that passes: 0, logged with its command and plan', pass.status === 0 && logged.code === 0 && logged.command === 'true' && logged.plan === path.resolve(plan), pass.stderr);
 const fail = run('--exit', 'S1');
 const last = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());
 ok('an exit that fails: its code, logged', fail.status === 3 && last.stage === 'S1' && last.code === 3 && last.command === 'exit 3');

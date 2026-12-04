@@ -38,13 +38,15 @@ export function loggedExits(file = exitsFile()) {
   try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
 }
 export const logExit = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify(entry) + '\n');
-const passed = (stage, exits) => exits.some((e) => e.stage === stage && e.code === 0);
+/* A stage passed: a logged 0 of its own exit command, logged for this plan (the log is shared by every plan). */
+const passed = (row, exits, plan) => exits.some((e) => e.stage === row.id && e.code === 0 && e.command === exitCommand(row) && path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')));
 
 /* What a staged plan lacks before full-size work: one "Current stage:" line; a "Stage: Sx" line under the Goal naming
    it, or a dated "Deviation (YYYY-MM-DD): <why>" there for a piece of another stage; and a logged exit 0 for every stage
-   the plan has passed (each row before the current one) or calls done (its Today cell), unless a dated Deviation line
-   names that stage. `goal` is the Goal section's text (gates.mjs section). */
-export function phaseGaps(text, goal, exits = loggedExits()) {
+   the plan has passed (each row before the current one) or calls done (its Today cell), unless a line waives that
+   exit in its own form, "Deviation (YYYY-MM-DD): exit Sx: <why>" (a piece's Deviation never does). `goal` is the Goal
+   section's text (gates.mjs section), `plan` the plan's file, which each logged exit names. */
+export function phaseGaps(text, goal, plan, exits = loggedExits()) {
   const cur = currentStages(text);
   if (!cur.length) return [];
   if (cur.length > 1) return [`one "Current stage:" line (the plan has ${cur.length}: ${cur.join(', ')})`];
@@ -55,8 +57,8 @@ export function phaseGaps(text, goal, exits = loggedExits()) {
   else if (piece !== now && !deviation) gaps.push(`this piece is ${piece}, the current stage is ${now}: work the current stage, or add "Deviation (<date>): <why>" under Goal`);
   const rows = stageRows(text), at = rows.findIndex((r) => r.id === now);
   if (rows.length && at < 0) gaps.push(`a row for ${now} in the stage table`);
-  const waived = (id) => new RegExp(`^\\W*Deviation ${DATED}:[^\\n]*\\b${id}\\b`, 'm').test(text);
-  const owed = rows.filter((r, i) => (i < at || /^\W*done\b/i.test(r.cells.Today || '')) && !passed(r.id, exits) && !waived(r.id)).map((r) => r.id);
+  const waived = (id) => new RegExp(`^\\W*Deviation ${DATED}:\\s*exit ${id}\\s*:\\s*\\S`, 'm').test(text);
+  const owed = rows.filter((r, i) => (i < at || /^\W*done\b/i.test(r.cells.Today || '')) && !passed(r, exits, plan) && !waived(r.id)).map((r) => r.id);
   if (owed.length) gaps.push(`a logged exit 0 for ${owed.join(', ')} (bin/status --exit <stage>): a stage is done only when its exit command passed`);
   return gaps;
 }
