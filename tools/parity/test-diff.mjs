@@ -8,11 +8,13 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
 const doc = (layer, assertions, extra) => ({ layer, selector: `.${layer.toLowerCase()}`, status: 'measure', assertions, ...extra });
 const kinds = (rows) => rows.map((r) => r.kind).join(' ');
 
+// covers parity: padding size-fixed
 ok('one row per assertion, keyed by layer and prop',
   kinds(diff([doc('Box', [{ kind: 'length', prop: 'padding-top', expected: '12px' }, { kind: 'length', prop: 'width', expected: '40px' }])],
     { Box: { 'padding-top': '12px', width: '41px' } })) === 'match differs');
 ok('the project\'s tolerance is the only slack',
   kinds(diff([doc('Box', [{ kind: 'length', prop: 'width', expected: 40 }])], { Box: { width: 41 } }, { tolerances: { length: 1 } })) === 'match');
+// covers parity: hidden-layer
 ok('a layer this variant does not draw: agreement when the code draws none, a difference when it does',
   kinds(diff([doc('Check', [], { status: 'absent' })], {})) === 'absent'
   && kinds(diff([doc('Check', [], { status: 'absent' })], { Check: { w: 16, h: 16 } })) === 'present' && BAD.includes('present'));
@@ -30,6 +32,7 @@ ok('an open waiver on a number excuses nothing, and a keyword measured for a num
   && diff([doc('Box', [{ kind: 'length', prop: 'line-height', expected: '16px' }])], { Box: { 'line-height': 'normal' } }, { waivers: { 'Box.line-height': { reason: 'r', fix: 'figma', within: 4 } } })[0].kind === 'differs'
   && diff([doc('Box', [{ kind: 'text', prop: '-stacking', expected: 'row' }])], { Box: { '-stacking': 'column' } }, { waivers: { 'Box.-stacking': { reason: 'r', decision: true } } })[0].kind === 'waived');
 // Review 2026-10-02 item 2: 44 and 77 rows passed on the slack alone, unseen.
+// covers parity: size-hug
 ok('a hug the text slack excuses by a pixel or more is reported waived, with the slack it used; under a pixel it matches',
   (([r]) => r.kind === 'waived' && r.slack === 3 && r.within === 4 && !r.waiver)(diff([doc('Box', [{ kind: 'hugLength', prop: 'height', expected: '40px', within: 4 }])], { Box: { height: '43px' } }))
   && diff([doc('Box', [{ kind: 'hugLength', prop: 'height', expected: '40px', within: 4 }])], { Box: { height: '40.6px' } })[0].kind === 'match'
@@ -40,10 +43,12 @@ ok('a bounded waiver fails past its bound and says why',
 ok('a same-element claim is checked against the mapping\'s selectors',
   diff([doc('Label', [{ kind: 'length', prop: 'width', expected: 1 }], { selector: '.a' }), doc('Content', [], { selector: '.b', status: 'structural' })],
     { Label: { width: 2 } }, { waivers: { 'Label.width': { reason: 'one box', sameAs: 'Content' } } })[0].kind === 'differs');
+// covers parity: hidden-layer
 ok('a layer the variant does not draw is present only where the probe says it renders, not where a record merely has a box',
   diff([doc('Check', [], { status: 'absent' })], { Check: { w: 12, h: 12, '-rendered': 'no' } })[0].kind === 'absent'
   && diff([doc('Check', [], { status: 'absent' })], { Check: { w: 12, h: 12, '-rendered': 'yes' } })[0].kind === 'present');
 // Review 2026-10-02 round 2, R5 and R2: a radius waiver is held to its corners, and a waived number says how far it was.
+// covers parity: radius-full
 ok('a waiver on a radius is held to the largest corner difference, and a waived number carries the distance it excused',
   diff([doc('Card', [{ kind: 'radius', prop: 'border-radius', expected: '999px' }])], { Card: { 'border-radius': '8px', width: '80px', height: '44px' } },
     { waivers: { 'Card.border-radius': { reason: 'r', fix: 'figma', within: 2 } } })[0].kind === 'differs'

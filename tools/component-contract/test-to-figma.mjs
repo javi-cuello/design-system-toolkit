@@ -85,6 +85,7 @@ ok('two props of one name are two properties, each layer linked to its own by ke
   const P = { order: ['title', 'icon', 'title_2'], booleans: [{ key: 'title', figma: 'Title', default: true }], text: [{ key: 'title_2', figma: 'Title', default: 'Hello' }], swaps: [{ key: 'icon', figma: 'Icon' }] };
   const refs = {}, defaults = new Map(), missing = new Set();
   makeProps(P, set, comps, new Map([[icon, 'M:1']]), refs, defaults, missing);
+  // covers to-figma: instance-swap
   ok('makeProps: two props of one name are two properties, each kept by its key; a swap defaults to its instance\'s main',
     made.join() === 'Title BOOLEAN true,Icon INSTANCE_SWAP M:1,Title TEXT Hello' && JSON.stringify(refs) === '{"title":"Title#1","icon":"Icon#2","title_2":"Title#3"}' && defaults.get('icon') === 'M:1' && !missing.size
     && pluginCode({ contract: 1, component: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {}).includes('makeProps(P, set, comps, mainOf, refs, defaults, missing)'));
@@ -102,6 +103,7 @@ ok('two props of one name are two properties, each layer linked to its own by ke
   const made2 = [], set2 = { addComponentProperty: (n, type, d) => { made2.push(`${n} ${d}`); return n; } }, d2 = new Map(), m2 = new Set();
   makeProps({ order: ['a', 'b'], booleans: [], text: [], swaps: [{ key: 'a', figma: 'A' }, { key: 'b', figma: 'B' }] }, set2,
     [{ anatomy: { i: { swapProps: ['a', 'b'] } }, nodes: { i: i1 } }, { anatomy: { i: { swapProps: ['a', 'b'] } }, nodes: { i: i2 } }], new Map([[i1, 'M:20'], [i2, 'M:16']]), {}, d2, m2);
+  // covers to-figma: instance-swap
   ok('makeProps: each swap of its own instance is made, all of one component; one instance several may swap, each its own',
     made.join() === 'B 1 INSTANCE_SWAP M:1,B 2 INSTANCE_SWAP M:1,B 3 INSTANCE_SWAP M:1' && !missing.size && ['s1', 's2', 's3'].every((k) => defaults.get(k) === 'M:1')
     && made2.join() === 'A M:20,B M:16' && !m2.size, JSON.stringify([made, [...missing], made2]));
@@ -212,6 +214,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     const byHand = arrangementOf({ name: 'O', set: { w: 344, h: 49 }, variants: [{ name: 'A=P', type: 'COMPONENT', w: 100, h: 9, place: { x: 20, y: 30 } }] }, ['A=P']);
     const hand = await runOffline(pluginCode(one, {}, { arrangement: byHand }), fakeFigma()), laid = await runOffline(pluginCode(one, {}, { arrangement: oneArr }), fakeFigma());
     const setOf = (r) => Object.entries(r.shape).find(([k]) => !k.includes('/'))[1], variantOf = (r) => Object.entries(r.shape).find(([k]) => k.endsWith('/A=P'))[1];
+    // covers to-figma: layout-direction size-fixed size-hug item-spacing padding
     ok('…drawn so: its one variant at its place and the set at the library\'s size by hand, or laid out as the library lays it (its width fixed, its height hugging what it holds)',
       setOf(hand).type === 'COMPONENT_SET' && setOf(hand).width === 344 && setOf(hand).height === 49 && variantOf(hand).x === 20 && variantOf(hand).y === 30
       && setOf(laid).layoutMode === 'VERTICAL' && setOf(laid).width === 344 && setOf(laid).layoutSizingHorizontal === 'FIXED' && setOf(laid).layoutSizingVertical === 'HUG' && setOf(laid).itemSpacing === 10 && setOf(laid).paddingTop === 20, JSON.stringify([hand, laid])); }
@@ -227,6 +230,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   const set = { layoutMode: 'GRID', width: 0, height: 0, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; } };
   const comps = [{ node: node(), place: { x: 20, y: 20 } }, { node: node(), place: { x: 300, y: 100 } }];
   placeVariants(set, comps, { w: 420, h: 160 });
+  // covers to-figma: layout-none position-xy
   ok('…and the drawing puts each variant at its place in a set laid out by hand, at the library\'s size',
     set.layoutMode === 'NONE' && comps[1].node.x === 300 && comps[1].node.y === 100 && set.width === 420 && set.height === 160
     && /const placeVariants = /.test(code));
@@ -237,6 +241,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     const auto = { layoutMode: 'NONE', width: 0, height: 0, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; }, insertChild(i, n) { kids.splice(i, 0, n); } };
     const lower = { node: { name: 'B' }, place: { x: 20, y: 60 }, order: 1, anatomy: { root: { width: 'fill' } } }, upper = { node: { name: 'A' }, place: { x: 20, y: 20 }, order: 0, anatomy: { root: { width: 'fill' } } };
     placeVariants(auto, [lower, upper], { w: 240, h: 120, layout: 'VERTICAL', pad: [20, 20, 20, 20], gap: 0, wrap: false, align: 'MIN/MIN', sizing: 'FIXED/HUG' });
+    // covers to-figma: layout-direction padding item-spacing size-fixed size-hug size-fill-cross children-order
     ok('a set the library lays out itself is drawn in that layout, its variants in order, a filling variant FILL',
       auto.layoutMode === 'VERTICAL' && auto.paddingLeft === 20 && auto.itemSpacing === 0 && auto.layoutSizingHorizontal === 'FIXED' && auto.layoutSizingVertical === 'HUG' && auto.width === 240
       && kids.map((n) => n.name).join() === 'A,B' && lower.node.layoutSizingHorizontal === 'FILL' && upper.node.layoutSizingHorizontal === 'FILL' && !('x' in lower.node));
@@ -249,6 +254,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
       set layoutMode(m) { this._m = m; if (m !== 'NONE') { this.layoutSizingHorizontal = 'HUG'; this.layoutSizingVertical = 'HUG'; } }, get layoutMode() { return this._m; },
       resizeWithoutConstraints(w, h) { this.width = this.layoutSizingHorizontal === 'FIXED' ? w : 100; this.height = this.layoutSizingVertical === 'FIXED' ? h : 56; } };
     placeVariants(sized, [{ node: {}, order: 0, anatomy: { root: {} } }], { w: 498, h: 56, layout: 'HORIZONTAL', pad: [20, 20, 20, 20], gap: 20, wrap: false, align: 'CENTER/CENTER', sizing: 'FIXED/HUG' });
+    // covers to-figma: size-fixed size-hug
     ok('an auto layout set\'s fixed side is drawn at the library\'s size, not its variants\' hug', sized.width === 498 && sized.layoutSizingHorizontal === 'FIXED' && sized.layoutSizingVertical === 'HUG', [sized.width, sized.layoutSizingHorizontal]);
   }
   // …in the set's own order, as the walk read its children, never by place: a wrapping row centred puts a short last
@@ -258,6 +264,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     const auto = { layoutMode: 'NONE', resizeWithoutConstraints() {}, insertChild(i, n) { kids.splice(i, 0, n); } };
     const v = (name, x, y, order) => ({ node: { name }, place: { x, y }, order, anatomy: { root: {} } });
     placeVariants(auto, [v('C', 70, 60, 0), v('A', 20, 20, 1), v('B', 120, 20, 2)], { w: 240, h: 100, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, wrap: true, crossGap: 0, align: 'CENTER/MIN', sizing: 'FIXED/HUG' });
+    // covers to-figma: children-order
     ok('an auto layout set\'s variants go in the set\'s own order, not their places\'', kids.map((n) => n.name).join() === 'C,A,B', kids.map((n) => n.name));
     const ordered = arrangementOf({ set: { w: 1, h: 1 }, variants: [{ name: 'A=Q, B=R', type: 'COMPONENT', place: { x: 0, y: 0 } }, { name: 'A=P, B=R', type: 'COMPONENT', place: { x: 50, y: 0 } }] }, ['A=P, B=R', 'A=Q, B=R']);
     ok('…the order read from the stored set\'s variants', ordered && ordered.order['A=Q, B=R'] === 0 && ordered.order['A=P, B=R'] === 1, ordered);
@@ -292,10 +299,12 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     const drawn = async (arrangement) => { const fake = fakeFigma(); const r = await runOffline(pluginCode(ten, {}, { arrangement }), fake); const set = fake.nodes.find((n) => n.type === 'COMPONENT_SET'); return { r, set, kids: set ? [...set.children] : [] }; };
     for (const [how, arr] of [['read from its places', older], ['recorded by the walk', walked]]) {
       const { r, set, kids } = await drawn(arr);
+      // covers to-figma: strokes-in-layout
       ok(`…drawn so (${how}): the set 506 x 74, every variant 1 in from its padding, at 25`,
         !r.error && set.width === 506 && set.height === 74 && set.strokesIncludedInLayout === true && kids[0].x === 25 && kids[0].y === 25 && kids[1].x === 73, JSON.stringify(r.error || [set.width, set.height, kids.map((k) => [k.x, k.y])]));
     }
     const out = await drawn(none);
+    // covers to-figma: strokes-in-layout
     ok('…and a set whose variants sit on its padding draws its stroke out of its layout: 504 x 72, variants at 24',
       out.set.width === 504 && out.set.height === 72 && out.set.strokesIncludedInLayout === false && out.kids[0].x === 24, JSON.stringify([out.set.width, out.kids.map((k) => k.x)]));
     // (a set fixed on one side reads its room from the side that hugs, a filling variant given the rest; a hidden variant
@@ -309,6 +318,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     const keysFor = { vars: { 'Stroke/1': 'k-stroke-1' }, values: { 'Stroke/1': 1 } };
     const bfake = fakeFigma({ names: { 'k-stroke-1': 'Stroke/1' } }), br = await runOffline(pluginCode(ten, keysFor, { arrangement: boundSet }), bfake);
     const bshape = br.shape && Object.entries(br.shape).find(([k]) => !k.includes('/'))[1];
+    // covers to-figma: var-float
     ok('a set\'s stroke weight the library binds is drawn bound to that variable, on every side; the variable asked for as every binding\'s is',
       isDeepStrictEqual(boundSet.set.stroke.bound, ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1']) && needs(plan(ten, {}), () => true, null, boundSet.set).vars.includes('Stroke/1')
       && !!bshape && ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].every((f) => bshape.bound && /Stroke\/1$/.test(bshape.bound[f])), JSON.stringify(br.error || bshape && bshape.bound));
@@ -1005,8 +1015,10 @@ delete globalThis.figma;
     await run('const __token = 1;\n' + pluginCode(c, keys)).catch(() => null);
     return [...painted];
   };
+  // covers to-figma: var-color
   ok('a placed instance whose fill was bound from another collection holding its name binds that collection\'s variable, taken from the file, never the first by name',
     JSON.stringify(await drawHeld('Size')) === '["V:b"]');
+  // covers to-figma: var-color
   ok('…one that says no collection, or a list of them, binds the name\'s own', JSON.stringify(await drawHeld(null)) === '["V:a"]' && JSON.stringify(await drawHeld(['Brand', 'Size'])) === '["V:a"]');
   ok('…a list is said, never bound silently by the name', /if \(held && Array\.isArray\(held\[n\]\)\) missing\.add\(/.test(pluginCode(chipContract, {})));
   delete globalThis.figma;
@@ -1039,6 +1051,7 @@ delete globalThis.figma;
   const clipOver = line && new Function(`${line.trim()} return clipOver;`)();
   const node = (c) => ({ name: 'B', clipsContent: c });
   const after = (c, e) => { const n = node(c); clipOver(n, e); return n.clipsContent; };
+  // covers to-figma: clips-content
   ok('an instance said unclipped is planned so, and its clip set off where it clips; hidden sets it on; unsaid leaves it',
     drawnB.overflow === 'visible' && !!clipOver && after(true, { overflow: 'visible' }) === false && after(false, { overflow: 'hidden' }) === true && after(true, {}) === true
     && /clipOver\(n, e\);\n\s*const lookOver|lookOver = async \(n, e\) => \{[\s\S]{0,4000}?clipOver\(n, e\);/.test(src));
@@ -1047,6 +1060,7 @@ delete globalThis.figma;
   const walkedPlan = (asWalked) => plan({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icons/dot', key: 'k1' } }, variants: [], ...(asWalked && { asWalked }) }).variants[0].anatomy.i;
   const inst = (c) => ({ type: 'INSTANCE', name: 'I', clipsContent: c });
   const afterI = (c, e) => { const n = inst(c); clipOver(n, e); return n.clipsContent; };
+  // covers to-figma: clips-content
   ok('an instance as walked is planned so, as that component alone, and its unsaid clip is turned off; one not walked keeps its main\'s',
     walkedPlan({ i: ['Icons/dot#k1'] }).walked === true && walkedPlan({ i: ['Icons/dot#k2'] }).walked === undefined && walkedPlan(null).walked === undefined
     && afterI(true, { walked: true }) === false && afterI(true, {}) === true && afterI(false, { walked: true, overflow: 'hidden' }) === true && after(true, { walked: true }) === true);
@@ -1056,7 +1070,9 @@ delete globalThis.figma;
   const glyphPlan = (folded, size = 'small') => plan({ contract: 1, component: 'Row', props: { size: { type: 'enum', values: ['small', 'medium'], default: 'small', figma: 'Size' } },
     anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icons/dot', key: 'k1' },
       'i/v': { kind: 'graphic', parent: 'i', width: 10, height: 6, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [], asWalked: { i: ['Icons/dot#k1'] }, ...(folded && { clipFolded: { i: folded } }) }).variants.find((v) => v.name === `Size=${size === 'small' ? 'Small' : 'Medium'}`).anatomy.i;
+  // covers to-figma: clips-content
   ok('a glyphed icon as walked the library left unclipped is drawn unclipped', glyphPlan(null).walked === true && afterI(true, glyphPlan(null)) === false);
+  // covers to-figma: clips-content
   ok('a glyphed icon as walked whose clip ownGlyph folded in is drawn clipping, its clip set on', afterI(false, glyphPlan([{}])) === true && afterI(true, glyphPlan([{}])) === true);
   // and the drawing read back: an icon whose main clips, drawn unclipped, reads as its clip stopped (`overflow: visible`,
   // a row against the contract's none); drawn clipping as its folded clip says, it reads nothing (a toggletip's icon)
@@ -1067,6 +1083,7 @@ delete globalThis.figma;
       { name: 'I', type: 'INSTANCE', instanceOf: 'Icons/dot', w: 20, h: 20, sizing: 'FIXED/FIXED', ...(clips && { clips: true }), children: [] }] }] }, ['Icons/dot'], { mains: mainsFrom({ 'Icons/dot': icon }) }).anatomy.i.overflow;
     ok('a folded icon drawn as planned reads back with no overflow row; drawn unclipped it read back visible',
       readBack(afterI(false, glyphPlan([{}]))) === undefined && readBack(afterI(true, { walked: true })) === 'visible'); }
+  // covers to-figma: clips-content
   ok('a clip folded in at one size only is drawn there, and not at the others', afterI(false, glyphPlan([{ size: 'medium' }], 'medium')) === true && afterI(true, glyphPlan([{ size: 'medium' }], 'small')) === false);
   // the note is the contract's, never a part's: a contract with it and one without read back the same, no rows
   { const base = { contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icons/dot', key: 'k1', width: 20, height: 20 } }, variants: [], asWalked: { i: ['Icons/dot#k1'] } };
@@ -1083,7 +1100,9 @@ delete globalThis.figma;
   // blending children are not isolated, and as normal on a shape or text; at creation and in every kept layer's override
   const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
   const after = (type, m, e) => { const n = { type, blendMode: m }; blendLook(n, e); return n.blendMode; };
+  // covers to-figma: blend-standard
   ok('a hyphenated blend, as CSS writes it, is set in Figma\'s spelling', after('RECTANGLE', 'NORMAL', { blend: 'color-dodge' }) === 'COLOR_DODGE');
+  // covers to-figma: blend-pass-through blend-standard
   ok('a layer said unblended is set back, pass-through on a frame, instance or group, normal on a shape or text; pass-through stays; unsaid leaves it; a mode is set',
     after('INSTANCE', 'DARKEN', { blend: 'normal' }) === 'PASS_THROUGH' && after('FRAME', 'DARKEN', { blend: 'normal' }) === 'PASS_THROUGH' && after('GROUP', 'DARKEN', { blend: 'normal' }) === 'PASS_THROUGH'
     && after('RECTANGLE', 'DARKEN', { blend: 'normal' }) === 'NORMAL' && after('TEXT', 'MULTIPLY', { blend: 'normal' }) === 'NORMAL'
@@ -1100,6 +1119,7 @@ delete globalThis.figma;
   const vars = { 'Opacity/disabled': { id: 'V:dis' } }, set = [];
   const opacityOver = lineOf('opacityOver') && new Function('V', 'K', `${lineOf('num').trim()} ${lineOf('opacityOver').trim()} return opacityOver;`)(async (t) => vars[t] || null, { values: { 'Opacity/disabled': 38, 'Opacity/raw': 38 } });
   const after = async (n, e) => { const node = { opacity: 1, boundVariables: {}, setBoundVariable(f, v) { set.push([f, v.id]); this.boundVariables[f] = v; }, ...n }; await opacityOver(node, e); return node; };
+  // covers to-figma: opacity var-float
   ok('a kept layer\'s own opacity is set where it differs: a number, a token bound, an unbound token\'s percent as a fraction; the same, or unsaid, leaves it',
     !!opacityOver && (await after({}, { opacity: 0.38 })).opacity === 0.38 && (await after({}, { opacity: 'Opacity/raw' })).opacity === 0.38
     && (await after({}, { opacity: 'Opacity/disabled' })).boundVariables.opacity.id === 'V:dis'
@@ -1116,6 +1136,7 @@ delete globalThis.figma;
   const run = (n, said = true) => { const missing = new Set(); new Function(`${line.trim()} return expose;`)()(n, { name: 'Shortcut' }, missing, said); return [n.isExposedInstance, [...missing]]; };
   const takes = { isExposedInstance: false }, refuses = { get isExposedInstance() { return false; }, set isExposedInstance(v) { throw new Error('in set_isExposedInstance: no property references its layers'); } };
   const ignores = { get isExposedInstance() { return false; }, set isExposedInstance(v) { /* left as it was */ } };
+  // covers to-figma: nested-instance
   ok('a nested instance exposed where the contract says: set; refused or left unexposed, said with why, never silent',
     !!line && JSON.stringify(run(takes)) === '[true,[]]' && /^Shortcut's exposure \(in set_isExposedInstance: no property references its layers\)$/.test(run(refuses)[1][0] || '')
     && /^Shortcut's exposure \(Figma left it unexposed\)$/.test(run(ignores)[1][0] || '')
@@ -1152,6 +1173,7 @@ delete globalThis.figma;
   const f = make(walked) && at(walked, bound), g = make(walked) && at(walked, plain), h = make(coded) && at(coded, codeBound);
   const results = f && [await f.differs('paddingTop', 0), await f.differs('paddingTop', 'space/0'), await g.differs('paddingTop', 0), await h.differs('paddingTop', 0)];
   if (f) await f.num(bound, 'paddingTop', 0);
+  // covers to-figma: var-float
   ok('a raw number where a variable is bound differs, and is written unbound; the same variable, or the same number unbound, does not; a reading from code keeps the binding',
     !!f && JSON.stringify(results) === '[true,false,false,false]' && !bound.boundVariables.paddingTop && JSON.stringify(bound.calls) === '[["paddingTop",null]]', results);
 }
@@ -1166,6 +1188,7 @@ delete globalThis.figma;
   const hiddenShown = run(node(false), { kind: 'graphic' }), shownStays = run(node(true), { kind: 'graphic' });
   const offByDefault = run(node(true), { kind: 'graphic', shownBy: 'Show dot', shownKey: 'showDot' }), onByDefault = run(node(false), { kind: 'graphic', shownBy: 'Show icon', shownKey: 'showIcon' });
   const refused = run(node(false, true), { kind: 'graphic', name: 'State-layer' });
+  // covers to-figma: hidden-layer
   ok('a layer kept inside a placed instance is shown where its component hides it; one a boolean shows takes that boolean\'s default; one Figma will not show is said',
     hiddenShown.visible === true && shownStays.visible === true && offByDefault.visible === false && onByDefault.visible === true
     && refused.visible === false && /State-layer \(its visibility: locked\)/.test(refused.missing[0] || '') && !hiddenShown.missing.length,
@@ -2188,16 +2211,20 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   };
   try {
     const set = await drawn('Body/S');
+    // covers to-figma: text-style bound-text-fields
     ok('the drawing binds a literal text\'s family variable on the layer, and sets a placed text\'s own style over its main\'s', set.some((x) => /^bind .*\.fontFamily k-ff$/.test(x)) && set.includes('style Text S:k-body'), set);
     const same = await drawn('Body/M');
+    // covers to-figma: text-style
     ok('…a placed text already in the style the design names keeps it: no override set', !same.some((x) => /^style Text/.test(x)), same);
     mainStyle = 'S:lent';
     const lent = await drawn('Body/S');
     mainStyle = 'S:k-main';
+    // covers to-figma: text-style
     ok('…the placed text\'s style held by name too: a lent copy of the named style under another id is kept, nothing said', !lent.some((x) => /^style Text|Body\/S/.test(x)), lent);
     const literal = await drawn('literal 12/16 regular Inter');
     ok('…the design\'s own values on a placed text whose main is styled are said, not left silently', literal.some((x) => /^Text \(literal 12\/16 regular Inter over its main's style Body\/M/.test(x)), literal);
     const byName = await drawn('Body/S', { vars: { 'Font Family/Heading': 'k-wrong' }, gap: 'Font Family/Heading' });
+    // covers to-figma: bound-text-fields var-float
     ok('…a text variable is bound by its own collection\'s key, and the same name bound elsewhere (a gap) by the key the rest of the drawing has for it',
       byName.some((x) => /^bind .*\.fontFamily k-ff$/.test(x)) && byName.some((x) => /^bind .*\.itemSpacing k-wrong$/.test(x)) && !byName.some((x) => /fontFamily k-wrong/.test(x)), byName);
     const dropped = await drawn('Body/S', { label: { collections: { 'Font Family/Heading': 'Type', 'Ink/fg': 'Colour', 'Gone/x': 'Nowhere' } } });
@@ -2205,6 +2232,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const twin = await drawn('Body/S', { own: true, tv: (x) => ({ ...x, 'Font Family/Heading': { ...x['Font Family/Heading'], key: null } }) });
     ok('…in the library\'s own file, two bound of the name in collections of that name and no key to tell them: said, neither taken', twin.some((x) => /^Font Family\/Heading \(of Type: 2 bound here/.test(x)) && !twin.some((x) => /fontFamily/.test(x)), twin);
     const keyed = await drawn('Body/S', { own: true, tv: (x) => ({ ...x, 'Font Family/Heading': { ...x['Font Family/Heading'], key: 'k-b' } }) });
+    // covers to-figma: bound-text-fields
     ok('…and the one the key names where it names one', keyed.some((x) => /^bind .*\.fontFamily k-b$/.test(x)), keyed);
     const unkeyed = await drawn('Body/S', { label: { collections: { 'Size/unkeyed': 'Type', 'Shade/x': 'Colour' } } });
     ok('…one with no key and none bound in its collection, and one whose scopes name no text field, are each said', unkeyed.some((x) => /^Size\/unkeyed \(of Type: no key/.test(x)) && unkeyed.some((x) => /^Shade\/x \(bound on Label: its scopes name no one text field/.test(x)), unkeyed);
@@ -2218,6 +2246,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const rule = (part) => ({ contract: 1, component: 'Rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, line: { kind: 'graphic', parent: 'root', name: 'Line', shape: 'line', width: 120, ...part } }, variants: [] });
     await run('const __token = 1;\n' + pluginCode(rule({ background: '#00ff00', radius: 4, smoothing: 0.6, overflow: 'hidden', border: { color: '#ff0000', width: 2, align: 'inside', dash: [6, 2], cap: 'round' } }), {}));
     const s = line && line.strokes[0];
+    // covers to-figma: stroke-solid stroke-weight stroke-inside stroke-dash stroke-cap
     ok('a contract line part is drawn as Figma\'s line with its stroke, weight, align, dash and cap, and no fill; its corners, smoothing and clip untouched',
       !!s && s.type === 'SOLID' && Math.round(s.color.r * 255) === 255 && s.color.g === 0 && line.strokeWeight === 2 && line.strokeAlign === 'INSIDE'
       && JSON.stringify(line.dashPattern) === '[6,2]' && line.strokeCap === 'ROUND' && line.fills.length === 0 && line.width === 120 && line.height === 0
@@ -2227,6 +2256,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     for (const w of [1, 3]) {
       line = null;
       await run('const __token = 1;\n' + pluginCode(rule({ border: { color: '#ff0000', width: [0, 0, w, 0] } }), {}));
+      // covers to-figma: stroke-weight
       ok(`…a line whose border has one side only takes that side's weight (${w})`, !!line && line.strokeWeight === w && line.strokes.length === 1, line && { weight: line.strokeWeight, strokes: line.strokes });
     }
     lines = 0; figma.createVector = () => mk('VECTOR');
@@ -2528,6 +2558,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     { variants: { Cell: { Cell: 'k-cell' } } }, { whole: { '': ['cell/icon'] } })), held()]).finally(() => { refuseAppend = false; globalThis.figma.createComponent = mkComp; });
     const lbox = ((comps[0] || { children: [] }).children.find((c) => c.name === 'Cell')) || {};
     ok('…no link of a boxed part\'s prop (its words, its showing) lands on the box', linked !== 'held' && lbox.type === 'FRAME' && !lbox.componentPropertyReferences, { refs: lbox.componentPropertyReferences, missing: linked.missing });
+    // covers to-figma: opacity
     ok('…a part kept whole under the box is said inside it, never not found again; the instance\'s own opacity is the box\'s',
       linked.missing.includes("Cell's parts (inside a box: not drawn)") && !linked.missing.some((m) => /not found again/.test(m)) && lbox.opacity === 0.5, { missing: linked.missing, opacity: lbox.opacity });
     // a style queued for the instance (its shadow) is set on the box that took its place, never on the instance removed
@@ -2536,6 +2567,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     globalThis.figma.createFrame = () => { const f = mkFrame(); f.setEffectStyleIdAsync = async (sid) => { styled.push(['FRAME', f.name, sid]); }; return f; };
     const shadowed = await draw('Hi', { cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', shadow: 'Raised', with: {} } }, {}, { effects: { Raised: 'k-raised' } })
       .finally(() => { refuseAppend = false; globalThis.figma.createFrame = mkFrame; });
+    // covers to-figma: effect-style
     ok('…a style queued for the instance (its shadow) is set on the box in its place, never on the instance removed',
       shadowed !== 'held' && JSON.stringify(styled) === '[["FRAME","Cell","S:k-raised"]]', { styled, missing: shadowed.missing });
   } finally { globalThis.setTimeout = quiet; globalThis.figma = saved; }
@@ -2715,11 +2747,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const held = (await drawn(slot(true))).at('Slot'), fixed = (await drawn(slot(false))).at('Slot');
   // (2026-12-01, review: hugging from the start, it took its backdrop's 10 as that joined its flow, and kept it once the
   // backdrop was placed absolutely; the stand-in re-hugs as Figma does, so the backdrop here is smaller than the hug)
+  // covers to-figma: size-hug size-fixed
   ok('a frame Figma hugs at the size it holds only placed layers at (hugHeld) is drawn hugging at that size, its smaller placed layer not taken; one not held is fixed',
     held.layoutSizingHorizontal === 'HUG' && held.layoutSizingVertical === 'HUG' && held.width === 160 && held.height === 160 && fixed.layoutSizingHorizontal === 'FIXED' && fixed.layoutSizingVertical === 'FIXED', JSON.stringify([held, fixed]));
   // (a held size bound to a token: hugging at the token's value, unbound, as a hug has no size of its own to bind)
   const tok = slot(true); tok.anatomy.slot = { ...tok.anatomy.slot, width: 'Size/160', height: 'Size/160' };
   const t = await runOffline(pluginCode(tok, { values: { 'Size/160': 160 } }), fakeFigma()), ts = Object.entries(t.shape).find(([k]) => k.endsWith('/Slot'))[1];
+  // covers to-figma: size-hug
   ok('…a held size a token gives too: hugging at its value', ts.layoutSizingHorizontal === 'HUG' && ts.layoutSizingVertical === 'HUG' && ts.width === 160 && ts.height === 160 && !(ts.bound || {}).width, JSON.stringify(ts));
   // (2026-12-03: a card hugging its height while its content fills it there, held at its drawn size by derive
   // (figma-fact:hug-along-fill-keeps-size): drawn hugging at that size, its content filling what is left)
@@ -2728,11 +2762,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       top: { kind: 'graphic', parent: 'root', order: 0, shape: 'rectangle', width: 'fill', height: 40 },
       content: { kind: 'container', parent: 'root', order: 1, layout: { direction: 'column', gap: 0 }, width: 'fill', height: 'fill' } }, variants: [] };
   const cr = await drawn(card), cRoot = cr.shape.Card, cContent = cr.at('Content');
+  // covers to-figma: size-hug size-fill-main
   ok('…and a frame hugging along a layer that fills there, held at its drawn size: hugging at it, the filling layer sized, not frozen, there',
     cRoot.layoutSizingVertical === 'HUG' && cRoot.height === 120 && cContent.layoutSizingVertical === 'FILL' && !(cContent.frozen || {}).height, JSON.stringify([cRoot, cContent]));
   // (at the combinations it holds at only: fixed at the others)
   const mixed = { ...slot(false), props: { status: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Status' } }, hugHeld: { 'slot.height': [{ status: 'a' }] } };
   const m = await drawn(mixed), at = (v) => Object.entries(m.shape).find(([k]) => k.endsWith(`Status=${v}/Slot`))[1];
+  // covers to-figma: size-hug size-fixed
   ok('…at the combinations derive says it hugs at, fixed at the rest', at('A').layoutSizingVertical === 'HUG' && at('A').layoutSizingHorizontal === 'FIXED' && at('B').layoutSizingVertical === 'FIXED', JSON.stringify(Object.keys(m.shape)));
   // (2026-12-01: a box with a minimum width and no auto layout, its own or its parent's, was said and drawn without it;
   // Figma refuses one there but keeps one set while auto layout is on once it is off, figma-fact:min-kept-after-layout-off)
@@ -2740,6 +2776,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       box: { kind: 'container', parent: 'root', order: 0, width: 80, height: 20, minWidth: 64, absolute: { x: 10, y: 10 } },
       'box/dot': { kind: 'graphic', parent: 'box', order: 0, shape: 'rectangle', width: 4, height: 4, absolute: { x: 3, y: 5 } } }, variants: [] };
     const r = await drawn(block), root = Object.entries(r.shape).find(([k]) => !k.includes('/'))[1], box = r.at('Box'), dot = r.at('Dot');
+    // covers to-figma: min-width layout-none position-xy
     ok('a box with a minimum and no auto layout holds it, its auto layout off again, its size and its layers\' points as drawn, nothing said',
       root.minWidth === 160 && root.layoutMode === 'NONE' && root.width === 160 && root.height === 40 && box.minWidth === 64 && box.layoutMode === 'NONE' && box.width === 80 && box.height === 20
       && dot.x === 3 && dot.y === 5 && !r.missing.some((x) => /minWidth/.test(x)), JSON.stringify([root, box, dot, r.missing])); }
@@ -2756,6 +2793,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     for (const flow of [false, true]) {
       const r = await draw(grouped(flow), one);
       const g = r.shape[pathOf(r, 'Cluster')], a = r.shape[pathOf(r, 'A')], b = r.shape[pathOf(r, 'B')];
+      // covers to-figma: group position-xy
       ok(`a layer the library drew as a group is drawn as a group of its layers, at its place among its siblings, its layers at their points in the frame that holds it (${flow ? 'in an auto layout' : 'in a frame no auto layout places'})`,
         g && g.type === 'GROUP' && g.index === 1 && pathOf(r, 'A').endsWith('/Cluster/A') && a.x === 28 && a.y === 0 && b.x === 33 && b.y === 5 && !r.missing.length, JSON.stringify([r.shape, r.missing]));
     }
@@ -2765,6 +2803,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…one holding nothing stays a frame, said: Figma makes no empty group', empty.shape[pathOf(empty, 'Cluster')].type === 'FRAME' && empty.missing.some((x) => /Cluster \(a group holding nothing/.test(x)), JSON.stringify(empty.missing));
     // (review, 2026-12-01: one placed absolutely in an auto layout lost that placement once grouped)
     const abs = await draw(grouped(true, true, { absolute: { x: 28, y: 0 } }), one), ag = abs.shape[pathOf(abs, 'Cluster')], aa = abs.shape[pathOf(abs, 'A')];
+    // covers to-figma: group absolute-in-auto-layout
     ok('…one placed absolutely in an auto layout stays placed so as a group, its layers at their points', ag.type === 'GROUP' && ag.layoutPositioning === 'ABSOLUTE' && aa.x === 28 && !abs.missing.length, JSON.stringify([ag, aa, abs.missing]));
     const tok = await draw(grouped(false, true, { width: 'Size/20' }), one, { values: { 'Size/20': 20 } });
     ok('…a size bound to a token is not carried to the group, said: a group\'s size is its layers\'', tok.shape[pathOf(tok, 'Cluster')].type === 'GROUP' && tok.missing.some((x) => /^Cluster's width Size\/20 \(a group's size is its layers'/.test(x)), JSON.stringify(tok.missing));
@@ -2772,6 +2811,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // layout is never grouped, whatever it is marked)
     const tone = { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } };
     const pv = await draw(grouped(false, true, {}, tone), { 'Tone=A': ['g'] });
+    // covers to-figma: group
     ok('…a group in one variant only is drawn a group there alone', pv.shape[pathOf(pv, 'Cluster', 'Tone=A/')].type === 'GROUP' && pv.shape[pathOf(pv, 'Cluster', 'Tone=B/')].type === 'FRAME', JSON.stringify(Object.keys(pv.shape)));
     for (const [what, more] of [['an auto layout', { layout: { direction: 'row' } }], ['a fill', { background: '#ff0000' }], ['corners', { radius: 4 }], ['a clip', { overflow: 'hidden' }], ['a minimum', { minWidth: 20 }]]) {
       const r = await draw(grouped(false, true, more), one);
@@ -2779,6 +2819,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     }
     // (review: one kept a frame took its layers' points, stated in the frame that holds the group, inside itself)
     const turned = await draw(grouped(false, true, { rotation: 90 }), one), ta = turned.shape[pathOf(turned, 'A')], tb = turned.shape[pathOf(turned, 'B')];
+    // covers to-figma: position-xy
     ok('…one kept a frame has its layers\' points restated in it, from the corner they make', turned.shape[pathOf(turned, 'Cluster')].type === 'FRAME' && ta.x === 0 && ta.y === 0 && tb.x === 5 && tb.y === 5, JSON.stringify([ta, tb]));
     // (third review: a turned or mirrored frame turns its layers again, which a restated point does not undo; Figma's
     // own turn of a group's layers is not probed, so said, never claimed kept)
@@ -2795,6 +2836,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     nested.anatomy['g/h/c'] = { kind: 'graphic', parent: 'g/h', order: 0, name: 'C', shape: 'rectangle', width: 10, height: 10, absolute: { x: 40, y: 10 } };
     nested.anatomy['g/a'] = { ...nested.anatomy['g/a'], rotation: 90 };
     const nr = await draw(nested, { '': ['g', 'g/h'] }), nn = (name) => nr.shape[pathOf(nr, name)];
+    // covers to-figma: position-xy
     ok('…one kept a frame restates every layer whose point is in it from its own point: a turned one, and an inner group\'s layers',
       nn('Cluster').type === 'FRAME' && nn('Inner').type === 'GROUP' && nn('A').x === 8 && nn('B').x === 13 && nn('B').y === 5 && nn('C').x === 20 && nn('C').y === 10, JSON.stringify([nn('A'), nn('B'), nn('C'), nr.missing]));
     const held = grouped(false, true, { radius: 4 }); held.anatomy['g/b'] = { ...held.anatomy['g/b'], constraints: { horizontal: 'max', vertical: 'min' } };
@@ -2805,6 +2847,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // (review: a layer with no point recorded, in a group, was centred on the group, not on the frame that holds it)
     const lone = grouped(false); lone.anatomy['g/c'] = { kind: 'graphic', parent: 'g', order: 2, name: 'C', shape: 'rectangle', width: 10, height: 10, position: 'absolute', placeUnrecorded: true };
     const lc = await draw(lone, one), c = lc.shape[pathOf(lc, 'C')];
+    // covers to-figma: position-xy
     ok('…a layer of a group with no point recorded is centred on the frame that holds the group', c.x === 25 && c.y === 5, JSON.stringify(c)); }
   // (2026-12-01: a deprecated text style another library lent withheld its font, a symbol, and its text was drawn
   // unstyled in the font a new text is made in, nothing said of why)
@@ -2812,6 +2855,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const withheld = () => { const f = fakeFigma(), loaded = []; f.figma.importStyleByKeyAsync = async (key) => ({ id: `S:${key}`, key: `copy of ${key}`, name: 'Old/Body', type: 'TEXT', fontName: Symbol('withheld'), fontSize: 14 }); const load = f.figma.loadFontAsync; f.figma.loadFontAsync = async (x) => { loaded.push(x); return load(x); }; return { f, loaded }; };
     const a = withheld(), r1 = await runOffline(pluginCode(lent, { styles: { 'Old/Body': 'k1' }, styleFonts: { 'Old/Body': { family: 'Glyphic Sans', style: 'Regular' } } }), a.f), l1 = Object.entries(r1.shape).find(([k]) => k.endsWith('/Label'))[1];
     const b = withheld(), r2 = await runOffline(pluginCode(lent, { styles: { 'Old/Body': 'k1' } }), b.f), l2 = Object.entries(r2.shape).find(([k]) => k.endsWith('/Label'))[1];
+    // covers to-figma: text-style
     ok('a lent style whose copy withholds its font is drawn in the font the snapshot recorded for it; with none recorded, said, never drawn silently',
       a.loaded.some((x) => x && x.family === 'Glyphic Sans' && x.style === 'Regular') && l1.textStyleId === 'S:k1' && !r1.missing.some((x) => /withholds/.test(x))
       && !l2.textStyleId && r2.missing.some((x) => /^font of Old\/Body \(its copy withholds its font/.test(x)), JSON.stringify([l1, r1.missing, l2, r2.missing])); }
@@ -2842,6 +2886,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     f.figma.variables.getVariableCollectionByIdAsync = async (id) => (id === 'C:type' ? { id, name: '5. Responsive type', modes: [{ name: 'Desktop', modeId: 'M:d' }, { name: 'Mobile', modeId: 'M:m' }], defaultModeId: 'M:d' } : null);
     const r = await runOffline(pluginCode(typed, { styles: { 'Heading/md': 'k-head' }, modes: { 'responsive-type': [{ collection: '5. Responsive type', names: { mobile: 'Mobile', desktop: 'Desktop' } }] } }), f);
     const rootShape = (r.shape || {}).Card;
+    // covers to-figma: explicit-mode
     ok('a mode whose collection only the text styles under the layer bind is reached through them and set',
       JSON.stringify(rootShape.modes) === JSON.stringify({ '5. Responsive type': 'M:m' }) && !(r.missing || []).some((x) => /mode/.test(x)), JSON.stringify([r.error, rootShape && rootShape.modes, r.missing]));
     // (review: and the style a text already has, none queued for it (a text inside a placed instance), read by its id)
@@ -2852,6 +2897,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const make = g.figma.createText; g.figma.createText = () => { const t = make(); t.__set('textStyleId', 'S:k-had'); return t; };
     const bare = { ...typed, anatomy: { ...typed.anatomy, label: { kind: 'text', parent: 'root', order: 0, content: 'Hi' } } };
     const r2 = await runOffline(pluginCode(bare, { modes: { 'responsive-type': [{ collection: '5. Responsive type', names: { mobile: 'Mobile', desktop: 'Desktop' } }] } }), g);
+    // covers to-figma: explicit-mode
     ok('…and through the style a text already has, by its id, none queued for it', JSON.stringify(((r2.shape || {}).Card || {}).modes) === JSON.stringify({ '5. Responsive type': 'M:m' }) && asked.includes('S:k-had'), JSON.stringify([r2.error, asked, r2.shape && r2.shape.Card && r2.shape.Card.modes, r2.missing])); }
   // (2026-12-01: a library held two components of one last name, and a swap to it, said by that name, drew the first)
   { const bar = { contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Button', key: 'kb', with: { Icon: 'settings' } } }, variants: [] };
@@ -2862,6 +2908,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       const btn = f.nodes.find((x) => x.type === 'INSTANCE' && x.name === 'Btn'), icon = Object.entries(btn.componentProperties).find(([pk]) => pk.startsWith('Icon'))[1].value;
       const both = [(await imp('k1')).id, (await imp('k2')).id]; return { asked, r, to: Object.keys(byKey).find((k) => byKey[k] === icon) || null, apart: both[0] !== both[1] }; };
     const byKey = await swapped({ swapKeys: { btn: { Icon: { settings: 'k2' } } } }), byName = await swapped({}), other = await swapped({ swapKeys: { btn: { Icon: { more: 'k2' } } } });
+    // covers to-figma: instance-swap
     ok('a swap is drawn by the key the library\'s walk found its component by, never the first of its name; by name only where no key is recorded for that value',
       byKey.to === 'k2' && !byKey.asked.includes('k1') && byKey.r.shape['Bar/Btn'].props.Icon === 'node Icons/settings' && !byKey.r.missing.length
       && byName.to === 'k1' && !byName.asked.includes('k2') && other.to === 'k1' && byKey.apart, JSON.stringify([byKey, byName, other]));
@@ -2895,9 +2942,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const owner = f.nodes.find((n) => ['COMPONENT', 'COMPONENT_SET'].includes(n.type) && Object.values(n.componentPropertyDefinitions || {}).some((d) => d.preferredValues));
     const slotDef = (name) => owner && Object.entries(owner.componentPropertyDefinitions).find(([k, d]) => d.type === 'SLOT' && k.startsWith(`${name}#`))[1].preferredValues;
     const prefs = slotDef('Items');
+    // covers to-figma: slot
     ok('…a preferred key a part imported is taken from that import, asked of Figma once (a set and a component import at once); a silence is not kept, asked again for the next slot and said there too',
       asked['k-comp'] === 2 && asked['k-silent'] === 4 && JSON.stringify(slotDef('More')) === '[{"type":"COMPONENT","key":"k-comp"}]'
       && (r.missing || []).filter((m) => /preferred instance k-silent/.test(m)).length === 2, JSON.stringify([asked, slotDef('More'), r.missing]));
+    // covers to-figma: slot
     ok('a slot\'s preferred instance whose import never answers is left out and said as a row that refuses nothing; the others are set with the type their import gave',
       !r.error && JSON.stringify(prefs) === '[{"type":"COMPONENT_SET","key":"k-set"},{"type":"COMPONENT","key":"k-comp"}]'
       && (r.missing || []).includes("Items's preferred instance k-silent (its type unknown: no import gave it in 8 s (one may have failed, the other not answered), so it is left out)") && !unansweredOf(r.missing || []).length, JSON.stringify([r.error, prefs, r.missing])); }
@@ -2914,10 +2963,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       'content/header': { kind: 'text', parent: 'content', order: 0, content: '{headerText}' }, 'content/note': { kind: 'container', parent: 'content', order: 1, width: 10, height: 10 } },
     variants: [{ when: { showNote: false }, remove: ['content/note'] }] });
   const header = Object.entries(slotted.shape).find(([k]) => /\/Header text$|\/Header$/.test(k)), note = slotted.at('Note');
+  // covers to-figma: characters
   ok('a text inside a slot, its link refused, reads its prop\'s default; a layer a boolean off by default shows is hidden there, both links said',
     header && header[1].characters === 'Header' && note.visible === false && slotted.missing.filter((x) => /link to (characters|visible) \(in set_componentPropertyReferences: Cannot set component property references on slot sublayer\)/.test(x)).length === 2, JSON.stringify([header, note, slotted.missing]));
   ok('…the layer left at its default said: no boolean can show or hide it there', slotted.missing.includes('Note (hidden for good: Show note cannot show or hide it)'), JSON.stringify(slotted.missing));
   const blank = await drawn({ contract: 1, component: 'Tag', props: { labelText: { type: 'string', figma: 'Label text', default: '' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', order: 0, content: '{labelText}' } }, variants: [] });
+  // covers to-figma: characters
   ok('…a prop whose default is empty draws its text empty, never its name', blank.at('Label').characters === '', JSON.stringify(blank.at('Label')));
   // (2026-11-30: a minimum on a layer with no auto layout of its own, in one that has one, was never drawn: an image
   // tile at least 128 wide in a wrapping row; a root with no auto layout holds one too, set with its auto layout on)
@@ -2925,6 +2976,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, wrap: true }, width: 400, height: 'hug' },
       tile: { kind: 'container', parent: 'root', order: 0, width: 'fill', height: 176, minWidth: 128, maxWidth: 370 } }, variants: [] });
   const bare = await drawn({ contract: 1, component: 'Block', props: {}, anatomy: { root: { kind: 'container', width: 96, height: 96, minWidth: 96 } }, variants: [] });
+  // covers to-figma: min-width max-width
   ok('a minimum and maximum on a layer an auto layout holds are drawn; a root with no auto layout holds one too',
     tiles.at('Tile').minWidth === 128 && tiles.at('Tile').maxWidth === 370 && !tiles.missing.length && !bare.missing.length && bare.shape.Block.minWidth === 96, JSON.stringify([tiles.at('Tile'), tiles.missing, bare.missing]));
   // (2026-12-01: a placed instance's props set to the values they had marked it overridden, so the walk recorded its
@@ -2933,6 +2985,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const placed = (w) => ({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, cell: { kind: 'instance', parent: 'root', order: 0, component: 'Cell', key: 'k-cell', with: w } } });
   const cellOf = async (w) => { const r = await runOffline(pluginCode(placed(w), { variants: { Cell: { Cell: 'k-cell' } } }), fakeFigma({ known })); if (r.error) throw new Error(r.error); return Object.entries(r.shape).find(([k]) => k.endsWith('/Cell'))[1]; };
   const same = await cellOf({ Show: true, Label: 'Hi' }), other = await cellOf({ Show: true, Label: 'Bye' });
+  // covers to-figma: instance-overrides
   ok('a placed instance\'s props at its own values are not set; one that differs is, alone', !same.props && JSON.stringify(other.props) === JSON.stringify({ Label: 'Bye' }), JSON.stringify([same, other]));
 }
 { // overrides on a placed instance's own layers, drawn as the library makes them: a frame's padding there, a layer's size,
@@ -3040,18 +3093,24 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const drawn = async (contract, keys = {}, opts = {}) => { modesSet.length = 0; ids = 0; setMain(); return run('const __token = 1;\n' + pluginCode(contract, { variants: { Host: { Host: 'k-host' }, Base: { Base: 'k-base' } }, ...keys }, opts)); };
   try {
     const first = await drawn(c, {}, { whole: { [name]: ['j'] } });
+    // covers to-figma: padding
     ok('a frame inside a placed instance takes the padding the design gives it there, 2.5 drawn 2.5', lastHost.find('Pad').paddingBottom === 2.5, lastHost.find('Pad').paddingBottom);
+    // covers to-figma: size-fixed
     ok('…and a layer the design sizes there is drawn at that size, its component\'s 16 resized to 24', lastHost.find('Ring').width === 24 && lastHost.find('Ring').height === 24, [lastHost.find('Ring').width, lastHost.find('Ring').height]);
     const hug = lastHost.find('Hug');
+    // covers to-figma: size-fixed size-hug
     ok('…a resize there sizes only the axis the contract gives a number: the one it says hugs is said so again', hug.width === 30 && hug.height === 16 && hug.layoutSizingHorizontal === 'FIXED' && hug.layoutSizingVertical === 'HUG', [hug.width, hug.height, hug.layoutSizingHorizontal, hug.layoutSizingVertical]);
     const held = lastHost.find('Held'), flat = lastHost.find('Flat'), snug = lastHost.find('Snug');
     ok('…one Figma hugs at the size the design gives it there (derive\'s hugHeld), a layer in its flow still showing: fixed at that size, said', held.width === 30 && held.layoutSizingHorizontal === 'FIXED' && first.missing.some((x) => /^Held's width hugging \(a layer in its flow still shows/.test(x)), [held.width, held.layoutSizingHorizontal, first.missing]);
     ok('…one with no auto layout of its own is never hugged, said', flat.width === 30 && flat.layoutSizingHorizontal === 'FIXED' && first.missing.some((x) => /^Flat's width hugging \(no auto layout/.test(x)), [flat.width, flat.layoutSizingHorizontal, first.missing]);
+    // covers to-figma: size-hug
     ok('…one at that size already hugs, its hug the only override', snug.width === 30 && snug.layoutSizingHorizontal === 'HUG', [snug.width, snug.layoutSizingHorizontal]);
     // (2026-12-01: a number at the size the layer has already left its hug in place, and the next resize moved it)
     const loose = lastHost.find('Loose');
+    // covers to-figma: size-hug
     ok('…a layer given no number is never resized nor pinned: its hugs stay', loose.resized === 0 && loose.layoutSizingHorizontal === 'HUG' && loose.layoutSizingVertical === 'HUG', [loose.resized, loose.layoutSizingHorizontal, loose.layoutSizingVertical]);
     const pinned = lastHost.find('Pinned');
+    // covers to-figma: size-fixed
     ok('…a number at the size it already has still pins that axis fixed', pinned.width === 30 && pinned.layoutSizingHorizontal === 'FIXED' && pinned.layoutSizingVertical === 'FIXED', [pinned.width, pinned.layoutSizingHorizontal, pinned.layoutSizingVertical]);
     const stretched = lastHost.find('Stretched');
     ok('…one its constraints stretch on that axis is left as override leaves it', stretched.width === 16 && stretched.layoutSizingHorizontal === 'FIXED', [stretched.width, stretched.layoutSizingHorizontal]);
@@ -3062,10 +3121,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…a paint the walk dropped as unseen is left as it is', lastHost.find('Unseen').fills.length === 1);
     ok('…one there that states a fill keeps one, and one not listed is not touched', lastHost.find('Stated').fills.length === 1 && lastHost.find('Unlisted').fills.length === 1);
     ok('…a layer of a held instance (not open) that states no fill keeps its component\'s', lastBase.find('Glyph').fills.length === 1);
+    // covers to-figma: hidden-layer
     ok('…an instance kept whole that lists nothing inside has every layer it does not list hidden', lastBase.find('A').visible === false && lastBase.find('B').visible === false && lastBase.find('Glyph').visible === true);
     // (kept whole, its unlisted layer in its flow hidden first: then hugging, at the size, not that layer's)
     await drawn(c, {}, { whole: { [name]: ['i', 'j'] } });
     const heldWhole = lastHost.find('Held');
+    // covers to-figma: size-hug
     ok('…hugging once the layers the drawing hides are hidden, its size kept, not its hidden layer\'s', heldWhole.width === 30 && heldWhole.layoutSizingHorizontal === 'HUG' && heldWhole.layoutSizingVertical === 'HUG' && heldWhole.children.find((x) => x.name === 'Kid').visible === false, [heldWhole.width, heldWhole.layoutSizingHorizontal, heldWhole.layoutSizingVertical]);
     // (its layer gone, props set late on the host having rebuilt it: the host, kept whole with its layers all hidden
     // and an auto layout, is not hugged in its place, nor its mode set; said)
@@ -3113,6 +3174,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const styleImport = figma.importStyleByKeyAsync; figma.importStyleByKeyAsync = async (k) => ({ id: `S:${k}`, key: k, name: k });
     const again = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/stated': { ...c.anatomy['i/stated'], fillStyle: 'Brand/Fill' }, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, { fillStyles: { 'Brand/Fill': 'k-fill' } }, { whole: { [name]: ['i'] } });
     rebuilds = false; without = true; figma.importStyleByKeyAsync = styleImport;
+    // covers to-figma: hidden-layer fill-style
     ok('…layers made again by props set on their instance are found again: hidden, shown and styled there, nothing said gone', !again.error && lastHost.find('Unlisted').visible === false && ['Pad', 'Ring', 'Held'].every((x) => lastHost.find(x).visible) && lastHost.find('Stated').fillStyleId === 'S:k-fill' && !again.missing.some((x) => /not found again|has been removed/.test(x)), [again.error, lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), lastHost.find('Stated').fillStyleId, again.missing]);
     ok('…a held layer props set late on the host rebuilt away: its host neither hugged nor its mode set in its place, said', lastHost.inst.layoutSizingHorizontal === 'FIXED' && lastHost.inst.width === 10 && !modesSet.length && rebuilt.missing.filter((x) => /^Held \(not found again after props set on I rebuilt it/.test(x)).length === 1, [lastHost.inst.layoutSizingHorizontal, lastHost.inst.width, modesSet, rebuilt.missing]);
     // (a layer under one never found there is not looked for in the layer above that, which holds another of its name)
@@ -3186,6 +3248,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       photo && photo.fills.length === 1 && photo.fills[0].imageHash === 'h-box' && !own.missing.includes('an image fill (IMAGE:FILL)'), JSON.stringify([photo && photo.fills, own.missing, own.error]));
     ok('…two layers of one name: the picture at the layer\'s own path; at another path, none by a name two carry, said',
       byPath[0].imageHash === 'h-i' && byName.every((f) => f.type === 'SOLID') && elsewhere.missing.includes('an image fill (IMAGE:TILE)') && !atPath.missing.includes('an image fill (IMAGE:TILE)'), JSON.stringify([byPath, byName, elsewhere.missing]));
+    // covers to-figma: fill-image-tile
     ok('an image on a layer inside an instance is the library\'s picture of its name, at the contract\'s scale; none found, the layer\'s own kept, said',
       pic.length === 1 && pic[0].type === 'IMAGE' && pic[0].imageHash === 'h-glyph' && pic[0].scaleMode === 'TILE' && lastHost.find('Glyph').fills.every((f) => f.type === 'SOLID' && f.color.r === 0) && none.missing.includes('an image fill (IMAGE:TILE)'), JSON.stringify([pic, lastHost.find('Glyph').fills, none.missing]));
     // a mode: through the variables the instance's main binds, by the collection the tokens name exactly, else (none named) by
@@ -3193,6 +3256,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const moded = (modes) => ({ ...c, anatomy: { ...c.anatomy, i: { ...c.anatomy.i, modes } } });
     binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Link') };
     let out = await drawn(moded({ 'colour-helper': 'link' }));
+    // covers to-figma: explicit-mode
     ok('a mode no collection of the tokens holds is set through the collection a variable the main binds is of, by the contract\'s spelling', modesSet.includes('C:h C:h:Link'), [modesSet, out.missing]);
     // (2026-12-01: a mode set to the one the layer has from its main marked it overridden, so the walk recorded the
     // instance's layers on the drawn side alone: only a mode that differs is set)
@@ -3207,6 +3271,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     hostModes = {};
     const clearedThere = [...modesSet];
     out = await drawn(moded({ 'colour-helper': 'none' }));
+    // covers to-figma: explicit-mode
     ok('…a mode said cleared is cleared where the layer sets one, by its collection; where it sets none, nothing is done or said',
       JSON.stringify(clearedThere) === '["clear C:h"]' && !modesSet.length && !out.missing.some((x) => /mode/.test(x)), [clearedThere, modesSet, out.missing]);
     // (review: a collection the layer sets that will not be found is said, never passed; a clear Figma refuses is said in its
@@ -3275,6 +3340,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     tip: { kind: 'instance', parent: 'root', order: 0, component: 'Tip', key: 'k-tip', layout: { direction: 'column', gap: 0, align: 'start', crossAlign: 'start', ...(firstOnTop && { firstOnTop: true }) } } } });
   const tipOf = async (c, own) => { const r = await runOffline(pluginCode(c, { variants: { Tip: { Tip: 'k-tip' } } }), fakeFigma({ known: { 'k-tip': { name: 'Tip', own: { layoutMode: 'VERTICAL', ...own } } } })); if (r.error) throw new Error(r.error); return Object.entries(r.shape).find(([k]) => k.endsWith('/Tip'))[1]; };
   const over = await tipOf(row(true), {}), same = await tipOf(row(true), { itemReverseZIndex: true }), none = await tipOf(row(false), {});
+  // covers to-figma: reverse-z-index
   ok('a placed instance whose design paints its first layer on top, its component not, is drawn so; one whose component already does, or that says none, is left as it is',
     over.itemReverseZIndex === true && !('itemReverseZIndex' in same) && !('itemReverseZIndex' in none), JSON.stringify([over, same, none]));
 }
@@ -3288,6 +3354,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const white = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 }, opacity: 1, blendMode: 'MULTIPLY' }], black = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, opacity: 1 }];
   const menuOf = async (own, colours) => { const r = await runOffline(pluginCode(row, { variants: { Menu: { Menu: 'k-menu' } }, fillStyles: { 'Clear/Clear': 'k-clear' }, fillStyleColours: { 'Clear/Clear': colours } }), fakeFigma({ known: { 'k-menu': { name: 'Menu', own } }, names: { 'k-clear': 'Clear/Clear', 'k-remote': 'Clear/Clear' } })); if (r.error) throw new Error(r.error); return { menu: Object.entries(r.shape).find(([k]) => k.endsWith('/Menu'))[1], missing: r.missing }; };
   const same = await menuOf({ fillStyleId: 'S:k-clear', fills: white }, ['#ffffff']), stale = await menuOf({ fillStyleId: 'S:k-clear', fills: white }, []);
+  // covers to-figma: fill-style
   ok('a placed instance carrying the design\'s colour style is neither painted nor styled again; its colour matching the style\'s, nothing said',
     !('fills' in same.menu) && !('fillStyleId' in same.menu) && !same.missing.some((x) => /colour style/.test(x)), JSON.stringify(same));
   ok('…one whose colour the style no longer gives keeps the style, the difference said', !('fills' in stale.menu) && !('fillStyleId' in stale.menu)
@@ -3295,6 +3362,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const carried = await menuOf({ fillStyleId: 'S:k-remote', fills: white }, []), other = await menuOf({ fillStyleId: 'S:k-remote', fills: black }, []);
   ok('…a style of that name its component carries (another key) whose own paints are the design\'s colour is kept, nothing said',
     !('fills' in carried.menu) && !('fillStyleId' in carried.menu) && !carried.missing.some((x) => /colour style/.test(x)), JSON.stringify(carried));
+  // covers to-figma: fill-solid
   ok('…one whose paints are another colour is painted the design\'s, as before, and its style held to it', JSON.stringify(other.menu.fills) === '[{"color":{"b":1,"g":1,"r":1},"opacity":1,"type":"SOLID"}]'
     && other.missing.includes('colour style Clear/Clear (it no longer matches its colour: the colour drawn)'), JSON.stringify(other));
 }
@@ -3327,6 +3395,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const r = await runOffline(pluginCode(card, {}), f).finally(() => { globalThis.setTimeout = quiet; });
   const owner = f.nodes.find((n) => ['COMPONENT', 'COMPONENT_SET'].includes(n.type) && Object.values(n.componentPropertyDefinitions || {}).some((d) => d.preferredValues));
   const prefs = owner && Object.values(owner.componentPropertyDefinitions).find((d) => d.type === 'SLOT').preferredValues;
+  // covers to-figma: slot
   ok('a preferred value whose type the contract carries is written with it, never imported; one without is imported for its type as before',
     !r.error && JSON.stringify(prefs) === '[{"type":"COMPONENT_SET","key":"k-silent"},{"type":"COMPONENT","key":"k-comp"}]' && !asked.includes('k-silent') && asked.includes('k-comp')
     && !(r.missing || []).some((m) => /k-silent/.test(m)), JSON.stringify([r.error, prefs, asked, r.missing]));
@@ -3363,6 +3432,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     return { names: slot.children.filter((x) => x.visible !== false).map((x) => x.name), all: slot.children.length, missing: r.missing };
   };
   const kept = await drawn(bar([row('menu/options/item', 'Item', 0), row('menu/options/item_2', 'Item', 1), row('menu/options/item_3', 'Item', 2)]), 5, ['menu']);
+  // covers to-figma: slot
   ok('a slot of an instance kept whole holds the rows the design lists, its other samples taken out', JSON.stringify(kept.names) === '["Item","Item","Item"]', JSON.stringify(kept));
   // (one a boolean shows, kept whole where derive read it on (its `when` Show menu=True, the runner's key): the variant is
   // drawn with every boolean on, so it holds there too. 2026-12-02: a sidebar's two menus, each behind a boolean, drew
@@ -3374,6 +3444,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const shownKept = await drawn(behind, 5, undefined, -1, { '': [], 'Show menu=True': ['menu'] });
   ok('…and one a boolean shows, kept whole where that boolean is on, holds the rows the design lists there', JSON.stringify(shownKept.names) === '["Item","Item","Item"]', JSON.stringify(shownKept));
   const filled = await drawn(bar([row('menu/options/tab', 'Tab', 0), row('menu/options/tab_2', 'Tab', 1), row('menu/options/item', 'Item', 2)], true), 3, null);
+  // covers to-figma: slot
   ok('…a slot the design fills holds what fills it, a component the samples do not hold placed there, in order, the samples it does not list gone',
     JSON.stringify(filled.names) === '["Tab","Tab","Item"]' && !filled.missing.some((m) => /inside Options|placed:/.test(m)), JSON.stringify(filled));
   // (derive's own mark carried through: a placed menu whose slot holds rows of its own, cut by derive's ownInsides
@@ -3422,6 +3493,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   let res; try { res = await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
   const slots = Object.entries(target.componentPropertyDefinitions).filter(([, d]) => d.type === 'SLOT');
   const refs = target.children.map((v) => (v.children.find((c) => c.type === 'SLOT') || { componentPropertyReferences: {} }).componentPropertyReferences.slotContentId);
+  // covers to-figma: slot
   ok('an update in place bringing a slot new to the set gives the set one property of its name, both variants\' slots referencing it, its settings on it',
     !res.refused && slots.length === 1 && /^Content#/.test(slots[0][0]) && refs.every((r) => r === slots[0][0]) && slots[0][1].description === 'Rows' && !(res.missing || []).some((m) => /slot Content/.test(m)), JSON.stringify([res, slots, refs]));
 }
@@ -3441,6 +3513,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     try { await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
     return target.children[0].children[0].cornerSmoothing;
   };
+  // covers to-figma: corner-smoothing
   ok('the patch writes a hugging layer\'s smoothing that draws differently, and keeps a fixed one\'s that draws alike', (await run('HUG')) === 0.6 && (await run('FIXED')) === 0.5, JSON.stringify([await run('HUG'), await run('FIXED')]));
 }
 { // the update path matches a slot's property by the drawing's id, never its name: two slots of one name are two
@@ -3470,6 +3543,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     later(fresh.children[0]);
     return { target, fresh };
   });
+  // covers to-figma: slot
   ok('an update in place: the set holds Content and the drawing has a second Content slot, new: two properties, the old slots on the old one, the new on its own',
     a.sound && a.defs.length === 2 && a.slots['Size=sm'].length === 2 && a.slots['Size=sm'][0] !== a.slots['Size=sm'][1] && a.slots['Size=lg'][0] === a.slots['Size=sm'][0], JSON.stringify(a));
   const a2 = await run((F, variant, later) => {
@@ -3478,6 +3552,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     later(fresh.children[0]); later(fresh.children[0]);
     return { target, fresh };
   });
+  // covers to-figma: slot
   ok('…two slots of one name, both new, in one variant: two properties, each slot on its own, never folded by the name',
     a2.sound && a2.defs.length === 2 && a2.slots['Size=sm'].length === 2 && a2.slots['Size=sm'][0] !== a2.slots['Size=sm'][1], JSON.stringify(a2));
   const b = await run((F, variant, later) => {
@@ -3486,6 +3561,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const sl = later(fresh.children[0]); later(fresh.children[1], sl.componentPropertyReferences.slotContentId);
     return { target, fresh };
   });
+  // covers to-figma: slot
   ok('…an added variant carrying a slot a kept variant also gains: its slot keeps the link to the property made for it, one in the set',
     b.sound && b.defs.length === 1 && b.slots['Size=lg'].length === 1 && b.slots['Size=lg'][0] === b.slots['Size=sm'][0], JSON.stringify(b));
   const b2 = await run((F, variant, later) => {
@@ -3523,6 +3599,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     later(fresh.children[1], fresh.children[0].children[0].componentPropertyReferences.slotContentId);
     return { target, fresh };
   });
+  // covers to-figma: slot
   ok('…a variant gaining a slot whose property the set already holds: linked to it, its own made one deleted, no stray',
     c.sound && c.defs.length === 1 && c.slots['Size=lg'].length === 1 && c.slots['Size=lg'][0] === c.slots['Size=sm'][0], JSON.stringify(c));
 }

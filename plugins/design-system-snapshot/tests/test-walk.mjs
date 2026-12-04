@@ -24,12 +24,14 @@ const row = (counterAxisSpacing, layoutWrap = "WRAP") => ({
 // Review of 2 October 2026, round 3 (S14): a wrapping frame whose line
 // spacing is "the same as items" (null) recorded nothing and flagged nothing.
 const same = await walk(row(null), 1);
+// covers walk: counter-axis-spacing
 ok("a wrapping frame's null line spacing is recorded as the item spacing it means", same.crossGap === 8);
 ok("…so nothing is left unrecorded", unrecorded(row(null), same).length === 0);
 const own = await walk(row(24), 1);
 ok("a line spacing of its own is recorded as set", own.crossGap === 24);
 const flat = await walk(row(null, "NO_WRAP"), 1);
 ok("a frame that does not wrap has no line spacing", !("crossGap" in flat));
+// covers walk: reverse-z-index
 ok("a frame stacked first on top says so; one stacked last on top does not", (await walk({ ...row(null), itemReverseZIndex: true }, 1)).firstOnTop === true && !("firstOnTop" in flat));
 
 const box = (name, type, children = [], visible = true) => ({ name, type, visible, width: 10, height: 10, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children });
@@ -104,6 +106,7 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   figma.skipInvisibleInstanceChildren = true;
   const t = await flippedWalk(root);
   const d = t.children[0], b = d.children[1];
+  // covers walk: instance-overrides
   ok("a nested instance's overrides merge the component layer's, the root's on it and below it, and its own, in one pinned order",
     JSON.stringify(d.overrides) === JSON.stringify(["fills,height,name,opacity,width", "characters,fontSize", "strokes"]), JSON.stringify(d.overrides));
   ok("…an instance nested in a nested instance takes its component layer's (I<root>;a;b is Ia;b) and the root's on it",
@@ -176,6 +179,7 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   const kids = [box("Top spacer", "FRAME", [], false), box("Divider", "FRAME"), box("Hidden", "FRAME", [], false), box("Content", "FRAME")];
   const item = box("Item", "FRAME", kids);
   const walked = await walk(item, 0);
+  // covers walk: children-order
   ok("a walked child says its place among all its parent's children, hidden ones counted",
     JSON.stringify(walked.children.map((c) => [c.name, c.index])) === JSON.stringify([["Divider", 1], ["Content", 3]]));
   ok("…and the root, which has no parent walked, says none", !("index" in walked));
@@ -194,6 +198,7 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
 {
   const inst = (exposed) => ({ ...box("Icon", "INSTANCE"), getMainComponentAsync: async () => null, componentProperties: {}, overrides: [], ...(exposed !== undefined && { isExposedInstance: exposed }) });
   const [on, off, none] = [await walk(inst(true), 1), await walk(inst(false), 1), await walk(inst(undefined), 1)];
+  // covers walk: nested-instance
   ok("an exposed nested instance is recorded as exposed; one not exposed, or an API without the field, records nothing", on.exposed === true && !("exposed" in off) && !("exposed" in none));
 }
 
@@ -210,6 +215,7 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   // (2026-12-02: a drawing's mark on an icon it placed, set and cleared, left pluginData among the icon's overridden
   // fields, and each was walked with its component's glyph where the library's walked nothing)
   ok("…nor a plugin's data, on the instance or a layer inside it", !("children" in (await walk(own(["name", "pluginData"], "self"), 1))) && !("children" in (await walk(own(["pluginData"], "inner"), 1))));
+  // covers walk: instance-overrides
   ok("…and a field overridden beside it still walks, pluginData left out of what it records", JSON.stringify((await walk(own(["pluginData", "fills"], "inner"), 1)).overrides) === '["fills"]');
 }
 
@@ -271,6 +277,7 @@ const v1 = node("Size=Large", [node("Content", [node("Label", [], { characters: 
   node("Icon", [node("Glyph", [], { visible: "Title#9:9" })], { visible: "Left icon#3:4", mainComponent: "Icon#5:6" }, { type: "INSTANCE" })])]);
 const v2 = node("Size=Small", [node("Content", [node("Hidden", [], undefined, { visible: false }), node("Label", [], { characters: "Title#1:2" })]), node("Badge", [], { visible: "Left icon#3:4" })]);
 const links = propLinks([v1, v2]);
+// covers walk: text-prop boolean-visibility instance-swap
 ok("each property names the layers it drives, as lists of names numbered among visible siblings, once across variants; one driving them in some variants only names those",
   JSON.stringify(links) === JSON.stringify({ Title: { kind: "characters", layers: [["Content", "Label"]] }, Subtitle: { kind: "characters", layers: [["Content", "Label[2]"]], variants: ["Size=Large"] },
     "Left icon": { kind: "visible", layers: [["Content", "Icon"], ["Badge"]], layerVariants: [["Size=Large"], ["Size=Small"]] }, Icon: { kind: "mainComponent", layers: [["Content", "Icon"]], variants: ["Size=Large"] } }));
@@ -290,12 +297,14 @@ ok("…and a reference inside a nested instance is the inner component's, not re
 const ring = await walk({ ...box("Focus ring", "RECTANGLE"), layoutPositioning: "ABSOLUTE", constraints: { horizontal: "STRETCH", vertical: "STRETCH" }, parent: { layoutMode: "HORIZONTAL" } }, 1);
 const flowing = await walk({ ...box("Label", "FRAME"), constraints: { horizontal: "STRETCH", vertical: "MIN" }, parent: { layoutMode: "HORIZONTAL" } }, 1);
 const pinned = await walk({ ...box("Dot", "FRAME"), constraints: { horizontal: "MIN", vertical: "MIN" }, parent: { layoutMode: "NONE" } }, 1);
+// covers walk: constraint-stretch
 ok("a layer out of the flow keeps its constraints; one in the flow or pinned top left does not", ring.constraints === "STRETCH/STRETCH" && !("constraints" in flowing) && !("constraints" in pinned));
 
 // 0.62.0: a half circle and a rounded line were read as a whole circle and a square one
 const half = await walk({ ...box("Progress", "ELLIPSE"), arcData: { startingAngle: 0, endingAngle: Math.PI, innerRadius: 0.5 } }, 1);
 const whole = await walk({ ...box("Dot", "ELLIPSE"), arcData: { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0 } }, 1);
 const capped = await walk({ ...box("Line", "VECTOR"), strokes: [{ type: "SOLID", visible: true, color: { r: 0, g: 0, b: 0 } }], strokeCap: "ROUND" }, 1);
+// covers walk: stroke-cap
 ok("an ellipse's arc is kept where it is not whole, in degrees, and a stroke's rounded ends", JSON.stringify(half.arc) === '{"start":0,"end":180,"inner":0.5}' && !("arc" in whole) && capped.strokeCap === "ROUND");
 
 // 0.85.0: a vector's outline was not read, so a dot drawn back as a square of its size compared the same
@@ -308,6 +317,7 @@ ok("an ellipse's arc is kept where it is not whole, in degrees, and a stroke's r
   ok("…read at the walk's rounding, so one outline written to more or fewer places is the same", again.outline === circle.outline);
   ok("…and a layer that is not a vector records none", !("outline" in (await walk(box("Frame", "FRAME"), 1))));
   // 0.86.0: the paths themselves, so a drawing can draw the dot it was given, not its box
+  // covers walk: vector-shape
   ok("a vector records its paths at the walk's rounding, with their fill rule", JSON.stringify(circle.paths) === JSON.stringify([{ windingRule: "NONE", data: "M 8 4 C 8 6.21 6.21 8 4 8 C 1.79 8 0 6.21 0 4 C 0 1.79 1.79 0 4 0 C 6.21 0 8 1.79 8 4 Z" }]));
   const inside = await walk({ ...box("Dot", "VECTOR"), vectorPaths: [{ windingRule: "NONZERO", data: "M 0 0 L 8 0 L 8 8 Z" }] }, 2, undefined, true);
   ok("…but not inside an instance, whose drawing is its component's", !("paths" in inside) && typeof inside.outline === "string");
@@ -372,6 +382,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const p = { type: "PAGE", name: "List", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f);
   figma.root = { children: [p] };
   const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  // covers walk: layout-direction padding item-spacing size-fixed size-hug
   ok("a set's own auto layout is recorded beside its size, as a frame's is", JSON.stringify(got.set) === '{"w":240,"h":120,"layout":"VERTICAL","pad":[20,20,20,20],"gap":0,"wrap":false,"align":"MIN/MIN","sizing":"FIXED/HUG"}', JSON.stringify(got.set));
 }
 // 0.108.0: a set's own stroke, minimum and maximum, as a frame's: a set whose stroke takes room in its layout keeps its
@@ -384,6 +395,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
     componentPropertyDefinitions: { On: { type: "VARIANT", defaultValue: "False", variantOptions: ["False", "True"] } }, ...extra });
   const read = async (set) => { for (const c of set.children) c.parent = set; const p = { type: "PAGE", name: "Radio", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f); figma.root = { children: [p] }; return (await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }))[0].set; };
   const stroked = await read(setOf({ strokes: [{ type: "SOLID", visible: true, color: { r: 0.59, g: 0.28, b: 1 }, opacity: 1 }], strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: "INSIDE", strokesIncludedInLayout: true, minWidth: 100 }));
+  // covers walk: stroke-inside stroke-per-side strokes-in-layout min-width
   ok("a set records its own stroke's sides, alignment and room in its layout, and its minimum, as a frame does",
     JSON.stringify(stroked.strokeSides) === "[1,1,1,1]" && stroked.strokeAlign === "INSIDE" && stroked.strokesInLayout === true && Array.isArray(stroked.strokes) && stroked.minWidth === 100, JSON.stringify(stroked));
   const bare = await read(setOf({ strokes: [], strokesIncludedInLayout: false }));
@@ -395,6 +407,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const turnedBy = (r) => ({ ...box("Mark", "FRAME"), rotation: r, absoluteBoundingBox: { x: 5, y: 5, width: 10, height: 10 }, parent: { absoluteBoundingBox: { x: 0, y: 0, width: 40, height: 40 } } });
   const nearly = await walk(turnedBy(1e-14), 1), real = await walk(turnedBy(90), 1);
   ok("a rotation that rounds to none records no rotation and no visual box", !("rotation" in nearly) && !("visual" in nearly), JSON.stringify(nearly));
+  // covers walk: rotation
   ok("…and a real one records both", real.rotation === 90 && !!real.visual);
 }
 // 0.73.0: a scratch page's components are trials, not the library; a snapshot took two as components
@@ -436,6 +449,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
     throw new Error("not published"); };
   const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
   const slot = got.slots && got.slots["Content slot"];
+  // covers walk: slot
   ok("a preferred value is named: this file's from the file, another's by import, a variant by its set; one that will not import is null",
     slot && JSON.stringify(slot.preferred) === '["local1","set1","v1","c1","gone"]' && JSON.stringify(slot.preferredNames) === '["Card","Button","Tag","List item",null]'
     && !imported.includes("local1"));
@@ -489,6 +503,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   figma.root = { children: [page("Snapshot (temporary)", [inFamily("Sans", 100, 999)]), page("Card", [inFamily("Sans", 48, 58), inFamily("Sans", 64, 77), inFamily("Sans", 64, 99, { lineHeight: { unit: "PIXELS", value: 99 } }), inFamily("Sans", 80, 58, { leadingTrim: "CAP_HEIGHT" }), inFamily("Serif", 80, 90)])] };
   const range = familyMetric("Sans");
   ok("a family's metric is bounded by every one-line Auto text drawn in it, a fixed line and a trimmed one left out", range && range[0] === 57.5 / 48 && range[1] === 77.5 / 64, JSON.stringify(range));
+  // covers walk: line-height-auto
   ok("…a size those bounds fix gets its whole-pixel height, the one Figma draws", autoLineAt(48, range) === 58 && autoLineAt(16, range) === 19);
   ok("…and a size they do not fix gets none (unmeasured), never a rounded guess", autoLineAt(100, range) === null);
   ok("…and none where nothing is drawn in that family", familyMetric("Mono") === null && autoLineAt(16, null) === null);
@@ -530,6 +545,7 @@ ok("the manifest asks for the file key, and both payloads send it", manifest.ena
 // angle Figma reports for a flip, and its code's scaleX(-1) was waived.
 const leaf = (relativeTransform, rotation) => ({ name: "Art", type: "RECTANGLE", width: 72, height: 72, x: 0, y: 0, rotation, relativeTransform, boundVariables: {} });
 const mirrored = await walk(leaf([[-1, 0, 72], [0, 1, 0]], -180), 1);
+// covers walk: flip rotation
 ok("a horizontal mirror is a flip on x, not a turn", mirrored.flip === "x" && !("rotation" in mirrored));
 ok("…and the turn Figma reports for it is not left unrecorded", unrecorded(leaf([[-1, 0, 72], [0, 1, 0]], -180), mirrored).length === 0);
 const upside = await walk(leaf([[1, 0, 0], [0, -1, 72]], 180), 1);
@@ -559,6 +575,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const layer = (id, name, annotations) => ({ id, name, type: "FRAME", width: 10, height: 10, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children: [], annotations });
   lib.setWhole(true);
   const h = await lib.walk(layer("I15:2054;1:2433", "App header"), 1);
+  // covers walk: annotations
   ok("a screen's instance layer carries its main component's note, its category and where it came from",
     JSON.stringify(h.notes) === JSON.stringify([{ text: "Only global actions stay here.", category: "Development", from: "Components/Screen" }]));
   const c = await lib.walk(layer("I15:2054;1:2433;1:850", "Breadcrumb", [{ labelMarkdown: "Three levels here." }]), 2);
@@ -621,6 +638,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 {
   const text = (textStyleId) => ({ name: "Label", type: "TEXT", width: 30, height: 16, x: 0, y: 0, characters: "Label", textStyleId, textAlignHorizontal: "LEFT", fontSize: 12, fontName: { family: "Inter", style: "Semi Bold" }, lineHeight: { unit: "PIXELS", value: 16 }, letterSpacing: { unit: "PIXELS", value: 0 }, boundVariables: {} });
   const bare = await walk(text(""), 1);
+  // covers walk: font-size font-family font-style-name
   ok("a text with no style records its size and face", bare.textStyle === "literal" && bare.fontSize === 12 && bare.fontFamily === "Inter" && bare.fontStyle === "Semi Bold");
   const several = await walk({ ...text(Symbol("mixed")), fontSize: Symbol("mixed"), fontName: Symbol("mixed") }, 1);
   ok("…a text of several styles records none", several.textStyle === "mixed" && !("fontSize" in several) && !("fontFamily" in several));
@@ -641,6 +659,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 {
   const long = "x".repeat(1520);
   const walked = await walk({ name: "Code", type: "TEXT", width: 300, height: 400, x: 0, y: 0, characters: long, textStyleId: "", textAlignHorizontal: "LEFT", fontSize: 14, fontName: { family: "Glyphic Mono", style: "Regular" }, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PIXELS", value: 0 }, boundVariables: {} }, 1);
+  // covers walk: characters
   ok("a text is recorded whole, however long", walked.text === long);
 }
 
@@ -672,6 +691,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
   const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
   const t = await vm.runInContext(src + "\n;collectTokens()", c);
+  // covers walk: var-modes var-alias
   ok("a collection records its default mode by name, not its first", t.collections.Theme.defaultMode === "Base" && t.collections.Primitives.defaultMode === "Two");
   ok("…and an alias into a collection without the mode reads its default mode", t.collections.Theme.values.Alt.Fg === 2 && t.collections.Theme.values.Base.Fg === 2);
 }
@@ -725,7 +745,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const sp = t.collections.Space;
   ok("two other libraries' collections under one name are both kept, the first bound first even when bound again after the second: the second's variables join, by mode name whatever its case, a name both hold counted once", !!sp && sp.values.M["pad/a"] === 1 && sp.values.M["pad/b"] === 2 && sp.values.N["pad/b"] === 5 && sp.modes.join() === "M,N" && t._meta.collectionCounts.Space === 4);
   ok("…a name both hold keeps the first's value, and a third of that name keeps the second's where they meet", sp.values.M["pad/c"] === 3 && !("pad/c" in sp.values.N) && sp.values.M["pad/b"] === 2 && sp.values.M["pad/d"] === 7);
+  // covers walk: bound-effect shadow-spread
   ok("…a style's bound spread its stored 0 lost is read in its collection's default mode of two, through an alias to another collection", t.effects[0].layers[0].spread === 2, JSON.stringify(t.effects[0].layers));
+  // covers walk: effect-style
   ok("an effect style another library gives the components is recorded, marked remote, off a text layer too, and no drawing page is searched", t.effects.length === 1 && t.effects[0].name === "Raised" && t.effects[0].remote === true && t.effects[0].layers.length === 1);
 }
 
@@ -742,6 +764,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async (id) => (id === "S:p1" ? style : null) };
   const t = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
   const got = t.textStyles.find((x) => x.name === "Paragraph/Default");
+  // covers walk: text-style
   ok("a remote text style whose family the file lacks is recorded, its family read off its text's first segment", !!got && got.remote === true && got.family === "SF Pro Text" && got.weight === "Regular" && got.size === 14);
 }
 
@@ -764,6 +787,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…and the tokens count it, for the store to refuse", cutT._meta.lineHeightsTimedOut === 1);
   const offT = await run(async () => { throw new Error("no font"); }, "S:d"), off = offT.textStyles[0];
   ok("…none cut, none counted", !("lineHeightsTimedOut" in offT._meta));
+  // covers walk: line-height-auto
   ok("…a font that will not load takes the text drawn in the style, said drawn, and nothing was cut", off.lineHeightSource === "drawn" && off.lineHeight === +(22 / 16).toFixed(4) && !off.lineHeightTimedOut, JSON.stringify(off));
 }
 
@@ -868,7 +892,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const rect = { name: "Rect", type: "RECTANGLE", width: 20, height: 10, x: 0, y: 0, boundVariables: {}, fills: [], strokes: [angular], strokeWeight: 2, strokeAlign: "OUTSIDE", effects: [glow, hidden, blur] };
   const w = await walk(rect, 0);
   const g = w.strokes && w.strokes[0];
+  // covers walk: stroke-gradient gradient-stops
   ok("an angular gradient stroke keeps its type, stops and transform, and no linear angle", g && g.type === "GRADIENT_ANGULAR" && g.stops.length === 2 && g.stops[0].position === 0 && typeof g.stops[1].color === "string" && JSON.stringify(g.transform) === "[[1,0,0],[0,1,0]]" && !("angle" in g));
+  // covers walk: inner-shadow layer-blur
   ok("a layer's own effects keep each visible one's values in order, a hidden one left out", w.effect === "literal" && JSON.stringify(w.effectLayers.map((e) => e.type)) === '["INNER_SHADOW","LAYER_BLUR"]'
     && w.effectLayers[0].x === 0 && w.effectLayers[0].y === 1 && w.effectLayers[0].blur === 3 && w.effectLayers[0].spread === 2 && typeof w.effectLayers[0].color === "string" && w.effectLayers[1].blur === 4);
   const styled = await walk({ ...rect, effectStyleId: "S:x" }, 0);
@@ -885,6 +911,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const w = vm.runInContext(src + "\n;walk", vm.createContext({ figma: fv, console, setTimeout, clearTimeout }));
   const badge = { ...box("Badge", "FRAME"), boundVariables: { visible: { type: "VARIABLE_ALIAS", id: "vb" } } };
   const got = await w(box("Row", "FRAME", [badge]), 0);
+  // covers walk: var-boolean
   ok("a layer's visibility bound to a boolean variable is recorded as the variable's name under bindings", got.children[0].bindings && got.children[0].bindings.visible === "Show/Badge");
   ok("…and a layer with none bound records no visibility binding", !(got.bindings && "visible" in got.bindings));
 }
@@ -904,6 +931,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const layer = { ...box("Pill", "FRAME"), itemSpacing: 8, layoutMode: "HORIZONTAL", paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, primaryAxisAlignItems: "MIN", counterAxisAlignItems: "MIN",
     boundVariables: { itemSpacing: alias("v:c") }, strokes: [{ type: "SOLID", visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias("v:b") } }], strokeWeight: 1 };
   const w = await walk(layer, 0);
+  // covers walk: var-color var-float
   ok("a binding to a name two collections hold, as the build keys it (a case or punctuation split too), records its collection beside the name; one a single collection holds records none",
     w.strokes[0] === "Pill Edge" && JSON.stringify(w.collections) === JSON.stringify({ "Pill Edge": "Shades 2" }) && w.bindings.gap === "Spacing/8");
   ok("…and a layer binding no such name carries no collections", !("collections" in await walk({ ...layer, strokes: [] }, 0)));
@@ -935,6 +963,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     JSON.stringify([hiddenFx.collections, styledFx.collections, shownFx.collections, r.collections]));
   // …a blur's bound radius is recorded (`bound.blur`), as a shadow's fields are, so the collection it names is
   const blurFx = await walk({ ...layer, strokes: [], effects: [{ type: "LAYER_BLUR", visible: true, radius: 4, boundVariables: { radius: alias("v:b") } }], boundVariables: { ...layer.boundVariables, effects: [alias("v:b")] } }, 0);
+  // covers walk: bound-effect
   ok("…a visible blur with no style whose radius is bound records the binding with its collection, and names that collection",
     JSON.stringify(blurFx.effectLayers) === JSON.stringify([{ type: "LAYER_BLUR", blur: 4, bound: { blur: { collection: "Shades 2", name: "Pill Edge" } } }]) && JSON.stringify(blurFx.collections) === JSON.stringify({ "Pill Edge": "Shades 2" }),
     JSON.stringify([blurFx.effectLayers, blurFx.collections]));
@@ -945,6 +974,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   vars["v:x"] = { id: "v:x", name: "Ring broken", variableCollectionId: "c:2", valuesByMode: { m: 3 }, resolveForConsumer: () => { throw new Error("gone"); } };
   const [zeroed, kept, broken] = [await walk(ring(0, "v:s"), 0), await walk(ring(2, "v:s"), 0), await walk(ring(0, "v:x"), 0)];
   delete vars["v:s"]; delete vars["v:x"];
+  // covers walk: bound-effect
   ok("…a bound spread zeroed by a colour re-bind records its variable's value for the layer; a non-zero one and an unresolved one keep theirs",
     zeroed.effectLayers[0].spread === 3 && zeroed.effects[0] === "DROP_SHADOW:spread" && zeroed.effectLayers[0].bound.spread.name === "Ring" && kept.effectLayers[0].spread === 2 && broken.effectLayers[0].spread === 0 && broken.effects[0] === "DROP_SHADOW:spread",
     JSON.stringify([zeroed.effectLayers, kept.effectLayers, broken.effectLayers]));
@@ -1088,6 +1118,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 { // whether strokes take room is the auto layout's setting, recorded on every frame laid out with it on, stroked or not:
   // a frame with no stroke of its own lays its stroked children out by it (a divider's line 1 down in a frame 1 high)
   const al = (on, extra = {}) => walk({ ...box("Rule", "FRAME"), layoutMode: "VERTICAL", strokesIncludedInLayout: on, ...extra }, 1);
+  // covers walk: strokes-in-layout
   ok("an auto layout frame with no stroke records strokes in its layout where it includes them, and not where it does not",
     (await al(true)).strokesInLayout === true && !("strokesInLayout" in (await al(false))));
   ok("…a frame no auto layout lays out records none, and a stroked one records its setting either way",
@@ -1101,6 +1132,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const item = (exposing) => { const k = kbd(); return { ...box("Item", "INSTANCE", [box("Content", "FRAME", [box("Label", "TEXT"), k])]), getMainComponentAsync: async () => null, componentProperties: {}, overrides: [], exposedInstances: exposing ? [k] : [] }; };
   const on = await walk(item(true), 1), off = await walk(item(false), 1);
   const shortcut = on.children && on.children[0] && (on.children[0].children || []).find((c) => c.name === "Shortcut");
+  // covers walk: nested-instance
   ok("an instance exposing a nested instance is walked inside with no override, the exposed one recorded so", !!shortcut && shortcut.exposed === true && !("children" in shortcut), JSON.stringify(on));
   ok("…one exposing none, with no override, walks nothing, and neither records overrides it does not have", !("children" in off) && !("overrides" in on) && !("overrides" in off));
 }
@@ -1109,6 +1141,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const net = { vertices: [{ x: 7.5, y: 0, cornerRadius: 2 }, { x: 15, y: 9, cornerRadius: 0 }, { x: 0, y: 9 }], segments: [], regions: [] };
   const arrow = await walk({ ...box("Carat", "VECTOR"), cornerRadius: Symbol("mixed"), vectorNetwork: net }, 1);
   const even = await walk({ ...box("Carat", "VECTOR"), cornerRadius: 3, vectorNetwork: net }, 1);
+  // covers walk: radius-uniform
   ok("a vector of mixed corners records each rounded vertex's radius at its place, and still says its radius is mixed",
     JSON.stringify(arrow.vertexRadii) === "[[7.5,0,2]]" && arrow.radius === "mixed" && !("vertexRadii" in even) && even.radius === 3, JSON.stringify(arrow));
 }
@@ -1124,6 +1157,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const once = asked;
   freshLookups(); await walk(styled, 1);
   figma.getStyleByIdAsync = wasStyle;
+  // covers walk: fill-style
   ok("a style's name is asked once a run, and again in the next; each walk still records it",
     x.fillStyle === "Surface/raised" && y.fillStyle === "Surface/raised" && once === 1 && asked === 2, JSON.stringify({ once, asked }));
   ok("…and each ask is tallied under its kind, a count and its ms", timingNow().style[0] === before + 2 && typeof timingNow().style[1] === "number");

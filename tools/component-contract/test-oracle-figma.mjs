@@ -15,15 +15,19 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
 /* ---- the mapping, field by field, against values written out by hand */
 {
   const white = { r: 1, g: 1, b: 1, a: 1 };
+  // covers oracle: fill-solid fill-opacity fill-visible
   assert.deepEqual(paintsOf([{ type: 'SOLID', color: white }]), ['#ffffff']);
   assert.deepEqual(paintsOf([{ type: 'SOLID', color: white, opacity: 0.5 }]), ['rgb(255 255 255 / 0.5)'], 'a paint\'s opacity is its colour\'s alpha');
   assert.deepEqual(paintsOf([{ type: 'SOLID', color: white, opacity: 0.00001 }]), [], 'a paint at no opacity paints nothing');
   assert.deepEqual(paintsOf([{ type: 'SOLID', color: white, opacity: 0.00001 }], true), ['rgb(255 255 255 / 0)'], 'a stroke\'s is kept');
   assert.deepEqual(paintsOf([{ type: 'SOLID', color: white, visible: false }]), []);
+  // covers oracle: var-color
   assert.deepEqual(paintsOf([{ type: 'SOLID', color: white, boundVariables: { color: { id: 'VariableID:1' } } }]), [BOUND], 'a bound paint is bound, its name not checkable');
+  // covers oracle: fill-image-fill fill-image-crop
   assert.deepEqual(paintsOf([{ type: 'IMAGE', scaleMode: 'FILL' }]), ['IMAGE:FILL']);
   assert.deepEqual(paintsOf([{ type: 'IMAGE', scaleMode: 'STRETCH' }]), ['IMAGE:CROP']);
   const g = paintsOf([{ type: 'GRADIENT_LINEAR', gradientHandlePositions: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }, { x: 0, y: 0 }], gradientStops: [{ position: 0, color: white }, { position: 1, color: { r: 0, g: 0, b: 0, a: 1 } }] }])[0];
+  // covers oracle: fill-linear gradient-stops
   assert.equal(g.angle, 180, 'top to bottom is 180°, as CSS says it');
   assert.deepEqual(g.stops.map((s) => s.color), ['#ffffff', '#000000']);
   // a hair short of upright rounds to 0°, never 360°; a contract an older snapshot wrote at 360 reads as 0
@@ -56,10 +60,12 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
   // a part a swap property drives is the layer that property drives, though the swapped-in icon names it otherwise
   { const flat = { root: {}, icon: { kind: 'instance', parent: 'root', component: 'Add', swappedBy: 'swapIcon' } };
     const v = { name: 'V', children: [{ name: 'Close', type: 'INSTANCE', componentPropertyReferences: { mainComponent: 'Swap icon#1:2' } }] };
+    // covers oracle: instance-swap
     assert.equal(addressParts(flat, v, { 'Swap icon': 'swapIcon' }).found.get('icon'), v.children[0]);
     assert.equal(addressParts({ root: {}, icon: { ...flat.icon, swappedBy: 'other' } }, v, { 'Swap icon': 'swapIcon' }).found.get('icon'), undefined, 'another property: no pair'); }
   // a text's weight is its face's name, as the contract says it: Lucida Grande's Regular is 400 though its file says 500
   { const tx = (fontStyle) => restPart({ id: 't', name: 'T', type: 'TEXT', size: { x: 10, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], characters: 'A', style: { fontFamily: 'Lucida Grande', fontStyle, fontWeight: 500, fontSize: 14, lineHeightPx: 18, lineHeightUnit: 'PIXELS' } }, null, { styles: {}, components: {}, componentSets: {} }, {}).typography.weight;
+    // covers oracle: font-weight
     assert.equal(tx('Regular'), 400); assert.equal(tx('Bold'), 700); assert.equal(tx(undefined), 500); }
 }
 {
@@ -67,31 +73,48 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
     boundVariables: { itemSpacing: { id: 'v' }, paddingLeft: { id: 'v' } }, strokes: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], individualStrokeWeights: { top: 0, right: 0, bottom: 1, left: 0 }, strokeAlign: 'OUTSIDE', styles: { fill: 'S:2' }, fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 } }] };
   const parent = { type: 'FRAME', size: { x: 200, y: 50 }, absoluteBoundingBox: { x: 0, y: 0, width: 200, height: 50 } };
   const w = restWalk(frame, ctx, 1, parent, 2);
+  // covers oracle: position-xy children-order
   assert.deepEqual([w.x, w.y, w.w, w.h, w.index], [4, 6, 100, 40, 2], 'place from the matrix, size from size, index among all siblings');
+  // covers oracle: padding
   assert.deepEqual(w.pad, [1, 2, 3, 4], 'padding top, right, bottom, left');
+  // covers oracle: item-spacing-auto cross-align
   assert.equal(w.align, 'SPACE_BETWEEN/CENTER');
+  // covers oracle: size-fixed size-hug
   assert.equal(w.sizing, 'FIXED/HUG');
+  // covers oracle: var-float
   assert.deepEqual(w.bindings, { pad: [null, null, null, BOUND], gap: BOUND });
+  // covers oracle: stroke-per-side
   assert.deepEqual(w.strokeSides, [0, 0, 1, 0]);
+  // covers oracle: fill-style
   assert.equal(w.fillStyle, 'Brand/fill');
   assert.equal(w.constraints, undefined, 'a layer auto layout places has no constraints said');
   const e = restPart(frame, parent, ctx, {});
+  // covers oracle: layout-direction padding item-spacing-auto cross-align var-float
   assert.deepEqual(e.layout, { direction: 'row', gap: BOUND, align: 'space-between', crossAlign: 'center', padding: { top: 1, end: 2, bottom: 3, start: BOUND } });
+  // covers oracle: size-fixed size-hug
   assert.deepEqual([e.width, e.height], [100, 'hug']);
+  // covers oracle: stroke-outside stroke-per-side stroke-solid
   assert.deepEqual(e.border, { color: '#000000', width: [0, 0, 1, 0], align: 'outside' });
+  // covers oracle: radius-uniform
   assert.deepEqual(e.radius, [6, 6, 6, 6]);
+  // covers oracle: clips-content
   assert.equal(e.overflow, 'hidden');
+  // covers oracle: position-xy
   assert.deepEqual(e.absolute, { x: 4, y: 6, end: 96, bottom: 4 }, 'a layer in a frame with no auto layout is placed');
   // a horizontal mirror is a flip, never a turn of 180
   const m = restWalk({ ...frame, relativeTransform: [[-1, 0, 104], [0, 1, 6]] }, ctx, 1, parent, 0);
+  // covers oracle: flip
   assert.equal(m.flip, 'x'); assert.equal(m.rotation, undefined);
   const q = restWalk({ ...frame, relativeTransform: [[0, 1, 0], [-1, 0, 100]], absoluteBoundingBox: { x: 0, y: 0, width: 40, height: 100 } }, ctx, 1, parent, 0);
+  // covers oracle: rotation
   assert.equal(q.rotation, 90); assert.deepEqual(q.visual, { x: 0, y: 0, w: 40, h: 100 });
   // a placed layer's constraints in the walk's words
   const placed = restWalk({ ...frame, layoutPositioning: 'ABSOLUTE', constraints: { horizontal: 'LEFT_RIGHT', vertical: 'BOTTOM' } }, ctx, 1, { ...parent, layoutMode: 'VERTICAL' }, 0);
+  // covers oracle: constraint-stretch constraint-max absolute-in-auto-layout
   assert.equal(placed.constraints, 'STRETCH/MAX'); assert.equal(placed.absolute, true);
   // a boolean variable showing the layer per mode (snapshot 0.95.0, bindings.visible; contract visible): held bound on both sides
   const shown = { ...frame, boundVariables: { visible: { id: 'vb' } } };
+  // covers oracle: var-boolean
   assert.deepEqual(restWalk(shown, ctx, 1, parent, 0).bindings, { visible: BOUND }, 'the walk side: a visibility binding is bound');
   assert.equal(restPart(shown, parent, ctx, {}).visible, BOUND, 'the contract side: visible is bound');
   // effects all hidden: no effect from walk 0.99.1 on (or no walk stamped), the word for an earlier walk's store; one shown, the word
@@ -101,6 +124,7 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
   assert.equal(restWalk(fx(false), { ...ctx, walk: '0.99.0' }, 1, parent, 0).effect, 'literal', 'all hidden, walk 0.99.0: the word, as it stored it');
   assert.equal(restWalk(fx(true), { ...ctx, walk: '0.99.1' }, 1, parent, 0).effect, 'literal', 'one shown: the word');
   const ring = { ...frame, effects: [{ type: 'DROP_SHADOW', visible: true, radius: 0, spread: 0, offset: { x: 0, y: 0 }, color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { spread: { type: 'VARIABLE_ALIAS', id: 'v' } } }] };
+  // covers oracle: bound-effect shadow-spread
   assert.deepEqual(restWalk(ring, ctx, 1, parent, 0).effects, ['DROP_SHADOW:spread'], 'a bound spread a colour re-bind stored as 0 is a spread, as the walk tags it');
   assert.equal(partOurs({ kind: 'container', visible: 'Show/Badge' }).visible, BOUND, 'the contract\'s variable name reads as bound');
   assert.ok(!('filled' in partOurs({ kind: 'slot', filled: true })), 'a slot\'s filled mark is derive\'s bookkeeping, no field Figma holds');
@@ -109,22 +133,31 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
 {
   const text = { name: 'Label', type: 'TEXT', size: { x: 30, y: 20 }, relativeTransform: T(0, 0), characters: 'Hi', styles: { text: 'S:1' }, style: { fontFamily: 'Inter', fontStyle: 'Medium', fontWeight: 500, fontSize: 14, textAlignHorizontal: 'CENTER', textAlignVertical: 'TOP', textAutoResize: 'WIDTH_AND_HEIGHT', letterSpacing: 0.28, lineHeightUnit: 'FONT_SIZE_%', lineHeightPx: 21, textCase: 'UPPER' }, componentPropertyReferences: { characters: 'Label text#1:2' }, fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }] };
   const w = restWalk(text, ctx, 1, { type: 'FRAME', layoutMode: 'HORIZONTAL' }, 0);
+  // covers oracle: text-style
   assert.equal(w.textStyle, 'Body/md'); assert.equal(w.fontSize, undefined, 'a styled text\'s size is its style\'s');
+  // covers oracle: line-height-px letter-spacing-px case-upper
   assert.equal(w.lineHeight, 21, 'a line height in px'); assert.equal(w.letterSpacing, 0.28); assert.equal(w.textCase, 'UPPER');
   assert.equal(w.textAlignVertical, undefined, 'top is the default, left out as the walk leaves it');
   const e = restPart(text, null, ctx, { 'Label text': 'labelText' });
+  // covers oracle: text-prop
   assert.equal(e.content, '{labelText}', 'a text its property drives says the property');
+  // covers oracle: text-fill align-left-center-right text-autoresize-width-height
   assert.equal(e.color, '#000000'); assert.equal(e.textAlign, 'center'); assert.equal(e.autoResize, 'width_and_height');
   const lit = restPart({ ...text, styles: {} }, null, ctx, {});
+  // covers oracle: font-size font-family font-weight line-height-px
   assert.deepEqual(lit.typography, { size: 14, lineHeight: 21, weight: 500, italic: false, family: 'Inter' }, 'a literal text by its values, the weight Figma\'s number');
 }
 {
   const inst = { name: 'Icon', type: 'INSTANCE', size: { x: 16, y: 16 }, relativeTransform: T(0, 0), componentId: 'C:9', componentProperties: { 'Glyph#3:4': { type: 'INSTANCE_SWAP', value: 'C:8' }, Size: { type: 'VARIANT', value: '16' } }, componentPropertyReferences: { mainComponent: 'Icon swap#5:6' }, overrides: [{ id: 'x', overriddenFields: ['inheritFillStyleId', 'fills', 'preserveRatio'] }], children: [] };
   const w = restWalk(inst, ctx, 1, null, 0);
+  // covers oracle: nested-instance
   assert.equal(w.instanceOf, 'Icon / Size=16'); assert.equal(w.instanceOfKey, 'kset-icon', 'a variant\'s key is its set\'s');
+  // covers oracle: instance-swap variant
   assert.deepEqual(w.props, { Glyph: 'Star', Size: '16' }, 'a swap by its component\'s name');
+  // covers oracle: instance-overrides
   assert.deepEqual(w.overrides, ['fillStyleId,fills,constrainProportions'], 'REST\'s override names in the plugin API\'s');
   const e = restPart(inst, null, ctx, { 'Icon swap': 'iconSwap' });
+  // covers oracle: instance-swap
   assert.deepEqual([e.kind, e.component, e.key, e.swappedBy], ['instance', 'Icon', 'kset-icon', 'iconSwap']);
 }
 
@@ -133,15 +166,18 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
   // a group's child: REST places it in the group, the plugin API in the frame holding the group
   const group = { name: 'G', type: 'GROUP', size: { x: 10, y: 10 }, relativeTransform: T(3, 4), children: [{ name: 'V', type: 'VECTOR', size: { x: 2, y: 2 }, relativeTransform: T(1, 1) }] };
   const w = restWalk({ name: 'F', type: 'FRAME', size: { x: 20, y: 20 }, relativeTransform: T(0, 0), children: [group] }, ctx);
+  // covers oracle: group
   assert.deepEqual([w.children[0].children[0].x, w.children[0].children[0].y], [4, 5]);
   // a prototype link overridden: REST's transition fields, the plugin API's reactions
   const inst = { name: 'I', type: 'INSTANCE', componentId: 'C:9', size: { x: 1, y: 1 }, relativeTransform: T(0, 0), overrides: [{ id: 'a', overriddenFields: ['transitionNodeID', 'transitionDuration', 'width'] }], children: [] };
+  // covers oracle: instance-overrides
   assert.deepEqual(restWalk(inst, ctx).overrides, ['reactions,width']);
   // 0.101.0: a layer hidden, renamed or re-propped inside an instance opens it, as the walk reads it; the instance's own
   // such fields do not; a walk before 0.101.0 opened neither
   { const kid = { id: 'I:9;1', name: 'K', type: 'FRAME', size: { x: 1, y: 1 }, relativeTransform: T(0, 0) };
     const host = (ovs) => ({ id: 'I:9', name: 'H', type: 'INSTANCE', componentId: 'C:9', size: { x: 1, y: 1 }, relativeTransform: T(0, 0), overrides: ovs, children: [kid] });
     const inner = restWalk(host([{ id: 'I:9;1', overriddenFields: ['visible'] }]), ctx);
+    // covers oracle: instance-overrides
     assert.ok(Array.isArray(inner.children) && inner.children.length === 1, 'an inner visibility override opens the instance');
     assert.ok(!('children' in restWalk(host([{ id: 'I:9', overriddenFields: ['componentProperties', 'visible'] }]), ctx)), 'its own props and visibility do not');
     assert.ok(!('children' in restWalk(host([{ id: 'I:9;1', overriddenFields: ['visible'] }]), { ...ctx, walk: '0.100.5' })), 'a walk before 0.101.0 opened neither');
@@ -158,17 +194,21 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
   const line = restPart(ln, { type: 'FRAME', layoutMode: 'HORIZONTAL' }, ctx, {}, undefined, { turned: true });
   assert.deepEqual([line.width, line.height], [0, 'fill']);
   const inPlace = restPart(ln, { type: 'FRAME', layoutMode: 'HORIZONTAL' }, ctx, {});
+  // covers oracle: size-fill-main
   assert.deepEqual([inPlace.width, inPlace.height], ['fill', 20]);
   // a description: REST plain, the walk markdown
+  // covers oracle: description
   assert.equal(plainText('**Size**\nChoose one. [Guide](https://x)'), plainText('SizeChoose one. Guide'));
   assert.equal(plainText('Intro\n\n- Focus on it'), plainText('Intro\n\n\nFocus on it'), 'a list marker is markdown');
   // a bound size is size.x and size.y in REST
+  // covers oracle: var-float
   assert.deepEqual(restWalk({ name: 'S', type: 'FRAME', size: { x: 14, y: 14 }, relativeTransform: T(0, 0), boundVariables: { size: { x: { id: 'v' }, y: { id: 'v' } }, rectangleCornerRadii: { RECTANGLE_TOP_LEFT_CORNER_RADIUS: { id: 'v' } } } }, ctx).bindings, { radius: [BOUND, null, null, null], w: BOUND, h: BOUND });
   // a part inside a group is placed in the frame holding the group
   const frame = { type: 'FRAME', size: { x: 50, y: 50 }, absoluteBoundingBox: { x: 0, y: 0, width: 50, height: 50 } };
   const grp = { type: 'GROUP', size: { x: 20, y: 20 }, absoluteBoundingBox: { x: 10, y: 10, width: 20, height: 20 } };
   assert.deepEqual(restPart({ name: 'V', type: 'VECTOR', size: { x: 4, y: 4 }, relativeTransform: T(2, 2) }, grp, ctx, {}, frame).absolute.x, 12);
   // a border's per-side widths said as `sides`
+  // covers oracle: stroke-per-side
   assert.deepEqual(partOurs({ kind: 'container', border: { color: '#000000', sides: { top: 0, end: 0, bottom: 1, start: 0 } } }).border.width, [0, 0, 1, 0]);
 }
 
@@ -204,6 +244,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     label: { kind: 'text', parent: 'root', order: 0, width: 'hug', height: 'hug', typography: 'Body/md', color: '#000000', content: '{label}', textAlign: 'start', autoResize: 'width_and_height' } },
   variants: [], invalid: [] });
 {
+  // covers oracle: text-prop
   assert.deepEqual(linksOf(setNode.children), { Label: { kind: 'characters', layers: [['Label']] } });
   // walk 0.90.0 on: a set's own key inside a placed instance is the set's, another's is its component's; each layer's own
   // variants where fewer than the property's; before (no keys), not into instances, as that walk read them
@@ -227,6 +268,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // 2026-12-01: REST states a slot's settings and preferred instances on its SLOT definition, once listed as not checkable
   { const slotSet = { ...setNode, componentPropertyDefinitions: { ...setNode.componentPropertyDefinitions, 'Items#3:1': { type: 'SLOT', slotSettings: { minChildren: 1, maxChildren: null }, preferredValues: [{ type: 'COMPONENT_SET', key: 'k1' }, { type: 'COMPONENT', key: 'k2' }] } } };
     const s = storedFull(); s.props = { ...s.props, Items: 'SLOT' }; s.slots = { Items: { settings: { maxChildren: null, minChildren: 1 }, preferred: ['k1'] } };
+    // covers oracle: slot
     assert.deepEqual(compareSpec('chip', slotSet, s, ctx).rows.map((r) => [r.path, r.figma, r.ours]), [['slots.Items.preferred', ['k1', 'k2'], ['k1']]], 'a preferred instance the walk lacks is a row; settings in another key order none');
     const c = contract(); c.props.items = { type: 'slot', figma: 'Items', settings: { minChildren: 1, maxChildren: null }, preferred: ['k1', 'k2'] };
     assert.deepEqual(compareContract('chip', slotSet, c, ctx).rows, [], 'a contract slot that says what Figma says has no row');
@@ -246,6 +288,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // a layer's reference resolves by its full key: the visible link to Title#2:1 is the boolean's, not the words'
     const flat = { root: {}, titleIcon: { kind: 'container', parent: 'root' } };
     const v = { name: 'V', children: [{ name: 'Icon', type: 'FRAME', componentPropertyReferences: { visible: 'Title#2:1' } }] };
+    // covers oracle: boolean-visibility
     assert.equal(addressParts(flat, v, { 'Title#2:1': 'title', 'Title#2:2': 'title_2' }).found.get('titleIcon'), v.children[0], 'a visible link by its full key'); }
   const kinds = (r) => r.rows.map((x) => x.kind);
   // each change to the stored spec is a row of its field
@@ -264,6 +307,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   ];
   for (const [change, kind] of cases) {
     const s = storedFull(); change(s);
+    // covers oracle: item-spacing padding fill-solid characters text-style variant
     assert.ok(kinds(compareSpec('chip', setNode, s, ctx)).includes(kind), `a changed ${kind} is caught`);
   }
   // a token's name is not checkable: another name for the same bound fill is no row; the fill is still checked as bound
@@ -299,6 +343,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   ];
   for (const [change, kind] of ccases) {
     const c = contract(); change(c);
+    // covers oracle: padding fill-solid size-hug text-prop text-style radius-uniform variant
     assert.ok(kinds(compareContract('chip', setNode, c, ctx)).includes(kind), `a changed ${kind} is caught`);
   }
   // a vector's per-vertex radius (mixed) is the walk's word, which REST never states: a named skip, not a row
@@ -310,6 +355,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // beside a radius REST leaves it out of, still a row
   { const c = contract(); delete c.anatomy.root.radius; c.anatomy.root.smoothing = 1; const square = structuredClone(setNode); for (const v of square.children) delete v.cornerRadius;
     const r = compareContract('chip', square, c, ctx); assert.ok(!kinds(r).includes('contract:smoothing') && Object.keys(r.skipped).some((k) => /smoothing: no radius/.test(k)), 'no radius: skipped by name');
+    // covers oracle: corner-smoothing
     const c2 = contract(); c2.anatomy.root.smoothing = 1; assert.ok(kinds(compareContract('chip', setNode, c2, ctx)).includes('contract:smoothing'), 'with a radius: a row');
     const st = storedFull(); for (const v of st.variants) { delete v.radius; v.smoothing = 1; }
     assert.ok(!compareSpec('chip', square, st, ctx).rows.some((x) => x.kind === 'spec:smoothing'), 'and in the spec leg');
@@ -326,11 +372,13 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   { const ctx0 = { styles: {}, components: {}, componentSets: {}, clearIds: new Set() };
     const ring = (constraints, parent) => restPart({ id: 'r', name: 'Ring', type: 'RECTANGLE', size: { x: 80, y: 32 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], cornerRadius: 12, cornerSmoothing: 0.6, constraints }, parent, ctx0, {}).smoothing;
     const free = { type: 'FRAME', layoutMode: 'NONE' }, flow = { type: 'FRAME', layoutMode: 'HORIZONTAL' };
+    // covers oracle: corner-smoothing
     assert.equal(ring({ horizontal: 'LEFT_RIGHT', vertical: 'TOP' }, free), 0.6, 'a REST stretch keeps the stored smoothing');
     assert.equal(ring({ horizontal: 'LEFT', vertical: 'TOP' }, free), 0.33, 'REST\'s default is cut to the side');
     assert.equal(ring({ horizontal: 'LEFT_RIGHT', vertical: 'TOP' }, flow), 0.33, 'auto layout places it: its constraints say nothing'); }
   // a radius of four zeros (an instance squaring off its component's corners) is what REST says by leaving it out
   { const c = contract(); c.anatomy.root.radius = 0; const square = structuredClone(setNode); for (const v of square.children) delete v.cornerRadius;
+    // covers oracle: radius-uniform
     assert.ok(!kinds(compareContract('chip', square, c, ctx)).includes('contract:radius'), 'a 0 radius is REST\'s none');
     assert.ok(kinds(compareContract('chip', setNode, c, ctx)).includes('contract:radius'), 'and a 0 where Figma rounds differs'); }
   // parts are found in Figma's own tree by their names, never through the stored spec; two candidates are ambiguous
@@ -373,6 +421,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.ok(compareContract('chip', set2, c, remote).rows.some((x) => x.kind === 'contract:not stated' && /Glyph/.test(x.path)), 'a layer an instance overrides stays a row');
     // only the field overridden stays a row: a colour override on the instance leaves its opacity the main's
     const own = (fields) => { const s = structuredClone(set); for (const v of s.children) { const i = v.children.find((x) => x.type === 'INSTANCE'); i.overrides = [{ id: i.id, overriddenFields: fields }]; } return compareContract('chip', s, c, remote).rows.some((x) => x.kind === 'contract:not stated' && x.path === 'icon.opacity'); };
+    // covers oracle: instance-overrides
     assert.ok(!own(['fills']), 'a fill override is not an opacity one');
     assert.ok(own(['opacity']), 'an opacity override is the host\'s, unsaid');
     assert.ok(own(['someNewField']), 'a field no contract field maps keeps every row');
@@ -501,6 +550,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     { const sl = icon(); sl.props.items = { type: 'slot', figma: 'Items' }; sl.anatomy.items = { kind: 'slot', parent: 'root', order: 3, width: 10, height: 10, absolute: { x: 0, y: 0 }, content: '{items}' };
       const withSlot = structuredClone(set); for (const v of withSlot.children) v.children.find((x) => x.type === 'INSTANCE').children.push({ id: v.id + 's', name: 'Items', type: 'SLOT', size: { x: 10, y: 10 }, relativeTransform: T(0, 0), componentPropertyReferences: { slotContentId: 'Items#1:1' } });
       const rs = compareContract('chip', withSlot, host, { ...ctx, mains: () => sl });
+      // covers oracle: slot
       assert.ok(!rs.rows.some((x) => x.kind === 'contract:content'), 'the main\'s slot property: not the host\'s');
       assert.ok(rs.rows.length === 0, 'and the slot itself is held to the main: ' + JSON.stringify(rs.rows)); }
     // …whatever value the instance gives the slot property, a string one included: never taken as the slot's words
@@ -512,10 +562,12 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // a main that says otherwise is a real row, never "not stated"
     const wrong = icon(); wrong.variants[0].set['glyph.width'] = 14;
     const r2 = compareContract('chip', set, host, { ...ctx, mains: () => wrong });
+    // covers oracle: nested-instance
     assert.ok(r2.rows.some((x) => x.kind === 'contract:width' && /Glyph/.test(x.path)), 'the expansion differs from Figma: a row of the field');
     assert.ok(!r2.rows.some((x) => x.kind === 'contract:not stated'));
     // the host's override, unsaid, is a difference once the main says the field
     const h2 = contract(); h2.anatomy.icon = { ...host.anatomy.icon }; delete h2.anatomy.icon.opacity;
+    // covers oracle: opacity instance-overrides
     assert.ok(compareContract('chip', set, h2, { ...ctx, mains }).rows.some((x) => x.kind === 'contract:opacity' && x.path === 'icon'));
     // a layer Figma draws inside it that neither the host nor the main says is a part row
     const set2 = structuredClone(set); for (const v of set2.children) v.children.find((c) => c.type === 'INSTANCE').children.push({ id: v.id + 'x', name: 'Extra', type: 'FRAME', size: { x: 1, y: 1 }, relativeTransform: T(0, 0) });
@@ -534,6 +586,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const set = structuredClone(setNode);
     for (const v of set.children) { delete v.layoutMode; v.children[0].constraints = { horizontal: 'LEFT_RIGHT', vertical: 'TOP' }; }
     const c = contract(); delete c.anatomy.root.layout; delete c.anatomy.label.width; c.anatomy.label.absolute = { x: 8, y: 6 }; c.anatomy.label.constraints = { horizontal: 'stretch', vertical: 'min' };
+    // covers oracle: constraint-stretch
     assert.ok(compareContract('chip', set, c, ctx).rows.some((x) => x.kind === 'contract:width' && x.path === 'label'));
   }
   // a placed instance's size is its placement's, never its main's root's, and the size an empty main keeps only while
@@ -560,8 +613,10 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.ok(r.skipped["textDecoration: a styled text's, unsaid"] > 0 && r.skipped["textCase: a styled text's, unsaid"] > 0, 'both counted as skipped');
     // one the contract states is compared; a literal text's is held
     const said = contract(); said.anatomy.label.textDecoration = 'strikethrough';
+    // covers oracle: decoration-strikethrough
     assert.ok(compareContract('chip', set, said, ctx).rows.some((x) => x.kind === 'contract:textDecoration'), 'a stated decoration is held');
     const lit = structuredClone(set); for (const v of lit.children) delete v.children[0].styles;
+    // covers oracle: decoration-underline
     assert.ok(compareContract('chip', lit, contract(), ctx).rows.some((x) => x.kind === 'contract:textDecoration'), 'a literal text\'s decoration is held');
     // and inside an instance whose main has no contract: a styled text's spacing the part leaves to the style it names is
     // no "not stated" row
@@ -638,6 +693,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
         const M = mainOf(160, { c: 'min', x: 0, w: 160 });
         return compareContract('chip', set, c, { ...ctx, components: { ...ctx.components, 'C:5': { key: 'k-anim', name: 'Anim' } }, mains: (key) => (key === 'k-anim' ? M : null) }).rows.filter((x) => x.path === 'anim' && x.kind === 'contract:overflow');
       };
+      // covers oracle: clips-content
       assert.deepEqual(clipRows(false, 'visible'), [], 'a clip said stopped, none in Figma: no row');
       assert.ok(clipRows(true, 'visible').length > 0, 'a clip said stopped, Figma clipping: a row');
       assert.deepEqual(clipRows(true, undefined), [], 'nothing said, its main\'s clip, Figma clipping: no row');
@@ -653,6 +709,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
         const M = mainOf(160, { c: 'min', x: 0, w: 160 }); M.anatomy.bar.blend = 'darken';
         return compareContract('chip', set, c, { ...ctx, components: { ...ctx.components, 'C:5': { key: 'k-anim', name: 'Anim' } }, mains: (key) => (key === 'k-anim' ? M : null) }).rows.filter((x) => x.path === 'anim/bar' && x.kind === 'contract:blend');
       };
+      // covers oracle: blend-standard blend-pass-through
       assert.deepEqual(blendRows('PASS_THROUGH', 'normal'), [], 'a blend said set back, none in Figma: no row');
       assert.deepEqual(blendRows('NORMAL', 'normal'), [], 'a blend said set back, Figma normal: no row');
       assert.ok(blendRows('DARKEN', 'normal').length > 0, 'a blend said set back, Figma blending: a row');
@@ -660,12 +717,15 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
       assert.ok(blendRows('PASS_THROUGH', undefined).length > 0, 'nothing said, its main\'s blend, none in Figma: a row');
     }
     clean(run({ w: 80, main: { c: 'scale', x: -160, w: 160 }, drawn: { c: 'scale', x: -80, w: 80 } }), 'scaled with the instance');
+    // covers oracle: constraint-scale
     assert.ok(run({ w: 80, main: { c: 'scale', x: -160, w: 160 }, drawn: { c: 'scale', x: -60, w: 80 } }).rows.some((x) => x.kind === 'contract:absolute.x'), 'scaled elsewhere than the constraint puts it: a row');
     assert.ok(run({ w: 80, main: { c: 'scale', x: -160, w: 160 }, drawn: { c: 'scale', x: -80, w: 60 } }).rows.some((x) => x.kind === 'contract:width'), 'scaled to another size: a row');
     clean(run({ w: 80, main: { c: 'max', x: 140, w: 20 }, drawn: { c: 'max', x: 60, w: 20 } }), 'at the far edge, moved with it');
+    // covers oracle: constraint-max
     assert.ok(run({ w: 80, main: { c: 'max', x: 140, w: 20 }, drawn: { c: 'max', x: 140, w: 20 } }).rows.some((x) => x.kind === 'contract:absolute.x'), 'not moved with the far edge: a row');
     clean(run({ w: 80, main: { c: 'center', x: 70, w: 20 }, drawn: { c: 'center', x: 30, w: 20 } }), 'centred, moved half as far');
     clean(run({ w: 80, main: { c: 'stretch', x: 10, w: 140 }, drawn: { c: 'stretch', x: 10, w: 60 } }), 'stretched, its size grown with its parent');
+    // covers oracle: constraint-stretch
     assert.ok(run({ w: 80, main: { c: 'stretch', x: 10, w: 140 }, drawn: { c: 'stretch', x: 20, w: 60 } }).rows.some((x) => x.kind === 'contract:absolute.x'), 'a stretched layer\'s x, held');
     clean(run({ rootW: 'hug', w: 160, sizing: 'HUG', main: { c: 'scale', x: -160, w: 160 }, drawn: { c: 'scale', x: -160, w: 160 } }), 'a main that hugs, placed hugging: not resized');
     const fill = run({ rootW: 'fill', w: 80, main: { c: 'scale', x: -160, w: 160 }, drawn: { c: 'scale', x: -80, w: 80 } });
@@ -735,6 +795,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     for (const v of set.children) v.children.push({ id: v.id + 'i', name: 'Icon', type: 'INSTANCE', componentId: 'C:9', size: { x: 16, y: 16 }, relativeTransform: T(40, 8), overrides: fields.map((f, i) => ({ id: `${v.id}i;${i}`, overriddenFields: f })), children: [] });
     const s = storedFull();
     for (const v of s.variants) v.children.push({ name: 'Icon', type: 'INSTANCE', overrides: fields.slice(0, 8).map((f) => f.map((x) => x.replace('inheritFillStyleId', 'fillStyleId')).join(',')), children: [] });
+    // covers oracle: instance-overrides
     assert.deepEqual(compareSpec('chip', set, s, ctx).rows.filter((x) => x.kind === 'spec:overrides'), [], 'three of the first eight, not four of ten');
     // an effect style's override is REST's `effects` where the plugin API says effectStyleId
     for (const v of set.children) v.children.at(-1).overrides[0].overriddenFields = ['effects', 'inheritFillStyleId'];
@@ -768,6 +829,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // REST leaves individualStrokeWeights out when the four sides are equal; their bindings are still per side
   const ring = { type: 'INSTANCE', name: 'Focus ring', size: { x: 10, y: 10 }, relativeTransform: T(0, 0), strokes: [{ blendMode: 'NORMAL', type: 'SOLID', color: { r: 0.2745, g: 0.5333, b: 0.9255, a: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:c' } } }], strokeWeight: 2, strokeAlign: 'OUTSIDE',
     boundVariables: { individualStrokeWeights: { BORDER_TOP_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:w' }, BORDER_BOTTOM_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:w' }, BORDER_LEFT_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:w' }, BORDER_RIGHT_WEIGHT: { type: 'VARIABLE_ALIAS', id: 'VariableID:w' } }, strokes: [{ type: 'VARIABLE_ALIAS', id: 'VariableID:c' }] } };
+  // covers oracle: stroke-per-side var-float
   assert.deepEqual(restPart(ring, null, ctx, {}).border.width, [BOUND, BOUND, BOUND, BOUND], 'four sides bound, the weights unsaid because equal');
   // a weight with no paint draws no stroke (derive's normalForm says none): bound sides and no paint are no border
   assert.equal(restPart({ ...ring, strokes: [] }, null, ctx, {}).border, undefined, 'no paint, no border');
@@ -801,6 +863,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   assert.deepEqual(c.rows.filter((x) => x.kind === 'contract:part' || x.kind === 'contract:ambiguous'), [], 'every part found in Figma\'s own tree');
   // and a real value changed is a real row
   const changed = structuredClone(rest); changed.document.children[0].paddingLeft = (changed.document.children[0].paddingLeft || 0) + 3;
+  // covers oracle: padding
   assert.ok(compareSpec('real', changed.document, resolve(stored), rctx).rows.some((x) => x.kind === 'spec:pad'));
 }
 

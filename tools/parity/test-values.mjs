@@ -6,6 +6,7 @@ import { figmaWeight, weightName, WEIGHTS, sideStrokes, insetStrokeVars } from '
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
 
+// covers parity: font-style-name font-weight
 ok('every name either project used maps to its CSS weight',
   [['Thin', 100], ['ExtraLight', 200], ['Light', 300], ['Regular', 400], ['Medium', 500],
     ['SemiBold', 600], ['Bold', 700], ['ExtraBold', 800], ['Black', 900]].every(([s, w]) => figmaWeight(s) === w));
@@ -26,8 +27,10 @@ ok('the table cannot be changed by a caller', Object.isFrozen(WEIGHTS));
 {
   const c = 'rgb(1, 2, 3)';
   const inside = sideStrokes([`${c} 0px 1px 0px 0px inset`, `${c} -2px 0px 0px 0px inset`, `${c} 0px -1px 0px 0px inset`, `${c} 2px 0px 0px 0px inset`]);
+  // covers parity: stroke-inside stroke-per-side
   ok('inset rings shifted toward the middle are the inside stroke on each side', JSON.stringify(inside.sides) === '{"top":1,"end":2,"bottom":1,"start":2}' && inside.align === 'inside');
   const outside = sideStrokes([`${c} 0px -1px 0px 0px`, `${c} 3px 0px 0px 0px`]);
+  // covers parity: stroke-outside stroke-per-side
   ok('outer rings shifted out are the outside stroke', JSON.stringify(outside.sides) === '{"top":1,"end":3,"bottom":0,"start":0}' && outside.align === 'outside');
   ok('a shadow with blur or a ring all round is no stroke on some sides, and of two colours only the first is taken',
     sideStrokes([`${c} 0px 2px 8px 0px`]) === null && sideStrokes([`${c} 0px 0px 0px 1px inset`]) === null
@@ -38,6 +41,7 @@ ok('the table cannot be changed by a caller', Object.isFrozen(WEIGHTS));
     && sideStrokes(['rgb(0, 0, 0) 0px 1px 0px 0px']).sides.bottom === 1);
   // a stroke whose colour token is transparent (Carbon's Transparent), drawn by css.mjs as the shadow's only layer
   const clearRing = sideStrokes(['rgba(255, 255, 255, 0) 0px -1px 0px 0px inset']);
+  // covers parity: stroke-inside stroke-per-side
   ok('a shadow of clear side rings alone is the stroke, its clear colour kept',
     clearRing && clearRing.sides.bottom === 1 && clearRing.colour === 'rgba(255, 255, 255, 0)' && clearRing.align === 'inside');
   ok('a colour Chrome keeps as oklch is read whole, its zeros not taken for lengths', sideStrokes(['oklch(0 0 0) 0px 1px 0px 0px inset']).sides.top === 1 && sideStrokes(['oklch(0 0 0) 0px 1px 0px 0px inset']).colour === 'oklch(0 0 0)');
@@ -46,6 +50,7 @@ ok('the table cannot be changed by a caller', Object.isFrozen(WEIGHTS));
 // the tokens an inset stroke was written with: where two hold its value, the one the code meant
 {
   const v = insetStrokeVars('inset 0 0 0 var(--stroke-2) var(--colour-stroke-neutral-selected)');
+  // covers parity: stroke-inside var-color var-float
   ok('an inset stroke names the token its width and its colour were written with', v.width[0] === '--stroke-2' && v.colour[0] === '--colour-stroke-neutral-selected');
   { const v = insetStrokeVars('inset 0 calc(-1 * var(--stroke-3)) 0 0 var(--colour-stroke-neutral-selected)'), w = insetStrokeVars('inset var(--stroke-1) 0 0 0 var(--c)');
     ok('a one-side stroke names its width and colour too, on the near or far side', v && v.width[0] === '--stroke-3' && v.colour[0] === '--colour-stroke-neutral-selected' && w && w.width[0] === '--stroke-1' && w.colour[0] === '--c'
@@ -59,5 +64,6 @@ ok('the table cannot be changed by a caller', Object.isFrozen(WEIGHTS));
 // shadow layers between paint orders: Figma lists the bottom first, box-shadow the top first (2026-11-28)
 { const { shadowOrder } = await import('./values.mjs');
   const fig = [{ c: 'bottom' }, { c: 'top' }];
+  // covers parity: shadow-multiple
   ok('Figma\'s bottom-first effects are box-shadow\'s top-first list reversed, as a copy', JSON.stringify(shadowOrder(fig)) === JSON.stringify([{ c: 'top' }, { c: 'bottom' }]) && fig[0].c === 'bottom' && JSON.stringify(shadowOrder([])) === '[]'); }
 console.log(`\n${n} passed`);

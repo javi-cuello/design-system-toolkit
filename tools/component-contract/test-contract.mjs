@@ -32,48 +32,60 @@ const spec = {
 const c = derive(spec);
 const A = c.anatomy;
 
+// covers derive: variant boolean-visibility state-hover state-disabled
 ok('props in words no platform owns: a False/True axis is a boolean, a boolean\'s default is the side its trees were not flipped to, State is interaction per figma-standard rule 4',
   c.props.disabled.type === 'boolean' && c.props.disabled.default === false
   && c.props.leftIcon.type === 'boolean' && c.props.leftIcon.default === false
   && c.props.size.type === 'enum' && c.props.size.default === 'large' && c.props.size.figma === 'Size'
   && c.props.state.role === 'interaction' && c.props.state.pointer.join() === 'hover');
+// covers derive: variant
 ok('a False/True axis is said to be one, so a folded invalid list need not name it; a boolean property is not',
   c.props.disabled.axis === true && !('axis' in c.props.leftIcon));
 
+// covers derive: boolean-visibility
 ok('an element\'s id is its address: two booleans whose layers share a name show two elements, each named for its prop',
   'content/label' in A && c.props.leftIcon.shows.join() === 'content/leftIconIconContainer' && c.props.rightIcon.shows.join() === 'content/rightIconIconContainer');
 
+// covers derive: text-prop
 ok('a text property names the layer it sets, from the links the plugin records; the layer\'s content is the prop',
   c.props.labelText.sets.join() === 'content/label' && A['content/label'].content === '{labelText}');
 // a tag that draws its dot at the large size only, and an icon inside its large dot's own instance
 const tag = (size) => ({ name: `Size=${size}`, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/MIN',
   children: [...(size === 'Large' ? [{ name: 'Dot', type: 'ELLIPSE', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['Ink'] }] : []), label('Label/sm')] });
 const tc2 = derive({ name: 'Tag', id: '2:1', props: { Size: ['Large', 'Small'] }, variants: [tag('Large'), tag('Small')] });
+// covers derive: variant
 ok('a part drawn only under some props\' values carries that condition, read off every drawn variant',
   JSON.stringify(tc2.when) === JSON.stringify({ dot: { size: ['large'] } }) && !('when' in derive({ name: 'Tag', id: '2:1', props: { Size: ['Large'] }, variants: [tag('Large')] })));
 // a focus ring drawn at focus only, where disabled and focus are never drawn together
 const ringed = (state, disabled) => ({ name: `State=${state}, Disabled=${disabled}`, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/MIN',
   children: [label('Label/sm'), ...(state === 'Focus' ? [{ name: 'Focus ring', type: 'ELLIPSE', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['Ring'] }] : [])] });
 const rc = derive({ name: 'Ringed', id: '3:1', props: { State: ['Rest', 'Focus'], Disabled: ['False', 'True'] }, variants: [ringed('Rest', 'False'), ringed('Focus', 'False'), ringed('Rest', 'True')] });
+// covers derive: variant state-focus
 ok('a condition names only the props it needs: one whose other values the grid never draws with the part is the invalid list\'s to say',
   JSON.stringify(rc.when) === JSON.stringify({ focusRing: { state: ['focus'] } }) && JSON.stringify(rc.invalid) === JSON.stringify([{ state: 'focus', disabled: true }]));
+// covers derive: vector-shape
 ok('an ellipse is recorded as one, as a box\'s corners alone cannot draw it', tc2.anatomy.dot.shape === 'ellipse');
+// covers derive: text-prop
 ok('a text property\'s default is the words its layer holds in the default variant, and never a key a variant is chosen by',
   c.props.labelText.default === 'Label' && !('default' in derive({ ...spec, links: undefined }).props.labelText)
   && [...c.variants, ...c.invalid].every((v) => !('labelText' in (v.when || v))));
 
+// covers derive: padding layout-direction size-hug var-float
 ok('values are tokens where the design bound one, and layout is said without Figma\'s words',
   A.content.layout.padding.start === 'S/12' && A.content.layout.direction === 'row'
   && A.content.layout.align === 'center' && A.content.width === 'hug' && !('x' in A.content));
 
 const small = c.variants.find((v) => !v.combination && v.when.size === 'small' && Object.keys(v.when).length === 1);
+// covers derive: variant text-style padding var-float
 ok('what one prop value changes is said once, as a layer: Small is its padding and its type style',
   small && small.set['content/label.typography'] === 'Label/sm' && small.set['content.layout'].padding.start === 'S/8'
   && c.variants.filter((v) => JSON.stringify(v).includes('Label/sm')).length === 1);
 
+// covers derive: children-order
 ok('a left icon moves the label along: order is part of the anatomy',
   A['content/label'].order === 0 && c.variants.find((v) => v.when.leftIcon === true).set['content/label.order'] === 1);
 
+// covers derive: variant state-hover fill-solid var-color
 ok('every stored variant rebuilds from the contract', selfCheck(spec, c).length === 0
   && JSON.stringify(expand(c, { size: 'small', state: 'hover' }).content.background) === '"Bg/hover"');
 
@@ -82,14 +94,17 @@ blind.variants.find((v) => !v.combination && v.when.size === 'small').set['conte
 ok('…and a contract that says something else is caught: the check is not blind', selfCheck(spec, blind).length > 0);
 
 // a prop none of whose values is drawn with the rest is left out: disabled and hover at every size is one entry
+// covers derive: variant
 ok('the variant-axis combinations the grid leaves out are listed, a prop that makes no difference left out',
   JSON.stringify(c.invalid.map((x) => JSON.stringify(x)).sort()) === JSON.stringify(['{"disabled":true,"state":"hover"}', '{"disabled":true,"state":"loading"}']));
 const domains = [['size', ['small', 'large']], ['disabled', [false, true]], ['state', ['rest', 'hover']]];
 // a prop is left out of every entry or none: size matters for small/rest, so it stays in all three
+// covers derive: variant
 ok('…and a prop kept where it makes a difference to any entry',
   JSON.stringify(fold([{ size: 'large', disabled: true, state: 'hover' }], domains)) === '[{"size":"large","disabled":true,"state":"hover"}]'
   && JSON.stringify(fold([{ size: 'large', disabled: true, state: 'hover' }, { size: 'small', disabled: true, state: 'hover' }, { size: 'small', disabled: true, state: 'rest' }], domains).map((x) => JSON.stringify(x)).sort()) === JSON.stringify(['{"size":"large","disabled":true,"state":"hover"}', '{"size":"small","disabled":true,"state":"hover"}', '{"size":"small","disabled":true,"state":"rest"}'].sort()));
 
+// covers derive: text-prop
 ok('a snapshot from before links says nothing it cannot read, rather than guessing',
   (() => { const old = derive({ ...spec, links: undefined }); return !('sets' in old.props.labelText) && old.anatomy['content/label'].content === 'Label' && old.props.leftIcon.shows.join() === 'content/leftIconIconContainer'; })());
 
@@ -103,6 +118,7 @@ const text = (t, name = 'Label') => ({ name, type: 'TEXT', text: t, textStyle: '
 const placed = { name: 'Chip', props: { Placement: ['Start', 'End'] }, variants: [T('Placement=Start', [icon2('Ink'), text('A')]), T('Placement=End', [text('A'), icon2('Ink')])] };
 const pc = derive(placed);
 const swapped = JSON.parse(JSON.stringify(pc)); swapped.variants = [];
+// covers derive: variant children-order
 ok('an axis that only moves a layer is a change: Placement=End reorders, and a contract that forgets it is caught',
   pc.variants.length === 1 && pc.variants[0].set['icon.order'] === 1 && selfCheck(placed, pc).length === 0 && selfCheck(placed, swapped).length === 1);
 
@@ -112,44 +128,53 @@ const onByDefault = { name: 'Button', props: { 'Left icon': 'BOOLEAN', 'Right ic
   T('Size=Large, Left icon=True', content2([icon2('L'), text('Go'), icon2('R')])),
   T('Size=Large, Right icon=False', content2([text('Go')])) ] };
 const oc = derive(onByDefault);
+// covers derive: boolean-visibility
 ok('a boolean is matched to the layer it adds by alignment, not by name: Left icon shows the new first icon, not the right one',
   oc.props.leftIcon.shows.join() === 'content/leftIconIcon' && oc.anatomy['content/icon'].background === 'R' && selfCheck(onByDefault, oc).length === 0);
 const nested = { name: 'Button', props: { 'Left icon': 'BOOLEAN', Size: ['L'] }, variants: [T('Size=L', [text('Go')]), T('Size=L, Left icon=True', [{ name: 'Icon container', type: 'FRAME', children: [icon2('L')] }, text('Go')])] };
+// covers derive: boolean-visibility
 ok('inside a layer a boolean adds, its children keep their own names, and the boolean shows the layer it added, once',
   (() => { const n = derive(nested); return n.props.leftIcon.shows.join() === 'leftIconIconContainer' && 'leftIconIconContainer/icon' in n.variants[0].add && selfCheck(nested, n).length === 0; })());
+// covers derive: boolean-visibility
 ok('a boolean on by default shows the layers its flip hides', oc.props.rightIcon.default === true && oc.props.rightIcon.shows.join() === 'content/icon');
 
 // a text property whose layer a boolean hides in the default variant takes its words from a variant that shows it
 const hiddenWords = { name: 'Item', props: { Caption: 'TEXT', 'Show caption': 'BOOLEAN', Size: ['M'] },
   links: { Caption: { kind: 'characters', layers: [['Caption']] } },
   variants: [T('Size=M', [text('Go')]), T('Size=M, Show caption=True', [text('Go'), text('Hint', 'Caption')])] };
+// covers derive: text-prop
 ok('a text property hidden in the default variant takes its default from the variant that shows it', derive(hiddenWords).props.caption.default === 'Hint');
 
 // …and only from a variant where the property drives that layer: elsewhere the layer keeps its own words
 const boundIn = { ...hiddenWords, props: { ...hiddenWords.props, Size: ['M', 'S', 'L'] }, links: { Caption: { kind: 'characters', layers: [['Caption']], variants: ['Size=L'] } },
   variants: [T('Size=M', [text('Go')]), T('Size=S', [text('Go'), text('Small', 'Caption')]), T('Size=L', [text('Go'), text('Hint', 'Caption')])] };
+// covers derive: text-prop
 ok('a text default skips a variant where its property does not drive the layer', derive(boundIn).props.caption.default === 'Hint');
 
 // …the default variant included: where the property does not drive its layer there, the layer's own words are no default
 const unboundAtDefault = { ...boundIn, variants: [T('Size=M', [text('Go'), text('Pick one', 'Caption')]), T('Size=S', [text('Go'), text('Small', 'Caption')]), T('Size=L', [text('Go'), text('Hint', 'Caption')])] };
+// covers derive: text-prop
 ok('a text default is not the default variant\'s own words where the property does not drive that layer', derive(unboundAtDefault).props.caption.default === 'Hint');
 
 // two text properties on one layer, each in its own variants: each default from where that property drives it
 const shared = { name: 'Search', props: { Placeholder: 'TEXT', Value: 'TEXT', Filled: ['False', 'True'] },
   links: { Placeholder: { kind: 'characters', layers: [['Text']], variants: ['Filled=False'] }, Value: { kind: 'characters', layers: [['Text']], variants: ['Filled=True'] } },
   variants: [T('Filled=False', [text('Search', 'Text')]), T('Filled=True', [text('Typed', 'Text')])] };
+// covers derive: text-prop
 ok('two text properties on one layer each take the words of the variants they drive, and each names the layer where it drives it',
   (() => { const d = derive(shared); const set = (d.variants.find((v) => v.when.filled === true) || {}).set || {};
     return d.props.value.default === 'Typed' && d.props.placeholder.default === 'Search' && d.anatomy.text.content === '{placeholder}' && set['text.content'] === '{value}'; })());
 
 // …an older snapshot, whose links say no variants: one property takes the layer, the other none of its words
 { const old = { ...shared, links: { Placeholder: { kind: 'characters', layers: [['Text']] }, Value: { kind: 'characters', layers: [['Text']] } } };
+  // covers derive: text-prop
   const d = derive(old); ok('two properties on one layer with no variants said: neither takes the other\'s words', !(d.props.placeholder.default === d.props.value.default && d.props.placeholder.default !== undefined)); }
 
 const twoLabels = { name: 'Card', props: { Title: 'TEXT', Subtitle: 'TEXT', Size: ['M'] },
   links: { Title: { kind: 'characters', layers: [['Header', 'Label']] }, Subtitle: { kind: 'characters', layers: [['Header', 'Label[2]']] } },
   variants: [T('Size=M', [{ name: 'Header', type: 'FRAME', children: [text('T'), text('S')] }])] };
 const tc = derive(twoLabels);
+// covers derive: text-prop
 ok('two text layers with one name are two links, numbered as the anatomy numbers them',
   tc.props.title.sets.join() === 'header/label' && tc.props.subtitle.sets.join() === 'header/label_2'
   && tc.anatomy['header/label'].content === '{title}' && tc.anatomy['header/label_2'].content === '{subtitle}');
@@ -160,8 +185,10 @@ ok('an id depends on its own address only: a Label added elsewhere renames nothi
   'content/label' in derive(plainCard).anatomy && 'content/label' in derive(badged).anatomy && 'badge/label' in derive(badged).variants[0].add);
 
 const states = { name: 'Form', props: { State: ['Initial', 'Hover', 'Submitted'] }, variants: ['Initial', 'Hover', 'Submitted'].map((v) => T(`State=${v}`, [text(v)])) };
+// covers derive: state-hover
 ok('the State axis lists the pointer states it has, not whatever is not Rest or Loading', derive(states).props.state.pointer.join() === 'hover');
 
+// covers derive: variant
 ok('the default variant is the one the plugin names, when it names one',
   derive({ ...plainCard, defaultVariant: 'Size=L' }).props.size.default === 'l' && derive(plainCard).props.size.default === 'm');
 
@@ -171,15 +198,19 @@ const trioSpec = { name: 'Trio', id: '3:1', props: { X: ['A', 'B'], Y: ['C', 'D'
 for (const x of ['A', 'B']) for (const y of ['C', 'D']) for (const z of ['E', 'F']) for (const w of ['G', 'H'])
   trioSpec.variants.push({ name: `X=${x}, Y=${y}, Z=${z}, W=${w}`, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/MIN', fills: [x === 'B' && y === 'D' && z === 'F' ? 'F/trio' : 'F/base'], radius: w === 'H' ? 8 : 0, children: [] });
 const trio = derive(trioSpec);
+// covers derive: variant
 ok('what three props change together is a layer of the three, and every combination rebuilds from it',
   trio.variants.some((v) => JSON.stringify(v.when) === '{"x":"b","y":"d","z":"f"}' && !v.combination) && !trio.variants.some((v) => v.combination) && selfCheck(trioSpec, trio).length === 0);
+// covers derive: variant
 ok('combinations too many to list are said to be unlisted, never left to read as all valid', derive(wide).invalid === null);
 
 // A set named with " / " in it: the instance resolves to the stored name, never to the cut at the first " / ".
 {
   const host = { name: 'Column', props: {}, variants: [{ name: 'Column', type: 'COMPONENT', children: [{ name: 'Cell', type: 'INSTANCE', instanceOf: 'Table - Cell / Fill / Size=md' }] }] };
   const comp = (c) => c.anatomy.cell.component;
+  // covers derive: nested-instance
   ok('an instance of a set whose name holds " / " resolves to the stored name', comp(derive(host, ['Table - Cell / Fill', 'Column'])) === 'Table - Cell / Fill');
+  // covers derive: nested-instance
   ok('and with no names known it cuts the variant off, where the variant begins (graph.cjs nameOf)', comp(derive(host)) === 'Table - Cell / Fill');
   ok('selfCheck\'s own contract is derived with the names it checks against', selfCheck(host, undefined, ['Table - Cell / Fill', 'Column']).length === 0);
 }
@@ -188,6 +219,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 // caller passes them (projects.cjs deriveOptions), never literals in derive.
 {
   const { deriveOptions } = require('../snapshot/projects.cjs');
+  // covers derive: state-hover
   ok('a project\'s pointer states replace the house ones', derive(states, [], { pointerStates: ['Submitted'] }).props.state.pointer.join() === 'submitted');
   ok('a project\'s state axis is the one marked interaction', derive(states, [], { stateAxis: 'Mode' }).props.state.role === undefined);
   const ctx = { libraries: { K: { tokens: { stateAxis: 'Interaction', pointerStates: ['Hover'] } } } };
@@ -254,6 +286,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       { name: 'Words', type: 'TEXT', text: 'Hi', textAutoResize: 'HEIGHT', textAlignVertical: 'CENTER', letterSpacing: '2%', textCase: 'UPPER' }] }] });
   const A1 = one.anatomy;
   { const t = (r) => derive({ name: 'T', props: {}, variants: [{ name: 'T', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi', textAutoResize: r, textAlignVertical: 'CENTER' }] }] }).anatomy.w.verticalAlign;
+    // covers derive: align-vertical
     ok('a text\'s vertical alignment is said as the design states it, a text that grows to its words too (a drawing that leaves it out is not the file)', t('HEIGHT') === 'center' && t('WIDTH_AND_HEIGHT') === 'center' && t('NONE') === 'center' && t(undefined) === 'center'); }
   { const held = derive({ name: 'Held', props: {}, variants: [{ name: 'Held', type: 'COMPONENT', layout: 'VERTICAL', children: [
       { name: 'Skel', type: 'INSTANCE', instanceOf: 'Skeleton', w: 40, h: 8, children: [{ name: 'Bar', type: 'RECTANGLE', x: 0, y: 0, w: 40, h: 8, constraints: 'STRETCH/STRETCH', fills: ['C/x'] }] }] }] }).anatomy;
@@ -264,6 +297,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const shown = (bar) => derive({ name: 'Shown', props: {}, variants: [{ name: 'Shown', type: 'COMPONENT', layout: 'VERTICAL', children: [
       { name: 'Knob', type: 'INSTANCE', instanceOf: 'Knob', w: 4, h: 44, sizing: 'FIXED/FIXED', fills: ['C/x'], children: [bar] }] }] }, ['Knob'], { mains: mainsFrom({ Knob: knob }) }).anatomy['knob/layer'];
     const hid = shown({ name: 'Layer', type: 'RECTANGLE', x: 0, y: 0, w: 4, h: 44, sizing: 'FIXED/FIXED', constraints: 'STRETCH/STRETCH', fills: ['C/y'] });
+    // covers derive: constraint-stretch position-xy
     ok('…but one its component\'s contract does not state keeps its place: stretched, at 0 from every edge, no size of its own',
       !!hid && JSON.stringify(hid.constraints) === JSON.stringify({ horizontal: 'stretch', vertical: 'stretch' }) && JSON.stringify(hid.absolute) === JSON.stringify({ x: 0, y: 0, end: 0, bottom: 0 }) && hid.width === undefined && hid.height === undefined);
     // one its component's contract does state is that component's, place and all: none given back
@@ -276,6 +310,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const grouped = derive({ name: 'Shown', props: {}, variants: [{ name: 'Shown', type: 'COMPONENT', layout: 'VERTICAL', children: [
       { name: 'Knob', type: 'INSTANCE', instanceOf: 'Knob', w: 4, h: 44, sizing: 'FIXED/FIXED', fills: ['C/x'], children: [{ name: 'G', type: 'GROUP', x: 1, y: 2, w: 2, h: 40, children: [
         { name: 'Layer', type: 'RECTANGLE', x: 1, y: 2, w: 2, h: 40, sizing: 'FIXED/FIXED', constraints: 'MIN/MIN', fills: ['C/y'] }] }] }] }] }, ['Knob'], { mains: mainsFrom({ Knob: knob }) }).anatomy['knob/g/layer'];
+    // covers derive: group position-xy
     ok('…one in a group inside a held instance keeps Figma\'s point, in the frame holding the group', !!grouped && !!grouped.absolute && grouped.absolute.x === 1 && grouped.absolute.y === 2, JSON.stringify(grouped));
     // a boolean's flip, walked from a detached instance at its own sizes, keeps the variant's place for such a layer:
     // no per-boolean difference in where it sits
@@ -290,12 +325,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   { const turned = (rotation, sizing) => derive({ name: 'Q', props: {}, variants: [{ name: 'Q', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'FIXED/FIXED', w: 44, h: 354, children: [
       { name: 'Track', type: 'FRAME', layout: 'HORIZONTAL', w: 169, h: 16, rotation, sizing }] }] }).anatomy.track;
     const q = turned(90, 'FIXED/FILL'), back = turned(-90, 'FIXED/FILL'), slant = turned(45, 'FIXED/FILL'), flat = turned(0, 'FILL/FIXED');
+    // covers derive: rotation
     ok('a part turned a quarter says its own width and height, its sizing words moved off the parent\'s axes onto its own; any other turn as it is',
       q.width === 'fill' && q.height === 16 && q.rotation === 90 && back.width === 'fill' && back.height === 16 && slant.width === 169 && slant.height === 'fill' && flat.width === 'fill' && flat.height === 16);
     // (only where code lays it out by a wrapper, to-code turnedParts: in its parent's auto layout, no own axis hugging; a
     // part placed out of the flow, or one that hugs, turns in place and keeps its words as Figma lists them)
     const placed = derive({ name: 'Q', props: {}, variants: [{ name: 'Q', type: 'COMPONENT', layout: 'VERTICAL', w: 44, h: 354, children: [{ name: 'Track', type: 'FRAME', layout: 'HORIZONTAL', w: 169, h: 16, rotation: 90, sizing: 'FIXED/FILL', absolute: true, x: 0, y: 0 }] }] }).anatomy.track;
     const hugs = turned(90, 'HUG/FILL'), free = derive({ name: 'Q', props: {}, variants: [{ name: 'Q', type: 'COMPONENT', w: 44, h: 354, children: [{ name: 'Track', type: 'FRAME', w: 169, h: 16, rotation: 90, sizing: 'FIXED/FILL' }] }] }).anatomy.track;
+    // covers derive: rotation
     ok('a quarter turn placed out of the flow, in a frame with no auto layout, or hugging, keeps its sizing words as Figma lists them',
       placed.width === 169 && placed.height === 'fill' && hugs.width === 'hug' && hugs.height === 'fill' && free.width === 169 && free.height === 'fill');
     // (one rule with to-code: where code draws no wrapper (placed out of the flow in another variant, inside a placed
@@ -307,22 +344,28 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const twoC = derive(two);
     const inside = derive({ name: 'Q', props: {}, variants: [{ name: 'Q', type: 'COMPONENT', layout: 'VERTICAL', w: 44, h: 354, children: [
       { name: 'Bar', type: 'INSTANCE', instanceOf: 'Bar', layout: 'VERTICAL', w: 44, h: 354, children: [track({})] }] }] }).anatomy['bar/track'];
+    // covers derive: rotation
     ok('a quarter turn code draws no wrapper for (out of the flow in another variant, inside a placed instance) keeps Figma\'s words in every variant',
       twoC.anatomy.track.width === 169 && twoC.anatomy.track.height === 'fill' && selfCheck(two, twoC).length === 0 && inside && inside.width === 169 && inside.height === 'fill'); }
   { // a divider drawn as Figma's line (no height, turned to stand up) is a line, as an ellipse and a rectangle are said
     const spec = { name: 'D', props: {}, variants: [{ name: 'D', type: 'COMPONENT', layout: 'HORIZONTAL', w: 40, h: 20, children: [
       { name: 'Rule', type: 'LINE', w: 20, h: 0, rotation: -90, sizing: 'FIXED/FIXED', strokes: ['C/edge'] }, { name: 'Box', type: 'RECTANGLE', w: 0, h: 20, sizing: 'FIXED/FIXED' }] }] };
     const D = derive(spec);
+    // covers derive: vector-shape rotation
     ok('a line is a line, its length its width, turned as it is; a rectangle of no width stays a rectangle', D.anatomy.rule.shape === 'line' && D.anatomy.rule.width === 20 && D.anatomy.rule.height === 0
       && D.anatomy.rule.rotation === -90 && D.anatomy.box.shape === 'rectangle' && selfCheck(spec, D).length === 0, JSON.stringify(D.anatomy)); }
+  // covers derive: radius-uniform opacity var-float
   ok('a corner bound to a token is said by it at 0, and an opacity by its token', A1.root.radius === 'R/0' && A1.root.opacity === 'O/half');
+  // covers derive: stroke-per-side stroke-center strokes-in-layout var-float
   ok('a stroke a side, each bound side by its token and the others by their width, drawn on its centre, which takes no room in Figma\'s layout whatever its frame includes (figma-fact:stroke-room-own-inside-only)', JSON.stringify(A1.box.border.width) === '["S/1",0,"S/1",0]' && A1.box.border.align === 'center' && A1.box.border.inLayout === undefined);
+  // covers derive: constraint-stretch constraint-center rotation vector-shape
   ok('a rectangle is one, turned as it is, following its parent as it does, and a weight bound with no stroke painted is no stroke (nothing draws it)', A1['free/ring'].constraints.horizontal === 'stretch' && A1['free/ring'].constraints.vertical === 'center' && A1['free/ring'].shape === 'rectangle' && A1['free/ring'].rotation === 45 && A1['free/ring'].border === undefined);
   // a focus ring 4 outside its chip, stretched with it, and a badge pinned 2 in from its end: their far edges, and the
   // ring no size of its own, which would be one label's
   const pinned = derive({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Chip', type: 'COMPONENT', w: 81, h: 36, children: [
     { name: 'Focus ring', type: 'RECTANGLE', x: -4, y: -4, w: 89, h: 44, sizing: 'FIXED/FIXED', absolute: true, constraints: 'STRETCH/STRETCH' },
     { name: 'Badge', type: 'ELLIPSE', x: 71, y: 2, w: 8, h: 8, sizing: 'FIXED/FIXED', absolute: true, constraints: 'MAX/MIN' }] }] }).anatomy;
+  // covers derive: constraint-stretch constraint-max position-xy
   ok('a part stretched with its parent is its offsets from both edges, no size; one pinned to the end, its offset from it',
     JSON.stringify(pinned.focusRing.absolute) === '{"x":-4,"y":-4,"end":-4,"bottom":-4}' && pinned.focusRing.width === undefined && pinned.focusRing.height === undefined
     && JSON.stringify(pinned.badge.absolute) === '{"x":71,"y":2,"end":2}' && pinned.badge.width === 8);
@@ -330,24 +373,34 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // too, so the distance of its centre from the parent's, (x - end) / 2, is said whatever sizes code gives either box
   const centred = derive({ name: 'Toggle', id: '1:1', props: {}, variants: [{ name: 'Toggle', type: 'COMPONENT', w: 40, h: 40, children: [
     { name: 'Icon', type: 'RECTANGLE', x: 8.3, y: 7.75, w: 24, h: 24, sizing: 'FIXED/FIXED', absolute: true, constraints: 'CENTER/CENTER' }] }] }).anatomy;
+  // covers derive: constraint-center
   ok('a part centred in its parent is its offsets from both edges, and keeps its size', JSON.stringify(centred.icon.absolute) === '{"x":8.3,"y":7.75,"end":7.7,"bottom":8.25}' && centred.icon.width === 24 && centred.icon.height === 24);
+  // covers derive: vector-shape
   ok('a vector keeps its paths, Figma\'s own, and not their digest', JSON.stringify(A1['free/line'].paths) === '[{"windingRule":"NONE","data":"M 0 0 L 8 0"}]' && !('outline' in A1['free/line']));
   // a path that says nothing beyond the layer's box is no shape: a line along a box of no height (or width), which the
   // box and its stroke draw (to-figma's line), and code cannot write a path to compare
   { const vec = (w, h, data, windingRule = 'NONE', more = {}) => ({ name: 'V', type: 'VECTOR', w, h, x: 0, y: 0, sizing: 'FIXED/FIXED', strokes: ['C/line'], outline: '0a1b2c3d', paths: [{ windingRule, data }], ...more });
     const kept = (v, layout = 'VERTICAL') => 'paths' in derive({ name: 'T', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 320, h: 40, ...(layout && { layout }), children: [v] }] }).anatomy.v;
+    // covers derive: vector-shape
     ok('a line along its box, either way, filling or stretched along it, carries no paths',
       [vec(320, 0, 'M 0 0 L 320 0'), vec(0, 40, 'M 0 0 L 0 40'), vec(320, 0, 'M 320 0 L 0 0'), vec(320, 0, 'M 0 0 L 320 0', 'NONE', { sizing: 'FILL/FIXED' })].every((v) => !kept(v))
       && !kept(vec(320, 0, 'M 0 0 L 320 0', 'NONE', { y: 20, constraints: 'STRETCH/MIN' }), null));
+    // covers derive: vector-shape
     ok('…one stretched both ways keeps them: no side of no size is left for to-figma\'s line, which would draw it a frame',
       kept(vec(320, 0, 'M 0 0 L 320 0', 'NONE', { y: 20, constraints: 'STRETCH/STRETCH' }), null));
+    // covers derive: vector-shape
     ok('…a path that says more keeps them: a closed box under any fill rule, a diagonal, a line across a box of height, a line short of its box, an inset or open box, a curve, two paths',
       [vec(24, 24, 'M 0 0 L 24 0 L 24 24 L 0 24 Z', 'NONZERO'), vec(24, 24, 'M 0 0 L 24 0 L 24 24 L 0 24 Z'), vec(8, 8, 'M 0 0 L 8 8'), vec(8, 8, 'M 0 4 L 8 4'), vec(320, 0, 'M 0 0 L 160 0'), vec(8, 8, 'M 1 1 L 7 1 L 7 7 L 1 7 Z'), vec(8, 8, 'M 0 0 L 8 0 L 8 8 L 0 8'),
         vec(8, 8, 'M 8 4 C 8 6.21 6.21 8 4 8 Z'), { ...vec(320, 0, 'M 0 0 L 320 0'), paths: [{ windingRule: 'NONE', data: 'M 0 0 L 320 0' }, { windingRule: 'NONE', data: 'M 0 0 L 320 0' }] }].every(kept)); }
+  // covers derive: stroke-cap vector-shape
   ok('part of a circle keeps its arc, and a line its rounded ends', JSON.stringify(A1['free/dot'].arc) === '{"start":0,"end":180,"inner":0}' && A1['free/line'].border.cap === 'round');
+  // covers derive: wrap counter-axis-spacing reverse-z-index var-float
   ok('wrapped rows keep the gap between them, and a box stacked first on top says so', A1.box.layout.firstOnTop === true && A1.box.layout.wrap === true && A1.box.layout.crossGap === 'S/8');
+  // covers derive: position-xy layout-none
   ok('a repeat takes its name from its id; a part in a box no layout places is at its point there', !A1['box/option_2'].name && JSON.stringify(A1['free/dot'].absolute) === '{"x":6,"y":4}' && !A1['box/option'].absolute);
+  // covers derive: slot
   ok('a slot is its prop\'s, and the prop keeps its description', A1.items.content === '{items}' && one.props.items.description === 'What it lists');
+  // covers derive: text-autoresize-height align-vertical letter-spacing-percent case-upper
   ok('words no style sets keep their spacing and case, and how their box follows them', A1.words.autoResize === 'height' && A1.words.verticalAlign === 'center' && A1.words.letterSpacing === '2%' && A1.words.textCase === 'upper');
 }
 
@@ -358,6 +411,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const w = (t) => derive({ name: 'T', props: {}, variants: [{ name: 'T', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi', ...t }] }] }).anatomy.w;
   const before = { text: 'Hi\nyou', lineHeight: '16', letterSpacing: '0.16', textCase: 'UPPER', textDecoration: 'UNDERLINE', paragraphSpacing: 8, listSpacing: 8 };
   // (each expected side is what derive wrote at d67ed92d, before the fields, byte for byte)
+  // covers derive: line-height-px letter-spacing-px paragraph-spacing list-spacing case-upper decoration-underline
   ok('a text of a snapshot before 0.82.0 (no size) derives as it did before the fields, whether literal, mixed or of no style said',
     JSON.stringify(w({ ...before, textStyle: 'literal' })) === '{"kind":"text","parent":"root","typography":"literal","content":"Hi\\nyou","order":0}'
     && JSON.stringify(w({ ...before, textStyle: 'mixed' })) === '{"kind":"text","parent":"root","typography":"mixed","content":"Hi\\nyou","order":0}'
@@ -365,14 +419,19 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const now = w({ ...before, text: 'Hi', textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Regular' });
   // (2026-11-30: its paragraph and list spacing whatever the sample's lines, the text's own, which a drawing that left
   // it out on a one-line label read back as none)
+  // covers derive: letter-spacing-px case-upper decoration-underline paragraph-spacing list-spacing font-size font-family
   ok('a literal text whose size is recorded keeps its spacing, case and decoration, its paragraph and list spacing in one line of words too; its line height is its typography\'s',
     now.typography === 'literal 12/16 regular Inter' && now.letterSpacing === 0.16 && now.textCase === 'upper' && now.textDecoration === 'underline' && now.lineHeight === undefined && now.paragraphSpacing === 8 && now.listSpacing === 8);
   const sized = w({ textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Semi Bold', lineHeight: '150%', letterSpacing: '2%' });
+  // covers derive: font-size font-family font-weight line-height-percent letter-spacing-percent
   ok('…with its size and face recorded, its typography is its values, size/line height weight in px and its family; a share of that size for letter spacing its px', sized.typography === 'literal 12/18 semibold Inter' && sized.letterSpacing === 0.24 && sized.lineHeight === undefined, JSON.stringify(sized));
+  // covers derive: line-height-auto font-style-name
   ok('…an Auto line height is the font\'s own, 0, as code reads normal; an italic says so', w({ textStyle: 'literal', fontSize: 14, fontFamily: 'Inter', fontStyle: 'Regular', lineHeight: 'auto' }).typography === 'literal 14/0 regular Inter'
     && w({ textStyle: 'literal', fontSize: 14, fontFamily: 'Brand Sans Pro', fontStyle: 'Bold Italic', lineHeight: '20' }).typography === 'literal 14/20 bold italic Brand Sans Pro');
   const styled = w({ textStyle: 'Body/md', fontSize: 14, fontStyle: 'Regular', lineHeight: '20', letterSpacing: '0.16', textCase: 'UPPER' });
+  // covers derive: text-style
   ok('…a styled text says its style alone: its spacing and case are the style\'s', styled.typography === 'Body/md' && styled.letterSpacing === undefined && styled.textCase === undefined);
+  // covers derive: paragraph-spacing
   ok('…and words over two lines keep the spacing between their paragraphs', w({ textStyle: 'literal', fontSize: 12, text: 'a\nb', paragraphSpacing: 8 }).paragraphSpacing === 8);
 }
 
@@ -383,7 +442,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     links: { ...spec.links, 'Icon (20)': { kind: 'mainComponent', layers: [['Content', 'Icon container']], variants: names('Large') }, 'Icon (16)': { kind: 'mainComponent', layers: [['Content', 'Icon container']], variants: names('Small') } } });
   const id = Object.keys(expand(sw, { leftIcon: true })).find((k) => /leftIcon/.test(k));
   const words = derive({ ...spec, links: { 'Label text': { kind: 'characters', layers: [['Content', 'Label']], variants: names('Large') } } });
+  // covers derive: text-prop
   ok('a text its property drives in some variants only keeps its own words in the rest', words.anatomy['content/label'].content === '{labelText}' && expand(words, { size: 'small' })['content/label'].content === 'Label');
+  // covers derive: instance-swap
   ok('an icon swapped by one property per size names its own at each size', expand(sw, { leftIcon: true })[id].swappedBy === 'icon20' && expand(sw, { leftIcon: true, size: 'small' })[id].swappedBy === 'icon16');
   // (snapshot 0.90.0) one property everywhere, but its layers each in their own variants: the icon layer is the large
   // swap's only at large; another property drives it at small
@@ -395,7 +456,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const badge = (size) => ({ name: `Size=${size}`, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/MIN', children: [tx('Badge', 'New'), tx('Title', 'Title')] });
   const bd = derive({ name: 'Badge', id: '4:1', defaultVariant: 'Size=Small', props: { Label: 'TEXT', Size: ['Large', 'Small'] }, variants: [badge('Large'), badge('Small')],
     links: { Label: { kind: 'characters', layers: [['Title'], ['Badge']], layerVariants: [['Size=Large', 'Size=Small'], ['Size=Large']] } } });
+  // covers derive: text-prop
   ok('…a text property\'s default is a layer it drives in the default variant, by the layer\'s own variants', bd.props.label.default === 'Title');
+  // covers derive: instance-swap
   ok('…and a layer two properties drive in turn names each in the variants the walk gives that layer', expand(per, { leftIcon: true })[id].swappedBy === 'icon20' && expand(per, { leftIcon: true, size: 'small' })[id].swappedBy === 'icon16');
 }
 
@@ -406,7 +469,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [{ name: 'Footer', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'FIXED/HUG', w: 400, children: [btn('Secondary'), btn('Primary')] },
       { name: 'Footer, Show secondary=False', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'FIXED/HUG', w: 420, children: [{ ...btn('Primary'), children: [{ name: 'Content', type: 'FRAME' }] }] }] });
   const off = expand(two, { showSecondary: false });
+  // covers derive: boolean-visibility size-fixed
   ok('a flip changes nothing it shares with its variant: a detached instance\'s own size, or its instances walked whole, are not the boolean\'s', two.variants.every((v) => !v.set || !('root.width' in v.set)) && two.anatomy.root.width === 400 && !JSON.stringify(two).includes('Content'));
+  // covers derive: boolean-visibility
   ok('a boolean hiding the first of two same-named layers hides that one, the other unchanged', !off.button && off.button_2 && off.button_2.with.Hierarchy === 'Primary' && two.props.showSecondary.shows.join() === 'button');
 }
 
@@ -433,6 +498,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       children: [{ name: 'Text', type: 'TEXT', text: words, textStyle: 'Label/sm', fills: [fill], sizing: 'HUG/HUG' }] }] }] });
   const mains = mainsFrom({ Chip: chip });
   const plain = derive(holder('Text/strong', 'Save'), ['Chip'], { mains }), over = derive(holder('Text/danger', 'Save'), ['Chip'], { mains });
+  // covers derive: instance-overrides nested-instance
   ok('an opened instance keeps only what differs from its own component: its words are its props, an override of a fill stays',
     !('chip/text' in plain.anatomy) && plain.anatomy.chip.with.Label === 'Save' && over.anatomy['chip/text'] && over.anatomy['chip/text'].color === 'Text/danger'
     && 'chip/text' in derive(holder('Text/strong', 'Save'), ['Chip']).anatomy && selfCheck(holder('Text/danger', 'Save'), over, ['Chip'], { mains }).length === 0);
@@ -446,6 +512,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Item', type: 'INSTANCE', instanceOf: 'Item', layout: 'VERTICAL', sizing: 'FILL/HUG', children: [{ name: 'Content', type: 'SLOT', layout: 'VERTICAL', gap, sizing: 'FILL/HUG' }] }] }] });
   const mains = mainsFrom({ Item: item });
   const same = derive(list(0), ['Item'], { mains }).anatomy, over = derive(list(8), ['Item'], { mains }).anatomy, bare = derive(list(0), ['Item']).anatomy;
+  // covers derive: slot nested-instance
   ok('a slot inside a placed instance names no property of the host\'s; drawn as its component draws it, it is left to that component',
     derive(item).anatomy.content.content === '{content}' && !('item/content' in same) && over['item/content'] && over['item/content'].content === undefined && bare['item/content'].content === undefined);
   // …while a slot the host set owns keeps its placeholder, beside a placed instance whose own slot has the same name (that
@@ -454,6 +521,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Item', type: 'INSTANCE', instanceOf: 'Item', layout: 'VERTICAL', sizing: 'FILL/HUG', children: [{ name: 'Content', type: 'SLOT', layout: 'VERTICAL', gap: 8, sizing: 'FILL/HUG' }] },
     { name: 'Content', type: 'SLOT', layout: 'VERTICAL', sizing: 'FILL/HUG' }] }] };
   const held = derive(owner, ['Item'], { mains }).anatomy;
+  // covers derive: slot nested-instance
   ok('a slot the host owns keeps its placeholder; a placed instance\'s slot of the same name names none',
     held.content && held.content.content === '{content}' && held['item/content'] && held['item/content'].content === undefined);
 }
@@ -465,9 +533,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const mains = mainsFrom({ Box: box });
   const cleared = derive(row({ overrides: ['fillStyleId,fills,strokes'] }), ['Box'], { mains }).anatomy.box;
   const kept = derive(row({ fills: ['Bg/clear'], fillStyle: 'Clear/Clear', strokes: ['Line/strong'], strokeSides: [1, 1, 1, 1] }), ['Box'], { mains }).anatomy.box;
+  // covers derive: instance-overrides fill-style
   ok('an instance that clears its component\'s colour style and stroke says none of each; one that keeps them says neither',
     cleared.fillStyle === 'none' && cleared.border === 'none' && kept.fillStyle === undefined && kept.border === undefined);
   ok('and with no contract for its component, nothing is said', derive(row({}), ['Box']).anatomy.box.fillStyle === undefined);
+  // covers derive: instance-overrides fill-solid
   ok('an instance that draws no fill where its component has one says its fill none too; one that keeps it says nothing',
     cleared.background === 'none' && kept.background === undefined);
   // an effect with no style whose values the snapshot records (0.94.0, effectLayers): its layers, a bound colour by its
@@ -475,6 +545,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   { const glow = { type: 'INNER_SHADOW', x: 0, y: 1, blur: 3, spread: 2, color: 'rgb(0 0 0 / 0.25)', bound: { color: { collection: 'Colour', name: 'Shadow/inner' }, x: { collection: 'Space', name: 'Space/1' } } };
     const lit = { name: 'Glow', id: '9:1', props: {}, variants: [{ name: 'Glow', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, effect: 'literal', effects: ['INNER_SHADOW:spread', 'LAYER_BLUR'], effectLayers: [glow, { type: 'LAYER_BLUR', blur: 4 }] }] };
     const s = derive(lit).anatomy.root.shadow;
+    // covers derive: inner-shadow layer-blur shadow-spread bound-effect var-color
     ok('an effect with no style, its values recorded, is its layers: a bound colour by its variable, the other bindings dropped, a blur its radius',
       JSON.stringify(s) === JSON.stringify({ layers: [{ type: 'INNER_SHADOW', x: 0, y: 1, blur: 3, spread: 2, color: 'Shadow/inner' }, { type: 'LAYER_BLUR', blur: 4 }] }), JSON.stringify(s));
     const old = { ...lit, variants: [{ ...lit.variants[0], effectLayers: undefined }] };
@@ -489,17 +560,21 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // corners likewise: the walk records a radius wherever it is not 0, so an instance with none where its component rounds is 0
   const round = { ...box, variants: [{ ...box.variants[0], radius: [16, 2, 2, 16] }] }, rm = mainsFrom({ Box: round });
   const shaded = { ...box, variants: [{ ...box.variants[0], effect: 'Shadows/Menu', effects: ['DROP_SHADOW'] }] }, sm = mainsFrom({ Box: shaded });
+  // covers derive: instance-overrides effect-style
   ok('an instance with no shadow where its component has one says none; one that keeps it says nothing',
     derive(row({}), ['Box'], { mains: sm }).anatomy.box.shadow === 'none' && derive(row({ effect: 'Shadows/Menu', effects: ['DROP_SHADOW'] }), ['Box'], { mains: sm }).anatomy.box.shadow === undefined);
   // its stroke, its component's too, stays said beside it: to-code draws both in one box-shadow
   const ringed = derive(row({ strokes: ['Line/strong'], strokeSides: [1, 1, 1, 1] }), ['Box'], { mains: sm }).anatomy.box;
+  // covers derive: instance-overrides stroke-solid
   ok('a shadow cleared keeps the stroke its component draws said, so its ring is not cleared with it', ringed.shadow === 'none' && ringed.border && ringed.border.color === 'Line/strong');
+  // covers derive: instance-overrides radius-per-corner
   ok('an instance with no radius where its component rounds its corners says 0; one that keeps them says nothing',
     derive(row({}), ['Box'], { mains: rm }).anatomy.box.radius === 0 && derive(row({ radius: [16, 2, 2, 16] }), ['Box'], { mains: rm }).anatomy.box.radius === undefined
     && derive(row({}), ['Box'], { mains }).anatomy.box.radius === undefined);
   // clipping likewise: the walk records a clip wherever a frame has one, so an instance with none where its component
   // clips has stopped it, `visible` (rules.mjs UNCLIPPED); unsaid, it would be its component's clip
   const clips = { ...box, variants: [{ ...box.variants[0], clips: true }] }, cm = mainsFrom({ Box: clips });
+  // covers derive: instance-overrides clips-content
   ok('an instance that does not clip where its component does says visible; one that clips says nothing, nor one whose component does not clip',
     derive(row({}), ['Box'], { mains: cm }).anatomy.box.overflow === 'visible' && derive(row({ clips: true }), ['Box'], { mains: cm }).anatomy.box.overflow === undefined
     && derive(row({}), ['Box'], { mains }).anatomy.box.overflow === undefined && derive(row({ clips: true }), ['Box'], { mains }).anatomy.box.overflow === 'hidden');
@@ -512,6 +587,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const pm = mainsFrom({ Panel: panel });
   const unclipped = derive(slider({ fills: ['Track/bg'] }), ['Panel'], { mains: pm }).anatomy['panel/track'];
   const stillClips = derive(slider({ fills: ['Track/bg'], clips: true }), ['Panel'], { mains: pm }).anatomy['panel/track'];
+  // covers derive: instance-overrides clips-content
   ok('a layer an instance overrides that does not clip where its component\'s does says visible; one that clips keeps its clip',
     !!unclipped && unclipped.overflow === 'visible' && !!stillClips && stillClips.overflow === 'hidden');
   // placed inside a component that stops its clip, a Box drawn clipping again says so: unsaid, it would be the holder's visible
@@ -522,12 +598,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Holder', type: 'INSTANCE', instanceOf: 'Holder', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['clipsContent'], children: [
       { name: 'Box', type: 'INSTANCE', instanceOf: 'Box', layout: 'HORIZONTAL', sizing: 'HUG/HUG', ...own, children: [] }] }] }] });
   const om = mainsFrom({ Box: clipBox, Holder: opener });
+  // covers derive: instance-overrides clips-content nested-instance
   ok('a Box its holder stops clipping, drawn clipping again inside it, says hidden; one still unclipped is left to the holder',
     derive(opener, ['Box'], { mains: mainsFrom({ Box: clipBox }) }).anatomy.box.overflow === 'visible'
     && derive(onSheet({ clips: true }), ['Holder', 'Box'], { mains: om }).anatomy['holder/box'].overflow === 'hidden' && !('holder/box' in derive(onSheet({}), ['Holder', 'Box'], { mains: om }).anatomy));
   // blending likewise: the walk records a blend mode wherever it is not pass-through or normal, so an instance with none
   // where its component blends has set it back, `normal` (rules.mjs UNBLENDED); unsaid, it would be its component's blend
   const darkBox = { ...box, variants: [{ ...box.variants[0], blendMode: 'DARKEN' }] }, bm = mainsFrom({ Box: darkBox });
+  // covers derive: instance-overrides blend-standard
   ok('an instance that draws no blend where its component does says normal; one that blends says nothing, nor one whose component does not blend',
     derive(row({}), ['Box'], { mains: bm }).anatomy.box.blend === 'normal' && derive(row({ blendMode: 'DARKEN' }), ['Box'], { mains: bm }).anatomy.box.blend === undefined
     && derive(row({}), ['Box'], { mains }).anatomy.box.blend === undefined);
@@ -540,23 +618,27 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       { name: 'Divider', type: 'FRAME', sizing: 'FIXED/FIXED', w: 1, h: 20, fills: ['Line/subtle'], ...inner, children: [] }] }] }] });
   const im = mainsFrom({ Item: item });
   const setBack = derive(input({}), ['Item'], { mains: im }).anatomy['item/divider'];
+  // covers derive: instance-overrides blend-standard
   ok('a layer an instance sets back to no blend where its component\'s blends says normal; one that blends as its component\'s is left to it',
     !!setBack && setBack.blend === 'normal' && !('item/divider' in derive(input({ blendMode: 'DARKEN' }), ['Item'], { mains: im }).anatomy));
   // opacity likewise: the walk records one wherever it is not 1, so an instance at 1 where its component's root is below
   // it set it back, said 1; and a layer inside an opened instance at 1 where its component's is dimmed (a glyph a library
   // dims in its icon's main, shown full in a host)
   const dimBox = { ...box, variants: [{ ...box.variants[0], opacity: 0.38 }] }, dmm = mainsFrom({ Box: dimBox });
+  // covers derive: instance-overrides opacity
   ok('an instance at 1 where its component\'s root is dimmed says 1; one dimmed as its component says nothing, one dimmed otherwise says its own, nor one whose component is at 1',
     derive(row({}), ['Box'], { mains: dmm }).anatomy.box.opacity === 1 && derive(row({ opacity: 0.38 }), ['Box'], { mains: dmm }).anatomy.box.opacity === undefined
     && derive(row({ opacity: 0.5 }), ['Box'], { mains: dmm }).anatomy.box.opacity === 0.5 && derive(row({}), ['Box'], { mains }).anatomy.box.opacity === undefined);
   const dimItem = { ...item, variants: [{ ...item.variants[0], children: [{ ...item.variants[0].children[0], blendMode: undefined, opacity: 0.38 }] }] }, dim = mainsFrom({ Item: dimItem });
   const lit = derive(input({ fills: ['Line/strong'] }), ['Item'], { mains: dim }).anatomy['item/divider'];
+  // covers derive: instance-overrides opacity
   ok('a layer an instance keeps at 1 where its component\'s is dimmed says 1; one kept dimmed says its opacity; one dimmed as its component\'s, nothing else changed, is left to it',
     !!lit && lit.opacity === 1 && derive(input({ fills: ['Line/strong'], opacity: 0.38 }), ['Item'], { mains: dim }).anatomy['item/divider'].opacity === 0.38
     && !('item/divider' in derive(input({ opacity: 0.38 }), ['Item'], { mains: dim }).anatomy));
   // (an opacity bound to a token is the token wherever it resolves to 100%: an instance binding its component's root's
   // token is that root's, never a literal 1 said over it)
   const tokBox = { ...box, variants: [{ ...box.variants[0], opacity: 0.5, bindings: { opacity: 'O/half' } }] }, tbm = mainsFrom({ Box: tokBox });
+  // covers derive: instance-overrides opacity var-float
   ok('an instance binding its component\'s opacity token, resolved to 100% where it is placed, is left to its component; one at 1 unbound says 1',
     derive(row({ opacity: 1, bindings: { opacity: 'O/half' } }), ['Box'], { mains: tbm }).anatomy.box.opacity === undefined && derive(row({}), ['Box'], { mains: tbm }).anatomy.box.opacity === 1);
   // a layer inside an opened instance that draws no fill where its component's layer has one: none, else it reads as the component's
@@ -568,6 +650,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const fm = mainsFrom({ Field: field });
   const inner = derive(form({ strokes: ['Line/subtle'], strokeSides: [0, 0, 1, 0] }), ['Field'], { mains: fm }).anatomy['field/background'];
   const same = derive(form({ fills: ['Field/bg'], strokes: ['Line/subtle'], strokeSides: [0, 0, 1, 0] }), ['Field'], { mains: fm }).anatomy['field/background'];
+  // covers derive: instance-overrides fill-solid
   ok('a layer an instance overrides that draws no fill where its component\'s has one says none; one that keeps it says its own',
     !!inner && inner.background === 'none' && !!same && same.background === 'Field/bg');
   // 2026-12-01: and a text inside it whose colour style the instance detached (its fills set by hand, the style with
@@ -580,6 +663,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       { name: 'Value', type: 'TEXT', w: 40, h: 20, sizing: 'FIXED/FIXED', fills: ['Text/primary'], text: 'AM', ...own }] }] }] });
   const lm = mainsFrom({ Field: label });
   const detached = derive(labelled({}), ['Field'], { mains: lm }).anatomy['field/value'], kept2 = derive(labelled({ fillStyle: 'Text/$primary' }), ['Field'], { mains: lm }).anatomy['field/value'];
+  // covers derive: instance-overrides fill-style
   ok('a text inside an instance whose colour style the instance detached says none; one that keeps it says nothing of it',
     !!detached && detached.fillStyle === 'none' && (!kept2 || kept2.fillStyle !== 'none'), [detached, kept2]);
   // 2026-12-01: and a layer inside it whose variable mode the instance cleared (inheriting the instance's): its mode
@@ -591,6 +675,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       { name: 'Box', type: 'FRAME', w: 16, h: 16, layout: 'HORIZONTAL', sizing: 'FIXED/FIXED', ...own, children: [] }] }] }] });
   const gm = mainsFrom({ Check: moded });
   const clearedMode = derive(group({}), ['Check'], { mains: gm }).anatomy['check/box'], keptMode = derive(group({ modes: { 'AI presence': 'No AI' } }), ['Check'], { mains: gm }).anatomy['check/box'];
+  // covers derive: instance-overrides explicit-mode
   ok('a layer inside an instance whose mode the instance cleared says it cleared, per collection; one that keeps it says nothing',
     !!clearedMode && JSON.stringify(clearedMode.modes) === '{"ai-presence":"none"}' && (!keptMode || !keptMode.modes), [clearedMode, keptMode]);
   // 2026-12-01: and the placed instance itself, whose component's root sets a mode the instance cleared (the walk records
@@ -601,6 +686,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Close', type: 'INSTANCE', instanceOf: 'Close', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['explicitVariableModes'], ...own, children: [] }] }] });
   const closeMains = mainsFrom({ Close: closer });
   const clearedRoot = derive(tag({}), ['Close'], { mains: closeMains }).anatomy.close, keptRoot = derive(tag({ modes: { 'AI presence': 'No AI' } }), ['Close'], { mains: closeMains }).anatomy.close;
+  // covers derive: instance-overrides explicit-mode
   ok('a placed instance whose component\'s root mode the instance cleared says it cleared, per collection; one that keeps it says nothing',
     !!clearedRoot && JSON.stringify(clearedRoot.modes) === '{"ai-presence":"none"}' && !!keptRoot && !keptRoot.modes, [clearedRoot, keptRoot]);
   // placed inside another component that clears it, a Box drawn with its style and stroke again says them: unsaid, they
@@ -613,6 +699,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const both = mainsFrom({ Box: box, Holder: holder }); // (as a store's: each main read without mains)
   const back = derive(page({ fills: ['Bg/clear'], fillStyle: 'Clear/Clear', strokes: ['Line/strong'], strokeSides: [1, 1, 1, 1] }), ['Holder', 'Box'], { mains: both }).anatomy;
   const still = derive(page({ overrides: ['fillStyleId,fills,strokes'] }), ['Holder', 'Box'], { mains: both }).anatomy;
+  // covers derive: instance-overrides fill-style nested-instance
   ok('a Box its holder clears, drawn with its style and stroke again inside it, says them; one still cleared says nothing',
     back['holder/box'] && back['holder/box'].fillStyle === 'Clear/Clear' && back['holder/box'].border && back['holder/box'].border.color === 'Line/strong' && !('holder/box' in still));
   // read with mains, as a store keeps it, a component whose Box keeps its style and stroke has them left out as the Box's
@@ -651,6 +738,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const keyed = derive(keyedSpec, ['Box'], { mains: mainsFrom({ Box: boxK }) }), Bk = derive(boxK, []);
   const atK = (kind) => placedAs({ x: { kind: 'instance', component: 'Keyed', with: { Kind: kind } } }, 'x', keyed, byComponentName([keyed, Bk])).M.box;
   const ex = (exposed) => derive({ name: 'Ex', id: '9:11', props: {}, variants: [{ name: 'Ex', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Box', type: 'INSTANCE', instanceOf: 'Box', layout: 'HORIZONTAL', sizing: 'HUG/HUG', ...(exposed && { exposed: true }), children: [] }] }] }, ['Box']).anatomy.box;
+  // covers derive: nested-instance
   ok('a nested instance the snapshot records as exposed is exposed in the contract; one it does not, not', ex(true).exposed === true && !('exposed' in ex(false)));
   // (2026-12-01: two components of one last name, a swap said by it drawn as the other's)
   { const icon = (key, name = 'Icons/settings') => ({ name: 'Icon', type: 'INSTANCE', instanceOf: name, instanceOfKey: key, sizing: 'FIXED/FIXED', w: 24, h: 24 });
@@ -689,6 +777,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // an instance kept whole (it hides a layer of its component) still says none of a fill its layer no longer draws
   const field2 = { ...field, variants: [{ ...field.variants[0], children: [...field.variants[0].children, { name: 'Status', type: 'FRAME', w: 8, h: 8, sizing: 'FIXED/FIXED' }] }] };
   const whole = derive(form({ strokes: ['Line/subtle'], strokeSides: [0, 0, 1, 0] }), ['Field'], { mains: mainsFrom({ Field: field2 }) }).anatomy['field/background'];
+  // covers derive: instance-overrides fill-solid
   ok('a layer of an instance kept whole that draws no fill where its component\'s has one says none',
     !!whole && whole.background === 'none');
   // and the none survives the contract's variant deltas: a variant clearing what its base draws, and two clearing alike
@@ -698,6 +787,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const fm2 = mainsFrom({ Field: field2 });
   const mixed = derive(setOf([['On', drawn], ['Off', bare], ['Idle', bare]]), ['Field'], { mains: fm2 });
   const bgAt = (c, s) => (expand(c, { state: s })['field/background'] || {}).background;
+  // covers derive: instance-overrides variant fill-solid
   ok('a variant clearing the fill its base draws keeps its none through the deltas, as does a second clearing alike',
     bgAt(mixed, 'on') === 'Field/bg' && bgAt(mixed, 'off') === 'none' && bgAt(mixed, 'idle') === 'none');
   // a nested instance that draws no colour style where the placed component's has one says none (its own component
@@ -709,6 +799,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       { name: 'Glyph', type: 'INSTANCE', instanceOf: 'Glyph', w: 16, h: 16, sizing: 'FIXED/FIXED', ...own, children: [] }] }] }] });
   const tm = mainsFrom({ Tray: tray });
   // (the Tray kept whole, its Status hidden, so the Glyph is kept either way)
+  // covers derive: instance-overrides fill-style nested-instance
   ok('a nested instance that draws no style where its placed component\'s does says none; one that draws it, its style',
     derive(shelf({ overrides: ['fillStyleId,fills'] }), ['Tray'], { mains: tm }).anatomy['tray/glyph'].fillStyle === 'none'
     && derive(shelf({ fillStyle: 'Clear/Clear' }), ['Tray'], { mains: tm }).anatomy['tray/glyph'].fillStyle === 'Clear/Clear');
@@ -726,6 +817,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const dm = mainsFrom({ Knob: knob, Dial: dial });
   const restored = derive(panelOf({ fillStyle: 'Clear/Clear', overrides: ['fillStyleId'] }), ['Dial', 'Knob'], { mains: dm }).anatomy;
   const left = derive(panelOf({}), ['Dial', 'Knob'], { mains: dm }).anatomy;
+  // covers derive: instance-overrides fill-style nested-instance
   ok('a nested icon whose style the host restores over its placed component\'s none is kept with it; one left cleared is not kept',
     restored['dial/knob/glyph'] && restored['dial/knob/glyph'].fillStyle === 'Clear/Clear' && !('dial/knob/glyph' in left));
 }
@@ -745,6 +837,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Wide=False', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Pill', type: 'INSTANCE', instanceOf: 'Pill', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['fills'], children: [dot, text] }] },
     { name: 'Wide=True', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Pill', type: 'INSTANCE', instanceOf: 'Pill', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['fills'], children: [text] }] }] };
   const c2 = derive(two, ['Pill'], { mains: mainsFrom({ Pill: pill }) });
+  // covers derive: hidden-layer instance-overrides variant
   ok('an instance kept whole in one variant lists the layers it shows in another, as its component draws them',
     'pill/dot' in expand(c2, { wide: false }) && !('pill/dot' in expand(c2, { wide: true })) && 'pill/text' in expand(c2, { wide: false }));
   // and `found` says, per variant, only where the instance hides a layer, under the regime the contract was cut by
@@ -766,6 +859,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { ...two.variants[0], children: [{ ...two.variants[0].children[0], children: [dot, unclipped, text] }] },
     { ...two.variants[1], children: [{ ...two.variants[1].children[0], children: [unclipped, text] }] }] };
   const c3 = derive(three, ['Pill'], { mains: mainsFrom({ Pill: boxed }) });
+  // covers derive: instance-overrides clips-content
   ok('a layer of an instance kept whole that stops its component\'s clip says visible, in every variant',
     (expand(c3, { wide: true })['pill/box'] || {}).overflow === 'visible' && (expand(c3, { wide: false })['pill/box'] || {}).overflow === 'visible');
   // a nested instance hiding a layer in one variant, inside an outer one kept whole there only for it: both kept whole
@@ -778,6 +872,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Wide=True', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Chip', type: 'INSTANCE', instanceOf: 'Chip', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['fills'], children: [inTag([text]), text] }] }] };
   const f4 = new Map(), c4 = derive(nest, ['Chip', 'Tag'], { mains: mainsFrom({ Chip: chip, Tag: tag }), found: f4 });
   const at4 = (w) => [...f4].find(([k]) => JSON.parse(k).Wide === (w ? "True" : "False"))?.[1] || [];
+  // covers derive: hidden-layer nested-instance
   ok('a nested instance kept whole where it hides a layer lists what it shows in another variant, and found says where it hides',
     'chip/tag/dot' in expand(c4, { wide: false }) && !('chip/tag/dot' in expand(c4, { wide: true })) && at4(true).includes('chip/tag') && !at4(false).includes('chip/tag'));
   // `cut` says, by the same `when`, the nested instances under one kept whole that their own turn cut to their
@@ -825,6 +920,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const mains = mainsFrom({ Pill: pill, Tag: tag() });
   // opened: its words equal Tag's, so only an instance kept whole keeps them; the Pill's dot missing is hidden, present is not
   const closed = derive(shell(false), ['Tag'], { mains }).anatomy, hidden = derive(shell(true, false, 'Text/strong'), ['Tag'], { mains }).anatomy, shown = derive(shell(true, true, 'Text/strong'), ['Tag'], { mains }).anatomy;
+  // covers derive: nested-instance instance-overrides
   ok('an outer instance is not kept whole for a layer inside a nested instance left closed; it is for one hidden in a nested instance opened',
     closed['tag/text'] && closed['tag/text'].color === 'Text/danger' && !('tag/pill' in closed) && 'tag/text' in hidden && !('tag/text' in shown));
 }
@@ -848,6 +944,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const mains = mainsFrom({ Left: left, Right: right, Rail: rail });
   const ci = derive(item, ['Left', 'Right', 'Rail'], { mains }), on = expand(ci, { active: true });
   const { wholeIn } = require('./derive.cjs');
+  // covers derive: nested-instance
   ok('a nested instance a variant sets a prop on is not kept whole for a layer its outer instance cut as its own; its insides at its props are its own',
     on['rail/left'] && on['rail/left'].with && on['rail/left'].with.Active === 'True' && !('rail/left/circle' in on) && !wholeIn(on, mains).size, JSON.stringify(Object.keys(on)));
   // 2026-12-01: and a placed instance the walk left closed (no overrides, so nothing inside it recorded) that an outer
@@ -876,6 +973,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root', background: 'C/bg' }, 'content/label': { kind: 'text', parent: 'content', color: 'C/text', order: 1 } },
     variants: [{ when: { showIcon: true }, add: { 'content/showIconIcon': { kind: 'container', parent: 'content', name: 'Icon', background: 'C/icon', order: 0 } } }] };
   const placed = (icon, label, at = 'icon') => { const x = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button', with: { 'Show icon': true } }, 'b/content': { kind: 'container', parent: 'b', background: 'C/bg', order: 0 }, [`b/content/${at}`]: { kind: 'container', parent: 'b/content', background: icon, order: 0 }, 'b/content/label': { kind: 'text', parent: 'b/content', color: label, order: 1 } }; ownInsides(x, (n) => (n === 'Button' ? b : null)); return Object.keys(x).filter((k) => k.startsWith('b/')); };
+  // covers derive: instance-overrides
   ok('a boolean-named part matches its layer: equal insides go, an override on it stays alone',
     placed('C/icon', 'C/text').length === 0 && JSON.stringify(placed('C/red', 'C/text')) === JSON.stringify(['b/content', 'b/content/icon']));
   // (its name is then the instance's own: a swap keeps a layer's name (figma-fact:swap-keeps-layer-name), so a drawing
@@ -900,11 +998,13 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // (and it is marked filled, the one word a drawing holds a slot by; a slot holding its samples alone is not)
   const plain = { root: { kind: 'container' }, m: { kind: 'instance', parent: 'root', component: 'Menu' }, 'm/head': { kind: 'text', parent: 'm', color: 'C/red', order: 0 }, 'm/list': { kind: 'slot', parent: 'm', content: '{list}', order: 1 }, 'm/list/sample': { kind: 'text', parent: 'm/list', color: 'C/red', order: 0 } };
   ownInsides(plain, (n) => (n === 'Menu' ? menu : null));
+  // covers derive: slot
   ok('a slot the instance fills is marked filled; one holding its samples alone is not', both['m/list'].filled === true && filled['m/list'].filled === true && !!plain['m/list'] && !plain['m/list'].filled, JSON.stringify([both['m/list'], plain['m/list']]));
   // a nested instance a placed component clips that this instance draws unclipped has stopped the clip: said `visible`
   // where its own component's root does not clip (none resolved: its styling as walked), as unsaid it reads the part's
   const list = { contract: 1, component: 'List', props: {}, anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Item', key: 'k', overflow: 'hidden', order: 0 } }, variants: [] };
   const itemOf = (root, component = 'Item') => { const x = { root: { kind: 'container' }, l: { kind: 'instance', parent: 'root', component: 'List' }, 'l/item': { kind: 'instance', parent: 'l', component, key: 'k', order: 0 } }; ownInsides(x, (n) => (n === 'List' ? list : n === 'Item' && root ? { contract: 1, component: 'Item', props: {}, anatomy: { root }, variants: [] } : null)); return x['l/item']; };
+  // covers derive: instance-overrides clips-content
   ok('a nested instance unclipped where its placed component clips it says visible, unless its own component\'s root clips or it is another component\'s',
     itemOf(null).overflow === 'visible' && itemOf({ kind: 'container' }).overflow === 'visible' && !('overflow' in (itemOf({ kind: 'container', overflow: 'hidden' }) || {}))
     && itemOf(null, 'Other').overflow === undefined);
@@ -912,12 +1012,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // height, no override; a far offset that moves is one
   const dialog = { contract: 1, component: 'Dialog', props: {}, anatomy: { root: { kind: 'container' }, foot: { kind: 'container', parent: 'root', position: 'absolute', absolute: { x: 0, y: 234, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'max' } } } };
   const tall = (abs) => { const x = { root: { kind: 'container' }, d: { kind: 'instance', parent: 'root', component: 'Dialog', height: 'fill' }, 'd/foot': { kind: 'container', parent: 'd', position: 'absolute', absolute: abs, constraints: { horizontal: 'stretch', vertical: 'max' } } }; ownInsides(x, (n) => (n === 'Dialog' ? dialog : null)); return !!x['d/foot']; };
+  // covers derive: constraint-max instance-overrides
   ok('a part pinned to the far edge is no override where only its near offset moves with the instance\'s size; its far offset is',
     !tall({ x: 0, y: 794, end: 0, bottom: 0 }) && tall({ x: 0, y: 794, end: 0, bottom: 8 }));
   // a part scaled with its component's frame is as big as the instance makes it: its size the instance's share of its
   // own, no override (a card's state layer 80 high in an instance 80 high, of a frame 360 square); another size is one
   const card = { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container', width: 360, height: 360 }, layer: { kind: 'container', parent: 'root', width: 360, height: 360, absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [] };
   const squashed = (h, reading = false) => { const x = { root: { kind: 'container' }, c: { kind: 'instance', parent: 'root', component: 'Card', width: 360, height: 80 }, 'c/layer': { kind: 'container', parent: 'c', width: 360, height: h, order: 0, ...(!reading && { constraints: { horizontal: 'scale', vertical: 'scale' } }) } }; ownInsides(x, (n) => (n === 'Card' ? card : null), { reading }); return !!x['c/layer']; };
+  // covers derive: constraint-scale instance-overrides
   ok('a part scaled with its frame is no override at the instance\'s share of its size; another size is one, in either reading',
     !squashed(80) && !squashed(80, true) && squashed(40) && squashed(40, true));
   // an arc Figma ends at 0 and code at 360 (a sweep from 270) is one arc: equal to its component's, no override
@@ -946,6 +1048,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 {
   const v = { name: 'Size=Large', id: '9:1', type: 'COMPONENT', w: 100, h: 40, layout: 'HORIZONTAL', pad: [40, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', bindings: { pad: [null, 'Spacing/0', 'Spacing/0', 'Spacing/0'] }, children: [] };
   const got = derive({ name: 'Bar', id: '9:0', props: { Size: ['Large'] }, variants: [v] }).anatomy.root.layout.padding;
+  // covers derive: padding var-float
   ok('an unbound side of padding is its number beside the bound sides', JSON.stringify(got) === JSON.stringify({ top: 40, end: 'Spacing/0', bottom: 'Spacing/0', start: 'Spacing/0' }));
 }
 
@@ -956,6 +1059,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     anatomy: { root: { kind: 'container', radius: 'Corner/8', layout: { direction: 'row', gap: 8 } } }, variants: [{ when: { size: 'lg' }, set: { 'root.radius': 'Corner/12' } }] };
   const mains = (n) => (n === 'Button' ? button : null);
   const at = (w, own) => ownStyling({ root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button', width: 'hug', with: w, ...own } }, mains).b;
+  // covers derive: instance-overrides radius-uniform
   ok('an instance\'s own styling equal to its component\'s root at its props is left out, its size kept; at other props, or another value, it stays',
     at({ Size: 'Sm' }, { radius: 'Corner/8', layout: { direction: 'row', gap: 8 } }).radius === undefined && at({ Size: 'Sm' }, { radius: 'Corner/8' }).width === 'hug'
     && at({ Size: 'Lg' }, { radius: 'Corner/12' }).radius === undefined && at({ Size: 'Lg' }, { radius: 'Corner/8' }).radius === 'Corner/8'
@@ -966,10 +1070,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       read({ direction: 'row', gap: 8 }) === undefined && read({ direction: 'row', gap: 8, padding: { top: 2, end: 0, bottom: 0, start: 0 } }) !== undefined); }
   { const tinted = { ...button, anatomy: { root: { ...button.anatomy.root, modes: { palette: 'blue' } } } };
     const t = (m) => ownStyling({ root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button', with: { Size: 'Sm' }, modes: m } }, (n) => (n === 'Button' ? tinted : null)).b.modes;
+    // covers derive: explicit-mode instance-overrides
     ok('an instance\'s modes equal to its component\'s own are the component\'s; another mode stays', t({ palette: 'blue' }) === undefined && t({ palette: 'red' }).palette === 'red'); }
   { const ring = { component: 'Ring', props: {}, anatomy: { root: { kind: 'container', minWidth: 69, minHeight: 40, whileEmpty: ['minWidth', 'minHeight'] } } };
     const r = (own) => ownStyling({ root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Ring', width: 20, ...own } }, (n) => (n === 'Ring' ? ring : null)).b;
     const a = r({ minWidth: 69, minHeight: 40, whileEmpty: ['minWidth', 'minHeight'] }), b = r({ minWidth: 80, minHeight: 40, whileEmpty: ['minWidth', 'minHeight'] });
+    // covers derive: min-width instance-overrides
     ok('an instance\'s sizes kept only while empty, its component\'s own, go whole, the note with them; one of its own keeps its note',
       a.minWidth === undefined && a.whileEmpty === undefined && b.minWidth === 80 && JSON.stringify(b.whileEmpty) === '["minWidth"]'); }
 }
@@ -980,10 +1086,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const button = { component: 'Button', props: { size: { type: 'enum', values: ['sm', 'lg'], figmaValues: ['Sm', 'Lg'], default: 'sm', figma: 'Size' }, disabled: { type: 'boolean', default: false, figma: 'Disabled' }, label: { type: 'string', default: 'New', figma: 'Label' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
   const mains = (n) => (n === 'Button' ? button : null);
   const nf = (e) => normalForm({ x: e }).x;
+  // covers derive: stroke-weight stroke-per-side var-float
   ok('a stroke of one weight on every side is that weight, bound or not; one on some sides keeps its sides',
     JSON.stringify(nf({ border: { color: 'S/a', width: ['S/1', 'S/1', 'S/1', 'S/1'], sides: { top: 1, end: 1, bottom: 1, start: 1 } } }).border) === '{"color":"S/a","width":"S/1"}'
     && nf({ border: { color: 'S/a', sides: { top: 1, end: 1, bottom: 1, start: 1 } } }).border.width === 1
     && Array.isArray(nf({ border: { color: 'S/a', width: ['S/1', 0, 0, 0], sides: { top: 1, end: 0, bottom: 0, start: 0 } } }).border.width));
+  // covers derive: stroke-per-side
   ok('a weight per side in plain numbers that only repeats the sides is the sides alone, as a stroke no variable weights',
     JSON.stringify(nf({ border: { color: 'S/a', width: [0, 0, 1, 0], sides: { top: 0, end: 0, bottom: 1, start: 0 } } }).border) === '{"color":"S/a","sides":{"top":0,"end":0,"bottom":1,"start":0}}'
     && Array.isArray(nf({ border: { color: 'S/a', width: [0, 0, 2, 0], sides: { top: 0, end: 0, bottom: 1, start: 0 } } }).border.width));
@@ -991,6 +1099,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // the spelling settled before an instance is held to its component: a stroke recorded by its sides is its component's one weight
   const framed = { component: 'Frame', props: {}, anatomy: { root: { kind: 'container', border: { color: 'c', width: 1 } } }, variants: [] };
   const placed = normalForm({ f: { kind: 'instance', component: 'Frame', border: { color: 'c', sides: { top: 1, end: 1, bottom: 1, start: 1 } } } });
+  // covers derive: instance-overrides stroke-weight
   ok('an instance\'s stroke said by its sides is its component\'s one weight once both are in the one spelling', ownStyling(placed, (n) => (n === 'Frame' ? framed : null)).f.border === undefined);
 }
 
@@ -1017,6 +1126,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       { name: 'I', type: 'INSTANCE', instanceOf: 'Icon/house', w: 20, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'V', type: 'VECTOR', x: 2, y: 1, w: 16.67, h: 17.5, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['C/icon'] }] }] }] }, [], { mains: () => null }).anatomy;
     // (2026-11-27, review: the snapshot records the glyph's box, and the icon is drawn open, layers.mjs openForeign: its
     // box, its scale and its point in the icon are said, a share of the icon)
+    // covers derive: constraint-scale position-xy
     ok('through derive, an outside icon\'s scaled glyph keeps its box, its scale and its point in the icon', !!wrap['i/v'] && wrap['i/v'].width === 16.67 && wrap['i/v'].height === 17.5 && wrap['i/v'].constraints.horizontal === 'scale' && JSON.stringify(wrap['i/v'].absolute) === '{"x":2,"y":1}'); }
   { // a scale both ways inside an instance (one library's card state layer, another's spinner): its component's where its part
     // there is constrained alike, left out; one its component constrains otherwise, or with no component to hold it to, kept
@@ -1026,6 +1136,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const card = (mains) => derive({ name: 'Card', props: {}, variants: [{ name: 'Card', type: 'COMPONENT', layout: 'HORIZONTAL', children: [
       { name: 'State', type: 'INSTANCE', instanceOf: 'Card state', w: 360, h: 80, sizing: 'FIXED/FIXED', children: [layer('SCALE/SCALE'), { ...dot, fills: ['C/other'] }] }] }] }, ['Card state'], mains ? { mains } : {}).anatomy;
     const alike = card((n) => (n === 'Card state' ? main('SCALE/SCALE') : null)), other = card((n) => (n === 'Card state' ? main('MIN/MIN') : null)), none = card(null);
+    // covers derive: constraint-scale instance-overrides
     ok('inside an instance, a scale both ways equal to its component\'s part is the component\'s, left out (figma-fact: no-nested-position-override); one the component constrains otherwise, or with no component held, is kept',
       !!alike['state/dot'] && alike['state/dot'].constraints === undefined && (!alike['state/layer'] || alike['state/layer'].constraints === undefined)
       && !!other['state/layer'] && !!other['state/layer'].constraints && !!none['state/layer'] && !!none['state/layer'].constraints); }
@@ -1039,6 +1150,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const known = ['Stop', 'Track'], mains = mainsFrom(specs, known, () => ({ mains: mainsFrom(specs, known) }));
     const slider = derive({ name: 'Slider', props: {}, variants: [{ name: 'Slider', type: 'COMPONENT', layout: 'HORIZONTAL', children: [{ name: 'Track', type: 'INSTANCE', instanceOf: 'Track', children: [
       { name: 'Stop', type: 'INSTANCE', instanceOf: 'Stop', w: 4, h: 4, sizing: 'FIXED/FIXED', children: [dot('C/b')] }] }] }] }, known, { mains }).anatomy;
+    // covers derive: constraint-scale nested-instance
     ok('a layer two instances deep, constrained as its own component constrains it, is the outer component\'s and left out',
       mains('Track').anatomy['stop/dot'] && mains('Track').anatomy['stop/dot'].constraints === undefined && !slider['track/stop/dot']); }
   { // a part swapped to another component (its key not the main's) is not the main's part: its constraints, even equal, are kept
@@ -1051,10 +1163,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // a swap names its target by its own name or by its main's folder: the instance placed there says which
   const ib = { component: 'Icon button', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['content/icon'] } }, anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/icon': { kind: 'instance', parent: 'content', component: 'Icon/plus' } }, variants: [] };
   const placedIb = (inner) => { const x = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Icon button', with: { Icon: 'x' } }, 'b/content': { kind: 'container', parent: 'b' }, 'b/content/icon': { kind: 'instance', parent: 'b/content', component: inner } }; ownInsides(x, (n) => (n === 'Icon button' ? ib : null)); return Object.keys(x).length; };
+  // covers derive: instance-swap
   ok('an instance swapped to x is its component as placed, whether x is named whole or in its folder; another icon is kept', placedIb('x') === 2 && placedIb('Icon/x') === 2 && placedIb('y') === 4);
   // keyed (each instance carries its key): the swap's icon is the placed one's, never the main's default icon's key
   const ibK = structuredClone(ib); ibK.anatomy['content/icon'].key = 'plus';
   const keyed = () => { const x = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Icon button', with: { Icon: 'x' } }, 'b/content': { kind: 'container', parent: 'b' }, 'b/content/icon': { kind: 'instance', parent: 'b/content', component: 'x', key: 'xk' } }; ownInsides(x, (n) => (n === 'Icon button' ? ibK : null)); return Object.keys(x).length; };
+  // covers derive: instance-swap
   ok('a keyed instance swapped to x is its component as placed (the default icon\'s key is not carried to x)', keyed() === 2);
   // a reading from code holds no key: an unswapped icon equal to the keyed main's is still the main's own
   const unkeyed = () => { const x = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Icon button' }, 'b/content': { kind: 'container', parent: 'b' }, 'b/content/icon': { kind: 'instance', parent: 'b/content', component: 'Icon/plus' } }; ownInsides(x, (n) => (n === 'Icon button' ? ibK : null)); return Object.keys(x).length; };
@@ -1076,6 +1190,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const iconC = (name, bg) => ({ component: name, props: {}, anatomy: { root: { kind: 'container' }, v: { kind: 'graphic', parent: 'root', background: bg } }, variants: [] });
   const swapBy = { Button: { component: 'Button', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['i'] } }, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icon/check' }, 'i/v': { kind: 'graphic', parent: 'i', background: 'Text/strong' } }, variants: [] }, 'Icon/alert': iconC('Icon/alert', 'Status/danger'), 'Icon/check': iconC('Icon/check', 'Text/strong') };
   const toAlert = (bg) => { const x = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button', with: { Icon: 'alert' } }, 'b/i': { kind: 'instance', parent: 'b', component: 'Icon/alert' }, 'b/i/v': { kind: 'graphic', parent: 'b/i', background: bg } }; ownInsides(x, (n) => swapBy[n] || null); return Object.keys(x).length; };
+  // covers derive: instance-swap instance-overrides
   ok('a swapped icon\'s colour equal to the default icon\'s but not its own is an override, kept; its own colour goes', toAlert('Text/strong') === 4 && toAlert('Status/danger') === 2);
   ok('a glyph scaled to its icon keeps its box and scale (the icon is drawn open); one placed by fixed constraints keeps its box too',
     a['i/v'].width === 16.67 && a['i/v'].constraints.horizontal === 'scale' && a['i/v'].background === 'C/icon' && fixed['i/v'].width === 16.67);
@@ -1188,9 +1303,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const box = { name: 'Box', id: '9:1', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 64, h: 64, children: [
     { name: 'Art', type: 'FRAME', w: 176, h: 176, x: 64, y: -56, visual: { x: -112, y: -56, w: 176, h: 176 }, flip: 'x', absolute: true, constraints: 'MAX/MIN' }] }] };
   const a = derive(box).anatomy.art;
+  // covers derive: flip position-xy constraint-max
   ok('a mirrored layer is flip x at its box\'s near edge, its far offset from there', a && a.flip === 'x' && a.absolute.x === -112 && a.absolute.end === 0);
   const up = JSON.parse(JSON.stringify(box)); Object.assign(up.variants[0].children[0], { flip: 'y', x: 0, y: 120, visual: undefined, constraints: 'MIN/MIN' });
   const b = derive(up).anatomy.art;
+  // covers derive: flip
   ok('a vertical mirror, which the snapshot gives no visual box, stands at its far edge less its height', b && b.flip === 'y' && b.absolute.y === -56); }
 { // a layer's variable modes are keyed as the token build writes them: a theme under `theme`, another axis under its
   // first collection's name, one the tokens do not hold under its own; a variant that sets another mode sets it
@@ -1203,6 +1320,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Card', type: 'FRAME', w: 64, h: 64, modes: { '3. Semantic': 'Dark', 'Density': 'Compact' } }] });
   const spec = { name: 'Box', id: '9:2', props: { Breakpoint: ['md', 'sm'] }, variants: [v('md', 'Desktop'), v('sm', 'Mobile')] };
   const k = derive(spec, [], { modeAxes: axes });
+  // covers derive: explicit-mode variant
   ok('a mode is keyed by its axis\'s attribute, a variant\'s own mode set by the variant',
     k.anatomy.root.modes['5-responsive-type'] === 'desktop' && k.anatomy.card.modes.theme === 'dark' && k.anatomy.card.modes.density === 'compact'
     && k.variants.some((x) => x.when.breakpoint === 'sm' && x.set['root.modes']['5-responsive-type'] === 'mobile'));
@@ -1219,6 +1337,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const twin = { name: 'Header', id: '9:4', props: { title: 'BOOLEAN', '↳ ✏️ title': 'TEXT' }, links: { title: { kind: 'visible', layers: ['Title'] }, '↳ ✏️ title': { kind: 'characters', layers: ['Title'] } },
     variants: [{ name: 'Default', type: 'COMPONENT', w: 10, h: 10, children: [{ name: 'Title', type: 'TEXT', text: 'Hi', w: 5, h: 5 }] }] };
   const c = derive(twin);
+  // covers derive: boolean-visibility text-prop
   ok('a boolean and a text named alike are two props, the text keeping the name', c.props.title && c.props.title.type === 'string' && c.props.showTitle && c.props.showTitle.type === 'boolean'); }
 { // a part one layer adds under a parent an earlier layer removed is not drawn, and a later layer putting the parent
   // back does not bring it with it (a keyboard's emoji glyph, landscape, inside a row the alphanumeric layout drops)
@@ -1242,18 +1361,22 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const frame = (kids, h = 16) => ({ name: 'Icon', type: 'FRAME', w: 16, h, layout: 'HORIZONTAL', pad: [4, 4, 4, 4], gap: 0, align: 'MIN/CENTER', sizing: 'FIXED/HUG', children: kids });
   const spec = (f) => ({ name: 'S', id: '9:4', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 16, h: 16, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'HUG/HUG', children: [f] }] });
   const held = derive(spec(frame([icon]))).anatomy.icon, flowing = derive(spec(frame([{ ...icon, absolute: false }], 24))).anatomy.icon;
+  // covers derive: size-hug size-fixed
   ok('a hugging frame holding only placed layers keeps its size as a number; one holding a layer in its flow hugs', held.height === 16 && held.width === 16 && flowing.height === 'hug', JSON.stringify([held.height, flowing.height]));
   // (2026-11-27: one whose minimum holds that size hugs to it, its minimum said: a nav slot 300 wide at its min-width)
   const slot = { ...frame([icon]), sizing: 'HUG/HUG', w: 300, pad: [0, 0, 0, 0], minWidth: 300 };
   const s = derive(spec(slot)).anatomy.icon;
+  // covers derive: min-width size-hug
   ok('…unless its minimum holds that size: it hugs, its minimum said', s.width === 'hug' && s.minWidth === 300, JSON.stringify([s.width, s.minWidth]));
   // (2026-11-30: written as a number, it was drawn fixed where Figma hugs: the contract says beside the part that Figma
   // hugs it at that size, never on the part a reading is compared by; a frame fixed at that size says nothing)
   const c = derive(spec(frame([icon]))), fixed = derive(spec({ ...frame([icon]), sizing: 'FIXED/FIXED' }));
+  // covers derive: size-hug
   ok('…and the contract says Figma hugs it there (hugHeld), beside the part; a frame fixed at that size is not held',
     JSON.stringify(c.hugHeld) === '{"icon.height":[{}]}' && !('hugHeld' in c.anatomy.icon) && fixed.anatomy.icon.height === 16 && !('hugHeld' in fixed), JSON.stringify([c.hugHeld, fixed.hugHeld]));
   // (a status icon's frame hugging at 16 in one status and fixed at 16 in another: held at the first only)
   const two = derive({ name: 'S', id: '9:4', props: { Status: ['a', 'b'], Size: ['s', 'm'] }, variants: ['a', 'b'].flatMap((v) => ['s', 'm'].map((z) => ({ ...spec(v === 'a' ? frame([icon]) : { ...frame([icon]), sizing: 'FIXED/FIXED' }).variants[0], name: `Status=${v}, Size=${z}` }))) });
+  // covers derive: size-hug variant
   ok('…at the combinations it hugs at, folded: not where it is fixed', JSON.stringify(two.hugHeld) === '{"icon.height":[{"status":"a"}]}', JSON.stringify(two.hugHeld)); }
 { // a card hugging its height while its content fills it there: Figma makes such a frame fixed on that axis, and one still
   // saying hug keeps its drawn size (figma-fact:hug-along-fill-keeps-size); said hug, code collapsed it to 0 (2026-12-03)
@@ -1261,19 +1384,23 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const content = (sv) => ({ name: 'Content', type: 'FRAME', w: 100, h: 120, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: `FILL/${sv}`, children: [text] });
   const card = (kid, sizing = 'FIXED/HUG') => ({ name: 'Card', id: '9:7', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 100, h: 120, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing, children: [kid] }] });
   const held = derive(card(content('FILL'))), hugging = derive(card(content('HUG'))), row = card({ ...content('FILL'), sizing: 'HUG/FILL' }, 'HUG/HUG'), across = derive({ ...row, variants: [{ ...row.variants[0], layout: 'HORIZONTAL' }] });
+  // covers derive: size-hug size-fill-main
   ok('a frame hugging along its direction a layer in its flow fills keeps its drawn size there, said held; one whose layers hug there hugs',
     held.anatomy.root.height === 120 && JSON.stringify(held.hugHeld) === '{"root.height":[{}]}' && held.anatomy.content.height === 'fill'
     && hugging.anatomy.root.height === 'hug' && !('hugHeld' in hugging), JSON.stringify([held.anatomy.root.height, held.hugHeld, hugging.anatomy.root.height]));
+  // covers derive: size-hug size-fill-cross
   ok('…across its direction a filling layer is stretched to the rest, so it still hugs there', across.anatomy.root.height === 'hug' && !('hugHeld' in across), JSON.stringify([across.anatomy.root, across.hugHeld]));
   // (a child turned a quarter says its sizing on its parent's axes, as Figma's layoutSizing does: read as it stands)
   const bar = (sizing) => ({ name: 'Bar', type: 'RECTANGLE', w: 10, h: 60, rotation: 90, sizing });
   const rowOf = (kid) => ({ name: 'Row', id: '9:8', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 60, h: 10, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/FIXED', children: [kid] }] });
   const turnedFill = derive(rowOf(bar('FILL/FIXED'))), turnedFixed = derive(rowOf(bar('FIXED/FILL')));
+  // covers derive: rotation size-fill-main
   ok('…a child turned a quarter fills along by its sizing on the parent\'s axes', turnedFill.anatomy.root.width === 60 && JSON.stringify(turnedFill.hugHeld) === '{"root.width":[{}]}'
     && turnedFixed.anatomy.root.width === 'hug' && !('hugHeld' in turnedFixed), JSON.stringify([turnedFill.anatomy.root.width, turnedFill.hugHeld, turnedFixed.anatomy.root.width, turnedFixed.hugHeld]));
   // (a minimum or maximum bounding it there: its hug is theirs, not held; a badge 16 to 34 wide round its filling label)
   const badge = (b) => derive({ ...rowOf({ name: 'Label', type: 'TEXT', text: '3', w: 8, h: 16, sizing: 'FILL/HUG', textAutoResize: 'HEIGHT' }), variants: [{ ...rowOf(null).variants[0], w: 16, h: 16, pad: [0, 4, 0, 4], sizing: 'HUG/HUG', ...b, children: [{ name: 'Label', type: 'TEXT', text: '3', w: 8, h: 16, sizing: 'FILL/HUG', textAutoResize: 'HEIGHT' }] }] });
   const bounded = badge({ minWidth: 16, maxWidth: 34 }), capped = badge({ maxWidth: 34 });
+  // covers derive: min-width max-width size-hug
   ok('…not where a minimum or maximum bounds it on that axis', bounded.anatomy.root.width === 'hug' && !('hugHeld' in bounded) && capped.anatomy.root.width === 'hug' && !('hugHeld' in capped),
     JSON.stringify([bounded.anatomy.root.width, bounded.hugHeld, capped.anatomy.root.width]));
   const hidden = derive(card({ ...content('FILL'), visible: false }));
@@ -1286,23 +1413,28 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [{ name: 'Size=md', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([])] }, ...second] });
   const empty = derive(spec([])).anatomy.content;
   const shown = derive(spec([{ name: 'Size=md, Show=True', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }])] }])).anatomy.content;
+  // covers derive: min-width slot
   ok('an empty hugging frame keeps its size while it is empty (whileEmpty), one only a boolean fills elsewhere too', empty.minHeight === 200 && JSON.stringify(empty.whileEmpty) === '["minHeight"]' && !('emptyKept' in empty) && shown.minHeight === 200 && JSON.stringify(shown.whileEmpty) === '["minHeight"]' && !('emptyKept' in shown), JSON.stringify(shown));
   const two = spec([]); two.props.Size = ['md', 'lg']; two.variants.push({ name: 'Size=lg', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }])] });
+  // covers derive: min-width
   ok('another variant filling a part of that name leaves this one\'s kept size', derive(two).anatomy.content.minHeight === 200);
   // (a plain frame too, which no slot holds: only a boolean's layer fills it)
   const byFlag = spec([{ name: 'Size=md, Show=True', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }], 'FRAME')] }]);
   byFlag.variants[0].children = [frame([], 'FRAME')];
+  // covers derive: min-width boolean-visibility
   ok('a plain frame only a boolean fills elsewhere keeps its size while empty', derive(byFlag).anatomy.content.minHeight === 200 && JSON.stringify(derive(byFlag).anatomy.content.whileEmpty) === '["minHeight"]');
   // any frame the walk records empty keeps the size Figma left it at, its hidden layers' room among them (a tile's icon
   // frame 40 by 40 round a hidden icon): drawn without it, it is Figma's 100 by 100; only while empty, so a frame code
   // fills hugs what it holds
   const plain = spec([]); plain.variants[0].children = [frame([], 'FRAME')];
   const kept = derive(plain).anatomy.content;
+  // covers derive: min-width
   ok('a plain frame recorded empty keeps its size while it is empty, as a slot does', kept.minHeight === 200 && JSON.stringify(kept.whileEmpty) === '["minHeight"]');
   // a plain frame another variant fills keeps nothing: code draws that variant's layers in it here too, hidden, so it is
   // never empty there (a slot keeps it: a caller fills a slot, above)
   const plain2 = spec([]); plain2.props.Size = ['md', 'lg']; plain2.variants[0].children = [frame([], 'FRAME')];
   plain2.variants.push({ name: 'Size=lg', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }], 'FRAME')] });
+  // covers derive: min-width
   ok('a plain frame another variant fills keeps no empty size', derive(plain2).anatomy.content.minHeight === undefined && !JSON.stringify(derive(plain2).variants).includes('whileEmpty'));
   // nor one another variant places inside an instance (a menu detached in one state, placed in the rest): code draws
   // that component's layers there
@@ -1314,29 +1446,34 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const tight = spec([]); tight.variants[0].children = [{ name: 'Status', type: 'FRAME', w: 40, h: 16, layout: 'HORIZONTAL', pad: [10, 10, 10, 10], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [] }];
   const st = derive(tight).anatomy.status;
   const at = spec([]); at.variants[0].children = [{ name: 'Status', type: 'FRAME', w: 20, h: 20, layout: 'HORIZONTAL', pad: [10, 10, 10, 10], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [] }];
+  // covers derive: min-width
   ok('an empty hugging frame below its padding keeps that size; one at its padding keeps none', st.minWidth === 40 && st.minHeight === 16 && JSON.stringify(st.whileEmpty) === '["minWidth","minHeight"]' && !('whileEmpty' in derive(at).anatomy.status));
   // inside a placed instance the frame is its component's: code draws the component's layers there (hidden ones among
   // them), so `while empty` could never hold there
   const held = (fills) => { const h = spec([]); h.variants[0].children = [{ name: 'Tag', type: 'INSTANCE', instanceOf: 'Tag', w: 40, h: 16, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], sizing: 'HUG/HUG', children: [{ name: 'Status', type: 'FRAME', w: 40, h: 16, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', ...(fills && { fills }), children: [] }] }]; return h; };
   const inTag = (h) => Object.entries(derive(h, ['Tag'], { mains: (n) => (n === 'Tag' ? { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, status: { kind: 'container', parent: 'root', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 'hug', height: 'hug', order: 0, name: 'Status' } }, variants: [] } : null) }).anatomy).find(([k]) => k.endsWith('status'));
   const alike = inTag(held()), painted = inTag(held(['C/x']));
+  // covers derive: instance-overrides
   ok('an empty hugging frame inside a placed instance is its component\'s where alike, and kept for a fill keeps no empty size', !alike && !!painted && painted[1].background === 'C/x' && painted[1].minWidth === undefined && !('whileEmpty' in painted[1])); }
 { // a hugging frame whose every layer a boolean shows (a group holding a lead and a trail, each on its own boolean)
   // keeps, with all of them off, the size it was drawn at (figma-fact:hidden-children-keep-size): that size while empty;
   // a frame holding one layer no boolean shows is never empty, and keeps none (`extra`: a layer no boolean shows)
   const { centredGroupSpec: spec } = await import('./fixtures/centred-group-spec.mjs');
   const g = derive(spec()).anatomy.group, plain = derive(spec({ extra: true })).anatomy.group;
+  // covers derive: min-width boolean-visibility size-hug
   ok('a hugging frame every layer of which a boolean shows keeps its drawn size while empty; one holding another layer keeps none',
     g.width === 'hug' && g.minWidth === 64 && g.minHeight === 92 && JSON.stringify(g.whileEmpty) === '["minWidth","minHeight"]' && !('hugKept' in g)
     && plain.minWidth === undefined && !('whileEmpty' in plain) && !JSON.stringify(derive(spec({ extra: true }))).includes('hugKept'), JSON.stringify([g, plain]));
   // a boolean's tree places a part at its own point: the group, with only the 24 lead left, re-hugs and stands 48 from
   // each side (28 with both)
   const at = (c, when) => ((c.variants.find((v) => JSON.stringify(v.when) === JSON.stringify(when)) || {}).set || {});
+  // covers derive: position-xy boolean-visibility
   ok('a part a boolean\'s tree moves stands at that tree\'s own point', JSON.stringify(at(derive(spec()), { showTrail: false })['group.absolute']) === '{"x":48,"y":30,"end":48}');
   // a tree walked from a detached copy 400 wide measures the group's far edge in that frame (188 each side): rebased onto
   // the variant's 120 by its centre constraint, 48 each side, never 188; with no constraint recorded (a snapshot before
   // 0.61.0) it cannot be rebased, and says so, never the variant's point carried over nor the copy's
   const wide = at(derive(spec({ wideFlip: true })), { showTrail: false }), lost = at(derive(spec({ wideFlip: true, unconstrained: true })), { showTrail: false });
+  // covers derive: constraint-center position-xy
   ok('a flipped tree measured in a wider frame is rebased onto the variant\'s by its constraint; with none recorded, placeUnrecorded',
     JSON.stringify(wide['group.absolute']) === '{"x":48,"y":30,"end":48}' && lost['group.placeUnrecorded'] === true && lost['group.absolute'] === null, JSON.stringify([wide, lost]));
   // and with both off, a combination no tree draws, the group is empty and keeps its component's size, so its point is
@@ -1344,6 +1481,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // is not empty there, and no tree says where it stands: placeUnrecorded, not a point composed from the trees
   const both = { showLead: false, showTrail: false, size: 'md' };
   const none = expand(derive(spec()), both).group, held = expand(derive(spec({ extra: true })), both).group;
+  // covers derive: position-xy boolean-visibility
   ok('a group every boolean empties together stands at the variant\'s own point; one they leave filled says placeUnrecorded',
     JSON.stringify(none.absolute) === '{"x":28,"y":30,"end":28}' && !none.placeUnrecorded && held.placeUnrecorded === true && held.absolute == null, JSON.stringify([none, held]));
   ok('…and selfCheck holds the contract to those combinations: a layer dropped from it is said',
@@ -1353,6 +1491,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // no empty size
   const one = { lg: { rootW: 120, flips: ['lead'] } };
   const lg = expand(derive(spec(one)), { size: 'lg' }).group, md = expand(derive(spec(one)), { size: 'md', showLead: false, showTrail: false }).group;
+  // covers derive: min-width boolean-visibility variant
   ok('a layer a boolean shows in one variant and drawn plain in another: the frame keeps its empty size where the booleans empty it only',
     JSON.stringify(md.whileEmpty) === '["minWidth","minHeight"]' && !(lg.whileEmpty || []).length && !selfCheck(spec(one)).length, JSON.stringify([md, lg]));
   // each variant's combinations of several booleans its own: the md group emptied stands at md's point (28), the lg one
@@ -1361,9 +1500,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const two = { lg: { rootW: 160, flips: ['lead', 'trail'] } }, c2 = derive(spec(two));
   const off2 = (size) => expand(c2, { size, showLead: false, showTrail: false }).group.absolute;
   const loose = JSON.parse(JSON.stringify(c2)); for (const v of loose.variants) if (v.when.showLead === false && v.when.showTrail === false) delete v.when.size;
+  // covers derive: position-xy boolean-visibility variant
   ok('an entry for several booleans holds in its own variant only; selfCheck says one that holds in every variant',
     off2('md').x === 28 && off2('lg').x === 48 && !selfCheck(spec(two), c2).length && selfCheck(spec(two), loose).some((b) => /another variant's|group\.absolute/.test(b)), JSON.stringify([off2('md'), off2('lg'), selfCheck(spec(two), loose)]));
   // a text a boolean shows is a layer like any: a frame holding only one keeps its size while empty
+  // covers derive: min-width
   ok('a hugging frame holding only a text a boolean shows keeps its drawn size while empty', JSON.stringify(derive(spec({ textLead: true })).anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify(derive(spec({ textLead: true })).anatomy.group)); }
 { // a mark placed at a point that three booleans' layers each push in md, and only two of them in lg: in lg, every set
   // of them md moves it under stands where lg's own entries and trees say, never where md's entry, or a narrower one
@@ -1379,6 +1520,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [...size('md', [90, 80, 70]), ...size('lg', [100, 80, 70])] };
   const c = derive(spec), lg = (w) => expand(c, { size: 'lg', showA: true, showB: true, showC: true, ...w }).mark;
   const all = lg({ showA: false, showB: false, showC: false }), ab = lg({ showA: false, showB: false });
+  // covers derive: position-xy boolean-visibility
   ok('a set of booleans another variant moves a part under stands where this variant\'s own entries and trees place it',
     all.placeUnrecorded === true && all.absolute == null && JSON.stringify(ab.absolute) === '{"x":80,"y":50}' && !ab.placeUnrecorded && !selfCheck(spec, c).length,
     JSON.stringify([all, ab, selfCheck(spec, c)]));
@@ -1416,6 +1558,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [root('Size=md', [chip([label, icon], 60)]), root('Size=md, Show icon=False', [chip([label], 40)])] };
   const badgeAt = expand(derive(hug), { size: 'md', showIcon: false })['chip/badge'];
   // (32 from the start, 4 past the end, as that tree draws it; rebased as a copy's it would be 52)
+  // covers derive: position-xy constraint-max boolean-visibility
   ok('a part in a frame that re-hugs inside a fixed root keeps the tree\'s point', JSON.stringify(badgeAt.absolute) === '{"x":32,"y":-4,"end":-4}' && !badgeAt.placeUnrecorded, JSON.stringify(badgeAt)); }
 { // the root that hugs (60 wide with its icon, 40 without), which no copy resizes and holds no text that wraps, and a
   // frame filling a fixed row (84 beside the icon, 100 without) where the root kept its size: a badge pinned to the end
@@ -1439,8 +1582,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const boxed = (name, w, icon, sizing) => ({ name, type: 'COMPONENT', w, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 4, align: 'MIN/CENTER', sizing,
     children: [{ name: 'Box', type: 'FRAME', w: 40, h: 40, x: 0, y: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [leaf('Label', 20, 0), badge(40)] }, ...(icon ? [leaf('Icon', 16, 44)] : [])] });
   const n0 = expand(derive(spec2([boxed('Size=md', 60, true, 'HUG/HUG'), boxed('Size=md, Show icon=False', 60, false, 'FIXED/HUG')])), { size: 'md', showIcon: false })['box/badge'];
+  // covers derive: position-xy constraint-max
   ok('…but a frame inside it that kept its size keeps the tree\'s point', n0 && JSON.stringify(n0.absolute) === '{"x":32,"y":-4,"end":-4}' && !n0.placeUnrecorded, JSON.stringify(n0));
   // (32 and 92 from the start, 4 past the end, as each tree draws it; rebased as a copy's they would be 52 and 76)
+  // covers derive: position-xy constraint-max
   ok('a badge in a root that hugs, or in a frame filling a fixed row, keeps the flipped tree\'s point',
     JSON.stringify(a1.absolute) === '{"x":32,"y":-4,"end":-4}' && JSON.stringify(a2.absolute) === '{"x":92,"y":-4,"end":-4}' && !selfCheck(hugged).length && !selfCheck(filled).length, JSON.stringify([a1, a2]));
   // and the root a fixed width but one that changes height (a copy taller), a text in the tree wrapping: a reflow may have
@@ -1473,12 +1618,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     children: [{ ...content(w / 2), name: 'Left' }, { ...content(w / 2), name: 'Right', x: w / 2, children: [leaf('Label', 40, 0)] }, ...(dot ? [{ ...leaf('Dot', 8, 0), absolute: true, constraints: 'MIN/MIN' }] : [])] });
   const shared = { name: 'Tag', id: '9:14', props: { 'Show dot': 'BOOLEAN', Size: ['md'] }, links: { 'Show dot': { kind: 'visible', layers: [['Dot']] } }, variants: [half(120, true), half(400, false)] };
   const s3 = expand(derive(shared), { size: 'md', showDot: false })['left/badge'];
+  // covers derive: position-xy constraint-stretch group
   ok('a frame changed by exactly the copy\'s root is rebased (stretched in a root with no auto layout, and through a group); a difference shared among filling frames says placeUnrecorded',
     JSON.stringify(s1 && s1.absolute) === '{"x":112,"y":-4,"end":-4}' && JSON.stringify(s2 && s2.absolute) === '{"x":112,"y":-4,"end":-4}' && s3 && s3.placeUnrecorded === true && s3.absolute == null, JSON.stringify([s1, s2, s3]));
   // scaled with its parent: its point and its size both taken back by the copy's share (200 at 100 in 400: 60 at 30)
   const scaled = (name, w, dot) => ({ name, type: 'COMPONENT', w, h: 40, sizing: 'FIXED/FIXED', children: [{ ...leaf('Bar', w / 2, w / 4), constraints: 'SCALE/MIN' }, ...(dot ? [{ ...leaf('Dot', 8, 0), y: 30 }] : [])] });
   const sc = { name: 'Meter', id: '9:15', props: { 'Show dot': 'BOOLEAN', Size: ['md'] }, links: { 'Show dot': { kind: 'visible', layers: [['Dot']] } }, variants: [scaled('Size=md', 120, true), scaled('Size=md, Show dot=False', 400, false)] };
   const bar = expand(derive(sc), { size: 'md', showDot: false }).bar;
+  // covers derive: constraint-scale position-xy
   ok('a part scaled with its parent is rebased by the copy\'s share, its size the variant\'s', bar.absolute.x === 30 && bar.width === 60 && !bar.placeUnrecorded, JSON.stringify(bar));
   // a part scaled with its parent's height (an overlay), the root re-hugging 20 taller where the boolean shows a line:
   // its point stands, and so does its size: the tree's 60, as Figma draws it (a hugging root carries no number of its
@@ -1486,6 +1633,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const over = (name, h, line) => ({ name, type: 'COMPONENT', w: 120, h, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/HUG',
     children: [{ ...leaf('Body', 120, 0), h: 40 }, ...(line ? [{ ...leaf('Line', 120, 0), y: 40, h: 20 }] : []), { ...leaf('Overlay', 120, 0), h, absolute: true, constraints: 'MIN/SCALE' }] });
   const ov = expand(derive({ name: 'Row', id: '9:18', props: { 'Show line': 'BOOLEAN', Size: ['md'] }, links: { 'Show line': { kind: 'visible', layers: [['Line']] } }, variants: [over('Size=md', 40, false), over('Size=md, Show line=True', 60, true)] }), { size: 'md', showLine: true }).overlay;
+  // covers derive: constraint-scale
   ok('…and a scaled part whose point stands takes the tree\'s size', ov && ov.height === 60 && ov.absolute && !ov.placeUnrecorded, JSON.stringify(ov));
   // pinned to the start (MIN), the copy resized keeps its near offset (108 in the 400 as in the 120; no far edge is
   // recorded for it, so none is rebased); its size in the tree another (20 where the variant draws 12): written, and the point worked out with it (MAX:
@@ -1493,6 +1641,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const minned = (name, w, dot, bw = 12, cons = 'MIN/MIN') => { const t = stretchedIn(name, w, false); const b = t.children[0].children[1]; b.constraints = cons; b.w = bw; b.x = cons.startsWith('MIN') ? 108 : w + 4 - bw; if (!dot) t.children = t.children.filter((x) => x.name !== 'Dot'); return t; };
   const mk = (bw, cons) => ({ name: 'Tag', id: '9:16', props: { 'Show dot': 'BOOLEAN', Size: ['md'] }, links: { 'Show dot': { kind: 'visible', layers: [['Dot']] } }, variants: [minned('Size=md', 120, true, 12, cons), minned('Size=md, Show dot=False', 400, false, bw, cons)] });
   const m1 = expand(derive(mk(12, 'MIN/MIN')), { size: 'md', showDot: false })['content/badge'], m2 = expand(derive(mk(20, 'MAX/MIN')), { size: 'md', showDot: false })['content/badge'];
+  // covers derive: constraint-min constraint-max position-xy
   ok('a part pinned to the start keeps its near offset; one of another size in the tree is written at that size, its point worked out with it',
     m1.absolute.x === 108 && !('end' in m1.absolute) && !m1.placeUnrecorded && m2.absolute.x === 104 && m2.width === 20, JSON.stringify([m1, m2]));
   // the frame the part's point is stated in kept its size where the root changed (a fixed box beside what the boolean
@@ -1500,6 +1649,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const kept = (name, w, dot) => ({ name, type: 'COMPONENT', w, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED',
     children: [{ name: 'Box', type: 'FRAME', w: 100, h: 24, x: 0, y: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [leaf('Label', 40, 0), badge(100)] }, ...(dot ? [leaf('Dot', 8, 100)] : [])] });
   const k1 = expand(derive({ name: 'Tag', id: '9:17', props: { 'Show dot': 'BOOLEAN', Size: ['md'] }, links: { 'Show dot': { kind: 'visible', layers: [['Dot']] } }, variants: [kept('Size=md', 120, true), kept('Size=md, Show dot=False', 400, false)] }), { size: 'md', showDot: false })['box/badge'];
+  // covers derive: position-xy
   ok('…a frame that kept its size where the copy\'s root changed keeps the tree\'s point', JSON.stringify(k1.absolute) === '{"x":92,"y":-4,"end":-4}' && !k1.placeUnrecorded, JSON.stringify(k1));
   // and a part with no frame found above it in either tree: no point can be proved
   ok('…and one with no frame found above it says no point (placeUnrecorded)', flipPoint({ x: 1, y: 1 }, { horizontal: 'min', vertical: 'min' }, [], [], { w: 4, h: 4 }) === null); }
@@ -1514,6 +1664,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     links: Object.fromEntries(['A', 'B', 'C'].map((k) => [`Show ${k.toLowerCase()}`, { kind: 'visible', layers: [['Group1', `${k}1`], ['Group2', `${k}2`]] }])),
     variants: [tree('Size=md', ['A', 'B', 'C']), tree('Size=md, Show a=False', ['B', 'C']), tree('Size=md, Show b=False', ['A', 'C']), tree('Size=md, Show c=False', ['A', 'B'])] };
   const c3 = derive(three), all = expand(c3, { size: 'md', showA: false, showB: false, showC: false });
+  // covers derive: position-xy constraint-center boolean-visibility
   ok('two groups several booleans empty together each keep their place, both in the combination\'s one entry',
     all.group1.absolute?.x === 48 && all.group2.absolute?.x === 48 && !selfCheck(three, c3).length, JSON.stringify([all.group1.absolute, all.group2.absolute, selfCheck(three, c3)]));
   // (every combination's entry names every prop, as a variant's when does: no other combination's holds where one does)
@@ -1528,6 +1679,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const grouped = { name: 'Mark', id: '9:9', props: { 'Show extra': 'BOOLEAN', Size: ['md'] }, links: { 'Show extra': { kind: 'visible', layers: [['Extra']] } },
     variants: [tree('Size=md', 120, true), tree('Size=md, Show extra=False', 400, false)] };
   const gc = derive(grouped), dot = gc.anatomy['cluster/dot'], flipped = expand(gc, { size: 'md', showExtra: false })['cluster/dot'];
+  // covers derive: group position-xy
   ok('a group\'s child is placed in the frame holding the group, its flipped point rebased by that frame',
     JSON.stringify(dot.absolute) === '{"x":50,"y":10,"end":50}' && JSON.stringify(flipped.absolute) === '{"x":50,"y":10,"end":50}' && !selfCheck(grouped, gc).length, JSON.stringify([dot, flipped]));
   // (2026-12-01: a group was drawn as a frame, nothing telling the drawing it was one; the contract keeps no type, so
@@ -1538,12 +1690,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   derive(inInstance, ['Host'], { groups: held });
   const flat = (m) => JSON.stringify([...m].map(([k, v]) => [k, [...v]]));
   const mdOnly = JSON.stringify([[JSON.stringify({ Size: 'md' }), ['cluster']]]);
+  // covers derive: group
   ok('derive says which parts the library drew as groups, by variant (a flipped tree\'s under the variant it was flipped from), beside the contract, which is the same without it; none inside an instance',
     flat(groups) === mdOnly && JSON.stringify(c2) === JSON.stringify(gc) && !held.size, flat(groups));
   // (review, 2026-12-01: a part a group in one variant and a frame in another was drawn a group in both)
   const asFrame = (t) => ({ ...t, children: t.children.map((c) => (c.type === 'GROUP' ? { ...c, type: 'FRAME', layout: 'NONE', sizing: 'FIXED/FIXED' } : c)) });
   const mixed = { ...grouped, props: { 'Show extra': 'BOOLEAN', Size: ['md', 'lg'] }, variants: [tree('Size=md', 120, true), asFrame(tree('Size=lg', 120, true))] };
   const perVariant = new Map(); derive(mixed, [], { groups: perVariant });
+  // covers derive: group variant
   ok('…a part a group in one variant only is that variant\'s group alone', flat(perVariant) === mdOnly, flat(perVariant)); }
 { // a placed instance is the component its key says: a name another component carries (an icon named Checkbox beside
   // the Checkbox set) is a fallback only where the key does not contradict it (layers.mjs keyMatches, placedOf)
@@ -1557,6 +1711,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('placedOf holds the same rule', placedOf(lib, { component: 'Checkbox', key: 'icon' }) === null && placedOf(lib, { component: 'Checkbox', key: 'set' }) === box && placedOf(lib, { component: 'Chip' }) === chip);
   const icon = { name: 'Row', id: '9:4', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 20, h: 20, children: [{ name: 'Checkbox', type: 'INSTANCE', instanceOf: 'Checkbox', instanceOfKey: 'icon', w: 16, h: 16 }] }] };
   const e = Object.values(derive(icon).anatomy).find((x) => x.kind === 'instance');
+  // covers derive: nested-instance
   ok('derive writes the key the snapshot recorded on the instance', e && e.key === 'icon');
   const local = structuredClone(icon); delete local.variants[0].children[0].instanceOfKey;
   ok('a local component (no key) is written without one', !('key' in Object.values(derive(local).anatomy).find((x) => x.kind === 'instance'))); }
@@ -1574,6 +1729,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     let got; try { got = JSON.stringify(older(...without)(spec).anatomy.w); } catch (e) { got = e.message; }
     ok(`rules without ${without.join(' and ')}: a literal text stays as stored, no new field and no throw`, got === was);
   }
+  // covers derive: font-size font-family line-height-px
   ok('…and with them it carries its values', older()(spec).anatomy.w.typography === 'literal 12/16 regular Inter');
 }
 // 2026-11-23: a menu item whose top spacer and divider are each shown by a boolean, both hidden by default. Each boolean
@@ -1599,6 +1755,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('two layers two booleans show, both hidden by default, are written in the order Figma draws them, by each one\'s place among all its parent\'s children',
     JSON.stringify(firstOf(placed)) === JSON.stringify(['topSpacerTopSpacer', 'dividerDivider', 'content']));
   const both = expand(placed, { divider: true, topSpacer: true, state: 'rest' });
+  // covers derive: children-order boolean-visibility
   ok('…and both on, the contract draws them so, the content after them',
     both.topSpacerTopSpacer.order < both.dividerDivider.order && both.dividerDivider.order < both.content.order);
   ok('…and it still rebuilds every variant it was derived from', selfCheck(menu(true), placed).length === 0);
@@ -1614,11 +1771,13 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 {
   const box = (x) => ({ name: 'Box', type: 'FRAME', sizing: 'HUG/HUG', fills: ['Schemes/Error'], fillStyle: 'Sys/error', ...x });
   const c = derive({ name: 'S', props: {}, variants: [{ name: 'S', type: 'COMPONENT', layout: 'VERTICAL', fillStyle: 'Sys/surface', children: [box(), { name: 'W', type: 'TEXT', text: 'Hi', textStyle: 'Body', fills: ['Schemes/On error'], fillStyle: 'Sys/on-error' }] }] });
+  // covers derive: fill-style fill-solid text-fill var-color
   ok('a fill or a text colour from a colour style keeps the style beside its colour; a style whose colour paints nothing keeps the style alone',
     c.anatomy.root.fillStyle === 'Sys/surface' && c.anatomy.root.background === undefined && c.anatomy.box.fillStyle === 'Sys/error' && c.anatomy.box.background === 'Schemes/Error'
     && c.anatomy.w.fillStyle === 'Sys/on-error' && c.anatomy.w.color === 'Schemes/On error');
   const main = { component: 'Chip', anatomy: { root: { kind: 'container', background: 'Schemes/Error', fillStyle: 'Sys/error' } }, variants: [], props: {} };
   const placed = ownStyling({ chip: { kind: 'instance', component: 'Chip', background: 'Schemes/Error', fillStyle: 'Sys/error' } }, byComponentName([main]));
+  // covers derive: instance-overrides fill-style
   ok('…and a placed instance whose style is its component\'s own leaves it to the component', placed.chip.fillStyle === undefined && placed.chip.background === undefined);
   // a fill rebound to the same name from another collection (snapshot 0.96.0 `collections`) is the instance's own override
   // where the token build writes the name per collection (prefixedTokens: code carries it): said, never left to the
@@ -1696,7 +1855,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       { name: 'G', type: 'GROUP', x: 5.25, y: 1, w: 5.5, h: 14, children: [
         { name: 'V', type: 'VECTOR', x: 5.25, y: 1, w: 5.5, h: 14, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['C/v'] }] }] }] }] }, [], { mains: () => null }).anatomy;
   const v = Object.keys(out).find((k) => k.endsWith('/v')), back = Object.keys(out).find((k) => k.endsWith('/back'));
+  // covers derive: constraint-scale position-xy nested-instance
   ok('a scaled layer inside an instance the library does not hold keeps its point beside its scale', !!out[back].absolute && out[back].absolute.x === 0 && out[back].constraints.horizontal === 'scale');
+  // covers derive: group position-xy
   ok('…and a group\'s child its point in the group, which the opened instance draws as a frame of its own (Figma states it in the frame holding the group)', !!out[v].absolute && out[v].absolute.x === 0 && out[v].absolute.y === 0);
   // mirrored (a group and its glyph flipped across): the glyph's visible box is said in the group's already (the
   // snapshot's `visual`), and the group's own point is its visible left, never its transform's origin at its right edge
@@ -1708,7 +1869,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       { name: 'H', type: 'GROUP', x: 13.13, y: 0.85, w: 12.25, h: 12.3, flip: 'x', visual: { x: 0.88, y: 0.85, w: 12.25, h: 12.3 }, children: [
         { name: 'D', type: 'VECTOR', x: 2, y: 1.85, w: 4, h: 4, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['C/v'] }] }] }] }] }, [], { mains: () => null }).anatomy;
   const fv = Object.keys(flipped).find((k) => k.endsWith('/v')), fd = Object.keys(flipped).find((k) => k.endsWith('/d'));
+  // covers derive: flip group position-xy
   ok('…mirrored, a group\'s glyph its visible point in the group, never less the group\'s origin', !!flipped[fv].absolute && flipped[fv].absolute.x === 0 && flipped[fv].absolute.y === 0, JSON.stringify(flipped[fv]));
+  // covers derive: flip position-xy
   ok('…and an unmirrored layer in a mirrored group its point less the group\'s visible left', !!flipped[fd].absolute && flipped[fd].absolute.x === 1.12 && flipped[fd].absolute.y === 1, JSON.stringify(flipped[fd]));
 }
 // a layer a boolean variable shows or hides per mode (snapshot 0.95.0, bindings.visible): the contract says the variable
@@ -1718,7 +1881,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     children: [{ name: 'Badge', type: 'FRAME', sizing: 'FIXED/FIXED', w: 8, h: 8, ...(show && { bindings: { visible: show } }) }] });
   const spec = { name: 'Row', id: '9:2', props: { Size: ['md', 'sm'] }, variants: [row('md', 'Show/Badge'), row('sm', 'Show/Compact badge')] };
   const c = derive(spec);
+  // covers derive: var-boolean hidden-layer
   ok('a layer whose visibility a boolean variable binds says the variable as visible', c.anatomy.badge.visible === 'Show/Badge');
+  // covers derive: var-boolean variant
   ok('…a variant binding another says it as a change', c.variants.some((v) => v.when.size === 'sm' && v.set && v.set['badge.visible'] === 'Show/Compact badge'), JSON.stringify(c.variants));
   ok('…and every variant rebuilds from the contract', selfCheck(spec).length === 0);
   ok('…and a layer with none bound says no visible', derive({ ...spec, variants: [row('md'), row('sm')] }).anatomy.badge.visible === undefined);
@@ -1731,7 +1896,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     children: [{ name: 'Dot', type: 'ELLIPSE', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['pill-edge'], collections: { 'pill-edge': 'Shades 1' } }] });
   const spec = { name: 'Pill', id: '3:1', props: { Tone: ['Warm', 'Cool'] }, variants: [v('Warm', 'Shades 1'), v('Cool', 'Shades 2')] };
   const c = derive(spec);
+  // covers derive: var-color
   ok('each layer keeps the collections it records', JSON.stringify(c.anatomy.root.collections) === JSON.stringify({ 'pill-fill': 'Shades 1' }) && JSON.stringify(c.anatomy.dot.collections) === JSON.stringify({ 'pill-edge': 'Shades 1' }), JSON.stringify(c.anatomy));
+  // covers derive: var-color variant
   ok('…a variant binding one from another collection says it as a change', c.variants.some((x) => x.when.tone === 'cool' && x.set && JSON.stringify(x.set['root.collections']) === JSON.stringify({ 'pill-fill': 'Shades 2' })), JSON.stringify(c.variants));
   ok('…every variant rebuilds from the contract', selfCheck(spec).length === 0);
   ok('…and a spec that records none (before 0.96.0) says none', !Object.values(tc2.anatomy).some((e) => 'collections' in e));
@@ -1758,6 +1925,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     for (const v of s.variants) tweak(v);
     return s; };
   const at = { x: 'b', y: 'd', z: 'f', w: 'h' }, c4 = derive(four());
+  // covers derive: boolean-visibility radius-uniform variant
   ok('a variant\'s residue holds whatever the booleans no tree of it flips are: with both off, which no tree draws, the four\'s radius stands',
     expand(c4, { ...at, showA: false, showB: false }).root.radius === 8 && !expand(c4, { ...at, showA: false, showB: false }).a && !selfCheck(four()).length, JSON.stringify(c4.variants.filter((v) => v.combination)));
   // two booleans off by default, each tree turning one on and drawing its layer its own way at the four: with both on,
@@ -1768,6 +1936,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     for (const c4 of [['A', 'C', 'E', 'G'], ['B', 'D', 'F', 'H']]) s.variants.push(tree(...c4, ', Show a=True'), tree(...c4, ', Show b=True'));
     return s; };
   const co = derive(offs()), on2 = expand(co, { ...at, showA: true, showB: true });
+  // covers derive: boolean-visibility radius-uniform
   ok('two booleans off by default: with both on, which no tree draws, each one\'s layer as its own tree draws it',
     co.props.showA.default === false && on2.showAA && on2.showAA.radius === 4 && on2.showBB && on2.showBB.radius === 6 && on2.root.radius === 8 && !selfCheck(offs()).length,
     JSON.stringify([co.variants.filter((v) => v.combination), on2]));
@@ -1775,12 +1944,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // alone, A drawn at the four but at no layer of fewer props there; with Show a off A stays hidden, the radius stands
   const back = () => { const s = four({ flipsAt: ['A'] }); for (const v of s.variants) if (/^X=B/.test(v.name) && !all4(v.name)) v.children = v.children.filter((c) => c.name !== 'A'); return s; };
   const cb = derive(back()), offA = expand(cb, { ...at, showA: false });
+  // covers derive: boolean-visibility
   ok('a layer a boolean shows that what is left adds is pinned to that boolean: with it off the layer stays hidden, the rest of what is left holds',
     !offA.a && offA.root.radius === 8 && !!expand(cb, at).a && cb.variants.some((v) => v.combination && v.when.showA === true && (v.add || {}).a) && !selfCheck(back()).length, JSON.stringify(cb.variants.filter((v) => v.combination)));
   // a field a boolean's own entries set on another layer is pinned too: Show a hides A and moves B up (b.order), and
   // the four together put C between A and B, B's order again; with Show a off, B's order is Show a's
   const order = () => four({ flipsAt: ['A'], tweak: (v) => { if (all4(v.name) && !/Show/.test(v.name)) v.children = [v.children[0], box('C'), v.children[1]]; } });
   const cr = derive(order()), offO = expand(cr, { ...at, showA: false });
+  // covers derive: boolean-visibility children-order
   ok('a field a boolean\'s own entries set on another layer is pinned to it: with it off that layer stays as the boolean puts it',
     offO.b.order === 0 && expand(cr, at).b.order === 2 && cr.variants.some((v) => v.combination && v.when.showA === true && (v.set || {})['b.order'] === 2) && !selfCheck(order()).length, JSON.stringify([cr.variants.filter((v) => v.combination), offO.b]));
   // selfCheck holds each variant with every boolean its trees flip turned as they turn it: each boolean's layers as its
@@ -1799,10 +1970,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const block = (minWidth, bindings) => ({ name: 'Block', id: '9:9', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 40, h: 40, sizing: 'FIXED/FIXED', ...(minWidth != null && { minWidth }), bindings, children: [] }] });
   const both = { minWidth: 'Space/0', maxHeight: 'Space/0' };
   const zero = derive(block(null, both)).anatomy.root, set = derive(block(40, { minWidth: 'Space/40' })).anatomy.root, bare = derive(block(null, {})).anatomy.root;
+  // covers derive: min-width max-width var-float
   ok('a minimum or maximum bound to a variable is kept by its token where the walk recorded no value (a 0); one unbound with none is none',
     zero.minWidth === 'Space/0' && zero.maxHeight === 'Space/0' && set.minWidth === 'Space/40' && !('minWidth' in bare) && !selfCheck(block(null, both)).length, JSON.stringify([zero, set, bare, selfCheck(block(null, both))]));
 }
 { const z = derive({ name: 'Z', props: {}, variants: [{ name: 'Z', type: 'COMPONENT', w: 20, h: 20, children: [{ name: 'Edge', type: 'RECTANGLE', w: 20, h: 20, strokes: ['C/line'], strokeSides: [0, 0, 0, 0], dashed: [2, 2], strokeCap: 'ROUND' }, { name: 'Ink', type: 'RECTANGLE', w: 20, h: 20, strokes: ['C/line'], strokeSides: [0, 0, 1, 0] }] }] }).anatomy;
+  // covers derive: stroke-per-side
   ok('a painted stroke every side of which weighs 0 draws nothing, so is no border (figma-fact:stroke-draws-where-painted); one side at 1 is one', z.edge.border === undefined && z.ink.border && z.ink.border.sides.bottom === 1, JSON.stringify([z.edge, z.ink])); }
 // strokes taking room by Figma's mechanics (spec.cjs strokeEffect, figma-fact:stroke-room-own-inside-only): only a part's own
 // inside stroke takes it, so a frame with no stroke, or a centre-stroked line in it, says nothing either way, whatever walk
@@ -1812,6 +1985,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Line', type: 'LINE', w: 320, h: 0, x: 0, y: 1, strokes: ['C/line'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER', strokesInLayout: true }] }] });
   const box = (align, room) => derive({ name: 'Box', props: {}, variants: [{ name: 'Box', type: 'COMPONENT', layout: 'HORIZONTAL', w: 28, h: 28, strokes: ['C/line'], strokeSides: [4, 4, 4, 4], strokeAlign: align, strokesInLayout: room, children: [] }] }).anatomy.root.border;
   const said = [true, false, undefined].flatMap((r) => [derive(spec(r)).anatomy]).filter((a) => a.root.strokesInLayout !== undefined || a.line.strokesInLayout !== undefined || (a.line.border || {}).inLayout !== undefined);
+  // covers derive: strokes-in-layout stroke-inside
   ok('strokes in layout is said only on a part\'s own inside stroke: never on a frame painting none or a centre-stroked line, whatever the release',
     !said.length && box('INSIDE', true).inLayout === true && box('INSIDE', false).inLayout === undefined && box('OUTSIDE', true).inLayout === undefined && box('CENTER', true).inLayout === undefined, JSON.stringify(said));
 }
@@ -1821,19 +1995,23 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const p = derive({ name: 'Panel', props: { Items: 'SLOT' }, slots: { Items: { settings: { minChildren: 1 }, preferred: ['k-set', 'k-comp', 'k-old'], preferredTypes: ['COMPONENT_SET', 'COMPONENT', null] } },
     variants: [{ name: 'Panel', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'Items', type: 'SLOT', layout: 'VERTICAL' }] }] }).props;
   const slot = Object.values(p).find((x) => x.type === 'slot');
+  // covers derive: slot
   ok('a slot\'s preferred values keep their recorded types by key, none for a key without one', JSON.stringify(slot.preferredTypes) === '{"k-set":"COMPONENT_SET","k-comp":"COMPONENT"}', JSON.stringify(slot));
 }
 // a vector's corners rounded vertex by vertex (snapshot 0.107.0) go into the contract with its paths
 {
   const d = derive({ name: 'Arrow', props: {}, variants: [{ name: 'Arrow', type: 'COMPONENT', w: 15, h: 9, children: [
     { name: 'Carat', type: 'VECTOR', w: 15, h: 9, x: 0, y: 0, radius: 'mixed', vertexRadii: [[7.5, 0, 2]], paths: [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }], fills: ['C/x'] }] }] }).anatomy;
+  // covers derive: vector-shape
   ok('a vector\'s per-vertex radii are carried beside its paths', JSON.stringify(d.carat.vertexRadii) === '[[7.5,0,2]]' && d.carat.radius === 'mixed', JSON.stringify(d.carat));
 }
 // corner smoothing as Figma draws it (figma-fact:smoothing-capped-by-side): cut to the room the shorter side leaves, none on a pill
 {
   const at = (r, w = 80, h = 32) => derive({ name: 'Pill', props: {}, variants: [{ name: 'Pill', type: 'COMPONENT', w, h, radius: r, smoothing: 0.6, children: [] }] }).anatomy.root.smoothing;
+  // covers derive: corner-smoothing
   ok('a corner\'s smoothing is what Figma draws: whole where the side has room, cut where it has less, none on a pill, by the shorter side; four alike as one, corners of several radii kept as stored', at(8) === 0.6 && at(12) === 0.33 && at(16) === undefined && at(999, 114, 44) === undefined && at(12, 32, 80) === 0.33 && at([12, 12, 12, 12]) === 0.33 && at([12, 8, 12, 8]) === 0.6, JSON.stringify([at(8), at(12), at(16), at(999, 114, 44)]));
   const grown = (extra) => derive({ name: 'Pill', props: {}, variants: [{ name: 'Pill', type: 'COMPONENT', w: 80, h: 32, radius: 12, smoothing: 0.6, ...extra, children: [] }] }).anatomy.root.smoothing;
+  // covers derive: corner-smoothing
   ok('…kept as stored where the side can grow: a layer that hugs or fills, or one stretched or scaled with its parent', grown({ sizing: 'HUG/HUG' }) === 0.6 && grown({ sizing: 'FIXED/FILL' }) === 0.6 && grown({ sizing: 'FIXED/FIXED', constraints: 'STRETCH/MIN' }) === 0.6 && grown({ sizing: 'FIXED/FIXED' }) === 0.33);
   const { sameDrawnSmoothing } = require('../snapshot/spec.cjs');
   const node = (s, extra = {}) => ({ cornerSmoothing: s, cornerRadius: 16, width: 97, height: 48, ...extra });

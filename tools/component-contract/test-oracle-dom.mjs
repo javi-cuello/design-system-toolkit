@@ -49,10 +49,13 @@ const TOKENS = { collections: {
   const v = resolver(TOKENS);
   ok('a token resolves in its collection\'s first mode, Figma\'s default', v('bg/base') === '#ffffff' && v('space/2') === 8);
   ok('a token resolves in the mode a part sets on its axis', v('bg/base', { theme: 'dark' }) === '#000000');
+  // covers oracle: var-modes
   ok('a token in each of its modes, for the mode check', JSON.stringify(v.modes('bg/base')) === JSON.stringify({ Light: '#ffffff', Dark: '#000000' }));
   const t = textStyleOf(TOKENS, 'Body', v);
+  // covers oracle: line-height-px letter-spacing-percent font-weight bound-text-fields text-style
   ok('a text style: authored px line height, % letter spacing in px, weight by name, a bound family by its variable', t.lineHeight === 20 && Math.abs(t.letterSpacing - 1.4) < 1e-9 && t.weight === 600 && t.family === 'Inter', JSON.stringify(t));
   const lit = textStyleOf(TOKENS, 'literal 13/18 500 Arial');
+  // covers oracle: font-size font-family
   ok('a literal text style is read from its words', lit.size === 13 && lit.lineHeight === 18 && lit.weight === 500 && lit.family === 'Arial');
 }
 
@@ -64,6 +67,7 @@ const TOKENS = { collections: {
     variants: [{ when: { tone: 'b' }, set: { 'root.background': '#ff0000' } }] };
   const v = resolver(TOKENS);
   const { parts } = expected(c, {}, { value: v, tokens: TOKENS });
+  // covers oracle: item-spacing fill-solid var-color var-float
   ok('expected: gap and fill resolved from their tokens, no stroke where none is drawn', parts.root.gap === 8 && parts.root.background === '#ffffff' && parts.root.stroke.every((x) => x === 0));
   const box = (o = {}) => ({ box: { x: 0, y: 0, w: 40, h: 20 }, inParent: { x: 0, y: 0 }, shown: true, display: 'flex', direction: 'row', gap: { row: 0, column: 8 }, padding: { top: 4, end: 4, bottom: 4, start: 4 }, radius: [6, 6, 6, 6], background: [1, 1, 1, 1], border: [0, 0, 0, 0], borderColour: [null, null, null, null], shadows: [], outline: null, color: [0, 0, 0, 1], fontSize: 14, lineHeight: 20, fontWeight: 600, fontFamily: 'Inter', letterSpacing: 1.4, opacity: 1, ...o });
   const label = (o = {}) => ({ chain: 'label', own: true, ...box({ display: 'block', background: [0, 0, 0, 0], color: [17 / 255, 17 / 255, 17 / 255, 1], ...o }) });
@@ -72,11 +76,14 @@ const TOKENS = { collections: {
   const rows = (root, l, more = []) => compareOne(parts, { root, parts: [l, ...more] }, chains, colours, { at: 'x', value: v });
   ok('a page drawn as the contract says has no rows', rows(box(), label()).length === 0, JSON.stringify(rows(box(), label())));
   const pad = rows(box({ padding: { top: 4, end: 5, bottom: 4, start: 4 } }), label());
+  // covers oracle: padding
   ok('a padding one off is a row, at its side', pad.length === 1 && pad[0].at === 'x/root.padding.end' && pad[0].kind === 'padding', JSON.stringify(pad));
   ok('within the tolerance is the same', rows(box({ padding: { top: 4.005, end: 4, bottom: 4, start: 4 } }), label()).length === 0);
   const mode = rows(box({ background: [0, 0, 0, 1] }), label());
+  // covers oracle: var-modes
   ok('a fill the token takes in another mode is named so', mode.length === 1 && mode[0].kind === 'token in another mode', JSON.stringify(mode));
   const fill = rows(box({ background: [1, 0, 0, 1] }), label());
+  // covers oracle: fill-solid
   ok('any other fill is a fill row', fill.length === 1 && fill[0].kind === 'fill');
   const gone = rows(box(), label({ shown: false }));
   ok('a part the contract draws and the page hides is a row', gone.length === 1 && gone[0].kind === 'part missing' && gone[0].drawn === 'hidden');
@@ -99,6 +106,7 @@ const TOKENS = { collections: {
   const ring = rows(box({ outline: { width: 2, offset: 0, colour: [0, 0, 1, 1], auto: true } }), label());
   ok('the browser\'s own focus ring where the contract draws no stroke is named so', ring.length === 1 && ring[0].kind === 'browser focus ring', JSON.stringify(ring));
   const shadowStroke = compareOne({ ...parts, root: { ...parts.root, stroke: [1, 1, 1, 1], strokeColour: '#000000' } }, { root: box({ shadows: [{ inset: true, x: 0, y: 0, blur: 0, spread: 1, colour: [0, 0, 0, 1] }] }), parts: [label()] }, chains, colours, { at: 'x', value: v });
+  // covers oracle: stroke-inside
   ok('a stroke drawn as an inset shadow is the stroke', shadowStroke.length === 0, JSON.stringify(shadowStroke));
 }
 
@@ -114,6 +122,7 @@ const TOKENS = { collections: {
     assert.ok(!Object.keys(ku).length && JSON.stringify(kp.b.stroke) === '[0,0,0,0]' && kp.b.background === undefined, 'a cleared style and stroke: compared as none, never unread');
   }
   const { parts, unread } = expected(c, {}, { value: resolver(TOKENS), tokens: TOKENS });
+  // covers oracle: constraint-max constraint-center constraint-scale
   ok('max holds the far edge, not x; center holds the centre\'s offset; scale is held to the stored box', parts.end.end === 8 && parts.end.x === undefined && parts.end.y === 4 && parts.mid.cx === 2 && parts.mid.y === undefined && parts.mid.storedPlace && !unread['place that scales'], JSON.stringify(parts));
 }
 
@@ -131,6 +140,7 @@ const TOKENS = { collections: {
     content: { kind: 'container', parent: 'root', width: 'fill', height: 'hug' },
     'content/label': { kind: 'text', parent: 'content', width: 'hug', height: 'hug', absolute: { x: 2, y: 3 }, constraints: { horizontal: 'scale', vertical: 'scale' } } } };
   const { parts, unread } = expected(k, {}, { value: resolver(TOKENS), tokens: TOKENS });
+  // covers oracle: size-hug
   ok('hug and fill sizes and scaling places are held to the stored box, not left unread', parts.root.storedW && parts.content.storedW && parts.content.storedH && parts['content/label'].storedPlace && !unread['width hug'] && !unread['place that scales'], JSON.stringify({ parts, unread }));
   const box = (o) => ({ box: { x: 0, y: 0, w: 100, h: 40 }, inParent: { x: 0, y: 0 }, shown: true, display: 'block', padding: { top: 0, end: 0, bottom: 0, start: 0 }, gap: { row: 0, column: 0 }, radius: [0, 0, 0, 0], background: [0, 0, 0, 0], border: [0, 0, 0, 0], borderColour: [null, null, null, null], shadows: [], outline: null, opacity: 1, ...o });
   const page = (labelW, fontLoaded) => ({ root: box({}), parts: [{ chain: 'content', own: true, ...box({ box: { x: 8, y: 4, w: 84, h: 32 } }) }, { chain: 'content > label', own: true, ...box({ box: { x: 10, y: 7, w: labelW, h: 20 }, fontLoaded }) }] });
@@ -150,6 +160,7 @@ const TOKENS = { collections: {
 /* ── the room a root is drawn in: its content's, or the canvas a root that fills was drawn in ── */
 {
   const wide = { props: { wide: { type: 'boolean', default: false } }, anatomy: { root: { width: 400 } }, variants: [{ when: { wide: true }, set: { 'root.width': 600 } }] };
+  // covers oracle: size-fixed size-hug
   ok('a fixed root is drawn in a room its own width, at each combination; a root that fills in its canvas; a hug root in what it holds',
     /inline-size:1342px/.test(stageOf({ anatomy: { root: { width: 'fill', canvas: { width: 1342 } } } }))
     && /inline-size:400px/.test(stageOf(wide, {})) && /inline-size:600px/.test(stageOf(wide, { wide: true }))
@@ -161,6 +172,7 @@ const TOKENS = { collections: {
   const T = { ...TOKENS, paintStyles: [{ name: 'Fill/Base', paints: [{ type: 'SOLID', color: 'bg/base' }] }, { name: 'Ink', paints: [{ type: 'SOLID', color: '#123456' }] }] };
   const c = { props: {}, anatomy: { root: { kind: 'container', fillStyle: 'Fill/Base' }, t: { kind: 'text', parent: 'root', fillStyle: 'Ink', typography: 'Nowhere' } } };
   const { parts, unread } = expected(c, {}, { value: resolver(T), tokens: T });
+  // covers oracle: fill-style
   ok('a paint style resolves to its value, a fill on a box and a colour on a text', parts.root.background === '#ffffff' && parts.t.color === '#123456' && !unread.fillStyle, JSON.stringify({ parts, unread }));
   ok('a text style with no snapshot record is unread, named "no record"', unread['typography: no record'] === 1, JSON.stringify(unread));
 }
@@ -178,6 +190,7 @@ const TOKENS = { collections: {
 {
   const c = { props: { size: { type: 'enum', values: ['large', 'small'], figmaValues: ['Large', 'Small'], figma: 'Size' }, disabled: { type: 'boolean', figma: 'Disabled', figmaValues: ['False', 'True'] } } };
   const m = comboOfVariant(c, 'Size=Small, Disabled=True');
+  // covers oracle: variant
   ok('a variant\'s name is its combination, by each prop\'s Figma name and spelling', m.size === 'small' && m.disabled === true, JSON.stringify(m));
 }
 
@@ -215,9 +228,11 @@ else {
     const N = namer(f, ELEMENT), root = `${N.root}, ${N.root} > button`;
     const c = Object.values(library).find((x) => x.folder === f);
     const padded = await run(f, `\n${root} { padding-inline-start: 41px !important; }`);
+    // covers oracle: padding
     ok(`a padding changed on ${f}'s page is a padding row`, padded.rows.some((r) => r.kind === 'padding' && /root\.padding\.start$/.test(r.at)) && padded.rows.length > base[f].rows.length, JSON.stringify(padded.rows.slice(0, 3)));
     const filled = await run(f, `\n${root} { background: rgb(1, 2, 3) !important; }`);
     const fillRows = filled.rows.filter((r) => /\/root\.background$/.test(r.at));
+    // covers oracle: fill-solid
     ok(`a fill changed on ${f}'s page is a fill row at every combination, of the fill kind exactly`, fillRows.length === filled.combinations && fillRows.every((r) => r.kind === 'fill'), JSON.stringify(fillRows.slice(0, 3)));
     // every part the contract draws, hidden by its own part attribute, is a part-missing row at every combination it is drawn
     const own = Object.keys(c.anatomy).filter((id) => id !== 'root' && !id.split('/').slice(0, -1).some((_, i, a) => (c.anatomy[a.slice(0, i + 1).join('/')] || {}).kind === 'instance'));
@@ -233,6 +248,7 @@ else {
         dot: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10 } },
       variants: [{ when: { wide: true }, set: { 'root.width': 600 } }] };
     const roomed = await measureComponent({ library: { ...library, 'Room panel': { ...panel, folder: 'room-panel' } }, folder: 'room-panel', tokensCss, settingsOf: () => undefined, tokens, browserEndpoint: browser.endpoint, faces });
+    // covers oracle: size-fixed
     ok('a fixed root renders at its width in its room, and a variant\'s own width in its own room', !roomed.error && roomed.combinations === 2 && !roomed.rows.some((r) => /\/root\.(width|height)$/.test(r.at)), JSON.stringify(roomed.error || roomed.rows.slice(0, 4)));
     // with no face served for its text, every combination that draws text is one row naming the face, and none is
     // measured in the machine's fallback

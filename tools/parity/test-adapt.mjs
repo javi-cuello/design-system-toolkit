@@ -46,6 +46,7 @@ const F = (o) => ({ name: 'F', type: 'FRAME', w: 1, h: 1, sizing: 'HUG/HUG', ...
 const two = [{ name: 'A', type: 'FRAME', x: 0, y: 0, w: 4, h: 4, sizing: 'FIXED/FIXED' }, { name: 'B', type: 'FRAME', x: 6, y: 0, w: 4, h: 6, sizing: 'FIXED/FIXED' }];
 
 // ---- text -----------------------------------------------------------------------
+// covers parity: text-style font-family font-size font-weight
 ok('a text style becomes family, size, weight and line height; 0 letter spacing says nothing', (() => {
   const g = of({ name: 'L', type: 'TEXT', w: 42, h: 16, sizing: 'HUG/HUG', textStyle: 'Label/md-medium' });
   return g['font-family'] === 'Inter' && g['font-size'] === '16px' && g['font-weight'] === '500' && g['line-height'] === '16px' && g['letter-spacing'] === undefined;
@@ -53,23 +54,28 @@ ok('a text style becomes family, size, weight and line height; 0 letter spacing 
 // Review 2026-10-02 item 9: the plugin stores a style's letter spacing in em
 // (a ratio of its size), and the adapter emitted it as px: -2% on a 48px
 // heading expected -0.02px where Chrome computes -0.96px.
+// covers parity: letter-spacing-percent letter-spacing-px line-height-percent
 ok('a style\'s letter spacing is a ratio of its size, a layer\'s % is too, and a layer\'s px stays px; a fractional line height resolves',
   of({ name: 'H', type: 'TEXT', w: 100, h: 55, sizing: 'HUG/HUG', textStyle: 'Heading/lg' })['letter-spacing'] === '-0.96px'
   && of({ name: 'H', type: 'TEXT', w: 100, h: 55, sizing: 'HUG/HUG', textStyle: 'Heading/lg', letterSpacing: '5%' })['letter-spacing'] === '2.4px'
   && of({ name: 'H', type: 'TEXT', w: 100, h: 55, sizing: 'HUG/HUG', textStyle: 'Heading/lg', letterSpacing: 0.5 })['letter-spacing'] === '0.5px'
   && of({ name: 'H', type: 'TEXT', w: 100, h: 55, sizing: 'HUG/HUG', textStyle: 'Heading/lg' })['line-height'] === '55.2px');
 // Project C's old adapter took the style's line height whatever the layer said
+// covers parity: line-height-percent
 ok('a layer\'s own line height overrides the style\'s', of({ name: 'L', type: 'TEXT', w: 42, h: 16, sizing: 'HUG/HUG', textStyle: 'Label/md-medium', lineHeight: '150%' })['line-height'] === '24px');
+// covers parity: var-modes bound-text-fields
 ok('the type scale resolves in the type tier\'s mode, through the variable the style binds',
   of({ name: 'B', type: 'TEXT', w: 1, h: 1, sizing: 'HUG/HUG', textStyle: 'Body/md' }, { typeTier: 'mobile' })['font-size'] === '14px'
   && of({ name: 'B', type: 'TEXT', w: 1, h: 1, sizing: 'HUG/HUG', textStyle: 'Body/md' }, { typeTier: 'desktop' })['line-height'] === '24px');
 ok('a text style the snapshot does not hold is a finding, not a skipped layer',
   of({ name: 'L', type: 'TEXT', w: 42, h: 16, sizing: 'HUG/HUG', textStyle: 'Label/gone' })['font-family'] === 'unresolved: text style Label/gone');
 // Project C's old adapter asserted LEFT/CENTER only on FILL text (A17)
+// covers parity: align-left-center-right
 ok('text align needs room: a FIXED or FILL box aligns, a hugging one does not',
   of({ name: 'T', type: 'TEXT', w: 10, h: 10, sizing: 'FIXED/HUG', textAlign: 'CENTER' })['text-align'] === 'center'
   && of({ name: 'T', type: 'TEXT', w: 10, h: 10, sizing: 'HUG/HUG', textAlign: 'LEFT' })['text-align'] === undefined);
 // A22: one row each, and the design's own cut exempts it
+// covers parity: truncation-ending max-lines
 ok('text owes a fits check unless the design cuts it',
   of({ name: 'T', type: 'TEXT', w: 10, h: 10, sizing: 'HUG/HUG' })['-clipped'] === 'no'
   && of({ name: 'T', type: 'TEXT', w: 10, h: 10, sizing: 'HUG/HUG', truncate: true })['-clipped'] === undefined
@@ -87,19 +93,24 @@ ok('an unresolvable token is a finding, excused only by a waiver that names it',
 })());
 
 // ---- fills (A13, A14, A15) ------------------------------------------------------------
+// covers parity: fill-solid text-fill var-color var-modes
 ok('a fill is color on text, background-color on a frame, and the tier decides the value',
   of({ name: 'L', type: 'TEXT', w: 1, h: 1, sizing: 'HUG/HUG', fills: ['Colour/Text/inverse'] }).color === 'rgba(18, 18, 18, 1)'
   && of(F({ fills: ['Colour/Text/inverse'] }), { tier: 'Light' })['background-color'] === 'rgba(253, 253, 253, 1)');
 // Project C's old adapter asserted background-color on a path (A14)
+// covers parity: vector-shape
 ok('a VECTOR has no CSS box and its paint is `fill`', (() => {
   const g = of({ name: 'Icon', type: 'VECTOR', w: 14, h: 14, sizing: 'FIXED/FIXED', fills: ['Colour/Text/inverse'] });
   return g.width === undefined && g.fill === 'rgba(18, 18, 18, 1)' && g['background-color'] === undefined;
 })());
 // Project C's old adapter skipped a literal (A13)
+// covers parity: fill-solid
 ok('a literal fill is still drawn, so it is still judged', of(F({ fills: ['#ff0000'] }))['background-color'] === 'rgba(255, 0, 0, 1)');
+// covers parity: fill-multiple
 ok('an image above the bottom paint is content; another stack is said, not guessed (A15)',
   of(F({ fills: ['Colour/Text/inverse', 'IMAGE:FILL'] }))['background-color'] === 'rgba(18, 18, 18, 1)'
   && /^unresolved: a stack/.test(of(F({ fills: ['Colour/Text/inverse', '#ffffff'] }))['background-color']));
+// covers parity: fill-style fill-linear
 ok('a colour style is its gradient; one the snapshot lacks is a finding',
   of(F({ fillStyle: 'Background/brand', fills: [] }))['background-image'].angle === 90
   && /^unresolved: colour style/.test(of(F({ fillStyle: 'Background/gone' }))['background-color']));
@@ -114,22 +125,26 @@ ok('a colour style is its gradient; one the snapshot lacks is a finding',
 const grad = (transform, stops = [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }]) => of(F({ fills: [{ type: 'GRADIENT_LINEAR', angle: 135, ...(transform ? { transform } : {}), stops }] }))['background-image'];
 const paints = (e, image, w, h) => KINDS.gradient.compare(e, { image, w, h }, {}, {});
 const RB = (head, a = 0, b = 100) => `linear-gradient(${head}, rgb(255, 0, 0) ${a}%, rgb(0, 0, 255) ${b}%)`;
+// covers parity: fill-linear
 ok('a gradient\'s direction is its transform\'s on the box, as two real renders show', (() => {
   const [W, H] = [1728, 660], header = grad([[W * W / (W * W + H * H), H * H / (W * W + H * H), 0], [0, 1, 0]]);
   const [w, h] = [912, 142], block = grad([[w / (w + h), h / (w + h), 0], [0, 1, 0]]);
   return paints(header, RB('110.9deg'), W, H) && !paints(header, RB('135deg'), W, H) && !paints(header, RB('159.1deg'), W, H)
     && paints(block, RB('135deg'), w, h) && !paints(block, RB('to right bottom'), w, h) && !paints(block, RB('98.85deg'), w, h);
 })());
+// covers parity: fill-linear
 ok('a corner keyword is resolved on the box, as CSS resolves it', (() => {
   const [w, h] = [1000, 100];
   const e = grad([[w * w / (w * w + h * h), h * h / (w * w + h * h), 0], [0, 1, 0]]);   // perpendicular on the box
   const corner = grad([[0.5, 0.5, 0], [0, 1, 0]]);                                        // perpendicular in the unit square
   return !paints(e, RB('to right bottom'), w, h) && paints(corner, RB('to right bottom'), w, h) && paints(corner, RB('to right bottom'), 100, 100) && paints(corner, RB('135deg'), 100, 100);
 })());
+// covers parity: gradient-stops
 ok('stops fall where the transform puts them on CSS\'s corner-to-corner line', (() => {
   const e = grad([[0.5, 0, 0.25], [0, 1, 0]], [{ position: 0.25, color: '#ff0000' }, { position: 0.75, color: '#0000ff' }]);
   return paints(e, RB('90deg', 0, 100), 400, 100) && !paints(e, RB('90deg', 25, 75), 400, 100);
 })());
+// covers parity: fill-linear
 ok('without a transform an axis-aligned angle is judged and a diagonal is said, not guessed', (() => {
   const flat = of(F({ fills: [{ type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }] }] }))['background-image'];
   return paints(flat, RB('90deg'), 900, 100) && paints(flat, RB('to right'), 900, 100) && !paints(flat, RB('270deg'), 900, 100)
@@ -138,6 +153,7 @@ ok('without a transform an axis-aligned angle is judged and a diagonal is said, 
 
 // a radial gradient: its ellipse in percentages of the box (values.mjs radialOf) against Chrome's computed radial, the
 // middle left out; a turned one said (2026-11-28)
+// covers parity: fill-radial gradient-stops
 ok('a radial gradient is judged by its ellipse and stops; a turned one is said', (() => {
   const rad = (transform) => of(F({ fills: [{ type: 'GRADIENT_RADIAL', transform, stops: [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }] }] }))['background-image'];
   const e = rad([[1, 0, 0], [0, 1, 0]]);
@@ -148,12 +164,14 @@ ok('a radial gradient is judged by its ellipse and stops; a turned one is said',
 
 // an effect with no style is judged from the layers the snapshot records, top first as box-shadow lists them; an older
 // snapshot's word alone is said (2026-11-28)
+// covers parity: drop-shadow shadow-multiple shadow-spread
 ok('an effect with no style is its recorded layers, Figma\'s last on top; without them it is said', (() => {
   const lit = of(F({ effect: 'literal', effects: ['DROP_SHADOW', 'DROP_SHADOW'], effectLayers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 0, spread: 2, color: 'rgb(255 0 0)' }, { type: 'DROP_SHADOW', x: 0, y: 2, blur: 0, spread: 2, color: 'rgb(0 0 255)' }] }))['box-shadow'];
   return lit === '0px 2px 0px 2px rgba(0, 0, 255, 1), 0px 2px 0px 2px rgba(255, 0, 0, 1)' && /^unresolved: an unbound effect, whose values this older snapshot/.test(of(F({ effect: 'literal', effects: ['DROP_SHADOW'] }))['box-shadow']);
 })());
 // a gradient stroke, as the contract paints it: in the layout, all round and square, a border whose border-image is the
 // gradient; off the layout it is said, never "[object Object]" (2026-11-28)
+// covers parity: stroke-gradient
 ok('a gradient stroke is judged as border-image where it takes room; off the layout it is said', (() => {
   const g = { type: 'GRADIENT_LINEAR', angle: 90, transform: [[1, 0, 0], [0, 1, 0]], stops: [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }] };
   const a = doc(F({ w: 40, h: 20, strokes: [g], strokeAlign: 'INSIDE', strokeSides: [2, 2, 2, 2] })).assertions;
@@ -164,11 +182,13 @@ ok('a gradient stroke is judged as border-image where it takes room; off the lay
 })());
 
 // ---- layout ---------------------------------------------------------------------------------
+// covers parity: padding var-float
 ok('padding is four properties, each preferring its bound token',
   of(F({ pad: [12, 4, 12, 4], bindings: { pad: ['Spacing/12', null, 'Spacing/12', null] } }))['padding-top'] === '12px'
   && of(F({ pad: [12, 4, 12, 4] }))['padding-right'] === '4px');
 // A5: Project D's adapter asserted row-gap whatever the axis, with one child,
 // and never a gap of 0; Project C's read column-gap unless it was unset
+// covers parity: item-spacing
 ok('a gap is the primary axis\'s, between two in-flow children, 0 included',
   of(F({ w: 40, h: 8, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'MIN/MIN', gap: 12, children: two }))['column-gap'] === '12px'
   && of(F({ w: 8, h: 40, sizing: 'FIXED/FIXED', layout: 'VERTICAL', align: 'MIN/MIN', gap: 0, children: two }))['row-gap'] === '0px'
@@ -177,12 +197,14 @@ ok('a gap is the primary axis\'s, between two in-flow children, 0 included',
 // A6: Project C asserted space-between with no space to distribute
 // Review 2026-10-02 item 40: the leftover itemSpacing of a SPACE_BETWEEN frame
 // was taken as space its children use, so 2px between two boxes read as none.
+// covers parity: item-spacing-auto
 ok('SPACE_BETWEEN distributes where there is free space, and never gaps; its leftover spacing takes none', (() => {
   const roomy = of(F({ w: 40, h: 8, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'SPACE_BETWEEN/CENTER', gap: 16, children: two }));
   const leftover = of(F({ w: 10, h: 8, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'SPACE_BETWEEN/CENTER', gap: 16, children: two }));
   const flush = of(F({ w: 8, h: 8, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'SPACE_BETWEEN/CENTER', gap: 16, children: two }));
   return roomy['justify-content'] === 'space-between' && roomy['column-gap'] === undefined && leftover['justify-content'] === 'space-between' && flush['justify-content'] === undefined;
 })());
+// covers parity: layout-direction main-align-start-center-end cross-align cross-align-baseline
 ok('auto layout states a direction and an alignment on each axis', (() => {
   const col = of(F({ w: 1416, h: 109, sizing: 'FILL/FIXED', layout: 'VERTICAL', align: 'MIN/CENTER', children: two }));
   const row = of(F({ w: 40, h: 10, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'MAX/BASELINE', wrap: false, children: two }));
@@ -190,18 +212,22 @@ ok('auto layout states a direction and an alignment on each axis', (() => {
 })());
 // the first engine asserted flex-wrap on every frame: 240 rows on children that
 // fit on one line, where `wrap` and `nowrap` draw the same line
+// covers parity: wrap
 ok('wrapping is asserted only where the children do not fit on one line', (() => {
   const fits = of(F({ w: 40, h: 10, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', wrap: false, children: two }));
   const tight = of(F({ w: 8, h: 10, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', gap: 2, wrap: true, children: two }));
   return fits['flex-wrap'] === undefined && tight['flex-wrap'] === 'wrap';
 })());
+// covers parity: item-spacing-auto
 ok('SPACE_BETWEEN with one child is the start, as Figma and CSS both place it',
   of(F({ w: 200, h: 20, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'SPACE_BETWEEN/MIN', children: [two[0]] }))['justify-content'] === 'flex-start');
+// covers parity: main-align-start-center-end cross-align
 ok('alignment is asserted only where there is free space', (() => {
   const snug = of(F({ w: 16, h: 16, sizing: 'FIXED/FIXED', layout: 'VERTICAL', align: 'CENTER/CENTER', children: [{ name: 'T', type: 'VECTOR', x: 0, y: 0, w: 16, h: 16, sizing: 'FIXED/FIXED' }] }));
   const padded = of(F({ w: 200, h: 40, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'CENTER/CENTER', pad: [12, 68, 12, 68], children: [{ name: 'B', type: 'FRAME', x: 68, y: 12, w: 64, h: 16, sizing: 'FIXED/FIXED' }] }));
   return snug['justify-content'] === undefined && padded['align-items'] === undefined;
 })());
+// covers parity: clips-content
 ok('a clip is asserted only where a child leaves the frame',
   of(F({ w: 100, h: 20, sizing: 'FIXED/FIXED', clips: true, children: [{ name: 'L', type: 'TEXT', x: 0, y: 0, w: 80, h: 20, sizing: 'HUG/HUG' }] })).overflow === undefined
   && of(F({ w: 100, h: 20, sizing: 'FIXED/FIXED', clips: true, children: [{ name: 'L', type: 'TEXT', x: 0, y: 0, w: 140, h: 20, sizing: 'HUG/HUG' }] })).overflow === 'hidden');
@@ -216,6 +242,7 @@ ok('a clip is asserted only where a child leaves the frame',
 // height, the biggest child's across it, none through a fixed size.
 const T = (o) => ({ name: 'T', type: 'TEXT', w: 30, h: 16, sizing: 'HUG/HUG', ...o });
 const within = (node, prop, layer = '$root', layers = {}) => (doc(node, layer, layers).assertions.find((a) => a.prop === prop) || {}).within;
+// covers parity: size-fixed size-hug
 ok('a FIXED axis is exact, and a hugging one is within a pixel per text box in series on that axis', (() => {
   const row = F({ w: 66, h: 16, layout: 'HORIZONTAL', children: [T(), T({ name: 'U' })] });
   const col = F({ w: 30, h: 32, layout: 'VERTICAL', children: [T(), T({ name: 'U' }), F({ name: 'Fixed', w: 30, h: 40, sizing: 'FIXED/FIXED', children: [T({ name: 'In' })] })] });
@@ -228,20 +255,24 @@ ok('a FIXED axis is exact, and a hugging one is within a pixel per text box in s
 })());
 // The first engine asserted a filled text box's width, and failed five
 // components whose words sit exactly where Figma draws them in a box that hugs.
+// covers parity: size-fill-main
 ok('a text box filling its row is asked its width only where its words are aligned in it', (() => {
   const row = (align) => F({ w: 300, h: 16, sizing: 'FIXED/HUG', layout: 'HORIZONTAL', children: [T({ name: 'L', w: 300, sizing: 'FILL/HUG', textAlign: align })] });
   return of(row('LEFT'), {}, 'L', { L: '.l' }).width === undefined && of(row('CENTER'), {}, 'L', { L: '.l' }).width === '300px'
     && of(row('LEFT'), {}, 'L', { L: '.l' }).height === '16px';
 })());
+// covers parity: size-fill-main
 ok('a filling box takes its parent\'s slack, and its siblings\' along the parent\'s run', (() => {
   const page = F({ w: 400, h: 100, sizing: 'FIXED/HUG', layout: 'HORIZONTAL', children: [T(), F({ name: 'Fill', w: 370, h: 16, sizing: 'FILL/HUG', layout: 'VERTICAL', children: [T({ name: 'A' }), T({ name: 'B' })] })] });
   return within(page, 'width', 'Fill', { Fill: '.fill' }) === 1 && within(page, 'height', 'Fill', { Fill: '.fill' }) === 2;
 })());
 // Project C asserted width == minWidth, wrong as soon as content grows
+// covers parity: min-width
 ok('min-width is its own property, never the width', (() => {
   const g = of(F({ w: 120, h: 40, sizing: 'HUG/FIXED', minWidth: 40 }));
   return g['min-width'] === '40px' && g.width === '120px';
 })());
+// covers parity: max-width var-float
 ok('a token naming the window a frame was drawn in is the project\'s canvas, not a value',
   of(F({ maxHeight: 900, bindings: { maxHeight: 'Viewport/height' } }), { parity: { canvas: ['Viewport/'] } })['max-height'] === undefined
   && of(F({ maxHeight: 900, bindings: { maxHeight: 'Viewport/height' } }))['max-height'] === '900px');
@@ -251,10 +282,12 @@ ok('a layer on its ancestor\'s element has that ancestor\'s box', (() => {
   return !label.assertions.some((a) => a.prop === 'width' || a.prop === 'height') && doc(tree, 'Label', { Label: '.label' }).assertions.some((a) => a.prop === 'width');
 })());
 // A9: Project D's adapter compared the string, so 999px against a drawn 22px pill differed
+// covers parity: radius-uniform radius-full var-float
 ok('a radius is compared as CSS draws it, scaled to fit the box',
   KINDS.radius.compare('999px', { r: '22px', w: 80, h: 44 }, {}, {}) && KINDS.radius.compare('50%', { r: '999px', w: 40, h: 40 }, {}, {})
   && !KINDS.radius.compare('8px', { r: '4px', w: 80, h: 44 }, {}, {}) && of(F({ radius: 999, bindings: { radius: 'Radius/full' } }))['border-radius'] === '999px');
 // A10 lives in the schema: an opacity of 0.4 against 1 differs whatever lengths allow
+// covers parity: opacity var-float
 ok('an opacity bound to a token resolves through the token', of(F({ opacity: 0, bindings: { opacity: 'State/Loading/opacity' } })).opacity === '0');
 
 // ---- strokes (A1–A4) ------------------------------------------------------------------------
@@ -262,42 +295,51 @@ const S = (o) => F({ strokes: ['Colour/Text/inverse'], strokeAlign: 'INSIDE', ..
 // strokes by what Figma draws (spec.cjs strokeEffect): a dash on a layer painting no stroke is no border style; a box
 // with no auto layout holding children draws its inside stroke over them (a ring), with auto layout including strokes a border
 { const kid = [{ name: 'k', type: 'FRAME', w: 4, h: 4 }];
+  // covers parity: stroke-dash stroke-inside strokes-in-layout
   ok('a dash draws only where a stroke does; an inside stroke takes room only on an auto layout of its own, where children sit',
     !Object.keys(of(F({ dashed: [2, 2] }))).some((k) => /border-.*-style/.test(k)) && Object.keys(of(S({ dashed: [2, 2], strokeSides: [1, 1, 1, 1] }))).some((k) => /border-.*-style/.test(k))
     && of(S({ strokeSides: [1, 1, 1, 1], strokesInLayout: true, children: kid }))['-inner-ring-width'] === '1px'
     && of(S({ strokeSides: [1, 1, 1, 1], strokesInLayout: true, layout: 'HORIZONTAL', children: kid }))['border-top-width'] !== undefined); }
 // A1: Project D's adapter read strokeSides as flags and asserted 1px
+// covers parity: stroke-per-side stroke-weight var-float
 ok('a side\'s stroke width is its weight, or its bound token', of(S({ strokeSides: [0, 0, 3, 0], strokesInLayout: true }))['border-bottom-width'] === '3px'
   && of(S({ strokeSides: [2, 2, 2, 2], strokesInLayout: true, bindings: { strokeWeight: ['Stroke/2', 'Stroke/2', 'Stroke/2', 'Stroke/2'] } }))['border-left-width'] === '2px');
 // A3: Project C never compared a border's colour
+// covers parity: stroke-per-side stroke-solid
 ok('a border is asked its colour per side, where the side has a stroke', (() => {
   const g = of(S({ strokeSides: [1, 0, 1, 0], strokesInLayout: true }));
   return g['border-top-color'] === 'rgba(18, 18, 18, 1)' && g['border-right-width'] === '0px' && g['border-right-color'] === undefined;
 })());
+// covers parity: stroke-weight
 ok('a stroke width is exact where lengths are not', !KINDS.strokeWidth.compare('1px', '0px', {}, { length: 1 }) && KINDS.length.compare('1px', '0px', {}, { length: 1 }));
 // A2: Project C accepted a border or any ring whatever the flag said
+// covers parity: stroke-inside strokes-in-layout
 ok('an inside stroke is a border when Figma includes it in the layout', of(S({ strokeSides: [1, 1, 1, 1], strokesInLayout: true }))['box-shadow'] === undefined);
 // The first engine demanded an inset shadow for a four-sided ring, and failed an
 // avatar whose ring is an outline drawn 1px inward: the same ring, and the one
 // that paints over an image child as Figma paints a frame's stroke over its
 // content. A ring is asserted as the ring the probe reads, outline or shadow.
+// covers parity: stroke-inside stroke-per-side
 ok('and drawn over the content when it is not — a ring on four sides, an inset edge on one', (() => {
   const ring = of(S({ strokeSides: [1, 1, 1, 1], strokesInLayout: false }));
   return ring['-inner-ring-width'] === '1px' && ring['-inner-ring-color'] === 'rgba(18, 18, 18, 1)' && ring['-ring-width'] === undefined
     && ring['box-shadow'] === undefined && ring['border-top-width'] === undefined
     && of(S({ strokeSides: [0, 0, 2, 0], strokesInLayout: false }))['box-shadow'] === 'inset 0px -2px 0px 0px rgba(18, 18, 18, 1)';
 })());
+// covers parity: stroke-inside effect-style
 ok('a stroke ring and an effect style share the one box-shadow property',
   of(S({ strokeSides: [1, 1, 1, 1], strokesInLayout: false, effect: 'Button/primary' }))['box-shadow']
     === 'inset 0px 0px 0px 1px rgba(18, 18, 18, 1), 0px 0px 0px 3px rgba(22, 22, 22, 0.116)');
 // Item 40 of the 2026-10-02 review: an OUTSIDE ring beside an effect was
 // held to an outline, one spelling of two that paint the same.
+// covers parity: stroke-outside stroke-center effect-style
 ok('an OUTSIDE ring beside an effect style is one of box-shadow\'s layers, as an INSIDE ring is; a CENTER one stays an outline', (() => {
   const g = of(S({ strokeAlign: 'OUTSIDE', strokeSides: [1, 1, 1, 1], effect: 'Button/primary' }));
   const c = of(S({ strokeAlign: 'CENTER', strokeSides: [2, 2, 2, 2], effect: 'Button/primary' }));
   return g['box-shadow'] === '0px 0px 0px 1px rgba(18, 18, 18, 1), 0px 0px 0px 3px rgba(22, 22, 22, 0.116)' && g['-ring-width'] === undefined && c['-ring-offset'] === '-1px';
 })());
 // Item 40: the plugin listed counterAxisSpacing as recorded under `gap`, and never recorded it.
+// covers parity: wrap counter-axis-spacing
 ok('a wrapping frame\'s line spacing is the cross-axis gap where the snapshot records one, and nothing where it does not', (() => {
   // 4 + 8 + 4 in 12 overruns, so the two lines and the 24 between them are drawn
   const wrapped = of(F({ w: 12, h: 40, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'MIN/MIN', wrap: true, gap: 8, crossGap: 24, children: two }));
@@ -317,6 +359,7 @@ ok('gate 10 counts a rule read where it shows only past the drawn size, and stil
     return !asDrawn.some((l) => l.startsWith('crossGap')) && dead.some((l) => l.startsWith('zzUnread'));
   } finally { delete SPEC_KEYS.zzUnread; }
 })());
+// covers parity: vector-shape stroke-weight
 ok('a line is a border on its leading edge whatever its alignment; any other path has a stroke', (() => {
   const line = of(S({ type: 'VECTOR', w: 378, h: 0, sizing: 'FILL/FIXED', strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }));
   const upright = of(S({ type: 'VECTOR', w: 0, h: 40, sizing: 'FIXED/FILL', strokeSides: [1, 1, 1, 1] }));
@@ -325,12 +368,14 @@ ok('a line is a border on its leading edge whatever its alignment; any other pat
     && path.stroke === 'rgba(18, 18, 18, 1)' && path['stroke-width'] === '2px' && path['border-left-width'] === undefined;
 })());
 // A4: Project D's adapter asserted nothing for OUTSIDE; Project C an inset edge
+// covers parity: stroke-outside stroke-center stroke-per-side
 ok('an OUTSIDE edge is an outer shadow, a four-sided one a ring, CENTER a ring half in', (() => {
   const edge = of(S({ strokeAlign: 'OUTSIDE', strokeSides: [0, 0, 1, 0] }));
   const ring = of(S({ strokeAlign: 'OUTSIDE', strokeSides: [2, 2, 2, 2] }));
   const centre = of(S({ strokeAlign: 'CENTER', strokeSides: [2, 2, 2, 2] }));
   return edge['box-shadow'] === '0px 1px 0px 0px rgba(18, 18, 18, 1)' && ring['-ring-width'] === '2px' && ring['-ring-offset'] === '0px' && centre['-ring-offset'] === '-1px';
 })());
+// covers parity: stroke-outside clips-content
 ok('an OUTSIDE stroke on an edge flush with a clipping ancestor is not drawn', (() => {
   const content = { name: 'Content', type: 'FRAME', x: 0, y: 0, w: 422, h: 40, sizing: 'FIXED/FIXED', strokes: ['Colour/Text/inverse'], strokeAlign: 'OUTSIDE', strokeSides: [0, 0, 1, 0] };
   const list = (clips, y) => F({ name: 'List', clips, w: 422, h: 120, sizing: 'FIXED/FIXED', children: [{ name: 'Row', type: 'FRAME', x: 0, y, w: 422, h: 40, sizing: 'FIXED/FIXED', children: [content] }] });
@@ -341,6 +386,7 @@ ok('an OUTSIDE stroke on an edge flush with a clipping ancestor is not drawn', (
 })());
 
 // ---- effects (A19, A20) ------------------------------------------------------------------------
+// covers parity: drop-shadow inner-shadow shadow-multiple effect-style var-color var-modes
 ok('an effect style becomes a box-shadow, top layer first, a bound colour in the tier', (() => {
   const g = of(F({ effect: 'Elevation/raised', effects: ['INNER_SHADOW', 'DROP_SHADOW'] }), { tier: 'Light' });
   return g['box-shadow'] === '0px 2px 8px 0px rgba(253, 253, 253, 1), inset 0px 0px 0px 1px rgba(22, 22, 22, 0.116)'
@@ -358,6 +404,7 @@ ok('an effect or stroke a sibling variant draws, dropped here, is an absence to 
 // ---- review 2026-10-02 -------------------------------------------------------------------------
 // item 13: an INSIDE stroke in layout is inside the box, so 1px of "free" space
 // beside a 1px stroke is no choice to observe
+// covers parity: strokes-in-layout
 ok('an INSIDE stroke that takes room leaves no free space to align in; one drawn over the content does', (() => {
   const kid = [{ name: 'A', type: 'FRAME', x: 1, y: 1, w: 8, h: 8, sizing: 'FIXED/FIXED' }];
   const box = (inLayout) => of(F({ w: 10, h: 10, sizing: 'HUG/HUG', layout: 'HORIZONTAL', align: 'CENTER/CENTER', strokes: ['Colour/Text/inverse'], strokeSides: [1, 1, 1, 1], strokeAlign: 'INSIDE', strokesInLayout: inLayout, children: kid }));
@@ -386,6 +433,7 @@ ok('a text prop is known by its type in the library, not by " text" in its name'
   return w({}).within === 0 && w({ propTypes: new Map([['Button', { Label: 'TEXT', Size: ['lg'] }]]) }).within === 2;
 })());
 // item 40: silent skips are findings, and every CSS asserted is CSS
+// covers parity: blend-standard blend-plus-lighter case-small-caps stroke-dash
 ok('a mixed radius, a blur and LINEAR_BURN are unresolved; small caps are font-variant-caps; LINEAR_DODGE is plus-lighter; dashed is on the side drawn', (() => {
   const snap = { ...SNAPSHOT, effects: [...SNAPSHOT.effects, { name: 'Blur/soft', layers: [{ type: 'LAYER_BLUR', radius: 8 }] }] };
   const blur = of(F({ effect: 'Blur/soft' }), { snapshot: snap });
@@ -399,6 +447,7 @@ ok('a mixed radius, a blur and LINEAR_BURN are unresolved; small caps are font-v
 
 // ---- focus ring (A21) ----------------------------------------------------------------------------
 // Project C took the ring as INSIDE and against the variant root
+// covers parity: state-focus
 ok('a focus ring is the ring the browser draws: width, offset from the box it rings, colour', (() => {
   const ring = (strokeAlign, w) => ({ name: 'Focus ring', type: 'RECTANGLE', w, h: 52, x: -4, y: -4, strokes: ['Colour/Text/inverse'], strokeSides: [2, 2, 2, 2], strokeAlign });
   const P = { parity: { variants: { focusRing: 'focus ring' } } };
@@ -408,6 +457,7 @@ ok('a focus ring is the ring the browser draws: width, offset from the box it ri
 })());
 // 2026-10-25: one project wrote the ring layer's radius on the box, and every
 // offset ring drew 4px rounder than Figma; nothing measured a ring's corners.
+// covers parity: state-focus
 ok('a focus ring asserts its outer corners as the ring layer draws them, a pill capped at half its side', (() => {
   const ring = (radius) => ({ name: 'Focus ring', type: 'RECTANGLE', w: 74, h: 52, x: -4, y: -4, radius, strokes: ['Colour/Text/inverse'], strokeSides: [2, 2, 2, 2], strokeAlign: 'INSIDE' });
   const P = { parity: { variants: { focusRing: 'focus ring' } } };
@@ -423,6 +473,7 @@ ok('a focus ring is the layer the project names as one (parity.variants.focusRin
 })());
 
 // code-standard 66: a placed part ringing itself inside a ringed holder passed every assertion
+// covers parity: state-focus
 ok('a focus variant draws at most as many outlines in the ring\'s colour as Figma draws rings, counted on the root; no other variant counts', (() => {
   const ring = { name: 'Focus ring', type: 'RECTANGLE', w: 74, h: 52, x: -4, y: -4, strokes: ['Colour/Text/inverse'], strokeSides: [2, 2, 2, 2], strokeAlign: 'INSIDE' };
   const tree = F({ w: 66, h: 44, sizing: 'FIXED/FIXED', children: [ring] });
@@ -435,6 +486,7 @@ ok('a focus variant draws at most as many outlines in the ring\'s colour as Figm
 
 // ---- presence (A18) ----------------------------------------------------------------------------
 // Project D's adapter mapped an absent layer to no selector, so it could never be seen drawn
+// covers parity: hidden-layer
 ok('a layer this variant lacks is absent, and still measured unless another layer is drawn as its element or it sits in an instance whose insides were not recorded', (() => {
   const d = docs(F({ children: [{ name: 'Chevron', type: 'INSTANCE', w: 1, h: 1, sizing: 'FIXED/FIXED' }] }), { Check: '.check', Ring: '.root', 'Chevron > Icon': '.chevron path' });
   const check = d.find((x) => x.layer === 'Check'), ring = d.find((x) => x.layer === 'Ring');
@@ -469,6 +521,7 @@ ok('a null selector is structural; a path that skips a level resolves to nothing
 
 // ---- what a project opts into: position, instance props, children, copy ----------------------------
 const P = { parity: { position: true, props: { rename: { Role: 'variant' }, skip: ['State', 'Disabled', 'Breakpoint'], swap: 'icon' } } };
+// covers parity: position-xy layout-none
 ok('position is judged against the nearest measured ancestor, on the axis its layout leaves free', (() => {
   const leaf = { name: 'Leaf', type: 'FRAME', x: 5, y: 6, w: 10, h: 10, sizing: 'FIXED/FIXED' };
   const tree = F({ w: 500, h: 500, layout: 'VERTICAL', children: [{ name: 'Between', type: 'FRAME', x: 100, y: 200, w: 50, h: 50, layout: 'NONE', children: [leaf] }] });
@@ -476,6 +529,7 @@ ok('position is judged against the nearest measured ancestor, on the axis its la
   const rows = diff(d, { $root: { self: 0, left: 0, top: 0 }, 'Between > Leaf': { self: 1, left: 105, top: 300 } }, { tolerances: { position: 4 } }).filter((r) => r.layer === 'Between > Leaf' && r.prop.startsWith('-'));
   return rows.map((r) => `${r.prop}:${r.kind}`).join() === '-x:match' && docs(tree, { 'Between > Leaf': '.l' }).find((x) => x.layer !== '$root').assertions.every((a) => a.prop !== '-x');
 })());
+// covers parity: rotation
 ok('a rotated layer answers with the box the eye sees, and its turn with the fill\'s', (() => {
   const g = of(F({ w: 500, h: 500, children: [{ name: 'Art', type: 'RECTANGLE', x: 10, y: 20, w: 100, h: 40, sizing: 'FIXED/FIXED', rotation: 180, fillRotation: 180, visual: { x: 60, y: 70, w: 40, h: 100 } }] }), P, 'Art', { Art: '.a' });
   return g.width === '40px' && g.height === '100px' && g['-x'] === 60 && g.rotate === 360 && KINDS.rotation.compare(360, 'none');
@@ -516,10 +570,12 @@ ok('inside a # layer a hugging sibling pushes the next one; a layer\'s own data 
   const fixed = !minus(header({ name: '#Title', type: 'TEXT', x: 0, y: 0, w: 120, h: 20, sizing: 'FIXED/FIXED' }, 'SPACE_BETWEEN/CENTER'), { 'Header > Toggle': '.t' }, 'Header > Toggle', '-x').data;
   return inside && own && fixed;
 })());
+// covers parity: flip
 ok('a mirrored layer asserts its mirror, not a turn: a horizontal one is -flip x and no rotate', (() => {
   const g = of(F({ w: 500, h: 500, children: [{ name: 'Art', type: 'INSTANCE', x: 0, y: 0, w: 72, h: 72, sizing: 'FIXED/FIXED', flip: 'x' }] }), P, 'Art', { Art: '.a' });
   return g['-flip'] === 'x' && g.rotate === undefined;
 })());
+// covers parity: variant instance-swap
 ok('an instance prop is an attribute, off ones included; text, State, Disabled and Breakpoint are not', (() => {
   const inst = { name: 'Nav', type: 'INSTANCE', instanceOf: 'Button / lg', w: 10, h: 10, sizing: 'HUG/HUG', props: { 'Label text': 'Go', State: 'Rest', Disabled: 'False', Breakpoint: 'md', Role: 'Primary', Scroll: 'True', Menu: false, Big: true, 'Icon swap': 'House' } };
   const a = doc(F({ children: [inst] }), 'Nav', { Nav: '.n' }, P).assertions.filter((x) => /^-attr|^-swap/.test(x.prop));
@@ -554,6 +610,7 @@ ok('an instance prop\'s attribute is the one to-code styles by where it writes t
 })());
 // 14 Oct 2026: once a prop's type came from the library, an empty state's
 // `Graphic` swap was judged too, and the page's ds-graphic read as none
+// covers parity: instance-swap
 ok('a swap may place any of several elements: an icon or a graphic', (() => {
   const inst = { name: 'Empty', type: 'INSTANCE', instanceOf: 'Empty', w: 10, h: 10, sizing: 'HUG/HUG', props: { 'Icon swap': 'Folder' } };
   const Q = { parity: { props: { swap: ['icon', 'graphic'] } } };
@@ -562,6 +619,7 @@ ok('a swap may place any of several elements: an icon or a graphic', (() => {
 })());
 // Review 2026-10-02 round 3, S7: a page that dropped a glyph the design draws
 // was skipped as if the boolean that shows it were off.
+// covers parity: instance-swap
 ok('a swap the design draws and the page leaves out is a difference; one the design hides is not judged', (() => {
   const inst = (kids) => ({ name: 'Nav', type: 'INSTANCE', instanceOf: 'Button / lg', w: 10, h: 10, sizing: 'HUG/HUG', props: { 'Icon swap': 'House' }, children: kids });
   const swapOf = (tree) => doc(F({ children: [tree] }), 'Nav', { Nav: '.n' }, P).assertions.find((x) => x.prop === '-swap:icon-swap');
@@ -569,6 +627,7 @@ ok('a swap the design draws and the page leaves out is a difference; one the des
   const read = (a) => KINDS.swap.read({ record: { children: [] }, assertion: a });
   return read(shown) === 'none' && !KINDS.swap.compare('house', read(shown)) && typeof read(hidden) === 'symbol';
 })());
+// covers parity: nested-instance children-order
 ok('the library instances a layer holds, outermost and in order, are its children', (() => {
   const tree = F({ children: [{ name: 'Row', type: 'FRAME', w: 1, h: 1, sizing: 'HUG/HUG', children: [
     { name: 'Tag', type: 'INSTANCE', instanceOf: 'Tag', w: 1, h: 1, props: { 'Label text': 'New' } },
