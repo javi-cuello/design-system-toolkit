@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.110.0] - 2026-12-04
+### Added
+- **A screens file reads headless** (`const SCREENS = true`): the payload the window posts to the router's `/screens`, its frame PNGs and `_meta.timing` included, returned to the caller. `tools/snapshot/mcp.mjs bridge <project> --file <screens file key>` takes a screens snapshot through the Desktop Bridge this way, so the bridge is not closed in that file by running this plugin there.
+
 ## [0.109.0] - 2026-12-04
 ### Added
 - **A run says where its time went** (`_meta.timing`, a library's under `tokens._meta`: the run's `ms` and, per kind of Figma call it waited on, `[count, ms]`), and the finished message names the kinds, slowest first. A screens file read slowly gave no clue which call it waited on.

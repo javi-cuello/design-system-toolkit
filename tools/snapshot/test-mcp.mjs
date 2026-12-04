@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ } from './mcp.mjs';
+import { scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -428,5 +428,54 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('…and the next try asks for it alone', urls.length === 1 && decodeURIComponent(new URL(urls[0]).searchParams.get('ids')) === '9:2' && whole.components.length === 30);
   const many = await read('K', ['1:1', '1:2'], 't', { fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '1' : null) } }), sleep }).catch((e) => e.message);
   ok('…a 429 that outlasts its tries names the holders it was reading', /^Figma answered 429 reading 1:1, 1:2: rate limited/.test(many));
+}
+
+// A screens snapshot through the Desktop Bridge is the plugin's own: the same fixture screens file read once as the
+// plugin's window reads it (posting to the router's /screens) and once by the code mcp.mjs sends the bridge, which runs
+// in a plugin with a window of its own (__html__ set), gives the payload the router is posted, byte for byte but for
+// how long the run and each kind of call took
+{
+  const box = (id, name, type, x = {}) => ({ id, name, type, visible: true, width: 360, height: 640, x: 0, y: 0, rotation: 0, opacity: 1, layoutMode: 'NONE', boundVariables: {}, fills: [], strokes: [], effects: [], children: [], findAll: () => [], findAllWithCriteria: () => [], getPluginData: () => '', exportAsync: async () => new Uint8Array([137, 80, 78, 71]), ...x });
+  const file = () => {
+    const ready = box('1:1', 'Welcome', 'FRAME', { devStatus: { type: 'READY_FOR_DEV' }, children: [box('1:2', 'Title', 'RECTANGLE', { width: 100, height: 20 })] });
+    const draft = box('1:3', 'Draft', 'FRAME');
+    const done = box('2:1', 'Home', 'FRAME', { devStatus: { type: 'COMPLETED' } });
+    const page = (id, name, children) => ({ id, type: 'PAGE', name, children, loadAsync: async () => {}, findAll: () => [], findAllWithCriteria: () => [] });
+    const pages = [page('0:1', 'Onboarding', [ready, draft]), page('0:2', '-- Main screens', [done]), page('0:3', '---', [box('3:1', 'Old', 'FRAME', { devStatus: { type: 'READY_FOR_DEV' } })])];
+    for (const pg of pages) for (const f of pg.children) { f.parent = pg; for (const c of f.children) c.parent = f; }
+    const data = { snapshotFileId: 'fSTAMPED' };
+    return { root: { name: 'Screens file', children: pages, getPluginData: (k) => data[k] || '', setPluginData: (k, v) => { data[k] = v; }, findAllWithCriteria: () => [], setRelaunchData() {}, getRelaunchData: () => ({}) },
+      fileKey: 'SCREENS', currentPage: pages[0], skipInvisibleInstanceChildren: false, loadAllPagesAsync: async () => {}, base64Encode: (b) => Buffer.from(b).toString('base64'),
+      getNodeByIdAsync: async () => null, getStyleByIdAsync: async () => null, shown: 0, showUI() { this.shown++; }, closePlugin() {},
+      variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null },
+      getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [] };
+  };
+  const settings = { screenSectionMember: '^--' };
+  // the window's route: the router answers kind() with the file's kind and settings, and the snapshot is posted to it
+  const fw = file(), posted = [], said = [];
+  fw.ui = { postMessage: (m) => said.push(m), onmessage: null }; fw.clientStorage = { getAsync: async () => 'CODE', setAsync: async () => {} };
+  const fetch = async (url, init = {}) => {
+    if (/\/screens\?/.test(url) && init.method === 'POST') { posted.push(init.body); return { status: 200, ok: true, text: async () => 'p: written' }; }
+    return { status: 200, ok: true, json: async () => ({ kind: 'screens', settings }) };
+  };
+  vm.runInContext(readFileSync(PLUGIN, 'utf8'), vm.createContext({ figma: fw, __html__: '<ui/>', console, fetch, setTimeout, clearTimeout }));
+  for (let i = 0; i < 50 && !said.some((m) => m.type === 'ready'); i++) await new Promise((r) => setTimeout(r, 10));
+  await fw.ui.onmessage({ type: 'snapshot' });
+  ok('the window posts the fixture screens file to the router', posted.length === 1 && said.some((m) => m.type === 'done'), JSON.stringify(said.filter((m) => m.type !== 'progress')));
+  // the bridge's route: the code mcp.mjs sends, run as the bridge runs a body, in a plugin whose own __html__ is set
+  const fb = file();
+  const code = screensCode(settings);
+  const viaBridge = await vm.runInContext(`(async function() {\n${code}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout }));
+  const same = (p) => { const q = JSON.parse(JSON.stringify(p)); q._meta.timing.ms = 0; for (const c of Object.values(q._meta.timing.calls)) c[1] = 0; return JSON.stringify(q); };
+  const window = JSON.parse(posted[0]);
+  ok('…and the bridge\'s code returns the same payload, frames, sections, drafts, PNGs and the file\'s settings alike', same(viaBridge) === same(window), `${same(viaBridge).slice(0, 600)}\n${same(window).slice(0, 600)}`);
+  ok('…with the ready frames\' PNGs, a draft named alone, a member page in its header\'s section, and a divider page passed over', viaBridge.screens.filter((x) => x.image && x.image.data === 'iVBORw==').length === 2 && viaBridge.screens.find((x) => x.frame === 'Draft').tree === undefined && !viaBridge.screens.some((x) => x.frame === 'Old') && viaBridge.screens.find((x) => x.frame === 'Home').section === 'Onboarding', JSON.stringify(viaBridge.screens.map((x) => [x.frame, x.section, x.image && x.image.data, !!x.tree])));
+  ok('…and the bridge\'s run shows no window over the bridge\'s and writes nothing in the file', fw.shown === 1 && fb.shown === 0 && fb.root.getPluginData('snapshotFileId') === 'fSTAMPED');
+  // what the router does with it, the bridge's run does: the shape checked, the file routed to the project as screens, then delivered
+  const runs = [];
+  const out = await screensRun(async (c, what, t) => { runs.push([what, t]); return viaBridge; }, { settings, check: (p) => (p.screens ? [] : ['no screens']), route: (p) => (p._meta.fileKey === 'SCREENS' ? null : 'not this project\'s screens file') });
+  ok('screensRun: one call, given ten minutes, its payload checked and routed before it is delivered', out === viaBridge && runs.length === 1 && runs[0][1] === 600000);
+  const refused = await screensRun(async () => ({ ...viaBridge, _meta: { ...viaBridge._meta, fileKey: 'OTHER' } }), { settings, check: () => [], route: (p) => (p._meta.fileKey === 'SCREENS' ? null : 'not this project\'s screens file') }).catch((e) => e.message);
+  ok('…and a payload of another file is refused, never delivered', /not this project's screens file/.test(refused), refused);
 }
 console.log(`${n} passed`);

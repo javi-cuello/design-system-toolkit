@@ -1,4 +1,4 @@
-// Design system snapshot — v0.109.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.110.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -54,7 +54,9 @@ let unpaired = '';
  * included: what the UI would post, for a caller that posts it itself.
  * `const FACTS = true` returns what the audit's tokens and icons stages read
  * (collectFacts): the tokens, the icons without SVGs, what the components
- * bind. Inside another plugin, which has a `__html__` of its own, the caller
+ * bind. `const SCREENS = true` returns a screens file's payload, as the
+ * window posts it to the router (collectScreens, its PNGs included).
+ * Inside another plugin, which has a `__html__` of its own, the caller
  * shadows it first (`const __html__ = undefined;`), as Audit lite does.
  */
 const HEADLESS = typeof __html__ === 'undefined';
@@ -1066,7 +1068,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.109.0';
+const VERSION = '0.110.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2455,6 +2457,9 @@ async function __headless() {
   const section = typeof SECTION === 'string' && SECTION ? new RegExp(SECTION) : null;
   const exclude = typeof EXCLUDE !== 'undefined' && Array.isArray(EXCLUDE) && EXCLUDE.length ? new Set(EXCLUDE) : null;
   try {
+    // a screens file's payload, as the window posts it to the router's /screens, its time said as the window says it
+    // (tools/snapshot/mcp.mjs bridge: a screens snapshot through the Desktop Bridge, the snapshot plugin left unrun)
+    if (typeof SCREENS !== 'undefined' && SCREENS) { timing = {}; const began = Date.now(); const out = await collectScreens(); out._meta.timing = { ms: Date.now() - began, calls: timing }; return out; }
     if (typeof FULL !== 'undefined' && FULL) return Object.assign(await collectLibrary(true), { fileKey: figma.fileKey || null, fileName: figma.root.name });
     if (typeof FACTS !== 'undefined' && FACTS) return Object.assign(await collectFacts(), { fileKey: figma.fileKey || null, fileName: figma.root.name, at: new Date().toISOString() });
     // (the names a binding records its collection for, as a whole run has them: those every collection the tokens hold

@@ -13,6 +13,8 @@
  *   node mcp.mjs cleanup                         # the code that removes the temporary page afterwards
  *   node mcp.mjs bridge <project>                # the run in parts made through the project's Desktop Bridge (its docs
  *       [--file <key>] [--repo <dir>] [--save <file>]  #   service), collected, delivered and cleaned up: one command
+ *   node mcp.mjs bridge <project> --file <screens file key>  # a screens snapshot through the Desktop Bridge: one call,
+ *       [--repo <dir>] [--save <file>]           #   its payload delivered as the router delivers the plugin's /screens post
  *
  * The payload is the plugin's own: this serves plugins/design-system-snapshot/code.js, which falls back where
  * use_figma differs (loading pages, placing a node in a font the cloud lacks, measuring a line in one), never a copy
@@ -687,12 +689,32 @@ export async function serviceForRun({ find, connected = async () => null, start,
   }
 }
 
+/* A screens snapshot through the Desktop Bridge. The bridge has no 50 kB cap and answers over its own socket, so the
+   plugin's whole file is sent as one body (HEADLESS, `SCREENS`): no temporary page, no REST read and no token, and
+   nothing written in the file. `__html__` is shadowed, as the bridge has a window of its own the plugin would take
+   over; the file's settings are sent as the router answers the plugin (projects.cjs fileSettings). */
+export const screensCode = (settings = {}) => `const __html__ = undefined;\nconst SCREENS = true;\n${withSettings(fs.readFileSync(PLUGIN, 'utf8'), settings)}\nreturn __headless();\n`;
+/* The run: one call (a screens file read slowly took minutes, 2026-12-04: ten allowed, as a library part is), its
+   payload held to what the router holds a post to before it is delivered: the shape (payload.cjs screens, `check`), and
+   the file routed to this project as its screens file (`route` → null, or why not). Throws with the refusal. */
+export async function screensRun(exec, { settings = {}, check, route }) {
+  const payload = await exec(screensCode(settings), 'the screens', 600000);
+  if (!payload || !Array.isArray(payload.screens)) throw new Error(`the screens call returned no payload (${JSON.stringify(payload).slice(0, 200)})`);
+  const problems = check(payload);
+  if (problems.length) throw new Error(`the screens payload does not match payload.cjs: ${problems.slice(0, 3).join('; ')}`);
+  const no = route(payload);
+  if (no) throw new Error(no);
+  return payload;
+}
+
 async function bridge(name, flag) {
   const contract = require('./projects.cjs');
   const { deliver } = require('./deliver.cjs');
   const { tokenFor } = require('./version.cjs');
   const project = name && contract.projects().list.find((p) => p.name === name);
   if (!project) { console.error(name ? `no project called ${name}` : 'usage: mcp.mjs bridge <project> [--file <key>] [--repo <dir>] [--save <file>]'); process.exit(2); }
+  // a screens file named: its own route (screensBridge), the library's left as it is
+  if (flag('--file') && contract.entries(project.files.screens).some((e) => e.key === flag('--file'))) return screensBridge(project, flag);
   const { key: fileKey, error } = libraryKey(contract.entries(project.files.library), flag('--file'));
   if (error) { console.error(`${name}: ${error}`); process.exit(2); }
   const token = tokenFor(project.repo, {});
@@ -739,6 +761,45 @@ async function bridge(name, flag) {
   if (flag('--save')) fs.writeFileSync(flag('--save'), JSON.stringify(payload));
   const r = await deliver(target, 'library', payload);
   console.log(`${name}: ${r.result}${r.why ? ` — ${r.why}` : ''}`);
+  process.exit(r.result === 'written' ? 0 : 1);
+}
+
+/* `bridge <project> --file <screens file key>`: the screens snapshot through the service the file is connected to (the
+   project's own, else a running one holding the file, else one started for the run), delivered as the router delivers
+   the plugin's post to /screens: the same shape check, the same routing, then deliver.cjs's write and its `after`. */
+async function screensBridge(project, flag) {
+  const contract = require('./projects.cjs');
+  const { deliver, refusalOf } = require('./deliver.cjs');
+  const schema = require('./payload.cjs');
+  const fileKey = flag('--file');
+  const where = contract.layout(null, contract.labelOf(project.home));
+  if (where.error) { console.error(where.error); process.exit(2); }
+  const target = flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project;
+  { const no = refusalOf(target); if (no) { console.error(no); process.exit(2); } }
+  const { serviceFor, figmaExec, statusOf, running, connectedService } = await import('../figma-audit/services.mjs');
+  const log = path.join((await import('node:os')).tmpdir(), `bridge-service-${process.pid}.log`);
+  let svc, stopStarted;
+  try {
+    ({ svc, stop: stopStarted } = await serviceForRun({
+      find: () => serviceFor(where.audit), connected: () => connectedService([fileKey]), fileKey,
+      start: async () => { const { startService, claimedPorts } = await import('../component-contract/eval.mjs'); return startService({ log, claimed: claimedPorts(contract, running), sweepList: running }); },
+      files: async (s) => ((await statusOf(s, { timeout: 3000 })).files || []).map((f) => f.fileKey),
+      say: (port) => console.error(`${project.name}: no docs service for ${where.audit}: one started for this run on port ${port}, waiting for the screens file to connect (run the Desktop Bridge plugin in it; its log: ${log})`),
+    }));
+  } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(2); }
+  const exec = async (code, what, timeout) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
+  let payload;
+  try {
+    payload = await screensRun(exec, {
+      settings: contract.fileSettings([project], [fileKey]),
+      check: (p) => schema.screens(p),
+      route: (p) => { const { list } = contract.projects(); const r = contract.route(list, 'screens', contract.identify(p), (p._meta || {}).fileId); return !r.project ? r.error : r.project.name !== project.name ? `the file routes to ${r.project.name}, not ${project.name}` : null; },
+    });
+  } catch (e) { await stopStarted(); console.error(`${project.name}: ${e.message}`); process.exit(1); }
+  await stopStarted();
+  if (flag('--save')) fs.writeFileSync(flag('--save'), JSON.stringify(payload));
+  const r = await deliver(target, 'screens', payload);
+  console.log(`${project.name}: ${r.result}${r.why ? ` — ${r.why}` : ''} (${payload.screens.filter((x) => x.tree).length} of ${payload.screens.length} frames ready for dev, ${payload.screens.filter((x) => x.image).length} with a PNG)`);
   process.exit(r.result === 'written' ? 0 : 1);
 }
 

@@ -66,7 +66,10 @@ names another file; `bin/set-key figma` writes it). Test a token on a file's `/v
 told which one the run was in with `--file <key>`; `--repo <dir>` delivers into a copy of the
 repo instead, and `--save <file>` keeps the payload. A run can outlast the
 tool's answer: when the call reports it lost, look for the temporary page
-before running it again. Libraries only; screens are not served.
+before running it again. Libraries only; screens are not served this way, but through the Desktop Bridge:
+`mcp.mjs bridge <project> --file <screens file key>` sends the plugin's whole file as one body (`SCREENS`),
+and delivers what it returns as the router delivers the plugin's post (the shape check, the routing, then
+`deliver.cjs`), frame PNGs included and nothing written in the file.
 A large library outlasts one call's time limit (a 64-page one did, 2026-11-25),
 so `parts` takes it in parts. Pass the plan code to `use_figma` and save what it
 returns as a file: each set's id and its walks, variants × (1 + booleans).

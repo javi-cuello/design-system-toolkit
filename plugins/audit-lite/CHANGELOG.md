@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.24.2] - 2026-12-04
+### Changed
+- The snapshot walk it shares regenerated (snapshot plugin 0.110.0): a screens file can be read headless. No check changed.
+
 ## [0.24.1] - 2026-12-04
 ### Changed
 - The snapshot walk it shares regenerated (snapshot plugin 0.109.0): a style's name is asked once a run, and the walk's Figma calls are timed. No check changed.
