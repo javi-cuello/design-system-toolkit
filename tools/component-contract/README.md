@@ -99,15 +99,15 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `official.mjs` | decides which contract is the official one |
 | `contract-rows.mjs` | a component's properties table, from its contract |
 | `analyze.mjs` | finds where a library disagrees with itself |
-| `capabilities.json` | what Figma and CSS can each say |
+| `capabilities.json` | what Figma and CSS each say |
 | `figma-facts.json` | the facts about Figma the translation rests on |
-| `coverage.mjs` | counts which cells the tests cover, from general sources, and fails on one left unclassified |
+| `coverage.mjs` | counts what the tests cover |
 
-Each module's full job is in its header comment and in the [modules](REFERENCE.md#modules) section.
+Each module's full job is in its header and in [modules](REFERENCE.md#modules).
 
 ## How it fits
 
-- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. That includes a prop that looks pointless and a part a wrapper draws. The drawing exists to show the code as it is; a difference from the library belongs in the comparison and the audit. Exclude nothing without asking (maintainer-decreed).
+- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. That includes a pointless-looking prop and a wrapper's part. The drawing exists to show the code as it is; a difference from the library belongs in the comparison and the audit. Exclude nothing without asking (maintainer-decreed).
 - [REFERENCE.md](REFERENCE.md) holds the detail: every module, [the contract's shape](REFERENCE.md#the-shape-contract-1) and how it is checked.
 - [snapshot](../snapshot/README.md) stores the specs this folder reads.
 - [parity](../parity/README.md) holds code to the spec, which stays the source of truth.

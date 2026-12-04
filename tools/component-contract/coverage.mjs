@@ -102,7 +102,7 @@ export function table({ rows }) {
   return lines.join('\n');
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const argv = process.argv.slice(2);
   if (argv[0] === '--css-from') {
     const [file, version] = argv.slice(1);
