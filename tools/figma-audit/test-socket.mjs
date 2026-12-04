@@ -188,6 +188,20 @@ try {
   ok("a file that does not come back fails once the wait is over", gaveUp instanceof Error && /^wrong_file_not_open/.test(gaveUp.message) && Date.now() - t0 >= 1000, gaveUp.message);
   const t1 = Date.now(), again = await figmaExec(svc, "NEVER", "return 9", 4000, { within: 1000, every: 200, say: () => {} }).catch((e) => e);
   ok("…and the next call to it fails at once, never waiting a second time", again instanceof Error && Date.now() - t1 < 900, `${Date.now() - t1} ms`);
+  // parallel calls to one file whose bridge is away say so once between them
+  const told = [];
+  const two = [1, 2].map((i) => figmaExec(svc, "PAIR", `return ${i}`, 4000, { within: 8000, every: 200, say: (m) => told.push(m) }));
+  await sleep(600);
+  const pair = await connect();
+  pair.send({ type: "FILE_INFO", data: { fileKey: "PAIR", fileName: "Pair" } });
+  await waitFor(async () => pair.got.filter((m) => m.method === "EXECUTE_CODE").length === 2);
+  for (const m of pair.got.filter((x) => x.method === "EXECUTE_CODE")) pair.send({ id: m.id, result: { success: true, result: m.params.code } });
+  ok("two calls at once to a file that is away wait together, said once", (await Promise.all(two)).length === 2 && told.length === 1, told.join(" | "));
+  // a service that is restarting is waited for with no file named too: nothing was sent
+  const shut = await freePort();
+  const gone = { port: shut, data: path.join(dir, "audit") }, heard = [];
+  const t2 = Date.now(), refusedNoFile = await figmaExec(gone, null, "return 1", 1000, { within: 800, every: 200, say: (m) => heard.push(m) }).catch((e) => e);
+  ok("a service not answering is waited for with no file named, said once, then fails", refusedNoFile instanceof Error && Date.now() - t2 >= 800 && heard.length === 1, `${refusedNoFile && refusedNoFile.message} ${heard.join("|")}`);
   console.log(`${n}/${n} passed`);
 } finally { done(); }
 process.exit(0);

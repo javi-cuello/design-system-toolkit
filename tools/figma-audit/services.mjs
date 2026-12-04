@@ -169,21 +169,31 @@ async function request(svc, route, body, { timeout = 0 } = {}) {
    asked every `every` ms and said once, before the call fails: Figma ends a plugin's runtime often, and the bridge dials
    back within ~10 s (its retry a second after the close, then its /health discovery every 10 s); every call failed at
    once and a draw lost three components and stopped. Only refusals made before the code was sent are retried
-   (wrong_file_not_open, a refused connection), never a call cut off mid-run, whose writes may have landed. A file
+   (wrong_file_not_open, a refused connection), never a call cut off mid-run, whose writes may have landed. A service not
+   answering is waited for with no file named too, and calls waiting on one file at once say so once between them. A file
    that did not come back is not waited for again in this process until a call to it succeeds. */
 export const REJOIN_MS = 30000;
 const away = new Set();
+// the files being waited for now, by port and file, with how many calls wait on each: said once between them
+const waiting = new Map();
 export async function figmaExec(svc, fileKey, code, timeout = 30000, { within = REJOIN_MS, every = 1000, say = (m) => console.error(m), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), now = Date.now } = {}) {
-  const k = `${svc.port}\0${fileKey}`;
-  let j, said = false;
-  for (const end = now() + (away.has(k) ? 0 : within); ;) {
-    try { j = await call(svc, '/exec', { code, fileKey, timeout }); away.delete(k); break; } catch (e) {
-      const before = fileKey && (/^wrong_file_not_open/.test(e.message) || /ECONNREFUSED/.test(e.message) || e.code === 'ECONNREFUSED');
-      if (!before || now() >= end) { if (before) away.add(k); throw e; }
-      if (!said) { said = true; say(`the Desktop Bridge in ${fileKey} is not connected to port ${svc.port}: waiting up to ${Math.round(within / 1000)} s for it to come back`); }
-      await sleep(Math.min(every, end - now()));
+  const k = `${svc.port}\0${fileKey || ''}`;
+  let j, joined = false;
+  try {
+    for (const end = now() + (away.has(k) ? 0 : within); ;) {
+      try { j = await call(svc, '/exec', { code, fileKey, timeout }); away.delete(k); break; } catch (e) {
+        // (a service not answering is waited for whether or not a file is named; a file not open only when one is)
+        const before = /ECONNREFUSED/.test(e.message) || e.code === 'ECONNREFUSED' || (fileKey && /^wrong_file_not_open/.test(e.message));
+        if (!before || now() >= end) { if (before) away.add(k); throw e; }
+        if (!joined) {
+          joined = true;
+          if (!waiting.has(k)) say(fileKey ? `the Desktop Bridge in ${fileKey} is not connected to port ${svc.port}: waiting up to ${Math.round(within / 1000)} s for it to come back` : `the service on port ${svc.port} is not answering: waiting up to ${Math.round(within / 1000)} s for it to come back`);
+          waiting.set(k, (waiting.get(k) || 0) + 1);
+        }
+        await sleep(Math.min(every, end - now()));
+      }
     }
-  }
+  } finally { if (joined) { const left = waiting.get(k) - 1; if (left > 0) waiting.set(k, left); else waiting.delete(k); } }
   if (j.ok === false) throw new Error(j.error || 'the bridge refused the code');
   const r = j.result;
   if (r && r.success === false) throw new Error(r.error);
