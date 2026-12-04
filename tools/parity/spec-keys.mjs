@@ -19,6 +19,7 @@
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /*
  * Why an excuse must name its reason. Free text let three keys say "not yet
@@ -131,5 +132,67 @@ export function staleExcuses(declared, projectsDir) {
     const corpus = corpusOf(p.repo);
     if (corpus) { trees.push(...corpus); read.push(p.name); }
   }
-  return { stale: checkContract(trees, declared).stale, projects: read, unreadable };
+  // (a key the walk still writes is not stale: a project's next snapshot records it, and gate 10 then needs its excuse)
+  const walk = walkKeys();
+  return { stale: checkContract(trees, declared).stale.filter((k) => !walk.has(k)), projects: read, unreadable };
+}
+
+/*
+ * Every key the snapshot's walk writes on a node it records, read from the walk's own code (the plugin's code.js), so
+ * a key the walk gains is known the day it is written, not when a project's next snapshot first carries it. Four times
+ * a key was added to the walk and something downstream missed it, each found late by a live redraw: exposed (0.93.0),
+ * strokesInLayout (0.104.0), a set's auto layout (0.102.0), nested instances (0.111.0).
+ *
+ * The record is `o` in walk(): its first literal's keys, every `o.<key> =`, and the same in each helper walk hands `o`
+ * to (`helper(n, o)`) or merges into it (`Object.assign(o, helper(n))`). Comments, strings and regular expressions are
+ * blanked first, so a brace or an `o.x =` inside one counts nothing. Top-level keys only: a key inside a value (a
+ * gradient's stops) is the corpus's to show (checkContract). `src` is code.js's text, for a test to plant a key in.
+ */
+export function walkKeys(src = readFileSync(fileURLToPath(new URL('../../plugins/design-system-snapshot/code.js', import.meta.url)), 'utf8')) {
+  const code = codeOnly(src);
+  const bodyOf = (name) => {
+    const m = new RegExp(`\\bfunction\\s+${name}\\s*\\(`).exec(code);
+    if (!m) throw new Error(`walkKeys: no function ${name} in the walk's code`);
+    const close = (from, open, shut) => { let depth = 0; for (let i = from; i < code.length; i++) { if (code[i] === open) depth++; else if (code[i] === shut && !--depth) return i; } throw new Error(`walkKeys: ${name} never closes`); };
+    const params = close(code.indexOf('(', m.index), '(', ')');
+    const start = code.indexOf('{', params);
+    return code.slice(start, close(start, '{', '}') + 1);
+  };
+  const walk = bodyOf('walk');
+  const helpers = new Set([...walk.matchAll(/\b(\w+)\(\s*n\s*,\s*o\s*\)/g), ...walk.matchAll(/Object\.assign\(\s*o\s*,\s*(?:await\s+)?(\w+)\(/g)].map((m) => m[1]));
+  const keys = new Set();
+  for (const body of [walk, ...[...helpers].map(bodyOf)]) {
+    const first = /\bconst\s+o\s*=\s*\{([^{}]*)\}/.exec(body);
+    if (first) for (const m of first[1].matchAll(/(?:^|,)\s*(\w+)\s*:/g)) keys.add(m[1]);
+    for (const m of body.matchAll(/\bo\.(\w+)\s*(?:=(?![=>])|\|\|=|\?\?=|&&=)/g)) keys.add(m[1]);
+  }
+  if (!keys.has('name') || !keys.has('children')) throw new Error('walkKeys: the walk\'s record was not found where it was (const o = { name, … } and o.children)');
+  return keys;
+}
+
+/* JavaScript with its comments, strings, templates and regular expressions blanked to spaces, the same length. */
+function codeOnly(s) {
+  let out = '', prev = '';
+  const blank = (t) => t.replace(/[^\n]/g, ' ');
+  for (let i = 0; i < s.length;) {
+    const c = s[i], d = s[i + 1];
+    let end = -1;
+    if (c === '/' && d === '/') { end = s.indexOf('\n', i); if (end < 0) end = s.length; out += blank(s.slice(i, end)); i = end; continue; }
+    if (c === '/' && d === '*') { end = s.indexOf('*/', i + 2) + 2; out += blank(s.slice(i, end)); i = end; continue; }
+    // a string or a template (whole: what a template computes is not where the walk writes its record)
+    const quoted = c === '"' || c === "'" || c === '`';
+    // a regular expression, where a slash cannot be a division: after an operator or an opening bracket
+    const regex = c === '/' && /^$|[(,=:[!&|?{};+\-*%<>~^]/.test(prev);
+    if (quoted || regex) {
+      let j = i + 1, inClass = false;
+      for (; j < s.length && (inClass || s[j] !== c); j++) {
+        if (s[j] === '\\') j++;
+        else if (regex && s[j] === '[') inClass = true;
+        else if (regex && s[j] === ']') inClass = false;
+      }
+      out += c + blank(s.slice(i + 1, j)) + c; i = j + 1; prev = c; continue;
+    }
+    out += c; if (!/\s/.test(c)) prev = c; i++;
+  }
+  return out;
 }

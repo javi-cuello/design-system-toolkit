@@ -35,7 +35,7 @@ ok('both, dormant without a rule, nothing, an open reason, no specifics, and els
 // stale: step E dropped the check because Project D records no
 // paragraphSpacing and Project C does. Across every registered project it
 // holds again, and a registered repo it cannot read is said, not skipped.
-ok('an excuse is stale only when no registered project records its key; a missing repo is named', (() => {
+ok('an excuse is stale only when no registered project records its key and the walk no longer writes it; a missing repo is named', (() => {
   const root = mkdtempSync(join(tmpdir(), 'spec-keys-'));
   const project = (label, repo, node) => {
     mkdirSync(join(root, 'projects', label), { recursive: true });
@@ -47,11 +47,12 @@ ok('an excuse is stale only when no registered project records its key; a missin
   };
   project('a', join(root, 'a'), { name: 'A', type: 'FRAME', paragraphSpacing: 8 });
   project('b', join(root, 'b'), { name: 'B', type: 'FRAME' });
-  const excuses = { name: declared.name, type: declared.type, paragraphSpacing: { why: { because: 'carried', note: 'p + p' } }, maxHeight: declared.maxHeight };
+  // (maxHeight: no project here records it, but the walk writes it, so a project's next snapshot will; zzRetired: nothing does)
+  const excuses = { name: declared.name, type: declared.type, paragraphSpacing: { why: { because: 'carried', note: 'p + p' } }, maxHeight: declared.maxHeight, zzRetired: { why: { because: 'notDrawn', note: 'a key nothing writes' } } };
   const both = staleExcuses(excuses, join(root, 'projects'));
   project('c', join(root, 'gone'));
   const missing = staleExcuses(excuses, join(root, 'projects'));
-  return both.stale.join() === 'maxHeight' && both.projects.join() === 'a,b' && both.unreadable.length === 0 && /^c: no repo/.test(missing.unreadable[0]);
+  return both.stale.join() === 'zzRetired' && both.projects.join() === 'a,b' && both.unreadable.length === 0 && /^c: no repo/.test(missing.unreadable[0]);
 })());
 console.log(`${n}/${n} passed`);
 

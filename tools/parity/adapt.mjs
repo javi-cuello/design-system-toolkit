@@ -995,6 +995,15 @@ export const SPEC_KEYS = {
   windingRule: why('carried', 'a path\'s fill rule, inside paths'),
   data: why('carried', 'a path\'s outline in SVG path syntax, inside paths'),
   firstOnTop: why('carried', 'which way an auto-layout stacks its overlapping children, for the component contract; paint order is not a measured property'),
+  // written by the walk and recorded by no project's snapshot yet, found by the walk-key test (test-walk-keys.mjs)
+  collections: why('carried', 'the collection a bound token name came from (snapshot 0.96.0 on): the bindings rule names the custom property by it'),
+  effectLayers: why('carried', 'an effect with no style, layer by layer (snapshot 0.94.0 on): the effect rule states its box-shadow from them'),
+  fontSize: why('carried', 'a text with no style\'s size (snapshot 0.82.0 on), for the component contract (rules.mjs typeFromFigma); parity says a literal text style unresolved'),
+  fontFamily: why('carried', 'a text with no style\'s family (snapshot 0.82.0 on), as fontSize'),
+  fontStyle: why('carried', 'a text with no style\'s face (snapshot 0.82.0 on), as fontSize'),
+  mask: why('carried', 'a layer that masks its siblings (snapshot 0.33.0 on), for the component contract, which draws it as one; the box is measured by w and h'),
+  strokeCap: why('carried', 'a stroke\'s ends where they are not cut square (snapshot 0.62.0 on), for the component contract, which draws them'),
+  vertexRadii: why('carried', 'a vector\'s rounded vertices (snapshot 0.107.0 on), for the component contract, which draws them; parity measures the box'),
 };
 
 /*
