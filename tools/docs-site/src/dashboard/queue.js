@@ -11,6 +11,7 @@ import { OWNER, OWNER_LABEL } from './labels.js';
 import { fileOpen, renderQueuePane } from './measures.js';
 import { askInput, openAsk } from './ask.js';
 import { go, setFilterHash } from './views.js';
+import { busy, isBusy } from './busy.js';
 import { gatherTimeout, stageById } from '../../../figma-audit/stages.mjs';
 
 // Targets that name the file rather than a component. The per-component
@@ -69,7 +70,7 @@ async function doAllLike(id, shown) {
   // The pressed row's note is the instruction. It travels to siblings that
   // have none of their own; a sibling with its own note keeps it.
   const shared = ((state[id] || {}).note || "").trim();
-  return fixRows(ids, shared, "Fix all " + ids.length + " like " + rowName(id));
+  return fixRows(ids, shared, "Fix all " + ids.length + " like " + rowName(id), document.getElementById("doall-" + id));
 }
 // Whether Claude can answer: the service's word once it has spoken, the last
 // visit's until then (the page's first paint stored it, Dashboard.astro), so
@@ -114,6 +115,12 @@ async function unrecordRuling(id, clearNote) {
 async function deleteNote(id) {
   const r = state[id];
   if (!r) return;
+  const del = document.getElementById("ndel-" + id);
+  if (isBusy(del)) return;
+  const done = busy(del);
+  try { await deleteNoteNow(id, r); } finally { done(); }
+}
+async function deleteNoteNow(id, r) {
   // a pending edit's save is folded into this one; on a take-back that failed, it is sent as it stood, note and all
   clearTimeout(timers[id]);
   if (r.ruledAt) {
@@ -136,6 +143,8 @@ async function recordRuling(id) {
     openNote(id, "rule");
     return queueStatus("Write the ruling in the note first \u2014 that is what gets recorded.", "warn");
   }
+  const done = busy(document.getElementById("ntoggle-" + id));
+  queueStatus("Saving the ruling to the context document\u2026");
   try {
     // The ruling goes to the context document's rulings log, the one place a
     // preference lives. It used to go into a copy in this record that the
@@ -166,7 +175,7 @@ async function recordRuling(id) {
             linkText: "See the closed rows \u2192", onLink: () => showBucket(r.bucket, "ruled") });
   } catch (e) {
     queueStatus("Could not record the ruling" + (e && e.message ? " \u2014 " + e.message : "") + ".", "warn");
-  }
+  } finally { done(); }
 }
 // ---- fix queue ----
 // The file URL is per-project and comes from the record, never from this
@@ -677,6 +686,8 @@ export function build() {
                 (bucket === "b1" ? '<button class="button button--soft do-row" type="button" data-do="' + esc(id) + '" ' + about("do-" + esc(id)) + '>Fix this</button>' : '') +
                 (bucket === "b1" ? '<button class="button button--soft do-all" type="button" data-doall="' + esc(id) + '" ' + about("doall-" + esc(id)) + ' hidden></button>' : '') +
                 '<button class="button button--soft note-toggle" type="button" data-note-toggle aria-haspopup="dialog" ' + about("ntoggle-" + esc(id)) + '>Save as ruling</button>' +
+                // shown by paint only where the row's own check can re-run it here (recheckable)
+                '<button class="button button--soft verify-row" type="button" data-verify-row ' + about("verify-" + esc(id)) + ' hidden>Verify</button>' +
                 '<button class="button button--soft ask-row" type="button" data-ask-row="' + esc(n) + '" ' + about("askrow-" + esc(id)) + ' hidden>Ask about this row</button>' +
                 '<span class="stamp" data-state="pending" id="stamp-' + esc(id) + '" hidden></span>' +
             '</div>' +
@@ -707,6 +718,7 @@ export function build() {
         });
         const noteBtn = row.querySelector("[data-note-toggle]");
         noteBtn.addEventListener("click", () => openNote(id, "rule"));
+        row.querySelector("[data-verify-row]").addEventListener("click", () => verifyRow(id));
         row.querySelector("[data-note-delete]").addEventListener("click", () => deleteNote(id));
         const askBtn = row.querySelector("[data-ask-row]");
         if (askBtn) askBtn.addEventListener("click", () => {
@@ -828,6 +840,7 @@ function paint(id) {
   row.querySelector("[data-note-toggle]").hidden = shut;
   const doBtn = row.querySelector("[data-do]");
   if (doBtn) doBtn.hidden = shut;
+  row.querySelector("[data-verify-row]").hidden = shut || !recheckable(s);
   const allBtn = row.querySelector("[data-doall]");
   if (allBtn && shut) allBtn.hidden = true;   // shown again only by paintDoAll, which counts the batch
   if (document.activeElement !== note && note.value !== (s.note || "")) {
@@ -971,13 +984,15 @@ export const SEV_LABEL = { error: "Error", warn: "Warning", warning: "Warning", 
 // The fix runs in the file through the Desktop Bridge: with it closed, a press stops before Claude is asked and
 // says so on the pressed row (Fix all checks once, for the row pressed). Clears the row's last message either way.
 function closedHere(id, button) {
-  document.querySelector('[data-do="' + cssEsc(id) + '"]')?.closest(".row-actions")?.querySelector(".row-msg")?.remove();
+  clearRowMessage(id);
   if (fileOpen(ctx.libKey) !== false) return false;
   rowMessage(id, (ctx.libName || "This file") + " is not open in Figma. Open it, run the Desktop Bridge plugin in it, then press " + button + " again.");
   return true;
 }
+const rowBar = (id) => document.getElementById("row-" + id)?.querySelector(".row-actions");
+const clearRowMessage = (id) => rowBar(id)?.querySelector(".row-msg")?.remove();
 function rowMessage(id, text) {
-  const bar = document.querySelector('[data-do="' + cssEsc(id) + '"]')?.closest(".row-actions");
+  const bar = rowBar(id);
   if (!bar) return queueStatus(text, "warn");
   let m = bar.querySelector(".row-msg");
   if (!m) { m = document.createElement("p"); m.className = "row-msg"; m.setAttribute("role", "alert"); bar.appendChild(m); }
@@ -1116,9 +1131,13 @@ function waitForRun() {
   });
 }
 
-async function fixRows(ids, sharedNote, title) {
+async function fixRows(ids, sharedNote, title, pressed) {
   if (fixing || !ids.length) return;
   fixing = true; fixPhase = "plan";
+  // the pressed row button is busy for the whole run (seen when the window is closed mid-run), the window's step
+  // line while the AI plans and while the changes run and are checked: not while it waits on the approval
+  const pressedDone = busy(pressed);
+  let stepDone = () => {};
   // The run holds the file: no library switch, poll or Audit while it runs (main.js and audit.js read ctx.running),
   // so every change runs and is recorded in the file it was planned for, and the rows it reads stay in `state`.
   const heldRunning = ctx.running; ctx.running = true;
@@ -1138,6 +1157,7 @@ async function fixRows(ids, sharedNote, title) {
 
     // 1. Plan every fix at once, PLAN_AT_ONCE calls at a time.
     fixUi.status(many ? "Asking the AI for " + ids.length + " changes…" : "Asking the AI for the change…", 0, many ? ids.length : null);
+    stepDone = busy(fixUi.el("fixStatus"));
     for (const id of ids) fixUi.set(id, "wait", "Waiting for the AI…");
     let rules, fixTemplate;
     try { rules = await contextRules(); fixTemplate = (await api.scripts()).fix; }
@@ -1163,6 +1183,7 @@ async function fixRows(ids, sharedNote, title) {
     if (!fixUi.dlg.open) { queueStatus("Not run: you closed the window, so nothing changed in Figma."); return; }
 
     // 2. One approval for everything planned.
+    stepDone();
     const ready = ids.filter((id) => plans[id]);
     if (!ready.length) { fixUi.status(many ? "The AI planned none of these changes. Each one says why." : "The AI did not plan this change."); fixUi.el("fixRun").hidden = true; return; }
     fixUi.status(ready.length === ids.length
@@ -1173,6 +1194,7 @@ async function fixRows(ids, sharedNote, title) {
     const chosen = await waitForRun();
     if (!chosen) { queueStatus("Not run: you closed the window, so nothing changed in Figma."); return; }
     fixPhase = "run";
+    stepDone = busy(fixUi.el("fixStatus"));
     for (const box of fixUi.el("fixList").querySelectorAll("input")) box.disabled = true;   // what was ticked at Run is what runs
     for (const id of ready) if (!chosen.includes(id)) fixUi.set(id, "skip", "Left out by you.");
 
@@ -1218,24 +1240,8 @@ async function fixRows(ids, sharedNote, title) {
 
     // 4. One check per owner, over every component changed.
     if (applied.length) fixUi.status("Checking the changed components…", chosen.length, chosen.length > 1 ? chosen.length : null);
-    const byOwner = {};
-    for (const id of applied) (byOwner[rowAt[id].owner || OWNER] = byOwner[rowAt[id].owner || OWNER] || []).push(id);
-    const verdict = {};
-    for (const [owner, rows] of Object.entries(byOwner)) {
-      const run = OWNER_CHECK[owner];
-      const targets = [...new Set(rows.map((id) => targetOf(rowAt[id])).filter(Boolean))];
-      let found = null, whyNot = "";
-      if (run && targets.length) { try { found = await run(targets, rules); } catch (e) { whyNot = " " + sentence((e && e.message) || "The check failed."); } }
-      for (const id of rows) {
-        const r = rowAt[id], t = targetOf(r);
-        // `null` from the dispatch is "could not run", and an absent component is "not in this run's reach".
-        // Neither is evidence the finding is gone.
-        const texts = t && found ? (found[t] || (WHOLE_FILE_CHECK.has(owner) ? [] : null)) : null;
-        let still = null;
-        if (texts) { const want = r.check ? [r.check] : (r.fix || []); still = texts.some((x) => want.some((f) => x && f && (x === f || f.indexOf(x) > -1 || x.indexOf(f) > -1))); }
-        verdict[id] = { still, whyNot };
-      }
-    }
+    const checked = await recheck(Object.fromEntries(applied.map((id) => [id, rowAt[id]])), rules);
+    const verdict = Object.fromEntries(applied.map((id) => [id, { still: checked[id].still, whyNot: checked[id].why ? " " + checked[id].why : "" }]));
     let fixed = 0, kept = 0, unchecked = 0, unrecorded = 0;
     for (const id of applied) {
       const r = rowAt[id], plan = plans[id], { still, whyNot } = verdict[id];
@@ -1255,6 +1261,7 @@ async function fixRows(ids, sharedNote, title) {
     }
 
     // 5. The result, in the window, until it is closed.
+    stepDone();
     const notDone = ids.length - fixed - kept - unchecked - unrecorded;
     const parts = [fixed + " of " + ids.length + " fixed"];
     if (kept) parts.push(kept + " still reported");
@@ -1273,6 +1280,7 @@ async function fixRows(ids, sharedNote, title) {
     if (inFoot && fixUi.dlg.open) fixUi.dlg.querySelector(".modal__head button").focus();
     ctx.running = heldRunning;
     fixing = false; fixPhase = null;
+    stepDone(); pressedDone();
     paintDoAll();
   }
 }
@@ -1284,7 +1292,7 @@ async function fixRow(id) {
   // so it stops here, before Claude is asked, and says what to do (the maintainer's call, 2026-11-26).
   if (closedHere(id, "Fix this")) return;
   if (!(await claudeReady())) return queueStatus("No AI is set up — this needs one.", "warn");
-  return fixRows([id], "", "Fix " + rowName(id));
+  return fixRows([id], "", "Fix " + rowName(id), document.getElementById("do-" + id));
 }
 function openNote(id, mode, blank) {
   const dlg = document.getElementById("noteDialog");
@@ -1453,6 +1461,56 @@ const textsBySet = (audited) => {
   for (const e of audited) by[e.set] = (e.candidates || []).map((c) => c.text);
   return by;
 };
+/*
+ * Re-run each owner's check ONCE over its rows' components, and say per row
+ * what it found: the one check-and-compare that Fix (after its changes), the
+ * row's Verify and the toolbar's Verify all read.
+ *   rows   id -> the row as it stands (a copy: another session may drop it)
+ * Returns id -> { still, hits, reach, why }:
+ *   still  true (the check raises it), false (it does not), null (no verdict)
+ *   reach  "ran"; "wide" (a file-wide row a per-component check cannot read);
+ *          "shut" (Figma could not be reached); "failed" (the check could not
+ *          run); "absent" (the component was outside what the check read)
+ * Only "ran" is evidence either way: `null` is never a clear.
+ */
+async function recheck(rows, rules) {
+  const byOwner = {};
+  for (const [id, r] of Object.entries(rows)) (byOwner[r.owner || OWNER] = byOwner[r.owner || OWNER] || []).push(id);
+  const out = {};
+  for (const [owner, ids] of Object.entries(byOwner)) {
+    const whole = WHOLE_FILE_CHECK.has(owner);
+    // A file-wide row names no component to re-read, so a per-component re-run
+    // can never reach it: a property of the row, not a failure of this run. A
+    // check that reads the whole file reaches it anyway.
+    const wide = (id) => !whole && FILE_WIDE.test(targetOf(rows[id]) || "");
+    for (const id of ids.filter(wide)) out[id] = { still: null, hits: [], reach: "wide", why: "" };
+    const rest = ids.filter((id) => !wide(id));
+    if (!rest.length) continue;
+    const targets = [...new Set(rest.map((id) => targetOf(rows[id])).filter(Boolean))];
+    const run = OWNER_CHECK[owner];
+    let found = null, failure = null;
+    if (!run) failure = new Error("No check is registered for " + ownerLabel(owner) + " here, so nothing can re-run these.");
+    else if (!targets.length) failure = new Error("These rows name no component to re-read.");
+    else { try { found = await run(targets, rules); } catch (e) { failure = e || new Error("The check failed."); } }
+    for (const id of rest) {
+      // `bridge.exec` tells "the library isn't open in Figma" from every other failure: three causes, three answers
+      if (!found) { out[id] = { still: null, hits: [], reach: failure && failure.code === "no_plugin" ? "shut" : "failed", why: failure && failure.message ? sentence(failure.message) : "" }; continue; }
+      const r = rows[id], t = targetOf(r);
+      // A component the check did not report on may simply not have been in this
+      // run's reach. Unless the check read the whole file: then its silence is the
+      // answer (the case a rename lands in).
+      const texts = t ? (found[t] || (whole ? [] : null)) : null;
+      if (!texts) { out[id] = { still: null, hits: [], reach: "absent", why: "" }; continue; }
+      const want = r.check ? [r.check] : (r.fix || []);
+      const hits = texts.filter((x) => want.some((f) => x && f && (x === f || f.indexOf(x) > -1 || x.indexOf(f) > -1)));
+      out[id] = { still: hits.length > 0, hits, reach: "ran", why: "" };
+    }
+  }
+  return out;
+}
+// Whether a row's own check can re-run it here: a check is registered for its owner and the row names a component
+// that check can read. A breaking change and a row only a session's judgement raises (no check here) get no Verify.
+const recheckable = (r) => !!r && !!OWNER_CHECK[r.owner || OWNER] && !!targetOf(r) && (WHOLE_FILE_CHECK.has(r.owner || OWNER) || !FILE_WIDE.test(targetOf(r)));
 
 /*
  * A note on a ticked row is a question, and Verify used to ignore it.
@@ -1527,7 +1585,7 @@ async function verifyTicked() {
   // Never beside an audit: both drive the plugin, and an audit over several
   // files changes the library in view between them.
   if (ctx.running) { queueStatus("Wait for the audit to finish, then re-check.", "warn"); return; }
-  // Every ticked row not checked since its last change (a row's own Verify is gone: the maintainer, 2026-11-26).
+  // Every ticked row not checked since its last change; a row's own Verify (verifyRow) re-checks one, ticked or not.
   const ids = unverifiedRows();
   if (!ids.length) return queueStatus("No row marked done is waiting to be verified.");
   queueStatus("Verifying " + ids.length + " row" + (ids.length === 1 ? "" : "s") + " marked done\u2026");
@@ -1535,79 +1593,40 @@ async function verifyTicked() {
   let stamped = 0, reproducing = 0;
   try {
     const rulesV = await contextRules();
-    // Grouped by the check that owns them, because each is re-run once.
-    const byOwner = {};
-    for (const id of ids) {
-      const o = state[id].owner || OWNER;
-      (byOwner[o] = byOwner[o] || []).push(id);
-    }
+    // Each owner's check is re-run once over its rows (recheck).
+    const rows = Object.fromEntries(ids.map((id) => [id, Object.assign({}, state[id])]));
+    const checked = await recheck(rows, rulesV);
     const now = new Date().toISOString();
     let cleared = 0, unchecked = 0, noted = 0, needsAudit = 0, bridgeShut = 0, unsaved = 0;
     const unknown = [], whyUnsaved = new Set();
     const whyNot = new Set();
-    for (const [owner, group] of Object.entries(byOwner)) {
-      // A file-wide row names no component to re-read, so the per-component
-      // re-run can never reach it. That is a permanent property of the row,
-      // not a failure of this run, and saying so is the difference between
-      // "try again" and "this clears on the next audit".
-      // A check that reads the whole file reaches them anyway — the
-      // foundations scan returns its page-order findings under "Page list".
-      const unreachable = (id) => !WHOLE_FILE_CHECK.has(owner) && FILE_WIDE.test(targetOf(state[id]) || "");
-      const wide = group.filter(unreachable);
-      const rest = group.filter((id) => !unreachable(id));
-      if (wide.length) { unchecked += wide.length; needsAudit += wide.length; }
-      if (!rest.length) continue;
-      const targets = [...new Set(rest.map((id) => targetOf(state[id])).filter(Boolean))];
-      const run = OWNER_CHECK[owner];
-      let found = null, failure = null;
-      if (!run) failure = new Error("No check is registered for " + ownerLabel(owner) + " here, so nothing can re-run these.");
-      else if (!targets.length) failure = new Error("These rows name no component to re-read.");
-      else { try { found = await run(targets, rulesV); } catch (e) { found = null; failure = e; } }
-      if (!found) {
-        // Could not re-run this check. Say WHY wherever the failure said so:
-        // `bridge.exec` already separates "the library isn't open in Figma"
-        // from every other failure, and throwing that distinction away left
-        // one sentence covering a closed plugin, a refused script and a check
-        // that has no runner — three things needing three different answers.
-        unchecked += rest.length;
-        if (failure && failure.code === "no_plugin") { bridgeShut += rest.length; whyNot.add(sentence(failure.message)); }
-        else { unknown.push(ownerLabel(owner)); if (failure && failure.message) whyNot.add(sentence(failure.message)); }
-        continue;
+    for (const id of ids) {
+      const r = rows[id], v = checked[id], t = targetOf(r);
+      // "clears on the next audit", "open Figma", "could not run", "out of reach": four answers, never a stamp
+      if (v.reach === "wide") { unchecked++; needsAudit++; continue; }
+      if (v.reach === "shut") { unchecked++; bridgeShut++; if (v.why) whyNot.add(v.why); continue; }
+      if (v.reach === "failed") { unchecked++; unknown.push(ownerLabel(r.owner || OWNER)); if (v.why) whyNot.add(v.why); continue; }
+      if (v.reach !== "ran") { unchecked++; continue; }
+      const ok = !v.still;
+      // The check's verdict, then the note's answer where there is one.
+      let answered = null;
+      if (r.note && r.note.trim() && await claudeReady()) {
+        try { answered = await answerNote(r, rulesV); } catch (e) { answered = null; }
       }
-      for (const id of rest) {
-        const r = state[id];
-        const t = targetOf(r);
-        const whole = WHOLE_FILE_CHECK.has(owner);
-        // A component the check did not report on is not a cleared component:
-        // it may simply not have been in this run's reach. Unless the check
-        // read the whole file, in which case its silence is the answer — this
-        // is the case a rename lands in, and reporting it as "could not be
-        // re-checked" made a fix that worked look like one that did nothing.
-        const texts = found[t] || (whole ? [] : null);
-        if (!texts) { unchecked++; continue; }
-        const want = r.check ? [r.check] : (r.fix || []);
-        const still = texts.filter((x) => want.some((f) => x && f && (x === f || f.indexOf(x) > -1 || x.indexOf(f) > -1)));
-        const ok = still.length === 0;
-        // The check's verdict, then the note's answer where there is one.
-        let answered = null;
-        if (r.note && r.note.trim() && await claudeReady()) {
-          try { answered = await answerNote(r, rulesV); } catch (e) { answered = null; }
-        }
-        const verdict = {
-          verified: ok, verifiedAt: now,
-          verifyNote: (ok
-            ? "Re-ran " + ownerLabel(owner) + " on " + t + " and the finding is gone."
-            : "Still reproduces on " + t + ": " + still.join("; ") + ".")
-        };
-        // left out unless answered: no Claude, or a failed call, is no reason to erase an earlier answer
-        if (answered) Object.assign(verdict, { noteAnswer: answered, noteAnsweredAt: now });
-        // one refused write does not stop the rows after it; each counts only once it is saved
-        try { await writeRow(id, verdict); }
-        catch (e) { unsaved++; whyUnsaved.add(sentence(e && e.message ? e.message : "unknown")); continue; }
-        stamped++;
-        ok ? cleared++ : reproducing++;
-        if (answered) noted++;
-      }
+      const verdict = {
+        verified: ok, verifiedAt: now,
+        verifyNote: (ok
+          ? "Re-ran " + ownerLabel(r.owner || OWNER) + " on " + t + " and the finding is gone."
+          : "Still reproduces on " + t + ": " + v.hits.join("; ") + ".")
+      };
+      // left out unless answered: no Claude, or a failed call, is no reason to erase an earlier answer
+      if (answered) Object.assign(verdict, { noteAnswer: answered, noteAnsweredAt: now });
+      // one refused write does not stop the rows after it; each counts only once it is saved
+      try { await writeRow(id, verdict); }
+      catch (e) { unsaved++; whyUnsaved.add(sentence(e && e.message ? e.message : "unknown")); continue; }
+      stamped++;
+      ok ? cleared++ : reproducing++;
+      if (answered) noted++;
     }
     await pullRecord();
     const parts = [];
@@ -1648,12 +1667,57 @@ async function verifyTicked() {
                        : " Nothing was stamped, and your ticks are untouched.") });
   }
 }
+/*
+ * A row's own Verify (d9aba1b5, 2026-12-04): re-run the check that raised this
+ * row, on its component, ticked or not, and close it (done, verified) or keep
+ * it open with what still reproduces. The same recheck as Fix and the
+ * toolbar's Verify; nothing is stamped where the check did not run.
+ */
+async function verifyRow(id) {
+  const btn = document.getElementById("verify-" + id);
+  if (isBusy(btn)) return;
+  if (fixing) return showRun();
+  const r = state[id];
+  if (!r || !recheckable(r)) return;
+  clearRowMessage(id);
+  if (ctx.running) return rowMessage(id, "An audit is running. Press Verify again once it has finished.");
+  const done = busy(btn);
+  const label = ownerLabel(r.owner || OWNER, r.target), t = targetOf(r);
+  queueStatus("Re-running " + label + "\u2019s check on " + t + "\u2026");
+  try {
+    const v = (await recheck({ [id]: Object.assign({}, r) }, await contextRules()))[id];
+    if (v.reach !== "ran") {
+      const why = v.reach === "shut" ? (v.why ? v.why + " " : "") + "Open the library in Figma with the Desktop Bridge plugin running, then press Verify again."
+        : v.reach === "absent" ? label + "\u2019s check did not reach " + t + " in this file."
+        : v.reach === "wide" ? "This is about the file as a whole, which a re-run of one component cannot read; it clears on the next audit."
+        : v.why || "The check could not run.";
+      rowMessage(id, "Not verified: " + why + " The row is unchanged.");
+      return queueStatus("Not verified: " + t + ".", "warn");
+    }
+    const now = new Date().toISOString();
+    if (!v.still) {
+      // updatedAt with the stamp, so a later note does not offer it to the toolbar's Verify again
+      await writeRow(id, { done: true, verified: true, verifiedAt: now, updatedAt: now, failedWhy: null, failedAt: null,
+        verifyNote: "Re-ran " + label + " on " + t + " and the finding is gone." });
+      queueStatus("Verified: " + t + " no longer raises it, so the row is closed.", "ok");
+      toast("Verified and closed", "ok", { detail: "Re-ran " + label + " on " + t + " and the finding is gone.",
+        linkText: "See the closed rows \u2192", onLink: () => showBucket(r.bucket, true) });
+    } else {
+      await writeRow(id, { verified: false, verifiedAt: now, verifyNote: "Still reproduces on " + t + ": " + v.hits.join("; ") + "." });
+      queueStatus("Still open: " + label + " still raises it on " + t + ".", "warn");
+    }
+    await pullRecord().catch(() => {});
+  } catch (e) {
+    rowMessage(id, "Not verified \u2014 " + sentence((e && e.message) || "unknown") + " The row is unchanged.");
+    queueStatus("Not verified: " + t + ".", "warn");
+  } finally { done(); }
+}
 // The toolbar's button, the one Verify: every row marked done.
 const verifyBtn = document.getElementById("verifyBtn");
 verifyBtn.addEventListener("click", async () => {
-  verifyBtn.disabled = true;
-  await verifyTicked();
-  verifyBtn.disabled = false;
+  if (isBusy(verifyBtn)) return;
+  const done = busy(verifyBtn);
+  try { await verifyTicked(); } finally { done(); }
   paintVerify();
 });
 // The button appears only when there is something for it to do, and says how

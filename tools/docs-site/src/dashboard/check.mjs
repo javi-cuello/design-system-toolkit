@@ -26,7 +26,7 @@ const fail = [];
 //    counter took the line declaring `shown` with it. Scope-aware (functions,
 //    blocks, params, destructuring), so a local that shadows a module-level
 //    name is its own.
-const GLOBALS = new Set("Array Boolean CSS Date Error JSON Math Object Promise Set Map String Number clearInterval clearTimeout console document encodeURIComponent decodeURIComponent RegExp fetch localStorage location setInterval setTimeout undefined window history requestAnimationFrame matchMedia IntersectionObserver ResizeObserver MutationObserver Node Event navigator addEventListener dispatchEvent".split(" "));
+const GLOBALS = new Set("Array Boolean CSS Date Error JSON Math Object Promise Set Map WeakMap String Number clearInterval clearTimeout console document encodeURIComponent decodeURIComponent RegExp fetch localStorage location setInterval setTimeout undefined window history requestAnimationFrame matchMedia IntersectionObserver ResizeObserver MutationObserver Node Event navigator addEventListener dispatchEvent".split(" "));
 const declaredIn = (p, out) => {
   if (!p) return;
   if (p.type === "Identifier") out.push(p.name);

@@ -1,6 +1,7 @@
 // Check changes and Audit: the sweep, the scan through the Figma bridge, the
 // judgement pass, and filing what it found.
 import { plural, scrollMotion } from './format.js';
+import { busy } from './busy.js';
 import { fillPrompt } from './prompt.js';
 import { go } from './views.js';
 import { api, askClaude, bridge, claudeReady, forgetClaude } from './api.js';
@@ -121,7 +122,9 @@ function diffPrints(before, after) {
 }
 async function runSweep() {
   if (sweeping) return;
-  sweeping = true; sweepBtn.disabled = true;
+  sweeping = true;
+  // its own press shows the spinner; inside an Audit the button is held by the run (lock) and stays as it is
+  const done = batching ? () => {} : busy(sweepBtn);
   say("Looking for the Figma bridge\u2026");
   try {
     const { sweep, stages } = await api.scripts();
@@ -187,7 +190,7 @@ async function runSweep() {
   } catch (e) {
     say(trouble(e, "Check"), "warn");
   } finally {
-    sweeping = false; sweepBtn.disabled = !!ctx.running;   // a run over several files still holds it
+    sweeping = false; done(); sweepBtn.disabled = !!ctx.running;   // a run over several files still holds it
   }
 }
 // ---- audit ----
@@ -1448,12 +1451,17 @@ async function runAudit(targets) {
     endProgress();
   }
 }
+// Audit shows the run as busy (busy.js) rather than disabled: its press is ignored by its own guard, and it keeps
+// focus and its colours; lock() is called again by runAudit inside a run over several files, so one spell holds.
+let auditBusy = null;
 function lock() {
-  auditBtn.disabled = true; ctx.running = true; sweepBtn.disabled = true;
+  if (!auditBusy) auditBusy = busy(auditBtn);
+  ctx.running = true; sweepBtn.disabled = true;
   const libFilter = document.getElementById("libFilter"); if (libFilter) libFilter.disabled = true;   // the file menu, still mid-run
 }
 function unlock() {
-  auditBtn.disabled = false; ctx.running = false; sweepBtn.disabled = false;
+  if (auditBusy) { auditBusy(); auditBusy = null; }
+  ctx.running = false; sweepBtn.disabled = false;
   const libFilter = document.getElementById("libFilter"); if (libFilter) libFilter.disabled = false;   // the file menu, still mid-run
   paintFiles();                                   // the file boxes: enabled where the file can run
 }

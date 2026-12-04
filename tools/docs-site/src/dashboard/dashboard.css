@@ -13,6 +13,7 @@
 
 /* A keyframes rule cannot sit inside @scope. */
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes busy-spin { to { transform: rotate(1turn); } }
 
 @layer components {
 @scope (.dash, .dash-hero) { /* .dash-hero, the file list in the page hero */
@@ -471,6 +472,31 @@
   @media (hover: hover) { .toast-close:hover { color: var(--fg); } }
   /* Stilled by stock-ui's one reduced-motion block. */
   .toast { animation: toast-in .18s ease-out; }
+
+  /* Busy (busy.js): work started here is running. A button keeps its box, its colours and its label: the
+     spinner takes the start of its padding and the label moves over inside the same width, so nothing beside it
+     moves (button.md, Loading buttons: keep the width; the label kept, as several buttons can each be busy). A
+     step line takes the spinner before its words. The arc is the text's own colour (spinner.md, Anatomy); under
+     reduced motion stock-ui's block stills it, so it is drawn as a whole dotted ring, never a frozen arc that
+     reads as a broken icon (spinner.md, Motion and reduced motion). */
+  :is(.button, .fix-status)[aria-busy="true"] {
+    --busy-size: 0.625rem; /* (10px: the small spinner, under the label's line) */
+    --busy-shift: calc(var(--space-4) + var(--busy-size) + var(--space-4) - var(--space-12)); /* how far the label moves: the spinner and a gap either side, less the padding it had */
+  }
+  .button[aria-busy="true"] {
+    position: relative; cursor: progress;
+    padding-inline: calc(var(--space-12) + var(--busy-shift)) calc(var(--space-12) - var(--busy-shift));
+  }
+  :is(.button, .fix-status)[aria-busy="true"]::before {
+    content: ""; box-sizing: border-box; inline-size: var(--busy-size); block-size: var(--busy-size); border-radius: 50%;
+    border: var(--stroke-2) solid color-mix(in oklab, currentColor 25%, transparent); border-block-start-color: currentColor; /* (25%: the track, faint under the arc) */
+    animation: busy-spin 0.8s linear infinite; /* (about one turn a second, spinner.md) */
+  }
+  .button[aria-busy="true"]::before { position: absolute; inset-inline-start: var(--space-4); inset-block-start: calc(50% - var(--busy-size) / 2); }
+  .fix-status[aria-busy="true"]::before { display: inline-block; vertical-align: -0.05em; margin-inline-end: var(--space-8); } /* (on the text's baseline, by eye) */
+  @media (prefers-reduced-motion: reduce) {
+    :is(.button, .fix-status)[aria-busy="true"]::before { border-style: dotted; border-color: currentColor; }
+  }
 
   /* ---- fix queue ---- */
 

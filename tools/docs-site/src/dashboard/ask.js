@@ -3,6 +3,7 @@
 import { DASH, ctx } from './context.js';
 import { SEV_LABEL, autosize, queueStatus, resizeVisibleNotes, rowsIn, state, toast } from './queue.js';
 import { store } from './record.js';
+import { busy } from './busy.js';
 
 // What the audit measured. Without this the answers are guesses dressed as facts.
 // Composed from the database at ask time, never frozen into the page. The
@@ -134,7 +135,7 @@ async function ask() {
   const q = askInput.value.trim();
   if (!q || asking || !ctx.askSample) return;
   asking = true;
-  askSend.disabled = true;
+  const done = busy(askSend);
   askInput.value = "";
   autosize(askInput);
   pending = { q: q, a: "", at: new Date().toISOString() };
@@ -165,7 +166,7 @@ async function ask() {
     pending = null;           // a failed turn is not written to the store
   } finally {
     asking = false;
-    askSend.disabled = false;
+    done();
   }
 }
 // The page cannot read Figma, so this records a request; a session does the

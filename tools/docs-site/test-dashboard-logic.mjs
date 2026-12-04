@@ -30,6 +30,7 @@ const lift = (src, name, file) => {
   let a = src.indexOf(`function ${name}(`);
   if (a < 0) a = src.indexOf(`const ${name} = `);
   assert.ok(a >= 0, `${file} no longer declares ${name}: this test lifts it by name`);
+  if (src.slice(a - 6, a) === 'async ') a -= 6;                                // an async function stays async
   const line = src.slice(a, src.indexOf('\n', a));
   if (!line.includes('{') || /;\s*$/.test(line)) return line;                 // a one-line declaration
   let i = src.indexOf('{', a), d = 0;
@@ -109,8 +110,69 @@ ok('the code\'s own {error} is a failure, never "applied" (fix.txt asks the code
   /if \(out && typeof out === "object" && out\.error\) throw/.test(fixRows) && fixRows.indexOf('out.error) throw') < fixRows.indexOf('applied.push(id)'));
 ok('the prompt\'s refusal ("Not fixed: …") is never offered to run', /if \(REFUSED\.test\(plan\.summary \|\| ""\)\) return \{ why/.test(planFix));
 ok('Figma closing mid-run stops the rest, rather than failing each row in turn', /e\.code === "no_plugin"\) gone = /.test(fixRows) && /if \(stop \|\| gone\)/.test(fixRows));
-ok('the settings and the fix instruction are read once per run, and each owner\'s check runs once over every changed component',
-  (fixRows.match(/contextRules\(\)/g) || []).length === 1 && /found = await run\(targets, rules\)/.test(fixRows) && !/contextRules|api\.scripts/.test(planFix));
+ok('the settings and the fix instruction are read once per run, and each owner\'s check runs once over every changed component, through the one recheck',
+  (fixRows.match(/contextRules\(\)/g) || []).length === 1 && (fixRows.match(/await recheck\(/g) || []).length === 1 && !/OWNER_CHECK/.test(fixRows) && !/contextRules|api\.scripts/.test(planFix));
+// ---- the one check-and-compare (recheck) that Fix, the row's Verify and the toolbar's Verify read ----
+const runs = [];
+const RC = run(queue, ['FILE_WIDE', 'WHOLE_FILE_CHECK', 'targetOf', 'recheck', 'recheckable'], 'queue.js', {
+  OWNER: labels.OWNER, componentOf: labels.componentOf, ownerLabel: (o) => o, sentence: (x) => String(x).replace(/\.?$/, '.'), Object, Set, Error, RegExp, String,
+  OWNER_CHECK: {
+    'figma-components-audit': async (targets) => { runs.push(['c', targets]); return { Button: ['Button padding is raw'], Card: [] }; },
+    'figma-variable-audit': async () => { throw Object.assign(new Error('The source library isn\u2019t open'), { code: 'no_plugin' }); },
+    'component-validator': async (targets) => { runs.push(['v', targets]); return {}; },
+    'figma-foundations-audit': async () => ({}),
+  } });
+const got = await RC.recheck({
+  a: { owner: 'figma-components-audit', where: 'Button \u2014 panel', check: 'Button padding is raw' },
+  b: { owner: 'figma-components-audit', where: 'Card', check: 'Card fill is raw' },
+  c: { owner: 'figma-components-audit', where: 'Gone', check: 'x' },
+  d: { owner: 'figma-components-audit', where: 'Whole library', check: 'x' },
+  e: { owner: 'figma-variable-audit', where: 'Colour', check: 'x' },
+  f: { owner: 'component-validator', where: 'Chip', check: 'x' },
+  g: { owner: 'figma-snapshot-router', where: 'Card', check: 'Breaking for designers: x' },
+}, {});
+ok('recheck runs each owner\'s check once over its rows\' components', JSON.stringify(runs) === JSON.stringify([['c', ['Button', 'Card', 'Gone']], ['v', ['Chip']]]), JSON.stringify(runs));
+ok('…a finding the check still raises is still, one it no longer raises is cleared, with what reproduces',
+  got.a.still === true && got.a.reach === 'ran' && got.a.hits[0] === 'Button padding is raw' && got.b.still === false && got.b.reach === 'ran');
+ok('…a component a scoped check did not reach is no verdict, a whole-file check\'s silence is a clear',
+  got.c.still === null && got.c.reach === 'absent' && got.f.still === false && got.f.reach === 'ran');
+ok('…a file-wide row, a closed Figma and an owner with no check are each no verdict, said apart',
+  got.d.reach === 'wide' && got.e.reach === 'shut' && got.e.still === null && got.g.reach === 'failed' && got.g.still === null);
+ok('a row gets its own Verify only where its check can re-run it: not a breaking change, not a file-wide row of a scoped check, not an owner with no check',
+  RC.recheckable({ owner: 'figma-components-audit', where: 'Button' }) && !RC.recheckable({ owner: 'figma-snapshot-router', where: 'Card' })
+  && !RC.recheckable({ owner: 'figma-components-audit', where: 'Whole library' }) && RC.recheckable({ owner: 'figma-foundations-audit', where: 'Page list' })
+  && !RC.recheckable({ owner: 'figma-screens-audit', where: 'Home' }));
+const verifyRowSrc = lift(queue, 'verifyRow', 'queue.js');
+ok('the row\'s Verify stamps only on a verdict: closed (done, verified) when gone, open with what reproduces when not',
+  /if \(v\.reach !== "ran"\) \{[\s\S]*?return queueStatus/.test(verifyRowSrc) && /done: true, verified: true/.test(verifyRowSrc) && /verified: false, verifiedAt: now, verifyNote: "Still reproduces on "/.test(verifyRowSrc)
+  && (verifyRowSrc.match(/await recheck\(/g) || []).length === 1 && (lift(queue, 'verifyTicked', 'queue.js').match(/await recheck\(/g) || []).length === 1);
+// ---- busy (busy.js): the one spinner mechanism ----
+const busySrc = read('./src/dashboard/busy.js').replace(/^export /gm, '');
+const clock = { now: 0, timers: [] };
+const B = vm.runInNewContext(busySrc + ';({ busy, isBusy })', { WeakMap, Date: { now: () => clock.now }, setTimeout: (f, ms) => { const t = { f, at: clock.now + ms }; clock.timers.push(t); return t; }, clearTimeout: (t) => { clock.timers = clock.timers.filter((x) => x !== t); } });
+const tick = (ms) => { clock.now += ms; for (const t of clock.timers.filter((x) => x.at <= clock.now)) { clock.timers = clock.timers.filter((x) => x !== t); t.f(); } };
+const el = (tag) => ({ tagName: tag, a: {}, setAttribute(k, v) { this.a[k] = v; }, removeAttribute(k) { delete this.a[k]; } });
+const btn = el('BUTTON');
+let end = B.busy(btn);
+ok('a pressed button is aria-disabled at once and shows no spinner before the threshold', btn.a['aria-disabled'] === 'true' && !btn.a['aria-busy'] && B.isBusy(btn));
+end(); ok('…work done under the threshold never shows the spinner, and frees the button at once', !btn.a['aria-busy'] && !btn.a['aria-disabled'] && !B.isBusy(btn));
+end = B.busy(btn); tick(1000);
+ok('past the threshold it takes aria-busy, which draws the spinner', btn.a['aria-busy'] === 'true');
+tick(100); end();
+ok('…and once shown it holds its minimum before it goes', btn.a['aria-busy'] === 'true' && (tick(400), !btn.a['aria-busy'] && !btn.a['aria-disabled']));
+const line = el('P'); end = B.busy(line); tick(1000);
+ok('a step line takes aria-busy alone, never aria-disabled', line.a['aria-busy'] === 'true' && !('aria-disabled' in line.a)); end(); tick(500);
+end = B.busy(btn); tick(1000); end(); const again = B.busy(btn); tick(500);
+ok('a spell begun while the last one is held is not ended by the last one\'s clearing', btn.a['aria-disabled'] === 'true' && B.isBusy(btn)); again(); tick(500);
+const css = read('./src/dashboard/dashboard.css');
+ok('the spinner is drawn from aria-busy, and stills to a whole dotted ring under reduced motion',
+  /:is\(\.button, \.fix-status\)\[aria-busy="true"\]::before \{[^}]*animation: busy-spin/.test(css) && /prefers-reduced-motion: reduce\) \{\s*:is\(\.button, \.fix-status\)\[aria-busy="true"\]::before \{ border-style: dotted/.test(css));
+ok('a busy button keeps its width: the padding it gains at the start it gives up at the end',
+  /padding-inline: calc\(var\(--space-12\) \+ var\(--busy-shift\)\) calc\(var\(--space-12\) - var\(--busy-shift\)\)/.test(css));
+const srcs = queue + read('./src/dashboard/audit.js') + read('./src/dashboard/ask.js');
+ok('every press that waits on work is busy through the one helper: Fix, Save as ruling, Delete, both Verifies, Audit, Check changes, Ask',
+  ['busy(pressed)', 'busy(document.getElementById("ntoggle-" + id))', 'busy(del)', 'busy(btn)', 'busy(verifyBtn)', 'busy(auditBtn)', 'busy(sweepBtn)', 'busy(askSend)', 'busy(fixUi.el("fixStatus"))'].every((x) => srcs.includes(x))
+  && !/(askSend|verifyBtn|auditBtn)\.disabled = /.test(srcs));
 ok('a row stands open, done or ruled by its verdict, the tab it shows under and the menus count by',
   W.standingOf({ done: true }) === 'open' && W.standingOf({ verified: null }) === 'open' && W.standingOf({ verified: true }) === 'done' && W.standingOf({ verified: true, ruledAt: 'x' }) === 'ruled');
 ok('a ticked row whose re-check could not run (verdict cleared to null) is offered to Verify again, a closed one is not',
