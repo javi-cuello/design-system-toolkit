@@ -23,6 +23,15 @@ Each step prints how long it took. The full run is long because it runs every te
 - The main checkout's installs are linked in; a package folder whose lockfile differs is installed in the worktree instead.
 - Work is done there, never in the main checkout, which other sessions share.
 
+### bin/status
+
+`bin/status [--plan <file>]` prints a staged plan's three status tables ([tools/shared](../tools/shared/README.md) `status.mjs`).
+
+- The plan is the session's own unless `--plan` names one.
+- It reads stored files only: the plan, and each project's `round-trip/rounds.jsonl`. It measures nothing.
+- Projects come from the default projects root, and from `TOOLKIT_PROJECTS_ROOT` where it names another.
+- `--exit <stage>` runs the stage's exit command and logs its code in the state folder.
+
 ### bin/land
 
 `bin/land [<branch or folder>]` lands a worktree's branch on main ([tools/shared](../tools/shared/README.md) `land.mjs`).

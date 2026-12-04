@@ -81,6 +81,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `owners.mjs` | which session owns a path or commit |
 | `validate-turn.mjs` | the system's checker at a stop |
 | `state-dir.mjs` | where plans and gate state live |
+| `stages.mjs` | a staged plan's current stage, stage table and logged exits |
 | `impact.mjs` | who reads the files a change touches |
 | `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and name-only stubs, go to the Trash |

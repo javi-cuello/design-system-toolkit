@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
+import { phaseGaps } from './stages.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { written } from './stop-items.mjs';
@@ -950,7 +951,9 @@ const planGaps = (text, st = {}, work = [], changed = Infinity) => [
   // top-down: the whole goal is measured before a part is built, so parts are chosen by what the measure says (14 Nov)
   ...(/^\W*before\W*:[ \t*_`"(-]*(?!(?:tbd|todo|later|n\/a)(?![a-z0-9]))[a-z0-9]/im.test(section(text, 'Measure')) ? [] : ['a "before:" line under Measure: the goal measured end to end before any part is built — the command and what it said']),
   ...(/\(\d+ readers?\)/.test(text) ? [] : ["impact.mjs's output under Impact (its \"(N readers)\" lines, pasted, not summarised)"]),
-  ...methodGaps(text)];
+  ...methodGaps(text),
+  // a staged plan (one "Current stage:" line): the piece serves that stage, and a stage passed has a logged exit 0
+  ...phaseGaps(text, section(text, 'Goal'))];
 
 /* A method agreed with the person, kept by the gate rather than by memory (2026-11-19, "make the method mechanical"):
    an Aim that lists one (a line starting "Method", then bullets) has each bullet's lead term ("Top-down:") ticked by

@@ -1,0 +1,3 @@
+#!/bin/sh
+# A staged plan's status tables, and a stage's exit run and logged: tools/shared/status.mjs.
+exec node "$(cd "$(dirname "$0")/.." && pwd)/tools/shared/status.mjs" "$@"

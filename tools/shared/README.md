@@ -41,6 +41,7 @@ node tools/shared/kb-facts.mjs                                     # check the c
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | a worktree per piece of work |
 | `land.mjs` | `bin/land`, the one way work reaches main |
+| `status.mjs` | `bin/status`, a staged plan's status tables and stage exits |
 | `cdp.mjs` | the Chrome DevTools client |
 | `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for the reader and the parity probe alike |
 | `chromes.mjs` | finds the headless Chromes `cdp.mjs` started and kills those whose parent is gone |

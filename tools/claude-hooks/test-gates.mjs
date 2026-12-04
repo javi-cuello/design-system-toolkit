@@ -201,6 +201,31 @@ test('plan gate: the call that makes the work full is refused until a plan with 
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /tick line under a Method section[^]*"Piece 2 \(2026-11-20\):"[^]*"Top-down:", "Agents:"/, 'an agreed method unticked is refused before the edit');
   fs.writeFileSync(planPath(s.id), METHOD + `## Method\nPiece 2 (2026-11-20): top-down: eval's top cause; agents: two\n## Course review\n${new Date().toLocaleDateString('sv')}, after 0: kept\n`);
   assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'ticked and reviewed, the plan proceeds');
+  // the phase gate (2026-12-04, the plan made mechanical): a staged plan holds each piece to its one current stage, and a
+  // stage passed to a logged exit 0 (bin/status --exit)
+  const exits = path.join(process.env.TOOLKIT_STATE_DIR, 'toolkit-stage-exits.jsonl');
+  fs.rmSync(exits, { force: true });
+  const TABLE = '| Stage | Goal | Exit | Today |\n|---|---|---|---|\n| S0 base | a | `true` | x |\n| S1 next | b | `false` | y |\n';
+  const STAGED = (goal, extra = '') => PLAN_TEXT.replace('## Goal\nx', `## Goal\n${goal}`) + `## Stages\n${TABLE}## Current stage: S0\n${extra}`;
+  fs.writeFileSync(planPath(s.id), STAGED('x'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /"Stage: S0" line under Goal/, 'a staged plan\'s piece names its stage');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0'));
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a piece of the current stage proceeds');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S1'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /this piece is S1, the current stage is S0/, 'a piece of another stage is refused');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S1\nDeviation (2026-12-04): the person ruled it'));
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a dated Deviation under Goal lets it through');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0', 'Current stage: S1\n'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /one "Current stage:" line \(the plan has 2/, 'two current stages are none');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S1').replace('## Current stage: S0', '## Current stage: S1'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /logged exit 0 for S0/, 'a stage passed with no logged exit 0 is refused');
+  fs.writeFileSync(exits, JSON.stringify({ stage: 'S0', code: 1, at: 'x' }) + '\n');
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /logged exit 0 for S0/, 'a logged failure is not a pass');
+  fs.appendFileSync(exits, JSON.stringify({ stage: 'S0', code: 0, at: 'y' }) + '\n');
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a logged 0 passes the stage');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0').replace('`false` | y', '`false` | done'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /logged exit 0 for S1/, '"done" in a row is refused without a logged 0');
+  fs.rmSync(exits, { force: true });
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
   // the run itself, read from the transcript: a pasted line can be written after the fact
   const unrun = session([user('go'), edit('a.mjs', 200)], { checked: false });
