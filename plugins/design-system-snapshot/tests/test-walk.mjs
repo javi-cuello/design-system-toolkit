@@ -545,7 +545,7 @@ ok("the manifest asks for the file key, and both payloads send it", manifest.ena
 // angle Figma reports for a flip, and its code's scaleX(-1) was waived.
 const leaf = (relativeTransform, rotation) => ({ name: "Art", type: "RECTANGLE", width: 72, height: 72, x: 0, y: 0, rotation, relativeTransform, boundVariables: {} });
 const mirrored = await walk(leaf([[-1, 0, 72], [0, 1, 0]], -180), 1);
-// covers walk: flip rotation
+// covers walk: flip
 ok("a horizontal mirror is a flip on x, not a turn", mirrored.flip === "x" && !("rotation" in mirrored));
 ok("…and the turn Figma reports for it is not left unrecorded", unrecorded(leaf([[-1, 0, 72], [0, 1, 0]], -180), mirrored).length === 0);
 const upside = await walk(leaf([[1, 0, 0], [0, -1, 72]], 180), 1);
@@ -691,8 +691,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
   const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
   const t = await vm.runInContext(src + "\n;collectTokens()", c);
-  // covers walk: var-modes var-alias
+  // covers walk: var-modes
   ok("a collection records its default mode by name, not its first", t.collections.Theme.defaultMode === "Base" && t.collections.Primitives.defaultMode === "Two");
+  // covers walk: var-alias
   ok("…and an alias into a collection without the mode reads its default mode", t.collections.Theme.values.Alt.Fg === 2 && t.collections.Theme.values.Base.Fg === 2);
 }
 

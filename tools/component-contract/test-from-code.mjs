@@ -18,22 +18,26 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
 // spread, the stroke twice that spread (a spinner's 1.4933 arc read 1 off a snapped outline, 2026-11-28)
 { const C = 'rgb(23, 43, 77)';
   const r = centreRing(['rgb(0, 0, 0) 0px 2px 4px 0px', `${C} 0px 0px 0px 0.74665px inset`, `${C} 0px 0px 0px 0.74665px`]);
+  // covers from-code: stroke-center
   ok('an inset and an outer ring of one colour and spread are a centred stroke of twice the spread', JSON.stringify(r) === `{"colour":"${C}","width":1.4933,"used":[1,2]}`, JSON.stringify(r));
   ok('…and an inset ring alone, two spreads or two colours are none', !centreRing([`${C} 0px 0px 0px 1px inset`]) && !centreRing([`${C} 0px 0px 0px 1px inset`, `${C} 0px 0px 0px 2px`]) && !centreRing([`${C} 0px 0px 0px 1px inset`, 'rgb(0, 0, 0) 0px 0px 0px 1px']));
   ok('…and a whole inside stroke beside an effect of its colour and spread is none: that stroke and that effect', !centreRing([`${C} 0px 0px 0px 1px inset`, `${C} 0px 0px 0px 1px`]) && !centreRing([`${C} 0px 0px 0px 2px inset`, `${C} 0px 0px 0px 2px`])); }
 // a box-shadow no style draws, read back as the layers css.mjs drew it from (2026-11-28)
 { const { cssShadows } = await import('../parity/external.mjs');
   const s = await shadowLayers(cssShadows('rgba(0, 0, 0, 0.25) 0px 1px 3px 2px inset, rgb(1, 2, 3) 0px 2.5px 6px 0px'), async (c) => (c.startsWith('rgba') ? 'Shadow/inner' : c));
+  // covers from-code: drop-shadow inner-shadow shadow-spread
   ok('a box-shadow no style draws is its layers, each its type, offset, blur, spread and named colour',
     JSON.stringify(s) === JSON.stringify({ layers: [{ type: 'DROP_SHADOW', x: 0, y: 2.5, blur: 6, spread: 0, color: 'rgb(1, 2, 3)' }, { type: 'INNER_SHADOW', x: 0, y: 1, blur: 3, spread: 2, color: 'Shadow/inner' }] }), JSON.stringify(s)); }
 // a border-image as css.mjs paints a gradient stroke, read back as that gradient paint (2026-11-28)
 { const g = await borderGradient({ image: 'linear-gradient(90deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)', w: 40, h: 20 }, async (c) => (c === 'rgb(255, 0, 0)' ? 'Brand/start' : c));
+  // covers from-code: stroke-gradient bound-gradient-stop
   ok('a border-image gradient is the stroke\'s gradient paint, each stop named', g && g.type === 'GRADIENT_LINEAR' && g.stops[0].color === 'Brand/start' && g.stops[1].color === 'rgb(0, 0, 255)' && (await borderGradient({ image: 'url(x.png)', w: 1, h: 1 }, async (c) => c)) === null, JSON.stringify(g)); }
 // box-shadow's top-first list read back in Figma's order, bottom first; a style matched the same way round (2026-11-28)
 { const { cssShadows, shadowKey } = await import('../parity/external.mjs');
   const css = 'rgb(0, 0, 255) 0px 2px 0px 2px, rgb(255, 0, 0) 0px 2px 0px 2px';
   const s = await shadowLayers(cssShadows(css), async (c) => c);
   const style = { name: 'Stack', layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 0, spread: 2, color: 'rgb(255 0 0)' }, { type: 'DROP_SHADOW', x: 0, y: 2, blur: 0, spread: 2, color: 'rgb(0 0 255)' }] };
+  // covers from-code: shadow-multiple
   ok('overlapping box-shadows read back bottom first, as Figma lists them, and match the style that stacks them so',
     s.layers[0].color === 'rgb(255, 0, 0)' && s.layers[1].color === 'rgb(0, 0, 255)' && wholeShadowStyle(cssShadows(css), style, [style], shadowKey) === style
     && wholeShadowStyle(cssShadows('rgb(255, 0, 0) 0px 2px 0px 2px, rgb(0, 0, 255) 0px 2px 0px 2px'), style, [style], shadowKey) !== style, JSON.stringify(s)); }
@@ -110,6 +114,7 @@ const table = [['Color/Background/Neutral/secondary', '#eeeeee'], ['Color/Backgr
 // the groups a library's own contracts use for each field (no token path is assumed: these are the library's)
 const offered = offerFor([{ anatomy: { box: { kind: 'container', background: 'Color/Background/Neutral/secondary', radius: 'Corner radius/8', layout: { gap: 'Spacing/8' }, border: { color: 'Color/Stroke/x', width: 'Stroke/1' } },
   label: { kind: 'text', color: 'Color/Text/Feedback/Danger/primary' }, glyph: { kind: 'graphic', background: 'Color/Icon/Feedback/Danger/primary' } } }]);
+// covers from-code: var-color var-float
 ok('a value takes the token its field offers that holds it: a background among the library\'s backgrounds, a gap among its spacings, never a radius of the same number',
   designTokenFor('background', 'rgb(238, 238, 238)', table, null, null, offered).token === 'Color/Background/Neutral/secondary'
   && designTokenFor('space', 8, table, null, null, offered).token === 'Spacing/8' && designTokenFor('radius', 8, table, null, null, offered).token === 'Corner radius/8'
@@ -120,6 +125,7 @@ ok('a value takes the token its field offers that holds it: a background among t
 { const { designedAt, designedToken } = await import('./from-code.mjs');
   const D = { root: { kind: 'container', border: { color: 'Color/Stroke/Neutral/selected', width: 3 } }, icon: { kind: 'instance', parent: 'root' }, 'icon/icon': { kind: 'graphic', parent: 'icon', background: 'Color/Icon/Supportive/Purple/medium' }, label: { kind: 'text', color: 'Color/Text/Feedback/Danger/primary' } };
   const t = [['Color/Text/Neutral/strong', '#222'], ['Color/Stroke/Neutral/selected', '#222'], ['Color/Icon/Supportive/Purple/medium', '#b887d5'], ['Palette/Purple/9', '#b887d5']];
+  // covers from-code: var-color
   ok('the design\'s token at a spot is read where it holds the value: a stroke\'s colour, a glyph\'s inside an icon, a text\'s; none where it holds another',
     designedAt(D, 'root.border') === 'Color/Stroke/Neutral/selected' && designedAt(D, 'icon.icon') === 'Color/Icon/Supportive/Purple/medium' && designedAt(D, 'label.color') === 'Color/Text/Feedback/Danger/primary'
     && designedToken('stroke', 'rgb(34, 34, 34)', t, designedAt(D, 'root.border')) === 'Color/Stroke/Neutral/selected'
@@ -139,6 +145,7 @@ ok('a value takes the token its field offers that holds it: a background among t
     && JSON.stringify(strokeProps({ color: 'x', width: [0, 1, 0, 0], inLayout: true }, 'width', 'right')) === '["border-right-width","box-shadow:width"]'); }
 { const gap = [['Link/gap', 4.800000190734863, null, 'Link', [4.199999809265137, 4.800000190734863]], ['Link/gapWide', 4.809999942779541, null, 'Link']];
   const both = [cssName('Link', 'Link/gapWide'), cssName('Link', 'Link/gap')];
+  // covers from-code: var-float
   ok('the token the code wrote holds the value read to two decimals: Figma\'s 4.800000190734863 is the 4.8 read back, 4.9 is not; of two the code wrote, 4.8 is the one that holds it, never the 4.81 beside it',
     designTokenFor('space', 4.8, gap, null, null, null, [cssName('Link', 'Link/gap')]).token === 'Link/gap'
     && designTokenFor('space', 4.9, gap, null, null, () => null, [cssName('Link', 'Link/gap')]).token === undefined
@@ -229,6 +236,7 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
   ok('…but a part in another library\'s instance drawn open inside it has its place read', !unplacedIn(open, open[7])); }
 ok('a placed component\'s arg is read under the attribute markup spells it (isChecked as is-checked or data-is-checked)',
   axisValueOf({ False: {}, True: { isChecked: true } }, { 'is-checked': 'true' }) === 'True' && axisValueOf({ False: {}, True: { isChecked: true } }, { 'data-is-checked': 'false' }) === 'False');
+// covers from-code: var-modes
 ok('the token the code wrote holds its value in any of its modes: a contextual field token drawn on a layer, not the base mode, is still the one written',
   (() => { const t = tokenTable({ collections: { Layer: { name: 'Layer', modes: ['Background', 'Layer 01'], values: { Background: { 'field (contextual)': '#f4f4f4' }, 'Layer 01': { 'field (contextual)': '#ffffff' } } },
     Base: { name: 'Base', modes: ['Value'], values: { Value: { 'Default/Neutral/White': '#ffffff' } } } } }, 'Background');
@@ -263,15 +271,18 @@ const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, l
     styleFor(read('-0.28px'), spaced).token === 'Label/Tight' && styleFor(read('normal'), spaced, 'Label/Tight').token === 'Label/Open'
     && styleFor(read('normal', true), spaced).token === 'Label/Slanted' && styleFor(read('normal', false, { 'text-transform': 'uppercase' }), spaced).token === 'Label/Caps');
   { const one = typedText(read('normal', false, { 'text-transform': 'uppercase' }), { styles: [spaced[1]] }), plain = typedText(read('normal'), { styles: [{ ...spaced[1], textCase: undefined }] });
+    // covers from-code: text-style case-upper
     ok('one style alone that a field it records rules out is not taken: the values, the case kept; one field unrecorded rules out nothing',
       !one.pick.token && one.fields.textCase === 'upper' && plain.pick.token === 'Label/Open'); }
   const out = styleFor(read('1px'), spaced, 'Label/Open');
   ok('every tied style ruled out: the values kept with the tie of all, never the design\'s style', !out.token && out.value && JSON.stringify(out.tie) === '["Label/Caps","Label/Open","Label/Slanted","Label/Tight"]'); }
+// covers from-code: text-style
 ok('a text style by family, size, line height and weight; two that match are a tie, both reported and the values kept, never one picked',
   JSON.stringify(styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles).tie) === '["Web app/Label/Default/sm","Web app/Label/Quiet/sm"]'
   && styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles).token === undefined
   && styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: '"Brand Sans"' }, styles).token === 'Mobile app/Label/sm'
   && styleFor({ size: 14, lineHeight: 21, weight: 'regular', family: 'Inter' }, styles).token === 'Web app/Body/sm' && styleFor({ size: 13, lineHeight: 20, weight: 'regular' }, styles).value && !styleFor({ size: 13, lineHeight: 20, weight: 'regular' }, styles).tie);
+// covers from-code: variant
 ok('what a render changes against the default, as a variant layer: fields set, elements added and removed',
   JSON.stringify(delta({ root: { background: 'A' }, icon: { kind: 'graphic' } }, { root: { background: 'B' }, close: { kind: 'graphic' } }))
     === '{"set":{"root.background":"B"},"add":{"close":{"kind":"graphic"}},"remove":["icon"]}'
@@ -279,6 +290,7 @@ ok('what a render changes against the default, as a variant layer: fields set, e
 ok('a field the default has and a render lacks is set to null, so it survives JSON and the drawing drops it',
   JSON.stringify(delta({ content: { background: 'A', shadow: 'S' } }, { content: {} })) === '{"set":{"content.background":null,"content.shadow":null}}');
 const ringsRead = (a) => Object.defineProperty(a, 'rings', { value: ['focusRing'] });
+// covers from-code: state-focus
 ok('a focus outline is the design\'s focus ring layer, and the corner rounded only to shape it stays the box\'s own; a part merely named a ring is none',
   JSON.stringify(delta({ root: { radius: 'R0', background: 'A' } }, ringsRead({ root: { radius: 'R12', background: 'B' }, focusRing: { kind: 'graphic', parent: 'root', radius: 'R16' } })))
     === '{"set":{"root.background":"B"},"add":{"focusRing":{"kind":"graphic","parent":"root","radius":"R16"}}}'
@@ -296,6 +308,7 @@ const code = { contract: 1, component: 'chip',
     { when: { iconName: 'none' }, remove: ['icon'], set: { 'label.order': 0 } }] };
 const ORDER = { axisOrder: ['Size', 'Role', 'Feedback', 'Disabled', 'State'] };
 const shaped = asFigma(code, ORDER);
+// covers from-code: variant instance-swap
 ok("in the house's conventions: an enum named and valued by its tokens' words, a swap that can show nothing a boolean beside its swap, sentence case, props before axes",
   JSON.stringify(shaped.contract.props.feedback) === '{"type":"enum","values":["danger","success","neutral"],"default":"danger","figma":"Feedback","code":"variant"}'
   && shaped.contract.props.icon.type === 'boolean' && shaped.contract.props.icon.default === true && shaped.contract.props.iconSwap.figma === 'Icon swap'
@@ -304,6 +317,7 @@ ok("in the house's conventions: an enum named and valued by its tokens' words, a
 { const read = (empty, def) => asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, default: def, empty } }, variants: [{ when: { iconName: 'blank' }, remove: ['icon'] }, { when: { iconName: 'none' }, set: { 'label.order': 0 } }] }, ORDER).contract;
   const warn = console.warn, heard = []; console.warn = (l) => heard.push(String(l));
   const r = read(['blank'], 'none');
+  // covers from-code: boolean-visibility
   ok('a swap\'s boolean shows where the reading found the value shows something, whatever it is called: a none it draws in full shows, a blank it empties hides',
     r.props.icon.default === true && r.variants.find((v) => v.remove).when.icon === false && r.variants.find((v) => v.set && v.set['label.order'] === 0).when.icon === true
     && read(['none'], 'none').props.icon.default === false && read(undefined, 'none').props.icon.default === false);
@@ -421,6 +435,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
 {
   // 2026-11-30: a part the sheet writes as a share of its parent (a scale constraint's 35.625% of a 1rem icon) renders
   // at the engine's 1/64 px, 5.6875, read 5.69: its length is the share of the parent's (shareOf), where the box confirms it
+  // covers from-code: css-percent-size
   ok('shareOf: a percentage of a positioned parent with no border, its box within 1/64 px, is that share of the parent\'s length, to two decimals',
     shareOf('35.625%', 16, { positioned: true, box: 5.69 }) === 5.7 && shareOf(' 62.5% ', 16, { positioned: true, box: 10 }) === 10 && shareOf('87.6875%', 16, { positioned: true, box: 14.02 }) === 14.03);
   ok('shareOf: a length, a parent not positioned, one with a border, one with no length of its own, or no box says nothing',
@@ -482,6 +497,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('labelGlyphs: a module that names no glyph reads none', labelGlyphs({ anatomy: { a: { kind: 'graphic', asset: 'toString' } }, variants: [] }, undefined).size === 0);
 }
 
+// covers from-code: radius-full css-percent-radius
 ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a full round of 60, 10% a corner of 12',
   JSON.stringify(cornerOf('50%', 120, 120)) === '{"radius":60,"full":true}' && JSON.stringify(cornerOf('10%', 120, 120)) === '{"radius":12}'
   && cornerOf('999px', 32, 32).full === true && !cornerOf('8px', 32, 32).full);
@@ -490,6 +506,7 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
   // read back in that order, a square corner 0, a full one marked; four alike are one radius, as the design says them
   const written = (toCss({ contract: 1, component: 'split', props: {}, anatomy: { root: { kind: 'container', radius: [0, 'Radius/M', 'Radius/M', 0] } }, variants: [] }, 'split').match(/border-radius: ([^;]+);/) || [])[1] || '';
   const px = { 'var(--radius-m)': '8px' }, cs = written.split(' ').map((v) => px[v] || (v === '0' ? '0px' : v));
+  // covers from-code: radius-per-corner
   ok('a radius per corner is read per corner, in the order to-code writes it; four alike stay one radius',
     written === '0 var(--radius-m) var(--radius-m) 0' && JSON.stringify(cornersOf(cs, 32, 32, cornerOf)) === '{"radius":[0,8,8,0]}'
     && JSON.stringify(cornersOf(['0px', '999px', '999px', '0px'], 32, 32, cornerOf)) === '{"radius":[0,{"radius":999,"full":true},{"radius":999,"full":true},0]}'
@@ -644,6 +661,7 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
 
 {
   const two = [['Color/Background/Brand', '#0057ff', null, 'Semantic'], ['Color/Border/Focus', '#0057ff', null, 'Semantic']];
+  // covers from-code: var-alias
   ok('two tokens of one value: the one the code wrote it with (its outermost custom property, not the primitive it aliases); the code naming neither, a tie',
     designTokenFor('background', '#0057ff', two, null, null, null, ['--component-bg', '--color-border-focus']).token === 'Color/Border/Focus'
     && designTokenFor('background', '#0057ff', two).token === undefined
@@ -657,6 +675,7 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
 // content a caller passes is a slot: a docgen's node type, an element the story starts it with, or a host's stated slot
 { const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), H = createRequire(import.meta.url)('../../standards/audit-settings.json')['audit-defaults'];
   const house = P.codeProfile(H, {}).slotTypes, react = P.codeProfile(H, { slotTypes: '\\b(ReactNode|ReactElement)\\b' }).slotTypes;
+  // covers from-code: slot
   ok('a prop that takes content is a slot, by a type its framework\'s profile names (the house\'s every framework\'s), its starting element or a stated slot',
     isSlot({ summary: 'ReactNode' }, house) && isSlot({ summary: 'Snippet' }, house) && isSlot({ summary: 'ReactNode' }, react) && !isSlot({ summary: 'Snippet' }, react)
     && isSlot({ element: true, control: 'object' }) && isSlot({ control: 'slot' }) && !isSlot({ summary: 'ReactNode' })
@@ -670,6 +689,7 @@ ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark
 // another component's instance: its words are the props that put words in its texts, a word one for one
 {
   const badge = { props: { label: { type: 'string', figma: 'Label' }, tone: { type: 'enum', figma: 'Tone' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', content: '{label}' }, dot: { kind: 'graphic' } } };
+  // covers from-code: text-prop instance-overrides
   ok('an instance\'s word is the prop its text shows', JSON.stringify(wordsOf(badge, ['New'])) === '{"Label":"New"}');
   ok('a word this component passes down from its own prop is that prop', JSON.stringify(wordsOf(badge, [slotMark('status')], { badge: { code: 'status' } })) === '{"Label":"{badge}"}');
   { const cb = { props: { labelText: { type: 'string', default: 'Label', figma: 'Heading' }, valueText: { type: 'string', default: 'Value', figma: 'Detail' }, value: { type: 'boolean', default: true, figma: 'Value', shows: ['box/value'] } },
@@ -690,6 +710,7 @@ ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark
 {
   const value = (t) => ({ 'S/0': 0, 'S/4': 4 })[t];
   const e = zeroTokens({ layout: { direction: 'row' } }, { layout: { padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/4' } } }, value);
+  // covers from-code: padding
   ok('a padding the code leaves unset takes the design\'s zero tokens; a side the design pads stays the code\'s 0', JSON.stringify(e.layout.padding) === '{"top":"S/0","end":"S/0","bottom":"S/0","start":0}');
 }
 {
@@ -844,6 +865,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const button = { style: { display: 'inline-flex', order: '2' }, hasAttribute: () => false, getClientRects: () => [1] };
   const host = { style: { display: 'contents', order: '0' }, firstElementChild: button, children: [button], childElementCount: 1, parentElement: { ...row, style: row } };
   const style = (n) => n.style || n;
+  // covers from-code: css-order
   ok('a host that draws no box takes its control\'s CSS order; a box its own, and none outside a flex or grid parent',
     inPage(host, 'layer', style) === 2 && inPage({ style: { display: 'block', order: '3' }, parentElement: host.parentElement }, 'layer', style) === 3
     && inPage({ style: { display: 'block', order: '3' }, parentElement: { display: 'block', getAttribute: () => 'layer' } }, 'layer', style) === null
@@ -883,6 +905,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const { boxOpacity } = await import('./from-code.mjs');
   const opacityIn = new Function(`return ${boxOpacity.toString()}`)();
   const dim = el({ display: 'inline-flex', opacity: '0.38' });
+  // covers from-code: opacity
   ok('a placed instance\'s opacity is read off its control where its host draws no box, else off itself',
     opacityIn({ ...host, style: { display: 'contents', opacity: '1' }, firstElementChild: dim }, style, inPage) === 0.38 && opacityIn({ ...host, style: { display: 'flex', opacity: '0.5' }, firstElementChild: dim }, style, inPage) === 0.5);
 }
@@ -935,6 +958,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ['opacity: 0.5', 'transform: matrix(1, 0, 0, 1, 2, 0)', 'rotate: 45deg', 'translate: 2px', 'scale: -1 1', 'filter: blur(2px)', 'isolation: isolate', 'mixBlendMode: multiply', 'willChange: transform']
       .every((d) => { const [k, v] = d.split(': '); return said(kid({ [k]: v })) === '{"lifted":true}'; })
     && said(kid({ opacity: '1', transform: 'none', rotate: 'none', filter: 'none', isolation: 'auto', mixBlendMode: 'normal', willChange: 'auto' })) === '{}');
+  // covers from-code: css-z-index
   ok('what stacks a child: out of the flow, positioned in it, a z-index where it applies (positioned, or a flex item), none on a block\'s child',
     said(kid({ position: 'absolute' })) === '{"out":true}' && said(kid({ position: 'relative' })) === '{"lifted":true}' && said(kid({})) === '{}'
     && said(kid({ zIndex: '2' })) === '{"z":2}' && said(kid({ position: 'absolute', zIndex: '-1' })) === '{"out":true,"z":-1}'
@@ -960,6 +984,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ids([{ id: 'a' }, { id: 'abs', cssOrder: 1, stack: { out: true } }, { id: 'b', cssOrder: 2 }]) === 'a,b,abs');
   ok('two absolute children paint in markup order; the flow keeps its CSS order',
     ids([{ id: 'x', stack: { out: true } }, { id: 'a', cssOrder: 1 }, { id: 'y', stack: { out: true } }, { id: 'b', cssOrder: 0 }]) === 'b,a,x,y');
+  // covers from-code: children-order css-z-index
   ok('a z-index puts an absolute child between the children it paints over and under, and absolute children in z order',
     ids([{ id: 'a', stack: { z: 1 } }, { id: 'abs', stack: { out: true, z: 2 } }, { id: 'b', stack: { z: 3 } }]) === 'a,abs,b'
     && ids([{ id: 'abs', stack: { out: true, z: 2 } }, { id: 'abs2', stack: { out: true, z: 1 } }, { id: 'a', stack: { z: 3 } }]) === 'abs2,abs,a');
@@ -1173,6 +1198,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 { const fs = await import('node:fs');
   const { outlineDrawn } = await import('./from-code.mjs');
   const cs = (o) => ({ outlineStyle: 'solid', outlineWidth: '0px', outlineOffset: '0px', borderTopStyle: 'none', borderRightStyle: 'none', borderBottomStyle: 'none', borderLeftStyle: 'none', borderTopWidth: '0px', borderRightWidth: '0px', borderBottomWidth: '0px', borderLeftWidth: '0px', ...o });
+  // covers from-code: stroke-outside stroke-dash
   ok('an auto outline is a painted ring at any width: Chrome\'s 2px stroke, its outer edge 1px past a borderless box, at the box\'s edge on a bordered one; none and a zero solid are none',
     JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto' }))) === '{"width":2,"offset":-1,"auto":1}' && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto', outlineWidth: '4px', outlineOffset: '3px' }))) === '{"width":2,"offset":2,"auto":1}'
     && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto', borderTopStyle: 'solid', borderTopWidth: '1px' }))) === '{"width":2,"offset":-2,"auto":2}'
@@ -1205,6 +1231,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 
 {
   const state = { default: {}, loading: { loading: true }, disabled: { disabled: true } };
+  // covers from-code: variant
   ok('an axis takes the value whose args the host carries', axisValueOf(state, { loading: '' }) === 'loading');
   // a prop the markup renames in code (Type as typeOption) is carried on its host under its own name, type="square"
   { const axes = attrsByArg({ Type: { Round: {}, Square: { typeOption: 'square' } } }, [{ key: 'type', name: 'typeOption', renamed: 'type', attr: true }]);
@@ -1214,10 +1241,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   // a placed component its holder's pointer state forwards one to (forwardedAt): the value the mapping takes at the
   // pseudo-class the reader forced on it, never one it did not force, and an attribute's value first
   { const st = { Rest: {}, Hover: { pseudo: 'hover' }, Focus: { pseudo: 'focus-visible' }, Disabled: { disabled: true } };
+    // covers from-code: state-hover state-focus state-disabled
     ok('a placed component forced to a pointer state reads as that state', axisValueOf(st, {}, false, 'hover') === 'Hover' && axisValueOf(st, {}, false, 'focus-visible') === 'Focus'
       && axisValueOf(st, {}) === 'Rest' && axisValueOf(st, {}, false, 'active') === 'Rest' && axisValueOf(st, { disabled: '' }, false, 'hover') === 'Disabled'); }
   const design = { icon16: { type: 'instance', figma: 'Icon (16)', swaps: ['icon'] }, icon20: { type: 'instance', figma: 'Icon (20)', swaps: ['icon'] }, label: { type: 'text', figma: 'Label' }, label2: { type: 'instance', figma: 'Label 2' } };
   const got = asDesignSwaps({ icon: { type: 'string', code: 'icon' }, label: { type: 'string', code: 'label' } }, design);
+  // covers from-code: instance-swap
   ok('a string icon the writer merged reads back as each size\'s swap', got.icon16?.type === 'instance' && got.icon20?.code === 'icon' && !got.icon);
   ok('a string the design holds as text stays text, though an instance shares its name', got.label?.type === 'string' && !got.label2);
   // (a swap of another name the mapping joins to the code's string: Icon swap, joined to icon by joinProp)
@@ -1228,6 +1257,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const group = { button1: { type: 'instance', figma: '<Button> 1', swaps: ['button'] }, button3: { type: 'instance', figma: '<Button> 3', swaps: ['button_3'] }, extra: { type: 'instance', figma: 'Extra', swaps: ['extra'] } };
   const read = { anatomy: { root: { kind: 'container' }, button: { kind: 'instance', parent: 'root', component: 'Btn' }, extra: { kind: 'slot', parent: 'root' } }, variants: [{ when: { count: '3' }, add: { button_3: { kind: 'instance', parent: 'root', component: 'Btn' } } }] };
   const sw = asDesignSwaps({ button1: { type: 'slot', code: 'button1', placed: true }, button3: { type: 'slot', code: 'button3', placed: true }, extra: { type: 'slot', code: 'extra', placed: true }, other: { type: 'slot', code: 'other', placed: true }, free: { type: 'slot', code: 'free' } }, group, read);
+  // covers from-code: slot instance-swap
   ok('a slot the code fills with a library component by default reads back as the design\'s swap of that instance, one a variant adds too',
     JSON.stringify(sw.button1) === JSON.stringify({ type: 'instance', figma: '<Button> 1', swaps: ['button'], code: 'button1' }) && sw.button3.type === 'instance');
   // only the toolkit's own story marks a slot read at its default: a real Storybook's docgen default keeps the stand-in
@@ -1253,6 +1283,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const btn = { props: { size: { type: 'enum', values: ['sm', 'md'], default: 'md' }, icon16: { type: 'instance', figma: 'Icon (16)', swaps: ['icon16'] }, icon20: { type: 'instance', figma: 'Icon (20)', swaps: ['icon20'] } },
     anatomy: { root: { kind: 'container' }, icon20: { kind: 'instance', parent: 'root' } }, variants: [{ when: { size: 'sm' }, remove: ['icon20'], add: { icon16: { kind: 'instance', parent: 'root' } } }] };
   // (2026-12-01: a self markup marks a swapped icon by its component's name, data-icon "Icon/x"; the design spells the swap "x")
+  // covers from-code: instance-swap
   ok('a glyph named by its component reads as the design spells the swap, its last name', JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icon/x'])) === '[["Icon (20)","x"]]');
   ok('a glyph goes to the swap drawn at the size it is placed at, never both', JSON.stringify(glyphSwaps(btn, { size: 'sm' }, ['Add'])) === '[["Icon (16)","Add"]]' && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Add'])) === '[["Icon (20)","Add"]]');
   // a select draws a caret glyph in its field and, at focus, its menu's slot holding the glyph the caller swapped in:
@@ -1277,6 +1308,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     const read = [{ inset: true, x: -1, y: 0, blur: 0, spread: 0, color: 'rgb(224, 224, 224)' }];
     // (each style layer's colour in every mode its variable takes: the first's variable is #e0e0e0 in a second mode)
     const modes = (l) => (l.color === '#c6c6c6' ? ['#c6c6c6', '#e0e0e0'] : [l.color]);
+    // covers from-code: effect-style
     ok('a whole shadow is the effect style the code names where it draws that style\'s layers, in a colour its variable takes in some mode',
       wholeShadowStyle(read, effects[0], effects, shadowKey, modes) === effects[0]);
     ok('one the code names in a colour its variable takes in no mode (its own custom property overriding it) is matched by value, so the difference shows',
@@ -1290,6 +1322,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     const { paddingOf, paddingCss } = await import('./from-code.mjs');
     // a box rendered right to left (dir="rtl"): its start is its right edge, as the design's start is the reading edge
     const px = (v) => parseFloat(v) || 0, box = { paddingTop: '2px', paddingRight: '12px', paddingBottom: '6px', paddingLeft: '4px' };
+    // covers from-code: padding css-logical-direction
     ok('a box\'s padding start and end follow its direction: right to left, the start is the right',
       JSON.stringify(paddingOf({ ...box, direction: 'rtl' }, px)) === '{"top":2,"end":4,"bottom":6,"start":12}'
       && JSON.stringify(paddingOf({ ...box, direction: 'ltr' }, px)) === '{"top":2,"end":12,"bottom":6,"start":4}');
@@ -1297,10 +1330,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       paddingCss(true).start === 'padding-right' && paddingCss(true).end === 'padding-left' && paddingCss(false).start === 'padding-left' && paddingCss(false).top === 'padding-top');
     const { flowOf } = await import('./from-code.mjs');
     const f = (o) => JSON.stringify(flowOf({ rowGap: '8px', columnGap: '4px', flexWrap: 'nowrap', ...o }, px));
+    // covers from-code: layout-direction item-spacing counter-axis-spacing
     ok('a flex box\'s gap is the one along its flow (a row\'s the column gap), and wrapped, the one between its lines is its crossGap; normal is 0',
       f({ flexDirection: 'row' }) === '{"direction":"row","gap":4}' && f({ flexDirection: 'column' }) === '{"direction":"column","gap":8}'
       && f({ flexDirection: 'row', flexWrap: 'wrap' }) === '{"direction":"row","gap":4,"crossGap":8}' && f({ flexDirection: 'row', flexWrap: 'wrap', rowGap: 'normal' }) === '{"direction":"row","gap":4,"crossGap":0}');
     const z = zeroTokens({ layout: { direction: 'row', wrap: true, gap: 4, crossGap: 0 } }, { layout: { gap: 'S/4', crossGap: 'S/0' } }, (t) => ({ 'S/0': 0, 'S/4': 4 })[t]);
+    // covers from-code: counter-axis-spacing
     ok('a zero between the lines takes the design\'s zero token, as a gap does', z.layout.crossGap === 'S/0');
   }
   {
@@ -1323,6 +1358,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       && sideWinner([R(['border', 'var(--w) solid'], ['border-left-width', '']), R(['border-left-width', 'var(--b)'])], 'border-left-width') === 'var(--b)');
     // a border shorthand that wins gives the side its width: the part that is a length, or a var whose value is one
     const len = { '--w': '2px', '--c': 'red', '--x': 'var(--w)' }, resolve = (n) => len[n] ?? null;
+    // covers from-code: stroke-per-side stroke-weight
     ok('a side\'s width is the width part of the border shorthand that wins: a later border over an earlier border-width, a later border-left in the same rule',
       sideWinner([R(['border-width', 'var(--a)']), R(['border', 'var(--w) solid red'], ['border-top-width', ''], ['border-left-width', ''])], 'border-left-width', false, resolve) === 'var(--w)'
       && sideWinner([R(['border-width', 'var(--a)'], ['border-left', 'var(--w) solid'], ['border-left-width', ''])], 'border-left-width', false, resolve) === 'var(--w)'
@@ -1380,16 +1416,19 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       && placedHere({ ...A, 'i/box': { kind: 'container', parent: 'i' } }, 'i/box/dot', mainOf) === null
       && placedHere({ ...A, i: { ...A.i, with: { checked: 'false' } } }, 'i/box/dot', mainOf).kind === 'graphic');
   }
+  // covers from-code: hidden-layer
   ok('a layer a boolean shows is shown at opacity 0 where its design draws it at 0 (a tooltip drawn until hovered), not where hidden or not laid out',
     layerShown(1, { visibility: 'visible', opacity: '0' }, true) && layerShown(1, { visibility: 'visible', opacity: '1' }) && !layerShown(1, { visibility: 'hidden', opacity: '1' }, true) && !layerShown(0, { visibility: 'visible', opacity: '1' }));
   ok('…and one code draws at 0 for good, where the design paints it, is not shown', !layerShown(1, { visibility: 'visible', opacity: '0' }));
   ok('a layer around a boolean\'s layer is gone only where this component\'s mapping names it inside the instance and finds nothing; one it does not name says nothing',
     aroundGone(['box'], 'cb', { 'cb/box': 'q1' }, () => false) === true && aroundGone(['box'], 'cb', { 'cb/box': 'q1' }, () => true) === false && aroundGone(['box'], 'cb', {}, () => false) === false);
+  // covers from-code: boolean-visibility
   ok('a placed instance\'s boolean is unknown where its layer is missing with a layer around it (a checkbox\'s box and value taken away whole), off where only the layer is missing, on where a copy is drawn',
     shownState([], true) === null && shownState([], false) === false && shownState([[false, true]], false) === null && shownState([[false, false]], true) === false && shownState([[false, true], [true, false]], true) === true);
   { const tip = { anatomy: { root: { kind: 'container' }, tip: { kind: 'instance', parent: 'root', opacity: 0 }, dot: { kind: 'graphic', parent: 'root' } }, variants: [{ when: { state: 'hover' }, set: { 'tip.opacity': null } }, { when: { size: 'l' }, add: { badge: { kind: 'graphic', parent: 'root', opacity: 0 } } }] };
     ok('a design draws a layer at 0 in its anatomy, as a variant sets it or adds it; one it paints throughout, never',
       drawnAtZero(tip, 'tip') && drawnAtZero(tip, 'badge') && drawnAtZero({ anatomy: { dot: {} }, variants: [{ set: { 'dot.opacity': 0 } }] }, 'dot') && !drawnAtZero(tip, 'dot') && !drawnAtZero(null, 'tip')); }
+  // covers from-code: fill-solid
   ok('an icon mark painted with a fill of its own keeps it as its fill; a clear one, or one a mask cuts a glyph from, has none',
     markFill({ backgroundColor: 'rgb(255, 255, 255)', maskImage: 'none' }, seeThrough) === 'rgb(255, 255, 255)' && markFill({ backgroundColor: 'rgba(0, 0, 0, 0)' }, seeThrough) === null
     && markFill({ backgroundColor: 'rgb(0, 0, 0)', maskImage: 'url(x.svg)' }, seeThrough) === null
@@ -1419,6 +1458,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   ok('a mark draws no glyph of its own where it has no child, no text and no pseudo-element with content; one with any keeps its glyph\'s colour',
     glyphless(0, '', ['none', 'normal']) && glyphless(0, '  ', ['none', 'none']) && !glyphless(1, '', ['none', 'none']) && !glyphless(0, '', ['"\\e900"', 'none']));
   ok('…nor where it holds text of its own, an icon font\'s ligature', !glyphless(0, 'home', ['none', 'none']));
+  // covers from-code: vector-shape
   ok('a full-round empty box where the design draws an ellipse is the ellipse', asShape({ kind: 'container', full: true, radius: 99 }, { kind: 'graphic', shape: 'ellipse' }, false).shape === 'ellipse');
   ok('an empty box where the design draws a line is the line; one holding parts, or under an icon, stays a box', asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, false).kind === 'graphic' && asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, true).kind === 'container' && asShape({ kind: 'container' }, { kind: 'graphic', icon: true }, false).kind === 'container');
   // the code's own word for a drawing: an empty element hidden from assistive technology, its corners 50% for an ellipse
@@ -1453,6 +1493,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     const { roundTrip } = await import('./to-figma.mjs'), of = (bar) => ({ contract: 1, component: 'Rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'vertical' } }, bar: { parent: 'root', ...bar } }, variants: [] });
     const rows = roundTrip(of(part), of(asShape(x, part, false, null, true)), { layoutUnit: true }).rows;
     ok('…so the line part read back through drawnShape and asShape raises no shape row in the round trip', !rows.some((r) => /shape/.test(JSON.stringify(r))), rows); }
+  // covers from-code: css-percent-radius
   ok('cornersOf: corners at 50% or more of the box, CSS\'s ellipse, say so; a length however long, or under 50%, does not',
     cornersOf(['50%', '50%', '50%', '50%'], 8, 8, cornerOf).ellipse === true && !cornersOf(['999px', '999px', '999px', '999px'], 8, 8, cornerOf).ellipse
     && !cornersOf(['25%', '25%', '25%', '25%'], 8, 8, cornerOf).ellipse && !cornersOf(['50%', '50%', '50%', '0px'], 8, 8, cornerOf).ellipse
@@ -1463,6 +1504,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const e = zeroTokens({ layout: { direction: 'row', gap: 0 } }, { layout: { gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } } }, value);
   ok('a 0 the design leaves unbound stays 0; the zero padding the code leaves unset is said', e.layout.gap === 0 && e.layout.padding && e.layout.padding.start === 0);
   const w = zeroTokens({ layout: { direction: 'row', gap: 'Spacing/0' } }, { layout: { gap: 0 } }, value);
+  // covers from-code: item-spacing var-float
   ok('a zero token the code wrote stays that token, against a design that leaves it unbound', w.layout.gap === 'Spacing/0');
   const see = (t) => ({ 'C/ghost': 'rgba(0, 0, 0, 0)', 'C/solid': 'rgb(0, 0, 0)', 'C/clear': 'rgb(0 0 0 / 0)', 'C/hex': '#00000000' })[t];
   ok('a fill the browser reads as none, where the component binds a see-through token there, is that token inside a placed component (never on its own parts); never a solid one',
@@ -1475,6 +1517,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 { const props = { selectedDate: { type: 'string', code: 'selectedDate', sample: 'Label' }, unit: { type: 'string', code: 'unit', sample: 'Label' } };
   const design = { props: { value: { figma: 'Value', sets: ['field/value'] }, suffix: { sets: ['field/suffix'] } } };
   const joined = { value: { code: 'selectedDate', fixed: undefined }, suffix: { code: 'unit', fixed: undefined } };
+  // covers from-code: text-prop
   ok('a text two props share words with binds to the one the design sets that layer with, through the mapping\'s joins where code names differ; one the design sets elsewhere only binds none',
     boundText('Label', 'field/suffix', props, {}, design, joined) === 'unit' && boundText('Label', 'field/value', props, {}, design, joined) === 'selectedDate'
     && boundText('Label', 'field/suffix', { suffix: { type: 'string', code: 'suffix', sample: 'Label' }, value: { type: 'string', code: 'value', sample: 'Label' } }, {}, design) === 'suffix'
@@ -1522,6 +1565,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   stackLikeDesign(code, design, (t) => t);
   const combos = ['md', 'sm'].flatMap((size) => [true, false].map((open) => ({ size, open })));
   const fot = (c, w, id) => { const x = expand(c, w)[id]; return x && x.layout ? !!x.layout.firstOnTop : undefined; };
+  // covers from-code: reverse-z-index
   ok('stacking first on top is the design\'s at every combination where the children cannot overlap: a layout a variant sets whole, a part only a variant adds, and none where the design stacks none there; a part with a loose absolute child the page drew overlapping keeps its own',
     combos.every((w) => ['root', 'bar', 'tip', 'pop'].every((id) => fot(code, w, id) === undefined || fot(code, w, id) === fot(design, w, id)))
     && fot(code, { size: 'sm', open: false }, 'root') === true && fot(code, { size: 'md', open: true }, 'tip') === true && fot(code, { size: 'sm', open: true }, 'pop') === false
@@ -1678,6 +1722,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const c = { component: 'S', props: { body: { type: 'slot' } }, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Item' }, 'i/content': { kind: 'slot', parent: 'i', content: '{content}' }, body: { kind: 'slot', parent: 'root', content: '{body}' } },
     variants: [{ when: {}, set: { 'i/content.content': '{content}', 'body.content': '{body}' } }] };
   const { anatomy: a, variants: [v] } = asFigma(c).contract;
+  // covers from-code: slot
   ok('a placed component\'s slot keeps no binding; the component\'s own slot keeps its', a['i/content'].content === undefined && a['i/content'].kind === 'slot' && a.body.content === '{body}' && !('i/content.content' in v.set) && v.set['body.content'] === '{body}'); }
 { // (a library's navigation: a search icon centred in the placed search's frame; the design keeps no constraints there)
   const c = { component: 'N', props: {}, anatomy: { root: { kind: 'container' }, s: { kind: 'instance', parent: 'root', component: 'Search' }, 's/i': { kind: 'container', parent: 's', constraints: { horizontal: 'center', vertical: 'center' } }, 's/g': { kind: 'graphic', parent: 's', constraints: { horizontal: 'scale', vertical: 'scale' } }, 's/a': { kind: 'graphic', parent: 's', position: 'absolute', absolute: { x: 1, y: 1 }, constraints: { horizontal: 'max', vertical: 'min' } }, 's/d': { kind: 'graphic', parent: 's', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, f: { kind: 'container', parent: 'root', constraints: { horizontal: 'center', vertical: 'min' } } }, variants: [{ when: {}, set: { 's/i.constraints': { horizontal: 'max', vertical: 'max' } } }] };
@@ -1712,6 +1757,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('to-code writes the colour the placed component draws its glyph in on the instance', /magenta/.test(toCodeDrawn(host, {}, mains).slotChildren.decls.get('color').v));
   const read = { kind: 'instance', parent: 'root', component: 'Slot', width: 'fill', background: 'color/magenta' }, vs = [{ when: { x: true }, set: { 'slotChildren.background': 'color/magenta' } }];
   dropOwnGlyph('slotChildren', read, vs, mains);
+  // covers from-code: instance-overrides
   ok('read back, that colour is the component\'s own: no override, in the base or a variant', read.background === undefined && !('slotChildren.background' in vs[0].set));
   const other = { kind: 'instance', component: 'Slot', background: 'color/blue' };
   dropOwnGlyph('slotChildren', other, [], mains);
@@ -1759,6 +1805,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { centredEdges } = await import('./from-code.mjs');
   const at = centredEdges({ x: 8.3, y: 9.75 }, { horizontal: 'center', vertical: 'center' }, { x: 8.3, y: 9.75, end: 7.7, bottom: 10.25 });
   const pinnedEnd = centredEdges({ x: 2, y: 0, end: 4 }, { horizontal: 'center', vertical: 'min' }, { x: 2, y: 0, end: 6, bottom: 3 });
+  // covers from-code: constraint-center
   ok('a centred part keeps its far edges as measured; a far edge the CSS says stays; a part pinned to an edge gains none', at.end === 7.7 && at.bottom === 10.25 && pinnedEnd.end === 4 && pinnedEnd.bottom === undefined);
 }
 // the reading reads every combination of five props or more the design draws, as the round trip compares them all: a library's
@@ -1807,6 +1854,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const P = { component: 'Plain', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const mains = (n) => (n === 'Box' ? B : n === 'Plain' ? P : null);
   const a = readCleared({ root: { kind: 'container' }, b: { kind: 'instance', component: 'Box', strokeless: true }, p: { kind: 'instance', component: 'Plain', strokeless: true }, s: { kind: 'instance', component: 'Box', border: { color: 'x', width: 1 } }, g: { kind: 'graphic', strokeless: true } }, mains);
+  // covers from-code: instance-overrides
   ok('a placed component drawing no stroke its component draws reads as the stroke cleared; nothing else does, and the mark is gone',
     a.b.border === 'none' && a.p.border === undefined && a.s.border.color === 'x' && !Object.values(a).some((x) => 'strokeless' in x));
   const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
@@ -1880,6 +1928,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     && src.includes('if (op < 1) ie.opacity = +op.toFixed(3); else ie.opaque = true;'));
   const { ownInsides } = createRequire(import.meta.url)('./derive.cjs');
   const read = (dot) => { const A = { root: { kind: 'container' }, it: { kind: 'instance', parent: 'root', component: 'Item', opacity: 0.38 }, 'it/dot': { kind: 'graphic', parent: 'it', ...dot } }; ownInsides(A, mains, { partial: true, reading: true }); return A; };
+  // covers from-code: opacity instance-overrides
   ok('…and a layer inside it read at 1 where its component\'s part is dimmed says 1; one read dimmed as its part is left to it',
     read({ background: 'Dot/off' })['it/dot'].opacity === 1 && !('it/dot' in read({ background: 'Dot/on', opacity: 0.38 })));
 }
@@ -1908,6 +1957,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('a control a disabled host places, disabled in code with no dim of its own, reads at its enabled state; the mark is gone',
     on.with.Disabled === 'False' && on.opacity === undefined && !('enabledAs' in on) && src.includes('inheritedDisabled(anatomy, mainOf, figmaContract ? expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf(args) }) : null, L.value);\n'));
   const wrong = Object.entries(kept).filter(([, x]) => x.with.Disabled !== 'True' || 'enabledAs' in x).map(([k]) => k);
+  // covers from-code: state-disabled
   ok(`…any other keeps its disabled state: under no dim, a deeper one, a hover's, one between; dimmed again or inside; more than the dim, a 100% token; not placed enabled, a host the design does not dim${wrong.length ? ` (flipped: ${wrong})` : ''}`, !wrong.length);
 }
 {
@@ -1918,6 +1968,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const H = { contract: 1, component: 'Holder', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Box', overflow: 'visible' } }, variants: [] };
   const mains = byComponentName([B, H]);
   const read = (box) => colourKept({ add() {} }, { root: { kind: 'container' }, holder: { kind: 'instance', parent: 'root', component: 'Holder' }, 'holder/box': { kind: 'instance', parent: 'holder', component: 'Box', ...box } }, mains, { reading: true });
+  // covers from-code: clips-content
   ok('a reading of a Box its holder stops clipping, clipping again, says hidden; one still unclipped is left to the holder',
     read({ overflow: 'hidden' })['holder/box'].overflow === 'hidden' && !('holder/box' in read({ overflow: 'visible' })));
 }
@@ -2074,6 +2125,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // reading lost what code drew)
 { const t = { size: 12, lineHeight: 16, weight: 'regular', italic: false, family: 'Inter', own: { 'letter-spacing': '1px', 'text-transform': 'uppercase', 'font-variant-caps': 'normal', 'text-decoration-line': 'underline' } };
   const at = (...o) => Object.keys(typedText(t, ...o).fields).join();
+  // covers from-code: text-style
   ok('a text drawn in its style stays that style alone; one in none says the spacing, case and decoration code draws, a styled design\'s too',
     at({ styles: [{ name: 'Body/sm', size: 12, lineHeight: 16 / 12, weight: 'Regular', family: 'Inter' }] }) === 'typography'
     && at({ design: { w: { kind: 'text', typography: 'Body/sm' } }, id: 'w' }) === 'typography,letterSpacing,textCase,textDecoration');
@@ -2112,6 +2164,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       await forceState(tab, [{ selector: '#stage section > *', pseudo: 'active' }]);
       const pressed = await read();
       ok('at rest, the attribute\'s mode and the rest\'s words; every other state\'s span hidden in the markup', rest.ink === 'rgb(0, 0, 255)' && rest.words === 'Open' && rest.hidden.join() === 'press' && JSON.stringify(rest.modes) === '{"ink":"a"}', JSON.stringify(rest));
+      // covers from-code: state-pressed explicit-mode
       ok('forced :active, the mode\'s tokens re-declared over the attribute\'s, and its words shown: read back as that mode and those words', pressed.ink === 'rgb(0, 128, 0)' && pressed.words === 'Opening' && JSON.stringify(pressed.modes) === '{"ink":"p"}', JSON.stringify(pressed));
     } finally { await browser.close(); await site.close(); }
   }
@@ -2320,6 +2373,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'marks', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'marks.json');
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {};
+      // covers from-code: vector-shape
       ok('the self leg reads an empty aria-hidden ellipse and rectangle as graphics from the page, the rectangle by its structure, borrowing nothing of either; a root at 100% takes the room',
         r.status === 0 && a.dot && a.dot.kind === 'graphic' && a.dot.shape === 'ellipse' && a.bar && a.bar.kind === 'graphic' && a.bar.shape === 'rectangle'
         && !(j.assisted || {})['design-shape'] && JSON.stringify((j.assisted || {})['design-room']) === '["anatomy.root.canvas.width"]',
@@ -2383,6 +2437,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         r.status === 0 && j && j.asFigma.props.type && j.asFigma.props.type.code === 'typeOption' && j.asFigma.props.title && j.asFigma.props.title.code === 'titleOption' && j.asFigma.props.showType && j.asFigma.props.showType.code === 'showType' && j.asFigma.props.title_2 && j.asFigma.props.title_2.code === 'title_2' && j.asFigma.props.title_2.figma === 'Title'
         && (j.declared || []).includes('prop-keys') && !(j.assisted || {})['joined-prop'],
         JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-400)]));
+      // covers from-code: css-percent-size
       ok('the self leg reads a graphic the sheet sizes as a share of its icon at that share (5.7 of 16, not the 5.69 Chrome lays it out at): nothing assisted by design-size',
         !!v && v.height === 5.7 && v.width === 10 && !(j.assisted || {})['design-size'], JSON.stringify([v, j && j.assisted]));
     }
@@ -2409,6 +2464,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'chip.json');
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
       const icon = j && j.asFigma.anatomy.icon, swap = j && Object.values(j.asFigma.props).find((q) => q.code === 'icon');
+      // covers from-code: instance-swap nested-instance
       ok('the self leg reads a swap and its icon from the module\'s label: declared prop-swaps and glyph-instances, nothing assisted by design-swaps or icon-as-instance',
         r.status === 0 && !!swap && swap.type === 'instance' && swap.figma === 'Icon' && JSON.stringify(swap.swaps) === '["icon"]' && icon && icon.kind === 'instance' && icon.component === 'Icons/star' && icon.key === 'ks'
         && (j.declared || []).includes('prop-swaps') && (j.declared || []).includes('glyph-instances') && !(j.assisted || {})['design-swaps'] && !(j.assisted || {})['icon-as-instance'],
@@ -2482,6 +2538,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       };
       const addAt = (got, k, v) => (((got && got.variants) || []).find((x) => (x.when || {})[k] === v) || {}).add || {};
       const note = read('note'), na = addAt(note.got, 'tone', 'error');
+      // covers from-code: nested-instance
       ok('the self leg reads the glyph of an icon a variant adds where it swaps the held holder for another library\'s: the icon an instance, its glyph a graphic inside it',
         note.r.status === 0 && (na['st/glyph'] || {}).kind === 'instance' && (na['st/glyph/vector'] || {}).kind === 'graphic' && na['st/glyph/vector'].parent === 'st/glyph', JSON.stringify([note.r.status, na, note.r.stderr.slice(-400)]));
       const badge = read('badge'), ba = addAt(badge.got, 'kind', 'info');
@@ -2703,11 +2760,13 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${frame('scale: -1 1; rotate: -75deg')}${frame('transform: scaleX(-1)')}${frame('scale: 1 -1')}` });
       const got = await call(tab, (src) => { const { mirrors, restore } = new Function(`return ${src}`)()(document.documentElement); try { return [...document.querySelectorAll('.f')].map((f) => { const r = f.firstChild.getBoundingClientRect(), p = f.getBoundingClientRect(); return [+(r.left - p.left).toFixed(2), +(r.top - p.top).toFixed(2), mirrors.get(f) || null]; }); } finally { restore(); } }, unturn.toString());
       const after = await call(tab, () => getComputedStyle(document.querySelector('.f')).scale);
+      // covers from-code: flip
       ok('a layer in a mirrored frame is measured from the frame\'s own left, its mirror\'s way kept, and the mirror put back', JSON.stringify(got) === '[[11,10,"x"],[11,10,"x"],[11,10,"y"]]' && after === '-1 1', `${JSON.stringify(got)} ${after}`);
       // (mirrors composed per axis: two on one axis are none, one on each a half turn; one about an origin off the box's
       // middle set aside where it drew the box, at its left of 20, never back at 40)
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${frame('scale: -1 1; transform: scaleX(-1)')}${frame('scale: -1 -1')}${frame('scale: -1 1; transform-origin: 0 0')}${frame('scale: -1 1; width: 20.3px')}` });
       const composed = await call(tab, (src) => { const { mirrors, turned, restore } = new Function(`return ${src}`)()(document.documentElement); try { return [...document.querySelectorAll('.f')].map((f) => [mirrors.get(f) || null, turned.get(f) || 0, +f.getBoundingClientRect().left.toFixed(2)]); } finally { restore(); } }, unturn.toString());
+      // covers from-code: flip rotation
       ok('mirrors compose per axis (two on one axis none, one on each a half turn), and one about an off-middle origin is set aside where it drew the box', JSON.stringify(composed) === '[[null,0,40],[null,180,40],["x",0,20],["x",0,40]]', JSON.stringify(composed));
       // (one moved by a share of its box and in z too: the shift goes on top of that move, its share and its z kept)
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${frame('scale: -1 1; transform-origin: 0 0; translate: -50% 0 3px')}` });
@@ -2730,6 +2789,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><div data-contract-id="box" style="position: relative; width: 120px; height: 48px; display: flex"><x-b data-contract-id="b" style="display: contents"><button style="position: absolute; right: 0; top: 0; width: 48px; height: 48px; padding: 0; border: 0"></button></x-b></div>' });
       const laidSrc = `[${laidOutOf.toString()}, ${laidOutRect.toString()}]`, insetsAt = () => call(tab, ([src, usrc, tsrc, osrc]) => new Function(`return ${src}`)()(document, usrc, tsrc, osrc), [insetsIn.toString(), unturn.toString(), turnOf.toString(), laidSrc]);
       const at = await insetsAt();
+      // covers from-code: position-xy absolute-in-auto-layout
       ok('a host that draws no box is measured where its control sits in the parent', JSON.stringify(at.b) === '{"x":72,"y":0,"end":0,"bottom":0}', JSON.stringify(at));
       // (review of 2026-11-30: one with two children, or whose one child is a part, by where its children are laid out)
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><div data-contract-id="box" style="width: 120px; height: 48px; display: flex"><x-b data-contract-id="two" style="display: contents"><i style="width: 10px; height: 8px; margin-left: 20px"></i><i style="width: 10px; height: 8px"></i></x-b><x-b data-contract-id="host" style="display: contents"><i data-contract-id="host/part" style="width: 16px; height: 16px"></i></x-b></div>' });
@@ -2783,6 +2843,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         return { got, moved: seen.length, same: kids.every((k, i) => g.childNodes[i] === k), focused: document.activeElement === lead, width: g.getBoundingClientRect().width };
       }, [emptyRuleOf.toString(), EMPTY_FORMS, MIN, hide]);
       const shown = await read(false), hidden = await read(true);
+      // covers from-code: min-width
       ok('the size a box keeps while empty is read off the stylesheet, nothing on the page moved',
         shown.got.sides.minWidth?.raw === '4rem' && shown.got.sides.minHeight?.raw === '5.75rem' && !shown.got.hiddenAll && shown.moved === 0 && shown.same && shown.focused, JSON.stringify(shown));
       ok('…and a box whose every child is drawn as none, which the rule does not size (it still holds them), is said so',
@@ -2854,6 +2915,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read an emptied group in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const { r, got, rows } = selfRead(centredGroupSpec());
+    // covers from-code: min-width
     ok('the self leg reads a group every layer of which a boolean shows as the design keeps it: its empty size at every combination, its room the design\'s, no row',
       r.status === 0 && !!rows && !rows.length && got.anatomy.group.minWidth === 64 && JSON.stringify(got.anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify([r.status, rows, got && got.anatomy.group, r.stderr.slice(-400)]));
     // (at two sizes, md 120 wide and lg 160, so the code's point there differs: one row, merged over both, never a row
@@ -2873,6 +2935,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const lead = (n) => { if (n.name === 'Lead') Object.assign(n, { strokes: ['#0000ff'], strokeAlign: 'INSIDE', strokeSides: [2, 2, 2, 2] }); (n.children || []).forEach(lead); };
     stroked.variants.forEach(lead);
     const st = selfRead(stroked);
+    // covers from-code: stroke-inside stroke-solid
     ok('…and a stroke drawn as an inset ring beside its transparent outline reads back as that stroke alone: no row',
       st.r.status === 0 && !!st.rows && !st.rows.length && /0, 0, 255/.test((st.got.anatomy['group/lead'].border || {}).color) && !st.got.anatomy['group/lead'].border.align, JSON.stringify([st.r.status, st.rows, st.got && st.got.anatomy['group/lead'], st.r.stderr.slice(-400)]));
   }
@@ -2906,6 +2969,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a contents host in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const { r, got } = contentsRead('[data-part="chip"] { display: contents !important; } [data-part="chip"] [data-part="a"] { order: 3; } [data-part="chip"] [data-part="b"] { order: 1; } [data-part="tail"] { order: 2; }');
+    // covers from-code: children-order css-order
     ok('a placed instance drawn as a contents host with two children is ranked by the least order its children are laid out at: before a sibling at 2',
       r.status === 0 && !!got && got.anatomy.chip.order === 0 && got.anatomy.tail.order === 1, JSON.stringify([r.status, got && got.anatomy, r.stderr.slice(-400)]));
   }
@@ -2938,8 +3002,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         + ['', 'display: block', 'display: inline-block', 'position: absolute', 'float: left', 'display: block; text-decoration: line-through'].map((css) => `<span style="${css}" data-t>Hi</span>`).join('') + '</div>'
         + '<div style="display: flex; text-decoration: underline"><span style="display: inline-block" data-t>Hi</span></div>');
       const lines = deco.map((f) => f.textDecoration || '-').join();
+      // covers from-code: decoration-underline
       ok('an ancestor\'s underline is read where CSS draws it on the text (CSS Text Decoration 3 §2): in the flow, a flex item too, never out of it or inside an inline block',
         lines === 'underline,underline,-,-,-,underline,underline', lines);
+      // covers from-code: font-family font-size font-weight font-style-name line-height-px letter-spacing-px letter-spacing-percent case-upper case-small-caps decoration-underline
       ok('a text with no style reads back from Chrome, by the reader itself, as css.mjs wrote it, whatever its host is: its values, spacing, case and decoration', JSON.stringify(got) === JSON.stringify(cases), JSON.stringify(got));
     } finally { await browser.close(); }
   }
@@ -2967,6 +3033,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><div style="display: flex; flex-direction: column">${cases.map((v) => `<span data-t style="height: 40px; ${cssOf({ verticalAlign: v })}">Hi</span>`).join('')}${odd.slice(0, 2).map((css) => `<span data-t style="${css}">Hi</span>`).join('')}</div><span data-t style="${odd[2]}">Hi</span><div data-t style="${odd[3]}">Hi</div><div data-t style="${odd[4]}">Hi</div>` });
       const read = () => call(tab, (src) => { const of = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => of(n, getComputedStyle(n)) ?? null); }, alignedOf.toString());
       const got = await read();
+      // covers from-code: align-vertical
       ok('a text\'s vertical alignment is read where its words are drawn in its content box, never from the property: centre, bottom, top; none where no spare height, a flex box or an inline one shows nothing; within the content box, so padding is not alignment',
         JSON.stringify(got) === '["center","end",null,null,null,null,"end",null]', JSON.stringify(got));
       // (lines a tall line height spaces far past their glyphs, three at 40px over 12px words: counted by the lines drawn,
@@ -3012,6 +3079,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         return [mode, readCleared({ root: { kind: 'container' }, item: ie }, (n) => (n === 'Item' ? item : null)).item.blend];
       };
       const [setBack, unsaid] = [await back({ blend: 'normal' }), await back({})];
+      // covers from-code: blend-standard instance-overrides
       ok('a blend an instance sets back reads back from Chrome as written, normal; one left unsaid computes its component\'s and reads nothing',
         setBack[0] === 'normal' && setBack[1] === 'normal' && unsaid[0] === 'darken' && unsaid[1] === undefined, JSON.stringify([setBack, unsaid]));
     } finally { await browser.close(); }
@@ -3133,6 +3201,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // (`el`: an element whose child nodes are these texts; an object among them is an element child, whose words are its own)
 const el = (...xs) => ({ childNodes: xs.map((x) => (typeof x === 'string' ? { nodeType: 3, textContent: x } : { nodeType: 1, textContent: 'inner' })) });
 { const c = { whiteSpaceCollapse: 'collapse' }, k = { whiteSpaceCollapse: 'preserve' };
+  // covers from-code: characters
   ok('words read as drawn: collapsed is a space, preserved keeps newlines and runs, preserve-breaks newlines only',
     wordsAsDrawn(el('1\n2\n  x'), c) === '1 2 x' && wordsAsDrawn(el('1\n2\n  x'), k) === '1\n2\n  x'
     && wordsAsDrawn(el('1\r\n2'), { whiteSpaceCollapse: 'break-spaces' }) === '1\n2' && wordsAsDrawn(el('a  \n  b c'), { whiteSpaceCollapse: 'preserve-breaks' }) === 'a\nb c');
@@ -3189,6 +3258,7 @@ ok('roomTaken: a root at the room\'s width, or a fill whose canvas is the room, 
 ok('roomTaken: …a width the root\'s own sheet states is the code\'s, at the room\'s number or not; a fill\'s canvas is still the room\'s',
   !roomTaken({ id: 'root', width: 360 }, 360, true).length
   && JSON.stringify(roomTaken({ id: 'root', width: 'fill', canvas: { width: 360 } }, 360, true)) === JSON.stringify(['anatomy.root.canvas.width']));
+// covers from-code: size-fixed
 ok('rootSaysWidth: a length the root declares is its own; none, a percentage, a calc() of one or a keyword leaves the width to the room',
   rootSaysWidth({ 'inline-size': '360px' }) && rootSaysWidth({ width: '3rem' }) && !rootSaysWidth({}) && !rootSaysWidth({ width: '100%' }) && !rootSaysWidth({ width: 'calc(100% - 8px)' }) && !rootSaysWidth({ 'inline-size': 'fit-content' }) && !rootSaysWidth({ width: 'auto' }));
 ok('rootSaysWidth: …a custom property is its own only where it resolves to a length that is no percentage; one resolving to 100%, or unresolved, is the room\'s',
@@ -3279,6 +3349,7 @@ ok('codeFigma: the design component a generated module names, read from its text
       // `var(--space-0) 0 0 0`: the top that token, the rest the 0 written, never the token the base binds)
       const { authoredSideVars } = await import('../parity/external.mjs');
       const lay = await paddingRead({ direction: 'row' }, false, (p) => authoredSide(tab, '#a', p, false), async (v, p) => ((await authoredSideVars(tab, '#a', p, false)).includes('--z') ? 'space/0' : v));
+      // covers from-code: padding var-float
       ok('the reader settles that padding side by side: the side the token writes is the token, the rest the 0 written', JSON.stringify(lay.padding) === JSON.stringify({ top: 'space/0', end: 0, bottom: 0, start: 0 }), JSON.stringify(lay));
     } finally { await browser.close(); }
   }
@@ -3443,6 +3514,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
 { const { stackedFirst } = await import('./rules.mjs');
   const k = (z, extra = {}) => ({ stack: { z, ...extra } });
   const rev = [k(3), k(2), k(1)], fwd = [k(1), k(2), k(3)];
+  // covers from-code: reverse-z-index
   ok('children whose z-index paints the first on top read as first on top, one placed absolutely among them too; the last on top, or a child with none, not',
     stackedFirst(rev) && !stackedFirst(fwd) && !stackedFirst([k(3), { stack: {} }, k(1)]) && stackedFirst([k(3), k(2, { out: true }), k(1)]) && stackedFirst([k(3), k(1, { out: true }), k(2)]) && stackedFirst([k(3), k(1, { out: true })]) === null && stackedFirst([k(3), k(2, { out: true }), k(1, { out: true })]) === null && !stackedFirst([k(1), k(3, { out: true })]) && !stackedFirst([k(1)]));
   // (where each child says its place in the design by order, as to-code writes it in a restacked box, that is the
@@ -3455,6 +3527,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
 { const { childOrder } = await import('./rules.mjs');
   const bg = { id: 'bg', stack: { out: true, z: 1 } }, text = { id: 'text', stack: { z: 3 } }, icons = { id: 'icons', stack: { z: 2 } };
   const ids = (r) => r.ranked.map((e) => e.id).join();
+  // covers from-code: children-order reverse-z-index
   ok('a first-on-top box\'s children are numbered the reverse of their paint, its absolute part among them; else as painted',
     ids(childOrder([text, bg, icons])) === 'text,icons,bg' && childOrder([text, bg, icons]).first
     && ids(childOrder([{ id: 'a' }, { id: 'b', stack: { out: true } }])) === 'a,b' && !childOrder([{ id: 'a' }, { id: 'b' }]).first);
@@ -3495,6 +3568,7 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
         const n = document.querySelector('[data-icon]'), s = getComputedStyle(n), r = n.getBoundingClientRect();
         return { flex: /flex/.test(s.display), flow: flowOf(s, px), pad: paddingOf(s, px), w: r.width, h: r.height, mask: s.maskOrigin || s.webkitMaskOrigin, bg: s.backgroundOrigin };
       }, [flowOf.toString(), paddingOf.toString()]);
+      // covers from-code: layout-direction padding
       ok('a mark padded about its glyph reads back its layout from its computed style, is as big as the design\'s frame, and keeps its glyph to its content box',
         got.flex && got.flow.direction === 'row' && Object.values(got.pad).every((v) => v === 4) && got.w === 24 && got.h === 24 && got.mask === 'content-box' && got.bg === 'content-box', JSON.stringify(got));
     } finally { await browser.close(); }
@@ -3555,6 +3629,7 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
   const was = JSON.stringify(at(n, { ink: 'a' }));
   n.own['--ink'] = 'P'; const now = JSON.stringify(at(n, { ink: 'a' }));
   n.own['--ink'] = 'root'; const gone = JSON.stringify(at(n, { ink: 'a' }));
+  // covers from-code: explicit-mode
   ok('stateModes: the attribute\'s mode where the element computes it; the mode whose declarations it computes where a state re-declares them; none where it inherits',
     was === '{"ink":"a"}' && now === '{"ink":"p"}' && gone === '{}' && page.kids.length === 1, JSON.stringify([was, now, gone]));
   // (two modes that compute alike: the one the design names first)
@@ -3644,6 +3719,7 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
     variants: [{ when: { size: 'md' }, set: {} }, { when: { variant: 'strong', size: 'sm' }, set: {} }] };
   const joins = { size: { arg: 'size', values: { large: 'lg', medium: 'md' }, skip: ['huge', 'tiny'] }, tone: { arg: 'variant', values: { muted: 'muted', loud: 'strong' } }, showLabel: { fixed: true, missing: true }, state: { pseudo: { hover: 'hover' }, skip: ['disabled'] } };
   joinedValues(reading, design.props, joins);
+  // covers from-code: variant
   ok('joinedValues: each joined enum takes the design\'s name and values, in its prop and every variant; a code value no design value meets stays the code\'s',
     reading.props.size.figma === 'Size' && JSON.stringify(reading.props.size.values) === '["sm","medium","large"]' && reading.props.size.default === 'large'
     && reading.props.variant.figma === 'Tone' && JSON.stringify(reading.variants.map((v) => v.when)) === '[{"size":"medium"},{"variant":"loud","size":"sm"}]', JSON.stringify(reading));

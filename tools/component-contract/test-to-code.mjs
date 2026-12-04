@@ -67,7 +67,7 @@ ok('fill grows along the parent\'s row and stretches across its column', decl({ 
 // Figma's fill takes its share of the parent and no more, what it holds overflowing (a state layer 40 tall with 10 padding
 // about a 24 icon): along a flex row CSS's automatic minimum (min-width: auto, css-flexbox-1 §4.5) would keep it its
 // content's, so it is set to 0; a minimum of the part's own stays
-// covers to-code: size-fill-main min-width css-flex-basis-shrink
+// covers to-code: size-fill-main min-width
 ok('a part that fills along its parent may shrink below what it holds, as in Figma; a minimum of its own is kept',
   decl({ width: 'fill' }, { row: true })['min-inline-size'] === '0' && decl({ height: 'fill' }, { row: false })['min-block-size'] === '0'
   && decl({ height: 'fill' }, { row: true })['min-block-size'] === undefined && decl({ width: 'fill', minWidth: 24 }, { row: true })['min-inline-size'] === '1.5rem'
@@ -253,7 +253,6 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
     ok('a pointer state that takes a turned part away hides its wrapper too, so no box keeps its room',
       /:hover[^{]*> \[data-turn="track"\] \{\s*display: none;/.test(t2) && selfCheck(hover).length === 0); }
   const slant = { ...upright, variants: [{ when: { orientation: 'vertical' }, set: { 'track.rotation': 45 } }] };
-  // covers to-code: rotation
   ok('any other turn is turned in place, as before: no wrapper', !/data-turn/.test(toCss(slant, 'upright'))); }
 // an overlapping group (a gap below 0) the design stacks first on top: each child says its place by z-index, the first
 // highest, the box isolated; the same group stacked last on top, or not overlapping, writes none
@@ -1688,7 +1687,6 @@ ok('a placed component stretched by its insets takes no size from its main', dec
 // the line each way (a text field's caret, 16 tall in the box and 17 inked, 2026-11-28); a round one no CSS draws, said
 { const v = decl({ kind: 'graphic', width: 0, height: 16, border: { color: 'C/caret', width: 1, align: 'center', cap: 'square' } }, {});
   const h = decl({ kind: 'graphic', width: 16, height: 0, border: { color: 'C/caret', width: 2, cap: 'square' } }, {});
-  // covers to-code: stroke-cap
   ok('a line\'s square cap is its edge shadowed half its weight along the line each way',
     v['border-left'] === '1px solid var(--c-caret)' && v['box-shadow'] === '0 calc(1px / -2) 0 0 var(--c-caret), 0 calc(1px / 2) 0 0 var(--c-caret)'
     && h['box-shadow'] === 'calc(2px / -2) 0 0 0 var(--c-caret), calc(2px / 2) 0 0 0 var(--c-caret)');

@@ -332,7 +332,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     // part placed out of the flow, or one that hugs, turns in place and keeps its words as Figma lists them)
     const placed = derive({ name: 'Q', props: {}, variants: [{ name: 'Q', type: 'COMPONENT', layout: 'VERTICAL', w: 44, h: 354, children: [{ name: 'Track', type: 'FRAME', layout: 'HORIZONTAL', w: 169, h: 16, rotation: 90, sizing: 'FIXED/FILL', absolute: true, x: 0, y: 0 }] }] }).anatomy.track;
     const hugs = turned(90, 'HUG/FILL'), free = derive({ name: 'Q', props: {}, variants: [{ name: 'Q', type: 'COMPONENT', w: 44, h: 354, children: [{ name: 'Track', type: 'FRAME', w: 169, h: 16, rotation: 90, sizing: 'FIXED/FILL' }] }] }).anatomy.track;
-    // covers derive: rotation
     ok('a quarter turn placed out of the flow, in a frame with no auto layout, or hugging, keeps its sizing words as Figma lists them',
       placed.width === 169 && placed.height === 'fill' && hugs.width === 'hug' && hugs.height === 'fill' && free.width === 169 && free.height === 'fill');
     // (one rule with to-code: where code draws no wrapper (placed out of the flow in another variant, inside a placed
@@ -344,7 +343,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const twoC = derive(two);
     const inside = derive({ name: 'Q', props: {}, variants: [{ name: 'Q', type: 'COMPONENT', layout: 'VERTICAL', w: 44, h: 354, children: [
       { name: 'Bar', type: 'INSTANCE', instanceOf: 'Bar', layout: 'VERTICAL', w: 44, h: 354, children: [track({})] }] }] }).anatomy['bar/track'];
-    // covers derive: rotation
     ok('a quarter turn code draws no wrapper for (out of the flow in another variant, inside a placed instance) keeps Figma\'s words in every variant',
       twoC.anatomy.track.width === 169 && twoC.anatomy.track.height === 'fill' && selfCheck(two, twoC).length === 0 && inside && inside.width === 169 && inside.height === 'fill'); }
   { // a divider drawn as Figma's line (no height, turned to stand up) is a line, as an ellipse and a rectangle are said
@@ -545,7 +543,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   { const glow = { type: 'INNER_SHADOW', x: 0, y: 1, blur: 3, spread: 2, color: 'rgb(0 0 0 / 0.25)', bound: { color: { collection: 'Colour', name: 'Shadow/inner' }, x: { collection: 'Space', name: 'Space/1' } } };
     const lit = { name: 'Glow', id: '9:1', props: {}, variants: [{ name: 'Glow', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, effect: 'literal', effects: ['INNER_SHADOW:spread', 'LAYER_BLUR'], effectLayers: [glow, { type: 'LAYER_BLUR', blur: 4 }] }] };
     const s = derive(lit).anatomy.root.shadow;
-    // covers derive: inner-shadow layer-blur shadow-spread bound-effect var-color
+    // covers derive: inner-shadow layer-blur shadow-spread bound-effect
     ok('an effect with no style, its values recorded, is its layers: a bound colour by its variable, the other bindings dropped, a blur its radius',
       JSON.stringify(s) === JSON.stringify({ layers: [{ type: 'INNER_SHADOW', x: 0, y: 1, blur: 3, spread: 2, color: 'Shadow/inner' }, { type: 'LAYER_BLUR', blur: 4 }] }), JSON.stringify(s));
     const old = { ...lit, variants: [{ ...lit.variants[0], effectLayers: undefined }] };
@@ -1388,19 +1386,19 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a frame hugging along its direction a layer in its flow fills keeps its drawn size there, said held; one whose layers hug there hugs',
     held.anatomy.root.height === 120 && JSON.stringify(held.hugHeld) === '{"root.height":[{}]}' && held.anatomy.content.height === 'fill'
     && hugging.anatomy.root.height === 'hug' && !('hugHeld' in hugging), JSON.stringify([held.anatomy.root.height, held.hugHeld, hugging.anatomy.root.height]));
-  // covers derive: size-hug size-fill-cross
+  // covers derive: size-hug
   ok('…across its direction a filling layer is stretched to the rest, so it still hugs there', across.anatomy.root.height === 'hug' && !('hugHeld' in across), JSON.stringify([across.anatomy.root, across.hugHeld]));
   // (a child turned a quarter says its sizing on its parent's axes, as Figma's layoutSizing does: read as it stands)
   const bar = (sizing) => ({ name: 'Bar', type: 'RECTANGLE', w: 10, h: 60, rotation: 90, sizing });
   const rowOf = (kid) => ({ name: 'Row', id: '9:8', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 60, h: 10, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/FIXED', children: [kid] }] });
   const turnedFill = derive(rowOf(bar('FILL/FIXED'))), turnedFixed = derive(rowOf(bar('FIXED/FILL')));
-  // covers derive: rotation size-fill-main
+  // covers derive: size-hug
   ok('…a child turned a quarter fills along by its sizing on the parent\'s axes', turnedFill.anatomy.root.width === 60 && JSON.stringify(turnedFill.hugHeld) === '{"root.width":[{}]}'
     && turnedFixed.anatomy.root.width === 'hug' && !('hugHeld' in turnedFixed), JSON.stringify([turnedFill.anatomy.root.width, turnedFill.hugHeld, turnedFixed.anatomy.root.width, turnedFixed.hugHeld]));
   // (a minimum or maximum bounding it there: its hug is theirs, not held; a badge 16 to 34 wide round its filling label)
   const badge = (b) => derive({ ...rowOf({ name: 'Label', type: 'TEXT', text: '3', w: 8, h: 16, sizing: 'FILL/HUG', textAutoResize: 'HEIGHT' }), variants: [{ ...rowOf(null).variants[0], w: 16, h: 16, pad: [0, 4, 0, 4], sizing: 'HUG/HUG', ...b, children: [{ name: 'Label', type: 'TEXT', text: '3', w: 8, h: 16, sizing: 'FILL/HUG', textAutoResize: 'HEIGHT' }] }] });
   const bounded = badge({ minWidth: 16, maxWidth: 34 }), capped = badge({ maxWidth: 34 });
-  // covers derive: min-width max-width size-hug
+  // covers derive: size-hug
   ok('…not where a minimum or maximum bounds it on that axis', bounded.anatomy.root.width === 'hug' && !('hugHeld' in bounded) && capped.anatomy.root.width === 'hug' && !('hugHeld' in capped),
     JSON.stringify([bounded.anatomy.root.width, bounded.hugHeld, capped.anatomy.root.width]));
   const hidden = derive(card({ ...content('FILL'), visible: false }));
@@ -1413,7 +1411,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [{ name: 'Size=md', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([])] }, ...second] });
   const empty = derive(spec([])).anatomy.content;
   const shown = derive(spec([{ name: 'Size=md, Show=True', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }])] }])).anatomy.content;
-  // covers derive: min-width slot
+  // covers derive: min-width
   ok('an empty hugging frame keeps its size while it is empty (whileEmpty), one only a boolean fills elsewhere too', empty.minHeight === 200 && JSON.stringify(empty.whileEmpty) === '["minHeight"]' && !('emptyKept' in empty) && shown.minHeight === 200 && JSON.stringify(shown.whileEmpty) === '["minHeight"]' && !('emptyKept' in shown), JSON.stringify(shown));
   const two = spec([]); two.props.Size = ['md', 'lg']; two.variants.push({ name: 'Size=lg', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }])] });
   // covers derive: min-width
@@ -1421,7 +1419,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // (a plain frame too, which no slot holds: only a boolean's layer fills it)
   const byFlag = spec([{ name: 'Size=md, Show=True', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }], 'FRAME')] }]);
   byFlag.variants[0].children = [frame([], 'FRAME')];
-  // covers derive: min-width boolean-visibility
+  // covers derive: min-width
   ok('a plain frame only a boolean fills elsewhere keeps its size while empty', derive(byFlag).anatomy.content.minHeight === 200 && JSON.stringify(derive(byFlag).anatomy.content.whileEmpty) === '["minHeight"]');
   // any frame the walk records empty keeps the size Figma left it at, its hidden layers' room among them (a tile's icon
   // frame 40 by 40 round a hidden icon): drawn without it, it is Figma's 100 by 100; only while empty, so a frame code
@@ -1460,14 +1458,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // a frame holding one layer no boolean shows is never empty, and keeps none (`extra`: a layer no boolean shows)
   const { centredGroupSpec: spec } = await import('./fixtures/centred-group-spec.mjs');
   const g = derive(spec()).anatomy.group, plain = derive(spec({ extra: true })).anatomy.group;
-  // covers derive: min-width boolean-visibility size-hug
+  // covers derive: min-width size-hug
   ok('a hugging frame every layer of which a boolean shows keeps its drawn size while empty; one holding another layer keeps none',
     g.width === 'hug' && g.minWidth === 64 && g.minHeight === 92 && JSON.stringify(g.whileEmpty) === '["minWidth","minHeight"]' && !('hugKept' in g)
     && plain.minWidth === undefined && !('whileEmpty' in plain) && !JSON.stringify(derive(spec({ extra: true }))).includes('hugKept'), JSON.stringify([g, plain]));
   // a boolean's tree places a part at its own point: the group, with only the 24 lead left, re-hugs and stands 48 from
   // each side (28 with both)
   const at = (c, when) => ((c.variants.find((v) => JSON.stringify(v.when) === JSON.stringify(when)) || {}).set || {});
-  // covers derive: position-xy boolean-visibility
+  // covers derive: position-xy
   ok('a part a boolean\'s tree moves stands at that tree\'s own point', JSON.stringify(at(derive(spec()), { showTrail: false })['group.absolute']) === '{"x":48,"y":30,"end":48}');
   // a tree walked from a detached copy 400 wide measures the group's far edge in that frame (188 each side): rebased onto
   // the variant's 120 by its centre constraint, 48 each side, never 188; with no constraint recorded (a snapshot before
@@ -1481,7 +1479,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // is not empty there, and no tree says where it stands: placeUnrecorded, not a point composed from the trees
   const both = { showLead: false, showTrail: false, size: 'md' };
   const none = expand(derive(spec()), both).group, held = expand(derive(spec({ extra: true })), both).group;
-  // covers derive: position-xy boolean-visibility
+  // covers derive: position-xy
   ok('a group every boolean empties together stands at the variant\'s own point; one they leave filled says placeUnrecorded',
     JSON.stringify(none.absolute) === '{"x":28,"y":30,"end":28}' && !none.placeUnrecorded && held.placeUnrecorded === true && held.absolute == null, JSON.stringify([none, held]));
   ok('…and selfCheck holds the contract to those combinations: a layer dropped from it is said',
@@ -1491,7 +1489,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // no empty size
   const one = { lg: { rootW: 120, flips: ['lead'] } };
   const lg = expand(derive(spec(one)), { size: 'lg' }).group, md = expand(derive(spec(one)), { size: 'md', showLead: false, showTrail: false }).group;
-  // covers derive: min-width boolean-visibility variant
+  // covers derive: min-width variant
   ok('a layer a boolean shows in one variant and drawn plain in another: the frame keeps its empty size where the booleans empty it only',
     JSON.stringify(md.whileEmpty) === '["minWidth","minHeight"]' && !(lg.whileEmpty || []).length && !selfCheck(spec(one)).length, JSON.stringify([md, lg]));
   // each variant's combinations of several booleans its own: the md group emptied stands at md's point (28), the lg one
@@ -1500,7 +1498,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const two = { lg: { rootW: 160, flips: ['lead', 'trail'] } }, c2 = derive(spec(two));
   const off2 = (size) => expand(c2, { size, showLead: false, showTrail: false }).group.absolute;
   const loose = JSON.parse(JSON.stringify(c2)); for (const v of loose.variants) if (v.when.showLead === false && v.when.showTrail === false) delete v.when.size;
-  // covers derive: position-xy boolean-visibility variant
+  // covers derive: position-xy variant
   ok('an entry for several booleans holds in its own variant only; selfCheck says one that holds in every variant',
     off2('md').x === 28 && off2('lg').x === 48 && !selfCheck(spec(two), c2).length && selfCheck(spec(two), loose).some((b) => /another variant's|group\.absolute/.test(b)), JSON.stringify([off2('md'), off2('lg'), selfCheck(spec(two), loose)]));
   // a text a boolean shows is a layer like any: a frame holding only one keeps its size while empty
@@ -1520,7 +1518,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [...size('md', [90, 80, 70]), ...size('lg', [100, 80, 70])] };
   const c = derive(spec), lg = (w) => expand(c, { size: 'lg', showA: true, showB: true, showC: true, ...w }).mark;
   const all = lg({ showA: false, showB: false, showC: false }), ab = lg({ showA: false, showB: false });
-  // covers derive: position-xy boolean-visibility
+  // covers derive: position-xy
   ok('a set of booleans another variant moves a part under stands where this variant\'s own entries and trees place it',
     all.placeUnrecorded === true && all.absolute == null && JSON.stringify(ab.absolute) === '{"x":80,"y":50}' && !ab.placeUnrecorded && !selfCheck(spec, c).length,
     JSON.stringify([all, ab, selfCheck(spec, c)]));
@@ -1558,7 +1556,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [root('Size=md', [chip([label, icon], 60)]), root('Size=md, Show icon=False', [chip([label], 40)])] };
   const badgeAt = expand(derive(hug), { size: 'md', showIcon: false })['chip/badge'];
   // (32 from the start, 4 past the end, as that tree draws it; rebased as a copy's it would be 52)
-  // covers derive: position-xy constraint-max boolean-visibility
+  // covers derive: position-xy constraint-max
   ok('a part in a frame that re-hugs inside a fixed root keeps the tree\'s point', JSON.stringify(badgeAt.absolute) === '{"x":32,"y":-4,"end":-4}' && !badgeAt.placeUnrecorded, JSON.stringify(badgeAt)); }
 { // the root that hugs (60 wide with its icon, 40 without), which no copy resizes and holds no text that wraps, and a
   // frame filling a fixed row (84 beside the icon, 100 without) where the root kept its size: a badge pinned to the end
@@ -1664,7 +1662,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     links: Object.fromEntries(['A', 'B', 'C'].map((k) => [`Show ${k.toLowerCase()}`, { kind: 'visible', layers: [['Group1', `${k}1`], ['Group2', `${k}2`]] }])),
     variants: [tree('Size=md', ['A', 'B', 'C']), tree('Size=md, Show a=False', ['B', 'C']), tree('Size=md, Show b=False', ['A', 'C']), tree('Size=md, Show c=False', ['A', 'B'])] };
   const c3 = derive(three), all = expand(c3, { size: 'md', showA: false, showB: false, showC: false });
-  // covers derive: position-xy constraint-center boolean-visibility
+  // covers derive: position-xy constraint-center
   ok('two groups several booleans empty together each keep their place, both in the combination\'s one entry',
     all.group1.absolute?.x === 48 && all.group2.absolute?.x === 48 && !selfCheck(three, c3).length, JSON.stringify([all.group1.absolute, all.group2.absolute, selfCheck(three, c3)]));
   // (every combination's entry names every prop, as a variant's when does: no other combination's holds where one does)
@@ -1755,7 +1753,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('two layers two booleans show, both hidden by default, are written in the order Figma draws them, by each one\'s place among all its parent\'s children',
     JSON.stringify(firstOf(placed)) === JSON.stringify(['topSpacerTopSpacer', 'dividerDivider', 'content']));
   const both = expand(placed, { divider: true, topSpacer: true, state: 'rest' });
-  // covers derive: children-order boolean-visibility
+  // covers derive: children-order
   ok('…and both on, the contract draws them so, the content after them',
     both.topSpacerTopSpacer.order < both.dividerDivider.order && both.dividerDivider.order < both.content.order);
   ok('…and it still rebuilds every variant it was derived from', selfCheck(menu(true), placed).length === 0);
@@ -1881,7 +1879,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     children: [{ name: 'Badge', type: 'FRAME', sizing: 'FIXED/FIXED', w: 8, h: 8, ...(show && { bindings: { visible: show } }) }] });
   const spec = { name: 'Row', id: '9:2', props: { Size: ['md', 'sm'] }, variants: [row('md', 'Show/Badge'), row('sm', 'Show/Compact badge')] };
   const c = derive(spec);
-  // covers derive: var-boolean hidden-layer
+  // covers derive: var-boolean
   ok('a layer whose visibility a boolean variable binds says the variable as visible', c.anatomy.badge.visible === 'Show/Badge');
   // covers derive: var-boolean variant
   ok('…a variant binding another says it as a change', c.variants.some((v) => v.when.size === 'sm' && v.set && v.set['badge.visible'] === 'Show/Compact badge'), JSON.stringify(c.variants));

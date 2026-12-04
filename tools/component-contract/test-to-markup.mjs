@@ -86,11 +86,17 @@ const tinyElement = (tag) => ({ tag, tagName: tag.toUpperCase(), attrs: {}, kids
 
 /* ── React, as text ── */
 const button = toReact(library.Button, 'button', { naming: CLASS, library, stylesheet: '../styles/button.css' });
+// covers markup: button
 ok('React: its own props typed, and every other prop the button takes, its ref and its events with them', /export type ButtonProps = Own & Omit<ComponentPropsWithRef<"button">, keyof Own>;/.test(button) && /type = "button", className, onClick, \.\.\.rest \}: ButtonProps/.test(button));
+// covers markup: button
+// covers kb: code-a11y.aria-the-first-rule-and-when-it-is.1
 ok('React: the rest reaches the native button first, so what the component sets is not lost to it; busy, a submit button submits nothing', /<button \{\.\.\.rest\} type=\{state === "loading" \? "button" : type\} disabled=\{disabled\}/.test(button));
 ok('React: the caller\'s class joins the component\'s, never replaces it', /className=\{cx\("ds-button", className\)\}/.test(button));
 ok('React: a value is the attribute the sheet keys on; a yes-or-no "true" or "false", as the sheet reads either default', /data-size=\{size\}/.test(button) && /data-show-icon=\{String\(showIcon\)\}/.test(button));
+// covers markup: button
+// covers kb: code-a11y.aria-the-first-rule-and-when-it-is.9
 ok('React: Role is appearance, its hook still the sheet\'s data-role (code-standard rule 9)', /appearance\?: "primary" \| "secondary";/.test(button) && /data-role=\{appearance\}/.test(button) && !/\brole\?:/.test(button));
+// covers markup: button
 ok('React: a busy state keeps the button focusable and refuses its action, and is a gap to announce', /aria-disabled=\{state === "loading" \|\| undefined\}/.test(button) && /onClick=\{state === "loading" \? undefined : onClick\}/.test(button) && /frontend-build: state: say it in the page's status region/.test(button) && !/ disabled=\{state/.test(button));
 { // which value is busy is the settings' busyStates (the house's Loading among them), in any case: a project names its own
   const busyOf = (t) => propsOf(library.Button, library, undefined, t).find((x) => x.key === 'state').busy.join();
@@ -649,8 +655,12 @@ const shapes = {
 };
 const iconButton = toReact(shapes['Icon button'], 'icon-button', { naming: CLASS, library: shapes });
 ok('an icon Figma keeps one swap of for each size is one icon prop in code, named without its size', /icon\?: string;/.test(iconButton) && !/icon16|icon20/.test(iconButton));
+// covers markup: button
+// covers kb: code-a11y.accessible-names-and-descriptions.7
 ok('a control that draws no words requires its name by its type (code-standard rule 18), and its stories give it one', /& \{ 'aria-label': string \};/.test(iconButton) && /"aria-label":"Icon button"/.test(toStories(shapes['Icon button'], 'icon-button', 'react', { library: shapes })) && /It draws no words: give it its name/.test(toElement(shapes['Icon button'], 'icon-button', { naming: ELEMENT, library: shapes })));
 const stepper = toReact(shapes.Stepper, 'stepper', { naming: CLASS, library: shapes });
+// covers markup: button
+// covers kb: code-a11y.accessible-names-and-descriptions.7
 ok('a placed icon is the one the instance draws, and the placed control is named, a gap saying by what', /<IconButton className="ds-stepper__less" icon="minus" disabled aria-label="minus" \/>/.test(stepper) && /frontend-build: Less: its aria-label is the icon's name/.test(stepper));
 ok('a placed field is given its Value only where it is drawn holding one, and then as its first value, never a controlled one', /<Field className="ds-stepper__find" \/>/.test(stepper) && !/ value=/.test(stepper));
 ok('a part inside a box drawn under the same condition is not asked it again', /<div className="ds-stepper__more">\n\s*<span className="ds-stepper__hint">/.test(stepper));
@@ -754,7 +764,10 @@ const evil = { component: 'Quote\'s "Field"', props: {
   note: { kind: 'text', parent: 'root', order: 1, content: EVIL },
 }, variants: [{ when: { filled: true }, add: { 'field/value': { kind: 'text', parent: 'field', order: 0, content: 'Ada', color: 'Color/Text/primary', typography: 'Body/md' } }, remove: ['field/placeholder'] }] };
 const field = toReact(evil, 'quotes-field', { naming: CLASS, library: {} });
+// covers markup: text-input
+// covers kb: code-a11y.aria-the-first-rule-and-when-it-is.1
 ok('a text entry is one input that takes the rest of the props and the ref; the root keeps the class and style', /export type QuoteSFieldProps = Own & Omit<ComponentPropsWithRef<"input">, keyof Own>;/.test(field) && /<input \{\.\.\.rest\} className="ds-quotes-field__input" placeholder=\{placeholder\}/.test(field) && /<div className=\{cx\("ds-quotes-field", className\)\} style=\{style\}/.test(field));
+// covers markup: text-input
 ok('its has-a-value is the input\'s own, never a prop; its Value the input\'s value, never a default', !/filled/.test(field.split('export function')[1]) && !/value =/.test(field) && !/value\?:/.test(field));
 ok('words from the design reach the code only as string literals, whatever they hold', field.includes(`{${JSON.stringify(EVIL)}}`) && !field.includes('{boom}}') && !/`<img/.test(field.split('\n').filter((l) => !l.includes('@default')).join('\n').replace(/"(?:[^"\\]|\\.)*"/g, '""')));
 const fieldStories = toStories(evil, 'quotes-field', 'react', {});
@@ -1168,8 +1181,12 @@ const CANON = `function canon(n) { return n.nodeType === 3 ? (n.data.trim() ? JS
 const lints = (file) => { try { execFileSync('php', ['-l', file], { stdio: 'pipe' }); return true; } catch { return false; } };
 
 const snip = toSnippet(library.Button, 'button', { naming: KIRBY, library });
+// covers markup: button
+// covers kb: code-a11y.aria-the-first-rule-and-when-it-is.1
 ok('Kirby: the host carries the variant, the native button inside it the behaviour, as the scaffold\'s worked button does', /<ds-button [^\n]*data-size="<\?= esc\(\$size, 'attr'\) \?>"[^\n]*<\?= \$hostAttrs \?>>\n  <button type=/.test(snip));
 ok('Kirby: every value is escaped for where it lands: an attribute\'s for an attribute, the text\'s for text', /<\?= esc\(\$label\) \?>/.test(snip) && [...snip.matchAll(/<\?= (\$\w+) \?>/g)].every((m) => ['$restAttrs', '$hostAttrs'].includes(m[1])));
+// covers markup: button
+// covers kb: code-a11y.hidden-content.6
 ok('Kirby: Disabled is the button\'s own, busy its aria-disabled, and the click a busy button refuses a gap for the page\'s script', /<\?= \$disabled \? ' disabled' : '' \?>/.test(snip) && /<\?= \$state === 'loading' \? ' aria-disabled="true"' : '' \?>/.test(snip) && /frontend-build: state: the page's script refuses the click/.test(snip));
 ok('Kirby: a placed component is its own snippet, given its values by its names and the part\'s hook as its host', /<\?php snippet\('ds\/icon-container', \['icon' => 'loader-circle', 'size' => '16', 'host' => \['data-part' => 'spinner'\]\]\) \?>/.test(snip));
 ok('Kirby: what a caller adds reaches the button through the scaffold\'s helper, and the host through its own', /\$restAttrs = ds_attrs\(\$attrs \?\? \[\]\);/.test(snip) && /\$hostAttrs = ds_attrs\(\$host \?\? \[\]\);/.test(snip));
@@ -1204,6 +1221,7 @@ else {
     fs.mkdirSync(path.join(dir, 'quotes-field'));
     fs.writeFileSync(path.join(dir, 'quotes-field', 'quotes-field.php'), toSnippet(evil, 'quotes-field', { naming: KIRBY, library: {} }));
     const [empty, filled] = render(dir, [['quotes-field', {}], ['quotes-field', { value: 'Ada', attrs: { autocomplete: 'name' } }]]);
+    // covers markup: text-input
     ok('Kirby: a text entry is one input, its value the snippet\'s own and there only when given, the caller\'s attrs on it', /<input data-part="input" placeholder="[^"]*"( |>)/.test(empty) && !/ value=/.test(empty) && /<input [^>]* value="Ada"[^>]* autocomplete="name">/.test(filled), `${empty}\n${filled}`);
     const [evilSaid] = render(dir, [['button', { label: EVIL }]]);
     ok('Kirby: words given it are text, never markup', !/<img/.test(evilSaid) && evilSaid.includes('&lt;img'));
@@ -1304,17 +1322,31 @@ else {
     const show = (folder, args = {}, host = {}) => tab.evaluate(`(() => { window.clicks = 0; document.getElementById('stage').replaceChildren(window.R[${JSON.stringify(folder)}](Object.assign(${JSON.stringify(args)}, { onClick: () => window.clicks++ }), ${JSON.stringify(host)})); })()`);
     await show('button', { label: 'Save', 'aria-describedby': 'hint' }, { 'data-part': 'action' });
     const node = await ax('ds-button > button');
+    // covers markup: button
+    // covers kb: code-a11y.accessible-names-and-descriptions.1
     ok('the button is a button named by its label, to a screen reader', node.role.value === 'button' && node.name.value === 'Save');
+    // covers markup: button
+    // covers kb: code-a11y.accessible-names-and-descriptions.6
     ok('the first argument\'s other values reach the native button, the second\'s the host', await tab.evaluate(`document.querySelector('ds-button > button').getAttribute('aria-describedby') === 'hint' && document.querySelector('ds-button').dataset.part === 'action'`));
+    // covers markup: button
+    // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.3
     ok('the native button is the one tab stop: the host has no tabindex and no role', await tab.evaluate(`(() => { const h = document.querySelector('ds-button'); return !h.hasAttribute('tabindex') && !h.hasAttribute('role') && h.tabIndex === -1 && h.querySelector('button').tabIndex === 0; })()`));
+    // covers markup: button
     ok('a click on it runs the handler it was given, once', await tab.evaluate(`(() => { document.querySelector('ds-button > button').click(); return window.clicks === 1; })()`));
     await show('button', { state: 'loading' });
+    // covers markup: button
+    // covers kb: code-a11y.keyboard-access-and-modified-clicks.8
     ok('busy, it stays focusable and refuses its action', await tab.evaluate(`(() => { const b = document.querySelector('ds-button > button'); b.focus(); b.click(); return document.activeElement === b && !b.disabled && b.getAttribute('aria-disabled') === 'true' && window.clicks === 0; })()`) && (await ax('ds-button > button')).name.value === 'Label');
     await show('button', { disabled: true });
+    // covers markup: button
+    // covers kb: code-a11y.hidden-content.6
     ok('disabled, it is the native button\'s own, out of the tab order', await tab.evaluate(`(() => { const b = document.querySelector('ds-button > button'); b.focus(); return b.disabled && document.activeElement !== b; })()`));
     await show('button', {}, { hidden: true });
+    // covers markup: button
+    // covers kb: code-a11y.hidden-content.3
     ok('a hidden host hides its button, though the host has no box of its own (code-standard rule 17)', await tab.evaluate(`!document.querySelector('ds-button > button').checkVisibility()`));
     await show('button', { label: EVIL });
+    // covers markup: button
     ok('words given it are text, never markup: nothing they say is parsed or run', await tab.evaluate(`!document.querySelector('#stage img') && !window.__xss && document.querySelector('ds-button [data-part="label"]').textContent === ${JSON.stringify(EVIL)}`));
     await tab.evaluate(`document.getElementById('stage').replaceChildren(window.R['contact-card']({ nameOption: ${JSON.stringify(EVIL)} }))`);
     ok('and so in a component that places others', await tab.evaluate(`!document.querySelector('#stage img') && document.querySelector('#stage').textContent.includes(${JSON.stringify(EVIL)})`));

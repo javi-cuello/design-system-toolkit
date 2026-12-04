@@ -80,10 +80,15 @@ try {
   ok('a hidden element keeps its stylesheet width but renders nothing; nor does one at opacity 0, an empty block, or a pseudo-element with no content',
     (await one('#hidden', ['width', '-rendered']))['-rendered'] === 'no' && (await one('#faded', ['-rendered']))['-rendered'] === 'no' && (await one('#box', ['-rendered']))['-rendered'] === 'yes'
     && (await one('#empty', ['-rendered']))['-rendered'] === 'no' && (await one('#box::after', ['-rendered']))['-rendered'] === 'no' && (await one('#pseudo::before', ['-rendered']))['-rendered'] === 'yes');
+  // covers probe: width
   ok('a size is the border box, padding and border included, as Figma\'s w is', (await one('#box', ['width', 'height'])).width === '124px');
+  // covers probe: width
   ok('a turned box is its own size, not the rect its turn sweeps', (await one('#turned', ['width'])).width === '40px');
+  // covers probe: width
   ok('an inline element has a width too (its computed width is auto)', /^\d+(\.\d+)?px$/.test((await one('#inline', ['width'])).width));
+  // covers probe: justify-content align-items
   ok('an alignment reads as the sheet wrote it (Chrome 158 says flow-end for flex-end)', (await one('#endy', ['justify-content', 'align-items']))['justify-content'] === 'flex-end' && (await one('#endy', ['align-items']))['align-items'] === 'flex-start');
+  // covers probe: row-gap column-gap
   ok('a gap nobody set is 0px, not normal', (await one('#flex', ['row-gap', 'column-gap']))['row-gap'] === '0px' && (await one('#row', ['column-gap']))['column-gap'] === '12px');
   ok('a block, a flex column and a grid all stack their children down the page; a flex row runs across',
     (await one('#box', ['-stacking']))['-stacking'] === 'column' && (await one('#flex', ['-stacking']))['-stacking'] === 'column'
@@ -148,6 +153,7 @@ try {
   ok('so is a spread-only shadow layer, whichever layer it is', shadow['-ring-width'] === '3px' && shadow['-ring-offset'] === '0px' && shadow['-ring-color'] === 'rgb(0, 0, 255)');
   ok('the outlines a box and what it holds draw are read by colour, a styleless or clear one not', (await one('#rings', ['-rings']))['-rings'].join() === 'rgb(255, 0, 0),rgb(0, 0, 255)' && (await one('#plain', ['-rings']))['-rings'].length === 0);
   ok('an outline with no style is no ring, whatever width it computes', (await one('#plain', ['-ring-width', '-ring-color']))['-ring-width'] === '0px');
+  // covers probe: width
   ok('a pseudo-element is read on its element', (await one('#pseudo::before', ['width']))['width'] === '33px');
   ok('a selector that matches nothing is null, never an empty record', (await read({ L: { selector: '#nothing' }, M: { selector: null } })).k.L === null);
   ok('a scope keeps one section\'s selector out of another\'s', (await read({ L: { selector: '#box', props: ['width'] } }, {}, '#two')).k.L.width === '34px');
