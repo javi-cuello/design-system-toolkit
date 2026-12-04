@@ -753,6 +753,7 @@ tools/shared/test-figma-rest.mjs                                 -
 tools/shared/test-free-port.mjs                                  -
 tools/shared/test-kb-facts.mjs                                   tree
 tools/shared/test-kb-quotes.mjs                                  chrome
+tools/shared/test-kb-restated.mjs                                tree
 tools/shared/test-knowledge.mjs                                  -
 tools/shared/test-land-contracts.mjs                             -
 tools/shared/test-land.mjs                                       -
@@ -841,6 +842,15 @@ step "every fact's spec pointer resolves in the pinned axe-core and aria-query"
 OUT=$(node tools/shared/kb-facts.mjs --spec 2>&1)
 [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$(printf '%s\n' "$OUT" | head -20)"
 }
+# toolkit-standard §D 21: a page restates no rule. Every line that may (tools/shared/kb-restated.mjs) is reviewed once into its
+# ledger. Warned, not failed, while the module's dated WARN-ONLY line stands: the ledger is empty until the KB audit lands.
+s_kb_restated() {
+step "every knowledge line that may restate a rule is reviewed"
+OUT=$(node tools/shared/kb-restated.mjs --check 2>&1)
+if [ $? -ne 0 ]; then bad "$(printf '%s\n' "$OUT" | head -20)"
+elif printf '%s\n' "$OUT" | head -1 | grep -q '^warn'; then echo "warn $(took)"; printf '%s\n' "$OUT" | head -1 | sed 's/^/  /'
+else ok; fi
+}
 rerun_note() { [ -n "${TOOLKIT_CHECK_RERUN_FILE:-}" ] || return 0; RN=$1; shift; for a in "$@"; do RN="$RN$TAB$a"; done; printf '%s\n' "$RN" >> "$TOOLKIT_CHECK_RERUN_FILE"; }
 # The steps in order, one line each: shares, function, arguments (tab-separated).
 steps_list() {
@@ -872,6 +882,7 @@ steps_list() {
     l -        s_audit_rows
     l tree     s_coverage
     l tree     s_kb_spec
+    l -        s_kb_restated
     # cheap, and red in three land batches on 2026-12-03 that --quick had let queue: run before a branch queues
     l -        s_suite "$QUICK_SUITE"
     l -        s_skills_install
