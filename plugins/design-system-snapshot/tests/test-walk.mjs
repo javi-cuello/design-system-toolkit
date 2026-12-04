@@ -111,6 +111,31 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   ok("…and the root's override on another layer stays off both", !JSON.stringify(t).includes("visible,"));
   delete figma.getNodeByIdAsync; delete figma.skipInvisibleInstanceChildren;
 }
+// 0.112.0: an instance the component placed in a nested instance's slot is the component's own layer, so Figma has no
+// layer at the nested address (I<root>;tabs;item → Itabs;item); its overrides were read as none and its layers dropped
+// from every flipped tree, where the unflipped variant recorded them (a header's tab bar items, report bf60b4b6)
+{
+  const node = (id, name, type, children = [], extra = {}) => ({ ...box(name, type, children), id, componentProperties: {},
+    getMainComponentAsync: async () => ({ id: "7:" + name, key: "k" + name, name, parent: { type: "PAGE", name } }), ...extra });
+  const cps = new Map([
+    ["6:1", { id: "6:1", type: "INSTANCE", name: "Tab bar", overrides: [{ id: "6:1", overriddenFields: ["width"] }] }],
+    ["6:5", { id: "6:5", type: "INSTANCE", name: "Item", overrides: [{ id: "6:5", overriddenFields: ["width", "height", "name"] }, { id: "I6:5;8:1", overriddenFields: ["characters"] }] }],
+  ]);
+  figma.getNodeByIdAsync = async (id) => cps.get(id) || null;
+  const item = node("I9:1;6:1;6:5", "Item", "INSTANCE", [node("I9:1;6:1;6:5;8:1", "Label", "TEXT")], { overrides: [{ id: "I9:1;6:1;6:5;8:1", overriddenFields: ["fills"] }] });
+  const bar = node("I9:1;6:1", "Tab bar", "INSTANCE", [node("I9:1;6:1;6:2", "Tabs slot", "SLOT", [item])], { overrides: [] });
+  const root = node("9:1", "Header", "INSTANCE", [bar], { overrides: [] });
+  figma.skipInvisibleInstanceChildren = true;
+  const t = await flippedWalk(root);
+  const it = t.children[0].children[0].children[0];
+  ok("an instance in a nested instance's slot takes its component layer's overrides and keeps its layers",
+    JSON.stringify(it.overrides) === JSON.stringify(["height,name,width", "characters,fills"]) && it.children.length === 1, JSON.stringify(it));
+  ok("…a layer of another name at a shorter address is never taken for it", (await (async () => {
+    cps.set("6:5", { id: "6:5", type: "INSTANCE", name: "Other", overrides: [{ id: "6:5", overriddenFields: ["width"] }] });
+    const again = await flippedWalk(root); return !again.children[0].children[0].children[0].overrides.some((o) => o.includes("width"));
+  })()));
+  delete figma.getNodeByIdAsync; delete figma.skipInvisibleInstanceChildren;
+}
 // The line the window shows at a run's end says how long it took and nothing of which calls: kinds overlap, and their
 // sum read longer than the run (_meta.timing keeps them, 0.111.0)
 {

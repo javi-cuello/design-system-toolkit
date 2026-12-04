@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.112.0] - 2026-12-04
+### Fixed
+- **A flipped tree keeps the layers of an instance placed in a nested instance's slot.** Such an instance is the component's own layer, so Figma has none at the nested address (`I<root>;tabs;item` → `Itabs;item`): its overrides were read as none and its layers dropped where the unflipped variant recorded them. `overridesOf` now takes the nearest shorter address holding an instance of the same name, and says every id at that address. The other layers 0.111.0's flipped trees no longer hold (sizes and names on nested instances the unflipped variants never recorded) were what `detachInstance()` added, not the library's.
+
 ## [0.111.0] - 2026-12-04
 ### Fixed
 - **A snapshot no longer leaves components counted as modified.** After a library snapshot, Figma's publish dialog listed two components as Modified: the two published lone components (not in a set) with booleans whose nested instances hold filled slots. The boolean-flipped variants were walked from `detachInstance()`, the one call only that path makes. They are now walked on the live instance as the frame it would detach to (`flippedWalk`): root recorded as a frame, slots as slots, each nested instance with every override a detach would make its own, its component layer's, the root's on it or below it and its own, in one pinned order (`overridesOf`), hidden layers counted in each place. Same payload; `slotPaths` and `markSlots` removed. A fake library in the tests records any write to a component, a detach included.

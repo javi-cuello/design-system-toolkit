@@ -1,4 +1,4 @@
-// Design system snapshot — v0.111.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.112.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1075,7 +1075,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.111.0';
+const VERSION = '0.112.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1118,7 +1118,8 @@ async function flippedWalk(inst) {
 }
 /* An instance's overrides, by the ids its counterparts have in the component. Inside a flipped variant (liveRoot),
    what a detach would make its own: its counterpart's (the component's layer, `I<root>;5:6;7:8` → `I5:6;7:8`,
-   `I<root>;5:6` → `5:6`), those the root holds on it or below it, and its own, each layer's fields merged; listed
+   `I<root>;5:6` → `5:6`, or the nearest shorter address below), those the root holds on it or below it, and its own,
+   each layer's fields merged; listed
    in one pinned order, its own id first, then the rest by id, each layer's fields sorted (Figma's order for a
    detached copy cannot be read without detaching). Anywhere else its own, as Figma lists them. */
 /** @param {any} n @returns {Promise<{ id: string, list: { id: string, overriddenFields: string[] }[] }>} */
@@ -1130,16 +1131,30 @@ async function overridesOf(n) {
     const rest = id.slice(pre.length).split(';');
     return rest.length === 1 ? rest[0] : 'I' + rest.join(';');
   };
+  // The counterpart is the layer `back` names; where Figma has none there, the nearest shorter address holding an
+  // instance of the same name: an instance placed in a nested instance's slot belongs to the component, not to the
+  // nested one, so its layer is not under the nested instance's address. A flipped tree read such an instance's
+  // overrides as none and dropped its layers, where the unflipped variant recorded them (one library's tab bar item in
+  // a header's tabs slot, 0.112.0).
   /** @type {any} */ let cp = null;
-  try { cp = await timed('node', figma.getNodeByIdAsync(back(n.id))); } catch (e) { /* no counterpart: the rest alone */ }
+  let self = back(n.id);
+  const segs = n.id.slice(pre.length).split(';');
+  for (let k = 0; k < segs.length && !cp; k++) {
+    const rest = segs.slice(k), at = rest.length === 1 ? rest[0] : 'I' + rest.join(';');
+    /** @type {any} */ let hit = null;
+    try { hit = await timed('node', figma.getNodeByIdAsync(at)); } catch (e) { /* none there: the next address */ }
+    if (hit && hit.type === 'INSTANCE' && (k === 0 || hit.name === n.name)) { cp = hit; self = at; }
+  }
   const fromRoot = (liveRoot.overrides || []).filter((/** @type {any} */ ov) => ov.id === n.id || ov.id.startsWith(n.id + ';'));
+  // every live id at or below this instance is said at the counterpart's address, so one layer is one entry
+  const here = (/** @type {string} */ id) => (id === n.id ? self
+    : id.startsWith(n.id + ';') ? 'I' + self.replace(/^I/, '') + ';' + id.slice(n.id.length + 1) : back(id));
   /** @type {Map<string, Set<string>>} */ const by = new Map();
-  for (const ov of [...((cp && cp.type === 'INSTANCE' && cp.overrides) || []), ...fromRoot, ...n.overrides]) {
-    const id = back(ov.id);
+  for (const ov of [...((cp && cp.overrides) || []), ...[...fromRoot, ...n.overrides].map((ov) => ({ ...ov, id: here(ov.id) }))]) {
+    const id = ov.id;
     if (!by.has(id)) by.set(id, new Set());
     for (const f of ov.overriddenFields) /** @type {Set<string>} */ (by.get(id)).add(f);
   }
-  const self = back(n.id);
   const ids = [...by.keys()].sort((a, b) => (a === self ? -1 : b === self ? 1 : a < b ? -1 : a > b ? 1 : 0));
   return { id: self, list: ids.map((id) => ({ id, overriddenFields: [.../** @type {Set<string>} */ (by.get(id))].sort() })) };
 }
