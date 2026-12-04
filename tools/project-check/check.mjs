@@ -153,7 +153,10 @@ const GATES = [
     cmd: () => ['node', T('tools/component-contract/to-code.mjs'), '--repo', REPO, '--check'] },
   { id: 'roundTrip', na: noDesign, measures: true, name: 'a component read back from code or Figma is the contract it was, no worse than accepted', rule: '§D 23',
     needs: () => (!label ? 'not a registered project (no figma-design-system/ context document)' : contract.layout(null, label).error ? `its layout: ${contract.layout(null, label).error}` : fs.existsSync(path.join(contract.layout(null, label).projectDir, 'round-trip', 'accepted.json')) ? null : 'no accepted round-trip counts: node tools/component-contract/eval.mjs --project <label> --accept, once'),
-    cmd: () => ['node', T('tools/component-contract/eval.mjs'), '--project', label, '--check'] },
+    // (a push, pre-push.mjs's GIT_PUSHING, holds each reading to the toolkit commit it was read on: only the project's own
+    // inputs stale it, the toolkit moved since said as pinned; run by hand, today's toolkit judges them)
+    cmd: () => ['node', T('tools/component-contract/eval.mjs'), '--project', label, '--check', ...(process.env.GIT_PUSHING === '1' ? ['--pinned'] : [])],
+    show: /^ {2}\d+ pinned, the project's own inputs unchanged/ },
   { id: 'specs', na: noDesign, name: 'component specs resolve and compact to themselves', rule: 'snapshot-standard',
     needs: () => (fs.existsSync(where.components) ? null : `no stored components at ${path.relative(REPO, where.components)}`), cmd: () => ['node', T('tools/snapshot/check-specs.cjs'), where.components] },
   { id: 'owned', name: 'no job the toolkit owns is written again here', rule: 'code-standard 59, §D 1',

@@ -231,6 +231,54 @@ ok('a component measured since the accept is held until accepted; one that came 
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), failed: 'tag: text the project\'s faces do not draw' } } }));
   ok('a reading whose last read failed is not counted, the failure said', /its last read failed \(tag: text the project's faces do not draw\): the stored reading is an older one/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.skipped));
   ok('a second trip read from other inputs is stale; from today\'s, current', /inputs changed since/.test(second('i0').second.tag.stale) && !second('i0').self.tag.stale && !second('i1').second.tag.stale);
+  { // pinned (S0 F6b, 2026-12-04: blackbook's push blocked all afternoon, 118 readings re-read twice, each staled again by
+    // other sessions' lands mid-run): a push holds each reading to the toolkit commit it was read on, so the toolkit moving
+    // since is said and never stales it; only the project's own inputs do. Run by hand, unpinned, the same reading is stale.
+    const { checkOutcome } = await import('./eval.mjs');
+    const pin = 'abc1234567890abc1234567890abc1234567890a';
+    const k2 = (i) => createHash('sha1').update(`${i}\0${fs.readFileSync(path.join(selfDir, 'tag.json'), 'utf8')}`).digest('hex');
+    const stamp = (own2 = k2('o1')) => fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), inputs: 'i1', own: 'o1', reader: 'r1', chrome: 158, toolkit: pin } }, second: { tag: { hash: hashOf(firstNow), inputs: k2('i1'), own: own2, reader: 'r1', chrome: 158, toolkit: pin } } }));
+    stamp();
+    // (the toolkit moved: other reader code, and so other inputs; the project's own key as it was)
+    const moved = { inputs: { tag: 'i2' }, own: { tag: 'o1' }, reader: 'r2', chrome: 158 };
+    const hand = measure(where, [], moved).legs, push = measure(where, [], moved, { pinned: true }).legs;
+    ok('pinned: a self reading read on an older toolkit, its own inputs unchanged, is current under a push, its pin said; unpinned, not counted',
+      hand.self.tag.skipped === 'read by other reader code than today\'s' && !push.self.tag.stale && !push.self.tag.skipped && Array.isArray(push.self.tag.rows)
+      && /^pinned to abc123456, toolkit moved: read by other reader code than today's; its inputs changed since$/.test(push.self.tag.pinned), JSON.stringify([hand.self.tag, push.self.tag]));
+    ok('pinned: the second trip too, held by its own key with the first reading it went round from', !push.second.tag.stale && !push.second.tag.skipped && /^pinned to abc123456/.test(push.second.tag.pinned) && !!hand.second.tag.skipped, JSON.stringify(push.second.tag));
+    { const r = measure(where, [], { ...moved, reader: 'r1' }, { pinned: true }).legs.self.tag;
+      ok('pinned: inputs moved by the toolkit alone (its generated markup), the reader the same, is pinned too', !r.stale && /toolkit moved: its inputs changed since/.test(r.pinned), JSON.stringify(r)); }
+    { const own = measure(where, [], { ...moved, own: { tag: 'o2' } }, { pinned: true }).legs;
+      ok('pinned: the project\'s own inputs changed (its own key moved), the reading is stale under a push too, never pinned',
+        own.self.tag.skipped === 'read by other reader code than today\'s' && !own.self.tag.pinned && !!own.second.tag.skipped, JSON.stringify(own.self.tag)); }
+    { const ownIn = measure(where, [], { ...moved, reader: 'r1', own: { tag: 'o2' } }, { pinned: true }).legs.self.tag;
+      ok('pinned: own inputs changed with the reader the same: stale, its inputs changed', ownIn.stale === 'its inputs changed since' && !ownIn.pinned, JSON.stringify(ownIn)); }
+    fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), inputs: 'i1', reader: 'r1', chrome: 158 } } }));
+    ok('pinned: a reading read before its own key was recorded stays stale once the toolkit moved (read it again once to pin it)',
+      measure(where, [], moved, { pinned: true }).legs.self.tag.skipped === 'read by other reader code than today\'s');
+    stamp();
+    ok('pinned: another Chrome major stales it under a push too', /taken under Chrome 158, 159 installed now/.test(measure(where, [], { ...moved, reader: 'r1', chrome: 159 }, { pinned: true }).legs.self.tag.stale));
+    // the browser leg: other reader code is the pin's; the contract, its build and Chrome are the project's
+    { const b = (n, o) => measure(where, [], { chrome: 158, browserReader: 'r2', ...n }, { pinned: o }).legs.browser.tag;
+      ok('pinned: a reading from code by other reader code is current under a push, stale by hand', !b({}, true).stale && /toolkit moved: read by other reader code/.test(b({}, true).pinned) && b({}, false).stale === 'read by other reader code than today\'s');
+      ok('pinned: a reading from code under another Chrome is stale under a push too', /159 installed now/.test(b({ chrome: 159 }, true).stale) && !b({ chrome: 159 }, true).pinned); }
+    // the Figma leg: the walk and the drawing's code are the toolkit's; the spec, store and settings the project's
+    { const fi = { tag: { spec: 's1', store: 'st1', walk: 'w1', code: 'c1', settings: 'x1', drawing: 'd1' } };
+      fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ figma: { tag: { hash: hashOf(c), drawnFrom: fi.tag, toolkit: pin } } }));
+      const f = (t, o) => measure(where, [], { figma: { tag: { ...fi.tag, ...t } } }, { pinned: o }).legs.figma.tag;
+      ok('pinned: a Figma reading whose walk or drawing code moved is current under a push, stale by hand', !f({ code: 'c2', walk: 'w2' }, true).stale && /toolkit moved: the walk, the drawing's code changed since/.test(f({ code: 'c2', walk: 'w2' }, true).pinned) && /the drawing's code changed since/.test(f({ code: 'c2' }, false).stale));
+      ok('pinned: a Figma reading whose spec or store moved is stale under a push too', /its stored figma\.json changed since/.test(f({ spec: 's2', code: 'c2' }, true).stale) && /the stored snapshot changed since/.test(f({ store: 'st2' }, true).stale));
+ }
+    // the push gate's verdict (checkOutcome) over the same readings: the toolkit moved, nothing lost; the project's own moved, lost
+    stamp();
+    const acc = { self: { tag: hand.self.tag.rows ? hand.self.tag.rows.length : push.self.tag.rows.length }, 'self left': { tag: (push.self.tag.left || []).length } };
+    const verdict = (n) => { const m = measure(where, [], n, { pinned: true }); return checkOutcome(acc, counts(m.legs), { self: m.legs.self }); };
+    ok('pinned: a push with toolkit main moved and the project\'s inputs unchanged passes; with its own inputs changed it refuses',
+      !verdict(moved).fail && verdict({ ...moved, own: { tag: 'o2' } }).fail, JSON.stringify([verdict(moved), verdict({ ...moved, own: { tag: 'o2' } })]));
+    { const said = []; const log = console.log; console.log = (l) => said.push(l);
+      try { (await import('./eval.mjs')).report('lib', { legs: { self: push.self } }); } finally { console.log = log; }
+      ok('pinned: the report says each pinned reading apart, as info', said.some((l) => /^  1 pinned, the project's own inputs unchanged .*tag \(pinned to abc123456/.test(l)), said); }
+  }
   { // --refresh (2026-12-03: a landing that touched the reader left 118 readings stale, an hour of reading by hand, though
     // nearly all came back the same): the stale ones read again, each said by whether its rows came back the same
     const { refresh } = await import('./eval.mjs');
@@ -1203,6 +1251,13 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const now = today();
   ok('figma, walked: one whose drawing would be another today is stale, said so', said(() => fig({ figma: { tag: { ...now.tag, drawing: 'other' } } })).stale === 'what it would draw changed since');
   ok('figma, walked: one read by another walk is stale, said so', said(() => fig({ figma: { tag: { ...now.tag, walk: 'other' } } })).stale === 'the walk changed since');
+  { const tk = path.join(home, 'round-trip', 'taken.json'), kept = fs.readFileSync(tk, 'utf8'); taken({ drawnFrom: now.tag });
+    const pushed = (t) => said(() => measure(where, [], { figma: { tag: { ...now.tag, ...t } } }, { pinned: true }).legs.figma.tag);
+    ok('figma, walked, pinned: what it would draw and the walk moved by the toolkit\'s code alone are the pin\'s under a push; with its spec moved too, or its code the same, stale',
+      !pushed({ drawing: 'other', walk: 'other', code: 'other' }).stale && /toolkit moved: what it would draw, the walk changed since/.test(pushed({ drawing: 'other', walk: 'other', code: 'other' }).pinned)
+      && pushed({ drawing: 'other', code: 'other', spec: 'other' }).stale === 'what it would draw changed since' && pushed({ drawing: 'other' }).stale === 'what it would draw changed since'
+      && !pushed({ spec: 'other' }).stale, pushed({ drawing: 'other', walk: 'other', code: 'other' }));
+    fs.writeFileSync(tk, kept); }
   ok('figma, walked: one whose drawing could not be computed today is stale with why', /^what it would draw today could not be computed \(no tokens\)$/.test(said(() => fig({ figma: { tag: { ...now.tag, drawing: undefined, drawingUnchecked: 'no tokens' } } })).stale || ''));
   { const { drawing, ...was } = now.tag; taken({ drawnFrom: was });
     ok('figma, walked: one drawn before its drawing was recorded is stale, said so', said(fig).stale === 'taken before its drawing was recorded');

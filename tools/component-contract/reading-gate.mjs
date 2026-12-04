@@ -334,6 +334,11 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
     }));
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
   say(`self and second legs: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${judged} of ${tasks.length} project(s), ${PARALLEL()} reading(s) at a time`);
+  // (a project's push holds its readings to the toolkit commit they were read on (eval.mjs --check --pinned), so this
+  // change leaves them current there and moves none unsaid: each project it moves is named, by its alias, as owing the
+  // re-pin, its readings read again on the landed commit (eval.mjs --refresh). Every project with accepted self or second
+  // readings, judged or not: the reader moved for all of them)
+  for (const t of [...tasks].sort((a, b) => (a.name < b.name ? -1 : 1))) say(`re-pin owed: ${t.name}: its readings stay pinned to the toolkit they were read on until read again on this change once landed (eval.mjs --refresh)`);
   if (failed) { say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…)'); return 1; }
   if (!judged) { say('skip: no project with accepted self and second readings could be judged here'); return 77; }
   if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, skippedComponents && `${skippedComponents} component(s)`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }

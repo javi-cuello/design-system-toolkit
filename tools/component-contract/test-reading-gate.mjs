@@ -124,6 +124,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('only the private roots\' projects are judged: a public root\'s library is not read', /for 1 of 1 project\(s\)/.test(same.stdout) && !same.stdout.includes(aliasOf('q')) && !/^q:/m.test(same.stdout), said(same));
   ok('a land that touches the reader and reads the same passes, the base read', same.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(2 of 2, .*the base's read\\)`, 'm').test(same.stdout), said(same));
   ok('…its lines name the project by its alias, never its label', !/^p:/m.test(same.stdout) && !/ p\//.test(same.stdout), said(same));
+  // (S0 F6b: a project's push holds its readings to the toolkit commit they were read on, so the gate names each project
+  // this change moves, by its alias: the re-pin it owes, its readings read again on the landed commit)
+  ok('a land that moves the self legs\' code names each project it moves as owing a re-pin, by its alias', new RegExp(`^re-pin owed: ${aliasOf('p')}: `, 'm').test(same.stdout) && !/^re-pin owed: p:/m.test(same.stdout), said(same));
+  ok('…and one that leaves that code as its base\'s owes none', !/re-pin owed/.test(unrelated.stdout), said(unrelated));
   ok('…and the project\'s own tree is untouched: every reading went into a copy', untouched(), pgit('status', '--porcelain').stdout);
   // (the gate's own runner changed, in the working tree: the counts it kept were measured by another)
   const gateFile = path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), gateWas = fs.readFileSync(gateFile, 'utf8');
