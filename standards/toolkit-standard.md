@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.61.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.62.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -485,14 +485,26 @@ gaps named.** No hack, no workaround, no number that only fits today's content.
 A change is finished when it has run against real data, its check has been seen
 to fail, and what it does not cover has been said out loud.
 
+**A tool's coverage comes from a general source, never from the projects it
+has met.** What a tool, a test suite, a battery or a measure covers is derived
+by a script from the source that defines the whole space (the platform's API
+typings, the contract schema, the kinds and facts the knowledge pages name),
+and a guard fails when an item of that source has no case. Projects and outside
+libraries rank the failures; they never define what is covered. A test asserts
+on the result the tool produces (a rendered page, a drawn node, a measured
+value), never on the tool's own text.
+
 *Why:* an unproven check is worse than none — it reads as coverage. A gap
-nobody names is inherited silently by the next person.
+nobody names is inherited silently by the next person. Coverage taken from the
+projects met is blind to everything the next project will use.
 
 *Evidence:* a wrong layer name reported 58 of 58 bound while 21 cells were
 never examined; a coverage gate that had never been seen red was counting
 layers nobody mapped; a snapshot writer's migration was only trustworthy
 because both projects' real payloads were replayed through the old and new
-paths and every written file diffed.
+paths and every written file diffed; a component generator tested by the
+text of its own source, over the kinds two projects used, shipped checkboxes
+with no accessible name and error links to ids nothing carried (2026-12-04).
 
 *Checked:* `standards/tests/check.sh` "say how they were walked", which counts every case not yet walked; walking them before a commit is `CLAUDE.md`'s step 2. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — the session rule to
 name the gaps before saying done (`CLAUDE.md`) — what has

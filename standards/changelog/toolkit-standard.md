@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.62.0 (2026-12-04): §D 10: a tool's coverage comes from a general source by a script with a guard, never from the projects met; a test asserts on the tool's result. Maintainer-decreed.
 - 2.61.0 (2026-12-04): §D 12: a project's decisions (the rulings log, open items, working notes) move from the context document's §6–§8 to `decisions.md` beside it; the context document keeps setup and settings. Readers read both while projects move (report 76a11917).
 - 2.60.0 (2026-12-04): §D 21 Facts a tool reads: each component page holds one `kb-facts` block, each accessibility item a frozen id, read through `tools/shared/kb-facts.mjs` and held by its test.
 - 2.59.1 (2026-12-03): §D 13 Plan: full-size is sized on the session's open work only; a file a plan covered or a review cleared drops out once its change landed or was pushed (`openWork` in `gates.mjs`). A day's landed work had made every small piece in a new worktree ask for a plan and a check.
