@@ -78,6 +78,8 @@ const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
   // (SLOW: a reading that starts a child writing later, then hangs: the gate must stop both)
   if (process.env.DELAY_MS) await new Promise((r) => setTimeout(r, Number(process.env.DELAY_MS)));
+  // (STARTS: each reading started, one line, the side by the folder it reads from)
+  if (process.env.STARTS) fs.appendFileSync(process.env.STARTS, \`\${process.env.TOOLKIT_PROJECTS_ROOT}\\n\`);
   if (process.env.SLOW) { process.on('SIGTERM', () => {}); (await import('node:child_process')).spawn(process.execPath, ['-e', \`setTimeout(() => require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'), 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
   const a = process.argv.slice(2), leg = a.includes('--self') ? 'self' : 'second', where = req('../snapshot/projects.cjs').layout(null, a[a.indexOf('--project') + 1]);
   // (a store its contracts are not what its specs derive now is refused, as eval.mjs refuses it: its own staleContracts)
@@ -208,9 +210,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
 
   const late = path.join(R, 'late');
   // (a cache of its own: every side above is kept, so nothing would be read)
-  const slow = gate({ SLOW: late, TOOLKIT_READING_GATE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-slow') });
+  const starts = path.join(R, 'starts');
+  const slow = gate({ STARTS: starts, SLOW: late, TOOLKIT_READING_GATE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-slow') });
   await new Promise((r) => setTimeout(r, 4000));
   ok('a reading past its time, deaf to SIGTERM, is a skip that says so, killed with every process it started', slow.status === 77 && /^skip: .*reading took over 1 s and was stopped/m.test(slow.stdout) && !fs.existsSync(late), said(slow) + (fs.existsSync(late) ? ' (a child wrote after the stop)' : '') + (slow.error ? ` ${slow.error.message}` : ''));
+  // (2026-12-03: a land spent 2703 s on this gate and judged nothing: three readings each stopped at 900 s, one of them
+  // this change's, read after its project's base had already been stopped. A project with one side stopped is a skip
+  // whatever the other reads, so the other is not started; the base, read first, is the one a land most often reads cold)
+  const sides = fs.readFileSync(starts, 'utf8').trim().split('\n');
+  ok('…its project\'s other side is never read: the base, read first and stopped, is the only reading started', sides.length === 1 && /\/base$/.test(sides[0]) && new RegExp(`^skip: ${aliasOf('p')}: the base .*: its self reading took over 1 s and was stopped`, 'm').test(slow.stdout), `${sides.join(', ')}\n${said(slow)}`);
   fs.rmSync(R, { recursive: true, force: true });
 }
 console.log(`${n} passed`);

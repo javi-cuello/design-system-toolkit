@@ -14,7 +14,8 @@
  * out once with git archive, on a copy of its own). Each side's counts are cached by its reader code, what the
  * project gives it (every file of the copy but its readings, and what it accepted) and the Chrome major (countsKey), so
  * lands over one base read it once, a landed change's reading is the next land's base, and a land again reads neither. The read cache (read-cache.mjs) is shared by both sides, so only what the change moves reaches Chrome. One
- * reading runs at a time (PARALLEL), and the gate says each project's time and the whole.
+ * reading runs at a time (PARALLEL), a project's base before its change, and a side that could not be read leaves
+ * the other unread (the project is a skip either way). The gate says each project's time and the whole.
  *
  * Red (1) where an accepted count falls by eval.mjs's own rule (worseRows, which worse() says: the rows, left,
  * predicted and strict counts, the base's in the place of the accepted ones), and no commit since the base names it in a trailer `Reading: <library>/<component>[, …]: <why>` (offline-figma
@@ -211,17 +212,22 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
     const key = countsKey(baseCode, label, inputs, acc);
     let was = keptAt(key), headCached = false;
     const cached = !!was;
-    // (the base and this change read side by side: one slot each, the read cache shared)
+    // (the base and this change read side by side: one slot each, the read cache shared. The base is queued first, and
+    // a side that could not be read leaves the other unstarted: the project is a skip whatever it would read.
+    // 2026-12-03: a land spent 2703 s here judging nothing, three readings stopped at 900 s, one of them this change's
+    // read after its project's base had been stopped)
+    let lost = false;
+    const unread = { error: 'not read: its other side could not be', unread: true };
+    const side = async (f) => { if (lost) return unread; const r = await f(); if (r.error) lost = true; return r; };
     const [b, now] = await Promise.all([
-      was ? null : (async () => {
+      was ? null : (() => {
         // (a copy of its own: the copy's routing names the folder it was copied into)
         const n = copyInto(baseRoot);
-        if (n) return { error: n.replace(/^skip: [^:]+: /, '') };
-        const tools = await baseTools();
-        return limit(() => readSide(tools, baseRoot, label, acc.components, { work, legs: acc.legs }));
+        if (n) { lost = true; return { error: n.replace(/^skip: [^:]+: /, '') }; }
+        return limit(() => side(async () => readSide(await baseTools(), baseRoot, label, acc.components, { work, legs: acc.legs })));
       })(),
       // (the re-derive and the reading one task in one slot, each under its own limit: REDERIVE_TIMEOUT, then TIMEOUT)
-      limit(async () => {
+      limit(() => side(async () => {
         const d = await rederiveCopy(headRoot, label, base);
         if (d.error) return { error: `its copy could not be re-derived as the land will: ${d.error}`, slow: d.slow };
         if (d.folders.length) lines.push(`${name}: re-derived on its copy, as the land will: ${d.folders.join(', ')}`);
@@ -235,9 +241,9 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
         // (whole counts only, as the base's)
         if (r.counts && !unmeasured(r.counts, acc.accepted).length) writeWhole(hk, JSON.stringify(r.counts));
         return r;
-      }),
+      })),
     ]);
-    if (b && b.error) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true };
+    if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true };
     // (whole counts only are kept: one missing an accepted component would pass its fall on every land after)
     const baseGaps = b ? unmeasured(b.counts, acc.accepted) : [];
     if (b) { was = b.counts; if (!baseGaps.length) writeWhole(key, JSON.stringify(was)); }
