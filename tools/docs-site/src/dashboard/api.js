@@ -93,6 +93,14 @@ export const api = {
                                       body: JSON.stringify({ text, where, ruledAt, ruledOn, remove: true }) });
     return r.json();
   },
+  // A breaking change announced as intended: what consumers must change, recorded beside the change in the change log
+  // (the service's /announce, breaking.mjs `announce`). `key` is the router row's own, which names the change.
+  async announce(key, note) {
+    if (readOnly()) return refuse();
+    const r = await fetch("/announce", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, note }) });
+    // a service from before the route answers 404 with no JSON
+    return r.headers.get("content-type")?.includes("json") ? r.json() : { ok: false, error: "this service has no /announce yet: restart it on this version" };
+  },
   // Rows are filed by the service, the same way for every skill that owns them.
   /*
    * Every owner's findings go through here, so the project's dialect is

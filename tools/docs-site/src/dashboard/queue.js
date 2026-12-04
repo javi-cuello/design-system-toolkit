@@ -6,7 +6,7 @@ import { DASH, ctx } from './context.js';
 import { api, askClaude, bridge, claudeReady } from './api.js';
 import { pullRecord, store } from './record.js';
 import { contextRules, loadContext, ownerChipLabel as ownerLabel } from './owners.js';
-import { LANDS, ownerKey, componentOf, slugOf } from './labels.js';
+import { BREAKING, LANDS, isBreaking, ownerKey, componentOf, slugOf } from './labels.js';
 import { OWNER, OWNER_LABEL } from './labels.js';
 import { fileOpen, renderQueuePane } from './measures.js';
 import { askInput, openAsk } from './ask.js';
@@ -177,6 +177,45 @@ async function recordRuling(id) {
     queueStatus("Could not record the ruling" + (e && e.message ? " \u2014 " + e.message : "") + ".", "warn");
   } finally { done(); }
 }
+/*
+ * A breaking change, decided (95970cc0). Intended: what consumers must change
+ * is recorded beside the change in the change log (the store's changes.json,
+ * through the service's /announce, breaking.mjs `announce`), the log the
+ * Changes page renders, and the row closes, done and decided. The router
+ * leaves a row a person decided as it is (breaking.mjs `upkeep`).
+ */
+async function announceRow(id) {
+  const r = state[id], btn = document.getElementById("announce-" + id);
+  if (!r || isBusy(btn)) return;
+  const text = (r.note || "").trim();
+  if (!text) { openNote(id, "announce"); return queueStatus("Write what consumers must change first \u2014 that is what gets recorded.", "warn"); }
+  clearRowMessage(id);
+  const done = busy(btn);
+  queueStatus("Recording the change in the change log\u2026");
+  try {
+    const res = await api.announce(r.key, text);
+    if (!res || !res.ok) { rowMessage(id, "Not recorded \u2014 " + sentence((res && res.error) || "the service did not answer") + " The row stays open."); return queueStatus("Not announced.", "warn"); }
+    const now = new Date().toISOString();
+    await writeRow(id, { done: true, verified: true, verifiedAt: now, updatedAt: now, announcedAt: now,
+      verifyNote: "Intended: announced in the change log on " + now.slice(0, 10) + ": " + text });
+    queueStatus("Announced in the change log; the row is closed.", "ok");
+    toast("Announced as intended", "ok", { detail: "Recorded beside the change in the change log, with what consumers must change.",
+      linkText: "See the closed rows \u2192", onLink: () => showBucket("bk", true) });
+    await pullRecord().catch(() => {});
+  } catch (e) {
+    rowMessage(id, "Not recorded \u2014 " + sentence((e && e.message) || "unknown") + " The row stays open.");
+  } finally { done(); }
+}
+// Not intended. Nothing in the toolkit can undo a change in a Figma file (the plugin API reads no version history), so
+// Revert says what to do there and the row stays open: the change log keeps the change, and the row is the reminder.
+function revertRow(id) {
+  const r = state[id];
+  if (!r) return;
+  const day = String(r.key || "").split("|")[2] || "";
+  rowMessage(id, "Nothing here can undo a change in Figma, so this row stays open. In Figma, open the file\u2019s version history, find the version before " +
+    (day ? fmtDate(day.slice(0, 10)) || day.slice(0, 10) : "this change") + ", and copy " + (r.where || "what changed") +
+    " back from it, or redo it by hand; then publish and take a snapshot.");
+}
 // ---- fix queue ----
 // The file URL is per-project and comes from the record, never from this
 // file: a template carrying one project's key quietly audits the wrong
@@ -188,8 +227,13 @@ const link = (id) => ctx.FILE ? ctx.FILE + "?node-id=" + String(id).replace(/:/g
 const COLUMNS = {
   b1: ["What's wrong", "The fix"],
   b2: ["What's wrong", "In Figma"],
-  b3: ["The question", "Recommendation"]
+  b3: ["The question", "Recommendation"],
+  bk: ["What changed", "Decide"]
 };
+// The queue's sections: the three buckets, and the breaking changes apart from them (95970cc0). A breaking row is
+// filed in bucket 3 (breaking.mjs) and shown in its own section, whatever its stored bucket says.
+const SECTIONS = ["b1", "b2", "b3", "bk"];
+const sectionOf = (r) => (isBreaking(r) ? "bk" : r.bucket);
 // Rows are keyed on the finding — the component and the check's wording, as
 // `rows.mjs` mints and matches them — never on a bucket number:
 // numbers renumber every run, and a key that renumbers reattaches last run's
@@ -312,7 +356,7 @@ function contrastCells(r, headings) {
 // keeps a second map of it.
 export function rowsIn(bucket) {
   return Object.keys(state)
-    .filter((id) => (state[id] || {}).bucket === bucket)
+    .filter((id) => state[id] && sectionOf(state[id]) === bucket)
     .sort((a, b) => String(state[a].where || a).localeCompare(String(state[b].where || b)));
 }
 // The queue holds every owner's rows. The filter shows one owner's at a time
@@ -417,6 +461,8 @@ function ownerFromHash() {
   const first = i < 0 ? "" : h.slice(i + 1).split("&")[0];
   const slug = first.includes("=") ? "" : first;
   const key = slug ? (SLUGS[slug] || "all") : "all";
+  // a link to the breaking changes (the overview's tile) opens their tab, where their open rows stand
+  if (key === BREAKING && ctx.statusTab === "open") selectStatus("changes");
   if (key === ctx.ownerFilter) return false;
   ctx.ownerFilter = key;
   return true;
@@ -444,7 +490,8 @@ const sevKey = (r) => SEV_LABEL[r.sev] || "Review";
 const inSev = (r) => ctx.sevFilter === "all" || sevKey(r) === ctx.sevFilter;
 // Where a row stands, so the tab it shows under: open, or closed (verified) by a change or by a ruling. The menus
 // count by it, so a Done tab's menu counts the Done rows.
-const standingOf = (r) => r.verified !== true ? "open" : r.ruledAt ? "ruled" : "done";
+// An open breaking change stands under its own tab: a decision to announce or revert, not a finding to fix.
+const standingOf = (r) => r.verified !== true ? (isBreaking(r) ? "changes" : "open") : r.ruledAt ? "ruled" : "done";
 const inTab = (r) => standingOf(r) === ctx.statusTab;
 function paintSevFilter() {
   const host = document.getElementById("sevFilter");
@@ -510,7 +557,7 @@ function applyOwnerFilter() {
   const pane = document.getElementById("queuePane");
   const only = componentFromHash();
   const ids = only && only.lib === ctx.libKey ? new Set(only.ids) : null;
-  const counts = { open: 0, done: 0, ruled: 0 };
+  const counts = { open: 0, changes: 0, done: 0, ruled: 0 };
   for (const row of pane.querySelectorAll("[data-row]")) {
     const filtered = (ctx.ownerFilter !== "all" && (row.dataset.ownerKey || row.dataset.owner) !== ctx.ownerFilter)
       || (ctx.sevFilter !== "all" && row.dataset.sev !== ctx.sevFilter)
@@ -523,15 +570,17 @@ function applyOwnerFilter() {
   // A bucket with nothing to show for these filters steps aside rather than
   // saying "All clear" about rows it is merely not showing.
   const narrowed = ctx.ownerFilter !== "all" || ctx.sevFilter !== "all" || ids !== null;
-  for (const bucket of ["b1", "b2", "b3"]) {
+  for (const bucket of SECTIONS) {
     const sec = document.getElementById(bucket).closest("section");
+    // the tab whose open rows the section holds: the breaking changes' own, the buckets Open's
+    const home = bucket === "bk" ? "changes" : "open";
     const open = document.querySelectorAll("#" + bucket + " > [data-row]:not([hidden])").length;
     const closed = document.querySelectorAll("#clearedRows-" + bucket + " > [data-row]:not([hidden])").length;
     // the closed rows: the Done and Rulings tabs' list
     document.getElementById("cleared-" + bucket).hidden = closed === 0;
     const msg = sec.querySelector("[data-bucket-empty]");
-    if (msg) msg.hidden = ctx.statusTab !== "open";
-    sec.hidden = (narrowed || ctx.statusTab !== "open") && !open && !closed;
+    if (msg) msg.hidden = ctx.statusTab !== home;
+    sec.hidden = (narrowed || ctx.statusTab !== home) && !open && !closed;
   }
   // the figures are the project's, every file's rows; redrawn here as a file's rows change
   renderQueuePane();
@@ -548,8 +597,8 @@ function applyOwnerFilter() {
   const shownHere = counts[ctx.statusTab];
   // A tab with nothing to show: no results for the filters, or nothing there yet (KB feedback.md, Empty states). The
   // Open tab's own empty buckets say All clear, so it takes only the no-results kind.
-  const kind = { open: "open findings", done: "rows closed by a change", ruled: "rulings" }[ctx.statusTab];
-  const empty = !shownHere && (narrowed || ctx.statusTab !== "open")
+  const kind = { open: "open findings", changes: "changes to announce or revert", done: "rows closed by a change", ruled: "rulings" }[ctx.statusTab];
+  const empty = !shownHere && (narrowed || (ctx.statusTab !== "open" && ctx.statusTab !== "changes"))
     ? narrowed
       ? { title: "No " + kind + " match these filters", text: "Nothing here for " + named.join(" and ") + ".", action: "Show all", go: () => document.getElementById("filterShowAll").click() }
       : ctx.statusTab === "done"
@@ -610,14 +659,14 @@ document.getElementById("filterShowAll").addEventListener("click", () => {
   document.getElementById("componentFilter").focus();
 });
 export function build() {
-  for (const bucket of ["b1", "b2", "b3"]) {
+  for (const bucket of SECTIONS) {
     const host = document.getElementById(bucket);
     const ids = rowsIn(bucket);
     ids.forEach((id, i) => {
       const r = state[id];
       // Numbers are positional and recomputed every render. They are a reading
       // aid, never an identity — the id is the finding.
-      const n = bucket.slice(1) + "." + (i + 1);
+      const n = (bucket === "bk" ? "C" : bucket.slice(1)) + "." + (i + 1);
       r.n = n;
       let row = document.getElementById("row-" + id);
       // Re-render when the FINDING changes, not only when the row is new. A
@@ -685,9 +734,14 @@ export function build() {
             '<div class="row-actions">' +
                 (bucket === "b1" ? '<button class="button button--soft do-row" type="button" data-do="' + esc(id) + '" ' + about("do-" + esc(id)) + '>Fix this</button>' : '') +
                 (bucket === "b1" ? '<button class="button button--soft do-all" type="button" data-doall="' + esc(id) + '" ' + about("doall-" + esc(id)) + ' hidden></button>' : '') +
-                '<button class="button button--soft note-toggle" type="button" data-note-toggle aria-haspopup="dialog" ' + about("ntoggle-" + esc(id)) + '>Save as ruling</button>' +
-                // shown by paint only where the row's own check can re-run it here (recheckable)
-                '<button class="button button--soft verify-row" type="button" data-verify-row ' + about("verify-" + esc(id)) + ' hidden>Verify</button>' +
+                // a breaking change is one decision: announced as intended, or reverted in Figma. A ruling would
+                // suppress the kind of finding from then on, which is wrong for one change (95970cc0)
+                (bucket === "bk"
+                  ? '<button class="button button--soft announce-row" type="button" data-announce aria-haspopup="dialog" ' + about("announce-" + esc(id)) + '>Intended \u2014 announce</button>' +
+                    '<button class="button button--soft revert-row" type="button" data-revert ' + about("revert-" + esc(id)) + '>Revert</button>'
+                  : '<button class="button button--soft note-toggle" type="button" data-note-toggle aria-haspopup="dialog" ' + about("ntoggle-" + esc(id)) + '>Save as ruling</button>' +
+                    // shown by paint only where the row's own check can re-run it here (recheckable)
+                    '<button class="button button--soft verify-row" type="button" data-verify-row ' + about("verify-" + esc(id)) + ' hidden>Verify</button>') +
                 '<button class="button button--soft ask-row" type="button" data-ask-row="' + esc(n) + '" ' + about("askrow-" + esc(id)) + ' hidden>Ask about this row</button>' +
                 '<span class="stamp" data-state="pending" id="stamp-' + esc(id) + '" hidden></span>' +
             '</div>' +
@@ -716,9 +770,10 @@ export function build() {
           clearTimeout(timers[id]);
           timers[id] = setTimeout(() => save(id, staleAnswer.delete(id) ? { noteAnswer: null, noteAnsweredAt: null } : null), 700);
         });
-        const noteBtn = row.querySelector("[data-note-toggle]");
-        noteBtn.addEventListener("click", () => openNote(id, "rule"));
-        row.querySelector("[data-verify-row]").addEventListener("click", () => verifyRow(id));
+        row.querySelector("[data-note-toggle]")?.addEventListener("click", () => openNote(id, "rule"));
+        row.querySelector("[data-verify-row]")?.addEventListener("click", () => verifyRow(id));
+        row.querySelector("[data-announce]")?.addEventListener("click", () => { if (!isBusy(document.getElementById("announce-" + id))) openNote(id, "announce"); });
+        row.querySelector("[data-revert]")?.addEventListener("click", () => revertRow(id));
         row.querySelector("[data-note-delete]").addEventListener("click", () => deleteNote(id));
         const askBtn = row.querySelector("[data-ask-row]");
         if (askBtn) askBtn.addEventListener("click", () => {
@@ -837,10 +892,11 @@ function paint(id) {
   if (del) { del.textContent = s.ruledAt ? "Delete ruling" : "Delete"; del.hidden = readOnly; }
   // a ruled row is closed: its card has no footer, and Delete ruling on its line takes the ruling back
   const shut = !offers(id);
-  row.querySelector("[data-note-toggle]").hidden = shut;
+  for (const b of row.querySelectorAll("[data-note-toggle], [data-announce], [data-revert]")) b.hidden = shut;
   const doBtn = row.querySelector("[data-do]");
   if (doBtn) doBtn.hidden = shut;
-  row.querySelector("[data-verify-row]").hidden = shut || !recheckable(s);
+  const verify = row.querySelector("[data-verify-row]");
+  if (verify) verify.hidden = shut || !recheckable(s);
   const allBtn = row.querySelector("[data-doall]");
   if (allBtn && shut) allBtn.hidden = true;   // shown again only by paintDoAll, which counts the batch
   if (document.activeElement !== note && note.value !== (s.note || "")) {
@@ -864,7 +920,7 @@ function place(host, wanted) {
 }
 function paintAll() {
   let done = 0, total = 0;
-  for (const bucket of ["b1", "b2", "b3"]) {
+  for (const bucket of SECTIONS) {
     const host = document.getElementById(bucket);
     // Cleared rows stay under their own bucket, so each category shows what
     // it still owes and what it has closed, side by side.
@@ -900,8 +956,9 @@ function paintAll() {
     // page could say. The runs registry is what separates the two.
     if (msg) {
       const ran = (ctx.lastRuns || []).length > 0;
-      msg.querySelector("h3").textContent = ran ? "All clear" : "Nothing audited yet";
-      msg.querySelector("p").textContent = ran ? "Every finding here is fixed or ruled." : "The first audit of this file fills this.";
+      const changes = bucket === "bk";
+      msg.querySelector("h3").textContent = changes ? "Nothing to announce" : ran ? "All clear" : "Nothing audited yet";
+      msg.querySelector("p").textContent = changes ? "Every breaking change the snapshots recorded here is decided." : ran ? "Every finding here is fixed or ruled." : "The first audit of this file fills this.";
     }
   }
   paintOwnerFilter();
@@ -1307,12 +1364,13 @@ function openNote(id, mode, blank) {
     fix: { title: "Fix " + name, label: "Note for the AI", hint: "Optional. The AI writes the change and shows it to you before it runs.", go: "Fix", need: false },
     fixall: { title: "Fix all " + n + " like " + name, label: "Note for the AI", hint: "Optional, used for every row without its own note. The AI plans every change, and you see them all before any runs.", go: "Fix all " + n, need: false },
     rule: { title: "Save " + name + " as a ruling", label: "The ruling", hint: "The audit stops raising this finding across the library.", go: "Save ruling", need: true },
+    announce: { title: "Announce " + name + " as intended", label: "What consumers must change", hint: "Recorded beside the change in the change log, and this row closes.", go: "Announce", need: true },
   }[mode];
   document.getElementById("noteDialog-title").textContent = words.title;
   document.getElementById("noteDialogLabel").textContent = words.label;
   document.getElementById("noteDialogHint").textContent = words.hint;
   document.getElementById("noteDialogGo").textContent = words.go;
-  text.placeholder = words.need ? "How this should be" : "Anything the AI should know";
+  text.placeholder = mode === "announce" ? "What a designer or developer using it must do" : words.need ? "How this should be" : "Anything the AI should know";
   text.required = words.need;
   // reopened after a ruling of spaces: empty, and the hint says why
   text.value = blank ? "" : r.note || "";
@@ -1329,7 +1387,7 @@ function openNote(id, mode, blank) {
     }
     // the action's own write carries the note, so the note's pending save does not race it
     clearTimeout(timers[id]);
-    const go = mode === "rule" ? () => recordRuling(id) : mode === "fixall" ? () => doAllLike(id, n) : () => fixRow(id);
+    const go = mode === "rule" ? () => recordRuling(id) : mode === "announce" ? () => announceRow(id) : mode === "fixall" ? () => doAllLike(id, n) : () => fixRow(id);
     save(id, staleAnswer.delete(id) ? { noteAnswer: null, noteAnsweredAt: null } : null).then(go, go); // the edit's answer clearing, which the cancelled timer held
   }, { once: true });
   dlg.showModal();

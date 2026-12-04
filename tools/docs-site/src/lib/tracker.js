@@ -177,8 +177,11 @@ const openRows = audit
 // same-named components apart.
 export const scoreRows = audit ? Object.entries(audit.scores || {}).flatMap(([k, s]) =>
   (s.rows || []).map((r) => ({ ...r, fileKey: String(k).split('/')[0] }))) : [];
-export const openFindings = openRows.length;
-export const openErrors = openRows.filter((r) => r.sev === 'error').length;
+// Open counts the findings to fix or rule; the breaking changes, a decision each, are counted apart (openBreaking),
+// as the Audits page counts them (95970cc0)
+const openToFix = openRows.filter((r) => r.rule !== 'breaking-change');
+export const openFindings = openToFix.length;
+export const openErrors = openToFix.filter((r) => r.sev === 'error').length;
 // Breaking changes the service filed from the change log (figma-audit/
 // breaking.mjs) that nobody has decided yet.
 export const openBreaking = openRows.filter((r) => r.rule === 'breaking-change').length;

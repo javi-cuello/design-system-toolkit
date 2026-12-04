@@ -220,3 +220,24 @@ export const filedKeys = (record) => new Set(Object.values((record && record.row
   .filter((r) => r && r.owner === OWNER && typeof r.key === "string")
   .filter((r) => !(r.done && claimsGone(String(r.verifyNote || ""))))
   .map((r) => r.key));
+
+/**
+ * A breaking change announced as intended (95970cc0): what consumers must
+ * change, recorded on the change-log entry that raised the row, under the
+ * row's key, so the log the Changes page renders says it beside the change.
+ * On the entry, not the graded change: a regrade rewrites `grade` and the
+ * lists from a replay and keeps the entry's other fields.
+ *   entries  the change log (changes.json); key  the router row's key
+ *   note     what consumers must change; on  the day it was said
+ * Returns { entries } with the entry marked, or { error } and changes nothing.
+ */
+export function announce(entries, key, note, on) {
+  const [head, , at] = String(key || "").split("|");
+  const said = String(note || "").replace(/\s+/g, " ").trim();
+  if (head !== "breaking-change" || !at) return { error: "that is not a breaking change's key" };
+  if (!said) return { error: "say what consumers must change" };
+  const e = (entries || []).find((x) => x && x.at === at && x.grade && Array.isArray(x.grade.changes) && x.grade.changes.some((c) => keyOf(x.at, c) === key));
+  if (!e) return { error: "the change log no longer records this change" };
+  e.announced = { ...(e.announced || {}), [key]: { on: String(on || "").slice(0, 10), note: said } };
+  return { entries };
+}

@@ -3,7 +3,7 @@
 import { cssEsc, fmtDate, num, percent } from './format.js';
 import { DASH, ctx } from './context.js';
 import { state } from './queue.js';
-import { isOpen, platformLabel } from './labels.js';
+import { isBreaking, isOpen, platformLabel } from './labels.js';
 import { kpiStyles } from './kpis.js';
 
 // The About view's account of each measure; the figures themselves are the
@@ -24,7 +24,7 @@ export function renderLibrary(lib) {
 // the figures are the project's, every file's rows, the same whatever file, tab or filter is in view (the
 // maintainer, 2026-11-26: they changed with each choice). The file in view counts from its live rows; the others from
 // their records, read when the file in view changes (readFor: the file in view they were read for).
-const others = { for: null, open: 0, total: 0, missing: 0 };
+const others = { for: null, open: 0, total: 0, breaking: 0, breakingAll: 0, missing: 0 };
 async function readOthers() {
   const key = ctx.libKey;
   if (others.for !== key) others.retry = 0;     // a new file's failures back off from the start, not from the last file's
@@ -38,19 +38,21 @@ async function readOthers() {
     } catch (e) { return null; }
   }));
   if (others.for !== key) return;               // the file changed while they were read
-  let open = 0, total = 0, missing = 0;
+  let open = 0, total = 0, breaking = 0, breakingAll = 0, missing = 0;
   for (const rec of recs) {
     if (!rec) { missing++; continue; }
     // their ages, for the hero's file list, now in hand
     ctx.libRecords = Object.assign({}, ctx.libRecords, rec.libraries || {});
     const rows = Object.values(rec.rows || {}).filter(Boolean);
     total += rows.length;
-    open += rows.filter(isOpen).length;
+    open += rows.filter((r) => isOpen(r) && !isBreaking(r)).length;
+    breaking += rows.filter((r) => isOpen(r) && isBreaking(r)).length;
+    breakingAll += rows.filter(isBreaking).length;
   }
   // a file that could not be read is read again on a later render, not left at a dash until the file changes
   // a file that keeps failing is tried less often: 10s, 20s, 40s, then each minute
   others.retry = missing ? Math.min((others.retry || OTHERS_RETRY / 2) * 2, OTHERS_EVERY) : 0;
-  Object.assign(others, { open, total, missing, read: true, readFor: key, at: Date.now() });
+  Object.assign(others, { open, total, breaking, breakingAll, missing, read: true, readFor: key, at: Date.now() });
   renderQueuePane();
   if (lastStatus) paintFiles(lastStatus);
 }
@@ -70,20 +72,25 @@ export function renderQueuePane() {
   // number, moved it); once a read has failed it says so with dashes rather than keep old numbers as current
   const failed = (others.readFor === ctx.libKey && others.missing) || ctx.recordFailed === ctx.libKey;
   if (!known && tiles.children.length && !failed) return;
-  const open = known ? rows.filter(isOpen).length + others.open : null;
+  // Open is the findings to fix or rule; the breaking changes to announce or revert are counted apart (95970cc0),
+  // their figure shown once the project has had any
+  const open = known ? rows.filter((r) => isOpen(r) && !isBreaking(r)).length + others.open : null;
+  const breaking = known ? rows.filter((r) => isOpen(r) && isBreaking(r)).length + others.breaking : null;
+  const anyBreaking = rows.some(isBreaking) || others.breakingAll > 0;
   const total = known ? rows.length + others.total : null;
   tiles.textContent = "";
   const cells = [
     ["Open", open === null ? "\u2014" : String(open), open === 0 ? "good" : open === null ? null : "warn"],
+    anyBreaking && ["To announce or revert", breaking === null ? "\u2014" : String(breaking), breaking === 0 ? "good" : breaking === null ? null : "warn"],
     ["Raised to date", total === null ? "\u2014" : String(total), null],
-    ["Closed", (open !== null && total !== null) ? String(total - open) : "\u2014", null]
-  ];
+    ["Closed", (open !== null && total !== null) ? String(total - open - (breaking || 0)) : "\u2014", null]
+  ].filter(Boolean);
   // The verdict is a word as well as the dot's colour (WCAG 1.4.1).
   // Balanced like every other strip, so no row is left with an empty cell.
   const styles = kpiStyles(cells.map(() => 1));
   cells.forEach(([label, value, tone], i) => {
     // the first figure's note line is there before its words are, so the strip does not grow when they arrive
-    const li = kpi(label, value, tone === "good" ? "Good: none open" : tone === "warn" ? "Attention: to fix or rule" : i === 0 ? "\u00a0" : "", tone);
+    const li = kpi(label, value, tone === "good" ? (i === 0 ? "Good: none open" : "Good: all decided") : tone === "warn" ? (i === 0 ? "Attention: to fix or rule" : "Attention: to announce or revert") : i === 0 ? "\u00a0" : "", tone);
     li.style.cssText = styles[i];
     tiles.appendChild(li);
   });

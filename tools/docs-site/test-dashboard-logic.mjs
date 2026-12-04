@@ -95,7 +95,8 @@ const two = Q.contrastCells({ fix: ['In Figma — a boolean', 'In MUI — a vari
 ok('a comparison row splits only a labelled side, and offers the options as choices', (two.match(/class="side"/g) || []).length === 2 && two.includes('<li class="opt-note">A plain sentence — with a dash</li>') && (two.match(/class="opt"/g) || []).length === 2);
 // ---- the queue's writes (queue.js) and the record they go through (record.js) ----
 // The service merges a write into the stored row per key: a key left out keeps its value, null clears it.
-const W = run(queue, ['writeRow', 'standingOf', 'unverified'], 'queue.js', { store: { doc: (p) => ({ set: async (b) => { W.sent = [p, b]; } }) }, Object, ctx: { statusTab: 'open' } });
+const LB = run(read('./src/dashboard/labels.js'), ['BREAKING', 'isBreaking'], 'labels.js', {});
+const W = run(queue, ['writeRow', 'standingOf', 'unverified', 'sectionOf'], 'queue.js', { store: { doc: (p) => ({ set: async (b) => { W.sent = [p, b]; } }) }, Object, ctx: { statusTab: 'open' }, isBreaking: LB.isBreaking });
 await W.writeRow('a', { done: true, n: '1.2', verified: null });
 ok('a row write sends only the keys it changes, never the row\'s place on screen', W.sent[0] === 'rows/a' && JSON.stringify(W.sent[1]) === '{"done":true,"verified":null}', JSON.stringify(W.sent));
 ok('an edited note clears its answer in the debounced save, however many keystrokes follow', /staleAnswer\.add\(id\)/.test(queue) && /save\(id, staleAnswer\.delete\(id\) \? \{ noteAnswer: null, noteAnsweredAt: null \}/.test(queue));
@@ -175,6 +176,20 @@ ok('every press that waits on work is busy through the one helper: Fix, Save as 
   && !/(askSend|verifyBtn|auditBtn)\.disabled = /.test(srcs));
 ok('a row stands open, done or ruled by its verdict, the tab it shows under and the menus count by',
   W.standingOf({ done: true }) === 'open' && W.standingOf({ verified: null }) === 'open' && W.standingOf({ verified: true }) === 'done' && W.standingOf({ verified: true, ruledAt: 'x' }) === 'ruled');
+// 95970cc0: breaking changes stand apart from Open, in their own section, with their own two actions
+ok('an open breaking change stands under its own tab and section, not Open; decided, it is done like any row',
+  W.standingOf({ owner: LB.BREAKING, verified: null }) === 'changes' && W.standingOf({ owner: LB.BREAKING, verified: true }) === 'done'
+  && W.sectionOf({ owner: LB.BREAKING, bucket: 'b3' }) === 'bk' && W.sectionOf({ owner: 'figma-components-audit', bucket: 'b3' }) === 'b3');
+const meas = read('./src/dashboard/measures.js');
+ok('Open counts no breaking change; they have their own tile, and Closed takes both out of the total',
+  /\["Open", [^\n]*/.test(meas) && meas.includes('const open = known ? rows.filter((r) => isOpen(r) && !isBreaking(r)).length + others.open') && meas.includes('["To announce or revert"') && meas.includes('String(total - open - (breaking || 0))'));
+ok('a breaking row offers Intended \u2014 announce and Revert, never Save as ruling or Verify; announcing needs what consumers must change',
+  /bucket === "bk"\s*\? '<button[^']*data-announce[^']*'[^\n]*Intended \\u2014 announce/.test(queue) && /data-revert[^\n]*>Revert</.test(queue)
+  && /: '<button[^\n]*data-note-toggle/.test(queue) && queue.includes('if (!text) { openNote(id, "announce")') && queue.includes('await api.announce(r.key, text)'));
+ok('Revert says what to do in Figma and keeps the row open: it writes nothing',
+  (() => { const f = lift(queue, 'revertRow', 'queue.js'); return f.includes('rowMessage(id') && !/writeRow|api\./.test(f); })());
+ok('an announced row is closed with a note the router does not read as its own close, so it stands',
+  queue.includes('verifyNote: "Intended: announced in the change log on "') && !/verifyNote: "(Cleared|Closed) by figma-snapshot-router/.test(queue));
 ok('a ticked row whose re-check could not run (verdict cleared to null) is offered to Verify again, a closed one is not',
   W.unverified({ done: true, verified: null, verifiedAt: null }) === true && W.unverified({ done: true, verified: true, verifiedAt: 'x', updatedAt: 'y' }) === false && W.unverified({ done: true, ruledAt: 'x' }) === false);
 const recSrc = read('./src/dashboard/record.js');

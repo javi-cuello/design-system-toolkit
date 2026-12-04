@@ -113,6 +113,8 @@ const files = dashboardStatic.libraries;
       <!-- which rows, by where they stand: open, closed by a change, closed by a ruling (the maintainer, 2026-11-26) -->
       <div class="tabs status-tabs" role="tablist" aria-label="Rows">
         <button class="tab" type="button" role="tab" id="statusTab-open" data-status="open" aria-selected="true" aria-controls="queuePane">Open <span class="count" id="statusCount-open"></span></button>
+        <!-- breaking changes the snapshot recorded: a decision each, announce or revert, apart from Open (95970cc0) -->
+        <button class="tab" type="button" role="tab" id="statusTab-changes" data-status="changes" aria-selected="false" aria-controls="queuePane" tabindex="-1">To announce or revert <span class="count" id="statusCount-changes"></span></button>
         <button class="tab" type="button" role="tab" id="statusTab-done" data-status="done" aria-selected="false" aria-controls="queuePane" tabindex="-1">Done <span class="count" id="statusCount-done"></span></button>
         <button class="tab" type="button" role="tab" id="statusTab-ruled" data-status="ruled" aria-selected="false" aria-controls="queuePane" tabindex="-1">Rulings <span class="count" id="statusCount-ruled"></span></button>
       </div>
@@ -151,6 +153,12 @@ const files = dashboardStatic.libraries;
     <div class="bucket-head"><span class="bucket-num">3</span><h2 id="b3H">Decide</h2></div>
     <ul class="rows" id="b3"></ul>
     <div class="cleared" id="cleared-b3" hidden><ul class="rows" id="clearedRows-b3"></ul></div>
+  </section>
+
+  <section class="bucket" aria-labelledby="bkH">
+    <div class="bucket-head"><h2 id="bkH">Changes to announce or revert</h2></div>
+    <ul class="rows" id="bk"></ul>
+    <div class="cleared" id="cleared-bk" hidden><ul class="rows" id="clearedRows-bk"></ul></div>
   </section>
 
       </div>

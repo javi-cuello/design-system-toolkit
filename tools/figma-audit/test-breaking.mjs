@@ -2,7 +2,7 @@
 // node tools/figma-audit/test-breaking.mjs — breaking changes from the
 // change log become audit findings once, through the one row writer.
 import assert from "node:assert/strict";
-import { breakingFindings, filedKeys, unmatched, upkeep, keyOf, libOfFor, OWNER } from "./breaking.mjs";
+import { announce, breakingFindings, filedKeys, unmatched, upkeep, keyOf, libOfFor, OWNER } from "./breaking.mjs";
 import { applyRows } from "./rows.mjs";
 
 let n = 0;
@@ -232,6 +232,29 @@ ok("a later log write closes nothing", r.closed === 0 && Object.values(record.ro
   const out = applyRows(rec, { owner: OWNER, fileKey: "KEY1", findings: again });
   ok("a row the router closed as no longer raised, while a live grade raises it, is filed again and reopened; a person's decision stands",
     again.length === 1 && out.reopened === 1 && !rec.rows[goneId].done && rec.rows[decidedId].done && unmatched(lg, new Map([["KEY1", rec]]), { libOf }).length === 0);
+}
+
+// Intended — announce (95970cc0): what consumers must change, on the entry that raised the row, under its key
+{
+  const lg = JSON.parse(JSON.stringify(log));
+  const k = keyOf(lg[0].at, lg[0].grade.changes[0]);
+  const got = announce(lg, k, "  Use  the Text property instead. ", "2026-12-04T10:00:00.000Z");
+  ok("an announcement is written on the entry that raised the change, under the row's key, its note one line",
+    got.entries === lg && JSON.stringify(lg[0].announced) === JSON.stringify({ [k]: { on: "2026-12-04", note: "Use the Text property instead." } }) && !lg[2].announced);
+  const k2 = keyOf(lg[0].at, lg[0].grade.changes[2]);
+  announce(lg, k2, "Rename fg to fg/default.", "2026-12-05");
+  ok("a second change of the same entry is kept beside the first", Object.keys(lg[0].announced).length === 2);
+  const before = JSON.stringify(lg);
+  ok("a key the log does not raise, a key not a breaking change's and an empty note each change nothing and say why",
+    announce(lg, keyOf(lg[0].at, change("prop-removed", "major", "major", "card")), "x").error && announce(lg, "consistency|x|y", "x").error && announce(lg, k, "  ").error && JSON.stringify(lg) === before);
+  // the row the page closes on it is a person's decision: the router leaves it, files it no more, and reads it as matched
+  const rec = { rows: {} };
+  applyRows(rec, { owner: OWNER, fileKey: "KEY1", origin: "snapshot", findings: breakingFindings(lg, { libOf, nameOf }).get("KEY1") });
+  const id = Object.keys(rec.rows).find((x) => rec.rows[x].key === k);
+  Object.assign(rec.rows[id], { done: true, verified: true, verifyNote: "Intended: announced in the change log on 2026-12-04: Use the Text property instead." });
+  const kept = upkeep(lg, rec, { libOf, lib: "KEY1" });
+  ok("an announced row is left as decided: not closed again, not re-filed, not unmatched",
+    !kept.close.some((c) => c.key === k) && filedKeys(rec).has(k) && !unmatched(lg, new Map([["KEY1", rec]]), { libOf }).some((l) => l.includes(id)));
 }
 
 console.log(n + "/" + n + " passed");
