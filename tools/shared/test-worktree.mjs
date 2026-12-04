@@ -114,5 +114,27 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
   ok('a lock left by a process that is gone is taken over', Array.isArray(prepare(wt2, fake)) && !fs.existsSync(lk));
 }
 
+// The fronts cap (at most two fronts at once, ruled 2026-12-04): a front is a worktree this session made whose branch holds
+// commits origin/main lacks, unless the session's plan names it on a line that says "parked"; a third is refused
+// unless the plan carries a Deviation line dated today.
+{
+  const { fronts, capRefusal } = await import('./worktree.mjs');
+  const commit = (d, f) => { fs.writeFileSync(path.join(d, f), f); git(d, 'add', f); git(d, 'commit', '-qm', f); };
+  for (const w of ['front-a', 'front-b', 'front-c', 'front-d', 'front-e']) remember(main, 'cap', w);
+  remember(main, 'other', 'theirs');
+  commit(ensure(main, 'front-a'), 'a.txt'); commit(ensure(main, 'front-b'), 'b.txt'); commit(ensure(main, 'front-c'), 'c.txt');
+  commit(ensure(main, 'theirs'), 't.txt'); ensure(main, 'front-d'); // theirs: another session's; front-d: no commits yet
+  const plan = '- front-c (this session): S4 — parked until S4 opens\n';
+  ok('a front is this session\'s worktree with unlanded commits, a parked one left out', fronts(main, 'cap', plan).map((f) => f.name).join() === 'front-a,front-b');
+  const no = capRefusal(main, 'cap', 'front-e', plan, '2026-12-04', '/plan.md');
+  ok('a third front is refused, naming the open ones and how to pass', /third front/.test(no) && /front-a/.test(no) && /front-b/.test(no) && /Deviation \(2026-12-04\)/.test(no) && /\/plan\.md/.test(no));
+  ok('reopening an open front is never refused', capRefusal(main, 'cap', 'front-a', plan, '2026-12-04', '/plan.md') === null);
+  ok('a Deviation dated today lets a third through', capRefusal(main, 'cap', 'front-e', plan + 'Deviation (2026-12-04): land speed beside F0, ruled\n', '2026-12-04', '/plan.md') === null);
+  ok('a Deviation from another day does not', capRefusal(main, 'cap', 'front-e', plan + 'Deviation (2026-12-01): old\n', '2026-12-04', '/plan.md') !== null);
+  git(main, 'merge', '-q', '--ff-only', 'worktree-front-a'); git(main, 'push', '-q', 'origin', 'main'); git(main, 'fetch', '-q', 'origin');
+  ok('a landed branch is no longer a front', capRefusal(main, 'cap', 'front-e', plan, '2026-12-04', '/plan.md') === null);
+  ok('a session with no record has no fronts', fronts(main, 'nobody', '').length === 0);
+}
+
 console.log(`test-worktree: ${n} assertions passed`);
 fs.rmSync(tmp, { recursive: true, force: true });

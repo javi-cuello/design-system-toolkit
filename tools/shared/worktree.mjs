@@ -7,6 +7,7 @@
  * so a check in a worktree runs every step the main checkout runs instead of skipping the ones that need them.
  *
  *   node tools/shared/worktree.mjs <work>         create or find the worktree; prints its path
+ *                                                  refused as a session's third front (fronts(), capRefusal())
  *   node tools/shared/worktree.mjs --prepare [<dir>] [--link-only]   give a worktree however made (a harness's too)
  *                                                  the installs; bin/check runs it; nothing in the main checkout
  *
@@ -135,19 +136,40 @@ export function ensure(anyDir, work, base = 'origin/main') {
   for (const l of link(main, dir)) console.error(l);
   return dir;
 }
+/* The record of which worktrees each session made or reopened: { session: [name, ...] }, in the common .git. */
+const sessionsFile = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'worktree-sessions.json');
+const made = (main) => { try { return JSON.parse(fs.readFileSync(sessionsFile(main), 'utf8')); } catch { return {}; } };
+
+/* The fronts cap: at most two fronts run at once (ruled 2026-12-04, after four side fronts stalled the main one). A front
+   is a worktree `session` made (the record above: the repo keeps no other owner) whose branch holds commits origin/main
+   lacks, unless a line of the session's `plan` names it and says "parked": parked work waits for a later stage. A
+   worktree with nothing committed yet, or all of it landed, is no front. */
+export function fronts(main, session, plan = '') {
+  const parked = (name) => plan.split('\n').some((l) => /\bparked\b/i.test(l) && new RegExp(`(^|[^\\w-])${name}([^\\w-]|$)`).test(l));
+  return (made(main)[session] || []).filter((name) => fs.existsSync(path.join(main, '.claude', 'worktrees', name, '.git')) && !parked(name))
+    .map((name) => { let ahead = 0; try { ahead = Number(git(main, 'rev-list', '--count', `origin/main..refs/heads/worktree-${name}`)); } catch { /* no such branch */ } return { name, ahead }; })
+    .filter((f) => f.ahead > 0);
+}
+/* Why `name` may not start as a third front, or null. A line `Deviation (<today>): <why>` in the plan lets it through for
+   that day only, so one old line never lifts the cap for good. Reopening an open front is never refused. */
+export function capRefusal(main, session, name, plan, today, planFile) {
+  const open = fronts(main, session, plan);
+  if (open.length < 2 || open.some((f) => f.name === name)) return null;
+  if (new RegExp(`^\\W*Deviation \\(${today}\\):\\s*\\S`, 'm').test(plan)) return null;
+  return `${name} would be a third front; open: ${open.map((f) => `${f.name} (${f.ahead} commit${f.ahead === 1 ? '' : 's'})`).join(', ')}. `
+    + `Land or remove one (bin/land; git worktree remove), mark it parked on its line in the plan, or add "Deviation (${today}): <why>" to ${planFile}`;
+}
 /* The running sessions, other than `me`, that made or reopened the worktree `name`: two sessions in one folder is the
    shared-tree trouble worktrees are for (2026-11-20). A session no longer running claims nothing. */
 export async function claimedBy(main, name, me) {
-  const file = path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'worktree-sessions.json');
-  let all = {}; try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; }
+  const all = made(main);
   const { sessionName } = await import('./lock.mjs');
   return Object.entries(all).filter(([id, names]) => id !== me && names.includes(name)).map(([id]) => sessionName(id, process.env.TOOLKIT_SESSIONS_DIR || undefined)).filter((n) => !n.endsWith('(not running)'));
 }
 /* Which worktrees a session made, so the gate can name them when the session comes back to the main checkout. */
 export function remember(main, session, name) {
   if (!session) return;
-  const file = path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'worktree-sessions.json');
-  let all = {}; try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first */ }
+  const file = sessionsFile(main), all = made(main);
   all[session] = [...new Set([...(all[session] || []), name])];
   const tmp = `${file}.${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(all)); fs.renameSync(tmp, file);
@@ -184,6 +206,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const from = process.cwd().startsWith(TOOLKIT) ? process.cwd() : TOOLKIT, main = mainOf(from), me = process.env.CLAUDE_CODE_SESSION_ID;
     const others = await claimedBy(main, slug(work), me);
     if (others.length && !process.argv.includes('--join')) { console.error(`${slug(work)} is in use by ${others.join(', ')}: pick another name for this work, or ask that session (--join shares the folder anyway)`); process.exit(1); }
+    if (me) {
+      const { planPath } = await import('../claude-hooks/gates.mjs'), plan = planPath(me);
+      let text = ''; try { text = fs.readFileSync(plan, 'utf8'); } catch { /* no plan: nothing parked, no Deviation */ }
+      const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const no = capRefusal(main, me, slug(work), text, today, plan);
+      if (no) { console.error(no); process.exit(1); }
+    }
     const dir = ensure(from, work); remember(main, me, slug(work)); console.log(dir);
   } catch (e) { console.error(String(e.stderr || e.message).trim()); process.exit(1); }
 }
