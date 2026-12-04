@@ -2,6 +2,20 @@
 
 Breadcrumbs show where a page sits in the site: a trail of links from the top level down to the page being read. This page owns breadcrumbs as a component, in design, in Figma and in code: when a site needs them, the current page, the trail on small screens, and sideways breadcrumbs. What spans components stays in the pattern pages: in-page navigation and back behaviour in [`../patterns/navigation.md`](../patterns/navigation.md#back-behaviour), navigation dropdowns in [menus](../patterns/menus.md#navigation-dropdowns), local navigation in [sidebars](../patterns/sidebars.md#navigation-sidebar). Related: [link](link.md), [tabs](tabs.md), [menus](../patterns/menus.md).
 
+```kb-facts
+{
+  "kind": "breadcrumbs",
+  "parts": [
+    {"part": "navigation", "element": "nav", "role": "navigation", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [], "keys": []},
+    {"part": "list", "element": "ol", "role": "list", "name": [], "aria": [], "pseudo": [], "keys": []},
+    {"part": "item", "element": "li", "role": "listitem", "name": [], "aria": [], "pseudo": [], "keys": []},
+    {"part": "link", "element": "a[href]", "role": "link", "name": ["content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": []},
+    {"part": "current", "element": "[aria-current=page]", "role": null, "name": ["content"], "aria": ["aria-current=page"], "pseudo": [], "keys": []}
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/breadcrumb/", "https://www.w3.org/TR/html-aam-1.0/"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

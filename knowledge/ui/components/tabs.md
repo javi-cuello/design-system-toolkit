@@ -2,6 +2,20 @@
 
 Tabs switch between views of one context without leaving it: a row of labels over the view they choose. This page owns tabs as a component, in design, in Figma and in code: when to use them, link tabs and panel tabs, one row that scrolls, and the keyboard model. What spans components stays in the pattern pages: in-page navigation and back behaviour in [`../patterns/navigation.md`](../patterns/navigation.md), and tabs or an accordion on a small screen in [disclosure: tabs or accordion on small screens](../patterns/disclosure.md#tabs-or-accordion-on-small-screens). Related: [segmented control](segmented-control.md), [accordion](accordion.md), [link](link.md), [sidebars](../patterns/sidebars.md).
 
+```kb-facts
+{
+  "kind": "tabs",
+  "parts": [
+    {"part": "tablist", "element": null, "role": "tablist", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-orientation"], "pseudo": [], "keys": []},
+    {"part": "tab", "element": "button", "role": "tab", "name": ["content"], "aria": ["aria-selected", "aria-controls"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Enter", "Space"]},
+    {"part": "tabpanel", "element": null, "role": "tabpanel", "name": ["aria-labelledby"], "aria": [], "pseudo": [], "keys": []},
+    {"part": "nav", "element": "nav", "role": "navigation", "name": [], "aria": [], "pseudo": [], "keys": []},
+    {"part": "link-tab", "element": "a[href]", "role": "link", "name": ["content"], "aria": ["aria-current=page"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter"]}
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/tabs/", "https://www.w3.org/WAI/ARIA/apg/patterns/link/", "https://www.w3.org/TR/wai-aria-1.2/#tab", "https://www.w3.org/TR/wai-aria-1.2/#tablist", "https://www.w3.org/TR/wai-aria-1.2/#tabpanel", "https://www.w3.org/TR/html-aam-1.0/#el-nav", "https://www.w3.org/TR/html-aam-1.0/#el-a", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

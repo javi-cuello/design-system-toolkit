@@ -2,6 +2,16 @@
 
 A slider sets a number in a range by moving a thumb along a track: a volume, a zoom level, a price band. This page owns it as a component, in design, in Figma and in code, with one thumb or two. Choosing it over a number field or another control stays in [`../patterns/selection.md`](../patterns/selection.md#choosing-the-control); a slider in a filter bar also follows [filtering: facet controls](../patterns/filtering.md#facet-controls). Related: [select](select.md), [segmented control](segmented-control.md), [forms](../patterns/forms.md).
 
+```kb-facts
+{
+  "kind": "slider",
+  "parts": [
+    { "part": "slider", "element": "input[type=range]", "role": "slider", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuetext", "aria-describedby", "aria-invalid"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "Home", "End", "PageUp", "PageDown"] }
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/slider/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

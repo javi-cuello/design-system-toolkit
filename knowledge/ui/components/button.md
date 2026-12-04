@@ -2,6 +2,16 @@
 
 A button does something here: submits, saves, opens a dialog, toggles, deletes. This page owns the button as a component, in design, in Figma and in code: its ranks, sizes, labels, icon-only form, loading and disabled states, split buttons and the floating action button. What spans components stays in [`../patterns/actions.md`](../patterns/actions.md): button or link, destructive actions, groups and order, Cancel, close and back, toolbars. Related: [link](link.md), [segmented control](segmented-control.md), [menus](../patterns/menus.md).
 
+```kb-facts
+{
+  "kind": "button",
+  "parts": [
+    {"part": "button", "element": "button", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-disabled", "aria-pressed", "aria-haspopup=menu", "aria-expanded"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"]}
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/", "https://www.w3.org/TR/html-aam-1.0/"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

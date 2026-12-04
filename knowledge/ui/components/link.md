@@ -2,6 +2,18 @@
 
 A link takes the person somewhere: another page, a place on this page, a file. This page owns the link as a component, in design, in Figma and in code: its text, new tabs and downloads, the inline and standalone forms, and the visited state. What spans components stays in [`../patterns/actions.md`](../patterns/actions.md): button or link, and the actions around them; the wording of every label is [content: button and link labels](../design/content.md#button-and-link-labels). Related: [button](button.md), [breadcrumbs](breadcrumbs.md), [tabs](tabs.md), [navigation](../patterns/navigation.md).
 
+```kb-facts
+{
+  "kind": "link",
+  "parts": [
+    { "part": "link", "element": "a[href]", "role": "link", "name": ["content", "aria-labelledby", "aria-label", "title"], "aria": [], "pseudo": [":any-link", ":visited", ":hover", ":active", ":focus-visible"], "keys": ["Enter"] },
+    { "part": "disabled link", "element": "a:not([href])", "role": "link", "name": ["content"], "aria": ["aria-disabled=true"], "pseudo": [], "keys": [] },
+    { "part": "icon", "element": "svg", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [] }
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/link/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:visited", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:any-link"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**
@@ -99,7 +111,7 @@ A link takes the person somewhere: another page, a place on this page, a file. T
   | `Show icon`, `Icon` | the trailing icon, `aria-hidden="true"` |
   | `Size` | `size` |
   | `Visited=True` | `:visited`, colours only |
-  | `Disabled=True` | no `href`, `aria-disabled="true"` |
+  | `Disabled=True` | no `href`, `role="link"`, `aria-disabled="true"` |
   | `State=Hover`, `Press` | `:hover`, `:active`, set by the browser |
   | `State=Focus` | `:focus-visible` |
 - [required] Write `:visited` before `:hover` and `:active`, so a visited link still shows them: MDN's LVHA order ([MDN `:visited`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:visited)).
@@ -126,7 +138,7 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 
 **Element**
 - [required] An `a` with an `href`; nothing else navigates (code-standard rule 8; [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
-- [required] A link with no destination drops its `href` and carries `aria-disabled="true"`, never `disabled` (code-standard rule 62).
+- [required] A link with no destination drops its `href`, takes `role="link"` and carries `aria-disabled="true"`, never `disabled` (code-standard rule 62): without the role an `a` with no `href` is `generic` ([HTML-AAM](https://www.w3.org/TR/html-aam-1.0/#el-a-no-href)), where `aria-disabled` is not defined ([WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/#aria-disabled)).
 
 **Props**
 - [moderate] `href`, the text as children, `inline` for a link inside running text, and an optional icon. Primer (`inline`, `muted`) and Carbon (`inline`, `size`, `visited`, `renderIcon`, `disabled`) share this shape ([Primer Link source](https://github.com/primer/react/blob/main/packages/react/src/Link/Link.tsx), [Carbon Link source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Link/Link.tsx)); MUI reaches the inline question through `underline="always|hover|none"` ([MUI Link](https://mui.com/material-ui/react-link/)).

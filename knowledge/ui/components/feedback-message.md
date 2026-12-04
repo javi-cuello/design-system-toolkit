@@ -2,6 +2,18 @@
 
 A feedback message is the short line on one form field that says what is wrong with its value, and where a system has them, that the value carries a warning, has been accepted or needs a note. Libraries call it `FieldError` (React Aria), `FormControl.Validation` (Primer), `FormHelperText` in its error form (MUI), `invalidText` and `warnText` (Carbon), or an error message (GOV.UK, Atlassian). This page owns the message as a component, in design, in Figma and in code: its types, its icon, its place beside the hint, and how it reaches a screen reader. What spans the form stays in [`../patterns/forms.md`](../patterns/forms.md): what the message says and where it sits ([*Error messages and the error summary*](../patterns/forms.md#error-messages-and-the-error-summary)) and when it appears ([*Validation timing*](../patterns/forms.md#validation-timing)); a message about a region rather than a field is [feedback: *Inline messages*](../patterns/feedback.md#inline-messages) and the [alert](alert.md). Related: [label](label.md), [checkbox](checkbox.md), [select](select.md).
 
+```kb-facts
+{
+  "kind": "feedback-message",
+  "parts": [
+    { "part": "control", "element": ":is(input, select, textarea)", "role": null, "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-invalid=true", "aria-describedby"], "pseudo": [":user-invalid"], "keys": [] },
+    { "part": "feedback-message", "element": "p", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [] },
+    { "part": "icon", "element": "svg", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [] }
+  ],
+  "sources": ["https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

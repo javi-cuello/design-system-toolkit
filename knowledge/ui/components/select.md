@@ -2,6 +2,18 @@
 
 A select is a closed field that opens a list for one choice from more options than radios can show. This page owns the select as a component, in design, in Figma and in code: the native `select`, its placeholder option, its label, unavailable options, the chevron, and its states. What spans the selection controls stays in [`../patterns/selection.md`](../patterns/selection.md): choosing the control and its counts, the visible listbox, and multi-select; a filter bar's selects are [filtering: facet controls](../patterns/filtering.md#facet-controls). Related: [radio](radio.md), [combobox](combobox.md), [segmented control](segmented-control.md), [forms: labels](../patterns/forms.md#labels).
 
+```kb-facts
+{
+  "kind": "select",
+  "parts": [
+    {"part": "select", "element": "select", "role": "combobox", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-invalid", "aria-describedby"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled", ":user-invalid", ":open"], "keys": ["Enter", "Space", "ArrowDown", "Alt+ArrowDown", "ArrowUp", "Home", "End", "Printable", "Tab", "Escape", "Alt+ArrowUp", "PageUp", "PageDown"]},
+    {"part": "option", "element": "option", "role": "option", "name": ["content"], "aria": [], "pseudo": [], "keys": []},
+    {"part": "optgroup", "element": "optgroup", "role": "group", "name": ["label"], "aria": [], "pseudo": [], "keys": []}
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/combobox/", "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:open", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

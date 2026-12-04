@@ -2,6 +2,17 @@
 
 A text area takes free text longer than one line: a description, a message, a reason. This page owns the text area as a component, in design, in Figma and in code: its height and resizing, auto-grow, the character count, and its states. Everything it shares with the one-line field (the bare control and the field around it, read-only and disabled, placeholder text, the `Has value` and `Validation` axes) is the [text input](text-input.md)'s, and this page names only where it differs. What spans form fields stays in [`../patterns/forms.md`](../patterns/forms.md): [labels](../patterns/forms.md#labels), [hint text](../patterns/forms.md#help-and-hint-text), [validation timing](../patterns/forms.md#validation-timing) and [error messages](../patterns/forms.md#error-messages-and-the-error-summary). Related: [text input](text-input.md).
 
+```kb-facts
+{
+  "kind": "text-area",
+  "parts": [
+    { "part": "text-area", "element": "textarea", "role": "textbox", "name": ["label", "aria-labelledby", "aria-label", "title"], "aria": ["aria-describedby", "aria-invalid=true"], "pseudo": [":hover", ":focus-visible", ":placeholder-shown", ":read-only", ":user-invalid"], "keys": [] },
+    { "part": "count-status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+  ],
+  "sources": ["https://www.w3.org/TR/html-aam-1.0/#el-textarea", "https://www.w3.org/TR/html-aam-1.0/#input-type-text-input-type-password-input-type-number-input-type-search-input-type-tel-input-type-email-input-type-url-and-textarea-elements-accessible-name-computation", "https://www.w3.org/TR/wai-aria-1.2/#status", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:placeholder-shown", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:read-only"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

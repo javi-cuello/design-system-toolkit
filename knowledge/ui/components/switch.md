@@ -2,6 +2,17 @@
 
 A switch turns one setting on or off, and the change takes effect the moment it flips. This page owns the switch as a component, in design, in Figma and in code: its label, its on and off text, saving and failure, and its states. What spans the selection controls stays in [`../patterns/selection.md`](../patterns/selection.md): choosing between a switch and a checkbox, and every other value control; whether a setting saves itself is [interaction: saving](../design/interaction.md#saving-explicit-or-automatic) and [settings: saving settings](../patterns/settings.md#saving-settings). Related: [checkbox](checkbox.md), [segmented control](segmented-control.md), [button](button.md) (a toggle button with `aria-pressed`).
 
+```kb-facts
+{
+  "kind": "switch",
+  "parts": [
+    { "part": "switch", "element": "input[type=checkbox]", "role": "switch", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-describedby"], "pseudo": [":checked", ":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Space"] },
+    { "part": "save-status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/switch/", "https://www.w3.org/TR/wai-aria-1.2/#switch", "https://www.w3.org/TR/wai-aria-1.2/#status", "https://www.w3.org/TR/html-aam-1.0/#el-input-checkbox", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:checked", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

@@ -2,6 +2,19 @@
 
 A label names a form field: the words above a text field or select, or beside a checkbox, that say what to enter, with the mark that says whether an answer is required and, under it, the hint that helps answer. This page owns the label as a component, in design, in Figma and in code: its own component or a layer of each field, the required and optional mark, the disabled label, wrapping, and the hint as the field's description. What spans the whole form stays in [`../patterns/forms.md`](../patterns/forms.md): what a label says and where it sits ([*Labels*](../patterns/forms.md#labels)), which fields to mark and how ([*Required and optional fields*](../patterns/forms.md#required-and-optional-fields)), and what a hint holds ([*Help and hint text*](../patterns/forms.md#help-and-hint-text)). The message on a field in error is [feedback message](feedback-message.md). Related: [checkbox](checkbox.md), [select](select.md), [combobox](combobox.md).
 
+```kb-facts
+{
+  "kind": "label",
+  "parts": [
+    { "part": "label", "element": "label", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [] },
+    { "part": "control", "element": ":is(input, select, textarea)", "role": null, "name": ["label", "aria-labelledby", "aria-label", "title"], "aria": ["aria-describedby"], "pseudo": [":disabled"], "keys": [] },
+    { "part": "required mark", "element": "span", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [] },
+    { "part": "hint", "element": "[id]", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [] }
+  ],
+  "sources": ["https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:disabled"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

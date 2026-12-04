@@ -2,6 +2,19 @@
 
 A modal dialog puts a short task or decision over the page and keeps the person in it until it is done or dismissed. This page owns the modal dialog as a component, in design, in Figma and in code: its anatomy, focus, dismissal, size and height, and the confirmation dialog. What spans surfaces stays in [`../patterns/dialogs.md`](../patterns/dialogs.md): choosing between a tooltip, a popover, a drawer, a dialog and a page, and when a task outgrows a modal. Related: [drawer](drawer.md), [popover](popover.md), [tooltip](tooltip.md), [button](button.md), [actions](../patterns/actions.md).
 
+```kb-facts
+{
+  "kind": "modal-dialog",
+  "parts": [
+    { "part": "modal-dialog", "element": "dialog", "role": "dialog", "name": ["aria-labelledby", "aria-label"], "aria": [], "pseudo": [":open", ":modal"], "keys": ["Tab", "Shift+Tab", "Escape"] },
+    { "part": "alert dialog", "element": "dialog", "role": "alertdialog", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-describedby"], "pseudo": [":open", ":modal"], "keys": ["Tab", "Shift+Tab", "Escape"] },
+    { "part": "title", "element": null, "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": [] },
+    { "part": "close button", "element": "button", "role": "button", "name": ["aria-label", "content"], "aria": [], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"] }
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/", "https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:open", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:modal"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

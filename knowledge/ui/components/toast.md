@@ -2,6 +2,18 @@
 
 A toast is a brief message that appears over the page, in one corner, about something not tied to a place on it: an export finished, a setting saved elsewhere. This page owns the toast as a component, in design, in Figma and in code. Choosing a toast over an inline message, a banner or a dialog stays in [feedback: choosing the feedback](../patterns/feedback.md#choosing-the-feedback), and the record a toast must never be the only copy of is the [notifications centre](../patterns/feedback.md#notifications-centre). Related: [alert](alert.md), [badge](badge.md), [button](button.md), [feedback](../patterns/feedback.md).
 
+```kb-facts
+{
+  "kind": "toast",
+  "parts": [
+    { "part": "region", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] },
+    { "part": "action", "element": "button", "role": "button", "name": ["content"], "aria": [], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"] },
+    { "part": "close", "element": "button", "role": "button", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"] }
+  ],
+  "sources": ["https://www.w3.org/TR/wai-aria-1.2/#status", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

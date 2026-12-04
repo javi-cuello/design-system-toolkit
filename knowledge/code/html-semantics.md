@@ -155,7 +155,7 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
   <button type="button" aria-expanded="false" aria-controls="filters">Filters</button>
   <button type="submit">Save changes</button>
   ```
-- [required] **A disabled link** drops its `href` and says `aria-disabled="true"` (code-standard rule 62); a link has no `disabled`.
+- [required] **A disabled link** drops its `href`, takes `role="link"` and says `aria-disabled="true"` (code-standard rule 62); a link has no `disabled`. An `a` with no `href` maps to `generic` ([HTML-AAM](https://www.w3.org/TR/html-aam-1.0/#el-a-no-href)), and `aria-disabled` is defined only on roles such as `link` ([WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/#aria-disabled)).
 - [weak] **A whole card clickable** is one real link (the title) stretched over the card with a pseudo-element, not a click handler on the card; the other controls in the card stay above it.
 
 **Cases**

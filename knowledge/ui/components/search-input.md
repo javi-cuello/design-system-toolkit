@@ -2,6 +2,19 @@
 
 A search input is the one-line field a person types a query into, to search a site or narrow a list. This page owns the search input as a component, in design, in Figma and in code: its element and landmark, the magnifier, the clear and submit buttons, Escape, and when it becomes a combobox. What spans search stays in [`../patterns/search.md`](../patterns/search.md): [the box's width, label and placeholder](../patterns/search.md#the-box-visible-wide-and-labelled), [placement](../patterns/search.md#placement), [instant or submitted](../patterns/search.md#instant-or-submitted), [keyboard](../patterns/search.md#keyboard) and [scoped search](../patterns/search.md#scoped-search); the form and its markup are [HTML semantics: *Search and filter forms*](../../code/html-semantics.md#search-and-filter-forms). Everything it shares with the one-line field is the [text input](text-input.md)'s. Related: [combobox](combobox.md), [text input](text-input.md).
 
+```kb-facts
+{
+  "kind": "search-input",
+  "parts": [
+    { "part": "landmark", "element": "search", "role": "search", "name": ["aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [] },
+    { "part": "input", "element": "input[type=search]", "role": "searchbox", "name": ["label", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [":hover", ":focus-visible", ":placeholder-shown"], "keys": ["Escape", "Enter"] },
+    { "part": "clear", "element": "button[type=button]", "role": "button", "name": ["aria-label", "content"], "aria": [], "pseudo": [], "keys": ["Enter", "Space"] },
+    { "part": "submit", "element": "button[type=submit]", "role": "button", "name": ["content", "aria-label"], "aria": [], "pseudo": [], "keys": ["Enter", "Space"] }
+  ],
+  "sources": ["https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/WAI/ARIA/apg/patterns/landmarks/examples/search.html", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/TR/wai-aria-1.2/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:placeholder-shown"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

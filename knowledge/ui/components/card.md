@@ -2,6 +2,21 @@
 
 A card is a container for a few related pieces of content about one subject: an item in a collection, a summary of one object, a figure on a dashboard. This page owns the card as a component, in design, in Figma and in code: when it earns its box, its parts and their order, links and actions on a card, grids of cards, its surface, its semantics and its states. What spans components stays elsewhere. Table, list or cards is [tables: *Table, list or cards*](../patterns/tables.md#table-list-or-cards). KPI tile content is [data: *KPI tiles*](../patterns/data.md#kpi-tiles). A table inside a card is [tables: *Tables in dialogs and dashboard cards*](../patterns/tables.md#tables-in-dialogs-and-dashboard-cards). Cards picked as options are [selection: *Option tiles*](../patterns/selection.md#option-tiles-and-picking-a-kind-in-a-dialog). Related: [button](button.md), [link](link.md), [badge](badge.md), [checkbox](checkbox.md).
 
+```kb-facts
+{
+  "kind": "card",
+  "parts": [
+    {"part": "card", "element": null, "role": "generic", "name": [], "aria": [], "pseudo": [":has(a:hover)", ":has(a:focus-visible)", ":has(input:checked)"], "keys": []},
+    {"part": "list", "element": "ul", "role": "list", "name": [], "aria": [], "pseudo": [], "keys": []},
+    {"part": "item", "element": "li", "role": "listitem", "name": [], "aria": [], "pseudo": [], "keys": []},
+    {"part": "region", "element": "section", "role": "region", "name": ["aria-labelledby"], "aria": ["aria-labelledby"], "pseudo": [], "keys": []},
+    {"part": "heading", "element": "h2, h3, h4, h5, h6", "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": []},
+    {"part": "link", "element": "a[href]", "role": "link", "name": ["content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": []}
+  ],
+  "sources": ["https://www.w3.org/TR/html-aam-1.0/", "https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

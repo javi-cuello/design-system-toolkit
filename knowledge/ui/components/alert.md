@@ -2,6 +2,18 @@
 
 An alert is a message with a severity, shown in the page: a banner about the whole page or product, or an alert at the top of one region. This page owns banners and alerts as one component, in design, in Figma and in code. Choosing it over a toast, a dialog or a status badge stays in [feedback: choosing the feedback](../patterns/feedback.md#choosing-the-feedback); a message under one field or in one row is [feedback: inline messages](../patterns/feedback.md#inline-messages), and a form's error summary is [forms](../patterns/forms.md#error-messages-and-the-error-summary). Related: [toast](toast.md), [badge](badge.md), [modal dialog](modal-dialog.md), [feedback](../patterns/feedback.md).
 
+```kb-facts
+{
+  "kind": "alert",
+  "parts": [
+    {"part": "alert", "element": "section", "role": "region", "name": ["aria-labelledby"], "aria": ["aria-labelledby"], "pseudo": [], "keys": []},
+    {"part": "live alert", "element": null, "role": "alert", "name": [], "aria": [], "pseudo": [], "keys": []},
+    {"part": "live status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": []}
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/alert/", "https://www.w3.org/TR/html-aam-1.0/"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**
@@ -36,6 +48,7 @@ An alert is a message with a severity, shown in the page: a banner about the who
 
 **Accessibility**
 - [contested] 1.3.1 and 2.4.1: on GOV.UK's and Primer's side, a banner is a `role="region"` labelled by its heading so it can be found by landmark navigation; Carbon defaults to `role="status"` and MUI to `role="alert"` ([In code](#in-code)). A success banner that appears after a redirect takes focus on load (GOV.UK uses `role="alert"` for it); moving focus is code-standard rule 14's territory.
+- [required] `role="alert"` announces a message inserted after load, not one already there: "screen readers do not inform users of alerts that are present on the page before page load completes" ([APG alert](https://www.w3.org/WAI/ARIA/apg/patterns/alert/)). A banner the server renders is found as a region, as above; one added later takes the alert or status role.
 - [required] 1.4.1 and 1.4.3: icon and heading carry the severity; text contrast is figma-standard rule 32 in a component.
 
 **Build**

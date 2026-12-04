@@ -2,6 +2,18 @@
 
 An accordion stacks headed sections whose content the person opens and closes in place; a `details` element is its one-section form. This page owns both as components, in design, in Figma and in code: when to use them, how they open, their headers and their markup. What spans components stays in [`../patterns/disclosure.md`](../patterns/disclosure.md): show more and truncation, how deep disclosure goes, expandable table rows, and [tabs or an accordion on small screens](../patterns/disclosure.md#tabs-or-accordion-on-small-screens). Related: [tabs](tabs.md), [sidebars: nesting and expandable groups](../patterns/sidebars.md#nesting-and-expandable-groups), [navigation](../patterns/navigation.md).
 
+```kb-facts
+{
+  "kind": "accordion",
+  "parts": [
+    {"part": "heading", "element": "h2, h3, h4, h5, h6", "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": []},
+    {"part": "button", "element": "button", "role": "button", "name": ["content"], "aria": ["aria-expanded", "aria-controls", "aria-disabled"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space", "Tab", "Shift+Tab"]},
+    {"part": "panel", "element": null, "role": "region", "name": ["aria-labelledby"], "aria": ["aria-labelledby"], "pseudo": [], "keys": []}
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/accordion/", "https://www.w3.org/TR/html-aam-1.0/"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

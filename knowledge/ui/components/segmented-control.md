@@ -2,6 +2,19 @@
 
 A segmented control is a row of joined buttons that picks one of two to four short choices which apply at once: a view, a filter, a sort. This page owns it as a component, in design, in Figma and in code. Which control fits a choice stays in [`../patterns/selection.md`](../patterns/selection.md#choosing-the-control) and [interaction: choosing a control for a choice](../design/interaction.md#choosing-a-control-for-a-choice); a single-choice chip that applies at once is built as this component, and one saved with a form as radios ([chips](../patterns/chips.md)). Related: [radio](radio.md), [tabs](tabs.md), [button](button.md), [chip](chip.md).
 
+```kb-facts
+{
+  "kind": "segmented-control",
+  "parts": [
+    {"part": "group", "element": null, "role": "group", "name": ["aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": []},
+    {"part": "segment", "element": "button[type=button]", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-pressed", "aria-disabled", "aria-describedby"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"]},
+    {"part": "radio group", "element": "fieldset", "role": "radiogroup", "name": ["legend", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": []},
+    {"part": "radio segment", "element": "input[type=radio]", "role": "radio", "name": ["label"], "aria": ["aria-describedby"], "pseudo": [":checked", ":hover", ":focus-visible", ":disabled"], "keys": ["Tab", "Shift+Tab", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]}
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/WAI/ARIA/apg/patterns/radio/"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

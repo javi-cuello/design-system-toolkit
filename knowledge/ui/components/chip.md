@@ -2,6 +2,24 @@
 
 A chip is a compact, rounded control for one value: a value to filter by, a value the person entered and can remove, or one choice of a few. This page owns the chip as a component, in design, in Figma and in code: filter, choice and input chips, removal, overflow and wrapping. Telling a chip from a badge or a tag, and tags used as metadata or links, stay in [`../patterns/chips.md`](../patterns/chips.md) ([badges, pills, chips and tags](../patterns/chips.md#badges-pills-chips-and-tags-telling-them-apart), [tags as metadata and links](../patterns/chips.md#tags-as-metadata-and-links)); applied filters shown back as chips are [filtering](../patterns/filtering.md#applied-filters-and-clear-all)'s. Related: [badge](badge.md), [segmented control](segmented-control.md), [combobox](combobox.md), [checkbox](checkbox.md).
 
+```kb-facts
+{
+  "kind": "chip",
+  "parts": [
+    { "part": "filter set", "element": "fieldset", "role": "group", "name": ["legend", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [] },
+    { "part": "filter chip", "element": "input[type=checkbox]", "role": "checkbox", "name": ["label", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [":checked", ":disabled", ":hover", ":active", ":focus-visible"], "keys": ["Space", "Tab", "Shift+Tab"] },
+    { "part": "choice set", "element": "fieldset", "role": "group", "name": ["legend", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [] },
+    { "part": "choice chip", "element": "input[type=radio]", "role": "radio", "name": ["label", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [":checked", ":hover", ":active", ":focus-visible"], "keys": ["Tab", "Shift+Tab", "Space", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"] },
+    { "part": "tag input", "element": "input", "role": "combobox", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-expanded", "aria-controls", "aria-activedescendant", "aria-invalid", "aria-describedby"], "pseudo": [":focus-visible"], "keys": ["ArrowDown", "Escape", "Enter", "Printable", "Tab"] },
+    { "part": "chip list", "element": "ul", "role": "list", "name": [], "aria": [], "pseudo": [], "keys": [] },
+    { "part": "remove button", "element": "button", "role": "button", "name": ["content", "aria-label"], "aria": [], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"] },
+    { "part": "overflow button", "element": "button", "role": "button", "name": ["content"], "aria": ["aria-expanded", "aria-controls"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"] },
+    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/", "https://www.w3.org/WAI/ARIA/apg/patterns/radio/", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/", "https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/", "https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:checked", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

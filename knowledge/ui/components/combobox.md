@@ -2,6 +2,19 @@
 
 A combobox is a text field with a list of suggestions: the person types to narrow a long list, then picks, or enters a value of their own where the field allows it. This page owns the single-value combobox as a component, in design, in Figma and in code: its model, matching, keys, the no-results message, the no-script path, the list's size and placement, and its states. What spans the selection controls stays in [`../patterns/selection.md`](../patterns/selection.md): choosing the control, the visible listbox, and the multi-select that adds chips to a combobox. Related: [select](select.md), [chip](chip.md), [popover](popover.md), [search](../patterns/search.md).
 
+```kb-facts
+{
+  "kind": "combobox",
+  "parts": [
+    { "part": "input", "element": "input", "role": "combobox", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-expanded", "aria-controls", "aria-activedescendant", "aria-autocomplete=list", "aria-invalid", "aria-describedby"], "pseudo": [":hover", ":focus-visible", ":disabled", ":user-invalid"], "keys": ["ArrowDown", "ArrowUp", "Escape", "Enter", "Printable", "Alt+ArrowDown", "Alt+ArrowUp", "Tab"] },
+    { "part": "listbox", "element": null, "role": "listbox", "name": [], "aria": [], "pseudo": [":popover-open"], "keys": ["Enter", "Escape", "ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Printable", "Backspace", "Delete"] },
+    { "part": "option", "element": null, "role": "option", "name": ["content"], "aria": ["aria-selected"], "pseudo": [], "keys": [] },
+    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/combobox/", "https://www.w3.org/WAI/ARIA/apg/patterns/listbox/", "https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:popover-open"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

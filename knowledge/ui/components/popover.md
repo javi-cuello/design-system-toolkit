@@ -2,6 +2,18 @@
 
 A popover shows a little information or a few related controls next to the one element that opened it, and closes when the person moves on. This page owns the popover as a component, in design, in Figma and in code: when to use one, light dismiss, size, placement and its caret. What spans surfaces stays in [`../patterns/dialogs.md`](../patterns/dialogs.md): choosing between a tooltip, a popover, a drawer, a dialog and a page; a list of actions behind a button is a menu ([`../patterns/menus.md`](../patterns/menus.md)). Related: [tooltip](tooltip.md), [modal dialog](modal-dialog.md), [drawer](drawer.md), [button](button.md), [menus](../patterns/menus.md).
 
+```kb-facts
+{
+  "kind": "popover",
+  "parts": [
+    { "part": "trigger", "element": "button[popovertarget]", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-expanded"], "pseudo": [], "keys": ["Enter", "Space"] },
+    { "part": "popover", "element": "[popover]", "role": null, "name": [], "aria": ["aria-labelledby", "aria-describedby"], "pseudo": [":popover-open"], "keys": ["Escape", "Tab", "Shift+Tab"] },
+    { "part": "close", "element": "button[popovertargetaction=hide]", "role": "button", "name": ["content", "aria-label"], "aria": [], "pseudo": [], "keys": ["Enter", "Space"] }
+  ],
+  "sources": ["https://html.spec.whatwg.org/multipage/popover.html", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/API/Popover_API/Using", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:popover-open", "https://www.w3.org/WAI/ARIA/apg/patterns/button/"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**
@@ -44,7 +56,7 @@ A popover shows a little information or a few related controls next to the one e
 
 **Build**
 - [required] `popover="auto"` opened by a `button` with `popovertarget`: light dismiss, Escape, one at a time and focus return come from the platform ([MDN Popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API); code-standard rule 8).
-- [required] The trigger reflects state with `aria-expanded`, set in the `toggle` event handler (code-standard rule 20 keeps it working before script).
+- [required] The trigger reflects state with `aria-expanded`. A `popovertarget` button gets it, and an `aria-details` link to the popover, from the browser ([HTML-AAM `popovertarget`](https://www.w3.org/TR/html-aam-1.0/#att-popovertarget), [MDN, using the Popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API/Using)); any other trigger sets it in the `toggle` event handler (code-standard rule 20 keeps it working before script).
 - [required] The popover follows its trigger in the DOM, so its controls come next in the tab order (code-standard rule 2).
 - [weak] Work saved on dismiss: controls in the popover apply on `change`, not on a Close button.
 - [required] A `details` used as a popover adds Escape and click-outside itself (code-standard rule 19; [HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).

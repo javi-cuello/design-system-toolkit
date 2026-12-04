@@ -2,6 +2,18 @@
 
 A drawer slides in from an edge of the viewport and spans its height, holding a preview, an item's details or a short configuration beside the page that gives it context. This page owns the drawer and side sheet as a component, in design, in Figma and in code: when to use one, modal or not, and its parts, positions and sizes. What spans surfaces stays in [`../patterns/dialogs.md`](../patterns/dialogs.md): choosing between a tooltip, a popover, a drawer, a dialog and a page; a panel that stays in the layout is [`../patterns/sidebars.md`](../patterns/sidebars.md). Related: [modal dialog](modal-dialog.md), [popover](popover.md), [button](button.md), [sidebars](../patterns/sidebars.md), [filtering](../patterns/filtering.md).
 
+```kb-facts
+{
+  "kind": "drawer",
+  "parts": [
+    { "part": "drawer", "element": "dialog", "role": "dialog", "name": ["aria-labelledby", "aria-label"], "aria": [], "pseudo": [":open", ":modal", ":popover-open"], "keys": ["Tab", "Shift+Tab", "Escape"] },
+    { "part": "title", "element": null, "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": [] },
+    { "part": "close button", "element": "button", "role": "button", "name": ["aria-label", "content"], "aria": [], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"] }
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:open", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:modal", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:popover-open"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

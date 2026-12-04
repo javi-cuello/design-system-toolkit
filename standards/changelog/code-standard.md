@@ -1,5 +1,6 @@
 # History — code-standard
 
+- 1.42.0 (2026-12-04): rule 62, by the maintainer's ruling on the facts: a disabled link also takes `role="link"`, since an `a` with no `href` maps to `generic`, where `aria-disabled` is not defined (HTML-AAM, WAI-ARIA 1.2).
 - 1.41.0 (2026-12-04): rule 69, by the maintainer's ruling: where Figma is a library's source of truth, its components are the toolkit's generated output (to-code, to-markup) and nothing else; a gap is a toolkit report, never a project patch. Markup is reviewed until to-markup gains a check mode.
 - 1.40.0 (2026-12-03): rule 63: a stroke drawn as an all-round box-shadow carries a transparent outline beside it, so forced-colours mode still paints it (checked in headless Chrome: the shadow-only ring vanished, the pair painted). Written by `tools/component-contract/css.mjs`.
 - 1.39.0 (2026-12-03): rule 40 names `outline-width: 0` alone as not off (a focused element's style stays the browser's `auto`, painted at any width, CSS UI 4 §3.3); its evidence gains the field that drew Chrome's ring inside the design's; `tools/css-lint` refuses it beside `outline: none`.

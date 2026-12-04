@@ -2,6 +2,17 @@
 
 A spinner is a small turning ring that says work is under way here, now, with no measure of how much is left. This page owns the spinner as a component, in design, in Figma and in code: its sizes, its accessible name, its motion and reduced motion, and where it gives way to a skeleton. When a wait gets any indicator at all, the delay before one shows and the minimum it stays are [feedback: *Loading*](../patterns/feedback.md#loading) and [interaction: *Response times*](../design/interaction.md#response-times-and-perceived-performance); a spinner inside a button is [loading buttons](button.md#loading-buttons); a ring or bar that shows a value is the [progress indicator](progress-indicator.md).
 
+```kb-facts
+{
+  "kind": "spinner",
+  "parts": [
+    { "part": "spinner", "element": "svg", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [] },
+    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+  ],
+  "sources": ["https://www.w3.org/TR/wai-aria-1.2/#status", "https://www.w3.org/TR/wai-aria-1.2/#aria-hidden"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

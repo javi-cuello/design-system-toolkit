@@ -2,6 +2,17 @@
 
 A checkbox picks any number of options from a set, none included, or turns one setting on that is saved with its form. This page owns the checkbox as a component, in design, in Figma and in code: the single box, the group in its `fieldset`, the indeterminate parent, "None of these", and its states. What spans the selection controls stays in [`../patterns/selection.md`](../patterns/selection.md): choosing the control, select all and clear all, multi-select and the dual listbox. Related: [radio](radio.md), [switch](switch.md), [chip](chip.md), [tables: selection and bulk actions](../patterns/tables.md#selection-and-bulk-actions).
 
+```kb-facts
+{
+  "kind": "checkbox",
+  "parts": [
+    {"part": "group", "element": "fieldset", "role": "group", "name": ["legend"], "aria": ["aria-describedby"], "pseudo": [], "keys": []},
+    {"part": "checkbox", "element": "input[type=checkbox]", "role": "checkbox", "name": ["label"], "aria": ["aria-describedby"], "pseudo": [":checked", ":indeterminate", ":focus-visible", ":user-invalid", ":disabled"], "keys": ["Space"]}
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/:indeterminate", "https://developer.mozilla.org/en-US/docs/Web/CSS/:user-invalid"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

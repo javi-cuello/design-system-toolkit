@@ -2,6 +2,18 @@
 
 A progress indicator shows how far a piece of work the system is doing has got: a bar, or a ring, that fills as the work advances (determinate) or moves without a value while the amount is unknown (indeterminate). This page owns the progress bar as a component, linear and circular, in design, in Figma and in code: its shapes, its two modes, its label and value label, and its element. "Progress indicator" also names a step indicator for a multi-step flow, which is what Carbon's `ProgressIndicator` is ([Carbon progress indicator](https://carbondesignsystem.com/components/progress-indicator/usage/): it "guides users through any linear, multistep task"); that meaning is [steppers: *Step indicators*](../patterns/steppers.md#step-indicators), not this page. When to show any loading feedback at all, and which, is [feedback: *Loading*](../patterns/feedback.md#loading) with its thresholds in [interaction: *Response times*](../design/interaction.md#response-times-and-perceived-performance); a job that runs for minutes is [steppers: *Progress for long-running tasks*](../patterns/steppers.md#progress-for-long-running-tasks). An indeterminate ring with no value is the [spinner](spinner.md). Related: [loading buttons](button.md#loading-buttons).
 
+```kb-facts
+{
+  "kind": "progress-indicator",
+  "parts": [
+    { "part": "progress-indicator", "element": "progress", "role": "progressbar", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuetext", "aria-describedby"], "pseudo": [":indeterminate"], "keys": [] },
+    { "part": "meter", "element": "meter", "role": "meter", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-describedby"], "pseudo": [], "keys": [] },
+    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+  ],
+  "sources": ["https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:indeterminate"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

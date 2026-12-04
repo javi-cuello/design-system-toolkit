@@ -2,6 +2,17 @@
 
 A text input takes one line of free text: a name, an email address, a reference, an amount. This page owns the text input as a component, in design, in Figma and in code: the bare input and the field around it, prefixes, suffixes and icons, the clear button, read-only and disabled, placeholder text, and its states. What spans form fields stays in [`../patterns/forms.md`](../patterns/forms.md): [labels](../patterns/forms.md#labels), [hint text](../patterns/forms.md#help-and-hint-text), [field widths](../patterns/forms.md#field-widths), [input types and autocomplete](../patterns/forms.md#input-types-and-autocomplete-attributes), [validation timing](../patterns/forms.md#validation-timing) and [error messages](../patterns/forms.md#error-messages-and-the-error-summary). Related: [text area](text-area.md), [search input](search-input.md), [combobox](combobox.md), [select](select.md).
 
+```kb-facts
+{
+  "kind": "text-input",
+  "parts": [
+    { "part": "text-input", "element": "input", "role": "textbox", "name": ["label", "aria-labelledby", "aria-label", "title"], "aria": ["aria-describedby", "aria-invalid=true"], "pseudo": [":hover", ":focus-visible", ":placeholder-shown", ":read-only", ":disabled", ":user-invalid"], "keys": [] },
+    { "part": "trailing-action", "element": "button[type=button]", "role": "button", "name": ["content", "aria-label", "aria-labelledby"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter", "Space"] }
+  ],
+  "sources": ["https://www.w3.org/TR/html-aam-1.0/#el-input-text", "https://www.w3.org/TR/html-aam-1.0/#input-type-text-input-type-password-input-type-number-input-type-search-input-type-tel-input-type-email-input-type-url-and-textarea-elements-accessible-name-computation", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:placeholder-shown", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:read-only", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

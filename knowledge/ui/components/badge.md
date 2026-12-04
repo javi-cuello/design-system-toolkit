@@ -2,6 +2,16 @@
 
 A badge is a short label for the state of an object, in a list, a table or a header: Draft, Published, Failed. It does nothing when pressed. This page owns the status badge as a component, in design, in Figma and in code. Telling a badge from a chip or a tag stays in [chips: badges, pills, chips and tags](../patterns/chips.md#badges-pills-chips-and-tags-telling-them-apart), and a tag used as metadata or a link in [chips: tags as metadata and links](../patterns/chips.md#tags-as-metadata-and-links); choosing a badge over other feedback is [feedback: choosing the feedback](../patterns/feedback.md#choosing-the-feedback). Related: [chip](chip.md), [alert](alert.md), [toast](toast.md), [tables](../patterns/tables.md).
 
+```kb-facts
+{
+  "kind": "badge",
+  "parts": [
+    {"part": "badge", "element": null, "role": "generic", "name": [], "aria": [], "pseudo": [], "keys": []}
+  ],
+  "sources": ["https://www.w3.org/TR/html-aam-1.0/"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

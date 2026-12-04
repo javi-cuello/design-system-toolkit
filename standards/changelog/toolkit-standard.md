@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.60.0 (2026-12-04): §D 21 Facts a tool reads: each component page holds one `kb-facts` block, each accessibility item a frozen id, read through `tools/shared/kb-facts.mjs` and held by its test.
 - 2.59.1 (2026-12-03): §D 13 Plan: full-size is sized on the session's open work only; a file a plan covered or a review cleared drops out once its change landed or was pushed (`openWork` in `gates.mjs`). A day's landed work had made every small piece in a new worktree ask for a plan and a check.
 - 2.59.0 (2026-12-03): §D 13 Review: owed once per batch, at the push or `bin/land`, sized by risk (test files not counted, committed unpushed work counted); a turn's end no longer demands one. Maintainer-decreed: three review rounds on one branch in a day.
 - 2.58.0 (2026-12-02): §D 26: agent-agnostic by construction; what the toolkit hands an agent works in any agent, checked for skills by `check.sh` [L] (skill-standard §A clause L). §D 26's check also reads each plugin's files.

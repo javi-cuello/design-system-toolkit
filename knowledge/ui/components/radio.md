@@ -2,6 +2,17 @@
 
 A radio button picks exactly one option from a small set shown in full, saved with its form. This page owns the radio as a component, in design, in Figma and in code: the radio, its group in a `fieldset`, preselection, conditional reveal and its states. What spans the selection controls stays in [`../patterns/selection.md`](../patterns/selection.md): choosing the control, option tiles, and the counts that hand a set over to a select. Related: [checkbox](checkbox.md), [select](select.md), [segmented control](segmented-control.md), [switch](switch.md).
 
+```kb-facts
+{
+  "kind": "radio",
+  "parts": [
+    { "part": "group", "element": "fieldset", "role": "group", "name": ["legend"], "aria": ["aria-describedby"], "pseudo": [":disabled"], "keys": [] },
+    { "part": "radio", "element": "input[type=radio]", "role": "radio", "name": ["label"], "aria": ["aria-invalid", "aria-describedby"], "pseudo": [":checked", ":hover", ":active", ":focus-visible", ":disabled", ":user-invalid"], "keys": ["Tab", "Shift+Tab", "Space", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"] }
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/radio/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**

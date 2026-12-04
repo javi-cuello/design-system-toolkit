@@ -2,6 +2,17 @@
 
 A tooltip is a few words that appear beside an interactive element on hover and on keyboard focus: the name of an icon-only control, or a short hint that the task does not depend on. This page owns the tooltip as a component, in design, in Figma and in code: when to use one, its content, trigger, timing and position, and when it is a name or a description. What spans surfaces stays in [`../patterns/dialogs.md`](../patterns/dialogs.md): choosing between a tooltip, a popover, a drawer, a dialog and a page; help with a link in it is a toggletip, a [popover](popover.md). Related: [button: icon-only buttons](button.md#icon-only-buttons), [popover](popover.md), [disclosure](../patterns/disclosure.md).
 
+```kb-facts
+{
+  "kind": "tooltip",
+  "parts": [
+    { "part": "tooltip", "element": null, "role": "tooltip", "name": ["content"], "aria": [], "pseudo": [":popover-open"], "keys": [] },
+    { "part": "trigger", "element": "button", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-labelledby"], "pseudo": [":hover", ":focus-visible"], "keys": ["Escape"] }
+  ],
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/", "https://www.w3.org/TR/wai-aria-1.2/#tooltip", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:popover-open", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
+}
+```
+
 ## Overview
 
 **Use when / don't use**
@@ -40,7 +51,8 @@ A tooltip is a few words that appear beside an interactive element on hover and 
 
 **Accessibility**
 - [required] 1.4.13 Content on Hover or Focus: content that appears on hover or focus is **dismissible** without moving pointer or focus (Escape), **hoverable** (the pointer can move onto it without it vanishing) and **persistent** until the trigger is removed, the person dismisses it, or it is no longer valid ([W3C Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)). The browser's own `title` tooltip is exempt; a custom one is not.
-- [required] 4.1.2: a tooltip that names an icon button is its accessible name (`aria-labelledby`); one that adds a hint is a description (`aria-describedby`, code-standard rule 15). The W3C pattern: the trigger references the tooltip with `aria-describedby` and focus stays on the trigger.
+- [required] 4.1.2: an icon button has an accessible name, and a tooltip that adds a hint is a description (`aria-describedby`, code-standard rule 15); focus stays on the trigger.
+- [contested] **Whether the tooltip names an icon button.** Primer's `type="label"` wires it as the name with `aria-labelledby` ([Primer Tooltip.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/TooltipV2/Tooltip.tsx)), and MUI's default, `describeChild` false, puts a text title in `aria-label` ([MUI Tooltip.js](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Tooltip/Tooltip.js)); WAI-ARIA 1.2 says "Authors SHOULD ensure that elements with the role tooltip are referenced through the use of aria-describedby" ([tooltip role](https://www.w3.org/TR/wai-aria-1.2/#tooltip)), and the APG shows only that ([APG tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)), so that side names the button with `aria-label` and lets the tooltip describe.
 - [required] 2.1.1: anything a mouse user gets on hover, a keyboard user gets on focus.
 
 **Build**
