@@ -3612,13 +3612,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('a cross gap on a stack only one side wraps is no row: the wrap row says it', ats({}, { wrap: true, crossGap: 'S/2' }) === 'root.layout.wrap' && ats({ wrap: true, crossGap: 'S/2' }, {}) === 'root.layout.wrap', ats({}, { wrap: true, crossGap: 'S/2' }));
   ok('…one neither wraps holds, none', ats({ crossGap: 'S/2' }, {}) === '');
   ok('…and one both wrap, compared', ats({ wrap: true, crossGap: 'S/2' }, { wrap: true, crossGap: 'S/4' }) === 'root.layout.crossGap'); }
-// (report 9026bfd4: a size the design keeps only while a part is empty, derive's whileEmpty, holds only where the part is
-// empty on both sides; one holding a child either side draws neither)
+// (report 9026bfd4: a size the design keeps only while a part is empty, derive's whileEmpty, draws nothing where the drawn
+// part holds a child; where the drawn part holds none it is compared, as from-code's case of code drawing every child as none)
 { const box = (own, kid) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, slot: { kind: 'container', parent: 'root', order: 0, ...own }, ...(kid && { item: { kind: 'container', parent: 'slot', order: 0, width: 8, height: 8 } }) }, variants: [] });
   const kept = { minWidth: 91, minHeight: 44, whileEmpty: ['minWidth', 'minHeight'] };
   const ats = (a, b, o = { layoutUnit: true }) => roundTrip(a, b, o).rows.map((r) => r.at).join();
-  ok('an empty-only size on a part holding a child is no row', ats(box(kept, true), box({}, true)) === '', ats(box(kept, true), box({}, true)));
-  ok('…nor where only the other side holds one: the child is the row', ats(box(kept, false), box({}, true)) === 'item');
+  ok('an empty-only size on a part the drawing fills is no row', ats(box(kept, true), box({}, true)) === '' && ats(box(kept, false), box({}, true)) === 'item', ats(box(kept, false), box({}, true)));
+  ok('…where the drawing holds none and the design some, compared beside the child', ats(box(kept, true), box({}, false)) === 'slot.minWidth,slot.minHeight,slot.whileEmpty,item', ats(box(kept, true), box({}, false)));
   ok('…and on one empty on both sides, compared', ats(box(kept, false), box({}, false)) === 'slot.minWidth,slot.minHeight,slot.whileEmpty');
   ok('…a minimum the code keeps whatever the part holds is still a row', ats(box(kept, true), box({ minWidth: 91 }, true)) === 'slot.minWidth'); }
 console.log(`${n}/${n} passed`);

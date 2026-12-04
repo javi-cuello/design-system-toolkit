@@ -756,14 +756,16 @@ function lone(a, b, names) {
   }
 }
 /* A size the design keeps only while a part is empty (derive's whileEmpty: Figma's empty frame keeps the size it was
-   drawn at) holds only where the part is empty on both sides: one holding a child on either side draws no such size, so
-   each side's empty-only sizes, and the list of them, are no value there. A size a side keeps whatever the part holds
-   stays (report 9026bfd4). Both sides at once. Tested by test-to-figma.mjs. */
+   drawn at) shows only while the part is empty: where the drawn part holds a child, neither side's empty-only size
+   draws anything, so each side's, and the list of them, are no value there; a child one side holds and the other does
+   not is its own row (report 9026bfd4). Where the drawn part holds none and the design's holds some (code drawing every
+   child as none) the rule is still compared: the size the design keeps is what the drawing lacks, as from-code reads
+   an empty-only rule at every combination. A size a side keeps whatever the part holds stays. Both sides at once.
+   Tested by test-to-figma.mjs. */
 function emptyOnly(a, b) {
-  const holding = (x) => new Set(Object.values(x).map((e) => e && e.parent).filter(Boolean));
-  const ha = holding(a), hb = holding(b);
+  const holding = new Set(Object.values(b).map((e) => e && e.parent).filter(Boolean));
   for (const x of [a, b]) for (const [id, e] of Object.entries(x)) {
-    if (!(e && Array.isArray(e.whileEmpty)) || !(ha.has(id) || hb.has(id))) continue;
+    if (!(e && Array.isArray(e.whileEmpty)) || !holding.has(id)) continue;
     const r = { ...e };
     for (const f of e.whileEmpty) delete r[f];
     delete r.whileEmpty;
