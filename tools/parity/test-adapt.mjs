@@ -442,6 +442,25 @@ ok('a layer this variant lacks is absent, and still measured unless another laye
     && d.find((x) => x.layer === 'Chevron > Icon').selector === null
     && diff([check], { Check: { '-rendered': 'yes' } })[0].kind === 'present' && diff([check], { Check: { '-rendered': 'no', width: '24px' } })[0].kind === 'absent';
 })());
+// Report 2d844883: a screen swapped a summary row's icon through its INSTANCE_SWAP prop, Figma renamed the layer to the
+// glyph ("banknote"), and the component's own path `… > Content > Icon` read as absent while the code drew it (16 rows)
+ok('a layer an INSTANCE_SWAP renamed to the swapped-in component is found at the component\'s own path, by the prop\'s link; no link, no match', (() => {
+  const row = (glyph, size) => ({ name: 'List item - Summary', type: 'INSTANCE', w: 422, h: 40, sizing: 'FILL/HUG', instanceOf: 'List item - Summary',
+    props: { Icon: glyph, Label: 'Fee' }, children: [{ name: 'Content', type: 'FRAME', w: 398, h: 40, x: 12, y: 0, layout: 'HORIZONTAL', gap: 12, sizing: 'FILL/HUG', children: [
+      { name: glyph, type: 'INSTANCE', w: size, h: size, x: 0, y: 12, sizing: 'FIXED/FIXED', instanceOf: `${glyph} / Size=${size}`, props: { Size: `${size}` },
+        children: [{ name: 'Icon', type: 'VECTOR', w: 14.67, h: 9.33, x: 0.67, y: 3.33, sizing: 'FIXED/FIXED' }] },
+      { name: 'Label', type: 'TEXT', w: 370, h: 16, x: 28, y: 12, sizing: 'FILL/HUG', text: 'Fee' }] }] });
+  const tree = F({ name: 'Content', layout: 'VERTICAL', children: [row('banknote', 16), row('calendar', 20)] });
+  const layers = { 'List item - Summary > Content > Icon': '.a', 'List item - Summary > Content > Icon > Icon': '.a path', 'List item - Summary#2 > Content > Icon': '.b', 'List item - Summary > Content > Label > Icon': '.x' };
+  const propLinks = new Map([['List item - Summary', { Icon: { kind: 'mainComponent', layers: [['Content', 'Icon']] }, Label: { kind: 'characters', layers: [['Content', 'Label']] } }]]);
+  const at = (ctx) => Object.fromEntries(docs(tree, layers, ctx).map((d) => [d.layer, d]));
+  const got = at({ propLinks }), none = at({});
+  const w = (d) => (d.assertions.find((a) => a.prop === 'width') || {}).expected;
+  return got['List item - Summary > Content > Icon'].status === 'measure' && w(got['List item - Summary > Content > Icon']) === '16px'
+    && got['List item - Summary > Content > Icon > Icon'].status === 'measure' && w(got['List item - Summary#2 > Content > Icon']) === '20px'
+    && got['List item - Summary > Content > Label > Icon'].status === 'absent'
+    && none['List item - Summary > Content > Icon'].status === 'absent';
+})());
 ok('a null selector is structural; a path that skips a level resolves to nothing', (() => {
   const tree = F({ children: [{ name: 'Between', type: 'FRAME', w: 1, h: 1, sizing: 'HUG/HUG', children: [{ name: 'Leaf', type: 'FRAME', w: 1, h: 1, sizing: 'HUG/HUG' }] }] });
   const d = docs(tree, { Leaf: '.l', Between: null });

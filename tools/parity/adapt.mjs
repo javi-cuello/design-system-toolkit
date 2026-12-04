@@ -6,7 +6,7 @@
  *   adapt(tree, mapping, ctx) → Doc[]
  *   tree     a variant, or a screen frame, from the stored snapshot
  *   mapping  { root?: selector, layers: { [exact path | '$root']: selector | null } }
- *   ctx      { snapshot, tier, typeTier?, parity?, carried?, state?, children?, copy?, runtime? }
+ *   ctx      { snapshot, tier, typeTier?, parity?, carried?, state?, children?, copy?, runtime?, propTypes?, propLinks? }
  *   Doc      { layer, selector, status: 'measure'|'structural'|'absent', assertions }
  *
  * This is the only code that knows a Figma term. Every expected value comes
@@ -834,7 +834,8 @@ function ringAssertions({ node, parent }, ctx) {
 /** Walk a mapping of exact layer path → selector into expectation documents. */
 export function adapt(tree, mapping, ctx) {
   PROP_TYPES = ctx.propTypes || null;
-  const index = layerIndex(tree);
+  // `propLinks`: component name → its spec's `links`, so a layer a swap renamed answers at its component's path
+  const index = layerIndex(tree, ctx.propLinks || null);
   const layers = { ...(mapping.layers || {}) };
   if (mapping.root !== undefined && !('$root' in layers)) layers.$root = mapping.root;
   const pathOf = new Map();

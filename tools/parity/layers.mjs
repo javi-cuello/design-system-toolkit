@@ -16,12 +16,45 @@
  */
 import { createRequire } from 'node:module';
 
-const { layerPaths } = createRequire(import.meta.url)('../snapshot/spec.cjs');
+const require = createRequire(import.meta.url);
+const { layerPaths, slug } = require('../snapshot/spec.cjs');
+const { nameOf } = require('../snapshot/graph.cjs');
 
-/** Every exact path in `tree` → `{ node, parent, ancestors }`, with `$root` the tree itself. */
-export function layerIndex(tree) {
+/*
+ * Every exact path in `tree` → `{ node, parent, ancestors }`, with `$root` the tree itself.
+ *
+ * `links` (component name → its spec's `links`) adds the one path a swap moves: Figma renames a layer an
+ * INSTANCE_SWAP prop swaps to the swapped-in component's name (`Content > Icon` becomes `Content > banknote`),
+ * so the component's own path is also given to that layer, and to everything under it. The link is the
+ * snapshot's: the prop's `mainComponent` link names the component's layer, the placed instance's prop value
+ * names the component swapped in, and the one child at that place which is an instance of it is the layer.
+ * Never by a name list (report 2d844883: 16 rows on two screens read a swapped icon as absent).
+ */
+export function layerIndex(tree, links = null) {
   const index = new Map([['$root', { node: tree, parent: undefined, ancestors: [] }]]);
   layerPaths(tree, (node, path, ancestors) => { index.set(path, { node, parent: ancestors[ancestors.length - 1], ancestors }); });
+  if (!links || !links.size) return index;
+  // pre-order, and a Map visits what is added while it is walked: a swap inside a swapped layer is aliased in turn
+  for (const [path, { node }] of index) {
+    const comp = node.type === 'INSTANCE' && node.instanceOf ? links.get(nameOf(node.instanceOf, (x) => links.has(x))) : null;
+    if (!comp) continue;
+    for (const [prop, link] of Object.entries(comp)) {
+      const value = (node.props || {})[prop];
+      if (link.kind !== 'mainComponent' || typeof value !== 'string') continue;
+      for (const segs of link.layers || []) {
+        const rel = segs.map((s) => s.replace(/\[(\d+)\]$/, '#$1'));
+        const own = [path === '$root' ? null : path, ...rel].filter(Boolean).join(' > ');
+        if (index.has(own)) continue;
+        const holder = rel.length > 1 ? index.get([path === '$root' ? null : path, ...rel.slice(0, -1)].filter(Boolean).join(' > ')) : index.get(path);
+        if (!holder) continue;
+        const glyph = slug(value);
+        const hits = (holder.node.children || []).filter((c) => c.type === 'INSTANCE' && c.instanceOf && slug(nameOf(c.instanceOf, (x) => slug(x) === glyph)) === glyph);
+        if (hits.length !== 1) continue;
+        const from = [...index].find(([, e]) => e.node === hits[0])[0];
+        for (const [p, e] of [...index]) if (p === from || p.startsWith(`${from} > `)) index.set(own + p.slice(from.length), e);
+      }
+    }
+  }
   return index;
 }
 

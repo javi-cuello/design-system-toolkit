@@ -162,6 +162,8 @@ const mapped = new Set(), drawn = new Set();
 /* Each library component's property types, by name: what a prop IS, read
    rather than guessed from its name (adapt.mjs, propType). */
 const propTypes = new Map([...project.library].map(([name, spec]) => [name, spec.props || {}]));
+// …and what layers each prop drives (the snapshot's `links`): where a swap renamed a layer (layers.mjs layerIndex)
+const propLinks = new Map([...project.library].map(([name, spec]) => [name, spec.links || {}]));
 // the names the token build writes with their collection, from the DTCG files it stores beside the snapshot
 const prefixed = project.paths && project.paths.tokens ? (({ prefixedOf, dtcgOf }) => new Set(prefixedOf(dtcgOf(project.paths))))(createRequire(import.meta.url)('../snapshot/projects.cjs')) : null;
 const slugs = slugsOf(project.snapshot);
@@ -182,7 +184,7 @@ for (const t of targets) {
       const docs = adapt(tree, { root: m.root, layers }, {
         snapshot: project.snapshot, tier, typeTier: typeTierFor(win), parity: P, carried, state: r.pseudo || null,
         children: m.children !== undefined ? m.children : t.kind === 'component' ? P.children : undefined,
-        copy: m.copy, runtime: m.runtime, propTypes, attrNaming: ATTR_NAMING, prefixed, slugs,
+        copy: m.copy, runtime: m.runtime, propTypes, propLinks, attrNaming: ATTR_NAMING, prefixed, slugs,
       });
       jobs.push({ t, name, r, tier, tree, docs, win, frame: frameFor(t, tree), on: r.on || m.state, host, key: `${t.name}/${jobs.length}` });
     }
