@@ -764,9 +764,9 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 {
   const { listWrapper } = await import('./from-code.mjs');
   const clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
-  const kid = { tagName: 'DS-NAVIGATION-ITEM' };
-  const li = (attrs = {}, kids = [kid], text = '') => ({ tagName: 'LI', attrs, children: kids, childNodes: [...kids, ...(text ? [{ nodeType: 3, textContent: text }] : [])], hasAttribute(k) { return k in this.attrs; } });
-  const S = (o = {}) => ({ backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', outlineStyle: 'none', outlineWidth: '0px', ...Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].flatMap((k) => [[`padding${k}`, '0px'], [`border${k}Width`, '0px']])), ...o });
+  const kid = { tagName: 'DS-NAVIGATION-ITEM', getBoundingClientRect: () => ({ left: 0, top: 0, width: 80, height: 40 }) };
+  const li = (attrs = {}, kids = [kid], text = '') => ({ tagName: 'LI', attrs, children: kids, childNodes: [...kids, ...(text ? [{ nodeType: 3, textContent: text }] : [])], hasAttribute(k) { return k in this.attrs; }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 80, height: 40 }) });
+  const S = (o = {}) => ({ opacity: '1', transform: 'none', display: 'list-item', listStyleType: 'none', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', outlineStyle: 'none', outlineWidth: '0px', ...Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].flatMap((k) => [[`padding${k}`, '0px'], [`border${k}Width`, '0px']])), ...o });
   ok('listWrapper: a bare <li> around one element is read through; one painted, padded, named, with words or two children, or no <li>, is not',
     listWrapper(li(), S(), clear) && !listWrapper(li(), S({ backgroundColor: 'rgb(1, 2, 3)' }), clear) && !listWrapper(li(), S({ paddingTop: '4px' }), clear)
     && !listWrapper(li({ 'data-figma-id': 'x' }), S(), clear) && !listWrapper(li({}, [kid], 'Home'), S(), clear) && !listWrapper(li({}, [kid, kid]), S(), clear)
@@ -777,6 +777,27 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 {
   const { repeatId } = await import('./from-code.mjs');
   ok('repeatId: the first keeps its id, the second and on take _N, as derive spells a repeat', repeatId('list/navigationItem', 1) === 'list/navigationItem' && repeatId('list/navigationItem', 2) === 'list/navigationItem_2' && repeatId('li', 4) === 'li_4');
+}
+// review of 2026-12-04: each of the four rules above holds only where it should
+{
+  const { listWrapper, glyphBox, repeatId, namedAt } = await import('./from-code.mjs');
+  const clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
+  const rect = (l, t, w, h) => ({ left: l, top: t, width: w, height: h });
+  const kid = { tagName: 'DS-NAVIGATION-ITEM', getBoundingClientRect: () => rect(0, 0, 80, 40) };
+  const li = (r = rect(0, 0, 80, 40)) => ({ tagName: 'LI', attrs: {}, children: [kid], childNodes: [kid], hasAttribute(k) { return k in this.attrs; }, getBoundingClientRect: () => r });
+  const S = (o = {}) => ({ display: 'list-item', listStyleType: 'none', opacity: '1', transform: 'none', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', outlineStyle: 'none', outlineWidth: '0px',
+    ...Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].flatMap((k) => [[`padding${k}`, '0px'], [`border${k}Width`, '0px'], [`margin${k}`, '0px']])), ...o });
+  ok('listWrapper: an <li> see-through, moved, with a margin, a marker or a box past its child\'s (a min size) is a part of its own',
+    listWrapper(li(), S(), clear) && !listWrapper(li(), S({ opacity: '0.5' }), clear) && !listWrapper(li(), S({ transform: 'matrix(1, 0, 0, 1, 4, 0)' }), clear)
+    && !listWrapper(li(), S({ marginTop: '8px' }), clear) && !listWrapper(li(), S({ listStyleType: 'disc' }), clear) && !listWrapper(li(rect(0, 0, 80, 48)), S(), clear));
+  const svg = { tagName: 'SVG' };
+  const host = { tagName: 'SPAN', attrs: { 'data-name': 'house' }, children: [svg], childNodes: [svg], getAttribute(k) { return this.attrs[k] ?? null; } };
+  ok('glyphBox: a host the design draws as a frame (its mapped layer a container: a padded icon container) stays a box', glyphBox(host, 'instance') === 'house' && glyphBox(host, null) === 'house' && glyphBox(host, 'container') === null);
+  const taken = new Set(['item_2']);
+  ok('repeatId: a number a mapped part already holds is skipped (item_2 mapped, the code\'s second item item_3)', repeatId('item', 2, (x) => taken.has(x)) === 'item_3' && repeatId('item', 2) === 'item_2');
+  const named = [['a', 'label', 'text'], ['a', 'root', 'container']];
+  ok('namedAt: the root before a layer it shares an element with, whatever the combination draws (root at depth 0, and never dropped)',
+    namedAt(named, { label: {}, root: {} }).map((x) => x[1]).join() === 'root,label' && namedAt(named, { label: {} }).map((x) => x[1]).join() === 'root,label');
 }
 // the layers a mapping names, shallowest first, the root before all: a label mapped to the root's own element is its words
 {

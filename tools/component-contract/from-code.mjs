@@ -341,30 +341,36 @@ export function drawnAtZero(c, id) {
 /* The glyph a box draws where it only wraps one svg and names it (data-icon, as to-markup marks one; data-name, as the
    parity probe reads a library icon's glyph, schema.mjs swap): that name, the box read as the glyph itself, so an icon
    component's host around its inlined svg is one graphic, never a container with a graphic in it; else null. Runs in
-   the page (passed as source). Tested by test-from-code.mjs. */
-export function glyphBox(n) {
+   the page (passed as source). Not where the mapping names it a layer the design draws as a frame (`kind`, the design's
+   kind of its mapped layer: a padded icon container), which stays a box. Tested by test-from-code.mjs. */
+export function glyphBox(n, kind = null) {
   const name = n.getAttribute('data-icon') || n.getAttribute('data-name');
-  if (!name || n.tagName.toLowerCase() === 'svg' || n.children.length !== 1 || n.children[0].tagName.toLowerCase() !== 'svg') return null;
+  if (!name || kind === 'container' || n.tagName.toLowerCase() === 'svg' || n.children.length !== 1 || n.children[0].tagName.toLowerCase() !== 'svg') return null;
   return [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) ? null : name;
 }
 
 /* A part's id where the code repeats it among the parts read (the n-th of that id): the first keeps it, the rest take
    `_n`, as derive.cjs numbers a repeated layer (Item, Item#2: item, item_2), so a repeat the design holds is met by its
-   own id, never read as the layer named with a number (Item 2: item2). Runs in the page (passed as source). Tested by
+   own id, never read as the layer named with a number (Item 2: item2); a number another part already holds (`taken`: a
+   mapped item_2, or one numbered before) is passed over. Runs in the page (passed as source). Tested by
    test-from-code.mjs. */
-export const repeatId = (id, n) => (n > 1 ? `${id}_${n}` : id);
+export const repeatId = (id, n, taken = () => false) => { if (n <= 1) return id; let k = n; while (taken(`${id}_${k}`)) k++; return `${id}_${k}`; };
 
 /* Whether an element is a list's item only for the list's sake: an <li> the mapping does not name, holding one element and
    no words, painting nothing of its own (no fill, border, padding, shadow or outline). The markup keeps lists as lists
    (code-standard rule 1) where the design's frame holds its instances bare, so the walk reads its one child in its
-   place, as it reads a turn's wrapper. `s` its computed style, `clear` whether a colour paints nothing. Runs in the page
+   place, as it reads a turn's wrapper; opaque, unmoved, with no margin or marker, its box its child's. `s` its computed style, `clear` whether a colour paints nothing. Runs in the page
    (passed as source). Tested by test-from-code.mjs. */
 export function listWrapper(n, s, clear) {
   if (n.tagName.toLowerCase() !== 'li' || n.hasAttribute('data-figma-id') || n.children.length !== 1) return false;
   if ([...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) return false;
   const none = (v) => !parseFloat(v);
+  // (nor see-through, moved, set off by a margin or drawing a marker; and its box its child's, so no min size or room)
+  if (+s.opacity !== 1 || (s.transform && s.transform !== 'none') || (s.display === 'list-item' && s.listStyleType !== 'none')) return false;
+  const a = n.getBoundingClientRect(), b = n.children[0].getBoundingClientRect();
+  if (!['left', 'top', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 0.5)) return false;
   return clear(s.backgroundColor) && (!s.backgroundImage || s.backgroundImage === 'none') && (!s.boxShadow || s.boxShadow === 'none')
-    && ['Top', 'Right', 'Bottom', 'Left'].every((k) => none(s[`padding${k}`]) && none(s[`border${k}Width`])) && (s.outlineStyle === 'none' || none(s.outlineWidth));
+    && ['Top', 'Right', 'Bottom', 'Left'].every((k) => none(s[`padding${k}`]) && none(s[`border${k}Width`]) && none(s[`margin${k}`])) && (s.outlineStyle === 'none' || none(s.outlineWidth));
 }
 
 /* Whether a glyph box's svg covers the whole box (`box`, `glyph`: their rects, within half a pixel): its layout then places
@@ -3678,13 +3684,15 @@ export function passedSwaps(fc, id, raw, bySlug, byName) {
  * (`names(id)`: its component, its props' words, what is placed inside it), that one takes it, drawn here or not, so a
  * wrong stand-in reads as the layer it is and differs. Tested by test-from-code.mjs. */
 export function namedAt(named, drawn, glyphs = {}, names = () => []) {
-  const depth = (x) => x[1].split('/').length, low = (v) => String(v).toLowerCase();
+  // (the root first at depth 0, as namedLayers orders it: the shallowest layer an element plays names it)
+  const depth = (x) => (x[1] === 'root' ? 0 : x[1].split('/').length), low = (v) => String(v).toLowerCase();
   const shared = (x) => named.filter((y) => y[0] === x[0]);
   const fits = (x) => glyphs[x[0]] != null && names(x[1]).map(low).includes(low(glyphs[x[0]]));
   // (of a shared element: the layers its glyph names, else the ones the design draws here)
   // (several fitting, as a glyph that is the component's own name fits every layer of it: those drawn here, if any)
   const here0 = (y) => drawn && y[1] in drawn;
-  const best = (x) => { const all = shared(x); if (all.length < 2) return true; let fit = all.filter(fits); if (fit.length > 1 && fit.some(here0)) fit = fit.filter(here0); const pool = fit.length ? fit : all.filter(here0); return !pool.length || pool.includes(x); };
+  // (the root always: it is the element the reading starts from, whatever a combination draws)
+  const best = (x) => { const all = shared(x); if (all.length < 2 || x[1] === 'root') return true; let fit = all.filter(fits); if (fit.length > 1 && fit.some(here0)) fit = fit.filter(here0); const pool = fit.length ? fit : all.filter(here0); return !pool.length || pool.includes(x); };
   const here = (x) => (drawn && x[1] in drawn ? 0 : 1);
   return named.filter(best).sort((a, b) => depth(a) - depth(b) || here(a) - here(b));
 }
@@ -3985,6 +3993,8 @@ async function main() {
         const nameInside = new Function(`return ${nameInsideSrc}`)(), glyphsDrawn = new Function(`return ${glyphsDrawnSrc}`)(), ownLayer = new Function(`return ${ownLayerSrc}`)(), [layerShown, shownState, aroundGone] = new Function(`return ${layerShownSrc}`)(), markFill = new Function(`return ${markFillSrc}`)(), paintedClear = new Function(`return ${paintedClearSrc}`)(), outlineDrawn = new Function(`return ${outlineDrawnSrc}`)(), glyphBox = new Function(`return ${glyphBoxSrc}`)(), fillsBox = new Function(`return ${fillsBoxSrc}`)(), listWrapper = new Function(`return ${listWrapperSrc}`)(), repeatId = new Function(`return ${repeatIdSrc}`)(); const seeThrough = new Function(`return ${seeThroughSrc}`)(), glyphless = new Function(`return ${glyphlessSrc}`)(), alignedOf = new Function(`return ${alignedSrc}`)();
         for (const [s, id, kind] of named) { const [n, words] = elementOfLayer(document.querySelector(s), id, kind, rootRe, others); if (!n) continue; if (words) { if (!n.hasAttribute('data-figma-text')) n.setAttribute('data-figma-text', id); continue; } if (!n.hasAttribute('data-figma-id')) n.setAttribute('data-figma-id', id); else if (!n.hasAttribute('data-figma-text')) n.setAttribute('data-figma-text', id); }
         const out = [], seen = {};
+        // (an id taken: read already, or a layer the mapping places, so a repeat's number never lands on it: repeatId)
+        const taken = (x) => !!seen[x] || named.some((y) => y[1] === x);
         const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
         const [wordsOf, wordNodes] = new Function(`return ${wordsSrc}`)(), wordsAsDrawn = (n, s) => wordsOf(n, s, wordNodes), textType = new Function(`return ${textTypeSrc}`)(), typeOf = (n, s) => textType(n, s, WEIGHT);
         const slot = (n) => { if (partRe) for (const c of n.classList) { const x = c.match(new RegExp(partRe)); if (x && !(modRe && new RegExp(modRe).test(x[1]))) return x[1]; } return n.tagName.toLowerCase() === 'svg' ? 'icon' : n.tagName.toLowerCase(); };
@@ -4033,7 +4043,7 @@ async function main() {
           const entryEl = (tag === 'input' && !/^(checkbox|radio|range|file|color|button|submit|reset|hidden|image)$/.test(n.type)) || tag === 'textarea';
           if (entryEl && entryIds && parent != null) id = n.value ? entryIds[1] : entryIds[0];
           const counted = id;
-          seen[id] = (seen[id] || 0) + 1; id = repeatId(id, seen[id]);
+          seen[id] = (seen[id] || 0) + 1; id = repeatId(id, seen[id], taken); if (id !== counted) seen[id] = (seen[id] || 0) + 1;
           // its own words, as drawn: a thin space is a character (MUI's required mark is "\u2009*", two text nodes)
           // (white space as the element draws it: a code block keeps its newlines and indents, from-code wordsAsDrawn)
           const plain = (t) => t.replace(/[ \n\t\r]+/g, ' ');
@@ -4045,7 +4055,7 @@ async function main() {
           // a placed component's slot this one fills (to-markup marks its slots, data-slot): a slot, what is put in it read
           const fills = inside && n.getAttribute('data-slot');
           // (or a box that only wraps one svg and names it, an icon component's host around its inlined glyph: glyphBox)
-          const boxGlyph = glyphBox(n);
+          const boxGlyph = glyphBox(n, (named.find((x) => x[1] === n.getAttribute('data-figma-id')) || [])[2] || null);
           const kind = filled || fills ? 'slot' : tag === 'svg' || boxGlyph || (n.hasAttribute('data-icon') && !n.children.length && !n.textContent.trim()) ? 'graphic' : text && [...n.children].every((x) => x.hasAttribute('data-words')) && (entryEl || !n.hasAttribute('data-figma-text')) ? 'text' : 'container';
           // the design's own name for a layer whose name its id does not give back, where the markup carries it (to-markup's data-figma-name)
           // (inside a placed component, the design's for the layer the mapping places there: nameInside)
@@ -4088,7 +4098,7 @@ async function main() {
           function isRoot(el) { return !!rootRe && [...el.classList, el.tagName.toLowerCase()].some((c) => { const x = (c.match(new RegExp(rootRe)) || [])[1]; return x && others[x]; }); }
           // named by the component it places where the mapping names it not (a layer the mapping states keeps its id: a
           // boolean's part, showMenuContextMenu, is no contextMenu)
-          if (other && !n.hasAttribute('data-figma-id')) { seen[counted]--; id = `${parent === 'root' ? '' : `${parent}/`}${other[0].toLowerCase()}${other.slice(1).replace(/-(.)/g, (_, c) => c.toUpperCase())}`; seen[id] = (seen[id] || 0) + 1; id = repeatId(id, seen[id]); }
+          if (other && !n.hasAttribute('data-figma-id')) { seen[counted]--; id = `${parent === 'root' ? '' : `${parent}/`}${other[0].toLowerCase()}${other.slice(1).replace(/-(.)/g, (_, c) => c.toUpperCase())}`; seen[id] = (seen[id] || 0) + 1; { const base = id; id = repeatId(id, seen[id], taken); if (id !== base) seen[id] = (seen[id] || 0) + 1; } }
           if (other) {
             n.setAttribute('data-contract-id', id); up(id);
             out.push({ id, kind: 'instance', parent, order, ...placedBy(n, parent), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }), ...(figmaName && { name: figmaName }), ...(nameMapped && { nameMapped }), component: others[other], width: px(s.width), height: px(s.height), ...((r) => r && { box: [px(r.width), px(r.height)] })(laidOutRect(n, getComputedStyle, laidOut)), ...(n.querySelector('img') && { image: true }),
@@ -4262,7 +4272,7 @@ async function main() {
               else if (c.nodeType === 3 && text && !said && (!inside || n.hasAttribute('data-figma-text')) && plain(c.textContent).replace(/ /g, '')) {
                 said = true;
                 let tid = n.getAttribute('data-figma-text') || `${id === 'root' ? '' : `${id}/`}text`;
-                seen[tid] = (seen[tid] || 0) + 1; tid = repeatId(tid, seen[tid]);
+                seen[tid] = (seen[tid] || 0) + 1; { const base = tid; tid = repeatId(tid, seen[tid], taken); if (tid !== base) seen[tid] = (seen[tid] || 0) + 1; }
                 // drawn over this box's own fill where it paints one, else over what this box is drawn over
                 const over = clear(s.backgroundColor) ? under : s.backgroundColor;
                 // (its boxes, its words' own run by run, so a sibling drawn over them is seen to overlap: wordsRect)
