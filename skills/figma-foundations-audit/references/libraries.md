@@ -11,7 +11,10 @@ The routing block says which file holds the tokens and which the icons (`roles`,
 These are the audit's tokens and icons stages. Each is filed under that target as a full run, so a finding no longer raised closes. They read the live file, as an audit should (toolkit-standard §D 5).
 
 1. **Gather the facts.** Run the snapshot plugin's own code through `figma_execute` in its facts mode. The header of `plugins/design-system-snapshot/code.js` says what to prefix and append. Refuse the result if its `fileKey` is not the library's.
-2. **Check them.** Pass the facts to `liveChecks`. It returns a tokens result and an icons result, each null where the stage does not apply. A file without its own collection, text style or effect style has no tokens stage. A file without an icon page has no icons stage. `liveMeasures` counts what the two stages read (the file's own collections, variables, text and effect styles; the icon sets and variants on its icon page), the run record of a file that has no component set for the components scanner to measure.
+2. **Check them.** Pass the facts to `liveChecks`. It returns a tokens result and an icons result, each null where the stage does not apply. A file without its own collection, text style or effect style has no tokens stage. A file without an icon page has no icons stage.
+
+   `liveMeasures` counts what the two stages read. That is the file's own collections, variables, text and effect styles, and the icon sets and variants on its icon page. That count is the run record of a file with no component set for the scanner to measure.
+
 3. **File** each result that is not null through the record's one writer, as in SKILL.md step 5. Use this skill as the owner and `tokens` or `icons` as the target. Each finding carries its own bucket.
 
 `liveView` builds the view the checks read from the store's own code (`tools/snapshot/owns.cjs`), so the live file and its snapshot give one answer. The audit dashboard and `bin/audit` run all three steps as stages of figma-project-audit.
