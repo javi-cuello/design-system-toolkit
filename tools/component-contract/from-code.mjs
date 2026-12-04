@@ -1718,6 +1718,46 @@ export function dropOwnGlyph(id, e, variants, mains) {
   }
 }
 
+/* A code boolean that is a value of one of the design's enums: the enum takes the value, and the boolean goes; a
+   combination the design cannot draw (loading while hovered) goes with it. The value is found by name (a button's
+   Loading, which the design draws as State=Loading), else by the mapping's own table (`axes`, by Figma prop name): the
+   one option that draws by setting that boolean true and nothing else (a multiselect's State Focus as { defaultOpen:
+   true }, the field open), so the state the design draws is read at that state, never as a prop only the code has.
+   Only where the code's enum of that prop lacks the value and the boolean shows no layer of its own. Each enum taken
+   said through `add`. Changes `reading` in place. Tested by test-from-code.mjs. */
+export function booleansAsEnumValues(reading, design, axes = null, add = () => {}) {
+  const squash = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const enums = Object.entries(design || {}).filter(([, fp]) => fp.type === 'enum');
+  // (an option's word as the design's value: its figmaValues where it keeps them, else the same letters)
+  const valueOf = (dp, o) => ((dp.figmaValues || []).indexOf(o) >= 0 ? dp.values[dp.figmaValues.indexOf(o)] : dp.values.find((v) => squash(v) === squash(o)));
+  const byMap = (code) => enums.flatMap(([dk, dp]) => Object.entries((axes || {})[dp.figma || dk] || {}).filter(([, x]) => {
+    if (!x || typeof x !== 'object' || x.pseudo) return false;
+    const a = x.args || x, ks = Object.keys(a).filter((k) => k !== 'on');
+    return ks.length === 1 && ks[0] === code && a[code] === true;
+  }).map(([o]) => [dk, dp, valueOf(dp, o)]).filter((h) => h[2] !== undefined));
+  for (const [bk, bp] of Object.entries(reading.props)) {
+    if (bp.type !== 'boolean' || (design || {})[bk]) continue;
+    let hits = enums.filter(([, fp]) => fp.values.some((v) => squash(v) === squash(bp.figma || bk))).map(([dk, dp]) => [dk, dp, dp.values.find((v) => squash(v) === squash(bp.figma || bk))]);
+    if (!hits.length && axes) hits = byMap(bp.code);
+    if (hits.length !== 1) continue;
+    const [[dk, dp, value]] = hits;
+    const ck = Object.keys(reading.props).find((k) => reading.props[k].type === 'enum' && (k === dk || squash(reading.props[k].figma || k) === squash(dp.figma || dk)));
+    if (!ck || reading.props[ck].values.includes(value) || (bp.shows || []).length) continue;
+    const cp = reading.props[ck];
+    cp.values = dp.values.filter((v) => cp.values.includes(v) || v === value).concat(cp.values.filter((v) => !dp.values.includes(v) && v !== value));
+    delete reading.props[bk];
+    add(`props.${ck}.values`);
+    reading.variants = reading.variants.flatMap((v) => {
+      if (!(bk in v.when)) return [v];
+      const { [bk]: on, ...rest } = v.when;
+      if (on !== true && on !== 'true') return Object.keys(rest).length ? [{ ...v, when: rest }] : [];
+      if (ck in rest && String(rest[ck]) !== String(cp.default)) return [];
+      return [{ ...v, when: { ...rest, [ck]: value } }];
+    });
+  }
+  return reading;
+}
+
 /* A code prop the mapping joins to a design prop of another name (checked to Selected, chevron to Show chevron, a
    self leg's styleOption to Style): it takes the design's key and name, and its values the design's, in the prop and every
    variant's \`when\`; the join is the person's, not a guess. `joins` is the map's props (design key to arg, `{ arg, values }`,
@@ -5009,29 +5049,7 @@ async function main() {
       // a code boolean that is a value of one of the design's enums (a button's Loading, which the design draws as
       // State=Loading): the enum takes the value, and the boolean goes; a combination the design cannot draw (loading
       // while hovered) goes with it. Matched by name, where the code's enum lacks the value and nothing else is named so
-      const squash = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
-      {
-      for (const [bk, bp] of Object.entries(fromCode.props)) {
-        if (bp.type !== 'boolean' || figmaContract.props[bk]) continue;
-        const hits = Object.entries(figmaContract.props).filter(([, fp]) => fp.type === 'enum' && fp.values.some((v) => squash(v) === squash(bp.figma || bk)));
-        if (hits.length !== 1) continue;
-        const [dk, dp] = hits[0];
-        const value = dp.values.find((v) => squash(v) === squash(bp.figma || bk));
-        const ck = Object.keys(fromCode.props).find((k) => fromCode.props[k].type === 'enum' && (k === dk || squash(fromCode.props[k].figma || k) === squash(dp.figma || dk)));
-        if (!ck || fromCode.props[ck].values.includes(value) || (bp.shows || []).length) continue;
-        const cp = fromCode.props[ck];
-        cp.values = dp.values.filter((v) => cp.values.includes(v) || v === value).concat(cp.values.filter((v) => !dp.values.includes(v) && v !== value));
-        delete fromCode.props[bk];
-        A.add('boolean-as-enum-value', `props.${ck}.values`);
-        fromCode.variants = fromCode.variants.flatMap((v) => {
-          if (!(bk in v.when)) return [v];
-          const { [bk]: on, ...rest } = v.when;
-          if (on !== true && on !== 'true') return Object.keys(rest).length ? [{ ...v, when: rest }] : [];
-          if (ck in rest && String(rest[ck]) !== String(cp.default)) return [];
-          return [{ ...v, when: { ...rest, [ck]: value } }];
-        });
-      }
-      }
+      booleansAsEnumValues(fromCode, figmaContract.props, (L.m || {}).axes, (k) => A.add('boolean-as-enum-value', k));
       const said = (id) => fromCode.variants.some((v) => Object.keys(v.set || {}).some((k) => k.split('.')[0] === id) || Object.values(v.set || {}).includes(id) || (v.add || {})[id] || Object.values(v.add || {}).some((c) => c && c.parent === id) || (v.remove || []).includes(id));
       // a wrapper the markup needs (a list's li) that the design does not draw, holding one layer at that layer's
       // size and styling nothing: drawn the same without it, so its layer sits where it sits

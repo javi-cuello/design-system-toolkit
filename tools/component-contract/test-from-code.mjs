@@ -2958,6 +2958,18 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('a boolean with no declared default and no starting value is sent unset; one declared or started is sent as it is',
     'checked' in s && s.checked === undefined && s.defaultChecked === undefined && s.disabled === false && s.open === false && s.shown === true && props.checked.default === false, JSON.stringify(s));
 }
+{ // a code boolean the mapping sets as one option of a design enum (State Focus: { defaultOpen: true }) is that value
+  const { booleansAsEnumValues } = await import('./from-code.mjs');
+  const design = { state: { type: 'enum', values: ['rest', 'focus', 'hover', 'press'], default: 'rest', role: 'interaction', figma: 'State' } };
+  const reading = () => ({ props: { defaultOpen: { type: 'boolean', default: false, code: 'defaultOpen', figma: 'Default open' }, state: { type: 'enum', values: ['rest', 'hover', 'press'], default: 'rest', role: 'interaction', code: '__state', figma: 'State' } },
+    variants: [{ when: { defaultOpen: true }, add: { menu: {} } }, { when: { defaultOpen: true, state: 'hover' }, set: { a: 1 } }, { when: { size: 'md', defaultOpen: true }, set: { b: 1 } }] });
+  const axes = { State: { Rest: {}, Hover: { pseudo: 'hover' }, Focus: { defaultOpen: true }, Press: { pseudo: 'active' } } };
+  const said = [], r = booleansAsEnumValues(reading(), design, axes, (k) => said.push(k));
+  ok('a boolean the mapping sets as a state option is that state: the prop goes, the state takes the value, a combination at another state goes',
+    !r.props.defaultOpen && r.props.state.values.join() === 'rest,focus,hover,press' && JSON.stringify(r.variants.map((v) => v.when)) === '[{"state":"focus"},{"size":"md","state":"focus"}]' && said.join() === 'props.state.values', JSON.stringify(r));
+  const two = booleansAsEnumValues(reading(), design, { State: { Focus: { defaultOpen: true, size: 'md' } } }), none = booleansAsEnumValues(reading(), design, null);
+  ok('…and an option that sets more than the boolean, or no mapping, leaves it a prop of its own', !!two.props.defaultOpen && !!none.props.defaultOpen && none.variants.length === 3);
+}
 { // a design boolean the mapping draws false by a text left empty (a card's status line, False: { status: '' }) is read as that boolean
   const { emptyShows, emptiedArgs, onlyInCode, stateHidden, designCombo, subjectOf, forcedFocus } = await import('./from-code.mjs');
   const design = { showStatus: { type: 'boolean', default: true, figma: 'Show status', shows: ['status'] } };
