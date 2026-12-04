@@ -2,12 +2,13 @@
 // eval.mjs: its field key, its counts, and the ratchet that holds them. Run: node tools/component-contract/test-eval.mjs
 import assert from 'node:assert';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
-import { drawSettings, ownerSilent, busyRead, UNANSWERED } from './to-figma.mjs';
+import { drawSettings, ownerSilent, busyRead, UNANSWERED, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
 import { chromeMajor, chromeVersion } from '../shared/cdp.mjs';
@@ -1417,6 +1418,68 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     back.unmeasured === 'font not in the cloud: Inter Display Semi Bold; upload it to the Figma account' && !back.rows && JSON.stringify(verified) === '["d-dot"]' && said.includes('a-tag: not measured: font not in the cloud: Inter Display Semi Bold; upload it to the Figma account') && process.exitCode === rc, { back, verified, said });
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
+
+// draw: a run stopped partway keeps each reading it finished, a re-run draws only the rest, and a kill during a write
+// leaves the old file whole (2026-12-04: a 40-minute run stopped at 45 of 63 and 62 readings stayed stale)
+{
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-keep-'));
+  fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true });
+  const lockWas = process.env.TOOLKIT_LOCK_DIR; const lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-keep-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
+  for (const [f, name] of [['aa', 'Aa'], ['bb', 'Bb'], ['cc', 'Cc']]) {
+    fs.mkdirSync(path.join(home, 'components', f), { recursive: true });
+    fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }));
+  }
+  const where = { projectDir: home, paths: { components: path.join(home, 'components') } };
+  const calls = [], runs = () => calls.filter((a) => a.includes('--run')).map((a) => a[a.indexOf('--folder') + 1]);
+  let boom = 'cc';
+  const fake = (args) => {
+    calls.push(args);
+    const folder = args[args.indexOf('--folder') + 1];
+    if (args.includes('--lookup')) { fs.writeFileSync(args[args.indexOf('--lookup') + 1], '{}'); return { ok: true, out: 'keys looked up once for 3 component(s) in 1.0s\n' }; }
+    if (args.includes('--run')) { if (folder === boom) throw new Error('killed'); return { ok: true, out: `${folder}: drawn in 1.0s\n` }; }
+    fs.writeFileSync(path.join(home, 'round-trip', `${folder}.roundtrip.json`), JSON.stringify({ rows: [], combinations: 1, geometry: [] }));
+    return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
+  };
+  const S = drawSettings({ libKey: 'L', lib: {} });
+  const go = (o = {}) => { const log = console.log; console.log = () => {}; try { calls.length = 0; draw(where, 'x', 'F', [], { run: fake, settings: S, keepUnchanged: true, ...o }); } finally { console.log = log; } };
+  const reading = (f) => path.join(home, 'round-trip', `${f}.roundtrip.json`);
+  let threw = null; try { go(); } catch (e) { threw = e; }
+  const t = JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).figma || {};
+  ok('draw: a run stopped at the third component keeps the first two readings, each noted in taken.json', threw && fs.existsSync(reading('aa')) && fs.existsSync(reading('bb')) && !fs.existsSync(reading('cc')) && t.aa && t.bb && !t.cc, { threw: String(threw), t: Object.keys(t) });
+  { // a throw mid-drawing leaves that component's last reading whole
+    fs.writeFileSync(reading('cc'), '{"old":1}\n'); boom = 'cc'; let again = null; try { go({ keepUnchanged: false }); } catch (e) { again = e; }
+    ok('draw: a throw while a component is drawn puts its last reading back', again && fs.readFileSync(reading('cc'), 'utf8') === '{"old":1}\n'); fs.rmSync(reading('cc')); }
+  boom = null; go();
+  ok('draw: a re-run with --keep-unchanged draws only the component the stopped run did not finish', JSON.stringify(runs()) === '["cc"]', runs());
+  // a write interrupted between the temp file and the rename leaves the old reading whole
+  const before = fs.readFileSync(reading('aa'), 'utf8');
+  const rename = fs.renameSync; let killed = false;
+  fs.renameSync = (a, b) => { if (String(b).endsWith('aa.roundtrip.json')) { killed = true; throw new Error('killed mid-write'); } return rename(a, b); };
+  try { writeKept(reading('aa'), JSON.stringify({ rows: [{ at: 'x' }], combinations: 9 }) + '\n'); } catch { /* the kill */ } finally { fs.renameSync = rename; }
+  ok('writeKept: a kill during a write leaves the old reading whole and parseable', killed && fs.readFileSync(reading('aa'), 'utf8') === before && JSON.parse(before).combinations === 1);
+  { // to-figma's own reading write (its --verify path calls writeReading, never writeFileSync on the reading)
+    const rt = path.join(home, 'round-trip', 'dd.roundtrip.json'); fs.writeFileSync(rt, '{"old":1}\n');
+    fs.renameSync = (a, b) => { if (String(b).endsWith('dd.roundtrip.json')) throw new Error('killed mid-write'); return rename(a, b); };
+    try { writeReading(rt, '{"new":2}\n'); } catch { /* the kill */ } finally { fs.renameSync = rename; }
+    ok('to-figma --verify: a kill while the reading is written leaves the old one whole', fs.readFileSync(rt, 'utf8') === '{"old":1}\n');
+    ok('to-figma: the reading is written only through writeReading', /writeReading\(rtOut, body\)/.test(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'to-figma.mjs'), 'utf8')));
+    fs.rmSync(rt); }
+  ok('writeKept: a killed write leaves no .tmp behind', !fs.readdirSync(path.join(home, 'round-trip')).some((f) => f.endsWith('.tmp')), fs.readdirSync(path.join(home, 'round-trip')));
+  { // a .tmp a SIGKILL left in the round-trip folder is swept as a draw starts
+    const stray = path.join(home, 'round-trip', 'aa.roundtrip.json.99999.tmp'); fs.writeFileSync(stray, '{"half');
+    go({ keepUnchanged: true });
+    ok('draw: a *.tmp left by a killed write is swept as a draw starts', !fs.existsSync(stray)); }
+  { // a plain failure's removed reading stays removed when a later throw comes in the retry pass
+    fs.mkdirSync(path.join(home, 'components', 'ee'), { recursive: true }); fs.mkdirSync(path.join(home, 'components', 'ff'), { recursive: true });
+    for (const [f, n] of [['ee', 'Ee'], ['ff', 'Ff']]) fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component: n, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }));
+    fs.writeFileSync(reading('ff'), '{"old":1}\n');
+    const was = fake, seen = {};
+    const run = (args) => { const f = args[args.indexOf('--folder') + 1]; if (args.includes('--run') && f === 'ff') return { ok: false, out: 'ff: not drawn\n' }; if (args.includes('--run') && f === 'ee') { if (seen.ee) throw new Error('killed in the retry'); seen.ee = 1; return { ok: false, out: `ee: refused\n${UNANSWERED}["an icon"]\n` }; } return was(args); };
+    let again = null; try { go({ keepUnchanged: false, run }); } catch (e) { again = e; }
+    ok('draw: a throw in the retry pass does not put back a reading a plain failure removed', again && /retry/.test(again.message) && !fs.existsSync(reading('ff')), { again: String(again), there: fs.existsSync(reading('ff')) }); }
+  fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
+  fs.rmSync(home, { recursive: true, force: true });
+}
 
 // draw: the Figma leg's runner, to-figma faked: its keys looked up once for the run, each step timed, an unchanged
 // drawing kept

@@ -63,7 +63,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, drawRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, drawRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -1389,6 +1389,8 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   }).map(({ folder }) => folder));
   const drawn = (f) => asked.some((x) => x.folder === f) && !kept.has(f);
   for (let moved = true; moved;) { moved = false; for (const f of [...kept]) if ([...closureOf(lib, [f])].some((g) => g !== f && drawn(g))) { kept.delete(f); moved = true; } }
+  // (a *.tmp a killed write left in the round-trip folder, swept: writeKept's temp files, <file>.<pid>.tmp)
+  try { for (const f of fs.readdirSync(dir)) if (/\.tmp$/.test(f)) fs.rmSync(path.join(dir, f), { force: true }); } catch { /* none */ }
   const todo = [];
   for (const { folder, contract } of asked) {
     if (kept.has(folder)) { console.log(`${folder}: unchanged since ${(drawnAt[folder] || taken[folder]).at || 'its last drawing'}`); continue; }
@@ -1402,11 +1404,14 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
     const said = l.out.trim().split('\n').pop();
     if (l.ok && fs.existsSync(file)) { looked = lookedHere = file; console.log(said); runLookup = +((said.match(/ in ([\d.]+)s$/) || [])[1]) || null; } else console.log(`keys not looked up once for the run${said ? ` (${said})` : ''}: each drawing looks up its own`);
   }
+  let inFlight = null;
   try {
     for (const { folder, contract, file } of todo) {
+      inFlight = null;
       // the last run's reading goes first: a drawing that fails now must not be counted by the last one's rows
       const last = fs.existsSync(reading(folder)) ? fs.readFileSync(reading(folder)) : null;
       fs.rmSync(reading(folder), { force: true });
+      inFlight = { folder, last };
       const step = (args) => run([file, ...args, '--project', label, '--into', into, '--library', file, '--folder', folder]);
       // a drawing still holding the file (one that failed lets go within a minute), or a connection that dropped, is waited
       // out: 15 s, eight times (a failed one lets go within two minutes), then it counts as a failure
@@ -1415,7 +1420,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       for (let i = 0; i < 8 && !d.ok && /still running in this file|Unable to establish connection/.test(d.out); i++) { execFileSync('sleep', ['15']); d = drawIt(); }
       // a scratch file another project claims refuses every drawing alike: a setup error, not a reading, so the last
       // reading goes back and the run stops at once
-      if (!d.ok && /refused: \S+ is \S+'s scratch file/.test(d.out)) { fs.unlinkSync(file); if (last) fs.writeFileSync(reading(folder), last); console.log(`${folder}: ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; return; }
+      if (!d.ok && /refused: \S+ is \S+'s scratch file/.test(d.out)) { fs.unlinkSync(file); if (last) writeKept(reading(folder), last); console.log(`${folder}: ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; return; }
       // a library import (a component, icon, style, variable or image) unanswered, which fails the drawing (to-figma's
       // or a read of the file's own Figma, busy, left unanswered: the runner's `unanswered:` line, unansweredFrom; a font
       // that never loads is the machine's, and stays a row of the reading)
@@ -1426,7 +1431,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
         const silent = unansweredFrom(out);
         if (!silent.length) return false;
         fails = 0;
-        if (last) { fs.writeFileSync(reading(folder), last); noteTaken(where.projectDir, 'figma', folder, contract, true); }
+        if (last) { writeKept(reading(folder), last); noteTaken(where.projectDir, 'figma', folder, contract, true); }
         unanswered.push(folder);
         // (what went unanswered said: a run that keeps failing names the import to look at; a read of the file's own,
         // Figma busy, said as that, with the step the drawing was refused at)
@@ -1444,7 +1449,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       { const s = silenced(d.out); if (s) { fs.unlinkSync(file); if (s === 'stop') return; continue; } }
       // one that cannot be measured where it was drawn (a font Figma's cloud lacks): its reason kept as its reading, no rows
       { const why = (d.out.match(new RegExp(`^${UNMEASURED}(.*)$`, 'm')) || [])[1];
-        if (why) { fs.unlinkSync(file); fs.writeFileSync(reading(folder), JSON.stringify({ component: contract.component, unmeasured: why }, null, 2) + '\n'); console.log(`${folder}: not measured: ${why}`); fails = 0; continue; } }
+        if (why) { fs.unlinkSync(file); writeKept(reading(folder), JSON.stringify({ component: contract.component, unmeasured: why }, null, 2) + '\n'); console.log(`${folder}: not measured: ${why}`); fails = 0; continue; } }
       if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
       // to-figma's own line, with its lookup and drawing times
       const drew = d.out.split('\n').find((l) => /keys looked up: /.test(l));
@@ -1466,7 +1471,12 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: { ...from[folder], ...(said('unanswered') && { lookup: said('unanswered') }) }, into, unfound: said('unfound'), toolkit: toolkitCommit() });
       noteTimes(where.projectDir, 'figma', folder, { at: new Date().toISOString(), times: { ...times, ...(runLookup != null && { runLookup }) } });
     }
+    inFlight = null;
     if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, run, looked, settings, runLookup });
+  } catch (e) {
+    // (a drawing cut off by a throw leaves its last reading whole, as a refused one does; taken.json still describes it)
+    if (inFlight && inFlight.last && !fs.existsSync(reading(inFlight.folder))) writeKept(reading(inFlight.folder), inFlight.last);
+    throw e;
   } finally {
     for (const { file } of todo) fs.rmSync(file, { force: true });
     if (lookedHere) fs.rmSync(lookedHere, { force: true });

@@ -55,6 +55,13 @@ const req = createRequire(import.meta.url);
 const DQ = JSON.stringify(DATA_NS);
 /* A node's private plugin data under `key`, as code: where a drawing by code from before the move to shared plugin data
    left its record or its hold, read too, so every route sees the same; '' where it is refused (Figma's cloud). */
+/* A reading written whole and renamed into place: a kill mid-write leaves the old file whole, never half of the new one. */
+/* The reading's write at --verify: unchanged ones are left alone, a changed one is replaced whole (writeKept). */
+export function writeReading(file, body) { if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== body) writeKept(file, body); }
+export function writeKept(file, body) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  try { fs.writeFileSync(tmp, body); fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+}
 export const PRIVATE = (node, key) => `(() => { try { return ${node}.getPluginData(${JSON.stringify(key)}); } catch (e) { return ''; } })()`;
 const { nameOf } = req('../snapshot/graph.cjs');
 const { expand } = req('./derive.cjs');
@@ -3974,7 +3981,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         const rtOut = path.join(path.dirname(report), `${path.basename(report, '.json')}.roundtrip.json`);
         // (the walked drawing kept beside the rows, so a report measures it again against the store as it is then)
         const body = JSON.stringify({ component: p.name, route, combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), ...(rt.notCompared && { notCompared: rt.notCompared }), rows: rt.rows, ...(geo && { geometry: geo }), walked: packWalked(comp) }, null, 2) + '\n';
-        if (!fs.existsSync(rtOut) || fs.readFileSync(rtOut, 'utf8') !== body) fs.writeFileSync(rtOut, body);
+        writeReading(rtOut, body);
         geoMs = Date.now() - tr;
         console.log(`${p.name} as drawn, against the library's own: ${rt.rows.length ? `${rt.rows.length} difference(s)` : 'the same'} over ${rt.combinations} combination(s), ${!geo ? 'geometry not compared (no stored figma.json)' : geo.length ? `${geo.length} geometry row(s)` : 'geometry the same'} — ${path.relative(process.cwd(), rtOut)}`);
         for (const r of rt.rows.slice(0, 12)) console.log(`  ${r.at}: library ${JSON.stringify(r.library)}, drawn ${JSON.stringify(r.drawn)} (${r.in}/${rt.combinations})`);
