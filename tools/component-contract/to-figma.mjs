@@ -1017,22 +1017,28 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const busyError = () => Object.assign(new Error(`Figma busy: refused at ${busy.at}`), { busy: busy.row });
   // three library imports in a row left unanswered: the library, or Figma's servers, are not answering, and each more
   // costs 16 s; a drawing of many parts, each importing, outran its nine minutes (2026-12-04). The rest are not asked,
-  // said as no answer as the variables' breaker below says it, so the drawing is still refused
-  let importSilence = 0;
+  // said as no answer as the variables' breaker below says it, so the drawing is still refused. Only an import asked with
+  // none other in flight counts: a burst asked side by side (the style sets, a set's styles) is slow together, and four
+  // of it waiting is not the library silent four times
+  let importSilence = 0, importsOut = 0;
   const answer = async (what, f, kind = 'import') => {
     if (gone()) throw new Error('this drawing was given up on; it stopped');
     if (busy) throw busyError();
     if (kind === 'import' && importSilence >= 3) { missing.add(`${what} (no answer: the library answered none of the last three)`); throw Object.assign(new Error(`${what}: not asked, the library answered none of the last three`), { silent: true }); }
     const w = WAITS[kind];
-    for (let i = 0; i < w.tries; i++) {
-      step(what, true);
-      // (a read of the file's own keeps the beat while it waits its minute, so no other drawing takes the file for a
-      // stalled one; a drawing given up on beats no more)
-      const beat = kind === 'local' ? setInterval(() => { if (!gone()) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000) : null;
-      let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), new Promise((res) => { t = setTimeout(() => res(null), w.ms); })]); clearTimeout(t); clearInterval(beat);
-      if (r && 'v' in r) { if (kind === 'import') importSilence = 0; return r.v; } if (r) { if (kind === 'import') importSilence = 0; throw r.e; }
-    }
-    if (kind === 'import') importSilence++;
+    const alone = kind === 'import' && importsOut === 0;
+    if (kind === 'import') importsOut++;
+    try {
+      for (let i = 0; i < w.tries; i++) {
+        step(what, true);
+        // (a read of the file's own keeps the beat while it waits its minute, so no other drawing takes the file for a
+        // stalled one; a drawing given up on beats no more)
+        const beat = kind === 'local' ? setInterval(() => { if (!gone()) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000) : null;
+        let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), new Promise((res) => { t = setTimeout(() => res(null), w.ms); })]); clearTimeout(t); clearInterval(beat);
+        if (r && 'v' in r) { if (kind === 'import') importSilence = 0; return r.v; } if (r) { if (kind === 'import') importSilence = 0; throw r.e; }
+      }
+    } finally { if (kind === 'import') importsOut--; }
+    if (alone) importSilence++;
     if (kind === 'local') { if (!busy) busy = { row: `${what} (${w.said})`, at: [doing.variant, doing.part, what].filter(Boolean).join(' › ') }; throw busyError(); }
     missing.add(`${what} (${w.said})`);
     throw Object.assign(new Error(`${what}: Figma gave no answer`), { silent: true });

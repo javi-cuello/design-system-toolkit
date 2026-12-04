@@ -2424,6 +2424,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…three library imports unanswered in a row: the next is not asked, said as no answer, so the drawing is still refused',
       four !== 'held' && waited(/› Gone[123] Gone[123]$/) === '8000,8000,8000,8000,8000,8000' && waited(/› Gone4 Gone4$/) === ''
       && four.missing.includes('Gone4 Gone4 (no answer: the library answered none of the last three)') && unansweredOf(four.missing).length === 4, { missing: four && four.missing, waits });
+    // (only imports asked one after another count: a burst asked side by side, slow together, is not the library's
+    // silence three times, so the import after it is still asked; after review)
+    waits.length = 0;
+    const burst = await draw('Hi', { gone1: gones.gone1 }, {}, { variants: { Cell: { Cell: 'k-cell' }, Gone1: { Gone1: 'k-gone1' } }, sets: { A: 'k-goneA', B: 'k-goneB', C: 'k-goneC', D: 'k-goneD' } });
+    ok('…a side-by-side burst of four unanswered imports does not trip the breaker: the next import is asked',
+      burst !== 'held' && waited(/› Gone1 Gone1$/) === '8000,8000' && !burst.missing.some((m) => /none of the last three/.test(m)), { missing: burst && burst.missing, waits });
     ok('…eval reads what went unanswered from the runner\'s one line of JSON, a layer name\'s commas and colons whole, never from the prose',
       JSON.stringify(unansweredFrom('refused: an import went unanswered: Row, a: b (no answer)\nunanswered: ["Row, a: b (no answer)"]\n')) === '["Row, a: b (no answer)"]'
       && JSON.stringify(unansweredFrom('refused: an import went unanswered: Space/150 (no answer)\n')) === '[]');

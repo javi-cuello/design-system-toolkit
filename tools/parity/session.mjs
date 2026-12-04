@@ -71,7 +71,10 @@ export function inputsHash(repo, inputs, command = '', skip = []) {
    a repo sets that elsewhere, each keeps its own build.
    Built beside `out` and swapped in, so a site serving `out` never sees it
    half-written; a failed build leaves the last good one. */
-export function buildStories(repo, build, out, say = () => {}, label = path.basename(repo)) {
+// the build's bound, and so the wait for another's (with a margin) and a lock's age past which it is stale: a storybook
+// build takes minutes, so one past half an hour is hung, and its waiters would otherwise wait forever
+const BUILD_MS = 30 * 60000;
+export function buildStories(repo, build, out, say = () => {}, label = path.basename(repo), { timeout = BUILD_MS } = {}) {
   // run where the project says (`build.dir`, a workspace's own package), else at the repo's root
   const cwd = build.dir ? path.join(repo, build.dir) : repo;
   /* Their packages, installed first where the project says how (`build.install`) and its
@@ -99,15 +102,17 @@ export function buildStories(repo, build, out, say = () => {}, label = path.base
   // one build of a folder at a time, the others waiting for it and then reusing it: eval.mjs's --jobs workers, each a
   // session of its own, all built into one folder from none, and each's failure or half-written build was another's
   // (2026-12-04). The stamp is read under the lock, so a build is trusted only once it finished and was swapped in
-  const free = holdBuild(lock, say);
+  const free = holdBuild(lock, say, { wait: timeout + 5 * 60000, stale: timeout + 5 * 60000 });
   try {
+    // (a dead run's next and old folders, removed under the lock: never a live run's)
+    for (const f of own.slice(4)) { const pid = +f.match(/-(\d+)$/)[1]; if (!alive(pid)) fs.rmSync(f, { recursive: true, force: true }); }
     if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === hash) { say('build reused — none of its inputs changed'); return false; }
     say('building…');
     // (this process's own next and old folders: a build left by a run that died is never another's)
     fs.rmSync(next, { recursive: true, force: true });
     const t = Date.now();
-    try { execSync(build.run.replace('{out}', next), { cwd, stdio: 'pipe', maxBuffer: 256e6 }); }
-    catch (e) { fs.rmSync(next, { recursive: true, force: true }); throw new Error(`the build failed — nothing was measured:\n${String(e.stdout || '').split('\n').slice(-30).join('\n')}\n${String(e.stderr || '').split('\n').slice(-30).join('\n')}`); }
+    try { execSync(build.run.replace('{out}', next), { cwd, stdio: 'pipe', maxBuffer: 256e6, timeout, killSignal: 'SIGKILL' }); }
+    catch (e) { fs.rmSync(next, { recursive: true, force: true }); if (e.code === 'ETIMEDOUT' || (e.signal === 'SIGKILL' && Date.now() - t >= timeout)) throw new Error(`the build outran its ${timeout / 1000} s and was stopped — nothing was measured: ${build.run}`); throw new Error(`the build failed — nothing was measured:\n${String(e.stdout || '').split('\n').slice(-30).join('\n')}\n${String(e.stderr || '').split('\n').slice(-30).join('\n')}`); }
     fs.writeFileSync(path.join(next, '.parity-hash'), hash);
     // the old one set aside, the new one in, then the old removed: nothing serves an empty folder
     fs.rmSync(old, { recursive: true, force: true });
@@ -119,21 +124,34 @@ export function buildStories(repo, build, out, say = () => {}, label = path.base
   } finally { free(); }
 }
 
+/* Whether a process lives (one of another user's, refused a signal, does). */
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
 /* A build folder's lock, held by this process until the function it returns is called: a folder made beside it
-   (mkdir, which only one process wins), holding the holder's pid. One whose holder has died is taken over; a wait is
-   said once. Synchronous, as the build is. */
-export function holdBuild(lock, say = () => {}) {
-  const pidFile = path.join(lock, 'pid');
-  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+   (mkdir, which only one process wins), holding the holder's pid, let go only while it still holds this one's (one
+   taken over meanwhile is its taker's). One whose holder has died, or older than `stale`, is taken over by moving it
+   aside (rename, which only one taker wins; one found to be a live holder's after the move is put back); a wait is said
+   once, and one past `wait` fails naming the holder. Synchronous, as the build is. */
+export function holdBuild(lock, say = () => {}, { wait = BUILD_MS + 5 * 60000, stale = wait } = {}) {
+  const pidFile = path.join(lock, 'pid'), me = String(process.pid), t0 = Date.now();
+  const pidIn = (dir) => { try { return +fs.readFileSync(path.join(dir, 'pid'), 'utf8') || 0; } catch { return 0; } };
   for (let said = false; ;) {
-    try { fs.mkdirSync(lock); fs.writeFileSync(pidFile, String(process.pid)); return () => fs.rmSync(lock, { recursive: true, force: true }); }
+    try { fs.mkdirSync(lock); fs.writeFileSync(pidFile, me); return () => { if (String(pidIn(lock)) === me) fs.rmSync(lock, { recursive: true, force: true }); }; }
     catch (e) { if (e.code !== 'EEXIST') throw e; }
-    let pid = 0, age = 0;
-    try { pid = +fs.readFileSync(pidFile, 'utf8'); } catch { try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { continue; } }
-    // (a holder gone, or one that died between making the folder and naming itself, a minute on: taken over)
-    if ((pid && !alive(pid)) || (!pid && age > 60000)) { fs.rmSync(lock, { recursive: true, force: true }); continue; }
-    if (!said) { say(`another run is building into ${lock.replace(/\.lock$/, "")}${pid ? ` (pid ${pid})` : ''}: waiting for it`); said = true; }
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+    let age; try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { continue; }
+    const pid = pidIn(lock);
+    // (a holder gone, one that died between making the folder and naming itself a minute on, or one past the bound)
+    if ((pid && !alive(pid)) || (!pid && age > 60000) || age > stale) {
+      const aside = `${lock}.dead-${process.pid}`;
+      try { fs.renameSync(lock, aside); } catch { continue; }
+      // (moved, it was another taker's fresh lock, not the one judged dead: put back where it was)
+      if (pidIn(aside) !== pid) { try { fs.renameSync(aside, lock); continue; } catch { /* a newer one in its place: this one's holder lets go of nothing */ } }
+      fs.rmSync(aside, { recursive: true, force: true });
+      continue;
+    }
+    if (Date.now() - t0 > wait) throw new Error(`waited ${Math.round((Date.now() - t0) / 1000)} s for ${pid ? `pid ${pid}` : 'a run that named no pid'} building into ${lock.replace(/\.lock$/, '')}: stop it, or remove ${lock} if nothing is building`);
+    if (!said) { say(`another run is building into ${lock.replace(/\.lock$/, '')}${pid ? ` (pid ${pid})` : ''}: waiting for it`); said = true; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(500, wait));
   }
 }
 

@@ -147,3 +147,42 @@ console.log('sharedPages: ok');
   assert.deepEqual(walkRepo(r, ['.css']).map((f) => path.relative(r, f)), [path.join('src', 'a.css')], 'a run\'s next, old and lock beside a build folder are not source');
   fs.rmSync(r, { recursive: true, force: true });
 }
+// the build lock, after review: a lock is let go only while it is still its own (a waiter that took over a dead one
+// meanwhile keeps it); a wait is bounded, failing with a line naming the holder; a lock older than the bound is stale
+// though its holder lives; a dead run's next and old folders are removed under the lock; the build itself is bounded
+{
+  const { holdBuild, buildStories } = await import('./session.mjs');
+  const { spawnSync } = await import('node:child_process');
+  const deadPid = spawnSync(process.execPath, ['-e', '']).pid;
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-lock-')), lock = path.join(d, 'build.lock');
+  const free = holdBuild(lock);
+  fs.writeFileSync(path.join(lock, 'pid'), String(deadPid + 1));
+  free();
+  assert.ok(fs.existsSync(lock), 'a lock another took over is not let go by its old holder');
+  fs.rmSync(lock, { recursive: true, force: true });
+  // (held by a live process, this one's parent: waited on, then refused by name)
+  fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'pid'), String(process.ppid));
+  assert.throws(() => holdBuild(lock, () => {}, { wait: 300, stale: 60000 }), new RegExp(`waited .* for pid ${process.ppid} building into ${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/build`), 'a wait past its bound fails, naming the holder');
+  const old = new Date(Date.now() - 120000); fs.utimesSync(lock, old, old);
+  holdBuild(lock, () => {}, { wait: 300, stale: 60000 })();
+  assert.ok(!fs.existsSync(lock), 'a lock older than the bound is stale though its holder lives: taken over, then let go');
+  // two takers of one dead lock at once: one holds it at a time
+  fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'pid'), String(deadPid));
+  const spans = path.join(d, 'spans');
+  const taker = () => new Promise((done) => { const c = spawn(process.execPath, ['--input-type=module', '-e', `import fs from 'node:fs'; import { holdBuild } from ${JSON.stringify(new URL('./session.mjs', import.meta.url).href)}; const f = holdBuild(${JSON.stringify(lock)}); const a = Date.now(); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300); fs.appendFileSync(${JSON.stringify(spans)}, a + ' ' + Date.now() + '\\n'); f();`], { stdio: 'ignore' }); c.on('exit', done); });
+  await Promise.all([taker(), taker(), taker()]);
+  const s = fs.readFileSync(spans, 'utf8').trim().split('\n').map((l) => l.split(' ').map(Number)).sort((x, y) => x[0] - y[0]);
+  assert.ok(s.length === 3 && s.every((x, i) => i === 0 || x[0] >= s[i - 1][1]), `three takers of a dead lock hold it one at a time: ${JSON.stringify(s)}`);
+  assert.ok(!fs.existsSync(lock), 'and the last lets it go');
+  // a dead run's next and old folders beside the build: removed by the next build, under the lock
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-left-')); fs.writeFileSync(path.join(repo, 'in.txt'), 'x');
+  const out = path.join(d, 'build');
+  for (const f of [`build.next-${deadPid}`, `build.old-${deadPid}`]) fs.mkdirSync(path.join(d, f));
+  buildStories(repo, { run: `node -e "require('fs').mkdirSync(process.argv[1])" {out}`, inputs: ['in.txt'] }, out, () => {}, 'left');
+  assert.deepEqual(fs.readdirSync(d).filter((f) => f.startsWith('build')).sort(), ['build'], 'a dead run\'s next and old folders are removed');
+  // the build bounded: one that outruns it fails, saying so
+  fs.writeFileSync(path.join(repo, 'in.txt'), 'y');
+  assert.throws(() => buildStories(repo, { run: `node -e "setTimeout(() => {}, 5000)" {out}`, inputs: ['in.txt'] }, out, () => {}, 'left', { timeout: 300 }), /the build outran its 0\.3 s/, 'a build past its bound fails, said');
+  for (const f of [d, repo]) fs.rmSync(f, { recursive: true, force: true });
+  console.log('holdBuild: ok');
+}
