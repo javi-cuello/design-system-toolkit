@@ -783,6 +783,7 @@ tools/shared/test-text-units.mjs                                 -
 tools/shared/test-trial.mjs                                      -
 tools/shared/test-worktree.mjs                                   -
 tools/shared/test-status.mjs                                     -
+tools/shared/test-work-metrics.mjs                               -
 tools/skill-evals/test-eval.mjs                                  -
 tools/skill-evals/test-figma.mjs                                 -
 tools/snapshot/test-changes.cjs                                  -

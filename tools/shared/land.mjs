@@ -16,6 +16,7 @@
  * reset to the landed commit. Which commits are new is asked of git by content (git cherry), so a branch landed
  * before and committed on since brings only its new commits. Merge commits are not replayed: their parents' are.
  */
+import { record } from './work-metrics.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,6 +47,8 @@ function unqueue(main, b, outcome, said = []) {
   fs.mkdirSync(outcomes(main), { recursive: true });
   writeJSON(path.join(outcomes(main), `${encodeURIComponent(b.branch)}@${b.sha}`), { outcome, at: Date.now(), ...(outcome === 'red' && { outside: outsidePrint() }), ...(said.length && { said }) });
   if (readJSON(qfile(main, b.branch))?.sha === b.sha) fs.rmSync(qfile(main, b.branch), { force: true });
+  // and kept for good, unlike these outcomes: what work-metrics.mjs reads to say whether the method makes work better (§D 28)
+  try { record(main, b, outcome); } catch { /* a metric never blocks a land */ }
 }
 
 /* What a check reads outside the toolkit: each registered project's repo and design-system home, by its commit and
