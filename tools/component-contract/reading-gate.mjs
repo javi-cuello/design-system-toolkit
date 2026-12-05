@@ -1,19 +1,26 @@
 #!/usr/bin/env node
 /*
- * tools/component-contract/reading-gate.mjs — the land's gate on the self and second legs: a toolkit change cannot move a
- * project's accepted self or second reading unsaid. 2026-12-02: a land moved two projects' accepted readings and
+ * tools/component-contract/reading-gate.mjs — the land's gate on the self, second and browser legs: a toolkit change cannot move a
+ * project's accepted self, second or browser reading unsaid. 2026-12-02: a land moved two projects' accepted readings and
  * nothing at land time said so; the offline Figma gate (offline-figma.mjs) covers the Figma leg's drawing, this one
- * the two legs that read the toolkit's own rendering back (eval.mjs --self, --second).
+ * the legs that read the code back (eval.mjs --self, --second, and --browser, the project's own code as Chrome renders
+ * it: S0 F6). The browser leg needs Chrome and has no read cache (about 90 s for 32 components), so it has a trigger of
+ * its own, BROWSER_READER (from-code.mjs's closure, parity and shared/cdp among it, without eval.mjs): it is read
+ * only where that code moved, and on every such land where a project accepted browser readings. A browser leg it
+ * could not judge then (no Chrome, a component the base gave no count, a reading stopped for its time) is red, not a
+ * skip: land takes a skip as green, and a moved reading would pass unsaid. Where only eval.mjs and the rest of READER
+ * moved, the browser leg is not read.
  *
- * For each project with accepted self or second readings under a private root (projects.cjs privateRoots: the
+ * For each project with accepted self, second or browser readings under a private root (projects.cjs privateRoots: the
  * projects people own; a public root's libraries are held by their panels and the offline drawing): where
  * the self legs' code (READER: eval.mjs's and from-code.mjs's import closure and the house settings they read, by git
- * blob id) is its base's, nothing can move and nothing runs. Otherwise the project is copied into the temp folder
+ * blob id) is its base's, nothing can move and nothing runs; the browser leg is left out of the legs read unless its own
+ * code (BROWSER_READER) moved. Otherwise the project is copied into the temp folder
  * (trial.cjs copy: a land writes nothing into a project's tree), its accepted components read on the legs it accepted and
  * measured by the working tree's eval.mjs, and the same done by the base's own eval.mjs (its tools and standards taken
  * out once with git archive, on a copy of its own). Each side's counts are cached by its reader code, what the
  * project gives it (every file of the copy but its readings, and what it accepted) and the Chrome major (countsKey), so
- * lands over one base read it once, a landed change's reading is the next land's base, and a land again reads neither. The read cache (read-cache.mjs) is shared by both sides, so only what the change moves reaches Chrome. One
+ * lands over one base read it once, a landed change's reading is the next land's base, and a land again reads neither. The read cache (read-cache.mjs, the self and second legs') is shared by both sides, so only what the change moves reaches Chrome there. One
  * reading runs at a time (PARALLEL), a project's base before its change, and a side that could not be read leaves
  * the other unread (the project is a skip either way). The gate says each project's time and the whole.
  *
@@ -48,11 +55,16 @@ const { privateRoots } = req('../snapshot/projects.cjs');
    (figma-audit's services and probe), which eval.mjs reaches only for its draw. The token build and trial.cjs stay: the
    self legs run both (staleTokens refuses a reading on stale tokens, the write guard refuses a write). */
 export const READER = { entries: ['eval.mjs', 'from-code.mjs'], skip: ['offline-figma.mjs', 'reading-gate.mjs', '../figma-audit/services.mjs', '../figma-audit/probe.mjs'], also: ['../../standards/audit-settings.json', '../../standards/naming-preferences.json'] };
-export const LEGS = ['self', 'second'];
+export const LEGS = ['self', 'second', 'browser'];
+/* The browser read's own code: from-code.mjs's closure (parity, shared/cdp and what they import) and the house settings, but
+   not eval.mjs, which READER holds for the self legs. A browser reading is read only where this moved. */
+export const BROWSER_READER = { entries: ['from-code.mjs'], skip: [...READER.skip, 'eval.mjs'], also: READER.also };
+// (the legs said as a sentence: self and second, self, second and browser)
+const said = (legs) => (legs.length > 1 ? `${legs.slice(0, -1).join(', ')} and ${legs[legs.length - 1]}` : legs[0]);
 // (a leg's counts, its base and each derived one: `self`, `self left`, `self predicted`, `self strict`)
 const legOf = (key) => LEGS.find((l) => key === l || key.startsWith(`${l} `));
 
-/* What a project accepted on the self and second legs: every count of theirs accepted.json holds (eval.mjs counts()'s
+/* What a project accepted on the self, second and browser legs: every count of theirs accepted.json holds (eval.mjs counts()'s
    keys), the legs with rows, their components, and the file's hash; null where it holds none on either. */
 export function acceptedOf(home) {
   let raw, a; try { raw = fs.readFileSync(acceptedFile(home)); a = JSON.parse(raw); } catch { return null; }
@@ -83,6 +95,12 @@ export function inputsOf(dir, into = dir) {
   return h.digest('hex');
 }
 
+/* An accepted set without its browser counts, or null where it held nothing else. */
+export function withoutBrowser(acc) {
+  const accepted = Object.fromEntries(Object.entries(acc.accepted).filter(([k]) => legOf(k) !== 'browser'));
+  const legs = acc.legs.filter((l) => l !== 'browser');
+  return legs.length ? { ...acc, accepted, legs, components: [...new Set(Object.values(accepted).flatMap((cs) => Object.keys(cs)))].sort() } : null;
+}
 /* A side's counts cut to what the project accepted: each accepted count key, its accepted components. */
 const heldTo = (counts, accepted) => Object.fromEntries(Object.keys(accepted).map((k) => [k, Object.fromEntries(Object.keys(accepted[k]).filter((c) => (counts[k] || {})[c] !== undefined).map((c) => [c, counts[k][c]]))]));
 /* The accepted components a side gave no count on a leg it accepted them on (not read, or read stale): `leg component`. */
@@ -205,8 +223,10 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
   // (its copies gone once judged: a library's previews run to hundreds of megabytes)
   try { return await judgeCopied(); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   async function judgeCopied() {
+    // (the browser leg reads through Chrome: without one it cannot be judged, and what is not judged is a skip, never a pass)
+    if (acc.legs.includes('browser') && !chromeMajor()) return { lines: [`skip: ${name}: its accepted browser readings cannot be judged, no Chrome is installed here (CHROME names one)`], skipped: true, browserSkip: true };
     const no = copyInto(headRoot);
-    if (no) return { lines: [no] };
+    if (no) return { lines: [no], browserSkip: acc.legs.includes('browser') };
     // (the inputs, which key the base's counts, are the project as stored, taken before the re-derive below)
     const inputs = inputsOf(headRoot, headRoot);
     const key = countsKey(baseCode, label, inputs, acc);
@@ -243,29 +263,29 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
         return r;
       })),
     ]);
-    if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true };
+    if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true, browserSkip: acc.legs.includes('browser') };
     // (whole counts only are kept: one missing an accepted component would pass its fall on every land after)
     const baseGaps = b ? unmeasured(b.counts, acc.accepted) : [];
     if (b) { was = b.counts; if (!baseGaps.length) writeWhole(key, JSON.stringify(was)); }
     // (one stopped for its time is not judged, said; one that broke is this change's to answer)
-    if (now.error && now.slow) return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}`], skipped: true };
+    if (now.error && now.slow) return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}`], skipped: true, browserSkip: acc.legs.includes('browser') };
     if (now.error) return { lines: [...lines, `${name}: this change's reading failed: ${now.error}`], failed: true };
     // (an accepted component the base gave no count is not judged, each named: a fall nothing can see)
     const gaps = notJudged(was, now.counts, acc.accepted), skipped = gaps.length > 0;
     if (skipped) lines.push(`skip: ${name}: not judged, the base (${base.slice(0, 9)}) gave no count: ${gaps.join(', ')}`);
     const one = LEGS.filter((l) => !acc.legs.includes(l));
-    if (one.length) lines.push(`${name}: accepted its ${acc.legs.join(' and ')} leg only, its ${one.join(' and ')} not judged`);
+    if (one.length) lines.push(`${name}: accepted its ${said(acc.legs)} leg${acc.legs.length > 1 ? 's' : ''} only, its ${said(one)} not judged`);
     // (a component the base gave no rows on a leg is judged on none of that leg's counts)
     const gone = new Set(unmeasured(was, acc.accepted));
     const falls = fallsOf(was, now.counts, acc.accepted).filter((f) => !gone.has(`${legOf(f.leg)} ${f.component}`));
-    const skippedComponents = new Set(gaps.map((g) => g.split(' ').pop())).size;
+    const skippedComponents = new Set(gaps.map((g) => g.split(' ').pop())).size, browserSkip = gaps.some((g) => g.startsWith('browser'));
     const took = `${((Date.now() - t) / 1000).toFixed(1)}s, the base's ${cached ? 'counts reused' : 'read'}${headCached ? ', this change\'s counts reused' : ''}`;
-    if (!falls.length) return { judged: true, skipped, lines: [...lines, `${name}: every accepted ${acc.legs.join(' and ')} reading as at the base (${acc.components.length - skippedComponents} of ${acc.components.length}, ${took})`], skippedComponents };
+    if (!falls.length) return { judged: true, skipped, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - skippedComponents} of ${acc.components.length}, ${took})`], skippedComponents };
     const unsaid = falls.filter((f) => !excused.has(`${label}/${f.component}`));
     lines.push(`${name}: this change moves ${falls.length} accepted reading(s), ${unsaid.length} not named in a Reading trailer (${took}):`);
     for (const f of falls) { const why = excused.get(`${label}/${f.component}`); lines.push(`  ${f.leg} ${f.component}: ${f.fresh ? 'not counted' : f.was} → ${f.now ?? 'not measured'}${why ? `, as the change says: ${why}` : ''}`); }
     if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${[...new Set(unsaid.map((f) => `${name}/${f.component}`))].join(', ')}: <why>`);
-    return { judged: true, failed: unsaid.length > 0, skipped, skippedComponents, lines };
+    return { judged: true, failed: unsaid.length > 0, skipped, browserSkip, skippedComponents, lines };
   }
 }
 
@@ -289,10 +309,13 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
   const head = codeKey(repo, codeFiles(HERE, READER));
   if (sameKey(head, keyAt(repo, base, Object.keys(head)))) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); return 0; }
+  // (the browser leg only where its own code moved)
+  const browserHead = codeKey(repo, codeFiles(HERE, BROWSER_READER)), browserMoved = !sameKey(browserHead, keyAt(repo, base, Object.keys(browserHead)));
   const baseCode = closureAt(repo, base, READER);
   if (!baseCode) { say(`skip: the base (${base.slice(0, 9)}) has no self legs to read`); return 77; }
   const t0 = Date.now(), tasks = [];
   let skippedAny = false, skippedProjects = 0, skippedComponents = 0;
+  const browserUnjudged = [];
   // (the private roots only: the projects people own. A public root's libraries are held by their panels and the
   // offline drawing, and a cold read of one ran past 900 s)
   for (const root of privateRoots()) {
@@ -306,7 +329,12 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       const aliases = new Map(labels.map((l) => [aliasOf(l), l])), named = (l) => aliasOf(l);
       const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => privateLabels.has(lib), 'Reading');
       for (const r of refused) say(`refused: ${r}`);
-      for (const label of labels) tasks.push({ root, label, name: named(label), acc: acceptedOf(projects.layout(null, label).projectDir), excused });
+      for (const label of labels) {
+        const acc = acceptedOf(projects.layout(null, label).projectDir);
+        // (a project that accepted browser readings alone has no leg left to read: it is not judged, and nothing is said of it as skipped)
+        const kept = browserMoved || !acc.legs.includes('browser') ? acc : withoutBrowser(acc);
+        if (kept) tasks.push({ root, label, name: named(label), acc: kept, excused, browserMoved });
+      }
     });
   }
   // (by its real path: the store a copy registers is matched by it, and macOS's temp folder is a link)
@@ -332,18 +360,21 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       if (r.judged && !r.failed && !r.skipped) moved.push(task.name);
       if (r.failed) failed = true;
       if (r.skipped || !r.judged) skippedAny = true;
+      if (r.browserSkip && task.browserMoved) browserUnjudged.push(task.name);
       if (!r.judged) skippedProjects++;
       skippedComponents += r.skippedComponents || 0;
     }));
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
-  say(`self and second legs: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${judged} of ${tasks.length} project(s), ${PARALLEL()} reading(s) at a time`);
+  say(`self, second and browser legs: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${judged} of ${tasks.length} project(s), ${PARALLEL()} reading(s) at a time`);
   // (a project's push holds its readings to the toolkit commit they were read on (eval.mjs --check --pinned), so this
   // change leaves them current there and moves none unsaid: each project it moves is named, by its alias, as owing the
-  // re-pin, its readings read again on the landed commit (eval.mjs --refresh). Each project with accepted self or second
+  // re-pin, its readings read again on the landed commit (eval.mjs --refresh). Each project with accepted self, second or browser
   // readings judged here: one not judged is said as a skip above, never as owing)
   for (const name of moved.sort()) say(`re-pin owed: ${name}: its readings stay pinned to the toolkit they were read on until read again on this change once landed (eval.mjs --refresh)`);
+  // (a skip is green to the land, so a browser leg this change's code could move and nothing judged is refused outright)
+  if (browserUnjudged.length) { for (const n of browserUnjudged.sort()) say(`refused: ${n}: its browser readings were not judged (each skip said above) and this change moves the browser read's code: judge them (Chrome installed, every accepted component read at the base), then land`); return 1; }
   if (failed) { say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…)'); return 1; }
-  if (!judged) { say('skip: no project with accepted self and second readings could be judged here'); return 77; }
+  if (!judged) { say('skip: no project with accepted self, second or browser readings could be judged here'); return 77; }
   if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, skippedComponents && `${skippedComponents} component(s)`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;
 }

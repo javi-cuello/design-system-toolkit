@@ -220,7 +220,7 @@ test('the session start: a project hears, once, each accepted reading a land mov
   fs.mkdirSync(path.join(p, 'figma-design-system')); fs.writeFileSync(path.join(p, 'figma-design-system', 'design-system-context.md'), '# proj\n');
   commit(tk, 'tools/x.mjs', `reader\n\nReading: ${aliasOf('proj')}/box, p-00000000/rule: the reader now reads one more row`);
   const first = R.startLines(p, tk).join('\n');
-  assert.match(first, new RegExp(`moved the accepted self or second readings of ${aliasOf('proj')} `), 'named by its alias, as the trailer names it');
+  assert.match(first, new RegExp(`moved the accepted self, second or browser readings of ${aliasOf('proj')} `), 'named by its alias, as the trailer names it');
   assert.match(first, /[0-9a-f]{10} · box: the reader now reads one more row/);
   assert.doesNotMatch(first, /rule/, 'another project\'s component is not this one\'s');
   assert.doesNotMatch(R.startLines(p, tk).join('\n'), /box/, 'heard once, then not again');

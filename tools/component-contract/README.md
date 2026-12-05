@@ -50,7 +50,7 @@ node tools/component-contract/eval.mjs --projects <label,label…> --offline-fig
 node tools/component-contract/offline-figma.mjs --check-registered   # every round-trip library's, as bin/check runs it
 node tools/component-contract/offline-figma.mjs --draw <out.json> <label,label…>   # libraries' panels drawn, as JSON; the gate runs HEAD's own code and only draws with the base's
 node tools/component-contract/offline-figma.mjs --node-sets <plugin-api.d.ts>   # the stand-in's node types, made again from the plugin typings
-node tools/component-contract/reading-gate.mjs --check-registered   # every project's accepted self and second readings, re-read under this change's code and its base's, as bin/check runs it
+node tools/component-contract/reading-gate.mjs --check-registered   # every project's accepted self, second and browser readings (the browser one needs Chrome: none installed is a skip), re-read under this change's code and its base's, as bin/check runs it
 node tools/component-contract/eval.mjs --project <label> --mutate [--sample 10] [--seed 1] [--check]
 node tools/component-contract/eval.mjs --project <label> --browser [--jobs N] [components…]
 node tools/component-contract/eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N]   # every stale reading read again; one whose rows come back the same is current again

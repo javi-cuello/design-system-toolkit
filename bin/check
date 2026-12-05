@@ -514,10 +514,10 @@ s_offline_figma() {
 # project's library by its alias, which the project's next session start then says (reports.mjs). A project that cannot be copied (outside version control, a file the copy lacks)
 # or an accepted component the base gives no count is a skip, said by name, and any skip makes the step a skip.
 s_reading_gate() {
-    step "the self and second legs' readings, against the base's"
+    step "the self, second and browser legs' readings, against the base's"
     OUT=$(node tools/component-contract/reading-gate.mjs --check-registered 2>&1)
     RC=$?
-    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|as the change says|^skip:|^refused:|^self and second legs:' | sed 's/^/  /'
+    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|as the change says|^skip:|^refused:|^self, second and browser legs:' | sed 's/^/  /'
     # (in CI not applicable: the projects are local, never in this public repo; bin/land runs it)
     elif [ $RC -eq 77 ] && [ -n "${CI:-}" ]; then echo "not applicable in CI: the projects are local, never in the repo; bin/land runs it"
     # (every skip line, each naming what was not judged: the land's output says them all)

@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER } from './reading-gate.mjs';
 import { worse } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
+import { chromeMajor } from '../shared/cdp.mjs';
+const chrome = chromeMajor();
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -31,7 +33,10 @@ const { aliasOf } = await import('./offline-figma.mjs');
   ok('a self leg accepted with no second: that leg judged alone, the Figma leg left out', JSON.stringify(lone.legs) === '["self"]' && !lone.accepted.figma && JSON.stringify(lone.components) === '["a","b"]', lone);
   fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { a: 0, b: 2 }, 'self predicted': { a: 0 }, 'self strict': { b: 3 }, second: { a: 0, c: 1 }, browser: { z: 3 } }));
   const a = acceptedOf(home);
-  ok('both legs accepted: the components of either, every count of theirs held (left, predicted, strict), the browser leg left out', JSON.stringify(a.components) === '["a","b","c"]' && !a.accepted.browser && a.accepted['self predicted'] && a.accepted['self strict'] && a.hash, a);
+  ok('three legs accepted: the components of any, every count of theirs held (left, predicted, strict), the browser leg too (S0 F6)', JSON.stringify(a.components) === '["a","b","c","z"]' && JSON.stringify(a.legs) === '["self","second","browser"]' && a.accepted.browser && a.accepted['self predicted'] && a.accepted['self strict'] && a.hash, a);
+  fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ browser: { z: 3 }, 'browser predicted': { z: 0 }, figma: { a: 0 } }));
+  ok('a browser leg accepted alone is judged alone', JSON.stringify(acceptedOf(home).legs) === '["browser"]');
+  fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { a: 0, b: 2 }, 'self predicted': { a: 0 }, 'self strict': { b: 3 }, second: { a: 0, c: 1 }, browser: { z: 3 } }));
   const f = fallsOf({ self: { a: 0, b: 2 }, second: { a: 0, c: 1 } }, { self: { a: 1, b: 1 }, second: { a: 0 } }, a.accepted);
   ok('a fall: a count that rose, or a reading the base measured and HEAD does not; one that fell is none', JSON.stringify(f) === JSON.stringify([{ leg: 'second', component: 'c', was: 1, now: null }, { leg: 'self', component: 'a', was: 0, now: 1 }]), f);
   const p = fallsOf({ self: { a: 2 }, 'self predicted': { a: 0 } }, { self: { a: 1 }, 'self predicted': { a: 3 } }, { self: { a: 2 }, 'self predicted': { a: 0 } });
@@ -81,7 +86,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (STARTS: each reading started, one line, the side by the folder it reads from)
   if (process.env.STARTS) fs.appendFileSync(process.env.STARTS, \`\${process.env.TOOLKIT_PROJECTS_ROOT}\\n\`);
   if (process.env.SLOW) { process.on('SIGTERM', () => {}); (await import('node:child_process')).spawn(process.execPath, ['-e', \`setTimeout(() => require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'), 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
-  const a = process.argv.slice(2), leg = a.includes('--self') ? 'self' : 'second', where = req('../snapshot/projects.cjs').layout(null, a[a.indexOf('--project') + 1]);
+  const a = process.argv.slice(2), leg = a.includes('--self') ? 'self' : a.includes('--browser') ? 'browser' : 'second', where = req('../snapshot/projects.cjs').layout(null, a[a.indexOf('--project') + 1]);
   // (a store its contracts are not what its specs derive now is refused, as eval.mjs refuses it: its own staleContracts)
   const old = (await import('./eval-real.mjs')).staleContracts(where.paths.components);
   if (old.length) { console.error(\`\${old.length} official contract(s) are not what their specs derive now (\${old.join(', ')})\`); process.exit(2); }
@@ -225,6 +230,49 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // whatever the other reads, so the other is not started; the base, read first, is the one a land most often reads cold)
   const sides = fs.readFileSync(starts, 'utf8').trim().split('\n');
   ok('…its project\'s other side is never read: the base, read first and stopped, is the only reading started', sides.length === 1 && /\/base$/.test(sides[0]) && new RegExp(`^skip: ${aliasOf('p')}: the base .*: its self reading took over 1 s and was stopped`, 'm').test(slow.stdout), `${sides.join(', ')}\n${said(slow)}`);
+
+  // (S0 F6: the browser leg, read through Chrome, held as the self and second legs are, but only where its own code moved
+  // (BROWSER_READER: from-code.mjs's closure, not eval.mjs). The reader back to reading each as accepted, a project that
+  // accepted its self and browser readings (components no earlier trailer names), main moved up to here)
+  fs.writeFileSync(evalFile, stub(0)); git('commit', '-qam', 'the reader reads each as accepted');
+  fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { box: 0 }, browser: { bx: 1, br: 2 }, 'browser predicted': { bx: 0 } }));
+  pgit('commit', '-qam', 'browser accepted');
+  // (derive as the base had it: the stored contract button is what it derives, as a base's own reading needs)
+  fs.writeFileSync(path.join(repo, 'tools', 'component-contract', 'derive.cjs'), git('show', `${mainWas}:tools/component-contract/derive.cjs`).stdout); git('commit', '-qam', 'derive as it was');
+  git('branch', '-f', 'main', 'work');
+  const fcFile = path.join(repo, 'tools', 'component-contract', 'from-code.mjs');
+  const bcache = (k) => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-browser-${k}`) });
+  // (only the self legs' code moved: the browser leg is not read, so a land without Chrome is not held by it)
+  fs.appendFileSync(evalFile, '\n// the measure, touched\n'); git('commit', '-qam', 'eval touched, reading the same');
+  const bnot = gate({ ...bcache('not'), CHROME: path.join(R, 'no-such-chrome') });
+  ok('a change that leaves the browser read\'s code as its base\'s does not read the browser leg: only the self reading is judged, with no Chrome too', bnot.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self reading as at the base \\(1 of 1`, 'm').test(bnot.stdout) && !/every accepted[^\n]*browser|refused/.test(bnot.stdout), said(bnot));
+  // (a self gap with no browser leg read: the skip it always was, the 77)
+  const sgap = gate({ ...bcache('not'), MISS: 'box', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-browser-sgap') });
+  ok('…and a self component the base gives no count there is still a skip, 77, naming it', sgap.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self box`, 'm').test(sgap.stdout), said(sgap));
+  // (the browser read's own code moved: from-code.mjs)
+  fs.appendFileSync(fcFile, '\n// the browser read, touched\n'); git('commit', '-qam', 'from-code touched, reading the same');
+  const nochrome = gate({ ...bcache('nc'), CHROME: path.join(R, 'no-such-chrome') });
+  ok('no Chrome with the browser read\'s code moved is refused, naming the project, never passed or left to a skip the land takes as green', nochrome.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: .*browser.*Chrome`, 'm').test(nochrome.stdout) && new RegExp(`^refused: ${aliasOf('p')}: its browser readings were not judged`, 'm').test(nochrome.stdout) && !/as at the base/.test(nochrome.stdout) && !/re-pin owed/.test(nochrome.stdout), said(nochrome));
+  // (the land's own handling: bin/check's step turns the gate's exit into a red, where a 77 would be a skip, green at land)
+  fs.cpSync(path.join(HERE, '..', '..', 'bin'), path.join(repo, 'bin'), { recursive: true });
+  const stepRun = spawnSync('sh', [path.join(repo, 'bin', 'check'), '--step', 's_reading_gate'], { cwd: repo, encoding: 'utf8', env: { ...env, ...bcache('nc'), CHROME: path.join(R, 'no-such-chrome'), CI: '', TOOLKIT_CHECK_STATE: path.join(R, 'step-state') }, timeout: 120000 });
+  ok('…and bin/check\'s step for it, which the land runs, reads that as FAIL, not skip', /FAIL/.test(stepRun.stdout) && !/skip \(/.test(stepRun.stdout) && stepRun.status !== 0, stepRun.stdout + stepRun.stderr);
+  fs.rmSync(path.join(repo, 'bin'), { recursive: true, force: true });
+  if (chrome) {
+    const bsame = gate(bcache('same'));
+    ok('a change that moves the browser read\'s code but no browser reading passes: the accepted browser readings as at the base, the project owing a re-pin', bsame.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and browser reading as at the base \\(3 of 3`, 'm').test(bsame.stdout) && new RegExp(`^re-pin owed: ${aliasOf('p')}: `, 'm').test(bsame.stdout), said(bsame));
+    // (a project's shape: the base gives no browser count for a component it refuses to read; neither side counts it)
+    const nobase = gate({ ...bcache('miss'), MISS: 'bx' });
+    ok('a browser component the base gives no count (an unsaid-why refusal) is a skip line naming it, and with the browser code moved the gate refuses (1), never passes', nobase.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: browser bx, browser predicted bx`, 'm').test(nobase.stdout) && new RegExp(`^refused: ${aliasOf('p')}: its browser readings were not judged`, 'm').test(nobase.stdout), said(nobase));
+    fs.writeFileSync(evalFile, stub({ browser: 1, default: 0 })); git('commit', '-qam', 'every browser count one higher');
+    const bfell = gate(bcache('fell'));
+    ok('a change that moves a browser reading is named, project by alias, leg and component, and refused unsaid', bfell.status === 1 && new RegExp(`^${aliasOf('p')}: this change moves 2 accepted reading\\(s\\), 2 not named`, 'm').test(bfell.stdout) && /browser bx: 1 → 2/.test(bfell.stdout) && /browser br: 2 → 3/.test(bfell.stdout) && !/ self box/.test(bfell.stdout) && !/re-pin owed/.test(bfell.stdout), said(bfell));
+    git('commit', '-q', '--amend', '-m', `every browser count one higher\n\nReading: ${aliasOf('p')}/bx, ${aliasOf('p')}/br: the browser reader reads one more row`);
+    const bmeant = gate(bcache('fell'));
+    ok('…and with each moved component named in a Reading trailer it passes, the falls printed', bmeant.status === 0 && /browser br: 2 → 3, as the change says/.test(bmeant.stdout) && new RegExp(`^re-pin owed: ${aliasOf('p')}`, 'm').test(bmeant.stdout), said(bmeant));
+  } else console.log('no Chrome here: the browser leg\'s reads were not run');
   fs.rmSync(R, { recursive: true, force: true });
 }
 console.log(`${n} passed`);
+// (S0 F5's rule: a suite that could not run all of itself here exits 77, the skip code)
+if (!chrome) { console.log('skip: no Chrome here, the browser leg\'s live reads did not run'); process.exit(77); }

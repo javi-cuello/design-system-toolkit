@@ -365,7 +365,7 @@ export function claimNote(session, toolkit = TOOLKIT, now = Date.now()) {
   return `This session claimed report(s) ${owed.map((r) => r.id).join(', ')} (toolkit-standard §D 8): land the fix with a test and a "Report: <id>" trailer, hand it back with bin/report release <id>, or, while it waits on something outside this session, bin/report hold <id> --why "…" (a day at a time).`;
 }
 
-/* What the toolkit's lands moved on purpose in a project's accepted self and second readings: each `Reading:
+/* What the toolkit's lands moved on purpose in a project's accepted self, second and browser readings: each `Reading:
    <library>/<component>[, …]: <why>` trailer on main (component-contract/reading-gate.mjs excuses a fall by it) that
    names the project by its alias (offline-figma.mjs aliasOf), newest first, in the commits after `since` (the last
    one the project heard), or within STALE where it never heard. { moved: [{ sha, components, why }], newest } */
@@ -417,7 +417,7 @@ const readingLines = (toolkit, cwd, now) => {
     if (!moved.length) continue;
     // (whole or not at all: a start cut short leaves the file it found, never half of it)
     try { const tmp = `${heardFile()}.${process.pid}.tmp`; fs.mkdirSync(path.dirname(tmp), { recursive: true }); fs.writeFileSync(tmp, JSON.stringify({ ...heard, [alias]: newest })); fs.renameSync(tmp, heardFile()); } catch { /* said again next time */ }
-    out.push(`The toolkit moved the accepted self or second readings of ${alias} on purpose (reading-gate.mjs; read them again, then accept):`, ...moved.map((r) => `  ${r.sha} · ${r.components.join(', ')}: ${r.why}`));
+    out.push(`The toolkit moved the accepted self, second or browser readings of ${alias} on purpose (reading-gate.mjs; read them again, then accept):`, ...moved.map((r) => `  ${r.sha} · ${r.components.join(', ')}: ${r.why}`));
   }
   return out;
 };
