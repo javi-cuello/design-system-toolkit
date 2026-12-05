@@ -3210,7 +3210,7 @@ async function selfSource(project, name, { second = false } = {}) {
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
   const { propsOf } = await import('./to-markup.mjs');
-  const { selfSiteFiles, serveSite, selfMapping, facesOf, facesMissing } = await import('./site.mjs');
+  const { selfSiteFiles, serveSite, selfMapping, facesOf, facesMissing, ELEMENT } = await import('./site.mjs');
   const { launch, pool, navigate, call, waitFor, media } = await import('../shared/cdp.mjs');
   const { schemeOf } = await import('../parity/hosts.mjs');
   const { valueOf } = req('../snapshot/tokens.cjs');
@@ -3323,8 +3323,8 @@ async function selfSource(project, name, { second = false } = {}) {
   const own = propsOf(c, library).filter((x) => x.type !== 'event');
   // a text entry's has-value is its input's, no prop of the markup's (to-markup folds it): the story says it as a
   // boolean that fills the value when on, so the reading has it under the design's name
-  const entry = (await import('./to-code.mjs')).entryOf(c), valueProp = entry && own.find((x) => x.type === 'value');
-  const flag = valueProp && !own.some((x) => x.name === camel(entry.flag)) && { name: camel(entry.flag), on: entry.on, value: valueProp.name, sample: (c.props[Object.keys(c.props).find((k) => (c.props[k].sets || []).includes(entry.value))] || {}).default || 'Value' };
+  const { entryOf, entrySample } = await import('./to-code.mjs'), entry = entryOf(c), valueProp = entry && own.find((x) => x.type === 'value');
+  const flag = valueProp && !own.some((x) => x.name === camel(entry.flag)) && { name: camel(entry.flag), on: entry.on, value: valueProp.name, sample: entrySample(c, entry) };
   const api = { args: { ...Object.fromEntries(own.map((x) => [x.name, x.type === 'string' ? standIn(x.default) : x.default])), ...(flag && { [flag.name]: !flag.on, [flag.value]: '' }) }, argTypes: { ...(flag && { [flag.name]: { control: 'boolean', type: 'boolean', default: !flag.on } }), ...Object.fromEntries(own.map((x) => [x.name,
     x.type === 'enum' && (x.values || []).length ? { options: x.values, control: 'select', default: x.default }
     : x.type === 'boolean' ? { control: 'boolean', type: 'boolean', default: x.default === true }
@@ -3347,8 +3347,8 @@ async function selfSource(project, name, { second = false } = {}) {
     components: project.paths.components, story: t.mapping.storyId, container, m: { story: t.mapping.storyId, axes: t.mapping.axes }, root: t.mapping.root, pseudoOf: G.pseudoOf,
     // what each served module says it draws (to-markup's export): the code's own word for the component
     figmaOf: (folder) => codeFigma(files[`components/${folder}/${folder}.js`]),
-    instanceOf: (slug) => `ds-${slug}`,
-    instancePattern: rootPattern('ds-{slug}'),
+    instanceOf: (slug) => `${ELEMENT.prefix}${slug}`,
+    instancePattern: rootPattern(`${ELEMENT.prefix}{slug}`),
     partsOf: sourceParts(project, 'self', second, (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? targetOf(x) : null; }),
     // (a swap's layers alone by the writer's ids: a boolean keeps the lookup by stored paths, since a layer drawn is not
     // what the boolean says, where its host states it and a variant draws the layer anyway)

@@ -4,7 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { figmaRgba, toDtcgSnapshot, writeDtcg, tokensOf, RESOLVER } from './from-snapshot.mjs';
 
@@ -497,4 +499,19 @@ test('an alias whose name finds a variable holding another value than Figma reso
   assert.deepEqual([...kept].filter((k) => k.endsWith('\0border.default')).sort(), ['legacy\0border.default', 'theme\0border.default']);
   // and a binding recorded to one of them names its own property, the build's
   assert.deepEqual(tokenProperty('border/default', 'Theme', kept, slugsOf(t)), { css: '--theme-border-default' });
+});
+
+test('an axis key does not depend on the machine locale: members sort by code point', () => {
+  const code = "const M=require('./tools/tokens/modes.cjs');const m=(n)=>({name:n,modes:['x','y']});console.log(M.axesOf([m('y'),m('j')])[0].key)";
+  const key = (loc) => execFileSync(process.execPath, ['-e', code], { cwd: join(dirname(fileURLToPath(import.meta.url)), '../..'), env: { ...process.env, LC_ALL: loc, LANG: loc }, encoding: 'utf8' }).trim();
+  assert.equal(key('lt_LT.UTF-8'), 'j');
+  assert.equal(key('C.UTF-8'), 'j');
+});
+
+test('both discover() walks list collections in code-point order, whatever order the directory returns them in', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'disc-'));
+  for (const c of ['zeta', 'alpha', 'Mid', 'beta']) { mkdirSync(join(dir, c)); writeFileSync(join(dir, c, 'value.json'), '{}'); }
+  const { discover: a } = await import('./build-tokens.mjs'), { discover: b } = await import('./discover.mjs');
+  assert.deepEqual([...a(dir).keys()], ['Mid', 'alpha', 'beta', 'zeta']);
+  assert.deepEqual([...b(dir).keys()], ['Mid', 'alpha', 'beta', 'zeta']);
 });

@@ -414,7 +414,7 @@ var twice = { 'p/value.json': { p: { a: { $type: 'color', $value: '#000000' } } 
 eq('a reference used by many tokens is one line per build', DTCG.verifyReferences(twice, [{ name: 'one', sources: ['p/value.json', 's/value.json'] }, { name: 'two', sources: ['p/value.json', 's/value.json'] }]).dangling,
   [{ build: 'one', reference: 'p.z' }, { build: 'two', reference: 'p.z' }]);
 
-ok('the sandbox copy of the weight table is the parity engine\'s one table, name for name', JSON.stringify(DTCG.WEIGHTS) === JSON.stringify(require('../parity/values.mjs').WEIGHTS));
+ok('the weight table is the parity engine\'s one table, not a copy', DTCG.WEIGHTS === require('../parity/values.mjs').WEIGHTS);
 ok('a weight reads hyphenated, spaced or run together', DTCG.fontWeight('Demi-Bold') === 600 && DTCG.fontWeight('Extra Black') === 950 && DTCG.fontWeight('toString') === null);
 
 console.log((fail ? 'FAILED' : 'ok') + ' — ' + pass + ' passed, ' + fail + ' failed');

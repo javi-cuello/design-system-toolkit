@@ -42,7 +42,8 @@ import { displayName } from '../shared/names.js';
 import { writeReport } from '../shared/output.mjs';
 import { shadowOrder, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner } from './values.mjs';
 import { probeSource } from './probe.mjs';
-import { pseudoClasses } from '../component-contract/to-code.mjs';
+import { lockfiles } from './session.mjs';
+import { pseudoClasses, pseudoName } from '../component-contract/to-code.mjs';
 import { ReadStopped } from './hosts.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -589,7 +590,7 @@ export function draftEntry(contract, argTypes, story) {
   const code = argTypes || {};
   const props = {};
   for (const [k, p] of Object.entries(contract.props)) {
-    if (p.role === 'interaction') { props[k] = { pseudo: Object.fromEntries((p.pointer || []).map((v) => [v, { hover: 'hover', focus: 'focus-visible', press: 'active' }[v] || v])), skip: p.values.filter((v) => v !== p.default && !(p.pointer || []).includes(v)) }; continue; }
+    if (p.role === 'interaction') { props[k] = { pseudo: Object.fromEntries((p.pointer || []).map((v) => [v, pseudoName(v)])), skip: p.values.filter((v) => v !== p.default && !(p.pointer || []).includes(v)) }; continue; }
     if (p.type === 'string') { const t = ['children', 'label'].find((x) => x in code); props[k] = t ? { arg: t, fixed: 'Label' } : { fixed: undefined }; continue; }
     const same = Object.keys(code).find((x) => norm(x) === norm(k));
     const holds = p.type === 'enum' && Object.keys(code).find((x) => Array.isArray(code[x].options) && p.values.every((v) => code[x].options.includes(v)));
@@ -1365,7 +1366,7 @@ async function main() {
   // every contract (they name the tokens a code value is matched to), the code's installed packages
   // (a library upgrade moves neither the build stamp nor its sources), the mode, and how the run pairs
   const contracts = sha(...allContracts.map((c) => JSON.stringify(c)));
-  const lock = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lockb'].map((f) => path.join(repo, f)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f)).join('');
+  const lock = lockfiles(repo, repo).lock.map((f) => fs.readFileSync(f)).join('');
   const shared = sha(engine, fs.readFileSync(path.join(out, '.parity-hash'), 'utf8'), fs.readFileSync(where.paths.tokens, 'utf8'), contracts, sha(lock), map.mode, String(autoPair), JSON.stringify(lib.frameworkComponents || {}), [...audited].sort().join('|'));
   let reused = 0;
   const t0 = Date.now();

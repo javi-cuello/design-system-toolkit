@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf, selectorOf } from './to-code.mjs';
+import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -67,6 +67,8 @@ ok('a button is read from its name in any spelling, and a radio, a group or a ba
     record(lib, () => own);
     ok("a library's text entry, checked state and element are read from its settings, whatever their names",
       entryOf(lib.a) && entryOf(lib.a).placeholder === 'hint' && /:checked/.test(condition(lib.b, n, 'isSelected', true, own)) && controlOf(lib.c) === 'button' && controlOf(lib.d) === null);
+    ok("a text entry's sample is the value text's own default, else `Value`: one owner",
+      entrySample(lib.a) === 'Value' && entrySample({ ...lib.a, props: { ...lib.a.props, inputText: { ...lib.a.props.inputText, default: 'Ada' } } }) === 'Ada');
     ok('…and nothing is guessed there', !said.some((x) => /guess/.test(x)), said);
     // the same names under the house's rule, recorded so: no text entry, no checked state, no element; a Button by name, said
     const house = { e: { ...field('Hint field'), folder: 'e' }, f: { ...tick('Tick'), folder: 'f' } };

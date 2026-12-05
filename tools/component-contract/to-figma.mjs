@@ -1011,6 +1011,8 @@ export function pairProps(target, fresh) {
    style or component the contract names; what it could not bind, listed.
    Drawn on `page`, the run's own, whichever page Figma shows meanwhile. */
 const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = globalThis.__drawingStarted) => {
+  // the pattern a dashed border the code states no length for is drawn at (this runs inside Figma: its own constant, not the module's)
+  const DASHED = [4, 4];
   const missing = new Set();
   // what this run made, kept here and not in the page's record alone: a run the runner gave up on records nothing
   // there, and its parts were left on the page for the next drawing to refuse
@@ -1727,7 +1729,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const side = (i) => (Array.isArray(b.width) ? b.width[i] : b.width ?? (b.sides || {})[['top', 'end', 'bottom', 'start'][i]] ?? 1);
       const fields = 'strokeTopWeight' in n ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'] : ['strokeWeight'];
       for (const [i, f] of fields.entries()) if (!(await sameNum(n, f, side(i)))) await num(n, f, side(i));
-      if (b.dash && 'dashPattern' in n) { const d = Array.isArray(b.dash) ? b.dash : [4, 4]; if (JSON.stringify(n.dashPattern) !== JSON.stringify(d)) n.dashPattern = d; }
+      if (b.dash && 'dashPattern' in n) { const d = Array.isArray(b.dash) ? b.dash : DASHED; if (JSON.stringify(n.dashPattern) !== JSON.stringify(d)) n.dashPattern = d; }
     }
     if (e.radius != null && 'topLeftRadius' in n) for (const [i, f] of ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].entries()) { const t = Array.isArray(e.radius) ? e.radius[i] : e.radius; if (!(await sameNum(n, f, t))) await num(n, f, t); }
     clipOver(n, e);
@@ -2115,8 +2117,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           // where the contract says (a divider's on its centre), else inside; taking room in the layout only where it says
           n.strokeAlign = (e.border.align || 'inside').toUpperCase();
           if ('layoutMode' in n && n.layoutMode !== 'NONE') n.strokesIncludedInLayout = !!e.border.inLayout;
-          // (a dash code reads only as dashed, CSS stating no length: drawn at a pattern of its own, compared as dashed)
-          if (e.border.dash) n.dashPattern = Array.isArray(e.border.dash) ? e.border.dash : [4, 4];
+          // (a dash code reads only as dashed, CSS stating no length: drawn at DASHED, a pattern of its own, compared as dashed. Probed in headless Chrome
+          // 2026-12-05: a dashed border's computed style holds `border-style: dashed` and no dash array (`stroke-dasharray` is SVG's and stays none), so no length can be read)
+          if (e.border.dash) n.dashPattern = Array.isArray(e.border.dash) ? e.border.dash : DASHED;
           if (e.border.cap && 'strokeCap' in n) n.strokeCap = e.border.cap.toUpperCase();
           const side = (i) => (Array.isArray(e.border.width) ? e.border.width[i] : e.border.width ?? (e.border.sides || {})[['top', 'end', 'bottom', 'start'][i]] ?? 1);
           // a vector has one weight, a box one a side (a line read with one side, a bottom border, takes that side's)

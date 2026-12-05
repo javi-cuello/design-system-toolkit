@@ -55,6 +55,8 @@ export const HOUSE = require('../snapshot/projects.cjs').flatSettings(require('.
 /* What draws each pointer state in CSS, keyed by the contract's value (the state option, kebab-cased): the settings'
    `pseudoClasses`, one owner for the stylesheet and the parity mapping (to-markup). A state with none is a prop's. */
 export const pseudoClasses = (t = HOUSE) => Object.fromEntries(Object.entries(t.pseudoClasses || {}).map(([state, ps]) => [kebab(state), ps]));
+/* A pointer state by the pseudo-class name CDP forces and a mapping's `pseudo` holds (the class without its colon), from the same settings; a state they give none is its own word. */
+export const pseudoName = (state, t = HOUSE) => (pseudoClasses(t)[state] || ':' + state).replace(/^:/, '');
 /* The contract key of the disabled axis, read by its setting (`disabledAxis`), not by the word, in any letter case
    (a library's `dIsabled` is still its disabled axis): null where the settings name none or the contract has no such boolean. */
 export const disabledKey = (c, t = HOUSE) => {
@@ -186,6 +188,9 @@ export function entryOf(c) {
   ENTRY.set(c, { t, e });
   return e;
 }
+
+/* The sample a text entry's value holds where the design says none: the value text's own default, else `Value`. One owner for the oracle, the parity mapping and the reading. */
+export const entrySample = (c, entry = entryOf(c)) => (c.props[Object.keys(c.props).find((k) => (c.props[k].sets || []).includes(entry.value))] || {}).default || 'Value';
 
 /* The part a numbered copy repeats: `item_2` beside `item`, the same component in the same box, drawn alike (its
    values, words and place in the box aside) and changed by no variant, so one rule says both. One that differs (a

@@ -25,8 +25,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { expand, variantDefaults, camel } from './layers.mjs';
-import { selfSiteFiles, serveSite, facesOf, facesMissing } from './site.mjs';
-import { partSeg, entryOf } from './to-code.mjs';
+import { selfSiteFiles, serveSite, facesOf, facesMissing, ELEMENT } from './site.mjs';
+import { partSeg, entryOf, entrySample, pseudoName, HOUSE } from './to-code.mjs';
 import { propsOf } from './to-markup.mjs';
 import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
@@ -433,14 +433,14 @@ export function compareOne(exp, page, chains, colours, { at = '', value = null, 
 
 /* The render function's arguments for a combination, through to-markup's own API (propsOf): a pointer state is
    forced on the page, not passed. */
-export function argsFor(c, library, combo) {
+export function argsFor(c, library, combo, settings = HOUSE) {
   const api = propsOf(c, library), entry = entryOf(c), args = {}, pseudo = [];
   for (const [k, v] of Object.entries(combo)) {
     const p = c.props[k] || {};
-    if (p.role === 'interaction' && (p.pointer || []).includes(v)) { pseudo.push(v === 'press' ? 'active' : v === 'focus' ? 'focus' : v); continue; }
+    if (p.role === 'interaction' && (p.pointer || []).includes(v)) { pseudo.push(pseudoName(v, settings)); continue; }
     if (entry && k === entry.flag) {
       const val = api.find((x) => x.type === 'value');
-      if (val && v === entry.on) args[val.name] = (c.props[Object.keys(c.props).find((q) => (c.props[q].sets || []).includes(entry.value))] || {}).default || 'Value';
+      if (val && v === entry.on) args[val.name] = entrySample(c, entry);
       continue;
     }
     const x = api.find((y) => y.key === k);
@@ -478,7 +478,7 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
     await media(tab, { 'prefers-color-scheme': 'light' });
     await navigate(tab, `${site.url}index.html`);
     await waitFor(tab, '!!window.ready', { timeout: 15000 });
-    const tag = `ds-${folder}`;
+    const tag = `${ELEMENT.prefix}${folder}`;
     for (const combo of combos) {
       const at = Object.entries(combo).map(([k, v]) => `${k}=${v}`).join(',') || 'default';
       const { parts, unread: u } = expected(c, combo, { value, tokens });
@@ -505,10 +505,10 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
       const colours = [...new Set(Object.values(parts).flatMap((x) => [x.background, x.strokeColour, x.color, ...['background', 'strokeColour', 'color'].flatMap((f) => (x.tokens[f] ? Object.values(value.modes(x.tokens[f])) : []))]).filter((v) => typeof v === 'string'))];
       const page = await call(tab, readPage, tag, colours);
       if (page.error) { rows.push({ at: `${at}/root`, contract: 'drawn', drawn: page.error, kind: 'render failed' }); continue; }
-      rows.push(...compareOne(parts, page, chains, page.colours, { at, value, focus: pseudo.includes('focus'), unread, skipped, stored }));
+      rows.push(...compareOne(parts, page, chains, page.colours, { at, value, focus: pseudo.some((x) => x.startsWith('focus')), unread, skipped, stored }));
     }
     // (a pixel step that fails is said for this component, its rows kept)
-    if (pixels) { try { looks.push(...(await pixelsOf({ c, tab, tag: `ds-${folder}`, library, pixels }))); } catch (e) { looks.push({ variant: null, error: `pixels failed: ${e.message}` }); } }
+    if (pixels) { try { looks.push(...(await pixelsOf({ c, tab, tag: `${ELEMENT.prefix}${folder}`, library, pixels }))); } catch (e) { looks.push({ variant: null, error: `pixels failed: ${e.message}` }); } }
   } finally {
     await tab.close(); await site.close();
   }

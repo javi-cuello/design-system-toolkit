@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf, figmaPixels } from './oracle-dom.mjs';
+import { argsFor, combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf, figmaPixels } from './oracle-dom.mjs';
 import { namer, partSeg } from './to-code.mjs';
 import { expand, variantDefaults } from './layers.mjs';
 import { ELEMENT, projectFaces } from './site.mjs';
@@ -260,5 +260,11 @@ else {
     ok(`text in a face the project does not serve is a row per combination on ${text}, naming it, and nothing else is measured there`,
       bare.rows.length > 0 && bare.rows.every((r) => r.kind === 'face not served' && /\/root$/.test(r.at) && families.some((fam) => r.drawn.includes(`"${fam}"`))), JSON.stringify(bare.rows.slice(0, 3)));
   } finally { await browser.close(); fs.rmSync(faceDir, { recursive: true, force: true }); }
+}
+{
+  const c = { props: { state: { type: 'enum', role: 'interaction', values: ['rest', 'tap', 'press', 'focus'], default: 'rest', pointer: ['tap', 'press', 'focus'] } }, anatomy: {} };
+  const own = { pseudoClasses: { tap: ':hover', press: ':active', focus: ':focus-visible' } };
+  ok('a pointer state is forced as the settings name its pseudo-class, the house\'s unless given',
+    argsFor(c, {}, { state: 'press' }).pseudo.join() === 'active' && argsFor(c, {}, { state: 'focus' }).pseudo.join() === 'focus-visible' && argsFor(c, {}, { state: 'tap' }, own).pseudo.join() === 'hover');
 }
 console.log(`${n} passed`);

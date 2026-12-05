@@ -19,7 +19,7 @@ import path from 'path';
 
 export function discover(dir) {
   const collections = new Map();   // slug → { modes: Map<mode, relative path>, single }
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     if (!entry.isDirectory()) continue;
     const modes = new Map();
     for (const f of fs.readdirSync(path.join(dir, entry.name)).sort())

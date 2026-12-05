@@ -889,6 +889,10 @@ function codeProfile(house, fw) {
 function flatSettings(house, lib, naming = {}) {
   const t = Object.assign({}, housePreferences(), naming);
   for (const sec of SECTIONS) Object.assign(t, house[sec] || {}, lib[sec] || {});
+  // pseudoClasses is the one owner of the pointer states: unset, pointerStates are its keys and focusState the key drawn by :focus-visible
+  const ps = t.pseudoClasses && Object.entries(t.pseudoClasses);
+  if (ps && !t.pointerStates) t.pointerStates = ps.map(([k]) => k);
+  if (ps && !t.focusState) { const f = ps.find(([, v]) => v === ':focus-visible'); if (f) t.focusState = f[0]; }
   const header = (c) => (t.categoryMarker ? t.categoryMarker + ' ' : '') + c;
   if (t.categoryMarker) t.sectionHeader = '^' + esc(t.categoryMarker) + ' [A-Z][A-Z &]*$';
   // which pages an audit reads: a project may say (one reads every page but its drafts); else the marked ones

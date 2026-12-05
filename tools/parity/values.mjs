@@ -227,8 +227,8 @@ export function parseGradient(value) {
  * or case: Figma spells a style with or without its space (`Semi Bold`,
  * `SemiBold`) depending on the font, and a weight variable may hold it in lower
  * case (`regular`). Each weight's first name is the one a weight is written
- * back as (`weightName`). The one table: the token export and the doc generator
- * run in Figma's sandbox and keep a copy each, which their tests hold to this.
+ * back as (`weightName`). The one table: the token build (dtcg.js) reads it; only the doc
+ * generator, which runs in Figma's sandbox, keeps a copy, which its test holds to this.
  */
 export const WEIGHTS = Object.freeze({
   thin: 100, hairline: 100, extralight: 200, ultralight: 200, light: 300,

@@ -2289,3 +2289,12 @@ test('a drawing a store already holds is pruned as no library change, and a draw
     assert.ok(!r.lines.some((l) => l.label === 'warning' && /could not read/.test(l.text)), 'a drawing Figma could not read is no warning');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('pointer states and the focus state derive from pseudoClasses, the one owner, unless a project sets them', () => {
+  const house = JSON.parse(JSON.stringify(contract.flatSettings({ variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } }, {})));
+  assert.deepStrictEqual(house.pointerStates, ['Focus', 'Hover']);
+  assert.strictEqual(house.focusState, 'Focus');
+  const own = contract.flatSettings({ variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } }, { variants: { pseudoClasses: { Kept: ':focus-visible', Held: ':hover' }, pointerStates: ['Held'] } });
+  assert.deepStrictEqual(own.pointerStates, ['Held'], 'a project that names its pointer states keeps them');
+  assert.strictEqual(own.focusState, 'Focus', 'the house focus state stands where the project sets none');
+});

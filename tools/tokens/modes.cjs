@@ -33,9 +33,10 @@ function kindOf(modes) {
  */
 function axesOf(collections) {
   const bySet = new Map();
+  // (code-point order, as tools/shared/output.mjs byCodePoint: a locale's collation would put an axis's first member, its key, elsewhere)
   // (each member's slug as the build gives it, dtcg.js collectionSlugs; and its Figma name, which a layer's modes say)
   const S = DTCG.collectionSlugs(collections);
-  for (const c of [...collections].sort((a, b) => S[a.name].localeCompare(S[b.name]))) {
+  for (const c of [...collections].sort((a, b) => (S[a.name] < S[b.name] ? -1 : S[a.name] > S[b.name] ? 1 : 0))) {
     if (c.modes.length < 2) continue;
     const modes = c.modes.map(slug);
     const set = [...modes].sort().join('|');

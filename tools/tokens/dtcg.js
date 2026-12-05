@@ -134,15 +134,9 @@
     return { value: round(n, 6), unit: 'px' };
   }
 
-  // The font-weight names: the DTCG format's own aliases, as the parity engine's one table has them
-  // (tools/parity/values.mjs WEIGHTS). A copy, from when this file also ran in Figma's sandbox (until
-  // figma-token-export was retired, 2026-11-05), that test-dtcg.js holds to that table.
-  var WEIGHTS = {
-    thin: 100, hairline: 100, extralight: 200, ultralight: 200, light: 300,
-    regular: 400, normal: 400, book: 400, medium: 500, semibold: 600, demibold: 600,
-    bold: 700, extrabold: 800, ultrabold: 800, black: 900, heavy: 900,
-    extrablack: 950, ultrablack: 950
-  };
+  // The font-weight names: the DTCG format's own aliases, the parity engine's one table (tools/parity/values.mjs WEIGHTS).
+  // This file no longer runs in Figma's sandbox (token export retired 2026-11-05), so it reads the table, not a copy.
+  var WEIGHTS = require('../parity/values.mjs').WEIGHTS;
 
   // Figma stores weight as a display string ("Semi Bold"). DTCG accepts a
   // number in [1,1000] or one of its own keywords — and "Semi Bold" is neither,
