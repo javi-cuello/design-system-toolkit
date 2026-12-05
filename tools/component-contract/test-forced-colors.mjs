@@ -79,6 +79,18 @@ try {
     const hover = runs(await screenshot(tab), 60);
     ok('fill-only hover, forced colours on: rest draws no edge and hover draws its outline', rest.length === 0 && hover.length > 0, JSON.stringify({ rest, hover }));
   }
+  {
+    // the same for a focus state that changes only the fill: the outline stands in for the ring the design never drew
+    const c = { props: { state: { type: 'enum', role: 'interaction', values: ['rest', 'focus'], default: 'rest', pointer: ['focus'] } }, anatomy: { root: { kind: 'container', width: 80, height: 40, background: 'C/bg' } }, variants: [{ when: { state: 'focus' }, set: { 'root.background': 'C/hover' } }] };
+    const css = toCss(c, 'box', naming);
+    const page = `<!doctype html><style>@layer base, components;@layer base{.ds-box{outline:0}}:root{--c-bg:#fff;--c-hover:#eee}body{margin:0;background:#fff}.ds-box{position:absolute;left:60px;top:40px}${css}</style><div class="ds-box" tabindex="0"></div>`;
+    await navigate(tab, `data:text/html,${encodeURIComponent(page)}`);
+    await media(tab, { 'forced-colors': 'active', 'prefers-color-scheme': 'light' });
+    const rest = runs(await screenshot(tab), 60);
+    await forceState(tab, [{ selector: '.ds-box', pseudo: 'focus-visible' }]);
+    const focus = runs(await screenshot(tab), 60);
+    ok('fill-only focus, forced colours on: rest draws no edge and focus draws its outline', /forced-colors: active[^}]*\n?[^}]*focus/.test(css) && rest.length === 0 && focus.length > 0, JSON.stringify({ rest, focus, css }));
+  }
 } finally { await browser.close(); }
 console.log(`test-forced-colors: ${n - bad} of ${n} passed`);
 process.exit(bad ? 1 : 0);

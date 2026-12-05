@@ -1790,6 +1790,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     by('.toggle > .toggle__item') && by('.toggle:where([data-on]) > .toggle__item') && !by('.toggle-item') && !by('.toggle-item:where([data-state="read only"])') && !by('.other > .toggle__item'));
   globalThis.document = was;
   ok('every field a placed instance\'s styling is read into names the CSS it is read from', ['background', 'layout', 'radius', 'border', 'shadow', 'overflow'].every((f) => INSTANCE_CSS[f] && INSTANCE_CSS[f].length));
+  // a padding that differs between start and end is written logically (to-code), so whose rule wrote it is asked of those too
+  ok('a placed instance\'s layout names the logical padding to-code writes, block, inline and each start and end', ['padding-block', 'padding-inline', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'].every((p) => INSTANCE_CSS.layout.includes(p)));
   // (its opacity too: one this component writes on it is read, one the placed component's own sheet gives it is not)
   ok('a placed instance\'s opacity is read from its opacity, asked whose rule wrote it like the rest', JSON.stringify(INSTANCE_CSS.opacity) === '["opacity"]');
   // (and its outline: css.mjs draws an outside or centred stroke as one, so this component's outline on it is its stroke;

@@ -2065,7 +2065,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         lines.push(`    ${p}: ${k && v !== 'unset' ? knob(k, v) : dims ? knob('dim', v) : v};${note ? ` /* ${said(note)} */` : ''}`);
       }
       lines.push('  }');
-      // a pointer state that differs from the box before it by its fill alone: forced colours replace every fill, so the
+      // an interaction state (hover, press, focus) that differs from the box before it by its fill alone: forced colours replace every fill, so the
       // state would show nothing; it takes an outline in the system's colour there (set by its own rule, so the rules after
       // it, a focus ring's among them, still outrank it)
       if (Object.keys(r.when).some((k) => (c.props[k] || {}).role === 'interaction') && [...decls].every(([p, { v }]) => /^background/.test(p) && v !== 'unset')) {

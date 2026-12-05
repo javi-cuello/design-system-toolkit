@@ -513,21 +513,21 @@ export function track(node, seen) {
   if (mine.has(node)) return mine.get(node);
   const proxy = new Proxy(node, {
     get(target, k) {
-      if (typeof k === 'string') seen.add(k);
+      if (typeof k === 'string') (seen.get(target.type) || seen.set(target.type, new Set()).get(target.type)).add(k);
       const v = Reflect.get(target, k);
       return k === 'children' && Array.isArray(v) ? v.map((c) => track(c, seen)) : v;
     },
-    has(target, k) { if (typeof k === 'string') seen.add(k); return Reflect.has(target, k); },
   });
   mine.set(node, proxy);
   return proxy;
 }
-/* Per key a layer under `root` carries that `seen` never holds and REST_IGNORED does not name: the layers carrying it. */
+/* `seen`: per kind of layer (its REST type), the keys a comparison asked of one; an `in` probe asks nothing.
+   Per key a layer under `root` carries that `seen` never holds for its kind and REST_IGNORED does not name: the layers carrying it. */
 export function restUnread(root, seen) {
   const out = {};
   const visit = (n) => {
     if (!n || typeof n !== 'object') return;
-    for (const k of Object.keys(n)) if (k !== 'children' && !seen.has(k) && !(k in REST_IGNORED)) out[k] = (out[k] || 0) + 1;
+    for (const k of Object.keys(n)) if (k !== 'children' && !(seen.get(n.type) || new Set()).has(k) && !(k in REST_IGNORED)) out[k] = (out[k] || 0) + 1;
     for (const c of Array.isArray(n.children) ? n.children : []) visit(c);
   };
   visit(root);
@@ -541,7 +541,7 @@ const result = (t, raw, seen) => {
 /* -------------------------------------------------------- figma vs the spec */
 
 export function compareSpec(component, rawNode, spec, ctx) {
-  const t = tally(component, 'spec'), seen = new Set(), setNode = track(rawNode, seen);
+  const t = tally(component, 'spec'), seen = new Map(), setNode = track(rawNode, seen);
   const isSet = setNode.type === 'COMPONENT_SET';
   const variants = isSet ? setNode.children || [] : [setNode];
   // set level
@@ -896,7 +896,7 @@ export function propsOfDefs(defs, cprops) {
 }
 
 export function compareContract(component, rawNode, contract, ctx) {
-  const t = tally(component, 'contract'), seen = new Set(), setNode = track(rawNode, seen);
+  const t = tally(component, 'contract'), seen = new Map(), setNode = track(rawNode, seen);
   const isSet = setNode.type === 'COMPONENT_SET';
   const variants = isSet ? setNode.children || [] : [setNode];
   const defs = setNode.componentPropertyDefinitions || {};

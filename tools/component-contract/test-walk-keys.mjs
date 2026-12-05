@@ -42,6 +42,9 @@ const NOT_DRAWN = {
    key on this list the walk no longer writes, or derive reads now, fails. */
 const NOT_DERIVED = {
   fillRotation: 'an image fill\'s own turn: the drawing copies the picture whole from the library\'s layer, so no contract states it',
+  instanceOfId: 'an instance\'s component id: the store resolves it to the key (store.cjs keyOf) before derive reads the spec, so the contract holds the key',
+  notes: 'a designer\'s Dev Mode annotations: behaviour to build, listed by the store and the docs, never a part of a contract',
+  outline: 'a digest of a vector\'s paths, kept to tell a changed shape from a same one; the contract holds the paths themselves',
   place: 'a variant\'s place in its set\'s arrangement, which is the library\'s: a drawing that invents a grid of its own is wrong (code.js, the set\'s own layout)',
 };
 
@@ -60,7 +63,8 @@ const names = (src, k) => new RegExp(`\\.${k}\\b(?!\\s*(?:=(?![=>])|\\|\\|=|\\?\
    the contract is built from the stored spec by it alone, so a key it never names is dropped between the two. */
 function deriveSource() {
   return importClosure([path.join(HERE, 'derive.cjs')])
-    .filter((f) => /\.[cm]?js$/.test(f))
+    // (derive.cjs and the files of this folder that build the contract: to-code and css write code from it, official reads one)
+    .filter((f) => path.dirname(f) === HERE && /\.[cm]?js$/.test(f) && !['to-code.mjs', 'css.mjs', 'official.mjs'].includes(path.basename(f)))
     .map((f) => fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/.*$/gm, '$1'))
     .join('\n');
 }
@@ -75,6 +79,7 @@ function walkGaps({ keys, nested }, declared, drawing, notDrawn = NOT_DRAWN, der
     if (!names(drawing, k) && !(k in notDrawn)) out.push(`${k}: the walk writes it and the Figma leg never reads it: draw it (derive.cjs, to-figma.mjs), or list it in NOT_DRAWN (test-walk-keys.mjs) with why`);
   }
   if (derived != null) {
+    for (const [k, why] of Object.entries(notDerived)) if (String(why).trim().length < 20) out.push(`${k}: listed as not derived with no reason (at least 20 characters): say why no contract carries it`);
     for (const k of [...keys].sort()) if (!names(derived, k) && !(k in notDerived)) out.push(`${k}: the walk writes it and derive.cjs never reads it, so no contract carries it: read it there, or list it in NOT_DERIVED (test-walk-keys.mjs) with why`);
     for (const k of Object.keys(notDerived).sort()) {
       if (!keys.has(k)) out.push(`${k}: listed as not derived, and the walk no longer writes it: take it off NOT_DERIVED`);
@@ -136,9 +141,10 @@ ok('a slash after return is a regular expression, so a quote inside it hides no 
   const gaps = walkGaps(got, { ...SPEC_KEYS, zzUnderived: { rule: 'x' } }, drawing + ' c.zzUnderived', NOT_DRAWN, derived);
   ok('a planted key declared and drawn but never read by derive is a gap, by name', gaps.filter((l) => l.startsWith('zzUnderived:') && /derive\.cjs never reads/.test(l)).length === 1, gaps.join('\n'));
   ok('read by derive, or listed with why, it is no gap', walkGaps(got, { ...SPEC_KEYS, zzUnderived: { rule: 'x' } }, drawing + ' c.zzUnderived', NOT_DRAWN, derived + ' n.zzUnderived').every((l) => !l.startsWith('zzUnderived:'))
-    && walkGaps(got, { ...SPEC_KEYS, zzUnderived: { rule: 'x' } }, drawing + ' c.zzUnderived', NOT_DRAWN, derived, { ...NOT_DERIVED, zzUnderived: 'a test key' }).every((l) => !l.startsWith('zzUnderived:')));
+    && walkGaps(got, { ...SPEC_KEYS, zzUnderived: { rule: 'x' } }, drawing + ' c.zzUnderived', NOT_DRAWN, derived, { ...NOT_DERIVED, zzUnderived: 'a planted key the test lists' }).every((l) => !l.startsWith('zzUnderived:')));
   const stale = walkGaps(walked, SPEC_KEYS, drawing, NOT_DRAWN, derived + ' n.place', { ...NOT_DERIVED, zzGone: 'retired' });
-  ok('a not-derived entry the walk no longer writes, or derive reads now, is stale', stale.some((l) => /^zzGone: .*no longer writes/.test(l)) && stale.some((l) => /^place: .*derive reads it now/.test(l)), stale.join('\n'));
+  ok('a not-derived entry with no reason, or a one-word one, is a gap', ['', '  ', 'later'].every((why) => walkGaps(walked, SPEC_KEYS, drawing, NOT_DRAWN, derived, { ...NOT_DERIVED, place: why }).some((l) => /^place: .*no reason/.test(l))));
+ok('a not-derived entry the walk no longer writes, or derive reads now, is stale', stale.some((l) => /^zzGone: .*no longer writes/.test(l)) && stale.some((l) => /^place: .*derive reads it now/.test(l)), stale.join('\n'));
 }
 ok('a not-drawn entry the walk no longer writes, or the drawing reads now, is stale', (() => {
   const gaps = walkGaps(walked, SPEC_KEYS, drawing + ' e.notes', { ...NOT_DRAWN, zzGone: 'retired' });

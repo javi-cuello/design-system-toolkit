@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, compareSpec, compareContract, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
+import { track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, compareSpec, compareContract, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
 
 const require = createRequire(import.meta.url);
 const { compact, resolve } = require('../snapshot/spec.cjs');
@@ -272,9 +272,13 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     for (const r of [compareSpec('chip', grown, storedFull(), ctx), compareContract('chip', grown, contract(), ctx)]) {
       assert.equal(r.skipped['REST key not read: zzNewKey'], 1, 'a key on a variant that nothing reads is a skipped field, by name');
       assert.equal(r.skipped['REST key not read: zzDeepKey'], 1, 'and one on a layer inside it');
-      assert.ok(!Object.keys(r.skipped).some((k) => /REST key not read: (pluginData|name|type|opacity)$/.test(k)), 'a key Figma keeps for itself, or one read, is not');
+      assert.ok(!Object.keys(r.skipped).some((k) => /REST key not read: pluginData$/.test(k)), 'a key Figma keeps for itself is not skipped');
     }
     assert.ok(!Object.keys(sp.skipped).some((k) => /zz/.test(k)), 'a REST tree without them skips none'); }
+  // read per kind of layer, and an `in` probe is no read
+  { const seen = new Map(), root = track({ type: 'FRAME', characters: 'x', zzProbe: 1, children: [{ type: 'TEXT', characters: 'y' }] }, seen);
+    void root.children[0].characters; void root.type; void root.children; void ('zzProbe' in root);
+    assert.deepEqual(restUnread(root, seen), { characters: 1, zzProbe: 1 }, 'a key read on a text is unread on the frame carrying it, and a probe with `in` reads nothing'); }
   const cp = compareContract('chip', setNode, contract(), ctx);
   assert.deepEqual(cp.rows, [], 'a contract that says what Figma says has no row');
   assert.ok(cp.checked > 10, 'and its fields were checked, each counted');
