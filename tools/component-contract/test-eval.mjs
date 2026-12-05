@@ -150,6 +150,10 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a reading from code by today\'s reader is current; by other reader code, stale', !measure(where, [], { chrome: 158, browserReader: 'r1' }).legs.browser.tag.stale && measure(where, [], { chrome: 158, browserReader: 'r2' }).legs.browser.tag.stale === 'read by other reader code than today\'s');
   { const { readerCode } = await import('./from-code.mjs');
     ok('from-code\'s reader hash covers its whole import closure, and skipping the generators gives the self leg\'s', /^[0-9a-f]{40}$/.test(readerCode()) && readerCode() === readerCode() && readerCode(['to-markup.mjs', 'to-code.mjs']) !== readerCode()); }
+  // a land that touches only the drawer (to-figma, the offline twin, the cloud drawing) moves no reading from code (report c7d05be0)
+  { const { importClosure } = await import('../shared/import-closure.mjs');
+    const here = path.dirname(new URL(import.meta.url).pathname), reads = importClosure([path.join(here, 'from-code.mjs')]).map((f) => path.basename(f));
+    ok('from-code\'s reader closure holds no drawer file, so a drawer-only land leaves the browser, self and second readings current', ['to-figma.mjs', 'offline-figma.mjs', 'cloud-draw.mjs'].every((f) => !reads.includes(f)), reads.filter((f) => /figma|draw/.test(f)).join()); }
   // the self leg: a reading with no fingerprint, or of another contract, is measured and said stale; one of today's is not
   const selfDir = path.join(home, 'round-trip', 'self', 'from-code');
   fs.mkdirSync(selfDir, { recursive: true });

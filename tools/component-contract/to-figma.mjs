@@ -39,7 +39,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
-import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead } from './rules.mjs';
+import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead, inWordsOf } from './rules.mjs';
+export { inWordsOf };
 import { variantValues } from '../shared/names.js';
 import { turnedParts } from './to-code.mjs';
 import { geometry, knownOf, mainsIn, releaseOf, openedAs, oldestRelease } from './geometry.mjs';
@@ -469,23 +470,6 @@ function atDefault(x, mains) {
     out[id] = Object.keys(rest).length ? { ...bare, with: rest } : bare;
   }
   return out;
-}
-
-/* A combination of the design's in a drawing's words, as the round trip compares them: each prop the drawing's of the
-   same Figma name, its value of the same word in any case; the interaction prop's rest is each side's default, whatever
-   its word (a reading's `rest` is the design's Enabled: from-code designCombo's own rule). Used by from-code's
-   stackLikeDesign too. Tested by test-to-figma.mjs. */
-export function inWordsOf(library, drawn) {
-  const low = (x) => String(x).toLowerCase();
-  // (its own spelling first, then any case among the drawing's props of its type: a boolean title beside a string Title
-  // is the boolean, never the words)
-  const ds = Object.entries(drawn.props || {});
-  const nameOf = (lq, k) => { const f = lq.figma || k; return (ds.find(([dk, q]) => (q.figma || dk) === f && q.type === lq.type) || ds.find(([dk, q]) => low(q.figma || dk) === low(f) && q.type === lq.type) || ds.find(([dk, q]) => (q.figma || dk) === f) || ds.find(([dk, q]) => low(q.figma || dk) === low(f)) || [k])[0]; };
-  return (c) => Object.fromEntries(Object.entries(c).map(([k, v]) => {
-    const lq = library.props[k], dk = nameOf(lq, k), dq = (drawn.props || {})[dk];
-    const rest = lq.role === 'interaction' && dq && dq.role === 'interaction' && v === lq.default;
-    return [dk, dq && dq.type === 'enum' ? dq.values.find((w) => low(w) === low(v)) ?? (rest ? dq.default : v) : v];
-  }));
 }
 
 // a field the contract holds in px: a corner, a size and its limits, a gap either way, a side's padding, a place, a

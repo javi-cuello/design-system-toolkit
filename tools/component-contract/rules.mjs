@@ -683,3 +683,20 @@ export function liftsAlone(get) {
     || ['transform', 'translate', 'rotate', 'scale', 'filter', 'backdrop-filter'].some((p) => said(p, ['none'])) || said('isolation', ['auto']) || said('mix-blend-mode', ['normal'])
     || /\b(opacity|transform|translate|rotate|scale|filter|isolation|mix-blend-mode|position)\b/.test(v('will-change'));
 }
+
+/* A combination of the design's in a drawing's words, as the round trip compares them: each prop the drawing's of the
+   same Figma name, its value of the same word in any case; the interaction prop's rest is each side's default, whatever
+   its word (a reading's `rest` is the design's Enabled: from-code designCombo's own rule). Used by from-code's
+   stackLikeDesign and to-figma's roundTrip (here, so a change to the drawer moves no reading from code: eval.mjs readerCode). Tested by test-to-figma.mjs. */
+export function inWordsOf(library, drawn) {
+  const low = (x) => String(x).toLowerCase();
+  // (its own spelling first, then any case among the drawing's props of its type: a boolean title beside a string Title
+  // is the boolean, never the words)
+  const ds = Object.entries(drawn.props || {});
+  const nameOf = (lq, k) => { const f = lq.figma || k; return (ds.find(([dk, q]) => (q.figma || dk) === f && q.type === lq.type) || ds.find(([dk, q]) => low(q.figma || dk) === low(f) && q.type === lq.type) || ds.find(([dk, q]) => (q.figma || dk) === f) || ds.find(([dk, q]) => low(q.figma || dk) === low(f)) || [k])[0]; };
+  return (c) => Object.fromEntries(Object.entries(c).map(([k, v]) => {
+    const lq = library.props[k], dk = nameOf(lq, k), dq = (drawn.props || {})[dk];
+    const rest = lq.role === 'interaction' && dq && dq.role === 'interaction' && v === lq.default;
+    return [dk, dq && dq.type === 'enum' ? dq.values.find((w) => low(w) === low(v)) ?? (rest ? dq.default : v) : v];
+  }));
+}
