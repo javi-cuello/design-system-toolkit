@@ -178,7 +178,9 @@ function checkFacts(facts, T) {
     if (names.length > 1) push(list[0].name, list[0].id, list[0].page, "warning", "naming",
       "two components differ only in case: " + names.join(" · "),
       "Rename one of them so they differ by more than a capital — every export path lowercases, " +
-      "so the two collapse into one file and whichever is written second wins");
+      "so the two collapse into one file and whichever is written second wins",
+      // keyed, so an unrun separator or parent-name check (unseen "naming|…") does not hold it open by its rule's head
+      "naming|case|" + list[0].name.toLowerCase());
   }
 
   // ---- Grouped names use the recorded separator (figma-standard rule 20) -----------

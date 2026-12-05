@@ -5071,7 +5071,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         advice:'Rename the component "'+set.name.trim().replace(/\s{2,}/g," ")+'".'});
       // the case is read past a status marker ("🚧 ") and the internal prefix, which the foundations audit asks for and
       // which put a capital second (report 1fe5e25c: one stage's fix raised the other's finding)
-      const caseName=(()=>{const b=set.name.replace(/^[^\p{L}\p{N}_]+/u,"");return TOK.internalPrefix&&b.startsWith(TOK.internalPrefix)?b.slice(TOK.internalPrefix.length):b;})();
+      const lead=/^[^\p{L}\p{N}_]+/u, b0=set.name.replace(lead,"");
+      const caseName=(TOK.internalPrefix&&b0.startsWith(TOK.internalPrefix)?b0.slice(TOK.internalPrefix.length):b0).replace(lead,"");
       if(TOK.propertyCase==="sentence"&&capsInside(caseName)) F.push({sev:"preference",rule:"naming",key:"naming|component-case",text:'Component name "'+set.name+'" is not in sentence case, so it reads unlike the rest of the assets panel and unlike the name code takes from it',
         advice:"Rename it in sentence case, keeping acronyms in capitals."});
       // An axis with one option offers no choice (probes.js schemaFindings). Removing
@@ -5142,8 +5143,12 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         // a set laid out as a grid (variants on more than one row and more than one column) pairs by place, not child
         // order: the disabled variant is the next cell after its rest sibling, right of it in its row or below it in its
         // column (report b0d24a57: a wrapping grid in rows by State, Disabled under Rest, was told to reorder, and
-        // reordering scrambled it); a single row or column, or positions not known, keeps the child order
-        const at=set.children.map(c=>({x:Math.round(+c.x||0),y:Math.round(+c.y||0)}));
+        // reordering scrambled it), or the next child, which a wrap may carry to the next row's start; a single row or
+        // column, or positions not known, keeps the child order
+        // within a pixel is one row or column: a centred wrap with unequal heights puts a row's cells a fraction apart
+        const snap=(vs)=>{const s=[...new Set(vs)].sort((a,b)=>a-b),m=new Map();let k=null;for(const v of s){if(k===null||v-k>1)k=v;m.set(v,k);}return vs.map(v=>m.get(v));};
+        const xs=snap(set.children.map(c=>+c.x||0)), ys=snap(set.children.map(c=>+c.y||0));
+        const at=xs.map((x,i)=>({x,y:ys[i]}));
         const grid=new Set(at.map(c=>c.x)).size>1&&new Set(at.map(c=>c.y)).size>1;
         const nextTo=(r,i)=>{
           const a=at[r],b=at[i],between=(k,j,lo,hi)=>at.some((c,n)=>n!==r&&n!==i&&c[k]===a[k]&&c[j]>lo&&c[j]<hi);
@@ -5154,7 +5159,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         kids.forEach((p,i)=>{
           if(p[D]!=="True") return;
           const r=kids.findIndex(q=>q[S]===rest&&q[D]!=="True"&&others(q)===others(p));
-          if(r>-1&&(grid?!nextTo(r,i):i!==r+1)) F.push({sev:"warning",rule:"schema",key:"schema|disabled-order|"+others(p),
+          if(r>-1&&(grid?!(nextTo(r,i)||i===r+1):i!==r+1)) F.push({sev:"warning",rule:"schema",key:"schema|disabled-order|"+others(p),
             text:"The "+D+"=True variant"+(others(p)?" ("+others(p)+")":"")+" is not immediately after its "+S+"="+rest+" sibling, so the grid no longer pairs each variant with its disabled form",
             advice:"Move it to sit right after its "+S+"="+rest+" sibling."});
         });
@@ -5570,7 +5575,9 @@ function checkFacts(facts, T) {
     if (names.length > 1) push(list[0].name, list[0].id, list[0].page, "warning", "naming",
       "two components differ only in case: " + names.join(" · "),
       "Rename one of them so they differ by more than a capital — every export path lowercases, " +
-      "so the two collapse into one file and whichever is written second wins");
+      "so the two collapse into one file and whichever is written second wins",
+      // keyed, so an unrun separator or parent-name check (unseen "naming|…") does not hold it open by its rule's head
+      "naming|case|" + list[0].name.toLowerCase());
   }
 
   // ---- Grouped names use the recorded separator (figma-standard rule 20) -----------

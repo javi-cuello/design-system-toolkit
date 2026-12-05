@@ -1,6 +1,6 @@
 # Changelog — figma-foundations-audit
 
-- 1.34.0 (2026-12-05): the scan returns `rules` (what a full run may close, by rule) and `unseen` (the key prefixes of an unrun check under one of them), and the audit session files those, so a fixed status-marker row closes (report 8d9d5981, F32).
+- 1.34.0 (2026-12-05): the scan returns `rules` (what a full run may close, by rule) and `unseen` (the key prefixes of an unrun check under one of them), and the audit session files those, so a fixed status-marker row closes; a case pair carries a key (report 8d9d5981, F32).
 - 1.33.2 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
 - 1.33.1 (2026-12-04): reads rulings from the rulings log in decisions.md beside the context document, not its §6 (report 76a11917).
 - 1.33.0 (2026-12-04): `liveMeasures` counts what the tokens and icons stages read (own collections, variables, styles; icon sets and variants), so `bin/audit` records a run for a tokens or icons file that has no component set. Case F31.

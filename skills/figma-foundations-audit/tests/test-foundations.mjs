@@ -716,6 +716,19 @@ expect("and checkFacts reads the adapter's facts unchanged",
   file(record, after);
   expect("report 8d9d5981: a status-marker row closes once its component is renamed, and stays when the check did not run",
     [before.rules.includes("naming"), unrun.unseen.includes("status-marker"), keptOpen, open()], [true, true, 1, 0]);
+  // a case pair is keyed: in a project with no familySeparator (parent-name unrun, unseen "naming|parent-name") it still
+  // closes once fixed; and a row filed before it had a key is the same row, not a second one
+  const { familySeparator, ...noFamily } = T;
+  const pair = { pages: pages("❖ INPUTS", "01 Select"), components: [comp("Select", "01 Select"), comp("select", "01 Select")] };
+  const r1 = await checkFacts(pair, noFamily);
+  const rec2 = {};
+  applyRows(rec2, { owner: OWNER, fileKey: "K", findings: asFindings(r1).map(({ key, ...f }) => f) });
+  file(rec2, r1);
+  const pairRows = () => Object.values(rec2.rows).filter((r) => /differ only in case/.test(r.check));
+  const sameRow = pairRows().length;
+  file(rec2, await checkFacts({ pages: pair.pages, components: [comp("Select", "01 Select"), comp("Select field", "01 Select")] }, noFamily));
+  expect("a case pair carries a key, is one row with the keyless row filed before, and closes when fixed though parent-name did not run",
+    [r1.unseen.includes("naming|parent-name"), sameRow, pairRows().filter((r) => !r.done).length], [true, 1, 0]);
 }
 
 // The house pageMarker is Unicode: "❖ États" sorts as États, not as "tats" (an ASCII class ate the É).

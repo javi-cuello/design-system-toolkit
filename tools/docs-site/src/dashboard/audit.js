@@ -255,6 +255,7 @@ async function fileStage(owner, target, read, findings, dismissed) {
   if (target) payload.target = target;
   if (read.everything) payload.exhaustive = true;
   if (Array.isArray(read.ran)) payload.ran = read.ran;
+  if (Array.isArray(read.unseen) && read.unseen.length) payload.unseen = read.unseen;
   if (dismissed) payload.dismissed = dismissed;
   const r = await api.rows(payload);
   if (!r || !r.ok) throw new Error((r && r.error) || "the service did not file the rows");
@@ -796,7 +797,7 @@ async function otherStages(scan, rules, runId) {
           // reports the rules it ran — a check whose setting was missing from
           // the context document must not close the rows it never read.
           const r = await fileStage(stage.owner, null,
-                                    { names: out.reach || [], complete: true, everything: true, ran: out.ran || undefined, source: "figma" },
+                                    { names: out.reach || [], complete: true, everything: true, ran: out.rules, unseen: out.unseen, source: "figma" },
                                     findings, dismissedOf(asked, kept, ready ? undefined : []));
           stageBrief(fileLabel, r);
           tell(stage, fileLabel + ": " + stageLine(out.audited.reduce((n, e) => n + e.candidates.length, 0), r) + unjudgedNote() +

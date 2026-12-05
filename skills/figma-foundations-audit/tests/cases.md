@@ -246,7 +246,7 @@ Runs: node tests/test-foundations.mjs — "liveMeasures: a file's own collection
 
 ## F32 · A fixed naming row closes on a full run, and an unrun check's row stays — *executed* 2026-12-05
 Fixture: `Primary sidebar` on the in-progress page `🚧 Primary sidebar`, filed through rows.mjs `applyRows` as the audit session files it (full, exhaustive, `ran` the scan's `rules`, `unseen` its `unseen`); then renamed `🚧 Primary sidebar`; and a run without `statusMarker`.
-Assert: `rules` holds `naming`; the run without the setting names `status-marker` in `unseen` and its row stays open; the renamed run closes the row.
+Assert: `rules` holds `naming`; the run without the setting names `status-marker` in `unseen` and its row stays open; the renamed run closes the row; a case pair (`Select`, `select`) with no `familySeparator` carries a key, is one row with the keyless row filed before, and closes once renamed.
 Negative: filed with `ran` as the check ids (the payload before the fix), the row stays open after the rename.
 Traced: report 8d9d5981 — the rows carry rule `naming`, `ran` named `status-marker`, so rows.mjs skipped every naming row and none could close.
-Runs: node tests/test-foundations.mjs — "report 8d9d5981: a status-marker row closes once its component is renamed, and stays when the check did not run".
+Runs: node tests/test-foundations.mjs — "report 8d9d5981: a status-marker row closes once its component is renamed, and stays when the check did not run", "a case pair carries a key, is one row with the keyless row filed before…".

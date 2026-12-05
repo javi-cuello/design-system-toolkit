@@ -2088,8 +2088,8 @@ Walked on a real store: 2026-12-04, read-only on one project's web components li
 
 
 ## A147 · A name's case is read past its status marker, and a grid set pairs Disabled with Rest by place — WALKED 2026-12-05
-Fixture: the eight-set slice with `propertyCase: sentence` and `internalPrefix: "_"`, plus parts `🚧 Primary sidebar` and `🚧 _Chip menu`; Password input's variants laid out in rows by State, the Disabled row directly under Rest, its children listed row by row as a wrapping grid holds them.
-Assert: neither marked part raises `naming|component-case`; the grid raises no `schema|disabled-order`, and a Disabled cell moved off its Rest sibling's column raises one.
+Fixture: the eight-set slice with `propertyCase: sentence` and `internalPrefix: "_"`, plus parts `🚧 Primary sidebar`, `🚧 _Chip menu` and `_🚧 Chip tray`; Password input's variants laid out in rows by State, the Disabled row directly under Rest, its children listed row by row as a wrapping grid holds them.
+Assert: no marked part raises `naming|component-case`; the grid raises no `schema|disabled-order`, nor with cells under a pixel off their column, nor where a wrap carries a Disabled that is next in child order to the next row's start (four to a row); a Disabled cell moved off its Rest sibling's column raises one.
 Negative: on the scanner before the fix, the marked parts raise component-case, and the grid raises disabled-order on every Disabled cell, both tests fail (158 and 159 of 161).
 Traced: reports 1fe5e25c (the foundations audit's `🚧` rename raised the components audit's case finding) and b0d24a57 (FW3's wrapping grids told to reorder, which scrambled them).
 Runs: node tests/test-audit.mjs — "a status marker or the internal prefix before the name is set aside…", "a grid in rows by State, each Disabled cell directly under its Rest cell…", "and a Disabled cell moved off its Rest sibling's column is raised".

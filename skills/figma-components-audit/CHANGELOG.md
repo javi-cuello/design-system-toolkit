@@ -1,6 +1,6 @@
 # Changelog — figma-components-audit
 
-- 2.59.2 (2026-12-05): component case read past a status marker (report 1fe5e25c); a grid set pairs Disabled with Rest by place (report b0d24a57); cases.md's A145/A146 merge markers removed (A147).
+- 2.59.2 (2026-12-05): component case read past a status marker (report 1fe5e25c); a grid set pairs Disabled with Rest by place or child order (report b0d24a57); cases.md's A145/A146 merge markers removed (A147).
 - 2.59.1 (2026-12-05): unnamed layers are read by node type (names.js hasDefaultName, copied here, as the parity gates read it); a bare `Vector` now counts, a `Line 3` on a rectangle no longer (F7).
 - 2.59.0 (2026-12-04): scripts/from-snapshot.mjs builds the scanner's facts from a stored snapshot and names what the store cannot see (`UNSEEN`); the audit service files them, unjudged, on each delivery (case A146).
 - 2.58.3 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
