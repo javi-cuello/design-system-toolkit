@@ -61,6 +61,7 @@ It reads the project's stored Figma snapshot, its mappings and its rendered page
 | `gates.mjs` | every gate that needs no browser |
 | `pages.mjs` | axe, structure and overflow gates on real pages |
 | `ax.mjs` | what assistive technology and Tab reach, held to the knowledge base |
+| `aria-exceptions.json` | where a later spec or the APG allows more than aria-query's ARIA 1.2 data, each with its sources (`ax.mjs`'s `required` rule; toolkit-standard §D 19) |
 | `waivers.mjs` | gate 6, the waiver policy |
 | `spec-keys.mjs` | gate 10, every spec key compared or excused |
 | `baseline.mjs` | gate 12, this run against the last accepted one |

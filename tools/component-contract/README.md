@@ -104,6 +104,9 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `capabilities.json` | what Figma and CSS each say |
 | `figma-facts.json` | the facts about Figma the translation rests on |
 | `coverage.mjs` | counts what the tests cover |
+| `coverage.json` | the waivers (dated, with a reason) and the scenario cells' rule, test, measure and enforcer, which `coverage.mjs --check` holds |
+| `css-properties.json` | every standard CSS property (mdn-data), the cells of the `probe` family |
+| `figma-nodes.json` | each Figma node type's properties and methods, from the plugin typings: the offline stand-in's node types (`offline-figma.mjs --node-sets`) |
 
 Each module's full job is in its header and in [modules](REFERENCE.md#modules).
 
