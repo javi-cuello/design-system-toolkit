@@ -151,7 +151,7 @@ console.log('sharedPages: ok');
 // meanwhile keeps it); a wait is bounded, failing with a line naming the holder; a lock older than the bound is stale
 // though its holder lives; a dead run's next and old folders are removed under the lock; the build itself is bounded
 {
-  const { holdBuild, buildStories } = await import('./session.mjs');
+  const { holdBuild, buildStories, dropLock } = await import('./session.mjs');
   const { spawnSync } = await import('node:child_process');
   const deadPid = spawnSync(process.execPath, ['-e', '']).pid;
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-lock-')), lock = path.join(d, 'build.lock');
@@ -187,9 +187,32 @@ console.log('sharedPages: ok');
   // a lock released while others queue for it: the release never fails on the next holder's lock (a release that emptied
   // the folder in place let a waiter's rename land on it, and the releaser then failed: a finished build ended 1)
   fs.mkdirSync(d, { recursive: true });
-  const hammer = () => new Promise((done) => { const c = spawn(process.execPath, ['--input-type=module', '-e', `import { holdBuild } from ${JSON.stringify(new URL('./session.mjs', import.meta.url).href)}; for (let i = 0; i < 300; i++) holdBuild(${JSON.stringify(lock)})();`], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = ''; c.stderr.on('data', (x) => { err += x; }); c.on('exit', (code) => done({ code, err })); });
-  const hs = await Promise.all([hammer(), hammer(), hammer(), hammer()]);
-  assert.deepEqual(hs.map((h) => h.code), [0, 0, 0, 0], `four processes taking and letting go one lock all end well: ${hs.map((h) => h.err.split('\n').find((l) => /Error/.test(l))).filter(Boolean).join(' | ')}`);
+  // dropLock, each window: a lock whose holder is not the one expected (another took it between the check and the
+  // removal) goes back whole; if its name was taken meanwhile theirs stays and the copy is removed; never a live one lost
+  fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'pid'), '4242');
+  assert.equal(dropLock(lock, (pid) => pid === 1), false, 'a lock not the expected holder\'s is not dropped');
+  assert.equal(fs.readFileSync(path.join(lock, 'pid'), 'utf8'), '4242', 'and goes back whole');
+  assert.ok(!fs.existsSync(`${lock}.gone-${process.pid}`), 'with nothing left beside it');
+  fs.mkdirSync(`${lock}.gone-${process.pid}`); fs.writeFileSync(path.join(`${lock}.gone-${process.pid}`, 'junk'), '');
+  assert.equal(dropLock(lock, (pid) => pid === 4242), true, 'the expected holder\'s is dropped, a same-named leftover cleared first');
+  assert.deepEqual(fs.readdirSync(d), [], 'leaving nothing');
+  fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'pid'), '4242');
+  assert.equal(dropLock(lock, (pid, age) => { fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'pid'), '777'); return false; }), false, 'a lock another took in the window...');
+  assert.equal(fs.readFileSync(path.join(lock, 'pid'), 'utf8'), '777', '...stays theirs, ours removed');
+  assert.deepEqual(fs.readdirSync(d), ['build.lock'], 'with no copy left');
+  fs.rmSync(lock, { recursive: true, force: true });
+  // a run's lock-side leftovers (.gone, .new) from a crash are cleared with the dead run's next and old
+  {
+    const r = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-left-')); fs.writeFileSync(path.join(r, 'in.txt'), 'x');
+    const o = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'parity-left-out-')), 'build');
+    for (const n of ['build.lock.gone-' + deadPid, 'build.lock.new-' + deadPid, 'build.next-' + deadPid]) fs.mkdirSync(path.join(path.dirname(o), n));
+    buildStories(r, { run: `node -e "require('fs').mkdirSync(process.argv[1],{recursive:true})" {out}`, inputs: ['in.txt'] }, o, () => {}, 'left');
+    assert.deepEqual(fs.readdirSync(path.dirname(o)).sort(), ['build'], 'a dead run\'s .gone, .new and .next are removed');
+    fs.rmSync(r, { recursive: true, force: true }); fs.rmSync(path.dirname(o), { recursive: true, force: true });
+  }
+  const hammer = () => new Promise((done) => { const c = spawn(process.execPath, ['--input-type=module', '-e', `import { holdBuild } from ${JSON.stringify(new URL('./session.mjs', import.meta.url).href)}; for (let i = 0; i < 100; i++) holdBuild(${JSON.stringify(lock)})();`], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = ''; c.stderr.on('data', (x) => { err += x; }); c.on('exit', (code) => done({ code, err })); });
+  const hs = await Promise.all(Array.from({ length: Math.max(4, os.cpus().length) }, hammer)); // one per core: the old release failed 30 of 30 of these on an idle machine
+  assert.deepEqual(hs.map((h) => h.code), hs.map(() => 0), `a process per core taking and letting go one lock all end well: ${hs.map((h) => h.err.split('\n').find((l) => /Error/.test(l))).filter(Boolean).join(' | ')}`);
   fs.rmSync(d, { recursive: true, force: true });
   console.log('holdBuild: ok');
 }

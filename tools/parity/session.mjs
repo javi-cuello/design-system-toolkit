@@ -101,8 +101,8 @@ export function buildStories(repo, build, out, say = () => {}, label = path.base
   const key = stage === path.dirname(out) ? base : `${base}-${crypto.createHash('sha256').update(path.resolve(out)).digest('hex').slice(0, 8)}`;
   const next = path.join(stage, `${key}.next-${process.pid}`), old = path.join(stage, `${key}.old-${process.pid}`), lock = path.join(stage, `${key}.lock`);
   // (and any run's next or old folder, in the stage or beside the build, a run that died leaving one)
-  const leftIn = (dir, name) => { try { return fs.readdirSync(dir).filter((f) => f.startsWith(`${name}.`) && /^\.(next|old)-\d+$/.test(f.slice(name.length))).map((f) => path.join(dir, f)); } catch { return []; } };
-  const own = [out, next, old, lock, ...new Set([...leftIn(stage, key), ...leftIn(path.dirname(out), base)])];
+  const leftIn = (dir, name) => { try { return fs.readdirSync(dir).filter((f) => f.startsWith(`${name}.`) && /^\.(next|old|gone|new)-\d+$/.test(f.slice(name.length))).map((f) => path.join(dir, f)); } catch { return []; } };
+  const own = [out, next, old, lock, ...new Set([...leftIn(stage, key), ...leftIn(stage, `${key}.lock`), ...leftIn(path.dirname(out), base)])];
   // (a lock left beside the build by a run before the stage moved, its holder dead: removed, so git never lists it)
   const oldLock = `${out}.lock`;
   if (oldLock !== lock) { try { const pid = +fs.readFileSync(path.join(oldLock, 'pid'), 'utf8'); if (!alive(pid)) fs.rmSync(oldLock, { recursive: true, force: true }); } catch {} }
@@ -147,6 +147,22 @@ export function stageOf(out) {
 /* Whether a process lives (one of another user's, refused a signal, does). */
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
+/* A lock folder removed only if `ok(pid, age)` of what is in it: renamed away whole first (never emptied in place: a
+   waiter's rename onto an emptied folder succeeds, and the deleter's last rmdir then failed on the new holder's lock),
+   then read there, so no one else's live lock is read and dropped between the check and the removal; one that is not
+   `ok` goes back, or, its name taken meanwhile, the taker's stays and this copy is removed. */
+export function dropLock(lock, ok) {
+  const gone = `${lock}.gone-${process.pid}`;
+  fs.rmSync(gone, { recursive: true, force: true });
+  try { fs.renameSync(lock, gone); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
+  let pid = 0, age = 0;
+  try { pid = +fs.readFileSync(path.join(gone, 'pid'), 'utf8') || 0; age = Date.now() - fs.statSync(gone).mtimeMs; } catch {}
+  const yes = ok(pid, age);
+  if (!yes) { try { fs.renameSync(gone, lock); return false; } catch (e) { if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(e.code)) throw e; } }
+  fs.rmSync(gone, { recursive: true, force: true });
+  return yes;
+}
+
 /* A build folder's lock, held by this process until the function it returns is called: a folder made whole beside
    it (made under a private name with the holder's pid in it, then renamed into place, which only one process wins and
    which never shows a lock without its pid), let go only while it still holds this one's. One whose holder has died,
@@ -158,15 +174,11 @@ export function holdBuild(lock, say = () => {}, { wait = BUILD_MS + 5 * 60000, s
   const me = String(process.pid), t0 = Date.now(), take = `${lock}.takeover`;
   const pidIn = (dir) => { try { return +fs.readFileSync(path.join(dir, 'pid'), 'utf8') || 0; } catch { return 0; } };
   const ageOf = (dir) => { try { return Date.now() - fs.statSync(dir).mtimeMs; } catch { return -1; } };
-  // (a lock removed by renaming it away whole, then deleting it: deleting it in place empties it first, and a waiter's
-  // rename onto the emptied folder succeeds, so the deleter's last step then failed on the new holder's lock and ended
-  // a finished build with an error, 1 run in 80 of four at once under load)
-  const drop = (dir) => { const gone = `${dir}.gone-${process.pid}`; try { fs.renameSync(dir, gone); } catch (e) { if (e.code === 'ENOENT') return; throw e; } fs.rmSync(gone, { recursive: true, force: true }); };
   for (let said = false; ;) {
     const mine = `${lock}.new-${process.pid}`;
     fs.rmSync(mine, { recursive: true, force: true });
     fs.mkdirSync(mine); fs.writeFileSync(path.join(mine, 'pid'), me);
-    try { fs.renameSync(mine, lock); return () => { if (String(pidIn(lock)) === me) drop(lock); }; }
+    try { fs.renameSync(mine, lock); return () => { dropLock(lock, (pid) => String(pid) === me); }; }
     catch (e) { fs.rmSync(mine, { recursive: true, force: true }); if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(e.code)) throw e; }
     const age = ageOf(lock); if (age < 0) continue;
     const pid = pidIn(lock);
@@ -176,8 +188,7 @@ export function holdBuild(lock, say = () => {}, { wait = BUILD_MS + 5 * 60000, s
       if (held) {
         try {
           // (read again under the takeover: still the dead holder's, or still past the bound, before it goes)
-          const now = pidIn(lock), nowAge = ageOf(lock);
-          if (nowAge >= 0 && ((now === pid && pid && !alive(pid)) || nowAge > stale)) drop(lock);
+          dropLock(lock, (now, nowAge) => (now === pid && pid && !alive(pid)) || nowAge > stale);
         } finally { fs.rmSync(take, { recursive: true, force: true }); }
         continue;
       }
