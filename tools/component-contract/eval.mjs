@@ -774,7 +774,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
@@ -826,6 +826,18 @@ export const reportScope = (panelNames, folders, held = []) => (panelNames ? pan
 
 /* The snapshot walk's VERSION, the reader of every Figma reading; undefined with no walk. */
 const walkVersion = () => { try { return (fs.readFileSync(path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1]; } catch { return undefined; } };
+/* A library snapshot walked 10 or more plugin releases before today's: what the plugin records now that it did not
+   (a stroke's place, a set's auto layout) is read as drawn wrong, so the Figma leg is no measure until the snapshot is
+   retaken (report b78c61e7). Why, or null; a store naming no walk release is said too, as an unknown age. */
+export const libraryBehind = (tokens, plugin, gap = 10) => {
+  const m = (tokens && tokens._meta) || {}, all = [m.plugin, ...Object.values(m.sources || {}).map((x) => x && x.plugin)].filter(Boolean);
+  if (!plugin) return null;
+  if (!all.length) return `library records no walk release, plugin is ${plugin}: retake the snapshot before comparing the Figma leg`;
+  const v = (r) => String(r).split('.').map(Number), P = v(plugin);
+  const behind = (r) => { const R = v(r); return R[0] < P[0] || (R[0] === P[0] && P[1] - R[1] >= gap); };
+  const old = all.filter(behind).sort((a, b) => { const A = v(a), B = v(b); return A[0] - B[0] || A[1] - B[1] || A[2] - B[2]; })[0];
+  return old ? `library walked by ${old}, plugin is ${plugin}: retake the snapshot before comparing the Figma leg` : null;
+};
 /* A Figma reading drawn from another stored figma.json, walk or drawing code than today's (figmaInputs) is stale: why,
    or null. */
 // (a drawing whose lookup in the library file went unanswered drew with only what the snapshot keys: stale whatever moved)
@@ -907,7 +919,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   const pinnedOf = (leg, folder, st) => (!st && pins[leg] && pins[leg][folder] ? { pinned: pins[leg][folder] } : {});
   const ownNow = (folder) => now.own && now.own[folder];
   // (a Figma reading that kept its walked drawing, `walked`, by what it would draw and the walk alone: drawingMoved)
-  const stale = (leg, folder, contract, walked = false) => { const t = (taken[leg] || {})[folder]; return !t ? 'taken before readings were fingerprinted' : t.failed ? `its last read failed (${t.failed}): this one is older` : unchecked(leg) ? unchecked(leg) : t.kept ? 'kept from an earlier drawing (an import went unanswered)' : t.hash !== hashOf(contract) ? 'its contract changed since' : leg === 'self' ? moved(t, now.inputs && now.inputs[folder], 'self', folder, ownNow(folder)) : leg === 'figma' ? (walked ? drawingMoved : drawnMoved)(t.drawnFrom, now.figma && now.figma[folder], pinned ? pin('figma', folder) : null) : null; };
+  const stale = (leg, folder, contract, walked = false) => { const t = (taken[leg] || {})[folder]; return !t ? 'taken before readings were fingerprinted' : leg === 'figma' && now.libraryBehind ? now.libraryBehind : t.failed ? `its last read failed (${t.failed}): this one is older` : unchecked(leg) ? unchecked(leg) : t.kept ? 'kept from an earlier drawing (an import went unanswered)' : t.hash !== hashOf(contract) ? 'its contract changed since' : leg === 'self' ? moved(t, now.inputs && now.inputs[folder], 'self', folder, ownNow(folder)) : leg === 'figma' ? (walked ? drawingMoved : drawnMoved)(t.drawnFrom, now.figma && now.figma[folder], pinned ? pin('figma', folder) : null) : null; };
   // a reading from code of another pinned build than today's (its tag or its stories), or of none recorded, is stale
   const builtMoved = (was) => (!now.built ? null : !was ? 'taken before its build was recorded' : was.tag !== now.built.tag ? `read from the build of ${was.tag}, ${now.built.tag} pinned now` : was.index !== now.built.index ? 'its build\'s stories changed since' : null);
   // a reading from code taken under another Chrome major, or before its Chrome was recorded, is stale
@@ -1642,6 +1654,7 @@ export async function todayBuilt(label, where, only = [], log = console.log) {
 async function todayOfAll(label, where, only, log) {
   const today = { chrome: chromeMajor() };
   try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
+  try { today.libraryBehind = libraryBehind(JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), walkVersion()); } catch { /* no stored tokens: the Figma leg says so itself */ }
   // (each reading's drawing keyed into the file it was drawn into, as taken.json says)
   try { today.figma = figmaToday(where, label, only); } catch (e) { today.figmaUnchecked = String(e.message).split('\n')[0]; log(`warning: the Figma leg's inputs not checked (${today.figmaUnchecked}): a reading drawn from other ones is not said stale`); }
   try { const k = await selfKeys(label, where, only); Object.assign(today, { inputs: k.inputs, own: k.own, reader: readerCode() }); } catch (e) { today.selfUnchecked = String(e.message).split('\n')[0]; log(`warning: the self leg's inputs not checked (${today.selfUnchecked}): every self and second reading is said stale`); }

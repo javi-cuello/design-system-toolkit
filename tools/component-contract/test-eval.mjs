@@ -164,6 +164,16 @@ ok('a component measured since the accept is held until accepted; one that came 
   fs.writeFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), JSON.stringify({ rows: [], geometry: [], combinations: 1 }));
   m = measure(where);
   ok('a reading of today\'s contract is current; one kept from an earlier drawing is stale', !m.legs.self.tag.stale && /kept from an earlier drawing/.test(m.legs.figma.tag.stale));
+  // a library walked 10 or more plugin releases before today's is no measure of the Figma leg: stale, said, never counted as defects (report b78c61e7)
+  { const { libraryBehind } = await import('./eval.mjs');
+    ok('a library walked 10 releases behind the plugin is said behind, with both versions and the retake; 9 behind, or the same, is not; none recorded is said too',
+      libraryBehind({ _meta: { plugin: '0.86.0' } }, '0.107.0') === 'library walked by 0.86.0, plugin is 0.107.0: retake the snapshot before comparing the Figma leg'
+      && libraryBehind({ _meta: { plugin: '0.98.0' } }, '0.107.0') === null && libraryBehind({ _meta: { plugin: '0.97.0' } }, '0.107.0') !== null
+      && libraryBehind({ _meta: { plugin: '0.107.0' } }, '0.107.0') === null && libraryBehind({ _meta: { plugin: '0.9.0', sources: { f: { plugin: '0.100.0' } } } }, '0.107.0') !== null
+      && /records no walk release/.test(libraryBehind({ _meta: {} }, '0.107.0')));
+    fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c) } }, figma: { tag: { hash: hashOf(c) } } }));
+    ok('a Figma reading of a library walked far behind is stale with that said, though nothing else moved; a current library leaves it as it was',
+      /retake the snapshot/.test(measure(where, [], { libraryBehind: libraryBehind({ _meta: { plugin: '0.86.0' } }, '0.107.0') }).legs.figma.tag.stale) && !/retake/.test(measure(where).legs.figma.tag.stale || '')); }
   // a stale reading measures other inputs than today's: never the same, not measured in the headline, said `stale N`
   // (2026-11-30: every Figma reading was stale and 31 counted the same)
   { const said = []; const log = console.log; console.log = (l) => said.push(l);
