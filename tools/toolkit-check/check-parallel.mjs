@@ -16,6 +16,16 @@
  * Each step's stdout and stderr are kept apart, as a serial run keeps them, and printed whole, in list order, once it
  * and every step before it ended, so the output reads as a serial run's. At the end <dir>/failed and <dir>/skipped
  * hold every step's names in list order; a step that exited non-zero and named nothing is named there, never lost.
+ * A step that runs past a ceiling is killed, its whole process group (a headless Chrome child included), and named a
+ * failure with the ceiling and the elapsed time; it is noted for bin/land's one re-run like any red step
+ * (TOOLKIT_CHECK_RERUN_FILE). The ceiling is 30 min: no step's duration is kept, so none can scale it
+ * (2026-12-05: a step hung 5 h 20 min at 0% CPU and held the measuring lock). TOOLKIT_CHECK_STEP_CEILING_MS overrides it.
+ * Every live step's group pid is a file in <dir>/pids, so bin/check's EXIT trap kills what a crashed or signalled
+ * scheduler left; still open: a SIGKILL of bin/check itself, which no trap sees. A group is killed only while its step
+ * is alive or when it overran, never after a normal exit (the pid may be recycled); a grandchild that left the group
+ * and holds the pipes is cut loose when the step is killed, so the scheduler never waits on it.
+ * The clock is process.hrtime, which libuv reads from mach_absolute_time on macOS: it does not advance while the
+ * laptop sleeps (libuv's source, not measured here), so sleep cannot trip the ceiling; were it to, the one re-run absorbs it.
  * Exit 2 on a usage error, else 0: the verdict is in <dir>/failed (bin/check's gather, in check-lib.sh, reads it).
  */
 import fs from 'node:fs';
@@ -41,7 +51,14 @@ export function parseArgs(argv) {
 
 const tagsOf = (s) => (s === '-' ? [] : !s || s === 'alone' ? ['alone'] : s.split(',').filter(Boolean));
 
-export function schedule({ steps, workers, limits, state, runner, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s) }) {
+export const DEFAULT_CEILING_MS = 30 * 60 * 1000;
+const alive = new Set(); // process groups of the steps running now, killed with the scheduler
+const killGroup = (pid) => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone already */ } };
+const fmt = (ms) => (ms < 120000 ? `${Math.round(ms / 100) / 10} s` : `${Math.round(ms / 6000) / 10} min`);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { for (const p of alive) killGroup(p); process.exit(128); });
+
+export function schedule({ steps, workers, limits, state, runner, ceilingMs = Number(process.env.TOOLKIT_CHECK_STEP_CEILING_MS) || DEFAULT_CEILING_MS, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s) }) {
+  const pids = path.join(state, 'pids'); fs.mkdirSync(pids, { recursive: true });
   const held = {}; // tag -> how many running steps hold it
   const running = new Set();
   const pending = steps.map((s, i) => ({ ...s, i, tags: tagsOf(s.shares) }));
@@ -71,20 +88,30 @@ export function schedule({ steps, workers, limits, state, runner, write = (s) =>
         running.add(s); for (const t of s.tags) held[t] = (held[t] || 0) + 1;
         const st = path.join(state, String(s.i).padStart(4, '0'));
         let out = '', err = '';
-        const c = spawn(runner[0], [...runner.slice(1), ...s.fields], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TOOLKIT_CHECK_STATE: st } });
+        const c = spawn(runner[0], [...runner.slice(1), ...s.fields], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, TOOLKIT_CHECK_STATE: st } });
         c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
         c.stdout.on('data', (d) => (out += d)); c.stderr.on('data', (d) => (err += d));
+        const t0 = process.hrtime.bigint();
+        let killed = null;
+        if (c.pid) { alive.add(c.pid); fs.writeFileSync(path.join(pids, String(c.pid)), ''); }
+        const timer = setTimeout(() => { killed = Number((process.hrtime.bigint() - t0) / 1000000n); killGroup(c.pid); }, ceilingMs);
         const end = (code) => {
           if (done[s.i]) return;
+          clearTimeout(timer); alive.delete(c.pid); fs.rmSync(path.join(pids, String(c.pid)), { force: true });
           running.delete(s); for (const t of s.tags) held[t]--;
           const read = (f) => { try { return fs.readFileSync(st + f, 'utf8'); } catch { return ''; } };
           let failed = read('.failed');
-          if (code !== 0 && !failed) failed = `step ${s.i + 1} (${s.fields.join(' ')}) ended with exit ${code} and no result\n`;
+          if (killed !== null) {
+            failed = `step ${s.i + 1} (${s.fields.join(' ')}) killed: past its ${fmt(ceilingMs)} ceiling, ran ${fmt(killed)}\n` + failed;
+            const rf = process.env.TOOLKIT_CHECK_RERUN_FILE; // the step died before it could note itself
+            if (rf) try { fs.appendFileSync(rf, s.fields.join('\t') + '\n'); } catch { /* the re-run is a courtesy */ }
+          } else if (code !== 0 && !failed) failed = `step ${s.i + 1} (${s.fields.join(' ')}) ended with exit ${code} and no result\n`;
           done[s.i] = { out, err, failed, skipped: read('.skipped') };
           flush();
           if (printed === steps.length) resolve(done); else pump();
         };
         c.on('error', () => end(127));
+        c.on('exit', (code, signal) => { if (killed !== null) { killGroup(c.pid); c.stdout.destroy(); c.stderr.destroy(); end(code ?? (signal ? 128 : 1)); } });
         c.on('close', (code, signal) => end(code ?? (signal ? 128 : 1)));
       }
     };

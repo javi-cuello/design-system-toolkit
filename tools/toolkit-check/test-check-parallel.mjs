@@ -93,5 +93,42 @@ assert.equal(run([['-', 'a', '-', 'ok']]).failed, '', 'a green run has an empty 
 assert.equal(spawnSync('node', [SCHED, '--workers', '0', '--state', tmp, '--', RUNNER], { input: '' }).status, 2, 'zero workers is refused');
 assert.equal(spawnSync('node', [SCHED, '--state', tmp], { input: '' }).status, 2, 'no runner is refused');
 
+// A step past its ceiling is killed with its children, named red with ceiling and elapsed time, and noted for re-run.
+{
+  const dir = fs.mkdtempSync(path.join(tmp, 'ceil-')), state = path.join(dir, 'state'); fs.mkdirSync(state);
+  const pidFile = path.join(dir, 'child.pid'), rerun = path.join(dir, 'rerun');
+  const hang = path.join(dir, 'hang.mjs');
+  fs.writeFileSync(hang, `import { spawn } from 'node:child_process'; import fs from 'node:fs';
+const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {}, 1000);`);
+  const r = spawnSync('node', [SCHED, '--state', state, '--', process.execPath, hang], { input: '-\ts_hang\targ\n', encoding: 'utf8', timeout: 20000,
+    env: { ...process.env, TOOLKIT_CHECK_STEP_CEILING_MS: '800', TOOLKIT_CHECK_RERUN_FILE: rerun } });
+  assert.equal(r.status, 0, `the scheduler finished: ${r.stderr}`);
+  const failed = fs.readFileSync(path.join(state, 'failed'), 'utf8');
+  assert.match(failed, /step 1 \(s_hang arg\) killed: past its 0\.8 s ceiling, ran 0\.[89]|step 1 \(s_hang arg\) killed: past its 0\.8 s ceiling, ran 1\.\d s/, 'red, naming step, ceiling and elapsed');
+  assert.equal(fs.readFileSync(rerun, 'utf8'), 's_hang\targ\n', 'noted for the one re-run');
+  const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 40 && alive(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  assert.equal(alive(), false, 'the step\'s child is not left running');
+  assert.deepEqual(fs.readdirSync(path.join(state, 'pids')), [], 'no group pid is left recorded');
+}
+
+// A grandchild that left the step's group and holds its pipes cannot hold the scheduler: the killed step ends anyway.
+{
+  const dir = fs.mkdtempSync(path.join(tmp, 'esc-')), state = path.join(dir, 'state'); fs.mkdirSync(state);
+  const pidFile = path.join(dir, 'esc.pid'), hang = path.join(dir, 'hang.mjs');
+  fs.writeFileSync(hang, `import { spawn } from 'node:child_process'; import fs from 'node:fs';
+const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit', detached: true });
+fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {}, 1000);`);
+  const t0 = Date.now();
+  const r = spawnSync('node', [SCHED, '--state', state, '--', process.execPath, hang], { input: '-\ts_esc\n', encoding: 'utf8', timeout: 20000,
+    env: { ...process.env, TOOLKIT_CHECK_STEP_CEILING_MS: '800' } });
+  assert.equal(r.status, 0, `the scheduler finished: ${r.stderr}`);
+  assert.ok(Date.now() - t0 < 10000, 'the scheduler did not wait on the escaped grandchild');
+  assert.match(fs.readFileSync(path.join(state, 'failed'), 'utf8'), /killed/, 'the step is named killed');
+  try { process.kill(Number(fs.readFileSync(pidFile, 'utf8')), 'SIGKILL'); } catch { /* gone */ }
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('ok check scheduler: 18 assertions');
+console.log('ok check scheduler: 24 assertions');

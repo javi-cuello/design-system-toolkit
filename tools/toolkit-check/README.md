@@ -17,7 +17,7 @@ bin/closing                                            # what is open across the
 |---|---|
 | `check-standards.mjs` | Every rule names a check that exists, every citation resolves, every setting is registered ([toolkit-standard](../../standards/toolkit-standard.md) §C). |
 | `rules.mjs`, `strip.mjs`, `settings-allowlist.json` | What `check-standards.mjs` reads rules, code and accepted literals through. |
-| `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time and keeps apart steps that share a resource. Its flags are `--workers`, `--limit` and `--state`. The output reads as a serial run's. |
+| `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time and keeps apart steps that share a resource. Its flags are `--workers`, `--limit` and `--state`. The output reads as a serial run's. A step past 30 min (`TOOLKIT_CHECK_STEP_CEILING_MS`) is killed with its process group and named red. |
 | `check-runs.mjs` | Every assertion a skill's `tests/cases.md` says it runs still exists in the test it names. |
 | `owned-check.mjs` + `owned.json` | Fails a repo that writes again a job the toolkit owns, instead of calling the toolkit. |
 | `leftovers.mjs` | Worktrees, branches and stashes left behind. It removes what is clean, old and merged, and parks work left untouched for a week. It also runs `tools/shared/chromes.mjs`, which kills the headless Chromes the toolkit started whose run is gone. |
