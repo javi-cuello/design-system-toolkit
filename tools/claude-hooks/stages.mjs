@@ -29,11 +29,18 @@ export function stageRows(text) {
   }
   return rows;
 }
-/* A staged plan's head: its lines up to the first top-level "# " heading after the title (# Archive, # Log). */
+/* A staged plan's head: its lines up to the first top-level "# " heading after the title (the first one), outside fences. */
 export const HEAD_LINES = 80;
 export function headLines(text) {
-  const lines = String(text || '').split('\n'), next = lines.findIndex((l, i) => i > 0 && /^# \S/.test(l));
-  return next < 0 ? lines.length : next;
+  const lines = String(text || '').split('\n');
+  let fence = false, title = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*(```|~~~)/.test(lines[i])) { fence = !fence; continue; }
+    if (fence || !/^# \S/.test(lines[i])) continue;
+    if (title) return i;
+    title = true;
+  }
+  return lines.length;
 }
 /* A stage's exit command: the first `backticked` text in its row's Exit cell, or null. */
 export const exitCommand = (row) => ((row?.cells?.Exit || '').match(/`([^`]+)`/) || [])[1] || null;

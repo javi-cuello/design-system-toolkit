@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { planGate, inlineScript, stopGate, shellWrites, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
+import { planGate, inlineScript, stopGate, shellWrites, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = fs.realpathSync(path.resolve(HERE, '../..'));
@@ -928,11 +928,23 @@ test('a plan outlives its pieces: each close measures again into it, and only a 
   fs.rmSync(planPath(s.id));
   s.clean();
   const d = session([user('build it'), edit('a.mjs', 200), review()]);
+  fs.writeFileSync(planPath(d.id), 'Status: done\n' + PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: 0 of 9\n'));
+  assert.match(String(stopGate(d.id, d.file, REPOS, close)), /marked done but says no outcome/, 'a done plan is told it lacks only its outcome');
   fs.writeFileSync(planPath(d.id), 'Status: done\n' + PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: 0 of 9\n').replace('## Goal\nx', '## Goal\nx\noutcome: landed'));
   assert.equal(stopGate(d.id, d.file, REPOS, close), null);
   assert.equal(fs.existsSync(planPath(d.id)), false, 'a plan whose whole goal is met is put aside');
   for (const f of fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(`toolkit-plan-${d.id}-`))) fs.rmSync(path.join(os.tmpdir(), f));
   d.clean();
+});
+
+test('a staged plan\'s head: from its title, past a leading status line and fenced code; an outcome is one word of four', async () => {
+  const { headLines } = await import('./stages.mjs');
+  const body = 'line\n'.repeat(200);
+  assert.equal(headLines('Status: done\n# Plan\n' + body) > 80, true, 'a leading status line is not the title');
+  assert.equal(headLines('# Plan\n```\n# c\n```\n' + body) > 80, true, 'a heading in a fence is not the log');
+  assert.equal(headLines('# Plan\n' + 'l\n'.repeat(78) + '# Log\n' + body), 79);
+  for (const ok of ['outcome: land', '**outcome:** split into two lands', 'outcome: park — waits on F4', 'outcome: killed']) assert.match(ok, OUTCOME, ok);
+  for (const no of ['outcome: land | split | park | kill', 'outcome: landing', 'outcome: kill-switch', 'the outcome: land']) assert.doesNotMatch(no, OUTCOME, no);
 });
 
 test('a plan is done only by a line saying so, never a sentence about when it will be', () => {

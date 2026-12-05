@@ -1163,7 +1163,7 @@ const remeasured = (text) => /^\W*after\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(
 // and the course re-assessed from it: a "course:" line under Goal, what the measure says of the direction (kept, corrected, why)
 const reassessed = (text) => /^\W*course\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(text, 'Goal'));
 // and the piece's outcome, one of four (§D 28): landed, split into pieces, parked with what unblocks it, or killed
-export const OUTCOME = /^\W*outcome\W*:[ \t*_`"]*(land|landed|split|park|parked|kill|killed)\b/im;
+export const OUTCOME = /^\W*outcome\W*:[ \t*_`"]*(land|landed|split|park|parked|kill|killed)(?![-\w])(?!\s*[|/,])/im;
 const concluded = (text) => OUTCOME.test(section(text, 'Goal'));
 export const APPETITE = /^\W*appetite\W*:[ \t*_`"(-]*[a-z0-9]/im;
 
@@ -1210,6 +1210,7 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     try { text = fs.readFileSync(plan, 'utf8'); changed = fs.statSync(plan).mtimeMs; } catch { /* no plan: nothing to update */ }
     if (text !== null && (!remeasured(text) || (!planDone(text) && !reassessed(text)) || !concluded(text) || (Number.isFinite(began) && changed + SLACK < began))) {
       carry(session, st); save(session, st);
+      if (planDone(text) && remeasured(text) && !concluded(text)) return `The plan at ${plan} is marked done but says no outcome: add an "outcome:" line under Goal, one of land, split, park (with what unblocks it) or kill (§D 28). Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;
       return `The plan at ${plan} stays open after this piece (§D 13): measure again and write it under Measure as an "after:" line (the command and what it said now); then re-assess the course from it against the Aim and write a "course:" line under Goal (what the measure says of the direction toward the Aim: kept or corrected, and why), and an \"outcome:\" line under Goal, one of land, split, park (with what unblocks it) or kill (§D 28); update the Goal to match (what is done, what changed, what is next); mark it "Status: done" only when the whole goal is met. Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;
     }
     // the work is closed: the next full-size piece reviews the kept plan before it starts
