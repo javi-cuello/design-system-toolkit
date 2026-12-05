@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { lands, branches, summary, record, tokens } from './work-metrics.mjs';
+import { lands, branches, summary, record, tokens, line } from './work-metrics.mjs';
 
 function repo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'work-metrics-'));
@@ -36,8 +36,11 @@ test('the queue history: reds before a land, re-lands, and a window it does not 
   fs.writeFileSync(file, E.map((e) => JSON.stringify(e)).join('\n') + '\n');
   const s = summary(r.dir, '2026-12-01', '2026-12-02', { file, ref: 'main' });
   assert.equal(s.recorded, false, 'history starting inside the window would undercount: not recorded');
+  // its own part is said apart, with where it starts (2026-12-05: 3 reds recorded since 16:09 read as "not recorded")
+  assert.deepEqual(s.partial, { since: at, reds: 1, lands: 2, relands: 2, branches: 2 });
+  assert.match(line(s), /not recorded for this window \(since 2026-12-01 10:00 UTC, where the queue's history starts: 1 reds and 2 re-lands over 2 branches, 2 landed\)/);
   const all = summary(r.dir, '2026-12-01T10:00:00Z', '2026-12-02', { file, ref: 'main' });
-  assert.deepEqual([all.recorded, all.redsPerLand, all.relandsPerBranch], [true, 0.5, 1]);
+  assert.deepEqual([all.recorded, all.redsPerLand, all.relandsPerBranch, all.partial], [true, 0.5, 1, null]);
   r.clean();
 });
 

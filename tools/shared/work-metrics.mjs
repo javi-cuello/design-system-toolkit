@@ -10,7 +10,7 @@
  * A land, read from git: bin/land replays a batch onto main in seconds, so commits on main whose committer times sit
  * within GAP of each other are one land; its hours are the last committer time less the earliest author time.
  * Attempts and reds are read from land-history.jsonl (the queue's outcomes, appended by land.mjs, never swept); a
- * window that file does not cover says "not recorded", never zero.
+ * window that file does not cover says "not recorded", never zero, then the part it does cover apart, with its start.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -108,6 +108,8 @@ export function summary(main, since, until, { file = historyFile(main), ref = 'o
   const recorded = entries.length > 0 && entries[0].at <= s;
   const B = recorded ? branches(entries, s, u) : [];
   const sum = (xs, k) => xs.reduce((a, x) => a + x[k], 0);
+  // a history starting inside the window: its own part, said with where it starts, never passed off as the window's
+  const P = !recorded && entries.length && entries[0].at < u ? branches(entries, entries[0].at, u) : null;
   return {
     window: `${since} → ${until}`, lands: L.length,
     commitsPerLand: L.length ? sum(L, 'commits') / L.length : null,
@@ -119,11 +121,13 @@ export function summary(main, since, until, { file = historyFile(main), ref = 'o
     relandsPerBranch: recorded && B.length ? B.reduce((a, b) => a + Math.max(0, b.attempts - 1), 0) / B.length : null,
     ageAtEnd: recorded ? median(B.map((b) => b.age)) : null,
     recorded,
+    partial: P && { since: entries[0].at, reds: sum(P, 'reds'), lands: sum(P, 'lands'), relands: P.reduce((a, b) => a + Math.max(0, b.attempts - 1), 0), branches: P.length },
   };
 }
 
 export const line = (r) => `work ${r.window}: ${r.lands} lands · ${n1(r.commitsPerLand)} commits and ${n1(r.reviewsPerLand)} review fixes a land · ${n1(r.hoursToLand)} h first commit → land (median) · ${r.tokensPerLand === null ? 'tokens not recorded for this window' : `${Math.round(r.tokensPerLand / 1000)}k fresh tokens a land`} · `
-  + (r.recorded ? `${n1(r.redsPerLand)} reds a land, ${n1(r.relandsPerBranch)} re-lands a branch, worktree ${n1(r.ageAtEnd)} h old at its end` : 'reds, re-lands and worktree age not recorded for this window');
+  + (r.recorded ? `${n1(r.redsPerLand)} reds a land, ${n1(r.relandsPerBranch)} re-lands a branch, worktree ${n1(r.ageAtEnd)} h old at its end` : 'reds, re-lands and worktree age not recorded for this window')
+  + (r.partial ? ` (since ${new Date(r.partial.since * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC, where the queue's history starts: ${r.partial.reds} reds and ${r.partial.relands} re-lands over ${r.partial.branches} branches, ${r.partial.lands} landed)` : '');
 
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
