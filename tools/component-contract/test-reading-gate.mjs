@@ -139,9 +139,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.writeFileSync(gateFile, gateWas.replace("const names = only.split(',');", "const names = only.split(',');\n// a runner changed"));
   const runnerMoved = gate();
   fs.writeFileSync(gateFile, gateWas);
+  ok('each side read says its time per leg, so a slow land is read from the line', new RegExp(`^${aliasOf('p')}: read times: base self [0-9.]+s, second [0-9.]+s; this change self [0-9.]+s, second [0-9.]+s$`, 'm').test(same.stdout), said(same));
   ok('a change to the gate\'s own runner reads the base again, never serves counts another runner made', runnerMoved.status === 0 && /the base's read/.test(runnerMoved.stdout), said(runnerMoved));
   const twice = gate();
   ok('the next land over that base and those inputs reuses the base\'s counts, reading only its own', twice.status === 0 && /the base's counts reused/.test(twice.stdout), said(twice));
+  ok('…and a base kept is read on no leg: no base time is said', twice.status === 0 && !/read times: base/.test(twice.stdout), said(twice));
 
   fs.writeFileSync(evalFile, stub(1)); git('commit', '-qam', 'every reading one row more');
   const fell = gate();

@@ -160,8 +160,11 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the same lock and read cache as the working tree's, named for a base taken out of git, never moved
   // (t0: when the side's budget began; the head's re-derive before it has its own, REDERIVE_TIMEOUT)
   const left = () => Math.max(1, TIMEOUT() * 1000 - (Date.now() - t0));
+  const times = {};
   for (const leg of legs) {
+    const tl = Date.now();
     const r = await run([evalFile, '--project', label, `--${leg}`, '--jobs', String(JOBS()), ...components], { env, timeout: left() });
+    times[leg] = (Date.now() - tl) / 1000;
     if (r.over) return { error: `its ${leg} reading took over ${TIMEOUT()} s and was stopped`, slow: true };
     // (1: a component not read, a finding its count says; 2 or more: the run broke)
     if (r.status == null || r.status >= 2) return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}` };
@@ -169,7 +172,7 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   const runner = path.join(work, 'measure.mjs'), out = path.join(work, `counts-${process.hrtime.bigint()}.json`);
   if (!fs.existsSync(runner)) fs.writeFileSync(runner, RUNNER); // not-shared: the gate's own temp folder
   const r = await run([runner, evalFile, label, components.join(','), legs.join(','), out], { env, timeout: left() });
-  try { return { counts: JSON.parse(fs.readFileSync(out, 'utf8')) }; } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}` }; }
+  try { return { counts: JSON.parse(fs.readFileSync(out, 'utf8')), times }; } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}` }; }
 }
 
 /* The head copy as the land leaves the project: bin/land re-derives each store after its push (shared/land.mjs
@@ -279,6 +282,10 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
     const gone = new Set(unmeasured(was, acc.accepted));
     const falls = fallsOf(was, now.counts, acc.accepted).filter((f) => !gone.has(`${legOf(f.leg)} ${f.component}`));
     const skippedComponents = new Set(gaps.map((g) => g.split(' ').pop())).size, browserSkip = gaps.some((g) => g.startsWith('browser'));
+    // (where the time went, each side's legs: what a slow land is read from)
+    const spent = (side, r) => (r && r.times ? [`${side} ${Object.entries(r.times).map(([l, s]) => `${l} ${s.toFixed(1)}s`).join(', ')}`] : []);
+    const legTimes = [...spent('base', b), ...spent('this change', now)];
+    if (legTimes.length) lines.push(`${name}: read times: ${legTimes.join('; ')}`);
     const took = `${((Date.now() - t) / 1000).toFixed(1)}s, the base's ${cached ? 'counts reused' : 'read'}${headCached ? ', this change\'s counts reused' : ''}`;
     if (!falls.length) return { judged: true, skipped, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - skippedComponents} of ${acc.components.length}, ${took})`], skippedComponents };
     const unsaid = falls.filter((f) => !excused.has(`${label}/${f.component}`));
