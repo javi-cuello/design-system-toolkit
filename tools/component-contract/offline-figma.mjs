@@ -17,7 +17,7 @@
  *
  * What it cannot see, by construction: where Figma's auto layout puts and sizes things (a width it computes is never
  * written; a hugging auto layout is re-hugged round the sizes its flow's layers have, with no text measured, no fill
- * laid out and no wrap, so only a size the drawing also writes, or a point it places from one, says it), what a placed instance holds inside (its main is a stub with no layers, so an override on its insides is
+ * laid out and no wrap, so only a size the drawing also writes, or a point it places from one, says it), what a placed instance holds inside (an instance takes a clone of its main's layers, as Figma's does; an imported main holds only the `layers` a `known` entry lists, so an override on an inside the stub does not list is
  * not drawn here and a failure to find one is said in `missing` only), fonts (every font loads), the library file's
  * own keys (what the snapshot does not key is taken as found under a made-up key, as the live lookup mostly finds it),
  * and the drawing in the library's own file (ownFile is off). Its other laxities: collections are fabricated (every variable sits
@@ -118,7 +118,8 @@ function plain(v, names) {
    (figma-nodes.json) and no others: one it lacks reads undefined and refuses a write, as Figma's do. `known`:
    { [key]: { name, variants?: { [variantName]: key }, defaultVariant?, props?, own? } } for the components and sets a drawing
    imports (a key it does not know imports as a component named by the key; `own`, what each of its instances starts
-   with, as its main draws it: an auto layout, a colour style); `names`: key → name for styles and
+   with, as its main draws it: an auto layout, a colour style; `layers`, [{ name, type, ...properties, layers?, of? }] (`of`: the key of another known component, the layer an instance of it), the layers
+   the component holds, which each instance of it takes a clone of); `names`: key → name for styles and
    variables; `families`: the font families every face of which loads. */
 /* A vector network as Figma makes it from paths, for the stand-in: a vertex at each end point (a closing point on its
    path's start is that vertex), a straight or curved segment between consecutive ones, a region per path. Tangents are
@@ -349,6 +350,15 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {} } 
       if (moved) { rehug(i); if (i.parent && i.layoutPositioning !== 'ABSOLUTE') rehug(i.parent); }
     }
   };
+  // a layer as an instance holds it: a copy of its main's, each property it was given and its layers in turn (an instance
+  // inside it keeps its own main)
+  const cloneOf = (src) => {
+    const props = Object.fromEntries([...SET_OF[src.type].props].filter((k) => !SKIP.has(k) && !SET_OF[src.type].readonly.has(k) && src[k] !== undefined).map((k) => [k, src[k]]));
+    const c = mk(src.type, { ...props, ...(src.mainComponent && { mainComponent: src.mainComponent }) });
+    if (src.type === 'INSTANCE') c.__set('componentProperties', src.componentProperties);
+    for (const k of src.children || []) c.appendChild(cloneOf(k));
+    return c;
+  };
   const mk = (type, init = {}) => {
     const sets = SET_OF[type] || { props: new Set(), methods: new Set(), readonly: new Set() };
     // (said: the sizes the drawing set, an axis each, which actFills may trust, or the why one fixed was not known then;
@@ -503,7 +513,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {} } 
       addComponentProperty(name, t, value) { const k = t === 'VARIANT' ? name : `${name}#${ids}:0`; defs[k] = { type: t, defaultValue: value }; return k; },
       editComponentProperty(k, x) { const d = defs[k]; if (!d) return k; const nk = x.name ? `${x.name}#${k.split('#')[1] || ''}` : k; delete defs[k]; defs[nk] = { ...d, ...x }; delete defs[nk].name; return nk; },
       deleteComponentProperty(k) { delete defs[k]; },
-      createInstance() { const i = parented(mk('INSTANCE', { name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); vals.__instances = [...(vals.__instances || []), i]; i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
+      createInstance() { const i = parented(mk('INSTANCE', { name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); for (const c of vals.children) i.appendChild(cloneOf(c)); vals.__instances = [...(vals.__instances || []), i]; i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
       findChild(f) { return vals.children.find(f) || null; }, findChildren(f = () => true) { return vals.children.filter(f); },
       findAllWithCriteria({ types = [] } = {}) { return all(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },
@@ -552,6 +562,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {} } 
   // the components and sets a drawing imports, each made once per key: a set with a variant per key it holds
   const imported = new Map();
   const comp = (name, key, props = {}, own = null) => remember(mk('COMPONENT', { name, key, clipsContent: true, __defs: props, ...(own && { __own: own }) }));
+  // (`of`: a key of `known`, the layer an instance of that component)
+  const made = ({ layers = [], of, ...init }) => { const n = of ? importAny(of, false).createInstance() : remember(mk(init.type, init)); if (init.name) n.name = init.name; for (const l of layers) n.appendChild(made(l)); return n; };
   const importAny = (key, wantSet) => {
     if (imported.has(key)) return imported.get(key);
     const k = known[key] || null;
@@ -563,6 +575,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {} } 
       set.__set('defaultVariant', set.children.find((c) => c.name === k.defaultVariant) || set.children[0] || null);
       out = set;
     } else out = comp(k ? k.name : `key ${key}`, key, (k && k.props) || {}, k && k.own);
+    if (k && k.layers && out.type === 'COMPONENT') for (const l of k.layers) out.appendChild(made(l));
     imported.set(key, out);
     if (wantSet && out.type !== 'COMPONENT_SET') return null;
     return out;

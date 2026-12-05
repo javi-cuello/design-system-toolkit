@@ -791,5 +791,15 @@ try {
   ok('a component the base never drew is drawn first, not a move', Object.keys(compareLibrary({ a: shape(1) }, { a: shape(1), b: shape(2) })).length === 0 && firstDrawn({ a: shape(1) }, { a: shape(1), b: shape(2) }).join() === 'b');
   ok('…but one the base drew and HEAD does not is a move, and one drawn otherwise is too', Object.keys(compareLibrary({ a: shape(1), b: shape(2) }, { a: shape(3) })).sort().join() === 'a,b');
 }
+{ // an instance holds a clone of its main's layers, as Figma's does; an imported main holds the `layers` a `known` entry lists
+  const f = fakeFigma({ known: { 'k-dot': { name: 'Dot', props: { Label: { type: 'TEXT', defaultValue: 'x' } } },
+    'k-box': { name: 'Box', layers: [{ type: 'FRAME', name: 'inner', opacity: 0.5, layers: [{ type: 'VECTOR', name: 'glyph' }, { type: 'INSTANCE', name: 'dot', of: 'k-dot' }] }] } } });
+  const box = await f.figma.importComponentByKeyAsync('k-box'), one = box.createInstance(), two = box.createInstance();
+  const [inner] = one.children;
+  ok('an instance of a main with layers holds a clone of them, each with its own properties, and what it holds in turn', one.children.length === 1 && inner.name === 'inner' && inner.opacity === 0.5 && inner.children.map((c) => c.name).join() === 'glyph,dot' && inner.children[1].type === 'INSTANCE' && inner.children[1].mainComponent.name === 'Dot' && inner.children[1].componentProperties.Label.value === 'x');
+  inner.opacity = 0.2;
+  ok('…a clone, never the main\'s own layer: a change on one instance reaches neither the main nor another instance', box.children[0].opacity === 0.5 && two.children[0].opacity === 0.5 && two.children[0] !== inner && two.children[0].parent === two);
+  ok('…and an instance of a main with none holds none', (await f.figma.importComponentByKeyAsync('k-dot')).createInstance().children.length === 0);
+}
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

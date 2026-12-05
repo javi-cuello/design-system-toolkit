@@ -11,9 +11,10 @@ import { NS as DATA_NS } from './cloud-draw.mjs';
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
-// DELIBERATE source reads, the only ones in this file: the drawing's helpers that run only inside Figma, on the layers of a placed
-// instance (the stand-in's instances hold no layers, so a drawing offline never reaches them) are taken out by their declaration
-// line and run on hand-made nodes (`toFigmaSource`, below the last assert: what each wiring clause holds is named there)
+// DELIBERATE source reads, the only ones in this file: wiring the drawing cannot show offline (a lookup in the library's own
+// file, a command-line reader, a busy answer the stand-in never gives), each held as one named clause of the source
+// (`toFigmaSource`, below the last assert: what each clause holds is named there). What a placed instance holds inside is no
+// longer one: the stand-in's instances take a clone of their main's layers, and those drawings are asserted on the output
 // (a DELIBERATE clause says two statements follow one another, whatever the line breaks and indentation between them: formatting is no contract)
 const inOrder = (src, a, b) => { const i = src.indexOf(a); return i >= 0 && src.slice(i + a.length).trimStart().startsWith(b); };
 const toFigmaSource = () => fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
@@ -3795,6 +3796,34 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   for (let i = 0; i < n; i++) { const r = await new Guarded(lookupPaged(code, i))(); n = r.n; pages.push(r.page); if (JSON.stringify(r).length > 8000) n = -1; }
   ok('a lookup\'s answer read in pages, each inline under 8 000, joins to the one answer', n > 2 && JSON.stringify(JSON.parse(pages.join(''))) === JSON.stringify(await new Guarded(code)()), n);
 }
+{ // what a placed instance holds inside: the stand-in's instances take a clone of their main's layers (a `known` entry's
+  // `layers`), so the drawing's overrides on them are asserted on what they came out as, never on the source that runs them
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const solid = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, opacity: 1 }];
+  const lib = { 'k-dot': { name: 'Dot', props: { Label: { type: 'TEXT', defaultValue: 'x' } } }, 'k-btn': { name: 'Btn', layers: [
+    { type: 'FRAME', name: 'icon', clipsContent: false, opacity: 1, layers: [{ type: 'VECTOR', name: 'glyph' }] },
+    { type: 'FRAME', name: 'box', fills: solid }, { type: 'INSTANCE', name: 'dot', of: 'k-dot' }, { type: 'FRAME', name: 'hint' }, { type: 'FRAME', name: 'tip' }] } };
+  const row = (btn, inner, extra = {}) => ({ contract: 1, component: 'Row', props: { hint: { type: 'boolean', default: false, figma: 'Hint', shows: ['hint'] }, tip: { type: 'boolean', default: true, figma: 'Tip', shows: ['tip'] } }, variants: [],
+    anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Btn', key: 'k-btn', ...btn },
+      ...Object.fromEntries(Object.entries(inner).map(([id, e]) => [id, { parent: 'btn', name: id, ...e }])) }, ...extra });
+  const draw = async (c) => { const r = await runOffline(pluginCode(c, { variants: { Btn: { Btn: 'k-btn' }, Dot: { Dot: 'k-dot' } } }), fakeFigma({ known: lib })); if (r.error) throw new Error(r.error); return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
+  const glass = { icon: { kind: 'graphic', opacity: 0.4, blend: 'multiply', overflow: 'hidden' } };
+  const walkedRow = await draw(row({}, glass)), codeRow = await draw(row({}, glass, { code: { from: 'code' } }));
+  // covers to-figma: opacity blend-standard
+  ok('a layer inside a placed instance takes the design\'s opacity, blend and clip over its component\'s, as a reading of a walk or of code', [walkedRow, codeRow].every((r) => r.at('icon').opacity === 0.4 && r.at('icon').blendMode === 'MULTIPLY' && r.at('icon').clipsContent === true));
+  const unstated = await draw(row({}, { icon: { kind: 'graphic' } }));
+  ok('…and one the design says nothing of is left as its component has it', unstated.at('icon').opacity === undefined && unstated.at('icon').blendMode === undefined && unstated.at('icon').clipsContent === false);
+  const dotOf = (extra, e = {}) => draw(row({}, { dot: { kind: 'instance', component: 'Dot', key: 'k-dot', ...e } }, extra));
+  ok('a placed instance inside an instance of a reading from code takes the clip the design says', (await dotOf({ code: { from: 'code' } }, { overflow: 'visible' })).at('dot').clipsContent === false && (await dotOf({ code: { from: 'code' } }, { overflow: 'hidden' })).at('dot').clipsContent === true);
+  const clipped = async (btn, extra) => (await draw(row(btn, {}, extra))).at('Btn').clipsContent;
+  ok('a placed instance takes the clip the design says over its component\'s, in a reading of a walk, of code, and with none said', await clipped({ overflow: 'visible' }, { code: { from: 'code' } }) === false && await clipped({ overflow: 'visible' }) === false && await clipped({}, { code: { from: 'code' } }) === true);
+  const opened = await draw(row({ open: true }, { box: { kind: 'container' } })), closed = await draw(row({}, { box: { kind: 'container' } })), painted = await draw(row({ open: true }, { box: { kind: 'container', background: '#ff0000' } }));
+  ok('a layer of an instance drawn open that states no fill has none; one drawn as the library has it keeps its component\'s; one that states a fill is painted', opened.at('box').fills.length === 0 && closed.at('box').fills === undefined && painted.at('box').fills.length === 1);
+  const shown = await draw(row({}, { hint: { kind: 'container', shownBy: 'Hint', shownKey: 'hint' }, tip: { kind: 'container', shownBy: 'Tip', shownKey: 'tip' } }));
+  ok('a layer a boolean shows, inside an instance, is visible or hidden as the boolean\'s default says (it cannot be linked there)', shown.at('hint').visible === false && shown.at('tip').visible !== false);
+  const exposed = await draw(row({ exposed: true }, {}, { figma: { id: '1:1' } })), plain = await draw(row({}, {}, { figma: { id: '1:1' } }));
+  ok('an instance a walk records as exposed is exposed, and one it does not is left unexposed', exposed.at('Btn').isExposedInstance === true && plain.at('Btn').isExposedInstance === undefined);
+}
 { // DELIBERATE: wiring the drawing cannot show offline, each held as one named clause of the source (a result would need a live Figma)
   const src = toFigmaSource();
   ok('DELIBERATE (the own-file lookup runs in the library\'s file, ownFile off in the stand-in): the keys of what other libraries lent are taken from the copies its own component uses, never a drawing\'s',
@@ -3806,16 +3835,6 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     /DRAWN\(spec\.name, drawingPage\(spec\.name, own\)\)/.test(fs.readFileSync(new URL('./looks.mjs', import.meta.url), 'utf8')));
   ok('DELIBERATE (a Figma busy answer the stand-in never gives): the drawing\'s own catch removes what it made before it records the page (FAILED)',
     src.includes("catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed}"));
-  ok('DELIBERATE (the layers of a placed instance, which the stand-in\'s instances do not hold): the drawing runs each override on the layers it finds inside an instance, in this order, and exposes, clips and blends as the tests above run them',
-    src.includes('exposes(e, n.componentProperties, P.walked)) expose(n, e, missing, P.walked && e.exposed === true);')
-    && /clipOver\(n, e\);\s*const lookOver|lookOver = async \(n, e\) => \{[\s\S]{0,4000}?clipOver\(n, e\);/.test(src)
-    && inOrder(src, "if (e.kind !== 'text' && P.fromCode) clipOver(n, e);", "if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e);")
-    && src.includes("else if (P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') clipOver(n, e);")
-    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?blendLook\(n, e\);/.test(src) && inOrder(src, "if (e.opacity != null) await num(n, 'opacity', e.opacity);", "blendLook(n, e);")
-    && src.includes('const blendLook = ${blendLook.toString()};')
-    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\s*blendLook\(n, e\);/.test(src)
-    && /if \(host && \(variant\.anatomy\[host\] \|\| \{\}\)\.open\) \{ unpaintOpen\(at, e\); unstyleOpen\(at, e\); \}/.test(src)
-    && pluginCode(chipContract, {}).includes('const shownInside = ') && /nodes\[id\] = at;\s*shownInside\(at, e, P\.booleans, missing\);\s*await override\(at, e\);/.test(src));
 }
 { // no font is named by the tool: the drawing's code (output) names none, and eval.mjs, which never draws, is read as source because no output of it is a font
   const code = pluginCode(chipContract, {});
