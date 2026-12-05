@@ -61,7 +61,7 @@ test('fresh tokens: each message once, only in the window, only sessions working
   const rec = (id, at, cwd, use) => JSON.stringify({ timestamp: at, cwd, message: { id, usage: use } });
   const use = { input_tokens: 10, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000, output_tokens: 1 };
   fs.writeFileSync(path.join(root, 'p', 's.jsonl'), [rec('m1', '2026-12-01T10:00:00Z', '/R/toolkit', use), rec('m1', '2026-12-01T10:00:01Z', '/R/toolkit', use),
-    rec('m2', '2026-12-03T10:00:00Z', '/R/toolkit', use), rec('m3', '2026-12-01T11:00:00Z', '/R/other', use)].join('\n'));
+    rec('m2', '2026-12-03T10:00:00Z', '/R/toolkit', use), rec('m3', '2026-12-01T11:00:00Z', '/R/other', use), rec('m5', '2026-12-01T11:00:00Z', '/R/toolkit-other', use)].join('\n'));
   fs.writeFileSync(path.join(root, 'p', 'subagents', 'a.jsonl'), rec('m4', '2026-12-01T12:00:00Z', '/r/TOOLKIT/.claude/worktrees/x', use));
   assert.equal(tokens('/R/toolkit', '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', root), 222, 'm1 once and the subagent\'s m4; m2 outside, m3 another repo');
   fs.rmSync(root, { recursive: true, force: true });

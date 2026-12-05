@@ -68,10 +68,13 @@ export function branches(entries, since, until) {
   return [...by.values()];
 }
 
-/* Fresh tokens (input, cache writes, output; cache reads left out) of every Claude Code session working in `repo` in
+/* Fresh tokens (input, cache writes, output; cache reads left out) of every Claude Code session working in `repo` or its
+   worktrees (a review sandbox copied elsewhere is not counted) in
    [since, until), each message once (a message's blocks are written as several records carrying one usage), read from
    the transcripts under `root`, subagents' included. Per land, not per piece: most work runs from the main checkout,
    so a record's folder cannot say which piece it served. */
+// the folder itself or one under it, in either case (a sibling such as toolkit-other is not inside)
+const inside = (cwd, repo) => { const c = String(cwd || '').toLowerCase(), r = repo.toLowerCase().replace(/\/+$/, ''); return c === r || c.startsWith(r + '/'); };
 export function tokens(repo, since, until, root = PROJECTS()) {
   const s = Date.parse(since), u = Date.parse(until), seen = new Set(), files = [];
   const walk = (d) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
@@ -84,7 +87,7 @@ export function tokens(repo, since, until, root = PROJECTS()) {
       if (!l.includes('"usage"')) continue;
       let d; try { d = JSON.parse(l); } catch { continue; }
       const m = d.message, use = m?.usage, at = Date.parse(d.timestamp || '');
-      if (!use || !(at >= s && at < u) || !String(d.cwd || '').toLowerCase().startsWith(repo.toLowerCase())) continue; // the folder may be spelt in either case
+      if (!use || !(at >= s && at < u) || !inside(d.cwd, repo)) continue; // the folder may be spelt in either case
       const id = m.id || `${f}:${d.uuid}`; if (seen.has(id)) continue; seen.add(id);
       sum += (use.input_tokens || 0) + (use.cache_creation_input_tokens || 0) + (use.output_tokens || 0);
     }
