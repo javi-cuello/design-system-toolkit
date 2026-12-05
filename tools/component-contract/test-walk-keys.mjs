@@ -38,6 +38,13 @@ const NOT_DRAWN = {
   notes: 'a designer\'s Dev Mode annotations: behaviour to build, never drawn',
 };
 
+/* Keys the walk writes that derive.cjs (and the files it runs) never reads, so no contract carries them, each with why. A
+   key on this list the walk no longer writes, or derive reads now, fails. */
+const NOT_DERIVED = {
+  fillRotation: 'an image fill\'s own turn: the drawing copies the picture whole from the library\'s layer, so no contract states it',
+  place: 'a variant\'s place in its set\'s arrangement, which is the library\'s: a drawing that invents a grid of its own is wrong (code.js, the set\'s own layout)',
+};
+
 /* The drawing's code: to-figma.mjs and every file of this folder it runs, comments taken out. */
 function drawingSource() {
   return importClosure([path.join(HERE, 'to-figma.mjs')])
@@ -49,14 +56,30 @@ function drawingSource() {
 // a read of the key, never a write alone: `.k` not followed by an assignment, or `'k'` (an `in` test, a field list)
 const names = (src, k) => new RegExp(`\\.${k}\\b(?!\\s*(?:=(?![=>])|\\|\\|=|\\?\\?=|&&=))|['"\`]${k}['"\`]`).test(src);
 
+/* The code derive.cjs runs (the files of this folder and the snapshot and parity ones it requires), comments taken out:
+   the contract is built from the stored spec by it alone, so a key it never names is dropped between the two. */
+function deriveSource() {
+  return importClosure([path.join(HERE, 'derive.cjs')])
+    .filter((f) => /\.[cm]?js$/.test(f))
+    .map((f) => fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/.*$/gm, '$1'))
+    .join('\n');
+}
+
 /* One line per key the walk writes that parity has no declaration for or the drawing never reads, per key inside a
    value it writes that parity has no declaration for (read through its parent by the drawing), and per stale entry
    of the not-drawn list. */
-function walkGaps({ keys, nested }, declared, drawing, notDrawn = NOT_DRAWN) {
+function walkGaps({ keys, nested }, declared, drawing, notDrawn = NOT_DRAWN, derived = null, notDerived = NOT_DERIVED) {
   const out = [];
   for (const k of [...keys].sort()) {
     if (!(k in declared)) out.push(`${k}: the walk writes it and SPEC_KEYS (tools/parity/adapt.mjs) does not declare it: add the rule that reads it, or the reason none can`);
     if (!names(drawing, k) && !(k in notDrawn)) out.push(`${k}: the walk writes it and the Figma leg never reads it: draw it (derive.cjs, to-figma.mjs), or list it in NOT_DRAWN (test-walk-keys.mjs) with why`);
+  }
+  if (derived != null) {
+    for (const k of [...keys].sort()) if (!names(derived, k) && !(k in notDerived)) out.push(`${k}: the walk writes it and derive.cjs never reads it, so no contract carries it: read it there, or list it in NOT_DERIVED (test-walk-keys.mjs) with why`);
+    for (const k of Object.keys(notDerived).sort()) {
+      if (!keys.has(k)) out.push(`${k}: listed as not derived, and the walk no longer writes it: take it off NOT_DERIVED`);
+      else if (names(derived, k)) out.push(`${k}: listed as not derived, and derive reads it now: take it off NOT_DERIVED`);
+    }
   }
   for (const k of [...nested].sort()) if (!(k in declared)) out.push(`${k}: the walk writes it inside a value and SPEC_KEYS (tools/parity/adapt.mjs) does not declare it`);
   for (const k of Object.keys(notDrawn).sort()) {
@@ -74,6 +97,7 @@ const code = fs.readFileSync(path.join(HERE, '../../plugins/design-system-snapsh
 const walked = walkKeys(code);
 const { keys } = walked;
 const drawing = drawingSource();
+const derived = deriveSource();
 // a planted line right after walk's record is made, and one at the end of a helper's body
 const inWalk = (line) => code.replace(/(async function walk\([^]*?const o = \{[^{}]*\};)/, `$1\n${line}\n`);
 const atEnd = (fn, line) => code.replace(new RegExp(`(function ${fn}\\([^]*?\\n)\\}\\n`), `$1${line}\n}\n`);
@@ -106,6 +130,16 @@ ok('a key inside a value a helper returns is a nested key, and a gap until decla
 })());
 ok('a write the reading cannot follow throws: a computed key, a literal merged in', throws(() => walkKeys(inWalk("o[k] = 1;")), /cannot read/) && throws(() => walkKeys(inWalk('Object.assign(o, { zz: 1 });')), /cannot read/));
 ok('a slash after return is a regular expression, so a quote inside it hides no write after it', walkKeys(inWalk("const t = (y) => { return /'/.test(y); }; o.zzAfter = 1;")).keys.has('zzAfter'));
+// failing first: a key the drawing names and parity declares, which derive never reads, is a gap
+{
+  const got = walkKeys(inWalk('o.zzUnderived = 1;'));
+  const gaps = walkGaps(got, { ...SPEC_KEYS, zzUnderived: { rule: 'x' } }, drawing + ' c.zzUnderived', NOT_DRAWN, derived);
+  ok('a planted key declared and drawn but never read by derive is a gap, by name', gaps.filter((l) => l.startsWith('zzUnderived:') && /derive\.cjs never reads/.test(l)).length === 1, gaps.join('\n'));
+  ok('read by derive, or listed with why, it is no gap', walkGaps(got, { ...SPEC_KEYS, zzUnderived: { rule: 'x' } }, drawing + ' c.zzUnderived', NOT_DRAWN, derived + ' n.zzUnderived').every((l) => !l.startsWith('zzUnderived:'))
+    && walkGaps(got, { ...SPEC_KEYS, zzUnderived: { rule: 'x' } }, drawing + ' c.zzUnderived', NOT_DRAWN, derived, { ...NOT_DERIVED, zzUnderived: 'a test key' }).every((l) => !l.startsWith('zzUnderived:')));
+  const stale = walkGaps(walked, SPEC_KEYS, drawing, NOT_DRAWN, derived + ' n.place', { ...NOT_DERIVED, zzGone: 'retired' });
+  ok('a not-derived entry the walk no longer writes, or derive reads now, is stale', stale.some((l) => /^zzGone: .*no longer writes/.test(l)) && stale.some((l) => /^place: .*derive reads it now/.test(l)), stale.join('\n'));
+}
 ok('a not-drawn entry the walk no longer writes, or the drawing reads now, is stale', (() => {
   const gaps = walkGaps(walked, SPEC_KEYS, drawing + ' e.notes', { ...NOT_DRAWN, zzGone: 'retired' });
   return gaps.some((l) => /^zzGone: .*no longer writes/.test(l)) && gaps.some((l) => /^notes: .*reads it now/.test(l));
@@ -128,6 +162,6 @@ ok('a key the store drops between the walk and the stored spec is named', droppe
 
 // today's tree
 ok(`the store keeps every one of the walk's ${keys.size} keys`, dropped(stored).length === 0, dropped(stored).join(' '));
-const gaps = walkGaps(walked, SPEC_KEYS, drawing);
-ok(`every one of the walk's ${keys.size} keys is declared to parity and read by the Figma leg, or listed as not drawn (${Object.keys(NOT_DRAWN).length}), and its ${walked.nested.size} keys inside values are declared`, gaps.length === 0, gaps.join('\n'));
+const gaps = walkGaps(walked, SPEC_KEYS, drawing, NOT_DRAWN, derived);
+ok(`every one of the walk's ${keys.size} keys is declared to parity, read by derive (not: ${Object.keys(NOT_DERIVED).length}) and by the Figma leg, or listed as not drawn (${Object.keys(NOT_DRAWN).length}), and its ${walked.nested.size} keys inside values are declared`, gaps.length === 0, gaps.join('\n'));
 console.log(`${n}/${n} passed`);
