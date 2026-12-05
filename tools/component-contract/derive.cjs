@@ -56,6 +56,15 @@ const TEXT_ALIGN = { LEFT: 'start', CENTER: 'center', RIGHT: 'end', JUSTIFIED: '
    an unbound one is the number Figma drew. Position (x, y) and the size a
    hug or fill resolves to are drawing, not intent, and are left to the
    snapshot. */
+// A text's decoration face, paragraph indent, wrap style and hanging settings (snapshot 0.114.0), each said only where it
+// is not Figma's own default, as the walk leaves them: the contract keeps the enums lower-cased and lengths as written.
+function textFace(n, e) {
+  for (const k of ['textDecorationStyle', 'textWrapStyle']) if (typeof n[k] === 'string') e[k] = n[k].toLowerCase();
+  for (const k of ['textDecorationOffset', 'textDecorationThickness', 'textDecorationColor']) if (typeof n[k] === 'string') e[k] = n[k];
+  if (n.textDecorationSkipInk === false) e.textDecorationSkipInk = false;
+  if (typeof n.paragraphIndent === 'number') e.paragraphIndent = n.paragraphIndent;
+  for (const k of ['hangingPunctuation', 'hangingList']) if (n[k] === true) e[k] = true;
+}
 function element(n, parent, known, up = null, axes = [], turned = false, kinds = false) {
   const b = n.bindings || {};
   const e = { kind: KIND[n.type] || 'graphic' };
@@ -234,6 +243,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (!n.textStyle) for (const k of ['letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing']) if (n[k] != null) e[k] = n[k];
     if (!n.textStyle && n.textCase) e.textCase = n.textCase.toLowerCase();
     if (!n.textStyle && n.textDecoration) e.textDecoration = n.textDecoration.toLowerCase();
+    if (!n.textStyle) textFace(n, e);
     // the same for a literal text, only where the snapshot records its size (0.82.0 on), so an older snapshot's contract
     // stays as stored, and a mixed text, which records none, as it was (the line height is the typography's; the
     // spacing between paragraphs and list items whatever the sample's lines: it is the text's, which words typed into it
@@ -246,6 +256,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
       for (const k of ['paragraphSpacing', 'listSpacing']) if (n[k] != null) e[k] = n[k];
       if (n.textCase) e.textCase = n.textCase.toLowerCase();
       if (n.textDecoration) e.textDecoration = n.textDecoration.toLowerCase();
+      textFace(n, e);
     }
     if (n.text !== undefined) e.content = n.text;
   }

@@ -1,4 +1,4 @@
-// Design system snapshot — v0.113.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.114.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1075,7 +1075,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.113.0';
+const VERSION = '0.114.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1480,6 +1480,21 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     if (typeof n.listSpacing === 'number' && n.listSpacing > 0) o.listSpacing = round(n.listSpacing);
     if (n.textCase && n.textCase !== 'ORIGINAL') o.textCase = n.textCase;
     if (n.textDecoration && n.textDecoration !== 'NONE') o.textDecoration = n.textDecoration;
+    // the decoration's own face, only where it differs from what Figma gives an underline (read on a fresh text node,
+    // 2026-12-05: SOLID, AUTO offset and thickness, an AUTO colour, ink skipped), and the paragraph and wrap settings the
+    // same way; each is the whole node's (a text with several ranges reads mixed, a symbol, and records none)
+    const decorated = typeof n.textDecoration === 'string' && n.textDecoration !== 'NONE';
+    if (decorated && n.textDecorationStyle && typeof n.textDecorationStyle === 'string' && n.textDecorationStyle !== 'SOLID') o.textDecorationStyle = n.textDecorationStyle;
+    const length = (v) => (v && typeof v === 'object' && v.unit !== 'AUTO' && typeof v.value === 'number' ? round(v.value) + (v.unit === 'PERCENT' ? '%' : 'px') : undefined);
+    if (decorated && length(n.textDecorationOffset)) o.textDecorationOffset = length(n.textDecorationOffset);
+    if (decorated && length(n.textDecorationThickness)) o.textDecorationThickness = length(n.textDecorationThickness);
+    const dc = n.textDecorationColor;
+    if (decorated && dc && typeof dc === 'object' && dc.value && typeof dc.value === 'object' && dc.value.color) o.textDecorationColor = colour(dc.value.color, dc.value.opacity);
+    if (decorated && n.textDecorationSkipInk === false) o.textDecorationSkipInk = false;
+    if (typeof n.paragraphIndent === 'number' && n.paragraphIndent > 0) o.paragraphIndent = round(n.paragraphIndent);
+    if (typeof n.textWrapStyle === 'string' && n.textWrapStyle !== 'AUTO') o.textWrapStyle = n.textWrapStyle;
+    if (n.hangingPunctuation === true) o.hangingPunctuation = true;
+    if (n.hangingList === true) o.hangingList = true;
     if (n.textAlignVertical && n.textAlignVertical !== 'TOP') o.textAlignVertical = n.textAlignVertical;
     const ls = n.letterSpacing, lh = n.lineHeight;
     if (ls && typeof ls === 'object' && ls.value) o.letterSpacing = round(ls.value) + (ls.unit === 'PERCENT' ? '%' : '');
@@ -1840,6 +1855,7 @@ const RENDERABLE = [
   'rotation', 'opacity', 'blendMode', 'clipsContent', 'dashPattern',
   'textAlignHorizontal', 'textAlignVertical', 'textCase', 'textDecoration',
   'textTruncation', 'maxLines', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing',
+  'paragraphIndent', 'textWrapStyle', 'hangingPunctuation', 'hangingList',
   'strokeAlign', 'strokeWeight', 'cornerRadius', 'itemSpacing', 'counterAxisSpacing',
   'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'layoutWrap', 'strokeCap',
 ];
@@ -1847,6 +1863,7 @@ const RENDERABLE = [
 const DEFAULTS = { rotation: 0, opacity: 1, blendMode: 'PASS_THROUGH', clipsContent: false,
   textAlignHorizontal: 'LEFT', textAlignVertical: 'TOP', textCase: 'ORIGINAL',
   textDecoration: 'NONE', textTruncation: 'DISABLED', maxLines: 0, paragraphSpacing: 0, listSpacing: 0,
+  paragraphIndent: 0, textWrapStyle: 'AUTO', hangingPunctuation: false, hangingList: false,
   strokeAlign: 'INSIDE', cornerRadius: 0, itemSpacing: 0, counterAxisSpacing: null,
   layoutWrap: 'NO_WRAP', strokeCap: 'NONE' };
 /** @param {SceneNode} n @param {Record<string, unknown>} o */

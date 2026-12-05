@@ -635,6 +635,18 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const lit = structuredClone(set); for (const v of lit.children) delete v.children[0].styles;
     // covers oracle: decoration-underline
     assert.ok(compareContract('chip', lit, contract(), ctx).rows.some((x) => x.kind === 'contract:textDecoration'), 'a literal text\'s decoration is held');
+    // 2026-12-05 (F4c): REST's TypeStyle holds paragraphIndent (not the decoration's face, the wrap or the hanging: listed as not checkable)
+    const indented = structuredClone(lit); for (const v of indented.children) v.children[0].style.paragraphIndent = 12;
+    const saidIndent = contract(); saidIndent.anatomy.label.paragraphIndent = 12;
+    // covers oracle: paragraph-indent
+    assert.ok(compareContract('chip', indented, contract(), ctx).rows.some((x) => x.kind === 'contract:paragraphIndent' || /paragraphIndent/.test(x.kind || '')), 'a literal text\'s indent the contract leaves out is a row ' + JSON.stringify(compareContract('chip', indented, contract(), ctx).rows));
+    assert.ok(!compareContract('chip', indented, saidIndent, ctx).rows.some((x) => /paragraphIndent/.test(x.kind || '')), 'one the contract states is held');
+    const textNode = { id: 't', name: 'T', type: 'TEXT', size: { x: 10, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], characters: 'Hi', style: { fontSize: 12, fontFamily: 'Inter', paragraphIndent: 12, textAlignHorizontal: 'LEFT' } };
+    // covers oracle: paragraph-indent
+    assert.equal(restWalk(textNode, { styles: {}, components: {}, componentSets: {} }).paragraphIndent, 12, 'the walk\'s words carry it');
+    const nc = NOT_CHECKABLE.map((x) => x.field).join(' ');
+    // (not a covered cell: REST holds none of these, so no behaviour is asserted; their cells are waived as unmeasured by Figma's REST)
+    assert.ok(['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'textWrapStyle', 'hangingPunctuation', 'hangingList'].every((k) => nc.includes(k)), 'what REST\'s TypeStyle leaves out is named, not silently passed');
     // and inside an instance whose main has no contract: a styled text's spacing the part leaves to the style it names is
     // no "not stated" row
     const tagged = structuredClone(setNode);

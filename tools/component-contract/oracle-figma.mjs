@@ -124,7 +124,7 @@ export const FIELDS = [
   { spec: 'arc', contract: 'arc', rest: 'arcData', how: 'value' },
   { spec: 'text', contract: 'content', rest: 'characters; componentPropertyReferences.characters', how: 'value' },
   { spec: 'textStyle, fontSize, fontFamily, fontStyle, lineHeight, letterSpacing', contract: 'typography, letterSpacing', rest: 'styles.text, style.*', how: 'value' },
-  { spec: 'textAlign, textAutoResize, textAlignVertical, truncate, maxLines, textCase, textDecoration', contract: 'textAlign, autoResize, verticalAlign, truncate, maxLines, textCase, textDecoration', rest: 'style.*', how: 'value' },
+  { spec: 'textAlign, textAutoResize, textAlignVertical, truncate, maxLines, textCase, textDecoration, paragraphIndent', contract: 'textAlign, autoResize, verticalAlign, truncate, maxLines, textCase, textDecoration, paragraphIndent', rest: 'style.*', how: 'value' },
   { spec: 'instanceOf, instanceOfKey, instanceOfId', contract: 'component, key', rest: 'componentId; components/componentSets maps', how: 'value' },
   { spec: 'props (instance)', contract: 'with', rest: 'componentProperties', how: 'value' },
   { spec: 'overrides', rest: 'overrides', how: 'value' },
@@ -146,6 +146,7 @@ export const NOT_CHECKABLE = [
   { reason: 'named otherwise', field: 'overridden style ids (fillStyleId, strokeStyleId…)', why: 'REST names them inherit…StyleId and leaves some out where the plugin API lists them; the other overridden fields are held' },
   { reason: 'not in the response', field: 'smoothing of an instance, radius of an ellipse', why: 'REST leaves them out where the plugin API reads an instance\'s through to its component and gives an ellipse one; held where REST states them' },
   { reason: 'not in the response', field: 'smoothing of a layer with no radius', why: 'REST states cornerSmoothing only beside a corner radius; with none on either side it rounds nothing; held wherever a radius is' },
+  { reason: 'not in the response', field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', field: 'variantProperties', why: 'not in the nodes response; each variant\'s props are read from its name' },
 ];
 
@@ -393,6 +394,7 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     if (st.maxLines > 0) o.maxLines = st.maxLines;
     if (st.paragraphSpacing > 0) o.paragraphSpacing = r2(st.paragraphSpacing);
     if (st.listSpacing > 0) o.listSpacing = r2(st.listSpacing);
+    if (st.paragraphIndent > 0) o.paragraphIndent = r2(st.paragraphIndent);
     if (st.textCase && st.textCase !== 'ORIGINAL') o.textCase = st.textCase;
     if (st.textDecoration && st.textDecoration !== 'NONE') o.textDecoration = st.textDecoration;
     if (st.textAlignVertical && st.textAlignVertical !== 'TOP') o.textAlignVertical = st.textAlignVertical;
@@ -763,6 +765,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (st.textAlignVertical === 'CENTER') e.verticalAlign = 'center'; else if (st.textAlignVertical === 'BOTTOM') e.verticalAlign = 'end';
     if (st.textTruncation === 'ENDING') e.truncate = true;
     if (st.maxLines > 0) e.maxLines = st.maxLines;
+    if (st.paragraphIndent > 0) e.paragraphIndent = r2(st.paragraphIndent);
     if (st.letterSpacing) e.letterSpacing = r2(st.letterSpacing);
     if (st.textCase && st.textCase !== 'ORIGINAL') e.textCase = st.textCase.toLowerCase();
     if (st.textDecoration && st.textDecoration !== 'NONE') e.textDecoration = st.textDecoration.toLowerCase();
@@ -1269,7 +1272,7 @@ const PLACE = ['width', 'height', 'absolute', 'position', 'constraints', 'flip',
 // (a styled text's spacing, case and decoration each by its own name only, as REST lists one overridden: letterSpacing and
 // textCase appear by name in the stored REST files, never as a style field; a style swapped, inheritTextStyleId, is the
 // typography's, which names the style)
-const TEXT_OVERRIDES = ['fontSize', 'fontFamily', 'fontPostScriptName', 'fontWeight', 'italic', 'letterSpacing', 'lineHeightPx', 'lineHeightPercent', 'lineHeightPercentFontSize', 'lineHeightUnit', 'textCase', 'textDecoration', 'inheritTextStyleId', 'openTypeFlags', 'paragraphSpacing', 'listSpacing', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'characterStyleOverrides', 'styleOverrideTable', 'lineIndentations', 'lineTypes', 'hangingPunctuation', 'maxLines', 'boundVariables'];
+const TEXT_OVERRIDES = ['fontSize', 'fontFamily', 'fontPostScriptName', 'fontWeight', 'italic', 'letterSpacing', 'lineHeightPx', 'lineHeightPercent', 'lineHeightPercentFontSize', 'lineHeightUnit', 'textCase', 'textDecoration', 'inheritTextStyleId', 'openTypeFlags', 'paragraphSpacing', 'listSpacing', 'paragraphIndent', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'characterStyleOverrides', 'styleOverrideTable', 'lineIndentations', 'lineTypes', 'hangingPunctuation', 'maxLines', 'boundVariables'];
 const LAYOUT_OVERRIDES = ['itemSpacing', 'counterAxisSpacing', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'counterAxisAlignItems', 'primaryAxisAlignItems', 'counterAxisSizingMode', 'primaryAxisSizingMode', 'layoutGrow', 'layoutAlign', 'layoutPositioning', 'itemReverseZIndex', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'targetAspectRatio', 'layoutGrids', 'grid', 'boundVariables'];
 const STROKE_OVERRIDES = ['strokes', 'strokeWeight', 'strokeAlign', 'individualStrokeWeights', 'strokeDashes', 'strokeJoin', 'strokeCap', 'strokeMiterAngle', 'inheritStrokeStyleId', 'boundVariables'];
 const FILL_OVERRIDES = ['fills', 'inheritFillStyleId', 'boundVariables'];
@@ -1279,7 +1282,7 @@ const OVERRIDDEN_AS = {
   shadow: ['effects', 'inheritEffectStyleId', 'boundVariables'], radius: RADIUS_OVERRIDES, smoothing: RADIUS_OVERRIDES,
   width: ['width', ...LAYOUT_OVERRIDES], height: ['height', ...LAYOUT_OVERRIDES], minWidth: LAYOUT_OVERRIDES, maxWidth: LAYOUT_OVERRIDES, minHeight: LAYOUT_OVERRIDES, maxHeight: LAYOUT_OVERRIDES,
   layout: LAYOUT_OVERRIDES, position: LAYOUT_OVERRIDES, overflow: ['clipsContent'], constraints: ['constraints'], absolute: ['width', 'height', 'constraints', ...LAYOUT_OVERRIDES],
-  content: ['characters', 'text'], typography: TEXT_OVERRIDES, letterSpacing: ['letterSpacing'], textCase: ['textCase'], textDecoration: ['textDecoration'], autoResize: TEXT_OVERRIDES, verticalAlign: TEXT_OVERRIDES, textAlign: TEXT_OVERRIDES,
+  content: ['characters', 'text'], typography: TEXT_OVERRIDES, letterSpacing: ['letterSpacing'], textCase: ['textCase'], textDecoration: ['textDecoration'], paragraphIndent: ['paragraphIndent'], autoResize: TEXT_OVERRIDES, verticalAlign: TEXT_OVERRIDES, textAlign: TEXT_OVERRIDES,
 };
 const OVERRIDE_KNOWN = new Set(Object.values(OVERRIDDEN_AS).flat());
 // overridden fields that set nothing the contract compares on the layer: its name and visibility are the walk's, the rest no contract holds

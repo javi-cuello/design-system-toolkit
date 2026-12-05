@@ -368,6 +368,14 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
     const w = take(k), d = w && textToCss(rows, w);
     if (d) put(d[0], d[1]); else if (w) unread.push(`${k} (${w}: no CSS writes it)`);
   }
+  // the decoration's face, the indent, the wrap and the hanging punctuation (snapshot 0.114.0), each as the property that
+  // holds it; a hanging list is the list's own marker position, which no property of one text element sets: said unwritten
+  for (const [k, p, f] of [['textDecorationStyle', 'text-decoration-style', (v) => v], ['textDecorationOffset', 'text-underline-offset', (v) => v], ['textDecorationThickness', 'text-decoration-thickness', (v) => v],
+    ['textDecorationColor', 'text-decoration-color', (v) => v], ['textDecorationSkipInk', 'text-decoration-skip-ink', (v) => (v === false ? 'none' : 'auto')], ['paragraphIndent', 'text-indent', (v) => `${v}px`],
+    ['textWrapStyle', 'text-wrap-style', (v) => v], ['hangingPunctuation', 'hanging-punctuation', (v) => (v ? 'first' : undefined)]]) {
+    const w = take(k); if (w !== undefined && f(w) !== undefined) put(p, f(w));
+  }
+  if (take('hangingList')) unread.push('hangingList (no CSS property of one text element holds a list\'s marker position)');
   // spacing between paragraphs on words that are one paragraph draws nothing: taken, nothing written (rules.mjs
   // oneParagraph); on words of several, no CSS spaces one element's lines, so it stays said unwritten
   if (oneParagraph(e)) for (const k of PARAGRAPH_SPACING) take(k);

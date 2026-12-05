@@ -422,6 +422,33 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: letter-spacing-px case-upper decoration-underline paragraph-spacing list-spacing font-size font-family
   ok('a literal text whose size is recorded keeps its spacing, case and decoration, its paragraph and list spacing in one line of words too; its line height is its typography\'s',
     now.typography === 'literal 12/16 regular Inter' && now.letterSpacing === 0.16 && now.textCase === 'upper' && now.textDecoration === 'underline' && now.lineHeight === undefined && now.paragraphSpacing === 8 && now.listSpacing === 8);
+  // 2026-12-05 (F4c): the decoration's face, the paragraph indent, the wrap and the hanging settings the walk now records
+  // (0.114.0), carried as the text's own where no style gives them, the keys lower-cased or numbers as the contract keeps them
+  const face = { textDecoration: 'UNDERLINE', textDecorationStyle: 'WAVY', textDecorationOffset: '3px', textDecorationThickness: '8%', textDecorationColor: '#ff0000', textDecorationSkipInk: false, paragraphIndent: 12, textWrapStyle: 'BALANCE', hangingPunctuation: true, hangingList: true };
+  const faced = w({ textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Regular', ...face });
+  const want = { textDecorationStyle: 'wavy', textDecorationOffset: '3px', textDecorationThickness: '8%', textDecorationColor: '#ff0000', textDecorationSkipInk: false, paragraphIndent: 12, textWrapStyle: 'balance', hangingPunctuation: true, hangingList: true };
+  const pick = (keys) => keys.every((k) => faced[k] === want[k]);
+  // covers derive: decoration-style
+  ok('a literal text keeps its decoration style, lower-cased', pick(['textDecorationStyle']), JSON.stringify(faced));
+  // covers derive: decoration-offset
+  ok('…its decoration offset as written', pick(['textDecorationOffset']), JSON.stringify(faced));
+  // covers derive: decoration-thickness
+  ok('…its decoration thickness as written', pick(['textDecorationThickness']), JSON.stringify(faced));
+  // covers derive: decoration-color
+  ok('…its decoration colour', pick(['textDecorationColor']), JSON.stringify(faced));
+  // covers derive: decoration-skip-ink
+  ok('…a decoration that does not skip ink says false, and one that does says nothing', faced.textDecorationSkipInk === false && !('textDecorationSkipInk' in w({ textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Regular', textDecoration: 'UNDERLINE' })), JSON.stringify(faced));
+  // covers derive: paragraph-indent
+  ok('…its paragraph indent as a number', faced.paragraphIndent === 12 && typeof faced.paragraphIndent === 'number');
+  // covers derive: hanging-punctuation
+  ok('…its hanging punctuation', faced.hangingPunctuation === true);
+  // covers derive: hanging-list
+  ok('…its hanging list', faced.hangingList === true);
+  // covers derive: wrap-balance
+  ok('…a balanced wrap, lower-cased', faced.textWrapStyle === 'balance');
+  // covers derive: wrap-pretty
+  ok('…a pretty wrap too', w({ textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Regular', textWrapStyle: 'PRETTY' }).textWrapStyle === 'pretty');
+  ok('…and a text of a style leaves them to it, as it does its decoration', !Object.keys(want).some((k) => k in w({ textStyle: 'Body/m', ...face })));
   const sized = w({ textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Semi Bold', lineHeight: '150%', letterSpacing: '2%' });
   // covers derive: font-size font-family font-weight line-height-percent letter-spacing-percent
   ok('…with its size and face recorded, its typography is its values, size/line height weight in px and its family; a share of that size for letter spacing its px', sized.typography === 'literal 12/18 semibold Inter' && sized.letterSpacing === 0.24 && sized.lineHeight === undefined, JSON.stringify(sized));

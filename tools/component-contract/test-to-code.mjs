@@ -221,6 +221,30 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
   // covers to-code: text-fill stroke-solid
   ok('a raw text colour or stroke colour is written as itself, with its reason', r.find((x) => x[0] === 'color')[1] === '#ae2a19' && r.find((x) => x[0] === 'color')[2] === 'no token in the design' && b.some((x) => /rgb\(1 2 3 \/ 1\)/.test(x[1])) && !b.some((x) => /var\(--rgb/.test(x[1]))
     && declarations({ kind: 'text', color: 'Text/strong' }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls.find((x) => x[0] === 'color')[1] === 'var(--Text/strong)'); }
+// 2026-12-05 (F4c): a text's decoration face, indent, wrap and hanging settings (snapshot 0.114.0) are written as the CSS
+// properties that hold them; a hanging list, which no property of one element holds, is said unwritten
+{ const r = declarations({ kind: 'text', typography: 'literal 12/18 regular Glyphic Sans', textDecoration: 'underline', textDecorationStyle: 'wavy', textDecorationOffset: '3px', textDecorationThickness: '8%', textDecorationColor: '#ff0000', textDecorationSkipInk: false, paragraphIndent: 12, textWrapStyle: 'balance', hangingPunctuation: true, hangingList: true }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] });
+  const d = Object.fromEntries(r.decls.map((x) => [x[0], x[1]]));
+  // covers to-code: decoration-style
+  ok('a text\'s decoration style is text-decoration-style', d['text-decoration-style'] === 'wavy', JSON.stringify(r));
+  // covers to-code: decoration-offset
+  ok('…its offset text-underline-offset, a length as written', d['text-underline-offset'] === '3px', JSON.stringify(r));
+  // covers to-code: decoration-thickness
+  ok('…its thickness text-decoration-thickness', d['text-decoration-thickness'] === '8%', JSON.stringify(r));
+  // covers to-code: decoration-color
+  ok('…its colour text-decoration-color', d['text-decoration-color'] === '#ff0000', JSON.stringify(r));
+  // covers to-code: decoration-skip-ink
+  ok('…ink not skipped text-decoration-skip-ink: none', d['text-decoration-skip-ink'] === 'none', JSON.stringify(r));
+  // covers to-code: paragraph-indent
+  ok('…its paragraph indent text-indent', d['text-indent'] === '12px', JSON.stringify(r));
+  // covers to-code: wrap-balance
+  ok('…a balanced wrap text-wrap-style', d['text-wrap-style'] === 'balance', JSON.stringify(r));
+  // covers to-code: hanging-punctuation
+  ok('…hanging punctuation hanging-punctuation: first', d['hanging-punctuation'] === 'first', JSON.stringify(r));
+  // covers to-code: hanging-list
+  ok('…a hanging list, which no CSS property of one element holds, is an unread entry, written as nothing', r.unread.some((u) => /^hangingList \(/.test(u)) && !Object.keys(d).some((k) => /hanging-list|list-style/.test(k)), JSON.stringify(r.unread));
+  // covers to-code: wrap-pretty
+  ok('…a pretty wrap', Object.fromEntries(declarations({ kind: 'text', typography: 'literal 12/18 regular Glyphic Sans', textWrapStyle: 'pretty' }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls.map((x) => [x[0], x[1]]))['text-wrap-style'] === 'pretty'); }
 // 2026-11-22: a text with no style, its values known (snapshot 0.82.0 on), is written as values, never a var() no token
 // defines; its spacing, case and decoration too, which css.mjs left unread
 { const r = declarations({ kind: 'text', typography: 'literal 12/18 semibold italic Glyphic Sans', letterSpacing: 0.16, textCase: 'upper', textDecoration: 'underline' }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] });

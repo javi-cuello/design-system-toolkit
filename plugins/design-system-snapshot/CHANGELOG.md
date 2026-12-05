@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.114.0] - 2026-12-05
+### Added
+- **A text's decoration face, paragraph indent, wrap style and hanging settings are read** (`textDecorationStyle`, `textDecorationOffset`, `textDecorationThickness`, `textDecorationColor`, `textDecorationSkipInk`, `paragraphIndent`, `textWrapStyle`, `hangingPunctuation`, `hangingList`), each only where it differs from what Figma gives a fresh text node (probed on a new file: an underline is SOLID, AUTO offset and thickness, an AUTO colour, ink skipped; indent 0, wrap AUTO, no hanging). A length is `3px` or `8%`, a colour a hex; the face is recorded only on a text that is decorated. The four paragraph and wrap settings join the properties the walk reports as unrecorded. A text with several decorated ranges still reads mixed and records none: its per-range walk is the next piece.
+
 ## [0.113.0] - 2026-12-04
 ### Added
 - **An "Update audit" checkbox**, shown only when the file's project has an audit service (the router's `audit`, from its project block's `port`) and ticked by default. Unticked, the post carries `?audit=0` and the router records `_meta.audit: false` in the project's `index.json`, so the audit service does not re-run for that snapshot. A checkbox, not a switch: it acts when the snapshot is taken (knowledge/ui/components/checkbox.md).

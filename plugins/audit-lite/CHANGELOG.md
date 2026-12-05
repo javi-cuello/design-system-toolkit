@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.2] - 2026-12-05
+### Changed
+- The snapshot plugin's facts mode is its 0.114.0 (a text's decoration face, paragraph indent, wrap and hanging settings are read); nothing the audit reports changes.
+
 ## [0.25.1] - 2026-12-04
 ### Changed
 - The report's ruling rows name the rulings log as `decisions.md`, or the context document's section 6 where there is none.

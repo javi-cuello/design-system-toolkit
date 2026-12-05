@@ -1964,6 +1964,18 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           if (e.listSpacing != null) n.listSpacing = e.listSpacing;
           if (e.textCase) n.textCase = e.textCase.toUpperCase();
           if (e.textDecoration) n.textDecoration = e.textDecoration.toUpperCase();
+          // the decoration's face over it (it reads null on a text with none), the paragraph indent, the wrap and the hanging
+          // settings, each only where the contract states one (derive's textFace); a length is `3px` or `8%`
+          const span = (v) => (/%$/.test(String(v)) ? { value: parseFloat(v), unit: 'PERCENT' } : { value: parseFloat(v), unit: 'PIXELS' });
+          if (e.textDecorationStyle) n.textDecorationStyle = e.textDecorationStyle.toUpperCase();
+          if (e.textDecorationOffset) n.textDecorationOffset = span(e.textDecorationOffset);
+          if (e.textDecorationThickness) n.textDecorationThickness = span(e.textDecorationThickness);
+          if (e.textDecorationColor) { const { type, color, opacity } = await solid(e.textDecorationColor); n.textDecorationColor = { value: { type, color, ...(opacity !== undefined && { opacity }) } }; }
+          if (e.textDecorationSkipInk === false) n.textDecorationSkipInk = false;
+          if (e.paragraphIndent != null) n.paragraphIndent = e.paragraphIndent;
+          if (e.textWrapStyle) n.textWrapStyle = e.textWrapStyle.toUpperCase();
+          if (e.hangingPunctuation) n.hangingPunctuation = true;
+          if (e.hangingList) n.hangingList = true;
         }
         if (e.color) n.fills = await paints(e.color);
         styleFill(n, e, e.color);

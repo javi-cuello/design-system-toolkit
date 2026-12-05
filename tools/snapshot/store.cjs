@@ -741,7 +741,9 @@ function gradeOf(changes) {
  *            instances carried them, their unflipped twins none), and the walk went inside for them: in the earlier
  *            spec's flipped trees, a nested instance's overrides the later spec's same instance no longer holds, and
  *            its layers where the later one has none, are taken out (flippedRecord). Never an unflipped variant, never
- *            an override the later side gained, and never across a pair both walked live.
+ *            an override the later side gained, and never across a pair both walked live;
+ *   0.114.0  a text's decoration face, paragraph indent, wrap style and hanging settings (FACE_KEYS: the earlier walk
+ *            recorded none): taken out of the later spec's texts.
  * Gated on the earlier side's release (olderThan, never where both sides share one): per component the release of the
  * file it came from where the snapshot's index says which (`index`), else the oldest of its files', and only where the
  * later side's is at or past the release (arrivedFor).
@@ -749,6 +751,7 @@ function gradeOf(changes) {
  * as `gated` the components whose flipped trees 0.111.0's step changed, which the change log says (diff). */
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
 const SET_SIZE = ['w', 'h'];
+const FACE_KEYS = ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'paragraphIndent', 'textWrapStyle', 'hangingPunctuation', 'hangingList'];
 // (the release that walked one component's file on one side: its own file's stamp where that side's index names the file,
 // else the oldest stamp of the side's files; null where none is stamped)
 const releaseFor = (side, folder) => {
@@ -773,13 +776,14 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     if (!sb[k]) continue;
     const ins = arrivedFor(before, after, k, '0.101.0'), turn = arrivedFor(before, after, k, '0.102.0');
     const room = arrivedFor(before, after, k, '0.104.0'), exposing = arrivedFor(before, after, k, '0.106.0');
-    const live = arrivedFor(before, after, k, '0.111.0');
-    if (!ins && !turn && !room && !exposing && !live) continue;
+    const live = arrivedFor(before, after, k, '0.111.0'), face = arrivedFor(before, after, k, '0.114.0');
+    if (!ins && !turn && !room && !exposing && !live && !face) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
     const later = (n) => {
       if (room && n.strokesInLayout === true && !n.strokes) delete n.strokesInLayout;
       if (exposing && n.type === 'INSTANCE' && n.overrides === undefined) delete n.children;
+      if (face && n.type === 'TEXT') for (const f of FACE_KEYS) delete n[f];
       if (!ins || n.type !== 'INSTANCE' || !Array.isArray(n.overrides)) return;
       const kept = n.overrides.filter((o) => !String(o).split(',').every((f) => OWN_ONLY.includes(f)));
       if (kept.length === n.overrides.length) return;

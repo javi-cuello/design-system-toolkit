@@ -512,6 +512,17 @@ test('a walk release\'s arrivals: an exposing instance\'s layers (0.106.0), stro
 });
 
 
+// 2026-12-05 (F4c): 0.114.0 records a text's decoration face, indent, wrap and hanging settings; a 0.113 snapshot re-taken
+// by 0.114.0 says none of them as added
+test('a walk release\'s arrival: a text\'s decoration face, indent, wrap and hanging settings (0.114.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const of = (plugin, text) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { chip: compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [{ name: 'Label', type: 'TEXT', w: 20, h: 12, text: 'Hi', textStyle: 'literal', textDecoration: 'UNDERLINE', ...text }] }] }) } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('chip'); };
+  const face = { textDecorationStyle: 'WAVY', textDecorationOffset: '3px', textDecorationThickness: '8%', textDecorationColor: '#ff0000', textDecorationSkipInk: false, paragraphIndent: 12, textWrapStyle: 'BALANCE', hangingPunctuation: true, hangingList: true };
+  assert.ok(quiet(of('0.113.0', {}), of('0.114.0', face)), 'a face first recorded by 0.114.0 is no change from 0.113.0');
+  assert.ok(!quiet(of('0.114.0', {}), of('0.114.0', face)), 'between two 0.114.0 snapshots it is one');
+});
+
 // 2026-12-04 (report bf60b4b6): 0.111.0 walks a flipped tree live, no longer through a detach, which gave its nested
 // instances size and name overrides their component's layers do not hold, and the walk went inside for them; one
 // library's first 0.111.0 snapshot graded nine components breaking for layers removed that Figma never changed. Across

@@ -1163,4 +1163,27 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     x.fillStyle === "Surface/raised" && y.fillStyle === "Surface/raised" && once === 1 && asked === 2, JSON.stringify({ once, asked }));
   ok("…and each ask is tallied under its kind, a count and its ms", timingNow().style[0] === before + 2 && typeof timingNow().style[1] === "number");
 }
+
+// 0.114.0 (F4c): a text's decoration face, paragraph indent, wrap style and hanging settings, each read from Figma's own
+// default (probed on a fresh text node, 2026-12-05: NONE with style/offset/thickness/colour/skipInk all null; once underlined
+// SOLID, {unit AUTO}, {unit AUTO}, {value AUTO}, true; paragraphIndent 0; textWrapStyle AUTO; hangingPunctuation and hangingList false)
+{
+  const txt = (x = {}) => ({ name: "Link", type: "TEXT", width: 30, height: 16, x: 0, y: 0, characters: "Link", textStyleId: "", textAlignHorizontal: "LEFT", fontSize: 12, fontName: { family: "Inter", style: "Regular" }, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PIXELS", value: 0 }, boundVariables: {}, textDecoration: "NONE", textDecorationStyle: null, textDecorationOffset: null, textDecorationThickness: null, textDecorationColor: null, textDecorationSkipInk: null, paragraphIndent: 0, textWrapStyle: "AUTO", hangingPunctuation: false, hangingList: false, ...x });
+  const und = { textDecoration: "UNDERLINE", textDecorationStyle: "SOLID", textDecorationOffset: { unit: "AUTO" }, textDecorationThickness: { unit: "AUTO" }, textDecorationColor: { value: "AUTO" }, textDecorationSkipInk: true };
+  const plain = await walk(txt(), 1), dflt = await walk(txt(und), 1);
+  const keys = ["textDecorationStyle", "textDecorationOffset", "textDecorationThickness", "textDecorationColor", "textDecorationSkipInk", "paragraphIndent", "textWrapStyle", "hangingPunctuation", "hangingList"];
+  ok("a text at Figma's defaults records none of the new fields, underlined or not", keys.every((k) => !(k in plain) && !(k in dflt)) && dflt.textDecoration === "UNDERLINE", JSON.stringify(dflt));
+  const set = await walk(txt({ ...und, textDecorationStyle: "WAVY", textDecorationOffset: { unit: "PIXELS", value: 3 }, textDecorationThickness: { unit: "PERCENT", value: 8 }, textDecorationColor: { value: { type: "SOLID", color: { r: 1, g: 0, b: 0 } } }, textDecorationSkipInk: false, paragraphIndent: 12.004, textWrapStyle: "BALANCE", hangingPunctuation: true, hangingList: true }), 1);
+  // covers walk: decoration-style decoration-offset decoration-thickness decoration-color decoration-skip-ink
+  ok("a decoration's own style, offset, thickness, colour and skipped ink are recorded", set.textDecorationStyle === "WAVY" && set.textDecorationOffset === "3px" && set.textDecorationThickness === "8%" && set.textDecorationColor === "#ff0000" && set.textDecorationSkipInk === false, JSON.stringify(set));
+  // covers walk: paragraph-indent hanging-punctuation hanging-list wrap-balance
+  ok("…a paragraph indent, the hanging settings and a balanced wrap too", set.paragraphIndent === 12 && set.hangingPunctuation === true && set.hangingList === true && set.textWrapStyle === "BALANCE", JSON.stringify(set));
+  const faceOnly = { textDecorationStyle: "WAVY", textDecorationOffset: { unit: "PIXELS", value: 3 }, textDecorationThickness: { unit: "PIXELS", value: 2 }, textDecorationColor: { value: { type: "SOLID", color: { r: 1, g: 0, b: 0 } } }, textDecorationSkipInk: false };
+  const none = await walk(txt(faceOnly), 1);
+  // covers walk: decoration-style decoration-offset decoration-thickness decoration-color decoration-skip-ink
+  ok("a text with no decoration records no decoration face, whatever its face fields hold", ["textDecorationStyle", "textDecorationOffset", "textDecorationThickness", "textDecorationColor", "textDecorationSkipInk"].every((k) => !(k in none)), JSON.stringify(none));
+  // covers walk: wrap-pretty
+  ok("…and a pretty wrap", (await walk(txt({ textWrapStyle: "PRETTY" }), 1)).textWrapStyle === "PRETTY");
+  ok("…none of them left unrecorded", unrecorded(txt({ paragraphIndent: 12, textWrapStyle: "BALANCE", hangingPunctuation: true, hangingList: true }), set).length === 0);
+}
 console.log(n + "/" + n + " passed");

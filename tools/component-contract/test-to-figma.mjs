@@ -1968,6 +1968,21 @@ delete globalThis.figma;
   { const r = await drawnOffline(bare({ t: { kind: 'text', parent: 'root', typography: 'literal 14/20 bold Brand Sans', content: 'Hi' } }), {}, { families: ['Brand Sans'] }), t = r.at('T');
     ok('a text no style names is drawn in its values\' face, size and line height',
       t.fontName.family === 'Brand Sans' && /^bold$/i.test(t.fontName.style) && t.fontSize === 14 && t.lineHeight.value === 20 && t.lineHeight.unit === 'PIXELS' && !r.missing.length, JSON.stringify([t, r.missing])); }
+  { const r = await drawnOffline(bare({ t: { kind: 'text', parent: 'root', typography: 'literal 14/20 bold Brand Sans', content: 'Hi', textDecoration: 'underline', textDecorationStyle: 'wavy', textDecorationOffset: '3px', textDecorationThickness: '8%', textDecorationColor: '#ff0000', textDecorationSkipInk: false, paragraphIndent: 12, textWrapStyle: 'balance', hangingPunctuation: true, hangingList: true } }), {}, { families: ['Brand Sans'] }), t = r.at('T');
+    // covers to-figma: decoration-style decoration-offset decoration-thickness decoration-color decoration-skip-ink paragraph-indent hanging-punctuation hanging-list wrap-balance
+    ok('a text\'s decoration face, paragraph indent, wrap style and hanging settings are drawn as Figma holds them',
+      t.textDecoration === 'UNDERLINE' && t.textDecorationStyle === 'WAVY' && t.textDecorationOffset.unit === 'PIXELS' && t.textDecorationOffset.value === 3 && t.textDecorationThickness.unit === 'PERCENT' && t.textDecorationThickness.value === 8
+      && t.textDecorationColor.value.type === 'SOLID' && Math.round(t.textDecorationColor.value.color.r * 255) === 255 && t.textDecorationColor.value.color.g === 0 && t.textDecorationSkipInk === false
+      && t.paragraphIndent === 12 && t.textWrapStyle === 'BALANCE' && t.hangingPunctuation === true && t.hangingList === true && !r.missing.length, JSON.stringify([t, r.missing]));
+    const clear = (await drawnOffline(bare({ t: { kind: 'text', parent: 'root', typography: 'literal 14/20 bold Brand Sans', content: 'Hi', textDecoration: 'underline', textDecorationColor: 'rgb(255 0 0 / 0.5)' } }), {}, { families: ['Brand Sans'] })).at('T');
+    // covers to-figma: decoration-color
+    ok('…a translucent decoration colour keeps its alpha', clear.textDecorationColor.value.opacity === 0.5 && clear.textDecorationColor.value.color.r === 1, JSON.stringify(clear.textDecorationColor));
+    const bareText = (await drawnOffline(bare({ t: { kind: 'text', parent: 'root', typography: 'literal 14/20 bold Brand Sans', content: 'Hi' } }), {}, { families: ['Brand Sans'] })).at('T');
+    // covers to-figma: decoration-style
+    ok('…an undecorated text is given no face', ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'textWrapStyle'].every((k) => bareText[k] === undefined || bareText[k] === null || bareText[k] === 'AUTO') && !bareText.paragraphIndent && !bareText.hangingList, JSON.stringify(bareText));
+    const pretty = (await drawnOffline(bare({ t: { kind: 'text', parent: 'root', typography: 'literal 14/20 bold Brand Sans', content: 'Hi', textWrapStyle: 'pretty' } }), {}, { families: ['Brand Sans'] })).at('T');
+    // covers to-figma: wrap-pretty
+    ok('…a pretty wrap, and none of them said where the contract says none', pretty.textWrapStyle === 'PRETTY' && !pretty.textDecorationStyle && !pretty.paragraphIndent && !pretty.hangingList, JSON.stringify(pretty)); }
   { const g = { g: { kind: 'graphic', parent: 'root', width: 8, height: 8 } };
     const line = { kind: 'graphic', parent: 'root', shape: 'line', width: 5, height: 0, position: 'absolute', absolute: { x: 10, y: 2, end: 10 }, constraints: { horizontal: 'stretch', vertical: 'min' } };
     const [fig, code, stretched] = [await drawnOffline(bare(g)), await drawnOffline(bare(g, { code: { from: 'code' } })), await drawnOffline(bare({ l: line }))];
