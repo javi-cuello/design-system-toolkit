@@ -103,3 +103,4 @@ try {
   fs.rmSync(root, { recursive: true, force: true });
 }
 console.log(`${n} passed`);
+if (process.argv.includes('--count')) console.log(`count official ${n}`);

@@ -35,8 +35,9 @@ write('tools/x/helper.mjs', '// covers walk: gap\n');
 // the scenario cells' evidence: a standard with two handles, a test file, a tool with a flag, a check with a step and a suite, an editor
 write('standards/toolkit-standard.md', '## Part D\n\n### 27 · The source\n\n### C — Handles\n');
 write('standards/code-standard.md', '1. **Markup stands.** x\n');
-write('tools/x/test-s.mjs', "ok('a draft is saved as the official contract');\n");
-write('tools/x/measure.mjs', "// --project <label> --switch\n");
+write('tools/x/test-s.mjs', "ok('a draft is saved as the official contract');\n// ok('only said in a comment');\nconst only = 'a string that is no test name';\n");
+write('tools/x/test-chrome.mjs', "if (!chrome) process.exit(77);\nok('a draft opens in the browser');\n");
+write('tools/x/measure.mjs', "// --count --project\n");
 write('bin/check', 's_demo() {\n}\ntools/x/test-s.mjs    -\n');
 write('tools/contract-editor/serve.mjs', "if (action === 'save-official') {}\nif (action === 'archive') {}\n");
 write('tools/contract-editor/props.mjs', '');
@@ -68,10 +69,10 @@ ok('the table says each family and leg, and the family\'s sum', /capability walk
 const sc = (g, id) => all.get(`${g}:${id}`);
 ok('the scenario cells are start x action, the rows the matrix names, and one per editor action, read from the editor\'s server and its tested modules',
   ['figma', 'contract', 'code'].every((g) => ['create', 'change', 'add-variant', 'remove-variant', 'add-prop', 'remove-prop', 'rename', 'delete'].every((a) => sc(g, a) && sc(g, a).family === 'scenario'))
-  && ['concurrent:draft-official', 'library:update', 'screens:measured', 'source:default-contract', 'editor:source-default'].every((k) => all.has(k))
-  && all.has('editor:save-official') && all.has('editor:archive') && all.has('editor:edit-props') && !all.has('editor:edit-icons') && !all.has('editor:edit-serve') && all.has('editor:rename') && all.has('editor:delete'),
+  && ['concurrent:draft-official', 'library:update', 'screens:measured', 'source:default-contract', 'source:editor-default', 'contract:one-command', 'contract:graded-logged', 'code:tokens'].every((k) => all.has(k))
+  && all.has('editor:save-official') && all.has('editor:archive') && all.has('editor:edit-props') && !all.has('editor:source-default') && !all.has('editor:edit-icons') && !all.has('editor:edit-serve') && all.has('editor:rename') && all.has('editor:delete'),
   editorRows(root));
-const good = { rule: 'toolkit-standard §D 27', test: 'tools/x/test-s.mjs "a draft is saved as the official contract"', measure: 'node tools/x/measure.mjs --project <label>', enforcer: 'check:s_demo' };
+const good = { rule: 'toolkit-standard §D 27', test: 'x/test-s.mjs "a draft is saved as the official contract"', measure: 'node x/measure.mjs --count --project acme', enforcer: 'check:s_demo' };
 const withEntry = (e, ws = []) => classify(all, [], ws, undefined, { root, entries: { 'editor:save-official': e } });
 const bad = (e, re) => { const c = withEntry(e); return c.errors.some((x) => re.test(x)) && c.unclassified.includes('editor:save-official'); };
 { const c = withEntry(good);
@@ -81,22 +82,28 @@ ok('a scenario cell missing any one of the four is red, naming it, and stays unc
 ok('a rule no standard has is red: a handle, a number, a standard missing',
   bad({ ...good, rule: 'toolkit-standard §D 99' }, /has no such handle/) && bad({ ...good, rule: 'code-standard rule 9' }, /has no such handle/) && bad({ ...good, rule: 'nope-standard rule 1' }, /no standard/) && bad({ ...good, rule: 'be good' }, /no handle/)
   && withEntry({ ...good, rule: 'toolkit-standard §C C' }).errors.length === 0 && withEntry({ ...good, rule: 'code-standard rule 1' }).errors.length === 0);
-ok('a test that is not there is red: an assert name the file lacks, a file that is no tracked test',
-  bad({ ...good, test: 'tools/x/test-s.mjs "never written"' }, /is not in tools\/x\/test-s\.mjs/) && bad({ ...good, test: 'tools/x/test-gone.mjs "a"' }, /no tracked test file/) && bad({ ...good, test: 'tools/x/measure.mjs "project"' }, /no tracked test file/) && bad({ ...good, test: 'a test' }, /is no <test file>/));
+ok('a test that is not there is red: an assert name the file lacks or only a comment or a string says, a file that is no tracked test',
+  bad({ ...good, test: 'x/test-s.mjs "never written"' }, /not the name of an ok\(, test\( or it\( call in x\/test-s\.mjs/) && bad({ ...good, test: 'x/test-s.mjs "only said in a comment"' }, /not the name of an ok/) && bad({ ...good, test: 'x/test-s.mjs "a string that is no test name"' }, /not the name of an ok/) && bad({ ...good, test: 'x/test-gone.mjs "a"' }, /no tracked test file/) && bad({ ...good, test: 'tools/x/measure.mjs "project"' }, /no tracked test file/) && bad({ ...good, test: 'a test' }, /is no <test file>/));
 ok('a measure that is not there is red: a tool missing, a flag it lacks, a command that is no tool',
-  bad({ ...good, measure: 'node tools/x/gone.mjs' }, /gone\.mjs is not there/) && bad({ ...good, measure: 'node tools/x/measure.mjs --invented' }, /has no --invented/) && bad({ ...good, measure: 'ls -l' }, /no node <tool>/));
+  bad({ ...good, measure: 'node x/gone.mjs' }, /gone\.mjs is not there/) && bad({ ...good, measure: 'node x/measure.mjs --count --invented' }, /has no --invented/) && bad({ ...good, measure: 'ls -l' }, /no node <tool under tools\/> command/)
+  && bad({ ...good, measure: 'node x/measure.mjs --count --project <label>' }, /placeholder/) && bad({ ...good, measure: 'node x/measure.mjs --project acme' }, /is no count/));
 ok('an enforcer that is not there is red: a step bin/check lacks, a suite it does not list, a form nobody reads',
-  bad({ ...good, enforcer: 'check:s_gone' }, /no step s_gone/) && bad({ ...good, enforcer: 'check:suite tools/x/test-other.mjs' }, /lists no suite/) && bad({ ...good, enforcer: 'a gate' }, /no check:/)
-  && withEntry({ ...good, enforcer: 'check:suite tools/x/test-s.mjs' }).errors.length === 0);
-ok('a scenario cell waived for a later stage passes, dated; with no stage named, or no date, it is red; waived and covered, red',
-  classify(all, [], [{ date: '2026-12-05', reason: 'the editor builds it (S4b)', cells: ['editor:delete'] }]).errors.length === 0
+  bad({ ...good, enforcer: 'check:s_gone' }, /no step s_gone/) && bad({ ...good, enforcer: 'check:suite x/test-other.mjs' }, /lists no suite/) && bad({ ...good, enforcer: 'a gate' }, /no check:/)
+  && withEntry({ ...good, enforcer: 'check:suite x/test-s.mjs' }).errors.length === 0);
+{ const chromed = { ...good, test: 'x/test-chrome.mjs "a draft opens in the browser"' };
+  const c = withEntry(chromed), w = withEntry(chromed, [{ date: '2026-12-05', reason: 'stage S4b', cells: ['editor:save-official'] }]);
+  ok('a scenario cell whose test can exit 77 is not covered: counted as needing Chrome, not green, and a waiver takes it out', c.errors.length === 0 && c.chrome.join() === 'editor:save-official' && c.rows.find((x) => x.leg === 'editor').covered === 0 && c.rows.find((x) => x.leg === 'editor').chrome === 1
+    && w.chrome.length === 0 && w.errors.length === 0 && /needs-chrome/.test(table(c)), c); }
+ok('a scenario cell waived for a later stage passes, dated; with no "stage S<n>" named (a bare S4b is a guess), or no date, it is red; waived and covered, red',
+  classify(all, [], [{ date: '2026-12-05', reason: 'the editor builds it (stage S4b', cells: ['editor:delete'] }]).errors.length === 0
+  && classify(all, [], [{ date: '2026-12-05', reason: 'built at S4b', cells: ['editor:delete'] }]).errors.some((e) => /names the stage/.test(e))
   && classify(all, [], [{ date: '2026-12-05', reason: 'later', cells: ['editor:delete'] }]).errors.some((e) => /names the stage/.test(e))
-  && classify(all, [], [{ reason: 'the editor builds it (S4b)', cells: ['editor:delete'] }]).errors.some((e) => /no date/.test(e))
-  && withEntry(good, [{ date: '2026-12-05', reason: 'S4b', cells: ['editor:save-official'] }]).errors.some((e) => /covered by its four now/.test(e)));
+  && classify(all, [], [{ reason: 'the editor builds it (stage S4b', cells: ['editor:delete'] }]).errors.some((e) => /no date/.test(e))
+  && withEntry(good, [{ date: '2026-12-05', reason: 'stage S4b', cells: ['editor:save-official'] }]).errors.some((e) => /covered by its four now/.test(e)));
 ok('an entry naming no scenario cell is red, and so is a tag on one',
   classify(all, [], [], undefined, { root, entries: { 'editor:gone': good } }).errors.some((e) => /editor:gone is no scenario cell/.test(e))
   && classify(all, tagsIn('// covers editor: delete', 'test-z.mjs'), []).errors.some((e) => /a scenario cell/.test(e)));
-{ const waivers2 = [{ date: '2026-12-05', reason: 'S4b builds it', cells: ['editor:delete', 'editor:rename'] }, { date: '2026-12-05', reason: 'S4 builds it', cells: ['code:create'] }];
+{ const waivers2 = [{ date: '2026-12-05', reason: 'stage S4b builds it', cells: ['editor:delete', 'editor:rename'] }, { date: '2026-12-05', reason: 'stage S4 builds it', cells: ['code:create'] }];
   ok('a stage\'s exit lists the cells still waived for it, and only its own', JSON.stringify(waiversFor(all, waivers2, 'S4b')) === '["editor:delete","editor:rename"]' && JSON.stringify(waiversFor(all, waivers2, 'S4')) === '["code:create"]' && waiversFor(all, waivers2, 'S2c').length === 0); }
 
 const errs = (ts, ws) => classify(all, ts, ws).errors;
@@ -130,10 +137,13 @@ ok('a waiver on a cell a test now covers, on no cell, or twice is an error',
   && errs([], [{ date: '2026-12-04', reason: 'x', cells: ['probe:speak'] }, { date: '2026-12-04', reason: 'y', cells: ['probe:speak'] }]).some((e) => /waived twice/.test(e)));
 // the guard's exit: red on the fixture while a cell is unclassified, naming it, green once each is waived
 const run = (env, ...a) => spawnSync(process.execPath, [path.join(HERE, 'coverage.mjs'), ...a], { encoding: 'utf8', env: { ...process.env, ...env } });
-write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [...waivers, { date: '2026-12-05', reason: 'all of it waits (S4)', cells: [...all.keys()].filter((k) => all.get(k).family === 'scenario') }], scenarios: {} }));
+write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [...waivers, { date: '2026-12-05', reason: 'all of it waits stage S4', cells: [...all.keys()].filter((k) => all.get(k).family === 'scenario') }], scenarios: {} }));
 const stageRun = run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'S4');
 ok('--stage S4 exits 1 while a cell is waived for it, naming one; a stage nothing waits on, 0; a stage that is no stage, 2',
   stageRun.status === 1 && /S4: \d+ scenario cells still waived for it: .*figma:create/.test(stageRun.stdout) && run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'S2c').status === 0 && run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'later').status === 2, stageRun.stdout);
+write('tools/component-contract/coverage.json', JSON.stringify({ waivers, scenarios: { 'editor:save-official': { ...good, measure: 'node x/gone.mjs --count' } } }));
+const stageErr = run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'S2c');
+ok('--stage prints the classification errors too, and is red on them though nothing waits on the stage', stageErr.status === 1 && /^error: .*gone\.mjs is not there/m.test(stageErr.stdout), stageErr.stdout);
 write('tools/component-contract/coverage.json', JSON.stringify({ waivers }));
 const red = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('--check exits 1 on an unclassified cell, naming it', red.status === 1 && new RegExp(`unclassified ${12 + SC}: .*walk:gap`).test(red.stdout), red.stdout);
@@ -141,9 +151,9 @@ ok('--check exits 1 on an unclassified cell, naming it', red.status === 1 && new
 write('tools/contract-editor/serve.mjs', "if (action === 'save-official') {}\nif (action === 'archive') {}\nif (action === 'brand-new') {}\n");
 const grown = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 const count = (o) => +(o.match(/unclassified (\d+):/) || [])[1];
-ok('a new editor action without a row is red: one more cell nothing names', grown.status === 1 && count(grown.stdout) === count(red.stdout) + 1 && /scenario +editor +0 +0 +7 +7/.test(grown.stdout), grown.stdout);
+ok('a new editor action without a row is red: one more cell nothing names', grown.status === 1 && count(grown.stdout) === count(red.stdout) + 1 && /scenario +editor +0 +0 +6 +6/.test(grown.stdout), grown.stdout);
 write('tools/contract-editor/serve.mjs', "if (action === 'save-official') {}\nif (action === 'archive') {}\n");
-write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet (S4)', cells: r.unclassified }] }));
+write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet stage S4', cells: r.unclassified }] }));
 const green = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…and 0 once every cell is covered or waived', green.status === 0 && !/error|unclassified \d/.test(green.stdout), green.stdout);
 write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [{ date: '2026-12-04', cells: r.unclassified }] }));

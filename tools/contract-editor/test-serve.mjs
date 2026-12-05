@@ -7,7 +7,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 let n = 0;
-const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok  ' + name); };
+// (what each action's asserts are, counted: an assert counts under the action last sent to /sync, or the group a test names; `--count` prints them, the measure the scenario cells name)
+const counts = {};
+let group = null;
+const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok  ' + name); if (group) counts[group] = (counts[group] || 0) + 1; };
 const contract = (component) => JSON.stringify({ component, props: { size: { type: 'enum', values: ['sm', 'md'], default: 'md' } } });
 
 // a bare snapshot folder, in the canonical layout, and a repo that moves its components elsewhere
@@ -82,7 +85,7 @@ try {
   });
   await serve(null, async (url) => {
     const facts = await (await fetch(url + '/project.json?label=acme')).json();
-    const sync = async (body) => { const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: 'acme', ...body }) }); return { status: r.status, ...(await r.json()) }; };
+    const sync = async (body) => { group = body.action; const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: 'acme', ...body }) }); return { status: r.status, ...(await r.json()) }; };
     ok('where the contract is the source, the official contracts are served, and what Figma is behind on with its brief',
       facts.source === 'contract' && facts.contracts.find((c) => c.component === 'Chip').props.size.default === 'sm'
       && facts.behind.map((d) => d.kind).sort().join() === 'changed,gone,new' && /props\.size\.default: sm \(Figma has md\)/.test(facts.behind.find((d) => d.kind === 'changed').brief));
@@ -103,8 +106,82 @@ try {
     const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: 'pend', action: 'take-figma', component: 'Chip', key: KEY }) });
     ok('and taking one as official is refused with the same line', r.status === 400 && /No official contracts yet/.test((await r.json()).output));
   }, ['--project', 'pend']);
+
+  // the actions that draw into Figma and read the code run tools only a Figma file or a browser can really answer: the server is
+  // started with stand-ins for them (TOOLKIT_CONTRACT_TOOLS) that record what they are asked, so what the server asks of them,
+  // what it keeps and what it says back are read here, without either
+  const tools = join(dir, 'tools'), LOG = join(dir, 'asked.jsonl');
+  mkdirSync(tools);
+  writeFileSync(join(tools, 'to-figma.mjs'), `import fs from 'node:fs'; const a = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ tool: 'to-figma', args: a.slice(1), contract: JSON.parse(fs.readFileSync(a[0], 'utf8')) }) + '\\n'); console.log('drew ' + a.slice(1).join(' '));`);
+  writeFileSync(join(tools, 'from-code.mjs'), `import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
+const a = process.argv.slice(2), where = createRequire(import.meta.url)(${JSON.stringify(fileURLToPath(new URL('../snapshot/projects.cjs', import.meta.url)))}).layout(null, a[1]);
+fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ tool: 'from-code', args: a }) + '\\n'); fs.mkdirSync(path.join(where.parity, 'from-code'), { recursive: true });
+fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stringify({ asFigma: { component: 'Chip', props: { read: { type: 'boolean', default: true } } } })); console.log('read ' + a[2]);`);
+  const asked = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const official = (key) => JSON.parse(readFileSync(join(home, 'contracts', `${key}.json`), 'utf8'));
   await serve(null, async (url) => {
-    const sync = async (body) => { const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: '', ...body }) }); return { status: r.status, ...(await r.json()) }; };
+    const sync = async (body) => { group = body.action; const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: 'acme', ...body }) }); return { status: r.status, ...(await r.json()) }; };
+    const facts = async () => (await (await fetch(url + '/project.json?label=acme')).json());
+    const chipNow = async () => (await facts()).contracts.find((c) => c.component === 'Chip');
+    const snap = join(home, 'snapshot', 'components');
+    // pull-figma: the snapshot read again reaches the facts the page shows (Figma now says lg)
+    await facts();
+    writeFileSync(join(snap, 'chip', 'contract.json'), JSON.stringify(chip('lg')));
+    const pulled = await sync({ action: 'pull-figma' });
+    ok('pulling from Figma reads the snapshot again: what changed there is in the facts, with the brief naming it', pulled.ok && pulled.facts.behind.some((d) => d.kind === 'changed' && /Figma has lg/.test(d.brief)), JSON.stringify(pulled.facts && pulled.facts.behind));
+    const took = await sync({ action: 'take-figma', component: 'Chip', key: KEY });
+    ok('a change made in Figma reaches the official contract once taken: the contract file says it, and nothing is behind', took.ok && official(KEY).props.size.default === 'lg' && !took.facts.behind.some((d) => d.kind === 'changed'));
+    writeFileSync(join(snap, 'chip', 'contract.json'), JSON.stringify(chip('md')));
+    await sync({ action: 'pull-figma' });
+    await sync({ action: 'take-figma', component: 'Chip', key: KEY });
+    group = 'take-figma';
+    // a component created in Figma is new; taking it makes its official contract from Figma's reading
+    const KEYD = 'd'.repeat(40);
+    mkdirSync(join(snap, 'badge'));
+    writeFileSync(join(snap, 'badge', 'contract.json'), JSON.stringify({ ...chip('md'), component: 'Badge', figma: { name: 'Badge', key: KEYD, id: '7:7' } }));
+    ok('a component created in Figma is said new, with no official contract', (await sync({ action: 'pull-figma' })).facts.behind.some((d) => d.kind === 'new' && d.component === 'Badge') && !existsSync(join(home, 'contracts', `${KEYD}.json`)));
+    const made = await sync({ action: 'take-figma', component: 'Badge', key: KEYD });
+    ok('a component created in Figma is taken as official: its contract file is made from Figma\'s reading, and nothing is behind on it', made.ok && existsSync(join(home, 'contracts', `${KEYD}.json`)) && official(KEYD).component === 'Badge' && !made.facts.behind.some((d) => d.component === 'Badge'));
+    rmSync(join(snap, 'badge'), { recursive: true });
+    ok('a component deleted in Figma is said gone, and dropping its official contract removes the file', (await sync({ action: 'pull-figma' })).facts.behind.some((d) => d.kind === 'gone' && d.component === 'Badge')
+      && (await sync({ action: 'drop-official', component: 'Badge', key: KEYD })).ok && !existsSync(join(home, 'contracts', `${KEYD}.json`)));
+    // Push as new: the draft reaches the drawing tool whole, into the scratch file named, and what the tool says comes back
+    const draft = { ...chip('md'), component: 'Draft', figma: undefined };
+    const pushed = await sync({ action: 'push-figma', contract: draft, into: 'abcdefghij12' });
+    const drew = asked().filter((a) => a.tool === 'to-figma').pop();
+    ok('Push as new draws the draft in the scratch file named: the tool is asked --run into it with the draft whole, and its answer comes back', pushed.ok && /drew .*--run --project acme --into abcdefghij12/.test(pushed.output) && drew.args.includes('--run') && drew.contract.component === 'Draft' && drew.contract.props.size.default === 'md');
+    // Update the library component: the draft becomes the official contract, then the tool patches the node it names and verifies
+    const base = await chipNow();
+    const edited = { ...base, props: { ...base.props, size: { ...base.props.size, default: 'sm' } } };
+    const before = asked().length;
+    const patched = await sync({ action: 'patch-figma', contract: edited, base });
+    const [patch, verify] = asked().slice(before);
+    ok('Update the library component patches the node the snapshot names, held to the base, then verifies; the draft is saved as the official contract',
+      patched.ok && patched.saved === true && patch.args.join(' ').startsWith('--patch 1:1 --base ') && patch.args.slice(-4).join(' ') === '--project acme --into KEYA' && verify.args.includes('--verify') && patch.contract.props.size.default === 'sm' && official(KEY).props.size.default === 'sm');
+    const askedBefore = asked().length;
+    const late = await sync({ action: 'patch-figma', contract: edited, base: { ...base, props: { size: { type: 'enum', values: ['sm', 'md'], default: 'md' } } } });
+    group = 'concurrent-draft-library';
+    ok('an update made from a draft the library has moved past is refused, and nothing is drawn nor saved', late.status === 409 && /has changed in the library since this draft was made/.test(late.output) && asked().length === askedBefore && official(KEY).props.size.default === 'sm');
+    // Pull from code: the code tool is asked for the component's folder and its reading is what comes back; a cached one is read, not asked again
+    const readTimes = () => asked().filter((a) => a.tool === 'from-code').length;
+    const r0 = readTimes(), read = await sync({ action: 'pull-code', component: 'Chip' });
+    ok('Pull from code asks the code tool for the component\'s folder and returns its reading as the draft', read.ok && readTimes() === r0 + 1 && asked().filter((a) => a.tool === 'from-code').pop().args.join(' ') === '--project acme chip' && read.contract.props.read.default === true, JSON.stringify(read));
+    ok('a reading already kept is returned without asking the tool again', (await sync({ action: 'pull-code', component: 'Chip', cached: true })).contract.props.read.default === true && readTimes() === r0 + 1);
+    ok('a component the library does not have is not read', (await sync({ action: 'pull-code', component: 'Nothing' })).status === 400);
+    // Props, variants and anatomy edits arrive as the draft Save keeps: each edit is in the official contract the facts serve
+    const save = async (g, change) => { const b = await chipNow(); const c = change(JSON.parse(JSON.stringify(b))); const r = await sync({ action: 'save-official', contract: c, base: b }), now = await chipNow(); group = g; return { r, now }; };
+    const added = await save('edit-props', (c) => { c.props.tone = { type: 'enum', values: ['a', 'b'], default: 'a' }; return c; });
+    ok('a prop added is kept in the official contract', added.r.ok && added.now.props.tone.default === 'a' && added.now.props.size);
+    const renamed = await save('edit-props', (c) => { c.props.scale = c.props.size; delete c.props.size; return c; });
+    ok('a prop renamed is kept under its new name and the old is gone', renamed.r.ok && renamed.now.props.scale.values.join() === 'sm,md' && !renamed.now.props.size);
+    const varied = await save('edit-variants', (c) => { c.anatomy.label = { kind: 'text', parent: 'root', content: 'x' }; c.variants = [{ when: { scale: 'sm' }, remove: ['label'] }]; return c; });
+    ok('a variant layer that deletes a part where a prop has a value is kept', varied.r.ok && JSON.stringify(varied.now.variants) === '[{"when":{"scale":"sm"},"remove":["label"]}]');
+    const parted = await save('edit-anatomy', (c) => { c.variants = []; delete c.anatomy.label; return c; });
+    ok('a part removed from the anatomy is gone from the official contract, its variant layer with it', parted.r.ok && !parted.now.anatomy.label && parted.now.variants.length === 0);
+  }, ['--project', 'acme'], { TOOLKIT_CONTRACT_TOOLS: tools });
+  await serve(null, async (url) => {
+    const sync = async (body) => { group = body.action; const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: '', ...body }) }); return { status: r.status, ...(await r.json()) }; };
     ok('started on no project, it serves none', (await (await fetch(url + '/projects.json')).json()).projects.length === 0);
     ok('a project is not made for a file another project claims', /acme already claims/.test((await sync({ action: 'create', project: 'newco', library: 'OTHERKEY0123456', id: 'IDA' })).output));
     const made = await sync({ action: 'create', project: 'newco', library: 'NEWKEY0123456789', id: 'fnewco01' });
@@ -166,7 +243,7 @@ try {
   writeFileSync(join(keptDir, 'K7M2QX.meta.json'), JSON.stringify({ id: 'fkept01', key: 'KEPTKEY0123456', name: 'Kit library' }));
   writeFileSync(join(keptDir, 'K7M2QX.json'), JSON.stringify({ tokens: { _meta: { file: 'Kit library', fileId: 'fkept01', fileKey: 'KEPTKEY0123456', snapshot: '2026-10-30' }, collections: { Base: { modes: ['Mode 1'], values: { 'Mode 1': { 'Spacing/4': 4 } }, alias: {} } }, textStyles: [], paintStyles: [], effects: [] }, components: [], icons: [], iconSets: [] }));
   await serve(null, async (url) => {
-    const sync = async (body) => { const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: '', ...body }) }); return { status: r.status, ...(await r.json()) }; };
+    const sync = async (body) => { group = body.action; const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: '', ...body }) }); return { status: r.status, ...(await r.json()) }; };
     const list = await (await fetch(url + '/projects.json')).json();
     ok('started on no project, it says a snapshot is kept, and nothing of it', list.kept === true && !JSON.stringify(list).includes('K7M2QX') && !JSON.stringify(list).includes('fkept01'));
     ok('a project is made of a kept snapshot only by its code', /No snapshot is kept under that code/.test((await sync({ action: 'create', project: 'kit', code: 'AAAAAA', library: 'KEPTKEY0123456' })).output));
@@ -189,3 +266,4 @@ try {
   }
 } finally { rmSync(dir, { recursive: true, force: true }); }
 console.log(`\n${n} ok`);
+if (process.argv.includes('--count')) for (const [g, c] of Object.entries(counts).sort()) console.log(`count ${g} ${c}`);

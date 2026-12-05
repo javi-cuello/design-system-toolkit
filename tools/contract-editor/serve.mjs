@@ -176,7 +176,8 @@ const fileFor = (url) => {
  * own code (Pull from code, and a component only the code has). The page asks only from itself: a request from
  * another origin is refused.
  */
-const CONTRACT = path.join(HERE, '..', 'component-contract');
+// (TOOLKIT_CONTRACT_TOOLS: a test's stand-ins for the tools an action runs, to-figma, from-code, to-code and to-markup, in place of the real ones)
+const CONTRACT = process.env.TOOLKIT_CONTRACT_TOOLS || path.join(HERE, '..', 'component-contract');
 const run = (args) => new Promise((resolve) => execFile(process.execPath, args, { cwd: path.join(HERE, '..', '..'), timeout: 600000, maxBuffer: 1 << 24 },
   (e, out, err) => resolve({ ok: !e, output: `${out || ''}${err || ''}`.trim() })));
 // a component among the contracts by its Figma key, else by its name (a draft from before keys were sent)

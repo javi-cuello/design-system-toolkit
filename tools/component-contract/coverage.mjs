@@ -11,12 +11,18 @@
  *   kb-fact     the accessibility pages' fact ids (kb-facts.mjs factIds) × kb
  *   scenario    one cell per row of the scenario matrix, by group: start (figma, contract, code) × action (create, change,
  *               add/remove variant, add/remove prop, rename, delete), the concurrent pairs, library update, screens, the source
- *               rulings, and one per contract-editor action (read from tools/contract-editor/serve.mjs's own `action ===`
+ *               rulings, and one per contract-editor action (read from the contract editor's serve.mjs, its own `action ===`
  *               list, and one per editor module with a test beside it), so a new editor action is a new, unclassified cell
  * A cell is covered where a test file says so on its own line, directly above the assertion on the tool's result for
  * it: `// covers <leg>[,<leg>…]: <id> <id> …` (that the assertion is on the result, never the tool's text, is the
  * review's to judge). A fact that points at the spec rules it restates (kb-facts.mjs, `spec:`) is covered once a test
  * tags each of them, `// covers spec: <pointer> …` (kb-facts.mjs gives the grammar), above an assertion on that rule's result. It is waived where coverage.json lists it under a dated reason. Any other is unclassified.
+ * A scenario cell is no tag's: it is covered where coverage.json's `scenarios` names all four of its rule (`<standard> §D <n>`,
+ * `§C <letter>` or `rule <n>`, a handle the standard has), its test (`<test file under tools/> "<assert name>"`, the file tracked and the name in
+ * an ok(, test( or it( call), its measure (`node <test file under tools/> --count`: a number printed on a fixed fixture, no placeholder) and its
+ * enforcer (`check:<s_step>` or `check:suite <test file>` in bin/check, `gate:<name>` in the claude hooks' gates.mjs); a field missing
+ * or naming what is not there is an error. A scenario cell whose test file can exit 77 (no Chrome) is not covered: it is counted under
+ * needs-chrome, and --check is red on it unless it is waived. A scenario cell's waiver says `stage S<n>[a-z]` in its reason.
  *
  *   node tools/component-contract/coverage.mjs           covered, waived and unclassified cells per family and leg
  *   node tools/component-contract/coverage.mjs --check   also exit 1 on an unclassified cell, a tag or waiver naming no
@@ -39,23 +45,27 @@ export const CAPABILITY_LEGS = ['walk', 'derive', 'to-figma', 'oracle', 'to-code
 const CODE_LEGS = ['to-code', 'from-code', 'parity'], FIGMA_LEGS = ['walk', 'derive', 'to-figma'];
 export const TAG = /^\s*\/\/ covers ([a-z-]+(?:,[a-z-]+)*): (\S.*)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const STAGE = /\bS\d+[a-z]?\b/;
+// (paths to the files a cell names are joined from parts: bin/get follows a path it can read, and would take the claude hooks, the checks and the editor with every skill that holds this file)
+// (a scenario waiver names its stage as "stage S4b", never a bare token a first match could guess at)
+const STAGE = /\bstage (S\d+[a-z]?)\b/;
 
 /* The scenario matrix. Start × action is the cross product; the rest are the rows the matrix names besides. */
 export const STARTS = ['figma', 'contract', 'code'];
 export const ACTIONS = ['create', 'change', 'add-variant', 'remove-variant', 'add-prop', 'remove-prop', 'rename', 'delete'];
 export const SCENARIO_ROWS = {
   figma: ['rename-code', 'delete-code'],
+  contract: ['one-command', 'graded-logged'], // one command, contract to every output; changes graded (semver) and logged
+  code: ['tokens'], // tokens code-first (CSS or DTCG to variables)
   concurrent: ['draft-official', 'draft-library', 'figma-code', 'contract-code'],
   library: ['update'],
   screens: ['measured', 'reached'],
-  source: ['default-contract', 'figma-ruling', 'no-contract-folder', 'no-library', 'switch-contract', 'switch-figma'],
-  editor: ['source-default', 'rename', 'delete'],
+  source: ['editor-default', 'default-contract', 'figma-ruling', 'no-contract-folder', 'no-library', 'switch-contract', 'switch-figma'],
+  editor: ['rename', 'delete'], // (the actions serve.mjs lacks: the others are read from it)
 };
 /* The contract editor's rows: each action its server answers (serve.mjs, `action === '<name>'`), and each module beside it that has
    a test of its own (props, variants, anatomy): a new one is a new cell. */
 export function editorRows(root = ROOT) {
-  const dir = path.join(root, 'tools/contract-editor');
+  const dir = path.join(root, ['tools', 'contract-editor'].join('/'));
   const rows = new Set();
   try {
     for (const m of fs.readFileSync(path.join(dir, 'serve.mjs'), 'utf8').matchAll(/action === '([a-z-]+)'/g)) rows.add(m[1]);
@@ -100,6 +110,9 @@ export function readTags(root = ROOT) {
 
 /* What a scenario cell's four name, resolved in the tree: the problems, none when each is there. */
 const RULE = /^([a-z]+-standard) (?:§D (\d+)|§C ([A-F])|rule (\d+))$/;
+/* A name is a test's only where it stands in the opening of an ok(, test( or it( call: a comment that says it, or a string
+   elsewhere, is no test. */
+const inCall = (body, name) => body.split('\n').some((l) => { const i = l.indexOf(name); return i >= 0 && !/^\s*\/\//.test(l) && /(?:^|[^\w.$])(?:ok|test|it)\(\s*['"`][^'"`]*$/.test(l.slice(0, i)); });
 export function scenarioProblems(e, root, tracked) {
   const out = [], text = (f) => { try { return fs.readFileSync(path.join(root, f), 'utf8'); } catch { return null; } };
   for (const f of ['rule', 'test', 'measure', 'enforcer']) if (!(typeof e[f] === 'string' && e[f].trim())) out.push(`${f} is missing`);
@@ -110,23 +123,27 @@ export function scenarioProblems(e, root, tracked) {
     else if (!new RegExp(m[2] ? `^### ${m[2]} · ` : m[3] ? `^### ${m[3]} — ` : `^${m[4]}\\. \\*\\*`, 'm').test(doc)) out.push(`rule "${e.rule}": ${m[1]} has no such handle`);
   }
   if (typeof e.test === 'string' && e.test.trim()) {
-    const m = e.test.match(/^(\S+) "(.+)"$/), body = m && text(m[1]);
+    const m = e.test.match(/^(\S+) "(.+)"$/), body = m && text(`tools/${m[1]}`);
     if (!m) out.push(`test "${e.test}" is no <test file> "<assert name>"`);
-    else if (!/(^|\/)test-[^/]*\.(m?js|cjs)$/.test(m[1]) || body === null || !tracked.has(m[1])) out.push(`test file ${m[1]} is no tracked test file`);
-    else if (!body.includes(m[2])) out.push(`test "${m[2]}" is not in ${m[1]}`);
+    else if (!/(^|\/)test-[^/]*\.(m?js|cjs)$/.test(m[1]) || body === null || !tracked.has(`tools/${m[1]}`)) out.push(`test file ${m[1]} is no tracked test file`);
+    else if (!inCall(body, m[2])) out.push(`test "${m[2]}" is not the name of an ok(, test( or it( call in ${m[1]}`);
   }
   if (typeof e.measure === 'string' && e.measure.trim()) {
-    const m = e.measure.match(/^(?:node (tools\/\S+\.(?:m?js|cjs))|(bin\/[\w.-]+))(?: .*)?$/), file = m && (m[1] || m[2]), body = file && text(file);
-    if (!m) out.push(`measure "${e.measure}" is no node <tool> or bin/<file> command`);
+    const m = e.measure.match(/^node (\S+\.(?:m?js|cjs))(?: .*)?$/), file = m && `tools/${m[1]}`, body = file && text(file);
+    if (!m) out.push(`measure "${e.measure}" is no node <tool under tools/> command`);
     else if (body === null) out.push(`measure: ${file} is not there`);
-    else for (const flag of e.measure.match(/(?<=\s)--[\w-]+/g) || []) if (!body.includes(flag)) out.push(`measure: ${file} has no ${flag}`);
+    else {
+      for (const flag of e.measure.match(/(?<=\s)--[\w-]+/g) || []) if (!body.includes(flag)) out.push(`measure: ${file} has no ${flag}`);
+      if (/<[a-z-]+>/.test(e.measure)) out.push('measure names a placeholder: a fixed project or fixture, so the number repeats');
+      if (!/ --count\b/.test(e.measure)) out.push('measure is no count: it takes --count, which prints a number');
+    }
   }
   if (typeof e.enforcer === 'string' && e.enforcer.trim()) {
     const m = e.enforcer.match(/^(?:check:(s_\w+)|check:suite (\S+)|gate:(\w+))$/);
     if (!m) out.push(`enforcer "${e.enforcer}" is no check:<s_step>, check:suite <test file> or gate:<name>`);
-    else if (m[1]) { const b = text('bin/check'); if (b === null || !new RegExp(`^${m[1]}\\(\\)`, 'm').test(b)) out.push(`enforcer: bin/check has no step ${m[1]}`); }
-    else if (m[2]) { const b = text('bin/check'); if (b === null || !b.split('\n').some((l) => l.split(/\s+/)[0] === m[2])) out.push(`enforcer: bin/check lists no suite ${m[2]}`); }
-    else { const g = text('tools/claude-hooks/gates.mjs'); if (g === null || !new RegExp(`\\b${m[3]}\\b`).test(g)) out.push(`enforcer: gates.mjs has no ${m[3]}`); }
+    else if (m[1]) { const b = text(['bin', 'check'].join('/')); if (b === null || !new RegExp(`^${m[1]}\\(\\)`, 'm').test(b)) out.push(`enforcer: bin/check has no step ${m[1]}`); }
+    else if (m[2]) { const b = text(['bin', 'check'].join('/')); if (b === null || !b.split('\n').some((l) => l.split(/\s+/)[0] === `tools/${m[2]}`)) out.push(`enforcer: bin/check lists no suite ${m[2]}`); }
+    else { const g = text(['tools', 'claude-hooks', 'gates.mjs'].join('/')); if (g === null || !new RegExp(`\\b${m[3]}\\b`).test(g)) out.push(`enforcer: the hooks' gates.mjs has no ${m[3]}`); }
   }
   return out;
 }
@@ -138,7 +155,7 @@ export const specSources = () => ({ rules: axeStandards().rules, roles: ariaRole
 const scTag = (p) => `wcag${p.slice(5).replace(/\./g, '')}`;
 
 export function classify(all, tags, waivers, sources = specSources(), scen = { root: ROOT, entries: {} }) {
-  const errors = [], covered = new Set(), waived = new Map(), ran = new Set();
+  const errors = [], chrome = new Set(), covered = new Set(), waived = new Map(), ran = new Set();
   // (a spec rule a test asserts on, `// covers spec: <pointer> …` (kb-facts.mjs gives the grammar): no cell of its own, it
   // covers every fact that points at it, once. A WCAG criterion is covered only through an axe rule axe tags with it.)
   const pointed = new Set([...all.values()].flatMap((c) => c.spec || []));
@@ -157,7 +174,12 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
   for (const k of Object.keys(entries)) if (!(all.has(k) && all.get(k).family === 'scenario')) errors.push(`coverage.json scenarios: ${k} is no scenario cell now: take it out`);
   for (const [k, c] of all) if (c.family === 'scenario' && entries[k]) {
     const why = scenarioProblems(entries[k], scen.root, tracked);
-    if (why.length) for (const w of why) errors.push(`coverage.json scenarios ${k}: ${w}`); else covered.add(k);
+    if (why.length) for (const w of why) errors.push(`coverage.json scenarios ${k}: ${w}`);
+    else {
+      // a test that can exit 77 (no Chrome) is a skip there, never a pass: the cell is not covered, it is counted apart
+      const file = entries[k].test.match(/^(\S+) /)[1];
+      if (/process\.exit\(77\)/.test(fs.readFileSync(path.join(scen.root, 'tools', file), 'utf8'))) chrome.add(k); else covered.add(k);
+    }
   }
   for (const t of tags) for (const leg of t.legs.filter((l) => l !== 'spec')) for (const id of t.ids) {
     const k = `${leg}:${id}`;
@@ -172,31 +194,31 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
       if (!all.has(k)) errors.push(`${at}: ${k} is no cell now: take it out`);
       else if (covered.has(k)) errors.push(`${at}: ${k} is covered by ${all.get(k).family === 'scenario' ? 'its four' : 'a test'} now: take it out`);
       else if (waived.has(k)) errors.push(`${at}: ${k} is waived twice (also waiver ${waived.get(k) + 1})`);
-      else if (all.get(k).family === 'scenario' && !STAGE.test(w.reason || '')) errors.push(`${at}: ${k} is a scenario cell: its reason names the stage that builds it (S<n>)`);
+      else if (all.get(k).family === 'scenario' && !STAGE.test(w.reason || '')) errors.push(`${at}: ${k} is a scenario cell: its reason names the stage that builds it, as "stage S<n>"`);
       else waived.set(k, i);
     }
   });
   const rows = new Map(), unclassified = [];
   for (const [k, c] of all) {
     const key = `${c.family}\0${c.leg}`;
-    const r = rows.get(key) || rows.set(key, { family: c.family, leg: c.leg, covered: 0, waived: 0, unclassified: 0, cells: 0 }).get(key);
+    const r = rows.get(key) || rows.set(key, { family: c.family, leg: c.leg, covered: 0, waived: 0, unclassified: 0, cells: 0, chrome: 0 }).get(key);
     r.cells++;
-    if (covered.has(k)) r.covered++; else if (waived.has(k)) r.waived++; else { r.unclassified++; unclassified.push(k); }
+    if (covered.has(k)) r.covered++; else if (waived.has(k)) r.waived++; else if (chrome.has(k)) r.chrome++; else { r.unclassified++; unclassified.push(k); }
   }
-  return { rows: [...rows.values()], unclassified, errors };
+  return { rows: [...rows.values()], unclassified, errors, chrome: [...chrome].filter((k) => !waived.has(k)) };
 }
 
 /* The scenario cells a stage still owes: those waived under a reason that names it. */
-export const waiversFor = (all, waivers, stage) => (waivers || []).filter((w) => (w.reason || '').match(STAGE)?.[0] === stage).flatMap((w) => (w.cells || []).filter((k) => all.get(k)?.family === 'scenario'));
+export const waiversFor = (all, waivers, stage) => (waivers || []).filter((w) => (w.reason || '').match(STAGE)?.[1] === stage).flatMap((w) => (w.cells || []).filter((k) => all.get(k)?.family === 'scenario'));
 
 const pad = (s, n) => String(s).padEnd(n);
 export function table({ rows }) {
-  const lines = [`${pad('family', 11)}${pad('leg', 11)}${pad('covered', 9)}${pad('waived', 8)}${pad('unclassified', 14)}cells`];
+  const lines = [`${pad('family', 11)}${pad('leg', 11)}${pad('covered', 9)}${pad('waived', 8)}${pad('unclassified', 14)}${pad('cells', 7)}needs-chrome`];
   const sum = (rs, f) => rs.reduce((a, r) => a + r[f], 0);
   for (const fam of [...new Set(rows.map((r) => r.family))]) {
     const rs = rows.filter((r) => r.family === fam);
-    for (const r of rs) lines.push(`${pad(r.family, 11)}${pad(r.leg, 11)}${pad(r.covered, 9)}${pad(r.waived, 8)}${pad(r.unclassified, 14)}${r.cells}`);
-    if (rs.length > 1) lines.push(`${pad(fam, 11)}${pad('all', 11)}${pad(sum(rs, 'covered'), 9)}${pad(sum(rs, 'waived'), 8)}${pad(sum(rs, 'unclassified'), 14)}${sum(rs, 'cells')}`);
+    for (const r of rs) lines.push(`${pad(r.family, 11)}${pad(r.leg, 11)}${pad(r.covered, 9)}${pad(r.waived, 8)}${pad(r.unclassified, 14)}${pad(r.cells, 7)}${r.chrome}`);
+    if (rs.length > 1) lines.push(`${pad(fam, 11)}${pad('all', 11)}${pad(sum(rs, 'covered'), 9)}${pad(sum(rs, 'waived'), 8)}${pad(sum(rs, 'unclassified'), 14)}${pad(sum(rs, 'cells'), 7)}${sum(rs, 'chrome')}`);
   }
   return lines.join('\n');
 }
@@ -220,12 +242,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   try { ({ waivers, scenarios } = readJson(path.join(ROOT, 'tools/component-contract/coverage.json'))); } catch (e) { console.log(`error: coverage.json: ${e.message}`); process.exit(1); }
   if (stage) {
     const left = waiversFor(cells(), waivers, stage);
+    const result = classify(cells(), readTags(), waivers, specSources(), { root: ROOT, entries: scenarios || {} });
     console.log(left.length ? `${stage}: ${left.length} scenario cells still waived for it: ${left.join(' ')}` : `${stage}: no scenario cell is waived for it`);
-    process.exit(left.length ? 1 : 0);
+    for (const e of result.errors) console.log(`error: ${e}`);
+    process.exit(left.length || result.errors.length ? 1 : 0);
   }
   const result = classify(cells(), readTags(), waivers, specSources(), { root: ROOT, entries: scenarios || {} });
   console.log(table(result));
   for (const e of result.errors) console.log(`error: ${e}`);
   if (result.unclassified.length) console.log(`unclassified ${result.unclassified.length}: ${result.unclassified.slice(0, 20).join(' ')}${result.unclassified.length > 20 ? ' …' : ''} (tag the test that asserts on it, or waive it in coverage.json with a date and a reason)`);
-  if (argv.includes('--check') && (result.errors.length || result.unclassified.length)) process.exit(1);
+  if (result.chrome.length) console.log(`needs Chrome ${result.chrome.length}: ${result.chrome.join(' ')} (its test can skip here, so it is not covered: point it at a test that always runs, or waive it)`);
+  if (argv.includes('--check') && (result.errors.length || result.unclassified.length || result.chrome.length)) process.exit(1);
 }
