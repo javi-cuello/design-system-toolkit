@@ -938,7 +938,8 @@ test('a staged plan\'s head: from its title, past a leading status line and fenc
   const body = 'line\n'.repeat(200);
   assert.equal(headLines('Status: done\n# Plan\n' + body) > 80, true, 'a leading status line is not the title');
   assert.equal(headLines('# Plan\n```\n# c\n```\n' + body) > 80, true, 'a heading in a fence is not the log');
-  assert.equal(headLines('# Plan\n' + 'l\n'.repeat(78) + '# Log\n' + body), 79);
+  assert.equal(headLines('# Plan\n' + 'l\n'.repeat(78) + '# Log\n' + body), 78);
+  assert.equal(headLines('# Plan\n' + 'l\n\n'.repeat(60) + '# Log\n'), 60, 'blank lines are not counted');
   for (const ok of ['outcome: land', '**outcome:** split into two lands', 'outcome: park — waits on F4', 'outcome: killed']) assert.match(ok, OUTCOME, ok);
   for (const no of ['outcome: land | split | park | kill', 'outcome: landing', 'outcome: kill-switch', 'the outcome: land']) assert.doesNotMatch(no, OUTCOME, no);
 });

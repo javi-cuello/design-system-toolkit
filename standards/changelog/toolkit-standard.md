@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.69.1 (2026-12-05): §28: a plan's head counts non-blank lines (round-trip's trial: one success line pushed a head to 81).
 - 2.69.0 (2026-12-05): §28 owns the plan's contents: a piece's card is five sections (Aim, Goal, Measure, Claims, Budget), nothing a tool knows pasted; a plan of stages adds a success line. §13 points to it. Maintainer-decreed.
 - 2.68.0 (2026-12-05): §28 top-down: the Aim one plain outcome, each stage a goal and a measure (the stage table's Goal and Measure columns, checked), a piece's Measure its stage's goal moved, status in plain words.
 - 2.67.0 (2026-12-05): §28: work in three tiers by measure (fix, piece, plan); a Budget's appetite line, a close's outcome line, stages ahead hold an exit command, a staged plan's head at most 80 lines.

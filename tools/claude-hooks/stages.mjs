@@ -29,18 +29,20 @@ export function stageRows(text) {
   }
   return rows;
 }
-/* A staged plan's head: its lines up to the first top-level "# " heading after the title (the first one), outside fences. */
+/* A staged plan's head: its non-blank lines up to the first top-level "# " heading after the title (the first one),
+   outside fences; a blank line costs nothing to read, so it is not counted (round-trip's trial, 2026-12-05). */
 export const HEAD_LINES = 80;
 export function headLines(text) {
   const lines = String(text || '').split('\n');
-  let fence = false, title = false;
+  let fence = false, title = false, n = 0;
   for (let i = 0; i < lines.length; i++) {
+    if (title && lines[i].trim()) n++;
     if (/^\s*(```|~~~)/.test(lines[i])) { fence = !fence; continue; }
     if (fence || !/^# \S/.test(lines[i])) continue;
-    if (title) return i;
+    if (title) return n - 1;
     title = true;
   }
-  return lines.length;
+  return n;
 }
 /* A stage's exit command: the first `backticked` text in its row's Exit cell, or null. */
 export const exitCommand = (row) => ((row?.cells?.Exit || '').match(/`([^`]+)`/) || [])[1] || null;
