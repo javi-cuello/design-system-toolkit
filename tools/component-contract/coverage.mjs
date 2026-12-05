@@ -18,8 +18,8 @@
  * review's to judge). A fact that points at the spec rules it restates (kb-facts.mjs, `spec:`) is covered once a test
  * tags each of them, `// covers spec: <pointer> …` (kb-facts.mjs gives the grammar), above an assertion on that rule's result. It is waived where coverage.json lists it under a dated reason. Any other is unclassified.
  * A scenario cell is no tag's: it is covered where coverage.json's `scenarios` names all four of its rule (`<standard> §D <n>`,
- * `§C <letter>` or `rule <n>`, a handle the standard has), its test (`<test file under tools/> "<assert name>"`, the file tracked and the name in
- * an ok(, test( or it( call), its measure (`node <test file under tools/> --count`: a number printed on a fixed fixture, no placeholder) and its
+ * `§C <letter>` or `rule <n>`, a handle the standard has), its test (`<test file, from the repo root> "<assert name>"`, the file tracked and the name in
+ * an ok(, test( or it( call), its measure (`node <tool, from the repo root> --count`: a number printed on a fixed fixture, no placeholder) and its
  * enforcer (`check:<s_step>` or `check:suite <test file>` in bin/check, `gate:<name>` in the claude hooks' gates.mjs); a field missing
  * or naming what is not there is an error. A scenario cell whose test file can exit 77 (no Chrome) is not covered: it is counted under
  * needs-chrome, and --check is red on it unless it is waived. A scenario cell's waiver says `stage S<n>[a-z]` in its reason.
@@ -45,7 +45,7 @@ export const CAPABILITY_LEGS = ['walk', 'derive', 'to-figma', 'oracle', 'to-code
 const CODE_LEGS = ['to-code', 'from-code', 'parity'], FIGMA_LEGS = ['walk', 'derive', 'to-figma'];
 export const TAG = /^\s*\/\/ covers ([a-z-]+(?:,[a-z-]+)*): (\S.*)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-// (paths to the files a cell names are joined from parts: bin/get follows a path it can read, and would take the claude hooks, the checks and the editor with every skill that holds this file)
+// (the files this code reads for an enforcer, bin/check and the hooks' gates, are joined from parts: bin/get follows a path it can read in code, and would take the claude hooks and the checks with every skill that holds this file. coverage.json is data bin/get never reads (it follows code files only; `bin/get --list tools/component-contract` is the same with its paths whole), so the paths it names are written whole, from the repo root)
 // (a scenario waiver names its stage as "stage S4b", never a bare token a first match could guess at)
 const STAGE = /\bstage (S\d+[a-z]?)\b/;
 
@@ -123,14 +123,14 @@ export function scenarioProblems(e, root, tracked) {
     else if (!new RegExp(m[2] ? `^### ${m[2]} · ` : m[3] ? `^### ${m[3]} — ` : `^${m[4]}\\. \\*\\*`, 'm').test(doc)) out.push(`rule "${e.rule}": ${m[1]} has no such handle`);
   }
   if (typeof e.test === 'string' && e.test.trim()) {
-    const m = e.test.match(/^(\S+) "(.+)"$/), body = m && text(`tools/${m[1]}`);
+    const m = e.test.match(/^(\S+) "(.+)"$/), body = m && text(m[1]);
     if (!m) out.push(`test "${e.test}" is no <test file> "<assert name>"`);
-    else if (!/(^|\/)test-[^/]*\.(m?js|cjs)$/.test(m[1]) || body === null || !tracked.has(`tools/${m[1]}`)) out.push(`test file ${m[1]} is no tracked test file`);
+    else if (!/(^|\/)test-[^/]*\.(m?js|cjs)$/.test(m[1]) || !/^tools\//.test(m[1]) || body === null || !tracked.has(m[1])) out.push(`test file ${m[1]} is no tracked test file under tools/`);
     else if (!inCall(body, m[2])) out.push(`test "${m[2]}" is not the name of an ok(, test( or it( call in ${m[1]}`);
   }
   if (typeof e.measure === 'string' && e.measure.trim()) {
-    const m = e.measure.match(/^node (\S+\.(?:m?js|cjs))(?: .*)?$/), file = m && `tools/${m[1]}`, body = file && text(file);
-    if (!m) out.push(`measure "${e.measure}" is no node <tool under tools/> command`);
+    const m = e.measure.match(/^node (\S+\.(?:m?js|cjs))(?: .*)?$/), file = m && m[1], body = file && text(file);
+    if (!m || !/^tools\//.test(m[1])) out.push(`measure "${e.measure}" is no node tools/<tool> command`);
     else if (body === null) out.push(`measure: ${file} is not there`);
     else {
       for (const flag of e.measure.match(/(?<=\s)--[\w-]+/g) || []) if (!body.includes(flag)) out.push(`measure: ${file} has no ${flag}`);
@@ -142,7 +142,7 @@ export function scenarioProblems(e, root, tracked) {
     const m = e.enforcer.match(/^(?:check:(s_\w+)|check:suite (\S+)|gate:(\w+))$/);
     if (!m) out.push(`enforcer "${e.enforcer}" is no check:<s_step>, check:suite <test file> or gate:<name>`);
     else if (m[1]) { const b = text(['bin', 'check'].join('/')); if (b === null || !new RegExp(`^${m[1]}\\(\\)`, 'm').test(b)) out.push(`enforcer: bin/check has no step ${m[1]}`); }
-    else if (m[2]) { const b = text(['bin', 'check'].join('/')); if (b === null || !b.split('\n').some((l) => l.split(/\s+/)[0] === `tools/${m[2]}`)) out.push(`enforcer: bin/check lists no suite ${m[2]}`); }
+    else if (m[2]) { const b = text(['bin', 'check'].join('/')); if (b === null || !b.split('\n').some((l) => l.split(/\s+/)[0] === m[2])) out.push(`enforcer: bin/check lists no suite ${m[2]}`); }
     else { const g = text(['tools', 'claude-hooks', 'gates.mjs'].join('/')); if (g === null || !new RegExp(`\\b${m[3]}\\b`).test(g)) out.push(`enforcer: the hooks' gates.mjs has no ${m[3]}`); }
   }
   return out;
@@ -178,7 +178,7 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
     else {
       // a test that can exit 77 (no Chrome) is a skip there, never a pass: the cell is not covered, it is counted apart
       const file = entries[k].test.match(/^(\S+) /)[1];
-      if (/process\.exit\(77\)/.test(fs.readFileSync(path.join(scen.root, 'tools', file), 'utf8'))) chrome.add(k); else covered.add(k);
+      if (/process\.exit\(77\)/.test(fs.readFileSync(path.join(scen.root, file), 'utf8'))) chrome.add(k); else covered.add(k);
     }
   }
   for (const t of tags) for (const leg of t.legs.filter((l) => l !== 'spec')) for (const id of t.ids) {

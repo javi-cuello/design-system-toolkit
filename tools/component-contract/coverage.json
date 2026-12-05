@@ -1678,165 +1678,165 @@
  "scenarios": {
   "source:default-contract": {
    "rule": "toolkit-standard §D 27",
-   "test": "component-contract/test-official.mjs \"the contract is the source by default\"",
-   "measure": "node component-contract/test-official.mjs --count",
-   "enforcer": "check:suite component-contract/test-official.mjs"
+   "test": "tools/component-contract/test-official.mjs \"the contract is the source by default\"",
+   "measure": "node tools/component-contract/test-official.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
   },
   "source:figma-ruling": {
    "rule": "toolkit-standard §D 27",
-   "test": "component-contract/test-official.mjs \"a project that rules Figma its source says so\"",
-   "measure": "node component-contract/test-official.mjs --count",
-   "enforcer": "check:suite component-contract/test-official.mjs"
+   "test": "tools/component-contract/test-official.mjs \"a project that rules Figma its source says so\"",
+   "measure": "node tools/component-contract/test-official.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
   },
   "source:no-contract-folder": {
    "rule": "toolkit-standard §D 27",
-   "test": "component-contract/test-official.mjs \"with no contracts folder, every reader gets what the Figma source gives\"",
-   "measure": "node component-contract/test-official.mjs --count",
-   "enforcer": "check:suite component-contract/test-official.mjs"
+   "test": "tools/component-contract/test-official.mjs \"with no contracts folder, every reader gets what the Figma source gives\"",
+   "measure": "node tools/component-contract/test-official.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
   },
   "source:no-library": {
    "rule": "toolkit-standard §D 27",
-   "test": "component-contract/test-official.mjs \"a project with no components library resolves to Figma\"",
-   "measure": "node component-contract/test-official.mjs --count",
-   "enforcer": "check:suite component-contract/test-official.mjs"
+   "test": "tools/component-contract/test-official.mjs \"a project with no components library resolves to Figma\"",
+   "measure": "node tools/component-contract/test-official.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
   },
   "source:switch-contract": {
    "rule": "toolkit-standard §D 27",
-   "test": "component-contract/test-official.mjs \"--switch contract on a default library with no folder writes the official files and records the source\"",
-   "measure": "node component-contract/test-official.mjs --count",
-   "enforcer": "check:suite component-contract/test-official.mjs"
+   "test": "tools/component-contract/test-official.mjs \"--switch contract on a default library with no folder writes the official files and records the source\"",
+   "measure": "node tools/component-contract/test-official.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
   },
   "source:switch-figma": {
    "rule": "toolkit-standard §D 27",
-   "test": "component-contract/test-official.mjs \"switching back is refused while Figma is behind, naming what would be lost\"",
-   "measure": "node component-contract/test-official.mjs --count",
-   "enforcer": "check:suite component-contract/test-official.mjs"
+   "test": "tools/component-contract/test-official.mjs \"switching back is refused while Figma is behind, naming what would be lost\"",
+   "measure": "node tools/component-contract/test-official.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
   },
   "source:editor-default": {
    "rule": "toolkit-standard §D 27",
-   "test": "contract-editor/test-serve.mjs \"a library on the contract by default with no official contracts yet\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a library on the contract by default with no official contracts yet\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "figma:create": {
    "rule": "toolkit-standard §D 5",
-   "test": "contract-editor/test-serve.mjs \"a component created in Figma is taken as official\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a component created in Figma is taken as official\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "figma:change": {
    "rule": "toolkit-standard §D 11",
-   "test": "contract-editor/test-serve.mjs \"a change made in Figma reaches the official contract once taken\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a change made in Figma reaches the official contract once taken\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "figma:rename": {
    "rule": "toolkit-standard §D 5",
-   "test": "component-contract/test-official.mjs \"a component renamed in Figma keeps its official contract, by its key\"",
-   "measure": "node component-contract/test-official.mjs --count",
-   "enforcer": "check:suite component-contract/test-official.mjs"
+   "test": "tools/component-contract/test-official.mjs \"a component renamed in Figma keeps its official contract, by its key\"",
+   "measure": "node tools/component-contract/test-official.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
   },
   "figma:delete": {
    "rule": "toolkit-standard §D 11",
-   "test": "contract-editor/test-serve.mjs \"a component deleted in Figma is said gone, and dropping its official contract removes the file\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a component deleted in Figma is said gone, and dropping its official contract removes the file\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "concurrent:draft-official": {
    "rule": "toolkit-standard §D 11",
-   "test": "contract-editor/test-serve.mjs \"a draft made from an official contract that changed since is refused\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a draft made from an official contract that changed since is refused\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "concurrent:draft-library": {
    "rule": "toolkit-standard §D 11",
-   "test": "contract-editor/test-serve.mjs \"an update made from a draft the library has moved past is refused, and nothing is drawn nor saved\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"an update made from a draft the library has moved past is refused, and nothing is drawn nor saved\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:create": {
    "rule": "toolkit-standard §D 12",
-   "test": "contract-editor/test-serve.mjs \"a project made from it is served from then on\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a project made from it is served from then on\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:settings": {
    "rule": "toolkit-standard §D 12",
-   "test": "contract-editor/test-serve.mjs \"its styles folder and class prefix are kept in the repo\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"its styles folder and class prefix are kept in the repo\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:connect-repo": {
    "rule": "toolkit-standard §D 12",
-   "test": "contract-editor/test-serve.mjs \"connecting a repo shows what init would write, and writes nothing\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"connecting a repo shows what init would write, and writes nothing\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:push-code": {
    "rule": "toolkit-standard §D 23",
-   "test": "contract-editor/test-serve.mjs \"with one, Push to code writes the component, its parity mapping and its story beside its spec\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"with one, Push to code writes the component, its parity mapping and its story beside its spec\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:save-official": {
    "rule": "toolkit-standard §D 27",
-   "test": "contract-editor/test-serve.mjs \"a linked draft is saved as the official contract, its Figma identity kept\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a linked draft is saved as the official contract, its Figma identity kept\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:take-figma": {
    "rule": "toolkit-standard §D 27",
-   "test": "contract-editor/test-serve.mjs \"a change made in Figma reaches the official contract once taken\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a change made in Figma reaches the official contract once taken\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:drop-official": {
    "rule": "toolkit-standard §D 27",
-   "test": "contract-editor/test-serve.mjs \"the official contract of a component Figma no longer has is dropped by its key\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"the official contract of a component Figma no longer has is dropped by its key\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:pull-figma": {
    "rule": "toolkit-standard §D 5",
-   "test": "contract-editor/test-serve.mjs \"pulling from Figma reads the snapshot again\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"pulling from Figma reads the snapshot again\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:push-figma": {
    "rule": "toolkit-standard §D 23",
-   "test": "contract-editor/test-serve.mjs \"Push as new draws the draft in the scratch file named\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"Push as new draws the draft in the scratch file named\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:patch-figma": {
    "rule": "toolkit-standard §D 23",
-   "test": "contract-editor/test-serve.mjs \"Update the library component patches the node the snapshot names\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"Update the library component patches the node the snapshot names\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:pull-code": {
    "rule": "toolkit-standard §D 1",
-   "test": "contract-editor/test-serve.mjs \"Pull from code asks the code tool\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"Pull from code asks the code tool\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:edit-props": {
    "rule": "toolkit-standard §D 27",
-   "test": "contract-editor/test-serve.mjs \"a prop added is kept in the official contract\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a prop added is kept in the official contract\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:edit-variants": {
    "rule": "toolkit-standard §D 27",
-   "test": "contract-editor/test-serve.mjs \"a variant layer that deletes a part where a prop has a value is kept\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a variant layer that deletes a part where a prop has a value is kept\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
   "editor:edit-anatomy": {
    "rule": "toolkit-standard §D 27",
-   "test": "contract-editor/test-serve.mjs \"a part removed from the anatomy is gone from the official contract\"",
-   "measure": "node contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite contract-editor/test-serve.mjs"
+   "test": "tools/contract-editor/test-serve.mjs \"a part removed from the anatomy is gone from the official contract\"",
+   "measure": "node tools/contract-editor/test-serve.mjs --count",
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   }
  }
 }

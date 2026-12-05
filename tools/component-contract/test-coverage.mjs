@@ -72,7 +72,7 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
   && ['concurrent:draft-official', 'library:update', 'screens:measured', 'source:default-contract', 'source:editor-default', 'contract:one-command', 'contract:graded-logged', 'code:tokens'].every((k) => all.has(k))
   && all.has('editor:save-official') && all.has('editor:archive') && all.has('editor:edit-props') && !all.has('editor:source-default') && !all.has('editor:edit-icons') && !all.has('editor:edit-serve') && all.has('editor:rename') && all.has('editor:delete'),
   editorRows(root));
-const good = { rule: 'toolkit-standard §D 27', test: 'x/test-s.mjs "a draft is saved as the official contract"', measure: 'node x/measure.mjs --count --project acme', enforcer: 'check:s_demo' };
+const good = { rule: 'toolkit-standard §D 27', test: 'tools/x/test-s.mjs "a draft is saved as the official contract"', measure: 'node tools/x/measure.mjs --count --project acme', enforcer: 'check:s_demo' };
 const withEntry = (e, ws = []) => classify(all, [], ws, undefined, { root, entries: { 'editor:save-official': e } });
 const bad = (e, re) => { const c = withEntry(e); return c.errors.some((x) => re.test(x)) && c.unclassified.includes('editor:save-official'); };
 { const c = withEntry(good);
@@ -83,14 +83,15 @@ ok('a rule no standard has is red: a handle, a number, a standard missing',
   bad({ ...good, rule: 'toolkit-standard §D 99' }, /has no such handle/) && bad({ ...good, rule: 'code-standard rule 9' }, /has no such handle/) && bad({ ...good, rule: 'nope-standard rule 1' }, /no standard/) && bad({ ...good, rule: 'be good' }, /no handle/)
   && withEntry({ ...good, rule: 'toolkit-standard §C C' }).errors.length === 0 && withEntry({ ...good, rule: 'code-standard rule 1' }).errors.length === 0);
 ok('a test that is not there is red: an assert name the file lacks or only a comment or a string says, a file that is no tracked test',
-  bad({ ...good, test: 'x/test-s.mjs "never written"' }, /not the name of an ok\(, test\( or it\( call in x\/test-s\.mjs/) && bad({ ...good, test: 'x/test-s.mjs "only said in a comment"' }, /not the name of an ok/) && bad({ ...good, test: 'x/test-s.mjs "a string that is no test name"' }, /not the name of an ok/) && bad({ ...good, test: 'x/test-gone.mjs "a"' }, /no tracked test file/) && bad({ ...good, test: 'tools/x/measure.mjs "project"' }, /no tracked test file/) && bad({ ...good, test: 'a test' }, /is no <test file>/));
+  bad({ ...good, test: 'tools/x/test-s.mjs "never written"' }, /not the name of an ok\(, test\( or it\( call in tools\/x\/test-s\.mjs/) && bad({ ...good, test: 'tools/x/test-s.mjs "only said in a comment"' }, /not the name of an ok/) && bad({ ...good, test: 'tools/x/test-s.mjs "a string that is no test name"' }, /not the name of an ok/) && bad({ ...good, test: 'tools/x/test-gone.mjs "a"' }, /no tracked test file/) && bad({ ...good, test: 'tools/x/measure.mjs "project"' }, /no tracked test file/) && bad({ ...good, test: 'a test' }, /is no <test file>/));
 ok('a measure that is not there is red: a tool missing, a flag it lacks, a command that is no tool',
-  bad({ ...good, measure: 'node x/gone.mjs' }, /gone\.mjs is not there/) && bad({ ...good, measure: 'node x/measure.mjs --count --invented' }, /has no --invented/) && bad({ ...good, measure: 'ls -l' }, /no node <tool under tools\/> command/)
-  && bad({ ...good, measure: 'node x/measure.mjs --count --project <label>' }, /placeholder/) && bad({ ...good, measure: 'node x/measure.mjs --project acme' }, /is no count/));
+  bad({ ...good, measure: 'node tools/x/gone.mjs' }, /gone\.mjs is not there/) && bad({ ...good, measure: 'node tools/x/measure.mjs --count --invented' }, /has no --invented/) && bad({ ...good, measure: 'ls -l' }, /no node tools\/<tool> command/)
+  && bad({ ...good, measure: 'node bin/measure.mjs --count' }, /no node tools\/<tool> command/) && bad({ ...good, test: 'x/test-s.mjs "a draft is saved as the official contract"' }, /no tracked test file under tools/)
+  && bad({ ...good, measure: 'node tools/x/measure.mjs --count --project <label>' }, /placeholder/) && bad({ ...good, measure: 'node tools/x/measure.mjs --project acme' }, /is no count/));
 ok('an enforcer that is not there is red: a step bin/check lacks, a suite it does not list, a form nobody reads',
-  bad({ ...good, enforcer: 'check:s_gone' }, /no step s_gone/) && bad({ ...good, enforcer: 'check:suite x/test-other.mjs' }, /lists no suite/) && bad({ ...good, enforcer: 'a gate' }, /no check:/)
-  && withEntry({ ...good, enforcer: 'check:suite x/test-s.mjs' }).errors.length === 0);
-{ const chromed = { ...good, test: 'x/test-chrome.mjs "a draft opens in the browser"' };
+  bad({ ...good, enforcer: 'check:s_gone' }, /no step s_gone/) && bad({ ...good, enforcer: 'check:suite tools/x/test-other.mjs' }, /lists no suite/) && bad({ ...good, enforcer: 'a gate' }, /no check:/)
+  && withEntry({ ...good, enforcer: 'check:suite tools/x/test-s.mjs' }).errors.length === 0);
+{ const chromed = { ...good, test: 'tools/x/test-chrome.mjs "a draft opens in the browser"' };
   const c = withEntry(chromed), w = withEntry(chromed, [{ date: '2026-12-05', reason: 'stage S4b', cells: ['editor:save-official'] }]);
   ok('a scenario cell whose test can exit 77 is not covered: counted as needing Chrome, not green, and a waiver takes it out', c.errors.length === 0 && c.chrome.join() === 'editor:save-official' && c.rows.find((x) => x.leg === 'editor').covered === 0 && c.rows.find((x) => x.leg === 'editor').chrome === 1
     && w.chrome.length === 0 && w.errors.length === 0 && /needs-chrome/.test(table(c)), c); }
@@ -141,7 +142,7 @@ write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [...wa
 const stageRun = run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'S4');
 ok('--stage S4 exits 1 while a cell is waived for it, naming one; a stage nothing waits on, 0; a stage that is no stage, 2',
   stageRun.status === 1 && /S4: \d+ scenario cells still waived for it: .*figma:create/.test(stageRun.stdout) && run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'S2c').status === 0 && run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'later').status === 2, stageRun.stdout);
-write('tools/component-contract/coverage.json', JSON.stringify({ waivers, scenarios: { 'editor:save-official': { ...good, measure: 'node x/gone.mjs --count' } } }));
+write('tools/component-contract/coverage.json', JSON.stringify({ waivers, scenarios: { 'editor:save-official': { ...good, measure: 'node tools/x/gone.mjs --count' } } }));
 const stageErr = run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'S2c');
 ok('--stage prints the classification errors too, and is red on them though nothing waits on the stage', stageErr.status === 1 && /^error: .*gone\.mjs is not there/m.test(stageErr.stdout), stageErr.stdout);
 write('tools/component-contract/coverage.json', JSON.stringify({ waivers }));
