@@ -3,7 +3,7 @@
  "waivers": [
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on the snapshot walk's result for it yet: the S3 battery's to cover, one case each",
+   "reason": "no test asserts on the snapshot walk's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
     "walk:layout-none",
     "walk:layout-grid",
@@ -139,7 +139,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on derive's result for it yet: the S3 battery's to cover, one case each",
+   "reason": "no test asserts on derive's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
     "derive:layout-grid",
     "derive:grid-track-sizes",
@@ -245,7 +245,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on to-figma's result for it yet: the S3 battery's to cover, one case each",
+   "reason": "no test asserts on to-figma's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
     "to-figma:layout-grid",
     "to-figma:grid-track-sizes",
@@ -384,7 +384,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on the oracles's result for it yet: the S3 battery's to cover, one case each",
+   "reason": "no test asserts on the oracles's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
     "oracle:layout-none",
     "oracle:layout-grid",
@@ -550,7 +550,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on to-code's result for it yet: the S3 battery's to cover, one case each",
+   "reason": "no test asserts on to-code's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
     "to-code:layout-none",
     "to-code:layout-grid",
@@ -655,7 +655,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on from-code's result for it yet: the S3 battery's to cover, one case each",
+   "reason": "no test asserts on from-code's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
     "from-code:layout-none",
     "from-code:layout-grid",
@@ -764,7 +764,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on the parity adapter's result for it yet: the S3 battery's to cover, one case each",
+   "reason": "no test asserts on the parity adapter's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
     "parity:layout-grid",
     "parity:grid-track-sizes",
@@ -903,7 +903,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "parity does not read it (not in tools/parity/schema.mjs PROPS), so nothing measures it: which of these a component can draw is S4's to decide",
+   "reason": "parity does not read it (not in tools/parity/schema.mjs PROPS), so nothing measures it: which of these a component can draw is stage S4's to decide",
    "cells": [
     "probe:accent-color",
     "probe:align-content",

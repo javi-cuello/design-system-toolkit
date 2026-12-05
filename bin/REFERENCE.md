@@ -30,7 +30,7 @@ Each step prints how long it took. The full run is long because it runs every te
 - The plan is the session's own unless `--plan` names one.
 - It reads stored files only: the plan, and each project's `round-trip/rounds.jsonl`. It measures nothing.
 - Projects come from the default projects root, and from `TOOLKIT_PROJECTS_ROOT` where it names another.
-- `--exit <stage>` runs the stage's exit command and logs its code in the state folder.
+- `--exit <stage> --sweep "<counts>"` runs the stage's exit command and logs its code in the state folder, with the exit sweep's counts by kind (refused without them). An exit that passes while a tracked JSON line in the toolkit still names `stage <id>` (any case, a whole word) is logged 1, the lines named; a grep that fails logs 1 too.
 
 ### bin/land
 

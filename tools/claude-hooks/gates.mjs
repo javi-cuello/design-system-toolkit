@@ -41,8 +41,8 @@ const SHOWN = HERE.startsWith(os.homedir() + path.sep) ? '~' + HERE.slice(os.hom
 // toolkit's history (293 commits since 1 Sep: 147 under it, 14 over 400 lines).
 export const FILES = 3;
 export const LINES = 100;
-export const WIDE = /^(standards|tools\/shared)\//;
 export const WIDE_LINES = 10;
+export const WIDE = /^(standards|tools\/shared)\//;
 // A shell call running code it is handed: an interpreter, in a command's place, fed a heredoc, stdin (-) or code in a
 // flag (-c, -e, -p, perl's and ruby's -pe / -i -pe, --eval), with only flags before it: a script file's own arguments
 // (`x.py -c cfg`, `server.js -p 3000`) and a heredoc of data fed to a script file are not inline code. The heredoc
@@ -1170,7 +1170,7 @@ export function openPlans(session, dir = stateDir()) {
 }
 // a plan whose session wrote its state within the hour may be in use there: it is listed, marked, never offered to move
 const live = (plan, dir) => { const id = path.basename(plan).replace(/^toolkit-plan-|\.md$/g, ''); try { return Date.now() - fs.statSync(path.join(dir, `toolkit-gates-${id}.json`)).mtimeMs < LIVE_FOR; } catch { return false; } };
-const LIVE_FOR = 3600 * 1000;
+const LIVE_FOR = 3600 * 1000; // "within the hour" (the line above): chosen, no measure recorded
 // a plan untouched for two weeks is no longer work in flight: it is not handed on
 const OPEN_FOR = 14 * 24 * 3600 * 1000;
 // a file system that keeps mtimes to the second can stamp a write just after an edit as before it

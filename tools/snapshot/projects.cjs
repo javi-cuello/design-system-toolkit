@@ -257,7 +257,7 @@ function routing(contextDoc) {
  * component to it, and the editor each component back to the docs at `port`.
  */
 const PHASES = ['design', 'build', 'maintenance'];
-const EDITOR_PORT = 9250;
+const EDITOR_PORT = 9250; // the contract editor's default port: chosen, no source recorded (found 2026-12-05)
 const PUBLISH = ['password', 'public'];
 // The default legend is the settings' (figma-standard rule 11): the in-progress
 // and finished markers, never literals here. MARKERS is the house's; a

@@ -16,7 +16,7 @@ Every step's declared shares cover what its code uses: a Chrome launch through `
 
 ## `test-constants.mjs`
 
-Every named top-level numeric constant in a tracked tools/ script (`const NAME = <number>`, tests, vendored and fixture files aside) says where its number comes from: a comment on its line, or one directly above the run of declarations it sits in (a source, a measure, or "chosen" with a date). A unit (`DAY`, `HOUR`…) and a format version (`…VERSION`) say it in their name. A constant in a run under an unrelated comment passes: the check is a floor, the per-batch review the rest (toolkit-standard §D 28; round-trip's S0 sweep found invented values behind clean reviews, 2026-12-05).
+Every named top-level numeric constant in a tracked tools/ script (`const NAME = <number>`, tests, vendored and fixture files aside) says where its number comes from: a comment on its line, or one directly above the run of named numbers it sits in, nothing else between (a source, a measure, or "chosen" with a date). A unit (`DAY`, `HOUR`…) and a format version (`…VERSION`) say it in their name. Not read: a declaration over several lines, a hex literal, one without its semicolon, `let` or `var`, a destructured one (none in tools/ today). Whether the comment is true is the per-batch review's (toolkit-standard §D 28; round-trip's S0 sweep found invented values behind clean reviews, 2026-12-05).
 
 ## `check-runs.mjs`
 

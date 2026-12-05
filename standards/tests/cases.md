@@ -421,8 +421,8 @@ Walked: each plant above, one at a time: the two breaches exit 1 with the line a
 
 ## S33 · An exit sweep's mechanical kinds are refused where they are made — WALKED 2026-12-05
 Fixture: a temp git repo with a tracked `coverage.json` waiving a cell for "stage S4b", the same words in a tracked `.md` and an untracked `.json`; planted script text with named numbers.
-Assert: `waiversNaming('S4b')` lists only the tracked JSON line, `waiversNaming('S4')` nothing (`node tools/shared/test-status.mjs`); `bin/status --exit` logs 1 for an exit that passes while such a waiver remains; a bare `const A = 3;` is listed, a comment on its line or above its run of declarations clears it, a unit and a format version say themselves, and the toolkit's own tools/ have none bare (`node tools/toolkit-check/test-constants.mjs`) (toolkit-standard §D 28).
-Walked: both suites green (test-status 26 passed; constants: 241 files).
+Assert: `waiversNaming('S4b')` lists only the tracked JSON line, `waiversNaming('S4')` nothing, `s4b` the same line, and a grep that cannot run throws (`node tools/shared/test-status.mjs`); `bin/status --exit` is refused without `--sweep`, logs the counts with its code, and logs 1 for an exit that passes while such a waiver remains; a bare `const A = 3;` is listed, a comment on its line or directly above its run of named numbers clears it, one above another declaration does not, a unit and a format version say themselves, and the toolkit's own tools/ have none bare (`node tools/toolkit-check/test-constants.mjs`) (toolkit-standard §D 28).
+Walked: both suites green (test-status 30 passed; constants: 241 files).
 
 ## S32 · A `required` knowledge line names its owner — WALKED 2026-12-05
 Fixture: a temp knowledge folder with `[required]` lines carrying no owner, and others carrying a `spec:` pointer, a rule handle ("code-standard rule 4"), a section handle ("toolkit-standard §D 21"), a link, or a WCAG number that resolves in wcag-sc.json (and `1.9.9`, which does not); `[strong]` and unweighted lines matching a pattern; a fenced line, a heading and a README.

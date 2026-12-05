@@ -104,15 +104,16 @@ ok('a bar past 100% is clamped, never thrown', (() => { try { return /███�
 
 // a stage's exit: run from the plan's Exit cell, its code logged
 const exits = path.join(state, 'toolkit-stage-exits.jsonl');
-const pass = run('--exit', 'S0');
+ok('an exit without the sweep\'s counts is refused, nothing logged', (() => { const r = run('--exit', 'S0'); return r.status === 2 && /--sweep/.test(r.stderr) && !fs.existsSync(exits); })());
+const pass = run('--exit', 'S0', '--sweep', '2 hacks, 1 loose end');
 const logged = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());
-ok('an exit that passes: 0, logged with its command and plan', pass.status === 0 && logged.code === 0 && logged.command === 'true' && logged.plan === path.resolve(plan), pass.stderr);
-const fail = run('--exit', 'S1');
+ok('an exit that passes: 0, logged with its command and plan', pass.status === 0 && logged.code === 0 && logged.command === 'true' && logged.plan === path.resolve(plan) && logged.sweep === '2 hacks, 1 loose end', pass.stderr);
+const fail = run('--exit', 'S1', '--sweep', 'none found');
 const last = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());
 ok('an exit that fails: its code, logged', fail.status === 3 && last.stage === 'S1' && last.code === 3 && last.command === 'exit 3');
-const none = run('--exit', 'S2');
+const none = run('--exit', 'S2', '--sweep', 'none found');
 ok('a stage whose Exit names no command is refused, nothing logged', none.status === 2 && /no command/.test(none.stderr) && fs.readFileSync(exits, 'utf8').trim().split('\n').length === 2);
-ok('an unknown stage is refused', run('--exit', 'S9').status === 2);
+ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').status === 2);
 // a waiver still naming a stage outlives it: only a tracked JSON line, the whole word (S4 is not S4b)
 { const { waiversNaming } = await import('./status.mjs');
   const g = fs.mkdtempSync(path.join(os.tmpdir(), 'status-waivers-'));
@@ -125,6 +126,13 @@ ok('an unknown stage is refused', run('--exit', 'S9').status === 2);
   const hits = waiversNaming('S4b', g);
   ok('a tracked JSON waiver names its stage', hits.length === 1 && /^coverage\.json:1:/.test(hits[0]), hits.join('\n'));
   ok('S4 is not S4b, and prose or an untracked file is not a waiver', waiversNaming('S4', g).length === 0);
+  ok('the word is read in any case', waiversNaming('s4b', g).length === 1);
+  // the exit itself: one that passes while a tracked waiver names its stage is logged 1
+  fs.writeFileSync(path.join(g, 'coverage.json'), '{"waive": {"x": "built in stage S0"}}\n'); sh('add', 'coverage.json');
+  const held = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env: { ...env, TOOLKIT_STATUS_WAIVERS_ROOT: g } });
+  const rec = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());
+  ok('an exit that passes with a waiver left naming its stage: logged 1, the waiver named', held.status === 1 && rec.stage === 'S0' && rec.code === 1 && /coverage\.json:1:/.test(held.stderr), held.stderr);
+  ok('a grep that cannot run is thrown, never read as none', (() => { try { waiversNaming('S0', path.join(g, 'nope')); return false; } catch { return true; } })());
   fs.rmSync(g, { recursive: true, force: true }); }
 const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { encoding: 'utf8', env });
 ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(noPlan.stderr));

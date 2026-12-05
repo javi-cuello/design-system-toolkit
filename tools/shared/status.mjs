@@ -8,11 +8,12 @@
  *   bin/status [--plan <file>]               Table 0 (every stage: progress, change since the last run, measure, oldest
  *                                            reading), Table 1 (the current stage's fronts), Table 2 (each project with
  *                                            a ledger × leg, total, stale)
- *   bin/status --exit <stage> [--plan <file>]   runs that stage's exit command (the first `backticked` text in its Exit
- *                                            cell) from the toolkit's root and logs its exit code (stages.mjs logExit);
- *                                            the plan gate holds a stage done only on a logged 0; an exit
- *                                            that passes while a tracked JSON file still waives a cell for
- *                                            "stage <id>" is logged 1, the waivers named (waiversNaming)
+ *   bin/status --exit <stage> --sweep "<counts>" [--plan <file>]   runs that stage's exit command (the first
+ *                                            `backticked` text in its Exit cell) from the toolkit's root and logs its
+ *                                            exit code with the exit sweep's counts by kind (stages.mjs logExit; §D 28),
+ *                                            refused without them; the plan gate holds a stage done only on a logged 0;
+ *                                            an exit that passes while a tracked JSON line in the toolkit still names
+ *                                            "stage <id>" is logged 1, the lines named (waiversNaming)
  *
  * The plan is the session's (state-dir.mjs planPath, by CLAUDE_CODE_SESSION_ID) unless --plan names one. Projects are
  * the default projects root's, and TOOLKIT_PROJECTS_ROOT's too where it names another (only it, for a test's root
@@ -124,11 +125,15 @@ export function tables(text, all = ledgers(), before = {}) {
   return { out, now };
 }
 
-/* The tracked JSON lines in `root` that still name `stage` ("stage S4b", a whole word, so S4 never matches S4b): a
-   waiver left for a stage that closes outlives it (round-trip's S0 sweep, 2026-12-05: waivers naming a closed stage). */
+/* The tracked JSON lines in `root` that still name `stage` ("stage S4b", any case, a whole word, so S4 never matches
+   S4b; "stage S4.1" or "S4-b" do read as S4): a waiver left for a stage that closes outlives it (round-trip's S0 sweep,
+   2026-12-05: waivers naming a closed stage). Repo-wide, so stage ids in tracked files are unique across the repo's
+   staged plans (§D 28). A grep that fails is thrown, never read as none. */
 export function waiversNaming(stage, root) {
-  const r = spawnSync('git', ['-C', root, 'grep', '-n', '-w', '-F', `stage ${stage}`, '--', '*.json'], { encoding: 'utf8' });
-  return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : [];
+  const r = spawnSync('git', ['-C', root, 'grep', '-n', '-i', '-w', '-F', `stage ${stage}`, '--', '*.json'], { encoding: 'utf8' });
+  if (r.status === 1) return [];
+  if (r.status !== 0) throw new Error(`git grep for "stage ${stage}" failed in ${root}: ${String(r.stderr || r.error?.message || r.status).trim()}`);
+  return r.stdout.split('\n').filter(Boolean);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
@@ -140,11 +145,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const row = stageRows(text).find((r) => r.id === stage), cmd = exitCommand(row);
     if (!row) { console.error(`status: the plan's stage table has no row ${stage}`); process.exit(2); }
     if (!cmd) { console.error(`status: ${stage}'s Exit cell names no command in backticks: write the command there first`); process.exit(2); }
+    const sweep = opt('--sweep');
+    if (!sweep || sweep.startsWith('--')) { console.error(`status: --sweep "<counts by kind>" is required: the exit sweep's counts, e.g. --sweep "6 hacks, 11 loose ends" (or "none found"), go on the exit's log line (§D 28)`); process.exit(2); }
     const r = spawnSync('sh', ['-c', cmd], { cwd: TOOLKIT, stdio: 'inherit' });
     let code = r.status ?? 1;
-    const left = code === 0 ? waiversNaming(stage, TOOLKIT) : [];
+    let left = [];
+    // TOOLKIT_STATUS_WAIVERS_ROOT moves where the waivers are read, for the tests only
+    try { left = code === 0 ? waiversNaming(stage, process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT) : []; } catch (e) { console.error(`status: ${e.message}`); code = 1; }
     if (left.length) { console.error(`status: ${stage}'s exit passed, but ${left.length} waiver(s) still name "stage ${stage}": build each or move it to a later stage\n${left.slice(0, 20).map((l) => `  ${l}`).join('\n')}`); code = 1; }
-    logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file) });
+    logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file), sweep });
     console.log(`status: ${stage} exit ${code} (${cmd}), logged`);
     process.exit(code);
   }

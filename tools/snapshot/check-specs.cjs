@@ -101,7 +101,7 @@ const { execFileSync, spawnSync } = require('child_process');
 // (its own folder under the temp folder, never the measuring lock's: steps beside each other share it safely, a base
 // tree taken out by rename and a kept reading that does not parse read again)
 const specsCache = () => process.env.TOOLKIT_CHECK_SPECS_CACHE || path.join(require('os').tmpdir(), 'toolkit-check-specs');
-const DAY = 24 * 3600 * 1000, KEPT = 6 * 3600 * 1000;
+const DAY = 24 * 3600 * 1000, KEPT = 6 * 3600 * 1000; // KEPT: a kept reading is reused for 6 h, chosen, no measure recorded
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }).trim();
 const isSha = (x) => /^[0-9a-f]{40}$/.test(x || '');
 const shaOf = (repo, rev) => { if (isSha(rev)) return rev; try { return run('git', ['-C', repo, 'rev-parse', '--verify', '-q', `${rev}^{commit}`]); } catch { return null; } };

@@ -876,7 +876,7 @@ export async function drawInputs(label, panel) {
    in bases/) and what the library gives it (drawInputs), so lands over one base draw it once.
    TOOLKIT_OFFLINE_FIGMA_CACHE moves it (a test's). */
 export const baseCache = () => process.env.TOOLKIT_OFFLINE_FIGMA_CACHE || path.join(os.homedir(), '.toolkit', 'offline-figma');
-const KEEP = 40;
+const KEEP = 40; // cached base drawings kept, newest first: chosen, no source recorded (found 2026-12-05)
 function prune(dir) {
   try { const all = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t); for (const { f } of all.slice(KEEP)) fs.rmSync(path.join(dir, f), { force: true }); } catch { /* none */ }
 }

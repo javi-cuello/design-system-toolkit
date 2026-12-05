@@ -21,8 +21,8 @@ const { limited } = require('../shared/figma-rest.cjs');
 /* Every read is bounded: with none, a Figma that took the connection and never
    answered held the snapshot, and every delivery queued behind it, for as long
    as the socket lived. `fetch` is read at call time, so a test stands in for Figma. */
+const TIMEOUT = 30000; // the bound, in ms: chosen, no measure recorded
 const API = 'https://api.figma.com';
-const TIMEOUT = 30000;
 /* A 429 is sent again once, after a Retry-After of 30 s or less, by the shared rule (tools/shared/figma-rest.cjs),
    so a rate limit holds a read, and the deliveries queued behind it, about 31 s at most; anything longer is said at
    once. (Before, a 429 was read as JSON like any answer and said as Figma's `err`, with no wait.) Each send gets its

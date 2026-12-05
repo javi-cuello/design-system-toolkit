@@ -44,6 +44,8 @@ const DQ = JSON.stringify(DRAW_NS);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN = path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js');
 export const NS = 'toolkit.snapshot';
+// CHUNK: one shared-plugin-data entry, under Figma's 100 kB an entry; CAP: use_figma's cap on a call's code (50 000);
+// PER_NODE: entries hung on one frame, chosen, no source recorded (found 2026-12-05)
 export const CHUNK = 95000;
 export const PER_NODE = 40;
 export const CAP = 50000;
