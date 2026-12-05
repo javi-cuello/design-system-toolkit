@@ -47,6 +47,11 @@ assert.equal(remoteHas('a.txt'), 'a1', 'A is on the remote main');
 assert.equal(runs(), 1, 'one full check');
 assert.equal(git(A, 'rev-parse', 'HEAD'), git(remote, 'rev-parse', 'main'), "A's branch now is main");
 assert.equal(git(main, 'rev-parse', 'HEAD'), git(remote, 'rev-parse', 'main'), 'the main checkout was fast-forwarded');
+// its history line carries when it was queued and how long the deciding step held the lock (S0b's measure)
+{ const h = fs.readFileSync(path.join(main, '.git', 'land-history.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.branch === 'worktree-a').pop();
+  assert.equal(h.outcome, 'landed');
+  assert.ok(Number.isInteger(h.queued) && h.queued <= h.at, `queued is a time at or before the land: ${JSON.stringify(h)}`);
+  assert.ok(Number.isInteger(h.held) && h.held >= 0 && h.held <= h.at - h.queued, `held is the step's seconds, within queued → landed: ${JSON.stringify(h)}`); }
 fs.writeFileSync(path.join(B, 'b.txt'), 'b\n');
 
 // (b) two sessions queued land in one batch with one check; the waiter finds its branch landed

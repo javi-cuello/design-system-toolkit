@@ -6,6 +6,8 @@
  * landed, and the worktree's age. The same numbers for any window, so a baseline and every later piece compare.
  *
  *   node tools/shared/work-metrics.mjs [--days 7] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
+ *   node tools/shared/work-metrics.mjs --land-speed [--check] [--json]   the last 5 lands' held and wall times; --check
+ *                                            exits 1 unless their median held time is ≤768 s (S0b's exit)
  *
  * A land, read from git: bin/land replays a batch onto main in seconds, so commits on main whose committer times sit
  * within GAP of each other are one land; its hours are the last committer time less the earliest author time.
@@ -25,14 +27,16 @@ export const historyFile = (main) => path.join(git(main, 'rev-parse', '--path-fo
 export const REVIEW = /\breview\b/i;
 
 /* One line per queue outcome (landed, red, refused), with what git says of the branch at that moment. */
-export function record(main, b, outcome, file = historyFile(main)) {
+export function record(main, b, outcome, file = historyFile(main), times = {}) {
   const base = git(main, 'merge-base', 'origin/main', b.sha).trim();
   const log = base ? git(main, 'log', '--format=%at%x09%s', `${base}..${b.sha}`).split('\n').filter(Boolean) : [];
   const tree = path.join(main, '.claude', 'worktrees', String(b.branch).replace(/^worktree-/, ''));
   let born = null; try { born = Math.round(fs.statSync(tree).birthtimeMs / 1000); } catch { /* no worktree */ }
   const entry = { at: Math.round(Date.now() / 1000), branch: b.branch, sha: b.sha, outcome, commits: log.length,
     reviews: log.filter((l) => REVIEW.test(l.split('\t').slice(1).join('\t'))).length,
-    first: log.length ? Math.min(...log.map((l) => +l.split('\t')[0])) : null, born };
+    first: log.length ? Math.min(...log.map((l) => +l.split('\t')[0])) : null, born,
+    // when it was queued and how long the step deciding it held the lock, in seconds (lines before 2026-12-05 lack both)
+    queued: times.queued ?? null, held: times.held ?? null };
   fs.appendFileSync(file, JSON.stringify(entry) + '\n');
   return entry;
 }
@@ -129,11 +133,32 @@ export const line = (r) => `work ${r.window}: ${r.lands} lands · ${n1(r.commits
   + (r.recorded ? `${n1(r.redsPerLand)} reds a land, ${n1(r.relandsPerBranch)} re-lands a branch, worktree ${n1(r.ageAtEnd)} h old at its end` : 'reds, re-lands and worktree age not recorded for this window')
   + (r.partial ? ` (since ${new Date(r.partial.since * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC, where the queue's history starts: ${r.partial.reds} reds and ${r.partial.relands} re-lands over ${r.partial.branches} branches, ${r.partial.lands} landed)` : '');
 
+/* Land speed, toolkit-standard §D 28 S0b: the last `n` lands that recorded their times, newest last: { at, branch, wall,
+   held } in seconds (wall: queued → landed, the wait included; held: the deciding step's time under the lock). The check
+   passes when there are `n` and their median held time is at most `limit`; fewer say "not recorded", never a pass. */
+export const LAND_LIMIT = 768; // one full check at four workers on this machine, 2026-12-03 (land.mjs's own note)
+export function landSpeed(entries, { n = 5, limit = LAND_LIMIT } = {}) {
+  const last = entries.filter((e) => e.outcome === 'landed' && Number.isFinite(e.held)).slice(-n)
+    .map((e) => ({ at: e.at, branch: e.branch, wall: Number.isFinite(e.queued) ? e.at - e.queued : null, held: e.held }));
+  const mid = last.length === n ? median(last.map((e) => e.held)) : null;
+  return { lands: last, median: mid, limit, n, ok: mid !== null && mid <= limit };
+}
+const mmss = (s) => (s === null ? '—' : `${Math.floor(s / 60)}m${String(Math.round(s % 60)).padStart(2, '0')}s`);
+export const speedLine = (r) => (r.median === null
+  ? `land speed: not recorded (${r.lands.length} of the ${r.n} lands it needs carry their times)`
+  : `land speed: median held ${mmss(r.median)} over the last ${r.n} lands (limit ${mmss(r.limit)}): ${r.ok ? 'within' : 'over'}`)
+  + r.lands.map((e) => `\n  ${new Date(e.at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC  ${e.branch}  held ${mmss(e.held)}, queued → landed ${mmss(e.wall)}`).join('');
+
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
   const day = (t) => new Date(t).toISOString().slice(0, 10);
   const until = arg('--until', day(Date.now() + 864e5)), since = arg('--since', day(Date.parse(until) - (+arg('--days', 7)) * 864e5));
+  if (process.argv.includes('--land-speed')) {
+    const s = landSpeed(readHistory(historyFile(HERE)));
+    console.log(process.argv.includes('--json') ? JSON.stringify(s) : speedLine(s));
+    process.exit(process.argv.includes('--check') && !s.ok ? 1 : 0);
+  }
   const r = summary(HERE, since, until);
   console.log(process.argv.includes('--json') ? JSON.stringify(r) : line(r));
 }

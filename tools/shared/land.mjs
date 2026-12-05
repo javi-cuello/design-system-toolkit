@@ -74,7 +74,9 @@ function unqueue(main, b, outcome, said = []) {
   writeJSON(path.join(outcomes(main), `${encodeURIComponent(b.branch)}@${b.sha}`), { outcome, at: Date.now(), ...(outcome === 'red' && { outside: outsidePrint() }), ...(said.length && { said }) });
   if (readJSON(qfile(main, b.branch))?.sha === b.sha) fs.rmSync(qfile(main, b.branch), { force: true });
   // and kept for good, unlike these outcomes: what work-metrics.mjs reads to say whether the method makes work better (§D 28)
-  try { record(main, b, outcome); } catch { /* a metric never blocks a land */ }
+  // with the seconds from queued to this outcome, and those the step deciding it held the lock (S0b's measure)
+  const now = Date.now(), times = { queued: Number.isFinite(b.at) ? Math.round(b.at / 1000) : null, held: heldSince ? Math.round((now - heldSince) / 1000) : null };
+  try { record(main, b, outcome, undefined, times); } catch { /* a metric never blocks a land */ }
 }
 
 /* What a check reads outside the toolkit: each registered project's repo and design-system home, by its commit and
@@ -240,7 +242,9 @@ export function messagesIn(dir, range) {
 
 /* One step, under the lock: one replay, at most one check, at most one push; then the lock is let go, so a queued land
    or measure is never held behind a whole batch's history. Returns this bin/land's outcome once it is settled, else null. */
+let heldSince = null; // when the step under the lock now began: a land's held time runs from it
 async function step(main, me, state) {
+  heldSince = Date.now();
   const dir = integration(main);
   sweep(main);
   tryGit(main, 'fetch', '-q', 'origin');
