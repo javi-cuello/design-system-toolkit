@@ -815,6 +815,7 @@ tools/toolkit-check/test-check-standards.mjs                     -
 tools/toolkit-check/test-check-summary.mjs                       -
 tools/toolkit-check/test-closing.mjs                             -
 tools/toolkit-check/test-constants.mjs                           -
+tools/toolkit-check/test-conflict-markers.mjs                    -
 tools/toolkit-check/test-content-is-data.mjs                     -
 tools/toolkit-check/test-dependabot.mjs                          -
 tools/toolkit-check/test-leftovers.mjs                           -

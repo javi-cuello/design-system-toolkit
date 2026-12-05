@@ -18,6 +18,10 @@ Every step's declared shares cover what its code uses: a Chrome launch through `
 
 Every named top-level numeric constant in a tracked tools/ script (`const NAME = <number>`, tests, vendored and fixture files aside) says where its number comes from: a comment on its line, or one directly above the run of named numbers it sits in, nothing else between (a source, a measure, or "chosen" with a date). A unit (`DAY`, `HOUR`…) and a format version (`…VERSION`) say it in their name. Not read: a declaration over several lines, a hex literal, one without its semicolon, `let` or `var`, a destructured one (none in tools/ today). Whether the comment is true is the per-batch review's (toolkit-standard §D 28; round-trip's S0 sweep found invented values behind clean reviews, 2026-12-05).
 
+## `test-conflict-markers.mjs`
+
+No tracked file holds a merge's opening or closing conflict marker (`<<<<<<<` or `>>>>>>>` at a line's start); the `=======` between them is left alone, being a Markdown underline too. A merge once committed two cases inside markers with every check green.
+
 ## `check-runs.mjs`
 
 Every assertion a skill's `tests/cases.md` says it runs still exists in the test it names. `CHECK_RUNS_ROOT` here, and `STANDARDS_ROOT`, `STANDARDS_SCANNERS`, `STANDARDS_OPTS` and `STANDARDS_READERS` in `check-standards.mjs`, are test seams: they point a check at a fixture tree, never set in a real run.
