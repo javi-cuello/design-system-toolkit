@@ -43,7 +43,7 @@ import { writeReport } from '../shared/output.mjs';
 import { shadowOrder, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { lockfiles } from './session.mjs';
-import { pseudoClasses, pseudoName } from '../component-contract/to-code.mjs';
+import { pseudoClasses, pseudoName, settingsOfContract } from '../component-contract/to-code.mjs';
 import { ReadStopped } from './hosts.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -590,7 +590,7 @@ export function draftEntry(contract, argTypes, story) {
   const code = argTypes || {};
   const props = {};
   for (const [k, p] of Object.entries(contract.props)) {
-    if (p.role === 'interaction') { props[k] = { pseudo: Object.fromEntries((p.pointer || []).map((v) => [v, pseudoName(v)])), skip: p.values.filter((v) => v !== p.default && !(p.pointer || []).includes(v)) }; continue; }
+    if (p.role === 'interaction') { props[k] = { pseudo: Object.fromEntries((p.pointer || []).map((v) => [v, pseudoName(v, settingsOfContract(contract))])), skip: p.values.filter((v) => v !== p.default && !(p.pointer || []).includes(v)) }; continue; }
     if (p.type === 'string') { const t = ['children', 'label'].find((x) => x in code); props[k] = t ? { arg: t, fixed: 'Label' } : { fixed: undefined }; continue; }
     const same = Object.keys(code).find((x) => norm(x) === norm(k));
     const holds = p.type === 'enum' && Object.keys(code).find((x) => Array.isArray(code[x].options) && p.values.every((v) => code[x].options.includes(v)));
@@ -663,7 +663,7 @@ export function findStory(figmaName, entries) {
    the mapping. */
 export function effectiveProps(contract, overrides, api, story, fw = {}) {
   // each pointer state by the pseudo-class the settings give it (to-code's pseudoClasses); focus is forced elsewhere
-  const PS = pseudoClasses();
+  const PS = pseudoClasses(settingsOfContract(contract));
   const out = {};
   for (const [k, p] of Object.entries(contract.props)) {
     // a person's entry wins whole, save an enum's arg, values or skips: those are the exceptions, and every other

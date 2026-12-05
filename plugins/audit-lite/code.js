@@ -74,7 +74,9 @@ function flatSettings(house, lib, naming = {}) {
   // pseudoClasses is the one owner of the pointer states: unset, pointerStates are its keys and focusState the key drawn by :focus-visible
   const ps = t.pseudoClasses && Object.entries(t.pseudoClasses);
   if (ps && !t.pointerStates) t.pointerStates = ps.map(([k]) => k);
-  if (ps && !t.focusState) { const f = ps.find(([, v]) => v === ':focus-visible'); if (f) t.focusState = f[0]; }
+  // (a project whose pseudo-classes draw none by :focus-visible keeps the house's focus state: figma-standard rule 39 reads it, so it is never lost)
+  const focusKey = (m) => (Object.entries(m || {}).find(([, v]) => v === ':focus-visible') || [])[0];
+  if (!t.focusState) { const f = focusKey(t.pseudoClasses) || focusKey((house.variants || {}).pseudoClasses); if (f) t.focusState = f; }
   const header = (c) => (t.categoryMarker ? t.categoryMarker + ' ' : '') + c;
   if (t.categoryMarker) t.sectionHeader = '^' + esc(t.categoryMarker) + ' [A-Z][A-Z &]*$';
   // which pages an audit reads: a project may say (one reads every page but its drafts); else the marked ones

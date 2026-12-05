@@ -134,9 +134,10 @@
     return { value: round(n, 6), unit: 'px' };
   }
 
-  // The font-weight names: the DTCG format's own aliases, the parity engine's one table (tools/parity/values.mjs WEIGHTS).
-  // This file no longer runs in Figma's sandbox (token export retired 2026-11-05), so it reads the table, not a copy.
-  var WEIGHTS = require('../parity/values.mjs').WEIGHTS;
+  // The font-weight names: the DTCG format's own aliases, the one table (tools/parity/weights.cjs, which values.mjs
+  // re-exports). This file no longer runs in Figma's sandbox (token export retired 2026-11-05), so it reads the table,
+  // not a copy. The table is frozen: a caller cannot change it, and DTCG.WEIGHTS is that same object.
+  var WEIGHTS = require('../parity/weights.cjs').WEIGHTS;
 
   // Figma stores weight as a display string ("Semi Bold"). DTCG accepts a
   // number in [1,1000] or one of its own keywords — and "Semi Bold" is neither,

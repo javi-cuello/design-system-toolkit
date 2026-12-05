@@ -512,6 +512,11 @@ test('both discover() walks list collections in code-point order, whatever order
   const dir = mkdtempSync(join(tmpdir(), 'disc-'));
   for (const c of ['zeta', 'alpha', 'Mid', 'beta']) { mkdirSync(join(dir, c)); writeFileSync(join(dir, c, 'value.json'), '{}'); }
   const { discover: a } = await import('./build-tokens.mjs'), { discover: b } = await import('./discover.mjs');
-  assert.deepEqual([...a(dir).keys()], ['Mid', 'alpha', 'beta', 'zeta']);
-  assert.deepEqual([...b(dir).keys()], ['Mid', 'alpha', 'beta', 'zeta']);
+  // (a directory read as a Linux filesystem may give it: not sorted. The read is stubbed to hand the entries back reversed)
+  const fs = await import('node:fs'), real = fs.readdirSync, mod = await import('node:module');
+  fs.default.readdirSync = (d, o) => real(d, o).reverse(); mod.syncBuiltinESMExports();
+  try {
+    assert.deepEqual([...a(dir).keys()], ['Mid', 'alpha', 'beta', 'zeta']);
+    assert.deepEqual([...b(dir).keys()], ['Mid', 'alpha', 'beta', 'zeta']);
+  } finally { fs.default.readdirSync = real; mod.syncBuiltinESMExports(); }
 });

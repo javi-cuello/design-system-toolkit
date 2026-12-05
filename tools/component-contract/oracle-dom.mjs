@@ -470,6 +470,8 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
   let combos = combosOf(c);
   const total = combos.length;
   if (combos.length > max) { const step = combos.length / max; combos = Array.from({ length: max }, (_, i) => combos[Math.floor(i * step)]); }
+  // (the folder's own settings name its pointer states' pseudo-classes; the house's where none are given)
+  const own = (settingsOf && settingsOf(folder)) || HOUSE;
   const site = await serveSite(selfSiteFiles(library, folder, { tokensCss, settingsOf, faces }));
   // (the locale and time zone pinned as the parity engine pins them, session.mjs envOf: the house's where none is said)
   const tab = await pool(browserEndpoint, env || (await import('../parity/session.mjs')).envOf({ config: {} })).acquire();
@@ -485,7 +487,7 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
       for (const [k, n] of Object.entries(u)) unread[k] = (unread[k] || 0) + n;
       const chains = chainsOf(c, expand(c, { ...variantDefaults(c), ...combo }), mainOf);
       const sv = variantOf(c, (spec || {}).variants, combo), stored = sv ? boxesOf(sv) : null;
-      const { args, pseudo } = argsFor(c, library, combo);
+      const { args, pseudo } = argsFor(c, library, combo, own);
       await releaseStates(tab);
       const ok = await call(tab, ([f, a, stage]) => {
         const s = document.createElement('section'); s.style.cssText = stage;
@@ -508,7 +510,7 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
       rows.push(...compareOne(parts, page, chains, page.colours, { at, value, focus: pseudo.some((x) => x.startsWith('focus')), unread, skipped, stored }));
     }
     // (a pixel step that fails is said for this component, its rows kept)
-    if (pixels) { try { looks.push(...(await pixelsOf({ c, tab, tag: `${ELEMENT.prefix}${folder}`, library, pixels }))); } catch (e) { looks.push({ variant: null, error: `pixels failed: ${e.message}` }); } }
+    if (pixels) { try { looks.push(...(await pixelsOf({ c, tab, tag: `${ELEMENT.prefix}${folder}`, library, pixels, settings: own }))); } catch (e) { looks.push({ variant: null, error: `pixels failed: ${e.message}` }); } }
   } finally {
     await tab.close(); await site.close();
   }
@@ -536,7 +538,7 @@ export function comboOfVariant(c, name) {
   return combo;
 }
 
-async function pixelsOf({ c, tab, tag, library, pixels }) {
+async function pixelsOf({ c, tab, tag, library, pixels, settings = HOUSE }) {
   const { decodePng, compare } = await import('./looks.mjs');
   const spec = pixels.specOf(c.folder);
   if (!spec || !spec.id) return [{ variant: null, error: 'no stored spec id' }];
@@ -549,7 +551,7 @@ async function pixelsOf({ c, tab, tag, library, pixels }) {
     const url = r[v.id];
     if (!url) { out.push({ variant: v.name, error: 'Figma rendered no image' }); continue; }
     const png = Buffer.from(await (await fetch(url)).arrayBuffer()), theirs = decodePng(png);
-    const { args, pseudo } = argsFor(c, library, comboOfVariant(c, v.name));
+    const { args, pseudo } = argsFor(c, library, comboOfVariant(c, v.name), settings);
     await releaseStates(tab);
     // (in a box as wide as Figma's image, as the variant's frame is: a root that fills its container fills that)
     await call(tab, ([f, a, w]) => { const s = document.createElement('section'); s.style.cssText = `display:flow-root;inline-size:${w}px;padding:0;background:transparent`; s.append(window.R[f](a)); document.getElementById('stage').replaceChildren(s); document.documentElement.style.background = document.body.style.background = 'transparent'; document.body.style.margin = '0'; return true; }, [c.folder, args, theirs.w]);

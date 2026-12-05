@@ -2296,5 +2296,13 @@ test('pointer states and the focus state derive from pseudoClasses, the one owne
   assert.strictEqual(house.focusState, 'Focus');
   const own = contract.flatSettings({ variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } }, { variants: { pseudoClasses: { Kept: ':focus-visible', Held: ':hover' }, pointerStates: ['Held'] } });
   assert.deepStrictEqual(own.pointerStates, ['Held'], 'a project that names its pointer states keeps them');
-  assert.strictEqual(own.focusState, 'Focus', 'the house focus state stands where the project sets none');
+  assert.strictEqual(own.focusState, 'Kept', "the project's own :focus-visible state is its focus state");
+});
+
+test('a project whose pseudo-classes draw none by :focus-visible keeps the house focus state', () => {
+  const house = { variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } };
+  const t = contract.flatSettings(house, { variants: { pseudoClasses: { Hovered: ':hover' } } });
+  assert.strictEqual(t.focusState, 'Focus');
+  assert.deepStrictEqual(t.pointerStates, ['Hovered']);
+  assert.strictEqual(contract.flatSettings(house, { variants: { pseudoClasses: { Ring: ':focus-visible' } } }).focusState, 'Ring');
 });

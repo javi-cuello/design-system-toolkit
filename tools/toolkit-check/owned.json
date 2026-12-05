@@ -157,14 +157,15 @@
     },
     {
       "job": "the font-weight table",
-      "module": "tools/parity/values.mjs (WEIGHTS, weightName)",
+      "module": "tools/parity/weights.cjs (WEIGHTS), tools/parity/values.mjs (weightName)",
       "files": [],
       "names": [
         "WEIGHTS",
         "weightName"
       ],
-      "evidence": "the table was kept twice, each missing names the other had (2026-10-01). The token build's dtcg.js keeps a copy from when it ran in Figma's sandbox (until figma-token-export was retired, 2026-11-05), held name for name to this one by tools/tokens/test-dtcg.js",
+      "evidence": "the table was kept twice, each missing names the other had (2026-10-01). The table lives in tools/parity/weights.cjs, which values.mjs re-exports and the token build's dtcg.js reads (a copy from when it ran in Figma's sandbox, retired 2026-11-05, was kept there until 2026-12-05); the doc generator's sandbox copy is held name for name to it by its test",
       "owners": [
+        "tools/parity/weights.cjs",
         "tools/parity/values.mjs",
         "tools/tokens/dtcg.js"
       ]

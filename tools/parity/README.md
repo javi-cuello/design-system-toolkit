@@ -58,6 +58,7 @@ It reads the project's stored Figma snapshot, its mappings and its rendered page
 | `diff.mjs` | judges expected values against measured ones |
 | `schema.mjs` | what the differ can judge |
 | `values.mjs` | parses what a browser reports |
+| `weights.cjs` | the font-weight names, the one table (`values.mjs` re-exports it; the token build reads it) |
 | `gates.mjs` | every gate that needs no browser |
 | `pages.mjs` | axe, structure and overflow gates on real pages |
 | `ax.mjs` | what assistive technology and Tab reach, held to the knowledge base |

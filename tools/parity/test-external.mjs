@@ -2,6 +2,7 @@
 // tools/parity/external.mjs: the code audit's pure parts.
 import assert from 'node:assert/strict';
 import { parseColour as rgba } from './values.mjs';
+import { createRequire as __cr } from 'node:module';
 import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain, valueJoin, findStory, effectiveProps, exceptionsUnsaid } from './external.mjs';
 
 import { readFileSync } from 'node:fs';
@@ -114,6 +115,12 @@ ok('a drafted entry joins props by name or by options that hold every value, lea
   de.draft && de.props.size === 'size' && de.props.tone === 'severity' && de.props.disabled === 'disabled' && de.props.kind.fixed === 'x'
   && de.props.labelText.arg === 'children' && de.props.state.pseudo.hover === 'hover' && de.props.state.skip.join() === 'loading'
   && !de.elements);
+
+{
+  const own = { ...dc, props: { ...dc.props, state: { ...dc.props.state, pointer: ['hover', 'press'], values: ['rest', 'hover', 'press'] } } };
+  __cr(import.meta.url)('../snapshot/projects.cjs').recordSettings(own, { pseudoClasses: { hover: ':hover', press: ':focus-within' } });
+  ok("a drafted entry names a pointer state's pseudo-class by the contract's own settings, not the house's", draftEntry(own, {}, 's').props.state.pseudo.press === 'focus-within');
+}
 
 ok('a token path is the same words in any separator or case, letters and digits apart',
   tokenWords('Color/Background/AI/hue-1').join() === tokenWords(['color', 'background', 'ai', 'hue1']).join()

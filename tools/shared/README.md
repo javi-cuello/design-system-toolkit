@@ -53,6 +53,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `real-path.mjs` | a path in its on-disk spelling |
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
 | `output.mjs` | the same written file for the same input |
+| `code-point.cjs` | the one string comparator by code unit, for CommonJS and ES modules (`output.mjs` re-exports it) |
 | `import-closure.mjs` | the files a module runs through |
 | `stale-self.mjs` | a service restarting once a file it bound changes |
 | `dialect.cjs` | which English spelling a project uses |

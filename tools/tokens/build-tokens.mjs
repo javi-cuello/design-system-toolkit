@@ -44,6 +44,7 @@
  *     shorthand, which cannot carry letter-spacing;
  *   - a font family gets the system fallback stack.
  */
+import { byCodePoint } from '../shared/code-point.cjs';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -175,7 +176,7 @@ function defaultsOf(dir) {
 /** Folders of DTCG files: collection → { modes: Map(mode → file) }. */
 export function discover(dir) {
   const out = new Map();
-  for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+  for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => byCodePoint(a.name, b.name))) {
     if (!e.isDirectory()) continue;
     const modes = new Map();
     for (const f of readdirSync(join(dir, e.name)).sort()) if (f.endsWith('.json')) modes.set(f.replace(/\.json$/, ''), join(dir, e.name, f));

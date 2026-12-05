@@ -158,7 +158,7 @@ export const missingSaid = (component, missing) => [...missing].map(([name, why]
 const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs');
 /* A component's library settings, as its loader recorded them (projects.cjs contractSettings): the house's, said, for a
    contract handed in with none. */
-const settingsOfContract = (c) => PROJECTS.contractSettings(c);
+export const settingsOfContract = (c) => PROJECTS.contractSettings(c);
 /* The prop a library convention names (`given`, a Figma prop name or its key, from the settings), else the one the
    house's rule finds by its name (`re`), a guess said as one: its key, or null. */
 function conventionProp(c, given, re, setting, keep = () => true) {
