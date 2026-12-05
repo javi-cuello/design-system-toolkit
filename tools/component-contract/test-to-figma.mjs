@@ -5,12 +5,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
+import { runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS } from './cloud-draw.mjs';
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
+// DELIBERATE source reads, the only ones in this file: the drawing's helpers that run only inside Figma, on the layers of a placed
+// instance (the stand-in's instances hold no layers, so a drawing offline never reaches them) are taken out by their declaration
+// line and run on hand-made nodes (`toFigmaSource`, below the last assert: what each wiring clause holds is named there)
+const toFigmaSource = () => fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+// the drawing run against the stand-in for Figma (offline-figma.mjs): what each node it makes is, and what the drawing set on it
+// (`at(name)`: the node a part of that name made); a drawing the stand-in refuses throws, said
+const drawnOffline = async (contract, keys = {}, fakeOpts = {}) => { const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const r = await runOffline(pluginCode(contract, keys), fakeFigma(fakeOpts)); if (r.error) throw new Error(r.error);
+  return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
+const bare = (anatomy, extra = {}) => ({ contract: 1, component: 'X', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40 }, ...anatomy }, ...extra });
 
 const contract = { contract: 1, component: 'chip',
   props: { label: { type: 'string', figma: 'Label' }, icon: { type: 'boolean', default: true, figma: 'Icon', shows: ['icon'] },
@@ -70,7 +80,9 @@ ok('a layer a boolean on by default shows keeps its prefix; one off by default d
 const chipContract = { contract: 1, component: 'chip', props: { showIcon: { type: 'boolean', default: false, figma: 'Show icon', shows: ['icon'] }, icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, label: { type: 'string', default: 'Label', figma: 'Label' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figma: 'State' } },
   anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/check' } }, variants: [] };
 const chip = plan(chipContract, {});
-ok('the properties are made in the contract\'s order', JSON.stringify(chip.order) === '["showIcon","icon","label","state"]' && /for \(const key of P\.order/.test(pluginCode(chipContract, {})));
+{ const { fakeFigma, runOffline } = await import('./offline-figma.mjs'), f = fakeFigma(), r = await runOffline(pluginCode(chipContract, {}), f), set = f.nodes.find((n) => n.type === 'COMPONENT_SET');
+  const made = Object.keys(set.componentPropertyDefinitions).map((k) => k.split('#')[0]);
+  ok('the properties are made in the contract\'s order', JSON.stringify(chip.order) === '["showIcon","icon","label","state"]' && !r.error && made.indexOf('Show icon') >= 0 && made.indexOf('Show icon') < made.indexOf('Label'), JSON.stringify([r.error, made])); }
 // two props of one Figma name (Title the boolean, Title the words, keyed title and title_2): two properties, each layer
 // linked to its own by key, and the drawing makes, keys and links them by key, never by the name they share
 const twin = plan({ contract: 1, component: 'card', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['heading'] }, title_2: { type: 'string', default: 'Title', figma: 'Title' } },
@@ -88,8 +100,7 @@ ok('two props of one name are two properties, each layer linked to its own by ke
   makeProps(P, set, comps, new Map([[icon, 'M:1']]), refs, defaults, missing);
   // covers to-figma: instance-swap
   ok('makeProps: two props of one name are two properties, each kept by its key; a swap defaults to its instance\'s main',
-    made.join() === 'Title BOOLEAN true,Icon INSTANCE_SWAP M:1,Title TEXT Hello' && JSON.stringify(refs) === '{"title":"Title#1","icon":"Icon#2","title_2":"Title#3"}' && defaults.get('icon') === 'M:1' && !missing.size
-    && pluginCode({ contract: 1, component: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {}).includes('makeProps(P, set, comps, mainOf, refs, defaults, missing)'));
+    made.join() === 'Title BOOLEAN true,Icon INSTANCE_SWAP M:1,Title TEXT Hello' && JSON.stringify(refs) === '{"title":"Title#1","icon":"Icon#2","title_2":"Title#3"}' && defaults.get('icon') === 'M:1' && !missing.size);
 }
 // several swaps, each the one of its own instance, all of one component (a row of three buttons): each is made, its
 // default that component, though another swap's already is (2026-11-30: the second and third were dropped as undrawn)
@@ -222,7 +233,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   // the image variant is the context document's (variants.imageVariant); unsaid, a Content axis's one image option is a guess, said, and two are none
   const iv = drawSettings({ lib: { tokens: { imageVariant: 'Media=Picture' } } }).imageVariant;
   ok('the image variant a placed component takes is the settings\', carried to the drawing; by name only a guess, said, and two candidates none',
-    /"imageVariant":\["Media","Picture"\]/.test(pluginCode(gc, {}, { imageVariant: iv })) && /const imageOptionOf = function/.test(pluginCode(gc, {}))
+    /"imageVariant":\["Media","Picture"\]/.test(pluginCode(gc, {}, { imageVariant: iv }))
     && isDeepStrictEqual(imageOptionOf('Media', ['None', 'Picture'], ['Media', 'Picture']), { option: 'Picture' }) && imageOptionOf('Content', ['Photo'], ['Media', 'Picture']).option === null
     && imageOptionOf('Content', ['Text', 'Photo']).option === 'Photo' && /guessed by its name.*variants\.imageVariant/.test(imageOptionOf('Content', ['Text', 'Photo']).said)
     && imageOptionOf('Content', ['Photo', 'Image']).option === null && /say which in audit-settings variants\.imageVariant/.test(imageOptionOf('Content', ['Photo', 'Image']).said)
@@ -233,8 +244,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   placeVariants(set, comps, { w: 420, h: 160 });
   // covers to-figma: layout-none position-xy
   ok('…and the drawing puts each variant at its place in a set laid out by hand, at the library\'s size',
-    set.layoutMode === 'NONE' && comps[1].node.x === 300 && comps[1].node.y === 100 && set.width === 420 && set.height === 160
-    && /const placeVariants = /.test(code));
+    set.layoutMode === 'NONE' && comps[1].node.x === 300 && comps[1].node.y === 100 && set.width === 420 && set.height === 160);
   // a set the library lays out itself (snapshot 0.102.0 records its auto layout): laid out so, its variants in the
   // order of their places along it, a variant whose root fills filling it (2026-11-30: drawn by hand, FILL came back FIXED)
   {
@@ -274,10 +284,9 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     arrangementOf({ set: { w: 1, h: 1 }, get variants() { throw new Error('a broken delta'); } }, names) === null);
   // the walk records no fill, stroke or corner of a set (only its size): the set's own look is the drawing's, in either
   // arrangement
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
   // the drawing's own stroke on a set takes no room: counted in an auto layout set's layout, every variant sat 1 in and
   // each hugging side grew by 2 (2026-11-30); the walk records no stroke of a set, so none of the library's to follow
-  ok('a set\'s stroke is drawn in its layout only as the library\'s is (setStroke), said only of a set in auto layout (Figma refuses it on one without)', /if \(auto\) set\.strokesIncludedInLayout = !!st\.inLayout/.test(src));
+  // (a set with no auto layout is drawn, its stroke's room not said: asserted below on the drawing, where the stand-in refuses it)
   // the library's set keeping room for its own stroke (a project's radio: pad 24, every variant at 25, the set 506 x 74
   // for 504 x 72 of padding and variants): drawn taking that room, so each variant sits where the library's does and the
   // set hugs to its size (2026-12-02: 38 sets drawn 2 px short once the walk recorded their auto layout); a set whose
@@ -339,8 +348,18 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     const loose = radio(0, {}, [{ name: 'A=X', w: 24, h: 24, absolute: true, place: { x: 600, y: 0 } }]);
     ok('a vertical set on its padding, its narrower variants inside its widest, keeps no room; nor does one with a variant placed absolutely outside it',
       isDeepStrictEqual(unread(column), {}) && isDeepStrictEqual(unread(loose), {}), JSON.stringify([unread(column), unread(loose)]));
+  // a set with no auto layout is drawn with no error, its stroke's room not said (the stand-in refuses it on one, as Figma does); every set, in
+  // either arrangement, is styled alike: no fill, the purple dashed stroke, corners of 5
+  { const flat = arrangementOf(radio(1, { layout: 'NONE', strokes: ['#9747FF'], strokeSides: [1, 1, 1, 1], strokeAlign: 'INSIDE', strokesInLayout: true }), vn);
+    const styled = [];
+    for (const [how, arr] of [['at the library\'s places', older], ['no auto layout', flat], ['the grid', undefined]]) {
+      const { r, set } = await drawn(arr);
+      styled.push([how, !r.error && !!set && set.fills.length === 0 && set.strokes.length === 1 && JSON.stringify(set.dashPattern) === '[10,5]' && set.cornerRadius === 5]);
+    }
+    ok('…and the set drawn at the library\'s places, with no auto layout, or as the grid, is styled alike: no fill, a dashed stroke, corners of 5; no error where Figma refuses a stroke\'s room', styled.every(([, good]) => good), JSON.stringify(styled)); }
   }
-  ok('…and the set drawn at the library\'s places is styled as the grid\'s is', /\n  if \(!single\) \{\n[^\n]*\n    set\.fills = \[\];/.test(src) && (src.match(/set\.dashPattern = /g) || []).length === 1); }
+}
+
 // a False/True axis the library spells its own way (lower case, true first): derived, drawn and placed by that
 // spelling, so the drawn names find the library's places
 { const { createRequire } = await import('node:module');
@@ -370,9 +389,12 @@ ok('a component with no axes is one variant, at the grid\'s one cell', one.varia
   // (one read from code, a story's prop of one option, draws as before: a component)
   const coded = plan({ contract: 1, component: 'Arrow', code: { from: 'code' }, props: { dir: { type: 'enum', values: ['default'], default: 'default', figma: 'Dir' } }, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
   const spelt = plan({ contract: 1, component: 'Arrow', props: { dir: { type: 'enum', values: ['default'], default: 'default', figma: 'Dir' } }, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
-  ok('an enum of one value the library spelt is a set of one variant; one read from code or unspelt, and no axis, a component', arrow.variants.length === 1 && arrow.variants[0].name === 'Dir=Default' && arrow.asSet === true && one.asSet === false && coded.asSet === false && spelt.asSet === false
-    && /if \(comps\.length !== 1\) throw err/.test(pluginCode({ contract: 1, component: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {}))
-    && /comps\.length === 1 && !P\.asSet/.test(pluginCode({ contract: 1, component: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {})));
+  ok('an enum of one value the library spelt is a set of one variant; one read from code or unspelt, and no axis, a component', arrow.variants.length === 1 && arrow.variants[0].name === 'Dir=Default' && arrow.asSet === true && one.asSet === false && coded.asSet === false && spelt.asSet === false);
+  // …and drawn, the one a set of one variant is a component set, the others a component
+  { const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+    const kind = async (c) => { const f = fakeFigma(), r = await runOffline(pluginCode(c, {}), f); return r.error || f.nodes.filter((x) => /^COMPONENT/.test(x.type)).map((x) => x.type).join(); };
+    const one1 = { contract: 1, component: 'Arrow', props: { dir: { type: 'enum', values: ['default'], default: 'default', figmaValues: ['Default'], figma: 'Dir' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
+    ok('…drawn, an enum of one value the library spelt is a set; one read from code, and one with no axis, a component', await kind(one1) === 'COMPONENT,COMPONENT_SET' && await kind({ ...one1, code: { from: 'code' }, props: { dir: { type: 'enum', values: ['default'], default: 'default', figma: 'Dir' } } }) === 'COMPONENT' && await kind({ contract: 1, component: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }) === 'COMPONENT'); }
 }
 ok('and its drawing, a component of its own name, is held to it', verify(one, { variants: [{ variant: 'Divider', layers: { '(root)': { fill: 'C/line' } } }] }).map((r) => r.verdict).join() === 'same');
 
@@ -576,7 +598,8 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
   ok('…and hugHeld alike', JSON.stringify(hh.hugHeld) === '{"a.width":[{"size":"lg"}]}', JSON.stringify(hh.hugHeld));
   ok('one matcher says whether a combination holds at a point: every key it names alike, none named holds everywhere',
     holdsAt({ size: 'lg' }, { size: 'lg', on: true }) && holdsAt({}, { size: 'sm' }) && !holdsAt({ size: 'lg' }, { size: 'sm' }) && !holdsAt({ on: false }, { on: true })
-    && /notDrawn\.some\(\(x\) => holdsAt\(x, w\)\)/.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
+    && (() => { const t = { contract: 1, component: 'tag', props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
+      const cut = (invalid) => roundTrip({ ...t, invalid }, t).invalid; return cut([{ size: 'lg' }]) === 1 && !cut([{ size: 'lg', mood: 'x' }]) && cut([{}]) === 2; })());
   ok('only a contract read from code recolours an instance', plan(two).fromCode === false && plan({ ...two, code: { from: 'code' } }).fromCode === true);
 }
 
@@ -593,7 +616,7 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
 // a part turned a quarter is sized on the parent's axes in Figma: its own width by the vertical sizing, as derive reads it
 ok('a part turned a quarter sets its own width by Figma\'s vertical sizing and its height by the horizontal; any other by its own axes',
   JSON.stringify(sizingAxes({ rotation: 90 }, true)) === '[["width","layoutSizingVertical"],["height","layoutSizingHorizontal"]]' && sizingAxes({ rotation: -90 }, true)[0][1] === 'layoutSizingVertical'
-  && sizingAxes({ rotation: 45 }, true)[0][1] === 'layoutSizingHorizontal' && sizingAxes({}, true)[0][1] === 'layoutSizingHorizontal' && /const sizingAxes = function sizingAxes/.test(pluginCode(chipContract, {}))
+  && sizingAxes({ rotation: 45 }, true)[0][1] === 'layoutSizingHorizontal' && sizingAxes({}, true)[0][1] === 'layoutSizingHorizontal'
   // (only a part code draws in a wrapper, to-code turnedParts, carried to the drawing as P.turned)
   && sizingAxes({ rotation: 90 }, false)[0][1] === 'layoutSizingHorizontal' && /"turned":\[\]/.test(pluginCode(chipContract, {})));
 
@@ -759,8 +782,6 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     const dropped = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); for (const id of ['5:5', '5:6']) { __started(id); __given.push(id); } await __drop(); ${FAILED} return JSON.parse(__page.getSharedPluginData('toolkit.roundtrip', 'drawings'));`));
     ok('…a drawing refused as Figma busy removes the parts it made and never finished, the earlier drawing kept and still recorded',
       dropped !== 'held' && gone.includes('5:5') && gone.includes('5:6') && !gone.includes('1:1') && JSON.stringify(dropped.all) === '["1:1"]', { dropped, gone });
-    const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
-    ok("…and the drawing's own catch does so before it records the page (FAILED)", src.includes("catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed}"));
     // a read Figma refuses (rejects) is no proof a drawing is gone: the record's drawing, a failed one and an unsure one
     // all stay recorded, none removed
     reset();
@@ -1054,21 +1075,24 @@ delete globalThis.figma;
     JSON.stringify(await drawHeld('Size')) === '["V:b"]');
   // covers to-figma: var-color
   ok('…one that says no collection, or a list of them, binds the name\'s own', JSON.stringify(await drawHeld(null)) === '["V:a"]' && JSON.stringify(await drawHeld(['Brand', 'Size'])) === '["V:a"]');
-  ok('…a list is said, never bound silently by the name', /if \(held && Array\.isArray\(held\[n\]\)\) missing\.add\(/.test(pluginCode(chipContract, {})));
+  { const part = (collections) => bare({ t: { kind: 'text', parent: 'root', color: 'Text/inverse', collections: { 'Text/inverse': collections } } });
+    const names = { 'k-brand': 'Brand:Text/inverse', 'k-color': 'Color:Text/inverse' }, keys = { vars: { 'Text/inverse': 'k-brand' }, held: { 'Color\0Text/inverse': 'k-color' } };
+    const listed = await drawnOffline(part(['Brand', 'Color']), keys, { names }), named = await drawnOffline(part('Color'), keys, { names });
+    ok('…a list is said, never bound silently by the name', listed.missing.some((m) => /^Text\/inverse from Brand and Color/.test(m)) && listed.at('T').fills[0].boundVariables.color === 'var Brand:Text/inverse'
+      && !named.missing.filter(Boolean).length && named.at('T').fills[0].boundVariables.color === 'var Color:Text/inverse', JSON.stringify([listed.missing, named.missing])); }
   delete globalThis.figma;
 }
 {
   // a nested instance is exposed as the contract says, the library's API: one the walk read exposed (an icon with no
   // props among them), and no other; only a reading from code, which says none, offers the ones with props of their own
   const planned = plan({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon', exposed: true }, b: { kind: 'instance', parent: 'root', component: 'Box' } }, variants: [] }).variants[0].anatomy;
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const src = toFigmaSource();
   const line = src.split('\n').find((l) => /^\s*const exposes = \(e, props, walked\) =>/.test(l));
   const exposes = line && new Function(`${line.trim()} return exposes;`)();
   const none = {}, own = { 'Label#1:0': { type: 'TEXT' } }, axes = { Size: { type: 'VARIANT' } };
   ok('a nested instance is exposed where the contract says, with or without props, and nowhere else; from code, where it has props beyond its variants',
     !!exposes && planned.a.exposed === true && exposes(planned.a, none, true) === true && exposes(planned.b, own, true) === false
-    && exposes({}, own, false) === true && exposes({}, axes, false) === false && exposes({ exposed: true }, none, false) === false
-    && src.includes('exposes(e, n.componentProperties, P.walked)'));
+    && exposes({}, own, false) === true && exposes({}, axes, false) === false && exposes({ exposed: true }, none, false) === false);
   // (review: a contract made in the editor, with a key but no walked node, or read from code says no exposure, so the
   // props rule holds there; only one read from a walk is drawn as it says)
   const walkedOf = (extra) => plan({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' } }, variants: [], ...extra }).walked;
@@ -1080,15 +1104,14 @@ delete globalThis.figma;
   // an instance that stops its component's clip (rules.mjs UNCLIPPED, `visible`) reaches the drawing as said, where the
   // placed layer's look sets clipsContent to whether the contract says hidden: false for visible
   const drawnB = plan({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Box', overflow: 'visible' } }, variants: [] }).variants[0].anatomy.b;
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const src = toFigmaSource();
   const line = src.split('\n').find((l) => /^\s*const clipOver = \(n, e\) =>/.test(l));
   const clipOver = line && new Function(`${line.trim()} return clipOver;`)();
   const node = (c) => ({ name: 'B', clipsContent: c });
   const after = (c, e) => { const n = node(c); clipOver(n, e); return n.clipsContent; };
   // covers to-figma: clips-content
   ok('an instance said unclipped is planned so, and its clip set off where it clips; hidden sets it on; unsaid leaves it',
-    drawnB.overflow === 'visible' && !!clipOver && after(true, { overflow: 'visible' }) === false && after(false, { overflow: 'hidden' }) === true && after(true, {}) === true
-    && /clipOver\(n, e\);\n\s*const lookOver|lookOver = async \(n, e\) => \{[\s\S]{0,4000}?clipOver\(n, e\);/.test(src));
+    drawnB.overflow === 'visible' && !!clipOver && after(true, { overflow: 'visible' }) === false && after(false, { overflow: 'hidden' }) === true && after(true, {}) === true);
   // an instance whose styling stays as walked (asWalked: its main not resolved), as that component, is planned so, and its
   // unsaid clip is none (the library's icon whose clip an override turned off, drawn clipping as its main does)
   const walkedPlan = (asWalked) => plan({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icons/dot', key: 'k1' } }, variants: [], ...(asWalked && { asWalked }) }).variants[0].anatomy.i;
@@ -1123,16 +1146,11 @@ delete globalThis.figma;
   { const base = { contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icons/dot', key: 'k1', width: 20, height: 20 } }, variants: [], asWalked: { i: ['Icons/dot#k1'] } };
     const noted = { ...base, clipFolded: { i: [{}] } };
     ok('a contract with the clip note and one without round-trip to no rows', roundTrip(noted, base).rows.length === 0 && roundTrip(base, noted).rows.length === 0 && roundTrip(noted, noted).rows.length === 0); }
-  // a reading from code states its clip too, though no other look of it is applied (lookOver skipped for it)
-  ok('a reading from code sets a placed layer\'s and a placed instance\'s clip, and nothing more of its look',
-    src.includes("if (e.kind !== 'text' && P.fromCode) clipOver(n, e);\n    if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e);")
-    && src.includes("else if (P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') clipOver(n, e);"));
 }
 {
   // a layer, or a layer kept inside an instance, said to blend (or to set its component's blend back, rules.mjs
   // UNBLENDED `normal`) has its mode set where it differs: normal as pass-through on a frame, instance or group, so its
   // blending children are not isolated, and as normal on a shape or text; at creation and in every kept layer's override
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
   const after = (type, m, e) => { const n = { type, blendMode: m }; blendLook(n, e); return n.blendMode; };
   // covers to-figma: blend-standard
   ok('a hyphenated blend, as CSS writes it, is set in Figma\'s spelling', after('RECTANGLE', 'NORMAL', { blend: 'color-dodge' }) === 'COLOR_DODGE');
@@ -1141,14 +1159,12 @@ delete globalThis.figma;
     after('INSTANCE', 'DARKEN', { blend: 'normal' }) === 'PASS_THROUGH' && after('FRAME', 'DARKEN', { blend: 'normal' }) === 'PASS_THROUGH' && after('GROUP', 'DARKEN', { blend: 'normal' }) === 'PASS_THROUGH'
     && after('RECTANGLE', 'DARKEN', { blend: 'normal' }) === 'NORMAL' && after('TEXT', 'MULTIPLY', { blend: 'normal' }) === 'NORMAL'
     && after('FRAME', 'PASS_THROUGH', { blend: 'normal' }) === 'PASS_THROUGH' && after('VECTOR', 'NORMAL', { blend: 'normal' }) === 'NORMAL' && after('FRAME', 'DARKEN', {}) === 'DARKEN'
-    && after('FRAME', 'PASS_THROUGH', { blend: 'multiply' }) === 'MULTIPLY'
-    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?blendLook\(n, e\);/.test(src) && src.includes("if (e.opacity != null) await num(n, 'opacity', e.opacity);\n      blendLook(n, e);")
-    && src.includes('const blendLook = ${blendLook.toString()};'));
+    && after('FRAME', 'PASS_THROUGH', { blend: 'multiply' }) === 'MULTIPLY');
 }
 {
   // a layer kept inside a placed instance at an opacity of its own (a disabled state's glyph at 0.38 inside its icon, a
   // slider's stop dot): set in the kept layer's override, as its paint is, where it differs; unsaid, its component's stands
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const src = toFigmaSource();
   const lineOf = (name) => src.split('\n').find((l) => new RegExp(`^\\s*const ${name} = async \\(`).test(l));
   const vars = { 'Opacity/disabled': { id: 'V:dis' } }, set = [];
   const opacityOver = lineOf('opacityOver') && new Function('V', 'K', `${lineOf('num').trim()} ${lineOf('opacityOver').trim()} return opacityOver;`)(async (t) => vars[t] || null, { values: { 'Opacity/disabled': 38, 'Opacity/raw': 38 } });
@@ -1158,14 +1174,13 @@ delete globalThis.figma;
     !!opacityOver && (await after({}, { opacity: 0.38 })).opacity === 0.38 && (await after({}, { opacity: 'Opacity/raw' })).opacity === 0.38
     && (await after({}, { opacity: 'Opacity/disabled' })).boundVariables.opacity.id === 'V:dis'
     && (set.length = 0, await after({ opacity: 0.3799999952316284 }, { opacity: 0.38 }), await after({ boundVariables: { opacity: { id: 'V:dis' } } }, { opacity: 'Opacity/disabled' }), set.length === 0)
-    && (await after({ opacity: 0.333 }, { opacity: 0.33 })).opacity === 0.333 && (await after({ opacity: 0.5 }, {})).opacity === 0.5 && (await after({ opacity: 0.5 }, { opacity: 0.38 })).opacity === 0.38
-    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
+    && (await after({ opacity: 0.333 }, { opacity: 0.33 })).opacity === 0.333 && (await after({ opacity: 0.5 }, {})).opacity === 0.5 && (await after({ opacity: 0.5 }, { opacity: 0.38 })).opacity === 0.38);
 }
 {
   // 2026-12-01: a nested instance the contract says is exposed that Figma refuses to expose (its props reference none of
   // its layers), or leaves unexposed, was passed in silence, and its exposure read back as a difference no one named:
   // said as a row, with Figma's words
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const src = toFigmaSource();
   const line = src.split('\n').find((l) => /^\s*const expose = \(/.test(l));
   const run = (n, said = true) => { const missing = new Set(); new Function(`${line.trim()} return expose;`)()(n, { name: 'Shortcut' }, missing, said); return [n.isExposedInstance, [...missing]]; };
   const takes = { isExposedInstance: false }, refuses = { get isExposedInstance() { return false; }, set isExposedInstance(v) { throw new Error('in set_isExposedInstance: no property references its layers'); } };
@@ -1173,8 +1188,7 @@ delete globalThis.figma;
   // covers to-figma: nested-instance
   ok('a nested instance exposed where the contract says: set; refused or left unexposed, said with why, never silent',
     !!line && JSON.stringify(run(takes)) === '[true,[]]' && /^Shortcut's exposure \(in set_isExposedInstance: no property references its layers\)$/.test(run(refuses)[1][0] || '')
-    && /^Shortcut's exposure \(Figma left it unexposed\)$/.test(run(ignores)[1][0] || '')
-    && src.includes('exposes(e, n.componentProperties, P.walked)) expose(n, e, missing, P.walked && e.exposed === true);'), [run(takes), run(refuses), run(ignores)]);
+    && /^Shortcut's exposure \(Figma left it unexposed\)$/.test(run(ignores)[1][0] || ''), [run(takes), run(refuses), run(ignores)]);
   // (review: a contract read from code or made in the editor only tries an instance with props: no row where it will not take)
   ok('…a contract not read from a walk tries, and says nothing where Figma refuses or leaves it unexposed', !!line && !run(refuses, false)[1].length && !run(ignores, false)[1].length && run(takes, false)[0] === true);
 }
@@ -1183,20 +1197,19 @@ delete globalThis.figma;
   // that states no colour style has none: the walk records one wherever a layer has it. A time picker's option text
   // whose fills the library set by hand kept its component's style in the drawing (76 rows). Detached with the others
   // at the end; one that states a style, a nested instance (its own component's), or one with none, is left
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const src = toFigmaSource();
   const line = src.split('\n').find((l) => /^\s*const unstyleOpen = \(/.test(l));
   const run = (n, e) => { const toFill = []; new Function('toFill', `${line.trim()} return unstyleOpen;`)(toFill)(n, e); return toFill.map((x) => x[1].id); };
   ok('an open instance\'s layer that states no colour style has its component\'s detached; one stating a style, an instance, or one with none, is left',
     !!line && JSON.stringify(run({ type: 'TEXT', fillStyleId: 'S:1' }, { kind: 'text' })) === '[""]' && run({ type: 'TEXT', fillStyleId: 'S:1' }, { kind: 'text', fillStyle: 'Text/x' }).length === 0
-    && run({ type: 'INSTANCE', fillStyleId: 'S:1' }, { kind: 'instance' }).length === 0 && run({ type: 'TEXT', fillStyleId: '' }, { kind: 'text' }).length === 0
-    && /if \(host && \(variant\.anatomy\[host\] \|\| \{\}\)\.open\) \{ unpaintOpen\(at, e\); unstyleOpen\(at, e\); \}/.test(src));
+    && run({ type: 'INSTANCE', fillStyleId: 'S:1' }, { kind: 'instance' }).length === 0 && run({ type: 'TEXT', fillStyleId: '' }, { kind: 'text' }).length === 0);
 }
 {
   // 2026-12-01: a placed instance whose library overrides its bound padding with the same number, unbound (an icon's
   // `space/0` padding set to a literal 0): the drawing kept the binding, as the number was the same, so the drawn
   // instance held no override and its insides read as missing. A raw number where a variable is bound differs, and is
   // written unbound; a contract read from code, whose numbers are never bindings, leaves a binding as it is
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const src = toFigmaSource();
   const lineOf = (name) => src.split('\n').find((l) => new RegExp(`^\\s*const ${name} = async \\(`).test(l));
   const vars = { 'space/0': { id: 'V:s0' } };
   const make = (P) => lineOf('differs') && new Function('V', 'K', 'P', 'n', `${lineOf('num').trim()} ${lineOf('differs').trim()} return { differs, num };`);
@@ -1228,7 +1241,6 @@ delete globalThis.figma;
     && refused.visible === false && /State-layer \(its visibility: locked\)/.test(refused.missing[0] || '') && !hiddenShown.missing.length,
     { hiddenShown, offByDefault, onByDefault, refused });
   // (and the drawing runs it on each such layer, before its overrides)
-  ok('…the drawing runs it on each layer it finds inside an instance', pluginCode(chipContract, {}).includes('const shownInside = ') && /nodes\[id\] = at;\n\s*shownInside\(at, e, P\.booleans, missing\);\n\s*await override\(at, e\);/.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
 }
 
 // a drawing compared with the component it was derived from, field by field: what it named otherwise or left out
@@ -1280,16 +1292,7 @@ delete globalThis.figma;
   ok('an update in place is one script that parses, saving a version before it changes anything', parsed && code.indexOf('saveVersionHistoryAsync') < code.indexOf('const P =') && code.includes('"1:2"'));
 }
 
-{
-  // a drawing made inside the library's own file, which is not published: every import by key is asked of the file's
-  // own components, sets, styles and variables first, listed only when the runner says the file is the library's
-  const code = pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
-  const at = [...code.matchAll(/figma\.(?:variables\.)?import\w+ByKeyAsync\(/g)].map((m) => m.index);
-  const unowned = at.filter((i) => !/own\([^\n]*$/.test(code.slice(Math.max(0, i - 160), i)));
-  const block = code.slice(code.indexOf('if (K.ownFile) {'), code.indexOf('const lib = K.vars'));
-  ok('a listing of the file that stalls or fails is never a token unbound (it is not under tried, so no patch is refused): it stops the drawing, naming itself, its silence the breaker\'s (a read of the file\'s own)', block.length > 0 && !block.includes('tried(') && block.includes("answer(what, f, 'local')"));
-  ok('every import by key is asked of the open file first, and the file is listed only when it is the library', at.length > 0 && !unowned.length && /if \(K\.ownFile\) \{/.test(code) && code.includes('getLocalVariablesAsync'));
-}
+// (a drawing made inside the library's own file: its lookups run only with the file as the library, which the stand-in does not draw; held in the DELIBERATE block at the end)
 
 {
   // Review of 30 October 2026: --verify rewrote <report>.drawn.json with a new time on every run, nothing else changed
@@ -1897,15 +1900,14 @@ delete globalThis.figma;
   ok('…and drops one only the other file records',
     !j(walkedAs(one('Top', [text(sizes())]), knownOf(twoFiles, noMate, '9.9.9', { file: 'A', fileOf }))).includes('"fontSize"'));
 }
-{ // (review 2026-11-24) the readback was derived under the scratch file's settings (house defaults), the library's contract
-  // under its own: every derive in to-figma takes the component's own library options, keyed by its folder
-  const fsm = await import('node:fs');
-  const src = fsm.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
-  ok('no derive in to-figma is keyed by the file drawn into', !/deriveOptions\(contractRouter\.auditContext\(where\.doc\), into/.test(src));
-  // (review 2026-11-24) a new text's font is the one Figma gives it, asked of Figma, and eval's benign font row is any
-  // font's: no font is named in either
-  const evalSrc = fsm.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8');
-  ok('no font is named in to-figma or eval', !/['"(]Inter\b/.test(src) && !/['"(]Inter\b/.test(evalSrc)); }
+{ // (review 2026-11-24) a new text's font is the one Figma gives it, asked of Figma: no font is named by the drawing (the stand-in's
+  // new text is made in a font of its own, and that is the one the drawing loads)
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const f = fakeFigma(), loads = [], make = f.figma.createText, load = f.figma.loadFontAsync;
+  f.figma.createText = () => { const t = make(); t.__set('fontName', { family: 'Zeta', style: 'Plain' }); return t; };
+  f.figma.loadFontAsync = async (x) => { loads.push(`${x.family} ${x.style}`); return load(x); };
+  const r = await runOffline(pluginCode(bare({ t: { kind: 'text', parent: 'root', content: 'Hi' } }), {}), f);
+  ok('a new text\'s font is the one Figma gave it, asked of Figma: no font is named by the drawing', !r.error && loads.length > 0 && loads.every((x) => x === 'Zeta Plain') && r.shape['X/T'].characters === 'Hi', JSON.stringify([r.error, loads])); }
 { // 2026-11-22: with two platforms an index holds one name twice: --patch read the first's figma.json, so it refused
   // an unchanged library and passed a change
   const to = await import('./to-figma.mjs');
@@ -1938,7 +1940,7 @@ delete globalThis.figma;
   // the plugin code runs in Figma, where nothing this module imports exists: every imported helper it names (the
   // drawing's and an update's, RUNTIME and PATCH_*) is written out at the script's top level, where all of them see it
   // (a drawing stopped on "bareProp is not defined" the first time a placed instance set its props)
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const src = toFigmaSource();
   const imported = [...src.matchAll(/^import \{([^}]+)\} from/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s+as\s+/).pop()));
   const code = pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {}, { before: PATCH_BEFORE('1:2'), after: PATCH_AFTER, failed: PATCH_FAILED });
   const named = imported.filter((n) => new RegExp(`(^|[^.\\w])${n}\\b`).test(code.replace(/^const \w+ = .*$/gm, '')));
@@ -1949,51 +1951,53 @@ delete globalThis.figma;
 
 {
   // in the library's own file a drawing's page is marked as the round trip's, never the library's own page of that name
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
-  ok('in the library\'s own file the keys of what other libraries lent are taken from the copies its own component uses, never a drawing\'s',
-    src.includes("await listing('what its own component takes from other libraries'") && src.includes("(n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n)") && !src.includes('}, 30000);')
-    && src.includes('ownKeys.set(x.key, x); want.delete(x.key);') && src.includes('for (const id of styleIdsOf(n)) styleIds.add(id);') && src.includes('if (++walked > LAYERS) throw') && !/until|Date\.now\(\) >/.test(src.slice(src.indexOf('if (K.ownFile) {'), src.indexOf('const lib = K.vars'))));
+  // (the own-file lookup of what other libraries lent runs in the library's file only: the stand-in draws with ownFile off. Its wiring is held in the one DELIBERATE block at the end)
   ok('a variable at the top of its collection is a variable where the project names it, a literal never',
     (() => { const v = varNamer(['layer-hover (contextual)']); return v('layer-hover (contextual)') && v('Colour/Primary') && !v('#808080') && !v('16px (1rem)') && !varNamer()('layer-hover (contextual)'); })()
     && needs({ variants: [{ anatomy: { root: { background: 'layer-hover (contextual)' } } }] }, varNamer(['layer-hover (contextual)'])).vars.includes('layer-hover (contextual)')
-    && src.includes("n in lib)) return null;") && src.includes('Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))') && src.includes("(K.vars && t in K.vars))) names.add(t);"));
-  ok('a lent text style whose copy withholds its font is drawn in the font of a text that uses it',
-    src.includes("typeof st.fontName === 'symbol' ? lentFont.get(st.key)") && src.includes('fonts[JSON.stringify(fontOf(st))]'));
+    && await (async () => { const r = await drawnOffline(bare({ b: { kind: 'container', parent: 'root', background: 'layer-hover (contextual)' }, c: { kind: 'container', parent: 'root', background: '#808080' } }), { vars: { 'layer-hover (contextual)': 'k-lh' } }, { names: { 'k-lh': 'layer-hover (contextual)' } });
+      return r.at('B').fills[0].boundVariables.color === 'var layer-hover (contextual)' && !r.at('C').fills[0].boundVariables; })());
   { const W = (await import('node:module')).createRequire(import.meta.url)('../tokens/dtcg.js').WEIGHTS, L = [['G', 'Regular'], ['G', 'Semi Bold'], ['G', 'Semi Bold Italic'], ['G', 'Italic'], ['O', 'DemiBold']].map(([family, style]) => ({ fontName: { family, style } }));
     ok('a text no style names takes the face of its weight and slant that Figma lists for the family, however the font spells it; none listed, none',
       JSON.stringify([faceFor(L, 'G', 'semibold', false, W), faceFor(L, 'G', 'semibold', true, W), faceFor(L, 'G', 'regular', true, W), faceFor(L, 'O', 'semibold', false, W)].map((x) => x.style)) === '["Semi Bold","Semi Bold Italic","Italic","DemiBold"]'
       && faceFor(L, 'G', 'bold', false, W) === null && faceFor(L, 'Absent', 'regular', false, W) === null
       && faceFor([{ fontName: { family: 'U', style: 'Ultra Bold' } }, { fontName: { family: 'U', style: 'Extra Bold' } }], 'U', 'extrabold', false, W).style === 'Extra Bold'); }
-  ok('a text no style names is drawn in its values\' face, size and line height; a placed text keeps its resizing',
-    src.includes("n.fontName = lit.fontName; n.fontSize = lit.size;") && src.includes("n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize"));
-  ok('a Figma contract\'s graphic with no shape, parts, icon or corners is a vector, never a frame (one read from code stays a frame); no vector keeps Figma\'s own stroke; a line a stretch sizes is drawn that long',
-    src.includes("else if (e.kind === 'graphic' && !P.fromCode && !e.asset && e.radius == null && !e.full && !ids.some((x) => variant.anatomy[x].parent === id)) {") && (src.match(/n = unplaced\(figma\.createVector\(\)\); n\.strokes = \[\];/g) || []).length === 3
-    && src.includes("const along = e.height === 0 ? (c.horizontal === 'stretch' && at.end != null ? w : null)"));
+  { const r = await drawnOffline(bare({ t: { kind: 'text', parent: 'root', typography: 'literal 14/20 bold Brand Sans', content: 'Hi' } }), {}, { families: ['Brand Sans'] }), t = r.at('T');
+    ok('a text no style names is drawn in its values\' face, size and line height',
+      t.fontName.family === 'Brand Sans' && /^bold$/i.test(t.fontName.style) && t.fontSize === 14 && t.lineHeight.value === 20 && t.lineHeight.unit === 'PIXELS' && !r.missing.length, JSON.stringify([t, r.missing])); }
+  { const g = { g: { kind: 'graphic', parent: 'root', width: 8, height: 8 } };
+    const line = { kind: 'graphic', parent: 'root', shape: 'line', width: 5, height: 0, position: 'absolute', absolute: { x: 10, y: 2, end: 10 }, constraints: { horizontal: 'stretch', vertical: 'min' } };
+    const [fig, code, stretched] = [await drawnOffline(bare(g)), await drawnOffline(bare(g, { code: { from: 'code' } })), await drawnOffline(bare({ l: line }))];
+    ok('a Figma contract\'s graphic with no shape, parts, icon or corners is a vector, never a frame (one read from code stays a frame); no vector keeps Figma\'s own stroke; a line a stretch sizes is drawn that long',
+      fig.at('G').type === 'VECTOR' && fig.at('G').strokes.length === 0 && code.at('G').type === 'FRAME' && stretched.at('L').type === 'LINE' && stretched.at('L').width === 80 && stretched.at('L').height === 0, JSON.stringify([fig.at('G'), code.at('G'), stretched.at('L')])); }
   { // a line the library drew as Figma's line is drawn as one (its length its width, no height, never resized to a box), and
     // a rectangle stays one at no width or height, both before a box of no width or height is taken for a vector line
-    const at = (s) => src.indexOf(s), zero = at("else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0))");
+    const r = await drawnOffline(bare({ l: { kind: 'graphic', parent: 'root', shape: 'line', width: 20, height: 0 }, r: { kind: 'graphic', parent: 'root', shape: 'rectangle', width: 0, height: 4 }, z: { kind: 'graphic', parent: 'root', width: 0, height: 5 } }));
     ok('a line is drawn as Figma\'s line and a rectangle as one at any size, before a zero-size box becomes a vector; a line is only ever sized along its length',
-      zero > 0 && at("e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createLine()); n.strokes = []; n.resize(px(e.width) || 1, 0); }") > 0 && at("e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createLine())") < zero
-      && at("e.shape === 'rectangle') n = unplaced(figma.createRectangle());") > 0 && at("e.shape === 'rectangle') n = unplaced(figma.createRectangle());") < zero
-      && src.includes("n.type !== 'VECTOR' && n.type !== 'LINE') n.resize(") && src.includes("if (n.type === 'LINE') { if (w > 0 && Math.abs(w - n.width) > 0.01) n.resize(w, 0); }")); }
-  ok('a graphic with paths of its own is drawn with them, a dot round as given and not its box, whatever its corners or size; one with parts is not',
-    plan({ contract: 1, component: 'dot', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', width: 8, height: 8, paths: [{ windingRule: 'NONE', data: 'M 8 4 C 8 6.21 6.21 8 4 8 Z' }] } }, variants: [] }, {}).variants[0].anatomy.dot.paths[0].data === 'M 8 4 C 8 6.21 6.21 8 4 8 Z'
-    && src.includes("else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createVector()); n.strokes = []; n.vectorPaths = e.paths; if (e.vertexRadii) await roundVertices(n, e, missing); }")
-    && src.indexOf('n.vectorPaths = e.paths;') < src.indexOf("else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0))")
+      r.at('L').type === 'LINE' && r.at('L').width === 20 && r.at('L').height === 0 && r.at('R').type === 'RECTANGLE' && r.at('R').height === 4 && r.at('Z').type === 'VECTOR', JSON.stringify([r.at('L'), r.at('R'), r.at('Z')])); }
+  { const P = [{ windingRule: 'NONE', data: 'M 8 4 C 8 6.21 6.21 8 4 8 Z' }];
     // (sized to its part, which scales its paths, where the part's size is not theirs: in the flow and placed out of it)
-    && src.includes("else if (n.type === 'VECTOR' && e.paths && px(e.width) > 0 && px(e.height) > 0 && (Math.abs(px(e.width) - n.width) > 0.01 || Math.abs(px(e.height) - n.height) > 0.01)) n.resize(px(e.width), px(e.height));")
-    && src.includes("if ('resize' in n && (n.type !== 'VECTOR' || (e.paths && w > 0 && h > 0)) && (Math.abs(w - n.width) > 0.01"));
-  ok('an empty auto layout that hugs is drawn at the size it kept while empty, else at its padding, never Figma\'s 100 for an empty frame',
-    // (one with no padding either keeps Figma's size: a frame drawn by hand or in the editor stays there to drop into)
-    src.includes("const side = (f, v, room) => (onlyEmpty.has(f) ? px(e[f]) : v === 'hug' && room > 0 ? room : null);")
-    && src.includes("n.resize(side('minWidth', e.width, n.paddingLeft + n.paddingRight) ?? n.width, side('minHeight', e.height, n.paddingTop + n.paddingBottom) ?? n.height);"));
-  ok('a placed instance takes its own fill, stroke, corners, shadow and clipping, and a layer inside one its stroke\'s weights and place, never its colour alone; neither from a contract read from code',
-    src.includes("if (!P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') { const kept = await styledAs(n, e); if (!kept) await paintIf(n, 'fills', e.background); styleFill(n, e, e.background, kept); await lookOver(n, e); }")
-    && src.includes("if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e);") && src.includes("await lookOver(n, e); else if (e.border === P.cleared) clearedLook(n, { border: e.border }, P.cleared); else if (e.border && e.border.color) await paintIf(n, 'strokes', e.border.color);")
-    && src.includes("for (const [i, f] of fields.entries()) if (!(await sameNum(n, f, side(i)))) await num(n, f, side(i));"));
-  ok('a shadow an instance clears empties its effects, the style with them; none is never an effect style looked up',
-    src.includes("if (e.shadow === P.cleared) { if ('effects' in n && n.effects.length) n.effects = []; }") && src.includes('if (e.shadow === P.cleared) n.effects = [];')
-    && !needs({ component: 'X', props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Y', shadow: 'none' } }, variants: [] }).effects.includes('none'));
+    const r = await drawnOffline(bare({ dot: { kind: 'graphic', parent: 'root', width: 8, height: 8, radius: 4, paths: P }, big: { kind: 'graphic', parent: 'root', width: 20, height: 12, paths: P },
+      held: { kind: 'graphic', parent: 'root', width: 8, height: 8, paths: P }, 'held/part': { kind: 'graphic', parent: 'held', width: 2, height: 2 } }));
+    ok('a graphic with paths of its own is drawn with them, a dot round as given and not its box, whatever its corners or size; one with parts is not',
+      ['Dot', 'Big'].every((n) => r.at(n).type === 'VECTOR' && r.at(n).vectorPaths.length === 1 && r.at(n).vectorPaths[0].data === P[0].data && r.at(n).vectorPaths[0].windingRule === 'NONE')
+      && r.at('Big').width === 20 && r.at('Big').height === 12 && r.at('Held').type === 'FRAME', JSON.stringify([r.at('Dot'), r.at('Big'), r.at('Held')])); }
+  { // (one with no padding either keeps Figma's size: a frame drawn by hand or in the editor stays there to drop into)
+    const box = (e) => ({ kind: 'container', parent: 'root', width: 'hug', height: 'hug', layout: { direction: 'row', gap: 0, ...e } });
+    const r = await drawnOffline(bare({ padded: box({ padding: { top: 4, end: 6, bottom: 4, start: 6 } }), none: box({}), kept: { ...box({ padding: { top: 4, end: 6, bottom: 4, start: 6 } }), minWidth: 30, whileEmpty: ['minWidth'] } }));
+    ok('an empty auto layout that hugs is drawn at the size it kept while empty, else at its padding, never Figma\'s 100 for an empty frame',
+      r.at('Padded').width === 12 && r.at('Padded').height === 8 && r.at('Kept').width === 30 && r.at('Kept').height === 8 && r.at('None').width === 100 && r.at('None').height === 100, JSON.stringify([r.at('Padded'), r.at('Kept'), r.at('None')])); }
+  { const look = { kind: 'instance', parent: 'root', component: 'Box', key: 'k-box', background: 'C/a', border: { color: 'C/b', width: 2, align: 'inside' }, radius: 6, overflow: 'visible' };
+    const keys = { variants: { Box: { Box: 'k-box' } }, vars: { 'C/a': 'k-a', 'C/b': 'k-b' } }, names = { 'k-a': 'C/a', 'k-b': 'C/b' };
+    const fig = (await drawnOffline(bare({ i: look }), keys, { names })).at('I'), code = (await drawnOffline(bare({ i: look }, { code: { from: 'code' } }), keys, { names })).at('I');
+    ok('a placed instance takes its own fill, stroke, corners, shadow and clipping, and a layer inside one its stroke\'s weights and place, never its colour alone; neither from a contract read from code',
+      fig.fills[0].boundVariables.color === 'var C/a' && fig.strokes[0].boundVariables.color === 'var C/b' && ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].every((f) => fig[f] === 2)
+      && fig.topLeftRadius === 6 && fig.bottomRightRadius === 6 && fig.clipsContent === false
+      && !code.fills && !code.strokes.length && code.topLeftRadius === undefined && code.strokeTopWeight === undefined, JSON.stringify([fig, code])); }
+  { const cleared = await drawnOffline(bare({ i: { kind: 'instance', parent: 'root', component: 'Y', key: 'k-y', shadow: 'none' } }), { variants: { Y: { Y: 'k-y' } } });
+    ok('a shadow an instance clears empties its effects, the style with them; none is never an effect style looked up',
+      !(cleared.at('I').effects || []).length && !cleared.at('I').effectStyleId && !cleared.missing.some((m) => /none/.test(m))
+      && !needs({ component: 'X', props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Y', shadow: 'none' } }, variants: [] }).effects.includes('none'), JSON.stringify([cleared.at('I'), cleared.missing])); }
   // an instance that clears its component's colour style or stroke (`none`, rules.mjs CLEARED): the style detached, no
   // strokes; `none` never looked up as a style's name
   const node = () => ({ type: 'INSTANCE', fillStyleId: 'S:1', strokes: [{ type: 'SOLID' }], fills: [{ type: 'SOLID' }] });
@@ -2002,17 +2006,12 @@ delete globalThis.figma;
   const c = { type: 'INSTANCE', fillStyleId: '', strokes: [] }, rc = clearedLook(c, { fillStyle: 'none', border: 'none' }, 'none');
   ok('a placed instance whose colour style or stroke the contract clears has its style detached and its strokes none',
     ra.detach && a.strokes.length === 0 && a.fills.length === 1 && !rb.detach && b.strokes.length === 1 && !rc.detach && rc.handled.fill && rc.handled.stroke && !rb.handled.fill && !rb.handled.stroke
-    && src.includes('const clearedLook = ${clearedLook.toString()};'.replace('${clearedLook.toString()}', clearedLook.toString())) && (src.match(/clearedLook\(n, \{/g) || []).length === 3
-    && src.includes("const fillNames = [...new Set(els.map((e) => e.fillStyle).filter((x) => x && x !== P.cleared))];")
     && !needs({ variants: [{ anatomy: { b: { kind: 'instance', component: 'B', fillStyle: 'none', border: 'none' } } }] }).fillStyles.length
     && plan({ component: 'Card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }).cleared === 'none');
-  ok('the walk\'s page-qualified name of a drawing on the round trip page is the component\'s own, that exact prefix only',
-    src.includes('if (comp && comp.name === `${pageName}/${p.name}`) comp.name = p.name;'));
-  ok('a drawing in the library\'s own file goes on a page of its own, which every reader of the drawing asks for',
-    drawingPage('Button', true) === 'Round trip · Button' && drawingPage('Button', false) === 'Button'
-    && src.includes('before: BEFORE(drawingPage(p.name, own), token)') && src.includes('own: !!libKey && into === libKey, patch: target') && src.includes('${JSON.stringify(pageName)});')
-    && !/children\.find\(\(x\) => x\.name === \$\{JSON\.stringify\(p\.name\)\}\)/.test(src)
-    && /DRAWN\(spec\.name, drawingPage\(spec\.name, own\)\)/.test(fs.readFileSync(new URL('./looks.mjs', import.meta.url), 'utf8')));
+  { const c = bare({}, { component: 'Button' }), page = (own) => runCode(c, {}, { own });
+    ok('a drawing in the library\'s own file goes on a page of its own, which every reader of the drawing asks for (the code drawRun runs names it; the page\'s own name is not the design\'s)',
+      drawingPage('Button', true) === 'Round trip · Button' && drawingPage('Button', false) === 'Button'
+      && page(true).includes('__page.name = "Round trip · Button";') && page(false).includes('__page.name = "Button";') && !page(false).includes('__page.name = "Round trip')); }
 }
 
 {
@@ -2031,25 +2030,26 @@ delete globalThis.figma;
     && JSON.stringify(roundTrip(icon({ fillStyle: 'Sys/on' }), icon({})).rows.map((r) => [r.at, r.library, r.drawn])) === '[["icon.fillStyle","Sys/on",null]]');
   ok('which collection a bound name came from is never a row: a drawing or a reading from code holds none', !roundTrip({ ...lib, anatomy: { root: { ...lib.anatomy.root, collections: { 'C/error': 'Shades 1' } } } }, lib).rows.length);
   ok('…the styles a plan paints with are among what it needs keys for', JSON.stringify(needs({ variants: [{ anatomy: lib.anatomy }] }).fillStyles) === '["Sys/error"]');
-  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
-  ok('…applied by its key once the layer is painted, taken in the library\'s own file from its styles and the copies its own component uses, looked up where the library uses it',
-    src.includes('n.setFillStyleIdAsync(st.id)') && src.includes("await listing(\"this file's colour styles\", () => figma.getLocalPaintStylesAsync());")
-    && src.includes('for (const id of styleIdsOf(n)) styleIds.add(id);') && src.includes('fillStyles[ps.name] = ps.key'));
+  { const cols = (c) => ({ fillStyles: { 'Sys/error': 'k-sys' }, fillStyleColours: { 'Sys/error': c }, vars: { 'C/error': 'k-e' } }), part = { b: { kind: 'container', parent: 'root', background: 'C/error', fillStyle: 'Sys/error' } };
+    const [same, other] = [await drawnOffline(bare(part), cols(['C/error']), { names: { 'k-e': 'C/error' } }), await drawnOffline(bare(part), cols(['C/other']), { names: { 'k-e': 'C/error' } })];
+    ok('…applied by its key once the layer is painted (the colour kept bound beside it)', same.at('B').fillStyleId === 'S:k-sys' && same.at('B').fills[0].boundVariables.color === 'var C/error');
+    // (the style and the colour are two sources: a style is set only where its recorded colour is the part's)
+    ok('…and the drawing sets one only where that colour is the part\'s, else draws the colour and says so',
+      !other.at('B').fillStyleId && other.at('B').fills[0].boundVariables.color === 'var C/error' && other.missing.includes('colour style Sys/error (it no longer matches its colour: the colour drawn)') && !same.missing.length, JSON.stringify([other.at('B'), other.missing]));
+    // (its key looked up in the library, never claimed from the snapshot's recorded one)
+    const tfs = { collections: { C: { modes: ['L'], values: { L: { 'C/error': 'rgb(255 0 0)' } } } }, paintStyles: [{ name: 'Sys/error', key: 'k-from-the-snapshot', paints: [{ type: 'SOLID', color: 'C/error' }] }] };
+    const wanted = storeKeys(needs({ variants: [{ anatomy: lib.anatomy }] }), tfs, {});
+    ok('…a style\'s key is asked of the library, never taken from the snapshot\'s', !Object.keys(wanted.fillStyles || {}).length && wanted.missing.fillStyles.includes('Sys/error'), JSON.stringify(wanted)); }
   // review: the style and the colour are two sources: a style is set only where its recorded colour is the part's
   const tf = { collections: { C: { modes: ['L', 'D'], values: { L: { 'C/clear': 'rgb(255 255 255 / 0)', 'C/half': 'rgb(0 0 0 / 0)' }, D: { 'C/clear': 'rgb(0 0 0 / 0)', 'C/half': 'rgb(0 0 0 / 0.5)' } } } },
     paintStyles: [{ name: 'S/a', paints: [{ type: 'SOLID', color: 'C/a' }] }, { name: 'S/clear', paints: [{ type: 'SOLID', color: 'C/clear' }] }, { name: 'S/half', paints: [{ type: 'SOLID', color: 'C/half' }] }, { name: 'S/other', paints: [] }, { name: 'S/img', paints: [{ type: 'SOLID', color: 'C/a' }, { type: 'IMAGE' }] }] };
   ok('…each style\'s colour as recorded, a colour clear in every mode left out as derive leaves it out',
     JSON.stringify(styleColours(tf, ['S/a', 'S/clear', 'S/half', 'S/img'])) === '{"S/a":["C/a"],"S/clear":[],"S/half":["C/half"],"S/img":["C/a","IMAGE"]}');
-  ok('…and the drawing sets one only where that colour is the part\'s, else draws the colour and says so; its key looked up, never claimed from the snapshot',
-    src.includes("if (rec && said.length && JSON.stringify(rec) !== JSON.stringify(said)) { missing.add(`colour style ${e.fillStyle} (it no longer matches its colour: ${kept ? 'the style kept, as its component has it' : 'the colour drawn'})`); return; }")
-    && src.includes('keys.fillStyleColours = styleColours(') && !/paintStyles \|\| \[\]\)\.filter\(\(x\) => x\.key/.test(src));
   // review: one walk finds the styles a layer uses, in the drawing's own-file scan and in the library lookup alike
   const fake = (n) => ({ type: 'FRAME', fillStyleId: '', effectStyleId: '', ...n });
   ok('…one reading of the styles a layer uses, any layer kind, for both walks',
     JSON.stringify(styleIdsOf(fake({ type: 'STAR', fillStyleId: 'f', effectStyleId: 'e' }))) === '["e","f"]'
-    && JSON.stringify(styleIdsOf({ type: 'TEXT', textStyleId: 't', fillStyleId: Symbol('mixed'), getStyledTextSegments: (f) => (f[0] === 'fillStyleId' ? [{ fillStyleId: 'f1' }, { fillStyleId: '' }] : []) })) === '["t","f1"]'
-    && src.includes('const styleIdsOf = ${styleIdsOf.toString()};') && (src.match(/styleIdsOf\(n\)/g) || []).length === 2);
-  ok('…and a patch carries a layer\'s colour style over with its fills', src.includes("if ('fillStyleId' in from && from.fillStyleId !== to.fillStyleId && typeof from.fillStyleId === 'string') { await to.setFillStyleIdAsync(from.fillStyleId); n++; }"));
+    && JSON.stringify(styleIdsOf({ type: 'TEXT', textStyleId: 't', fillStyleId: Symbol('mixed'), getStyledTextSegments: (f) => (f[0] === 'fillStyleId' ? [{ fillStyleId: 'f1' }, { fillStyleId: '' }] : []) })) === '["t","f1"]');
 }
 
 // the library lookup once for a run: over a made-up library file, every component's keys from the one walk over all
@@ -2970,8 +2970,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     f.figma.importComponentSetByKeyAsync = (k) => (asked.push(k), set(k));
     const code = pluginCode(card, { sets: { 'Cards/.Building Blocks/Part': 'k-part', Pub: 'k-pub' } });
     await runOffline(code, f);
-    ok('the plugin code holds hiddenFromPublishing, and imports no set in a hidden folder; a published one it does',
-      code.includes('const hiddenFromPublishing =') && !asked.includes('k-part') && asked.includes('k-pub'), JSON.stringify(asked)); }
+    ok('a set in a hidden folder is never imported, a published one is',
+      !asked.includes('k-part') && asked.includes('k-pub'), JSON.stringify(asked)); }
   // (2026-12-01: a slot's preferred set answered neither import, and its silence refused the whole drawing)
   // (and, from the review: a key a part imported is taken from its answer, never asked again; a silence is not kept, so
   // a second slot preferring that key asks again, and says it again)
@@ -3563,6 +3563,22 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // covers to-figma: corner-smoothing
   ok('the patch writes a hugging layer\'s smoothing that draws differently, and keeps a fixed one\'s that draws alike', (await run('HUG')) === 0.6 && (await run('FIXED')) === 0.5, JSON.stringify([await run('HUG'), await run('FIXED')]));
 }
+{ // an update in place carries a layer's colour style over with its fills: the drawing's style set on the library's layer
+  const { fakeFigma } = await import('./offline-figma.mjs');
+  const spec = createRequire(import.meta.url)('../snapshot/spec.cjs');
+  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const after = new Function('pairProps', 'bareProp', 'smoothingEffect', 'sameDrawnSmoothing', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), spec.smoothingEffect, spec.sameDrawnSmoothing, DATA_NS);
+  const patched = async (styleOf) => {
+    const { figma: F } = fakeFigma(), saved = globalThis.figma;
+    const variant = async (style) => { const v = F.createComponent(); v.name = 'Size=md'; v.layoutMode = 'HORIZONTAL'; const c = F.createFrame(); c.name = 'Container'; v.appendChild(c); if (style) await c.setFillStyleIdAsync(style); return v; };
+    const target = F.combineAsVariants([await variant(styleOf.library)], F.currentPage), fresh = F.combineAsVariants([await variant(styleOf.drawing)], F.currentPage);
+    const token = Date.now(); F.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', String(token));
+    globalThis.figma = F;
+    try { await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
+    return target.children[0].children[0].fillStyleId;
+  };
+  ok('an update in place carries a layer\'s colour style over with its fills, and leaves the library\'s where the drawing has none', (await patched({ library: 'S:old', drawing: 'S:new' })) === 'S:new' && (await patched({ library: '', drawing: 'S:new' })) === 'S:new' && (await patched({ library: 'S:old', drawing: 'S:old' })) === 'S:old');
+}
 { // the update path matches a slot's property by the drawing's id, never its name: two slots of one name are two
   // properties (figma-fact:slot-same-name-in-component-kept-apart); every slot references a property the set holds,
   // and none is left that no slot references (review round 3, 2026-12-02)
@@ -3715,7 +3731,6 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const marked = fake.nodes.filter((x) => !x.removed && x.getSharedPluginData(DATA_NS, MADE));
     ok('…a drawing that ends well leaves no mark on anything it made: its set, its variants, their parts',
       good && good.set && fake.nodes.some((x) => x.type === 'COMPONENT_SET') && !marked.length, { good, marked: marked.map((x) => [x.type, x.name]) });
-    ok('…the mark RUNTIME writes is the one BEFORE reads', pluginCode(contract, keys).includes(`setSharedPluginData(DATA_NS, '${MADE}'`));
   } finally { globalThis.setTimeout = quietT; }
 }
 // (report 871fe503: a padding drawn in another value on every side the same way is one difference, one row at the
@@ -3753,5 +3768,36 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const pages = []; let n = 1;
   for (let i = 0; i < n; i++) { const r = await new Guarded(lookupPaged(code, i))(); n = r.n; pages.push(r.page); if (JSON.stringify(r).length > 8000) n = -1; }
   ok('a lookup\'s answer read in pages, each inline under 8 000, joins to the one answer', n > 2 && JSON.stringify(JSON.parse(pages.join(''))) === JSON.stringify(await new Guarded(code)()), n);
+}
+{ // DELIBERATE: wiring the drawing cannot show offline, each held as one named clause of the source (a result would need a live Figma)
+  const src = toFigmaSource();
+  ok('DELIBERATE (the own-file lookup runs in the library\'s file, ownFile off in the stand-in): the keys of what other libraries lent are taken from the copies its own component uses, never a drawing\'s',
+    src.includes("await listing('what its own component takes from other libraries'") && src.includes("(n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n)") && !src.includes('}, 30000);')
+    && src.includes('ownKeys.set(x.key, x); want.delete(x.key);') && src.includes('for (const id of styleIdsOf(n)) styleIds.add(id);') && src.includes('if (++walked > LAYERS) throw') && !/until|Date\.now\(\) >/.test(src.slice(src.indexOf('if (K.ownFile) {'), src.indexOf('const lib = K.vars'))));
+  ok('DELIBERATE (the command line\'s own walk of a drawing, no bridge offline): the walk\'s page-qualified name of a drawing on the round trip page is the component\'s own, that exact prefix only; the readback is derived under the library\'s options, never the file drawn into\'s',
+    src.includes('if (comp && comp.name === `${pageName}/${p.name}`) comp.name = p.name;') && !/deriveOptions\(contractRouter\.auditContext\(where\.doc\), into/.test(src));
+  ok('DELIBERATE (a command-line reader, no bridge offline): the look reader asks for the library\'s own page of a drawing by its drawing page',
+    /DRAWN\(spec\.name, drawingPage\(spec\.name, own\)\)/.test(fs.readFileSync(new URL('./looks.mjs', import.meta.url), 'utf8')));
+  ok('DELIBERATE (a Figma busy answer the stand-in never gives): the drawing\'s own catch removes what it made before it records the page (FAILED)',
+    src.includes("catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed}"));
+  ok('DELIBERATE (the layers of a placed instance, which the stand-in\'s instances do not hold): the drawing runs each override on the layers it finds inside an instance, in this order, and exposes, clips and blends as the tests above run them',
+    src.includes('exposes(e, n.componentProperties, P.walked)) expose(n, e, missing, P.walked && e.exposed === true);')
+    && /clipOver\(n, e\);\n\s*const lookOver|lookOver = async \(n, e\) => \{[\s\S]{0,4000}?clipOver\(n, e\);/.test(src)
+    && src.includes("if (e.kind !== 'text' && P.fromCode) clipOver(n, e);\n    if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e);")
+    && src.includes("else if (P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') clipOver(n, e);")
+    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?blendLook\(n, e\);/.test(src) && src.includes("if (e.opacity != null) await num(n, 'opacity', e.opacity);\n      blendLook(n, e);")
+    && src.includes('const blendLook = ${blendLook.toString()};')
+    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src)
+    && /if \(host && \(variant\.anatomy\[host\] \|\| \{\}\)\.open\) \{ unpaintOpen\(at, e\); unstyleOpen\(at, e\); \}/.test(src)
+    && pluginCode(chipContract, {}).includes('const shownInside = ') && /nodes\[id\] = at;\n\s*shownInside\(at, e, P\.booleans, missing\);\n\s*await override\(at, e\);/.test(src));
+}
+{ // DELIBERATE (ownFile is off in the stand-in): a drawing made inside the library's own file, which is not published: every import by key is asked of the file's
+  // own components, sets, styles and variables first, listed only when the runner says the file is the library's
+  const code = pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
+  const at = [...code.matchAll(/figma\.(?:variables\.)?import\w+ByKeyAsync\(/g)].map((m) => m.index);
+  const unowned = at.filter((i) => !/own\([^\n]*$/.test(code.slice(Math.max(0, i - 160), i)));
+  const block = code.slice(code.indexOf('if (K.ownFile) {'), code.indexOf('const lib = K.vars'));
+  ok('a listing of the file that stalls or fails is never a token unbound (it is not under tried, so no patch is refused): it stops the drawing, naming itself, its silence the breaker\'s (a read of the file\'s own)', block.length > 0 && !block.includes('tried(') && block.includes("answer(what, f, 'local')"));
+  ok('every import by key is asked of the open file first, and the file is listed only when it is the library', at.length > 0 && !unowned.length && /if \(K\.ownFile\) \{/.test(code) && code.includes('getLocalVariablesAsync'));
 }
 console.log(`${n}/${n} passed`);
