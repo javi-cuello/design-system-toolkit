@@ -1501,7 +1501,8 @@
     "kb:code-a11y.selection-controls-past-the-native-set.11",
     "kb:code-a11y.selection-controls-past-the-native-set.12",
     "kb:code-a11y.selection-controls-past-the-native-set.13",
-    "kb:code-a11y.live-regions-and-status-messages.1", "kb:code-a11y.live-regions-and-status-messages.11",
+    "kb:code-a11y.live-regions-and-status-messages.1",
+    "kb:code-a11y.live-regions-and-status-messages.11",
     "kb:code-a11y.live-regions-and-status-messages.2",
     "kb:code-a11y.live-regions-and-status-messages.3",
     "kb:code-a11y.live-regions-and-status-messages.4",
@@ -1626,6 +1627,237 @@
     "kb:design-a11y.inclusive-design.3",
     "kb:design-a11y.inclusive-design.4"
    ]
+  },
+  {
+   "date": "2026-12-05",
+   "reason": "no test reads a variant or a prop added or removed in Figma through the snapshot into the official contract yet (round-trip plan S1, scenario family F9)",
+   "cells": [
+    "figma:add-variant",
+    "figma:remove-variant",
+    "figma:add-prop",
+    "figma:remove-prop"
+   ]
+  },
+  {
+   "date": "2026-12-05",
+   "reason": "code is silent when Figma renames or deletes a component: the old generated code, markup and stories stay (round-trip plan S1, to read first)",
+   "cells": [
+    "figma:rename-code",
+    "figma:delete-code"
+   ]
+  },
+  {
+   "date": "2026-12-05",
+   "reason": "no test drives a re-snapshot of a changed library through to the contracts and the code it feeds (round-trip plan S1)",
+   "cells": [
+    "library:update"
+   ]
+  },
+  {
+   "date": "2026-12-05",
+   "reason": "a contract-start change does not yet propagate to Figma and code, graded (semver) and logged like Figma's; rename and delete have no editor action (round-trip plan S4b)",
+   "cells": [
+    "contract:create",
+    "contract:change",
+    "contract:add-variant",
+    "contract:remove-variant",
+    "contract:add-prop",
+    "contract:remove-prop",
+    "contract:rename",
+    "contract:delete"
+   ]
+  },
+  {
+   "date": "2026-12-05",
+   "reason": "the editor's Push as new component is tested only as a menu offer, Pull from code not at all, and rename and delete are not built (round-trip plan S4b)",
+   "cells": [
+    "editor:push-figma",
+    "editor:pull-code",
+    "editor:rename",
+    "editor:delete"
+   ]
+  },
+  {
+   "date": "2026-12-05",
+   "reason": "code-side add, remove, rename and delete into the contract and Figma, tokens code-first, are not built (round-trip plan S4)",
+   "cells": [
+    "code:create",
+    "code:change",
+    "code:add-variant",
+    "code:remove-variant",
+    "code:add-prop",
+    "code:remove-prop",
+    "code:rename",
+    "code:delete"
+   ]
+  },
+  {
+   "date": "2026-12-05",
+   "reason": "a Figma-and-code and a contract-and-code concurrent edit are detected (to-code --check, to-figma --patch --base) but no test measures that each pair is, and the source ruling decides (round-trip plan S4c)",
+   "cells": [
+    "concurrent:figma-code",
+    "concurrent:contract-code"
+   ]
+  },
+  {
+   "date": "2026-12-05",
+   "reason": "composed screens are not measured, and no code or contract change reaches them yet (round-trip plan S2c)",
+   "cells": [
+    "screens:measured",
+    "screens:reached"
+   ]
   }
- ]
+ ],
+ "scenarios": {
+  "source:default-contract": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-official.mjs \"the contract is the source by default\"",
+   "measure": "node tools/component-contract/official.mjs --project <label>",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+  },
+  "source:figma-ruling": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-official.mjs \"a project that rules Figma its source says so\"",
+   "measure": "node tools/component-contract/official.mjs --project <label>",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+  },
+  "source:no-contract-folder": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-official.mjs \"with no contracts folder, every reader gets what the Figma source gives\"",
+   "measure": "node tools/component-contract/official.mjs --project <label>",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+  },
+  "source:no-library": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-official.mjs \"a project with no components library resolves to Figma\"",
+   "measure": "node tools/component-contract/official.mjs --project <label>",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+  },
+  "source:switch-contract": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-official.mjs \"--switch contract on a default library with no folder writes the official files and records the source\"",
+   "measure": "node tools/component-contract/official.mjs --project <label> --switch contract",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+  },
+  "source:switch-figma": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-official.mjs \"switching back is refused while Figma is behind, naming what would be lost\"",
+   "measure": "node tools/component-contract/official.mjs --project <label> --switch figma",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+  },
+  "figma:create": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-official.mjs \"a component new in Figma, and one Figma no longer has, are each said\"",
+   "measure": "node tools/component-contract/official.mjs --project <label>",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+  },
+  "figma:delete": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-official.mjs \"a component new in Figma, and one Figma no longer has, are each said\"",
+   "measure": "node tools/component-contract/official.mjs --project <label>",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+  },
+  "figma:change": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-official.mjs \"Figma is behind where its reading differs, and the brief names the value to change and what Figma has\"",
+   "measure": "node tools/component-contract/official.mjs --project <label>",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+  },
+  "figma:rename": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-official.mjs \"a component renamed in Figma keeps its official contract, by its key\"",
+   "measure": "node tools/component-contract/official.mjs --project <label>",
+   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+  },
+  "concurrent:draft-official": {
+   "rule": "toolkit-standard §D 11",
+   "test": "tools/contract-editor/test-serve.mjs \"a draft made from an official contract that changed since is refused\"",
+   "measure": "node tools/contract-editor/test-serve.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "concurrent:draft-library": {
+   "rule": "toolkit-standard §D 11",
+   "test": "tools/contract-editor/test-editor.mjs \"updating the library is refused when the library changed since the draft was made\"",
+   "measure": "node tools/contract-editor/test-editor.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:source-default": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/contract-editor/test-serve.mjs \"a library on the contract by default with no official contracts yet\"",
+   "measure": "node tools/contract-editor/test-serve.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:create": {
+   "rule": "toolkit-standard §D 12",
+   "test": "tools/contract-editor/test-serve.mjs \"a project made from it is served from then on\"",
+   "measure": "node tools/contract-editor/test-serve.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:settings": {
+   "rule": "toolkit-standard §D 12",
+   "test": "tools/contract-editor/test-serve.mjs \"its styles folder and class prefix are kept in the repo\"",
+   "measure": "node tools/contract-editor/test-serve.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:connect-repo": {
+   "rule": "toolkit-standard §D 12",
+   "test": "tools/contract-editor/test-serve.mjs \"connecting a repo shows what init would write, and writes nothing\"",
+   "measure": "node tools/contract-editor/test-serve.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:push-code": {
+   "rule": "toolkit-standard §D 23",
+   "test": "tools/contract-editor/test-serve.mjs \"with one, Push to code writes the component, its parity mapping and its story beside its spec\"",
+   "measure": "node tools/contract-editor/test-serve.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:save-official": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/contract-editor/test-serve.mjs \"a linked draft is saved as the official contract, its Figma identity kept\"",
+   "measure": "node tools/contract-editor/test-serve.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:take-figma": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/contract-editor/test-serve.mjs \"makes it official, and Figma is no longer behind on it\"",
+   "measure": "node tools/contract-editor/test-serve.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:drop-official": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/contract-editor/test-serve.mjs \"the official contract of a component Figma no longer has is dropped by its key\"",
+   "measure": "node tools/contract-editor/test-serve.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:pull-figma": {
+   "rule": "toolkit-standard §D 5",
+   "test": "tools/contract-editor/test-editor.mjs \"past a second it is, with how long it has taken\"",
+   "measure": "node tools/contract-editor/test-editor.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:patch-figma": {
+   "rule": "toolkit-standard §D 11",
+   "test": "tools/contract-editor/test-editor.mjs \"updating the library is refused when the library changed since the draft was made\"",
+   "measure": "node tools/contract-editor/test-editor.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:edit-props": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/contract-editor/test-editor.mjs \"Delete removes the prop and closes the dialog\"",
+   "measure": "node tools/contract-editor/test-editor.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:edit-variants": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/contract-editor/test-editor.mjs \"a part deleted at a variant goes from there alone, the component keeping it\"",
+   "measure": "node tools/contract-editor/test-editor.mjs",
+   "enforcer": "check:s_editor_sample"
+  },
+  "editor:edit-anatomy": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/contract-editor/test-editor.mjs \"added, the outermost part closes the modal and is opened again as an existing part\"",
+   "measure": "node tools/contract-editor/test-editor.mjs",
+   "enforcer": "check:s_editor_sample"
+  }
+ }
 }
