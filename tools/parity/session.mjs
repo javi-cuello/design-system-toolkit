@@ -158,11 +158,15 @@ export function holdBuild(lock, say = () => {}, { wait = BUILD_MS + 5 * 60000, s
   const me = String(process.pid), t0 = Date.now(), take = `${lock}.takeover`;
   const pidIn = (dir) => { try { return +fs.readFileSync(path.join(dir, 'pid'), 'utf8') || 0; } catch { return 0; } };
   const ageOf = (dir) => { try { return Date.now() - fs.statSync(dir).mtimeMs; } catch { return -1; } };
+  // (a lock removed by renaming it away whole, then deleting it: deleting it in place empties it first, and a waiter's
+  // rename onto the emptied folder succeeds, so the deleter's last step then failed on the new holder's lock and ended
+  // a finished build with an error, 1 run in 80 of four at once under load)
+  const drop = (dir) => { const gone = `${dir}.gone-${process.pid}`; try { fs.renameSync(dir, gone); } catch (e) { if (e.code === 'ENOENT') return; throw e; } fs.rmSync(gone, { recursive: true, force: true }); };
   for (let said = false; ;) {
     const mine = `${lock}.new-${process.pid}`;
     fs.rmSync(mine, { recursive: true, force: true });
     fs.mkdirSync(mine); fs.writeFileSync(path.join(mine, 'pid'), me);
-    try { fs.renameSync(mine, lock); return () => { if (String(pidIn(lock)) === me) fs.rmSync(lock, { recursive: true, force: true }); }; }
+    try { fs.renameSync(mine, lock); return () => { if (String(pidIn(lock)) === me) drop(lock); }; }
     catch (e) { fs.rmSync(mine, { recursive: true, force: true }); if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(e.code)) throw e; }
     const age = ageOf(lock); if (age < 0) continue;
     const pid = pidIn(lock);
@@ -173,7 +177,7 @@ export function holdBuild(lock, say = () => {}, { wait = BUILD_MS + 5 * 60000, s
         try {
           // (read again under the takeover: still the dead holder's, or still past the bound, before it goes)
           const now = pidIn(lock), nowAge = ageOf(lock);
-          if (nowAge >= 0 && ((now === pid && pid && !alive(pid)) || nowAge > stale)) fs.rmSync(lock, { recursive: true, force: true });
+          if (nowAge >= 0 && ((now === pid && pid && !alive(pid)) || nowAge > stale)) drop(lock);
         } finally { fs.rmSync(take, { recursive: true, force: true }); }
         continue;
       }

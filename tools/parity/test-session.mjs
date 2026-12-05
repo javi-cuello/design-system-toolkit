@@ -184,6 +184,13 @@ console.log('sharedPages: ok');
   fs.writeFileSync(path.join(repo, 'in.txt'), 'y');
   assert.throws(() => buildStories(repo, { run: `node -e "setTimeout(() => {}, 5000)" {out}`, inputs: ['in.txt'] }, out, () => {}, 'left', { timeout: 300 }), /the build outran its 0\.3 s/, 'a build past its bound fails, said');
   for (const f of [d, repo]) fs.rmSync(f, { recursive: true, force: true });
+  // a lock released while others queue for it: the release never fails on the next holder's lock (a release that emptied
+  // the folder in place let a waiter's rename land on it, and the releaser then failed: a finished build ended 1)
+  fs.mkdirSync(d, { recursive: true });
+  const hammer = () => new Promise((done) => { const c = spawn(process.execPath, ['--input-type=module', '-e', `import { holdBuild } from ${JSON.stringify(new URL('./session.mjs', import.meta.url).href)}; for (let i = 0; i < 300; i++) holdBuild(${JSON.stringify(lock)})();`], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = ''; c.stderr.on('data', (x) => { err += x; }); c.on('exit', (code) => done({ code, err })); });
+  const hs = await Promise.all([hammer(), hammer(), hammer(), hammer()]);
+  assert.deepEqual(hs.map((h) => h.code), [0, 0, 0, 0], `four processes taking and letting go one lock all end well: ${hs.map((h) => h.err.split('\n').find((l) => /Error/.test(l))).filter(Boolean).join(' | ')}`);
+  fs.rmSync(d, { recursive: true, force: true });
   console.log('holdBuild: ok');
 }
 // a build folder inside a git checkout: its next, old and lock are staged in the git folder, so git lists nothing new
