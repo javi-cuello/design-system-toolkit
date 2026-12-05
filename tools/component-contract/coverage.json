@@ -3,7 +3,7 @@
  "waivers": [
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on the snapshot walk's result for it yet: the S3 battery's to cover, one case each (round-trip plan S0 F1)",
+   "reason": "no test asserts on the snapshot walk's result for it yet: the S3 battery's to cover, one case each",
    "cells": [
     "walk:layout-none",
     "walk:layout-grid",
@@ -139,7 +139,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on derive's result for it yet: the S3 battery's to cover, one case each (round-trip plan S0 F1)",
+   "reason": "no test asserts on derive's result for it yet: the S3 battery's to cover, one case each",
    "cells": [
     "derive:layout-grid",
     "derive:grid-track-sizes",
@@ -245,7 +245,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on to-figma's result for it yet: the S3 battery's to cover, one case each (round-trip plan S0 F1)",
+   "reason": "no test asserts on to-figma's result for it yet: the S3 battery's to cover, one case each",
    "cells": [
     "to-figma:layout-grid",
     "to-figma:grid-track-sizes",
@@ -384,7 +384,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on the oracles's result for it yet: the S3 battery's to cover, one case each (round-trip plan S0 F1)",
+   "reason": "no test asserts on the oracles's result for it yet: the S3 battery's to cover, one case each",
    "cells": [
     "oracle:layout-none",
     "oracle:layout-grid",
@@ -550,7 +550,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on to-code's result for it yet: the S3 battery's to cover, one case each (round-trip plan S0 F1)",
+   "reason": "no test asserts on to-code's result for it yet: the S3 battery's to cover, one case each",
    "cells": [
     "to-code:layout-none",
     "to-code:layout-grid",
@@ -655,7 +655,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on from-code's result for it yet: the S3 battery's to cover, one case each (round-trip plan S0 F1)",
+   "reason": "no test asserts on from-code's result for it yet: the S3 battery's to cover, one case each",
    "cells": [
     "from-code:layout-none",
     "from-code:layout-grid",
@@ -764,7 +764,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on the parity adapter's result for it yet: the S3 battery's to cover, one case each (round-trip plan S0 F1)",
+   "reason": "no test asserts on the parity adapter's result for it yet: the S3 battery's to cover, one case each",
    "cells": [
     "parity:layout-grid",
     "parity:grid-track-sizes",
@@ -899,23 +899,6 @@
     "parity:css-calc-tokens",
     "parity:css-fallback",
     "parity:css-property-registered"
-   ]
-  },
-  {
-   "date": "2026-12-04",
-   "reason": "parity reads it (tools/parity/schema.mjs PROPS), but no test asserts on what it reads or judges for it yet: S0 F5, tests on results",
-   "cells": [
-    "probe:backdrop-filter",
-    "probe:border-bottom-color",
-    "probe:border-left-color",
-    "probe:border-left-style",
-    "probe:border-right-style",
-    "probe:border-top-style",
-    "probe:max-width",
-    "probe:min-height",
-    "probe:padding-bottom",
-    "probe:padding-left",
-    "probe:text-decoration-line"
    ]
   },
   {
@@ -1391,7 +1374,7 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no tool's test asserts its result meets this fact yet: the accessibility leg (tools/parity/ax.mjs, S0 F3) reads names, roles, states and Tab stops, by axe-core and the tree; facts on keys past Tab, focus moves, live regions, motion and the rest are S3's; design facts wait for a check that reads Figma for them",
+   "reason": "no tool's test asserts its result meets this fact yet: the accessibility leg (tools/parity/ax.mjs) reads names, roles, states and Tab stops, by axe-core and the tree; facts on keys past Tab, focus moves, live regions, motion and the rest are S3's; design facts wait for a check that reads Figma for them",
    "cells": [
     "kb:code-a11y.aria-the-first-rule-and-when-it-is.2",
     "kb:code-a11y.aria-the-first-rule-and-when-it-is.4",

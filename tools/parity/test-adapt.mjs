@@ -492,6 +492,44 @@ ok('a mixed radius, a blur and LINEAR_BURN are unresolved; small caps are font-v
     && of(F({ dashed: true, strokes: ['Colour/Text/inverse'], strokeSides: [0, 0, 1, 0], strokeAlign: 'INSIDE' }))['border-bottom-style'] === 'dashed';
 })());
 
+// the props a per-side or per-kind rule writes, each asserted on the expectation the adapter returns for it
+// covers probe: padding-bottom padding-left
+// covers parity: padding
+ok('padding bottom and left are asserted, each from its own side of the pad', (() => {
+  const p = of(F({ pad: [1, 2, 3, 4] }));
+  return p['padding-bottom'] === '3px' && p['padding-left'] === '4px' && of(F({ pad: [1, 2, 3, 4], bindings: { pad: [null, null, 'Spacing/12', 'Spacing/12'] } }))['padding-left'] === '12px';
+})());
+// covers probe: min-height max-width
+ok('a minimum height and a maximum width are asserted as their own properties, never the width or height', (() => {
+  const m = of(F({ minHeight: 40, maxWidth: 320 }));
+  return m['min-height'] === '40px' && m['max-width'] === '320px' && m['min-width'] === undefined && m['max-height'] === undefined;
+})());
+// covers probe: border-bottom-color border-left-color
+// covers parity: stroke-per-side
+ok('a border colour is asked of the bottom and left sides where they draw a stroke, and of no side that does not', (() => {
+  const g = of(S({ strokeSides: [0, 0, 1, 1], strokesInLayout: true }));
+  return g['border-bottom-color'] === 'rgba(18, 18, 18, 1)' && g['border-left-color'] === 'rgba(18, 18, 18, 1)' && g['border-top-color'] === undefined;
+})());
+// covers probe: border-top-style border-right-style border-left-style
+// covers parity: stroke-dash
+ok('a dash is asserted on the top, right or left side, whichever is the first the stroke draws', (() => {
+  const d = (sides) => of(S({ dashed: true, strokeSides: sides, strokesInLayout: true }));
+  const style = (o) => Object.keys(o).filter((k) => /^border-.*-style$/.test(k));
+  return d([1, 0, 0, 0])['border-top-style'] === 'dashed' && d([0, 1, 0, 0])['border-right-style'] === 'dashed' && d([0, 0, 0, 1])['border-left-style'] === 'dashed'
+    && style(d([0, 1, 1, 0])).join() === 'border-right-style';
+})());
+// covers probe: backdrop-filter
+ok('a background blur is unresolved on backdrop-filter, said, never a box-shadow', (() => {
+  const snap = { ...SNAPSHOT, effects: [...SNAPSHOT.effects, { name: 'Blur/back', layers: [{ type: 'BACKGROUND_BLUR', radius: 8 }] }] };
+  const e = of(F({ effect: 'Blur/back' }), { snapshot: snap });
+  return /^unresolved: a BACKGROUND_BLUR/.test(e['backdrop-filter']) && e['box-shadow'] === undefined && e.filter === undefined;
+})());
+// covers probe: text-decoration-line
+ok('an underline and a strikethrough are text-decoration-line, underline and line-through', (() => {
+  const t = (d) => of({ name: 'L', type: 'TEXT', w: 1, h: 1, sizing: 'HUG/HUG', textDecoration: d })['text-decoration-line'];
+  return t('UNDERLINE') === 'underline' && t('STRIKETHROUGH') === 'line-through' && of({ name: 'L', type: 'TEXT', w: 1, h: 1, sizing: 'HUG/HUG' })['text-decoration-line'] === undefined;
+})());
+
 // ---- focus ring (A21) ----------------------------------------------------------------------------
 // Project C took the ring as INSIDE and against the variant root
 // covers parity: state-focus
