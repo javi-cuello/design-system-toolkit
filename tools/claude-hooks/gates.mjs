@@ -950,6 +950,9 @@ const planGaps = (text, st = {}, work = [], changed = Infinity, file = '') => [
   ...(['§D 1', '§D 2', '§D 5'].every((q) => new RegExp(`${q}(?!\\d)`).test(section(text, 'Before'))) ? [] : ['the answers to §D 1, §D 2 and §D 5 under Before']),
   // top-down: the whole goal is measured before a part is built, so parts are chosen by what the measure says (14 Nov)
   ...(/^\W*before\W*:[ \t*_`"(-]*(?!(?:tbd|todo|later|n\/a)(?![a-z0-9]))[a-z0-9]/im.test(section(text, 'Measure')) ? [] : ['a "before:" line under Measure: the goal measured end to end before any part is built — the command and what it said']),
+  // the piece's appetite, fixed before it starts: what it may spend (time, review rounds, usage) before it is split, parked or
+  // killed rather than extended (toolkit-standard §D 28; Shape Up's appetite and circuit breaker)
+  ...(APPETITE.test(section(text, 'Budget')) ? [] : ['an "appetite:" line under Budget: what this piece may spend (time, review rounds, usage %) before it is split, parked or killed rather than extended (§D 28)']),
   ...(/\(\d+ readers?\)/.test(text) ? [] : ["impact.mjs's output under Impact (its \"(N readers)\" lines, pasted, not summarised)"]),
   ...methodGaps(text),
   // a staged plan (one "Current stage:" line): the piece serves that stage, and a stage passed has a logged exit 0
@@ -1135,7 +1138,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
     + `  ## Impact — the output of: node ${SHOWN}/tools/claude-hooks/impact.mjs ${files.map((f) => JSON.stringify(f)).join(' ')} <and the files still to come>; what each reader needs\n`
     + `  ## Claims — each claim the output's correctness or the work's scope rests on (a tool's limit, an API's behaviour, a file's state, what a test proves): checked (the probe run or the primary source read) or only believed, what being wrong would cost, and the check that settles a believed one before work rests on it; a "cannot" that would drop or shrink the work is probed first\n`
     + `  ## Beyond scope — what nearby is broken, missing or stale, and whether this change fixes it (no loose ends: what is not fixed is named and why)\n`
-    + `  ## Budget — agent time, review rounds\n`
+    + `  ## Budget — "appetite:" what the piece may spend (time, review rounds, usage %) before it is split, parked or killed, never extended (§D 28)\n`
     + `  ## Review — who reviews which area\n`
     + `Then tell the user the plan in a few lines and carry on: it is the work's contract, not a request for approval.${compound(call)}`
     + (work.some((r) => !st.checkedAt?.[r] && fs.existsSync(path.join(r, 'bin', 'check'))) && (h = holder({ first: true })) ? `\nbin/check waits for the measuring lock, now held by ${describe(h)}.` : '');
@@ -1159,6 +1162,10 @@ export const planDone = (text) => /^[ \t>*_#-]*status[ \t*_]*:[ \t*_]*done[ \t*_
 const remeasured = (text) => /^\W*after\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(text, 'Measure'));
 // and the course re-assessed from it: a "course:" line under Goal, what the measure says of the direction (kept, corrected, why)
 const reassessed = (text) => /^\W*course\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(text, 'Goal'));
+// and the piece's outcome, one of four (§D 28): landed, split into pieces, parked with what unblocks it, or killed
+export const OUTCOME = /^\W*outcome\W*:[ \t*_`"]*(land|landed|split|park|parked|kill|killed)\b/im;
+const concluded = (text) => OUTCOME.test(section(text, 'Goal'));
+export const APPETITE = /^\W*appetite\W*:[ \t*_`"(-]*[a-z0-9]/im;
 
 /* Plans other sessions left open (no Status: done), oldest first: each is taken up, revised or marked done. */
 export function openPlans(session, dir = stateDir()) {
@@ -1201,9 +1208,9 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     const began = Math.min(...Object.values(st.firstEdit || {}).map((t) => Date.parse(t)).filter(Number.isFinite));
     let text = null, changed = 0;
     try { text = fs.readFileSync(plan, 'utf8'); changed = fs.statSync(plan).mtimeMs; } catch { /* no plan: nothing to update */ }
-    if (text !== null && (!remeasured(text) || (!planDone(text) && !reassessed(text)) || (Number.isFinite(began) && changed + SLACK < began))) {
+    if (text !== null && (!remeasured(text) || (!planDone(text) && !reassessed(text)) || !concluded(text) || (Number.isFinite(began) && changed + SLACK < began))) {
       carry(session, st); save(session, st);
-      return `The plan at ${plan} stays open after this piece (§D 13): measure again and write it under Measure as an "after:" line (the command and what it said now); then re-assess the course from it against the Aim and write a "course:" line under Goal (what the measure says of the direction toward the Aim: kept or corrected, and why), and update the Goal to match (what is done, what changed, what is next); mark it "Status: done" only when the whole goal is met. Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;
+      return `The plan at ${plan} stays open after this piece (§D 13): measure again and write it under Measure as an "after:" line (the command and what it said now); then re-assess the course from it against the Aim and write a "course:" line under Goal (what the measure says of the direction toward the Aim: kept or corrected, and why), and an \"outcome:\" line under Goal, one of land, split, park (with what unblocks it) or kill (§D 28); update the Goal to match (what is done, what changed, what is next); mark it "Status: done" only when the whole goal is met. Then end again with the "Measure:", "Toolkit:", "Open:" and "Docs:" lines.`;
     }
     // the work is closed: the next full-size piece reviews the kept plan before it starts
     st.owed = false; close(session, st);

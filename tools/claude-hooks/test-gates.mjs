@@ -35,7 +35,7 @@ function session(lines, { checked = true } = {}) {
 }
 const user = (text) => ({ type: 'user', origin: { kind: 'human' }, message: { content: text } });
 const harness = (text) => ({ type: 'user', isMeta: true, origin: null, message: { content: text } });
-const PLAN_TEXT = '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\n1h\n## Review\n2 agents\n';
+const PLAN_TEXT = '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\nappetite: 1h, one review round\n## Review\n2 agents\n';
 const DONE = 'Done.\nMeasure: 3 of 9 differ → 0.\nToolkit: nothing; checked the standards.\nOpen: nothing.';
 const call = (name, input) => ({ type: 'assistant', cwd: TOOLKIT, message: { content: [{ type: 'tool_use', name, input }] } });
 const edit = (rel, lines = 1) => call('Edit', { file_path: path.join(TOOLKIT, rel), old_string: 'a', new_string: Array(lines).fill('b').join('\n') });
@@ -211,6 +211,14 @@ test('plan gate: the call that makes the work full is refused until a plan with 
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /"Stage: S0" line under Goal/, 'a staged plan\'s piece names its stage');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0'));
   assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a piece of the current stage proceeds');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0').replace('| `false` | y |', '| written when it opens | y |'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /an exit command .* for S1, or move each to a Backlog/, 'a stage ahead without an exit command is backlog (§D 28)');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0', 'line\n'.repeat(80)));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /a head of at most 80 lines/, 'a staged plan\'s head stays short (§D 28)');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0', '# Log\n' + 'line\n'.repeat(80)));
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'history below a top-level heading is not the head');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0').replace('appetite: 1h, one review round', '1h'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /an "appetite:" line under Budget/, 'a piece states its appetite before it starts (§D 28)');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S1'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /this piece is S1, the current stage is S0/, 'a piece of another stage is refused');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S1\nDeviation (2026-12-04): the person ruled it'));
@@ -912,13 +920,15 @@ test('a plan outlives its pieces: each close measures again into it, and only a 
   fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n'));
   assert.match(String(stopGate(s.id, s.file, REPOS, close)), /"course:" line under Goal/, 'a number written back is not enough: the course is re-assessed from it');
   fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept; the split shows most rows are ours'));
+  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /"outcome:" line under Goal/, 'a piece closes on one of four outcomes (§D 28)');
+  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept; the split shows most rows are ours\noutcome: land'));
   assert.equal(stopGate(s.id, s.file, REPOS, close), null);
   assert.equal(fs.existsSync(planPath(s.id)), true, 'the plan is kept for the next piece');
   assert.doesNotMatch(String(planGate(s.id, s.file, REPOS, { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'b.mjs'), old_string: 'a', new_string: Array(150).fill('b').join('\n') } }, TOOLKIT)), /Write the plan/, 'the next piece completes the same plan, not a blank one');
   fs.rmSync(planPath(s.id));
   s.clean();
   const d = session([user('build it'), edit('a.mjs', 200), review()]);
-  fs.writeFileSync(planPath(d.id), 'Status: done\n' + PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: 0 of 9\n'));
+  fs.writeFileSync(planPath(d.id), 'Status: done\n' + PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: 0 of 9\n').replace('## Goal\nx', '## Goal\nx\noutcome: landed'));
   assert.equal(stopGate(d.id, d.file, REPOS, close), null);
   assert.equal(fs.existsSync(planPath(d.id)), false, 'a plan whose whole goal is met is put aside');
   for (const f of fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(`toolkit-plan-${d.id}-`))) fs.rmSync(path.join(os.tmpdir(), f));
@@ -935,7 +945,7 @@ test('a plan is done only by a line saying so, never a sentence about when it wi
 test('the next piece reviews a kept plan before it starts', () => {
   const s = session([user('build it'), edit('a.mjs', 200), review()]);
   const close = DONE + '\nDocs: README.md still right.';
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: 1 of 9\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept'));
+  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: 1 of 9\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: split into two lands'));
   assert.equal(stopGate(s.id, s.file, REPOS, close), null);
   const old = new Date(Date.now() - 60000); fs.utimesSync(planPath(s.id), old, old);
   const next = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'b.mjs'), old_string: 'a', new_string: Array(150).fill('b').join('\n') } };

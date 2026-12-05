@@ -29,6 +29,12 @@ export function stageRows(text) {
   }
   return rows;
 }
+/* A staged plan's head: its lines up to the first top-level "# " heading after the title (# Archive, # Log). */
+export const HEAD_LINES = 80;
+export function headLines(text) {
+  const lines = String(text || '').split('\n'), next = lines.findIndex((l, i) => i > 0 && /^# \S/.test(l));
+  return next < 0 ? lines.length : next;
+}
 /* A stage's exit command: the first `backticked` text in its row's Exit cell, or null. */
 export const exitCommand = (row) => ((row?.cells?.Exit || '').match(/`([^`]+)`/) || [])[1] || null;
 
@@ -60,5 +66,11 @@ export function phaseGaps(text, goal, plan, exits = loggedExits()) {
   const waived = (id) => new RegExp(`^\\W*Deviation ${DATED}:\\s*exit ${id}\\s*:\\s*\\S`, 'm').test(text);
   const owed = rows.filter((r, i) => (i < at || /^\W*done\b/i.test(r.cells.Today || '')) && !passed(r, exits, plan) && !waived(r.id)).map((r) => r.id);
   if (owed.length) gaps.push(`a logged exit 0 for ${owed.join(', ')} (bin/status --exit <stage>): a stage is done only when its exit command passed`);
+  // a stage ahead is one whose exit is already a command; until then it is a Backlog row, not a stage (§D 28, Stage-Gate)
+  const unexited = at < 0 ? [] : rows.slice(at + 1).filter((r) => !exitCommand(r)).map((r) => r.id);
+  if (unexited.length) gaps.push(`an exit command (\`backticked\` in its Exit cell) for ${unexited.join(', ')}, or move each to a Backlog list: a stage ahead without one is backlog, not a stage (§D 28)`);
+  // the head, what every gate and reader reads, stays short: history goes below a top-level heading (# Archive, # Log)
+  const head = headLines(text);
+  if (head > HEAD_LINES) gaps.push(`a head of at most ${HEAD_LINES} lines (it has ${head}): move history, closed pieces and parked detail below a top-level "# Log" heading (§D 28)`);
   return gaps;
 }
