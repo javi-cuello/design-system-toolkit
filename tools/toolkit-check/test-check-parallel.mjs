@@ -20,8 +20,9 @@ fs.writeFileSync(RUNNER, `import fs from 'node:fs';
 const [name, wait, outcome] = process.argv.slice(2);
 const D = process.env.STEP_DIR, log = (l) => fs.appendFileSync(D + '/log', l + '\\n');
 const running = fs.readdirSync(D).filter((f) => f.startsWith('run.')).map((f) => f.slice(4)).sort();
-fs.writeFileSync(D + '/run.' + name, ''); fs.writeFileSync(D + '/seen.' + name, '');
+fs.writeFileSync(D + '/run.' + name, '');
 log('start ' + name + ' ' + (running.join(',') || '-'));
+fs.writeFileSync(D + '/seen.' + name, ''); // after its start is logged: a step that waits on it then ends after that line
 process.stdout.write(name + ' first line\\n');
 process.stderr.write(name + ' on stderr\\n');
 if (wait !== '-') {
@@ -139,14 +140,18 @@ fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {
   assert.equal(pick(P, yes, { a: 10, b: 500, c: 100 }), 1, 'the longest last run first');
   assert.equal(pick(P, yes, { a: 10, b: 500 }), 2, 'a step never timed counts as longest');
   assert.equal(pick(P, (s, j) => j !== 1, { a: 10, b: 500, c: 100 }), 2, 'only among the steps that may start');
+  assert.equal(pick(P, yes, { a: 'x', b: {}, c: 100 }), 0, 'a value that is no number counts as unknown, never stalls');
   const dur = path.join(fs.mkdtempSync(path.join(tmp, 'dur-')), 'durations.json');
-  fs.writeFileSync(dur, JSON.stringify({ 'a\t-\tok': 10, 'b\t-\tok': 500, 'c\t-\tok': 100 }));
-  const d = run([['-', 'a', '-', 'ok'], ['-', 'b', '-', 'ok'], ['-', 'c', '-', 'ok']], ['--workers', '1', '--durations', dur]);
-  assert.ok(d.at('b') < d.at('c') && d.at('c') < d.at('a'), 'one worker starts b, c, a: longest first');
-  assert.equal(d.out, 'a first line\na last line\nb first line\nb last line\nc first line\nc last line\n', 'the output still in list order');
+  const was = { 'a\tstart:b\tok': 10, 'b\tstart:a\tok': 500, 'c\t-\tok': 100, 'd\t-\tok': 300, 'e\t-\tfail': 400 };
+  fs.writeFileSync(dur, JSON.stringify(was));
+  const d = run([['-', 'a', 'start:b', 'ok'], ['-', 'b', 'start:a', 'ok'], ['-', 'c', '-', 'ok'], ['-', 'd', '-', 'ok'], ['-', 'e', '-', 'fail']], ['--workers', '2', '--durations', dur]);
+  assert.ok(d.waited.a && d.waited.b && ['c', 'd', 'e'].every((n) => d.at('a') < d.at(n)), `the lane starts the list's first, though it is the shortest, beside the longest: ${JSON.stringify(d.log)}`);
+  assert.ok(d.at('b') < d.at('c') && d.at('b') < d.at('d'), 'the other worker starts the longest first');
+  assert.equal(d.out, ['a', 'b', 'c', 'd', 'e'].map((n) => `${n} first line\n${n} last line\n`).join(''), 'the output still in list order');
   const next = JSON.parse(fs.readFileSync(dur, 'utf8'));
-  assert.ok(['a', 'b', 'c'].every((n) => Number.isFinite(next[`${n}\t-\tok`]) && next[`${n}\t-\tok`] !== { a: 10, b: 500, c: 100 }[n]), 'each step\'s time written back');
+  assert.ok(['a\tstart:b', 'b\tstart:a', 'c\t-', 'd\t-'].every((n) => Number.isFinite(next[`${n}\tok`]) && next[`${n}\tok`] !== was[`${n}\tok`]), 'each green step\'s time written back');
+  assert.equal(next['e\t-\tfail'], 400, 'a red step keeps its last time');
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('ok check scheduler: 31 assertions');
+console.log('ok check scheduler: 34 assertions');

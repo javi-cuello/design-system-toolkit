@@ -65,7 +65,8 @@ export function pick(pending, ok, last) {
   for (let j = 0; j < pending.length; j++) {
     if (!ok(pending[j], j)) continue;
     if (!last) return j;
-    const ms = Object.hasOwn(last, keyOf(pending[j])) ? last[keyOf(pending[j])] : Infinity;
+    const v = Object.hasOwn(last, keyOf(pending[j])) ? last[keyOf(pending[j])] : undefined;
+    const ms = Number.isFinite(v) ? v : Infinity; // a value that is no number counts as unknown, never stalls the run
     if (ms > bestMs) { best = j; bestMs = ms; }
   }
   return best;
@@ -96,13 +97,16 @@ export function schedule({ steps, workers, limits, state, runner, last = null, c
         // starts before it ends (a healing step writes what the later ones read), and it starts once the floor clears
         const bar = pending.findIndex((s) => s.tags.includes('alone'));
         const open = bar < 0 ? pending.length : bar === 0 ? 1 : bar;
-        // …but one worker is always left to the list's own order: with chrome=2 and two workers, the Chrome steps took
-        // both, and nothing else (the first step's output with it) moved until all 34 had run (2026-11-24)
+        // …but one worker, the lane, always takes the list's own order, durations or not: with chrome=2 and two workers,
+        // the Chrome steps took both, and nothing else (the first step's output with it) moved until all 34 had run
+        // (2026-11-24); the others start the longest first (review, 2026-12-05: picking the longest in every worker held
+        // the first step's output back)
+        const lane = ![...running].some((r) => r.lane);
         const busy = [...running].filter(counted).length;
-        let k = busy < workers - 1 ? pick(pending, (s, j) => j < open && counted(s) && fits(s), last) : -1;
-        if (k < 0) k = pick(pending, (s, j) => j < open && fits(s), last);
+        let k = lane ? pending.findIndex((s, j) => j < open && fits(s)) : busy < workers - 1 ? pick(pending, (s, j) => j < open && counted(s) && fits(s), last) : -1;
+        if (k < 0 && !lane) k = pick(pending, (s, j) => j < open && fits(s), last);
         if (k < 0) break;
-        const s = pending.splice(k, 1)[0];
+        const s = pending.splice(k, 1)[0]; s.lane = lane;
         running.add(s); for (const t of s.tags) held[t] = (held[t] || 0) + 1;
         const st = path.join(state, String(s.i).padStart(4, '0'));
         let out = '', err = '';
@@ -142,11 +146,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (o.error) { console.error(`check-parallel: ${o.error}`); process.exit(2); }
   const steps = fs.readFileSync(0, 'utf8').split('\n').filter((l) => l.trim()).map((l) => { const [shares, ...fields] = l.split('\t'); return { shares, fields }; });
   let last = null;
-  if (o.durations) { try { last = JSON.parse(fs.readFileSync(o.durations, 'utf8')); } catch { last = {}; } }
+  if (o.durations) { try { last = JSON.parse(fs.readFileSync(o.durations, 'utf8')); } catch { last = {}; } if (!last || typeof last !== 'object' || Array.isArray(last)) last = {}; }
   const done = await schedule({ ...o, steps, last });
-  // each step's time this run, over its last (a killed step keeps its last: its ceiling says nothing of its length)
+  // each step's time this run, over its last: a killed, red or skipped step keeps its last (its time says nothing of its
+  // length), and the file is read again before the write, so a run in another worktree that ended meanwhile keeps its times
   if (o.durations) {
-    const next = { ...last }; done.forEach((d, i) => { if (Number.isFinite(d.ms)) next[keyOf(steps[i])] = d.ms; });
+    let now = {}; try { now = JSON.parse(fs.readFileSync(o.durations, 'utf8')); } catch { /* none yet */ }
+    const next = now && typeof now === 'object' && !Array.isArray(now) ? now : {};
+    done.forEach((d, i) => { if (Number.isFinite(d.ms) && !d.failed && !d.skipped) next[keyOf(steps[i])] = d.ms; });
     try { const tmp = `${o.durations}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(next)); fs.renameSync(tmp, o.durations); } catch { /* the order is a courtesy */ }
   }
   fs.writeFileSync(path.join(o.state, 'failed'), done.map((d) => d.failed).join(''));
