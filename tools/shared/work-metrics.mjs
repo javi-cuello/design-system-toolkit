@@ -36,7 +36,7 @@ export function record(main, b, outcome, file = historyFile(main), times = {}) {
     reviews: log.filter((l) => REVIEW.test(l.split('\t').slice(1).join('\t'))).length,
     first: log.length ? Math.min(...log.map((l) => +l.split('\t')[0])) : null, born,
     // when it was queued and how long the step deciding it held the lock, in seconds (lines before 2026-12-05 lack both)
-    queued: times.queued ?? null, held: times.held ?? null };
+    queued: times.queued ?? null, held: times.held ?? null, step: times.step ?? null, checked: times.checked ?? null };
   fs.appendFileSync(file, JSON.stringify(entry) + '\n');
   return entry;
 }
@@ -133,20 +133,24 @@ export const line = (r) => `work ${r.window}: ${r.lands} lands · ${n1(r.commits
   + (r.recorded ? `${n1(r.redsPerLand)} reds a land, ${n1(r.relandsPerBranch)} re-lands a branch, worktree ${n1(r.ageAtEnd)} h old at its end` : 'reds, re-lands and worktree age not recorded for this window')
   + (r.partial ? ` (since ${new Date(r.partial.since * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC, where the queue's history starts: ${r.partial.reds} reds and ${r.partial.relands} re-lands over ${r.partial.branches} branches, ${r.partial.lands} landed)` : '');
 
-/* Land speed, toolkit-standard §D 28 S0b: the last `n` lands that recorded their times, newest last: { at, branch, wall,
-   held } in seconds (wall: queued → landed, the wait included; held: the deciding step's time under the lock). The check
-   passes when there are `n` and their median held time is at most `limit`; fewer say "not recorded", never a pass. */
+/* Land speed, toolkit-standard §D 28 S0b: the last `n` landing steps that ran the full check, newest last: { at, branch,
+   wall, held } in seconds (wall: queued → landed, the wait included; held: the deciding step's time under the lock, so a
+   split batch's earlier red rounds are not in it). A batch is one sample (its branches share one step), and a step that
+   ran no check (a cached green, nothing new) is no sample. The check passes when there are `n` and their median held
+   time is at most `limit`; fewer say "not recorded", never a pass. */
 export const LAND_LIMIT = 768; // one full check at four workers on this machine, 2026-12-03 (land.mjs's own note)
 export function landSpeed(entries, { n = 5, limit = LAND_LIMIT } = {}) {
-  const last = entries.filter((e) => e.outcome === 'landed' && Number.isFinite(e.held)).slice(-n)
+  const steps = new Map();
+  for (const e of entries) if (e.outcome === 'landed' && Number.isFinite(e.held) && e.checked === true) steps.set(e.step ?? `${e.at}:${e.branch}`, e);
+  const last = [...steps.values()].slice(-n)
     .map((e) => ({ at: e.at, branch: e.branch, wall: Number.isFinite(e.queued) ? e.at - e.queued : null, held: e.held }));
   const mid = last.length === n ? median(last.map((e) => e.held)) : null;
   return { lands: last, median: mid, limit, n, ok: mid !== null && mid <= limit };
 }
 const mmss = (s) => (s === null ? '—' : `${Math.floor(s / 60)}m${String(Math.round(s % 60)).padStart(2, '0')}s`);
 export const speedLine = (r) => (r.median === null
-  ? `land speed: not recorded (${r.lands.length} of the ${r.n} lands it needs carry their times)`
-  : `land speed: median held ${mmss(r.median)} over the last ${r.n} lands (limit ${mmss(r.limit)}): ${r.ok ? 'within' : 'over'}`)
+  ? `land speed: not recorded (${r.lands.length} of the ${r.n} checked landing steps it needs carry their times)`
+  : `land speed: median held ${mmss(r.median)} over the last ${r.n} checked landing steps (limit ${mmss(r.limit)}): ${r.ok ? 'within' : 'over'}`)
   + r.lands.map((e) => `\n  ${new Date(e.at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC  ${e.branch}  held ${mmss(e.held)}, queued → landed ${mmss(e.wall)}`).join('');
 
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();

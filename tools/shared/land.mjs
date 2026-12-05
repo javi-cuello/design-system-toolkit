@@ -75,7 +75,8 @@ function unqueue(main, b, outcome, said = []) {
   if (readJSON(qfile(main, b.branch))?.sha === b.sha) fs.rmSync(qfile(main, b.branch), { force: true });
   // and kept for good, unlike these outcomes: what work-metrics.mjs reads to say whether the method makes work better (§D 28)
   // with the seconds from queued to this outcome, and those the step deciding it held the lock (S0b's measure)
-  const now = Date.now(), times = { queued: Number.isFinite(b.at) ? Math.round(b.at / 1000) : null, held: heldSince ? Math.round((now - heldSince) / 1000) : null };
+  const now = Date.now(), times = { queued: Number.isFinite(b.at) ? Math.round(b.at / 1000) : null, held: heldSince ? Math.round((now - heldSince) / 1000) : null,
+    step: heldSince ? Math.round(heldSince / 1000) : null, checked: stepChecked };
   try { record(main, b, outcome, undefined, times); } catch { /* a metric never blocks a land */ }
 }
 
@@ -242,9 +243,10 @@ export function messagesIn(dir, range) {
 
 /* One step, under the lock: one replay, at most one check, at most one push; then the lock is let go, so a queued land
    or measure is never held behind a whole batch's history. Returns this bin/land's outcome once it is settled, else null. */
-let heldSince = null; // when the step under the lock now began: a land's held time runs from it
+// when the step under the lock now began (a land's held time runs from it), and whether that step ran the full check
+let heldSince = null, stepChecked = false;
 async function step(main, me, state) {
-  heldSince = Date.now();
+  heldSince = Date.now(); stepChecked = false;
   const dir = integration(main);
   sweep(main);
   tryGit(main, 'fetch', '-q', 'origin');
@@ -269,14 +271,20 @@ async function step(main, me, state) {
   // then refused at that commit
   const known = applied.length > 1 && g.length && g[0].red === tree;
   if (known) say(`${applied.map((a) => a.branch).join(', ')}: the same tree as the red batch before it: red, not checked again`);
-  // the messages it would push name no project: bin/check's cached green is keyed by the tree, and a message is not in it
-  const named = messagesWhy(dir, base, checked);
-  if (named) say(`${applied.map((a) => a.branch).join(', ')}: ${named}`);
+  // the messages it would push name no project: bin/check's cached green is keyed by the tree, and a message is not in it.
+  // Read per branch, so a refusal falls on the branch that carries it and the rest go on, never a batch red unblamed and
+  // halved (2026-12-04: four halvings, ~13 min each, for one trailer)
+  const refused = applied.map((a) => ({ a, why: messagesWhy(main, base, a.sha) })).filter((x) => x.why);
+  if (refused.length) {
+    for (const { a, why } of refused) { say(`${a.branch}: ${why}`); unqueue(main, a, 'refused'); }
+    setGroups(main, g); // the rest of its group is tried next, without them
+    return null;
+  }
   // the failed steps, as bin/check records them, for running again and for blame
   const rec = fs.mkdtempSync(path.join(os.tmpdir(), 'land-failed-')), got = {};
   let code, failed = [], load = null;
   try {
-    if (named || known) code = 1;
+    if (known) code = 1;
     else if (!applied.some((a) => a.commits)) code = 0;
     else {
       process.env.TOOLKIT_CHECK_RERUN_FILE = path.join(rec, 'steps');
@@ -284,6 +292,7 @@ async function step(main, me, state) {
       // machine's 10 cores: one full check at four took 768 s, against 15 to 25 minutes at two that day, nothing red from load)
       load = loadNote();
       if (load) say(`measuring on a swamped machine: ${load}`);
+      stepChecked = true;
       try { code = await check(dir, ['--no-fix', '--workers=4'], got); } finally { delete process.env.TOOLKIT_CHECK_RERUN_FILE; }
       try { failed = fs.readFileSync(path.join(rec, 'steps'), 'utf8').split('\n').filter(Boolean); } catch { failed = []; }
     }
@@ -575,6 +584,11 @@ export async function land(from, target) {
     if (was.outside && was.outside === outsidePrint()) { say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}: commit a fix, or rebase on origin/main, then land again`); return 1; }
     say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}, and a project it reads has moved since: checked again`);
   }
+  // its commit messages before anything is run: the quick check below runs check-cache.mjs, past bin/check's own scan,
+  // so a bad trailer was first read under the lock (2026-12-04)
+  tryGit(main, 'fetch', '-q', 'origin');
+  const why = messagesWhy(main, tryGit(main, 'rev-parse', '--verify', '-q', 'origin/main').out, sha);
+  if (why) { say(`${branch} not queued: ${why}`); return 1; }
   // the quick check first, on the commit merged with main (a temporary worktree), with no lock: a branch it finds red
   // never waits for the lock and a full check to be told so (2026-11-24: two lands red on quick steps after 13 minutes each)
   // beside it, stale dashboards are restarted (the main checkout's check-services --heal: those they run from), outside

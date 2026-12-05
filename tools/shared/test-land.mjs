@@ -51,7 +51,9 @@ assert.equal(git(main, 'rev-parse', 'HEAD'), git(remote, 'rev-parse', 'main'), '
 { const h = fs.readFileSync(path.join(main, '.git', 'land-history.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.branch === 'worktree-a').pop();
   assert.equal(h.outcome, 'landed');
   assert.ok(Number.isInteger(h.queued) && h.queued <= h.at, `queued is a time at or before the land: ${JSON.stringify(h)}`);
-  assert.ok(Number.isInteger(h.held) && h.held >= 0 && h.held <= h.at - h.queued, `held is the step's seconds, within queued → landed: ${JSON.stringify(h)}`); }
+  assert.ok(Number.isInteger(h.held) && h.held >= 0 && h.held <= h.at - h.queued + 1, `held (whole seconds, each rounded) is the step's seconds, within queued → landed: ${JSON.stringify(h)}`);
+  assert.equal(h.checked, true, 'its step ran the full check');
+  assert.ok(Number.isInteger(h.step) && h.step >= h.queued, 'the step it landed in is named'); }
 fs.writeFileSync(path.join(B, 'b.txt'), 'b\n');
 
 // (b) two sessions queued land in one batch with one check; the waiter finds its branch landed
@@ -596,6 +598,29 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(topOf(' 99.0 node -e for(;;);\n 98.5 node -e for(;;);\n 40.0 chrome --headless\n  1.0 zsh\n'), 'node -e for(;;); ×2 (198%), chrome --headless (40%), zsh (1%)');
   assert.equal(topOf(' 64,7 node x\n'), 'node x (65%)', 'a comma-decimal locale read too');
   assert.equal(topOf(''), '', 'no ps lines: nothing named'); }
+
+// (y) a trailer git does not read is refused per branch: before queueing, no check run; and a branch already queued with
+// one leaves the batch alone, unqueued as refused, while the rest land (2026-12-04: four halvings, ~13 min each)
+{ const X = wt('tr1'), Y = wt('tr2');
+  const glued = (dir, file) => { fs.writeFileSync(path.join(dir, file), `${file}\n`); git(dir, 'add', file); git(dir, 'commit', '-q', '-m', `${file}: glued\n\n- a change\nToolkit: tools/x.mjs`); };
+  glued(X, 'tr1.txt');
+  const before = runs();
+  r = await quiet(() => land(X));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /worktree-tr1 not queued: .*trailer/s, r.out);
+  assert.equal(runs(), before, 'no check ran for it');
+  assert.ok(!queued(main).some((q) => q.branch === 'worktree-tr1'), 'never queued');
+  // queued by hand (as a land before this change would have): the batch with Y drops it alone
+  fs.writeFileSync(path.join(main, '.git', 'land-queue', 'worktree-tr1'), JSON.stringify({ branch: 'worktree-tr1', sha: git(X, 'rev-parse', 'HEAD'), at: Date.now() }));
+  edit(Y, 'b.txt', 'y\n');
+  r = await quiet(() => land(Y));
+  assert.equal(r.code, 0, r.out);
+  assert.equal(remoteHas('b.txt'), 'y', 'Y landed');
+  assert.match(r.out, /worktree-tr1: .*trailer/s, 'the refusal is said on the branch that carries it');
+  assert.doesNotMatch(r.out, /halves/, 'never halved');
+  assert.ok(!queued(main).some((q) => q.branch === 'worktree-tr1'), 'tr1 is off the queue');
+  const h = fs.readFileSync(path.join(main, '.git', 'land-history.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.branch === 'worktree-tr1').pop();
+  assert.equal(h.outcome, 'refused'); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

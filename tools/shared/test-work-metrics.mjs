@@ -75,12 +75,15 @@ test('land speed: the median held time of the last five lands that carry their t
   const { landSpeed, speedLine, LAND_LIMIT } = await import('./work-metrics.mjs');
   const at = Date.parse('2026-12-06T00:00:00Z') / 1000;
   const old = { at: at - 9e3, branch: 'old', outcome: 'landed' }; // a line before the times were recorded
-  const L = (i, held, outcome = 'landed') => ({ at: at + i * 900, branch: `b${i}`, outcome, queued: at + i * 900 - held - 120, held });
+  const L = (i, held, outcome = 'landed') => ({ at: at + i * 900, branch: `b${i}`, outcome, queued: at + i * 900 - held - 120, held, step: at + i * 900 - held, checked: true });
   const four = [old, L(1, 600), L(2, 700), L(3, 900, 'red'), L(4, 500), L(5, 800)];
   const r4 = landSpeed(four);
   assert.equal(r4.median, null, 'four recorded lands: not recorded, never a pass');
   assert.equal(r4.ok, false);
   assert.match(speedLine(r4), /not recorded \(4 of the 5/);
+  // a batch is one sample; a step that ran no check is none (the reviewer's two cases)
+  const mate = { ...L(5, 800), branch: 'b5-mate', held: 801 }, cached = { ...L(9, 3), checked: false };
+  assert.equal(landSpeed([...four, mate, cached]).lands.length, 4, 'a batch of two and an unchecked land add no sample');
   const r5 = landSpeed([...four, L(6, 760)]);
   assert.deepEqual(r5.lands.map((e) => e.branch), ['b1', 'b2', 'b4', 'b5', 'b6'], 'a red is no land; the old line is skipped');
   assert.equal(r5.median, 700);
@@ -95,6 +98,7 @@ test('record keeps a land\'s queued and held seconds; a line without them stays 
   const sha = r.git({}, 'rev-parse', 'HEAD').stdout.trim(), file = path.join(r.dir, 'h.jsonl');
   const e = record(r.dir, { branch: 'b', sha }, 'landed', file, { queued: 100, held: 42 });
   assert.deepEqual([e.queued, e.held], [100, 42]);
+  assert.equal(record(r.dir, { branch: 'd', sha }, 'landed', file, { step: 58, checked: true }).checked, true);
   assert.deepEqual([record(r.dir, { branch: 'c', sha }, 'red', file).held], [null]);
   r.clean();
 });
