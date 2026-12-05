@@ -1,4 +1,6 @@
-# Eval cases — checkin (v1.0.1)
+# Eval cases — checkin (v1.1.0)
+
+**Walked: 2026-12-05 for 1.1.0** — C5 added and traced to *Steps* 1, 3 and 5; C1 and C4 retraced: in a project with one memory file step 1 reads that file, so both hold; C2 and C3 untouched by the change.
 
 **Walked: 2026-12-02 for 1.0.1** — skill-standard §A clause L: marked host-bound (its Host line); every case read again, and each still holds.
 
@@ -28,3 +30,9 @@ Fixture: `/checkin round trip` in a project whose memory has six sections, one o
 Assert: the table has the round trip's row alone; the recommended step is the round trip's.
 Negative: all six rows; another thread recommended.
 Traced: 2026-11-28 for 1.0.0 — to *Steps* 1, 5 and 6.
+
+## C5 · Only this session's memory is read — *traced*
+Fixture: the toolkit's memory folder with `toolkit-general.md`, `round-trip.md` and `toolkit-kb.md`; the session is named `round-trip`. Second fixture: the same folder, the session named `toolkit-06`.
+Assert: first, step 1 reads `MEMORY.md` and `round-trip.md` alone, the table's rows are round-trip's sections only, and of the hook's open plans only the one `round-trip.md` names is read; second, the report names the three files and asks which is this session's, with no thread table built from them.
+Negative: every file read and its sections reported; a guess at which file is this session's.
+Traced: 2026-12-05 for 1.1.0 — to *Steps* 1, 3 and 5. Found live 2026-12-05: a /checkin in session `toolkit-06` reported all four files' threads.
