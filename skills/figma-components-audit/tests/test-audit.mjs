@@ -369,6 +369,26 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("without disabledAxis in the settings, no order finding is raised",
     (await run(fx)).audited.flatMap((e) => e.candidates.filter((c) => /disabled-order/.test(c.key))).length, 0);
 }
+// ---- report b0d24a57: a set laid out as a grid pairs Disabled with Rest by place, not by child order --
+{
+  const fx = fresh(); const TK = Object.assign({}, fx.settings.tokens, { disabledAxis: "Disabled" });
+  const order = async () => (await run(fx, { tokens: TK })).audited.flatMap((e) => e.candidates.filter((c) => /disabled-order/.test(c.key)).map((c) => e.set));
+  const s = find(fx, "Password input");
+  const vals = (v) => Object.fromEntries(v.name.split(/,\s*/).map((kv) => kv.split("=").map((t) => t.trim())));
+  const rowOf = (p) => (p.Disabled === "True" ? "~" + p.State : p.State);
+  const others = (p) => Object.keys(p).filter((k) => k !== "Disabled" && k !== "State").sort().map((k) => p[k]).join("|");
+  const rows = [...new Set(s.children.map((v) => vals(v).State))];
+  const rowKeys = rows.flatMap((r) => [r, "~" + r]);
+  const cols = [...new Set(s.children.map((v) => others(vals(v))))];
+  // rows by State with the Disabled row right under Rest, columns by the other axes; children listed row by row, as a wrapping grid holds them
+  s.children.forEach((v) => { const p = vals(v); v.x = cols.indexOf(others(p)) * 100; v.y = rowKeys.indexOf(rowOf(p)) * 100; });
+  s.children.sort((a, b) => a.y - b.y || a.x - b.x);
+  expect("a grid in rows by State, each Disabled cell directly under its Rest cell, raises no order finding, whatever the child order",
+    [cols.length > 1 && rows.length > 1, (await order()).filter((x) => x === "Password input").length], [true, 0]);
+  const d = s.children.find((v) => vals(v).Disabled === "True"); d.x = (cols.length + 1) * 100;
+  expect("and a Disabled cell moved off its Rest sibling's column is raised",
+    (await order()).filter((x) => x === "Password input").length, 1);
+}
 // ---- The state check follows the recorded state axis, whatever it is called --
 {
   const fx = fresh(); const s = find(fx, "Password input");
@@ -598,13 +618,15 @@ expect("a layer that is the same in every variant still fires when some forget i
   s.componentPropertyDefinitions.Tone = { type: "VARIANT", variantOptions: ["Soft danger", "Bold Danger"] };
   const part = (name) => leaf("COMPONENT", name, { description: "A part.", componentPropertyDefinitions: {}, children: [] });
   const use = (layer, main) => leaf("INSTANCE", layer, { mainComponent: { name: main, parent: null }, children: [] });
-  fx.pages.find((p) => p.sets.includes(s)).sets.push(part("_Chip close button"), part("Chip preview item"), part("Data Table"));
+  fx.pages.find((p) => p.sets.includes(s)).sets.push(part("_Chip close button"), part("Chip preview item"), part("Data Table"), part("🚧 Primary sidebar"), part("🚧 _Chip menu"));
   v.children.push(use("_Chip close button", "_Chip close button"), use("Chip preview item", "Chip preview item"), use("Item 2", "Chip preview item"), use("Button", "_Chip close button"));
   const r = await run(fx, { tokens: TK });
   expect("a layer, an option and a component with a capital inside are preferences; an acronym is not",
     [keyed(r, "Chip", /^naming\|(layer|value)-case\|/), keyed(r, "Data Table", /^naming\|component-case$/).length],
     [['Chip | preference naming | Layer "Leading Icon" is not in sentence case, so it reads unlike the layers beside it and unlike the names code takes from it',
       'Chip | preference properties | Option "Bold Danger" of Tone is not in sentence case, so it reads unlike the other options in the picker'], 1]);
+  expect("a status marker or the internal prefix before the name is set aside: sentence case read past it (report 1fe5e25c)",
+    [keyed(r, "🚧 Primary sidebar", /^naming\|component-case$/).length, keyed(r, "🚧 _Chip menu", /^naming\|component-case$/).length], [0, 0]);
   expect("figma-standard rule 9: a part's layer carrying its whole name is told to take the last word; a numbered copy and a renamed one stand",
     r.audited.find((e) => e.set === "Chip").candidates.filter((c) => /^naming\|part-layer\|/.test(c.key)).map((c) => c.advice),
     ['Rename the layer "Button".', 'Rename the layer "Item".']);

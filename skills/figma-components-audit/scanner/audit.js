@@ -977,7 +977,10 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         advice:'Rename the component "'+set.name.trim().replace(/\s{2,}/g," ")+'".'});
       if(/\s{2,}/.test(set.name)) F.push({sev:"warning",rule:"naming",key:"naming|component-double",text:'Component name "'+set.name+'" has a double space, which nobody sees on the canvas and which breaks search and anything matching the component by name',
         advice:'Rename the component "'+set.name.trim().replace(/\s{2,}/g," ")+'".'});
-      if(TOK.propertyCase==="sentence"&&capsInside(set.name)) F.push({sev:"preference",rule:"naming",key:"naming|component-case",text:'Component name "'+set.name+'" is not in sentence case, so it reads unlike the rest of the assets panel and unlike the name code takes from it',
+      // the case is read past a status marker ("🚧 ") and the internal prefix, which the foundations audit asks for and
+      // which put a capital second (report 1fe5e25c: one stage's fix raised the other's finding)
+      const caseName=(()=>{const b=set.name.replace(/^[^\p{L}\p{N}_]+/u,"");return TOK.internalPrefix&&b.startsWith(TOK.internalPrefix)?b.slice(TOK.internalPrefix.length):b;})();
+      if(TOK.propertyCase==="sentence"&&capsInside(caseName)) F.push({sev:"preference",rule:"naming",key:"naming|component-case",text:'Component name "'+set.name+'" is not in sentence case, so it reads unlike the rest of the assets panel and unlike the name code takes from it',
         advice:"Rename it in sentence case, keeping acronyms in capitals."});
       // An axis with one option offers no choice (probes.js schemaFindings). Removing
       // it changes the component's API, so it is a question, marked breaking.
@@ -1044,10 +1047,22 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         const props=(v)=>variantValues(v.name);
         const others=(p)=>Object.keys(p).filter(k=>k!==D&&k!==S).sort().map(k=>k+"="+p[k]).join(", ");
         const kids=set.children.map(props);
+        // a set laid out as a grid (variants on more than one row and more than one column) pairs by place, not child
+        // order: the disabled variant is the next cell after its rest sibling, right of it in its row or below it in its
+        // column (report b0d24a57: a wrapping grid in rows by State, Disabled under Rest, was told to reorder, and
+        // reordering scrambled it); a single row or column, or positions not known, keeps the child order
+        const at=set.children.map(c=>({x:Math.round(+c.x||0),y:Math.round(+c.y||0)}));
+        const grid=new Set(at.map(c=>c.x)).size>1&&new Set(at.map(c=>c.y)).size>1;
+        const nextTo=(r,i)=>{
+          const a=at[r],b=at[i],between=(k,j,lo,hi)=>at.some((c,n)=>n!==r&&n!==i&&c[k]===a[k]&&c[j]>lo&&c[j]<hi);
+          if(b.y===a.y&&b.x>a.x) return !between("y","x",a.x,b.x);
+          if(b.x===a.x&&b.y>a.y) return !between("x","y",a.y,b.y);
+          return false;
+        };
         kids.forEach((p,i)=>{
           if(p[D]!=="True") return;
           const r=kids.findIndex(q=>q[S]===rest&&q[D]!=="True"&&others(q)===others(p));
-          if(r>-1&&i!==r+1) F.push({sev:"warning",rule:"schema",key:"schema|disabled-order|"+others(p),
+          if(r>-1&&(grid?!nextTo(r,i):i!==r+1)) F.push({sev:"warning",rule:"schema",key:"schema|disabled-order|"+others(p),
             text:"The "+D+"=True variant"+(others(p)?" ("+others(p)+")":"")+" is not immediately after its "+S+"="+rest+" sibling, so the grid no longer pairs each variant with its disabled form",
             advice:"Move it to sit right after its "+S+"="+rest+" sibling."});
         });

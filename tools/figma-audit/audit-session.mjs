@@ -167,7 +167,7 @@ const HANDLERS = {
   foundations: async (stage) => {
     const fnd = await exec(port, fileKey, gatherCode(stage, read(stage.gather.script), { TOKENS: lib.tokens }), gatherTimeout(stage));
     if (!fnd || !fnd.reach) throw new Error('the foundations script returned no reach, so nothing it closes can be scoped; is it current?');
-    file(stage, { scope: fnd.reach, ran: fnd.ran, findings: findings(fnd, stage) });
+    file(stage, { scope: fnd.reach, ran: fnd.rules || fnd.ran, unseen: fnd.unseen, findings: findings(fnd, stage) });
   },
   components: async (stage) => {
     scan = await exec(port, fileKey, gatherCode(stage, read(stage.gather.script), { TARGETS: [], SCALES: lib.optionOrder, TOKENS: lib.tokens }), gatherTimeout(stage));

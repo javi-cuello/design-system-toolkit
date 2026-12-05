@@ -27,6 +27,9 @@ function checkFacts(facts, T) {
   // Which checks were able to run. A check gated on a setting the project's
   // context document does not carry is not a clean check, it is an absent one.
   const ran = [];
+  // a check whose rows file under another rule, and the key prefix its rows carry
+  const CHECK_RULE = { "status-marker": "naming", separator: "naming", "parent-name": "naming" };
+  const CHECK_KEY = { "status-marker": "status-marker", separator: "naming|separator", "parent-name": "naming|parent-name" };
   /*
    * `text` is the state — what is true of the file. `advice` is the
    * instruction — what to do about it. They are two fields because the board
@@ -456,6 +459,12 @@ function checkFacts(facts, T) {
     audited: out,
     reach: ["Page list"].concat(live.map((c) => c.name)),
     ran: ran.slice(),
+    // The record closes rows by their rule, and `ran` names checks: three checks file under "naming" with keys of
+    // their own, so a fixed status-marker row could never close (report 8d9d5981). `rules` is what a full run may
+    // close, by rule ("naming" always: the case check has no setting); `unseen` keeps the rows of a check under one
+    // of those rules that did not run (rows.mjs: a row under an unseen key prefix stays as it is).
+    rules: [...new Set(["naming"].concat(ran.map((r) => r.split(":")[0]).map((r) => CHECK_RULE[r] || r)))],
+    unseen: Object.entries(CHECK_KEY).filter(([c]) => !ran.some((r) => r.split(":")[0] === c)).map(([, k]) => k),
     // Named so a reader is told rather than left to infer it from silence.
     notRun: ["page-order", "separator", "parent-name", "deprecation", "mode-pin", "page-template", "status-marker"]
       .filter((r) => ran.indexOf(r) === -1 && ran.indexOf(r + ":n/a") === -1),

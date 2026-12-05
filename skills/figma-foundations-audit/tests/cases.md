@@ -243,3 +243,10 @@ Fixture: F28's facts (two own collections, a remote one, one own text style and 
 Assert: `liveMeasures` gives 2 collections, 9 variables, 1 text style, 1 effect style, 3 icon sets, 5 icons; on the bare facts 0 of each token count and no icon count at all, so an absent icon page never reads as 0 icons walked.
 Traced: report e58c452c — a tokens-only file's `bin/audit` payload had null measures, so its rows were filed with no run; an icons file's run carried only the components scanner's sets 0. `tools/figma-audit/test-session.mjs` holds the filing half: a tokens-only run recorded with its counts, an icons payload that read no icon refused.
 Runs: node tests/test-foundations.mjs — "liveMeasures: a file's own collections, variables and styles, and the icon sets and variants on its icon page", "liveMeasures: another library's collections and styles count for nothing, and no icon page gives no icon count, never 0"
+
+## F32 · A fixed naming row closes on a full run, and an unrun check's row stays — *executed* 2026-12-05
+Fixture: `Primary sidebar` on the in-progress page `🚧 Primary sidebar`, filed through rows.mjs `applyRows` as the audit session files it (full, exhaustive, `ran` the scan's `rules`, `unseen` its `unseen`); then renamed `🚧 Primary sidebar`; and a run without `statusMarker`.
+Assert: `rules` holds `naming`; the run without the setting names `status-marker` in `unseen` and its row stays open; the renamed run closes the row.
+Negative: filed with `ran` as the check ids (the payload before the fix), the row stays open after the rename.
+Traced: report 8d9d5981 — the rows carry rule `naming`, `ran` named `status-marker`, so rows.mjs skipped every naming row and none could close.
+Runs: node tests/test-foundations.mjs — "report 8d9d5981: a status-marker row closes once its component is renamed, and stays when the check did not run".

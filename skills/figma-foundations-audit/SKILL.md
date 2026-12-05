@@ -5,7 +5,7 @@ description: Audit a Figma library file as a whole rather than component by comp
 
 # Figma Foundations Audit
 
-**Version 1.33.2** — history in CHANGELOG.md.
+**Version 1.34.0** — history in CHANGELOG.md.
 
 This skill audits a Figma library file as a whole, not one component at a time. It checks the order of pages, names that collide on export, grouped-name separators, and whether a part carries its parent's name. A walk over component sets never reaches these rules, so one script reads the page list and every component's name and parents instead. Use it to check page order, naming across the library or the file's structure, and as the foundations stage of `figma-project-audit`.
 
@@ -46,7 +46,7 @@ What each check asks, the keys it reads, and the rules on absent keys, preferenc
 3. **Gather the facts**, from the stored snapshot where the project has one. Otherwise run `scripts/foundations.js` live through `figma_execute`, or let the Audit lite plugin run it. Every path ends in the same pure `checkFacts`, so a finding is the same finding either way. The three paths, their inputs and the snapshot's limits: [gather.md](references/gather.md).
 4. **Judge each candidate** against the document's rulings. A ruled page position or name is suppressed, not reported. Nothing else suppresses one, since these checks are deterministic. Detail: [filing.md](references/filing.md), *Judging*.
 5. **File the survivors through the record's one writer**: `POST /rows` on the dashboard service, or `node tools/figma-audit/rows.mjs --data <record>`. Never write a row by hand. The payload and each finding's fields: [filing.md](references/filing.md), *Filing*.
-6. **Close only your own rows, and only from a full run that says what it read.** Send `full: true` with `scope` and `ran`. A partial run sends `full: false` and can only add. Detail: [filing.md](references/filing.md), *Closing*.
+6. **Close only your own rows, and only from a full run that says what it read.** Send `full: true` with the fields filing.md lists. A partial run sends `full: false` and can only add. Detail: [filing.md](references/filing.md), *Closing*.
 7. **Report** one line per check that ran and the findings in the fix-queue format. Add a *Not checked* line naming every check whose setting was absent, or that the gather path cannot read. A check with nothing to look at is *not applicable*, not unchecked.
 
 ## Tests

@@ -695,6 +695,29 @@ expect("and checkFacts reads the adapter's facts unchanged",
     [selfUsedOf(recsTW, "W"), wRun.ran.includes("tokens-unused"), /Card\/pad/.test(unusedNames(wRun)), /Card\/gap/.test(unusedNames(wRun))], [false, true, true, false]);
 }
 
+// Report 8d9d5981: rows file under "naming" while `ran` names checks, so a full run closed no fixed status-marker
+// row. Filed as audit-session files it (full, exhaustive, ran: rules, unseen), the fixed row closes; an unrun check's row stays.
+{
+  const { applyRows } = await import(join(here, "../../../tools/figma-audit/rows.mjs"));
+  const OWNER = "figma-foundations-audit";
+  const asFindings = (res) => res.audited.flatMap((e) => e.candidates.map((c) => ({ where: e.set, node: e.id || null, check: c.text, key: c.key, rule: c.rule,
+    sev: c.sev === "error" ? "error" : c.sev === "preference" ? "pref" : "warn", fix: [c.text], rec: [c.advice] })));
+  const file = (record, res) => applyRows(record, { owner: OWNER, fileKey: "K", full: true, exhaustive: true, scope: res.reach, ran: res.rules, unseen: res.unseen, findings: asFindings(res) });
+  const before = await checkFacts({ pages: pages("❖ NAVIGATION", "🚧 Primary sidebar"), components: [comp("Primary sidebar", "🚧 Primary sidebar")] }, T);
+  const record = {};
+  file(record, before);
+  const open = () => Object.values(record.rows).filter((r) => !r.done && /^status-marker\|/.test(r.key)).length;
+  const after = await checkFacts({ pages: pages("❖ NAVIGATION", "🚧 Primary sidebar"), components: [comp("🚧 Primary sidebar", "🚧 Primary sidebar")] }, T);
+  const { statusMarker, ...noMarker } = T;
+  const unrun = await checkFacts({ pages: pages("❖ NAVIGATION", "🚧 Primary sidebar"), components: [comp("Primary sidebar", "🚧 Primary sidebar")] }, noMarker);
+  const kept = JSON.parse(JSON.stringify(record));
+  file(kept, unrun);
+  const keptOpen = Object.values(kept.rows).filter((r) => !r.done && /^status-marker\|/.test(r.key)).length;
+  file(record, after);
+  expect("report 8d9d5981: a status-marker row closes once its component is renamed, and stays when the check did not run",
+    [before.rules.includes("naming"), unrun.unseen.includes("status-marker"), keptOpen, open()], [true, true, 1, 0]);
+}
+
 // The house pageMarker is Unicode: "❖ États" sorts as États, not as "tats" (an ASCII class ate the É).
 expect("the house page marker keeps an accented first letter",
   texts(checkFacts({ pages: pages("❖ INPUTS", "❖ États", "❖ Mono"), components: [] }, Object.assign({}, T, { pageMarker: "^[^\\p{L}\\p{N}_]+" }))).filter((x) => x.startsWith("page-order")), []);

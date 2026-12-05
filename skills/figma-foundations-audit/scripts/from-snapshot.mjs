@@ -268,7 +268,7 @@ if (process.argv[1] && process.argv[1].endsWith('from-snapshot.mjs')) {
   const checkFacts = await new AsyncFunction(readFileSync(join(HERE, 'foundations.js'), 'utf8'))();
   const { facts, unread, unsettled, parentsFrom } = factsFromSnapshot(readJson(input), T, parents ? { parents } : {});
   const out = checkFacts(facts, T);
-  console.log(JSON.stringify({ audited: out.audited, reach: out.reach, ran: out.ran, notRun: out.notRun,
+  console.log(JSON.stringify({ audited: out.audited, reach: out.reach, ran: out.ran, rules: out.rules, unseen: out.unseen, notRun: out.notRun,
     pages: facts.pages.length, components: facts.components.length,
     parentsFrom, pagesWithNoComponent: unread, namesNotSettled: unsettled }, null, 2));
 }

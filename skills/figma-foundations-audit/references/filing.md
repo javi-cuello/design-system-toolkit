@@ -21,12 +21,13 @@ File the survivors through the record's one writer, never by hand:
 - `POST /rows` on the project's dashboard service, or
 - `node tools/figma-audit/rows.mjs --data <record>` with the same payload, when no service runs.
 
-The payload is `{ owner: "figma-foundations-audit", fileKey, full, scope, ran, findings }`. Its full shape is at the top of `rows.mjs`.
+The payload is `{ owner: "figma-foundations-audit", fileKey, full, scope, ran, unseen, findings }`. Its full shape is at the top of `rows.mjs`.
 
 | Field | What it holds |
 |---|---|
 | `scope` | What the scan read: its `reach` |
-| `ran` | The checks the scan ran: its `ran` |
+| `ran` | The rules the scan ran, which the record closes by: its `rules` (its `ran` names checks, and three checks file under `naming`) |
+| `unseen` | The key prefixes of a check under one of those rules that did not run, whose rows stay: its `unseen` |
 | `full` | `true` for a full run, `false` for a partial one (*Closing*) |
 | `findings` | One finding per survivor |
 
@@ -51,7 +52,7 @@ Keys look like `page-order|page|<section>|<page>` or `naming|parent-name|<parent
 
 Close only your own rows, and only from a full run that says what it read.
 
-- Send `full: true` with `scope` (the scan's `reach`) and `ran` (its `ran`).
+- Send `full: true` with each field in the table above, from the scan's result.
 - The writer then closes this skill's open rows that the run no longer raised. It closes only inside that scope, only for the checks that ran, and never a row another skill raised.
 - A payload with `full` but no `scope` or no `ran` is refused. The findings are filed, nothing closes, and the result names the missing clause.
 - A partial run sends `full: false` and can only add.
