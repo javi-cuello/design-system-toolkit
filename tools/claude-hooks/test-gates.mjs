@@ -158,23 +158,17 @@ test('plan gate: an inline script in a repo is held while the work so far is ful
   small.clean();
 });
 
-test('plan gate: the call that makes the work full is refused until a plan with an Impact section exists', () => {
+test('plan gate: the call that makes the work full is refused until a plan exists', () => {
   const s = session([edit('a.mjs'), edit('b.mjs'), edit('c.mjs')]);
   const next = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'd.mjs'), old_string: 'a', new_string: 'b' } };
-  assert.match(planGate(s.id, s.file, REPOS, next, TOOLKIT), /full-size \(4 files\)[\s\S]*impact\.mjs/);
+  assert.match(planGate(s.id, s.file, REPOS, next, TOOLKIT), /full-size \(4 files\)[\s\S]*## Measure/);
   assert.equal(planGate(s.id, s.file, REPOS, { name: 'Read', input: { file_path: path.join(TOOLKIT, 'd.mjs') } }, TOOLKIT), null, 'a call that writes nothing passes');
   assert.equal(planGate(s.id, s.file, REPOS, { name: 'Write', input: { file_path: planPath(s.id), content: '# plan' } }, TOOLKIT), null, 'writing the plan itself passes');
   fs.writeFileSync(planPath(s.id), '# Plan\n## Impact\nx\n');
   assert.notEqual(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a heading alone is not a plan: every section, and impact.mjs output');
-  // the before half (§D 0): the check run before the work, read, and the three questions asked
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('green\n', 'ran it\n'));
-  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /bin\/check's closing line under Before/, 'a check said as run is not a check read');
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('green\n', '').replace('## Goal\nx', '## Goal\ngreen'));
-  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /closing line under Before/, 'the line counts only under Before');
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('§D 5 stored', ''));
-  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /§D 1, §D 2 and §D 5/, 'all three questions answered');
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('§D 1 no owner; §D 2 yes', '§D 13 applies; §D 21 read'));
-  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /§D 1, §D 2 and §D 5/, '§D 13 and §D 21 are not §D 1 and §D 2');
+  // the check's run is read from the transcript; nothing of it is pasted into the plan (§D 28)
+  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n', '').replace('## Impact\ntoolkit: a.mjs (2 readers)\n', '').replace('## Beyond scope\nnone\n', '').replace('## Review\n2 agents\n', ''));
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a card of five sections is a plan: Aim, Goal, Measure, Claims, Budget');
   fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('## Before\ngreen\n', '## Before\n### The check\n> `green, 2 skipped (could not run here):`\n### The questions\n'));
   assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a subheading inside Before, and a quoted paste, still count');
   fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('green\n', '== 2 FAILED (detail above each):\n'));
@@ -206,13 +200,15 @@ test('plan gate: the call that makes the work full is refused until a plan with 
   const exits = path.join(process.env.TOOLKIT_STATE_DIR, 'toolkit-stage-exits.jsonl');
   fs.rmSync(exits, { force: true });
   const TABLE = '| Stage | Goal | Measure | Exit | Today |\n|---|---|---|---|---|\n| S0 base | a | m | `true` | x |\n| S1 next | b | m | `false` | y |\n';
-  const STAGED = (goal, extra = '') => PLAN_TEXT.replace('## Goal\nx', `## Goal\n${goal}`) + `## Stages\n${TABLE}## Current stage: S0\n${extra}`;
+  const STAGED = (goal, extra = '') => PLAN_TEXT.replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', `## Goal\n${goal}`) + `## Stages\n${TABLE}## Current stage: S0\n${extra}`;
   fs.writeFileSync(planPath(s.id), STAGED('x'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /"Stage: S0" line under Goal/, 'a staged plan\'s piece names its stage');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0'));
   assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a piece of the current stage proceeds');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0').replace('| Stage | Goal | Measure | Exit | Today |', '| Stage | Exit | Today | x | y |'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /a Goal column and a Measure column in the stage table/, 'each stage says its goal and its measure (§D 28)');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0').replace(/\nsuccess: .*\n/, '\n'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /a "success:" line under Aim/, 'a plan of stages says what success is for the whole (§D 28)');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0').replace('| `false` | y |', '| written when it opens | y |'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /an exit command .* for S1, or move each to a Backlog/, 'a stage ahead without an exit command is backlog (§D 28)');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0', 'line\n'.repeat(80)));
@@ -254,7 +250,7 @@ test('plan gate: the call that makes the work full is refused until a plan with 
   unrun.clean();
   const late = session([user('go'), edit('a.mjs', 200), withId(call('Bash', { command: `cd ${TOOLKIT} && bin/check 2>&1 | tail -3` }), 'late1'), checkResult('late1', '== 1 FAILED (detail above each):')], { checked: false });
   fs.writeFileSync(planPath(late.id), PLAN_TEXT);
-  assert.match(String(planGate(late.id, late.file, REPOS, next, TOOLKIT)), /"late:" line under Before/, 'a check after the first edit is said as late');
+  assert.equal(planGate(late.id, late.file, REPOS, next, TOOLKIT), null, 'a check after the first edit is read from the transcript: nothing to write');
   fs.writeFileSync(planPath(late.id), PLAN_TEXT.replace('green\n', 'green\nlate: the first edit was a.mjs, before the check\n'));
   assert.equal(planGate(late.id, late.file, REPOS, next, TOOLKIT), null, 'and, said, the work goes on');
   late.clean();
@@ -989,7 +985,7 @@ test('a new session is told of the plans other sessions left open, never its own
 test('a plan that falls short says what it lacks', () => {
   const s = session([user('go'), edit('a.mjs', 200)]);
   fs.writeFileSync(planPath(s.id), '# Plan\n## Aim\nwhat the person asked\n## Goal\nx\n## Impact\nsummary\n');
-  assert.match(planGate(s.id, s.file, REPOS, { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'b.mjs'), old_string: 'a', new_string: 'b' } }, TOOLKIT), /lacks the Before section and the Measure section and the Claims section and the Beyond scope section and the Budget section and the Review section and bin\/check's closing line under Before[\s\S]* and the answers to §D 1, §D 2 and §D 5 under Before and a "before:" line under Measure[\s\S]* and impact\.mjs's output/);
+  assert.match(planGate(s.id, s.file, REPOS, { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'b.mjs'), old_string: 'a', new_string: 'b' } }, TOOLKIT), /lacks the Measure section and the Claims section and the Budget section[\s\S]* and a "before:" line under Measure/);
   s.clean();
 });
 

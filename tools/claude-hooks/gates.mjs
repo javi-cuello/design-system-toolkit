@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath } from './state-dir.mjs';
-import { phaseGaps } from './stages.mjs';
+import { phaseGaps, currentStages } from './stages.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { written } from './stop-items.mjs';
@@ -79,7 +79,9 @@ const BOOKKEEPING = /(^|\/)(CHANGELOG\.md|README\.md)$|(^|\/)tests\/cases\.md$|^
 // The plan's sections, each a heading; Aim is the main goal the work serves, as agreed with the person, kept unchanged
 // from piece to piece; Before must hold bin/check's closing line, Measure the goal measured
 // end to end before any part is built, Impact impact.mjs's output.
-export const PLAN = ['Before', 'Aim', 'Goal', 'Measure', 'Impact', 'Claims', 'Beyond scope', 'Budget', 'Review'];
+/* A piece's card (toolkit-standard §D 28): what it is for, how success is shown, what may break it, what it may spend.
+   What a tool knows (the check's run, read from the transcript; the readers of a file, impact.mjs) is never pasted. */
+export const PLAN = ['Aim', 'Goal', 'Measure', 'Claims', 'Budget'];
 
 /* Unreviewed work a session left uncommitted, kept for the next session in
    the same repo: two small halves in two sessions are one full-size change. */
@@ -944,17 +946,14 @@ const planGaps = (text, st = {}, work = [], changed = Infinity, file = '') => [
   ...(st.closedAt && changed < Date.parse(st.closedAt) ? [`a review of the kept plan for this piece: it was written for work closed at ${st.closedAt}; update its Goal, Measure and Impact for this piece under the same Aim (or, if this work serves another aim, mark it "Status: done" and write a new plan)`] : []),
   ...PLAN.filter((h) => !new RegExp(`^#+\\s*${h}\\b`, 'im').test(text)).map((h) => `the ${h} section`),
   ...work.filter((r) => !st.checkedAt?.[r] && fs.existsSync(path.join(r, 'bin', 'check'))).map((r) => `a bin/check run in ${r} whose closing line came back (${quickOf(r) ? `\`cd ${r} && bin/check --quick 2>&1 | tail -2\`: under a minute, no measuring lock, enough before the work; ${fs.existsSync(path.join(r, "bin", "land")) ? "bin/land" : "the push"} runs the full one; ` : ''}pasted text alone is not a run; output redirected to a file, or cut to a preview, hides that line: pipe it through tail; run it as the command, not behind time or env)`),
-  ...(work.some((r) => st.checkedAt?.[r] && st.firstEdit?.[r] && st.checkedAt[r] > st.firstEdit[r]) && !/^\W*late\W*:/im.test(section(text, 'Before')) ? ['a "late:" line under Before: the check ran after the work\'s first edit, so say what that edit may have hidden'] : []),
-  // the closing line is asked for only where a repo the work touches has a check to close
-  ...(!work.some((r) => fs.existsSync(path.join(r, 'bin', 'check'))) || CHECK_END.test(section(text, 'Before')) ? [] : ["bin/check's closing line under Before (\"green…\", \"== N FAILED…\" or the project's own, pasted from the run before the work)"]),
-  ...(['§D 1', '§D 2', '§D 5'].every((q) => new RegExp(`${q}(?!\\d)`).test(section(text, 'Before'))) ? [] : ['the answers to §D 1, §D 2 and §D 5 under Before']),
   // top-down: the whole goal is measured before a part is built, so parts are chosen by what the measure says (14 Nov)
   ...(/^\W*before\W*:[ \t*_`"(-]*(?!(?:tbd|todo|later|n\/a)(?![a-z0-9]))[a-z0-9]/im.test(section(text, 'Measure')) ? [] : ['a "before:" line under Measure: the goal measured end to end before any part is built — the command and what it said']),
   // the piece's appetite, fixed before it starts: what it may spend (time, review rounds, usage) before it is split, parked or
   // killed rather than extended (toolkit-standard §D 28; Shape Up's appetite and circuit breaker)
   ...(APPETITE.test(section(text, 'Budget')) ? [] : ['an "appetite:" line under Budget: what this piece may spend (time, review rounds, usage %) before it is split, parked or killed rather than extended (§D 28)']),
-  ...(/\(\d+ readers?\)/.test(text) ? [] : ["impact.mjs's output under Impact (its \"(N readers)\" lines, pasted, not summarised)"]),
   ...methodGaps(text),
+  // a plan of stages says what success is for the whole, measurable and shown by a command (§D 28)
+  ...(currentStages(text).length && !/^\W*success\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(text, 'Aim')) ? ['a "success:" line under Aim: what success is for the whole plan, in plain words, and the command that shows it (§D 28)'] : []),
   // a staged plan (one "Current stage:" line): the piece serves that stage, and a stage passed has a logged exit 0
   ...phaseGaps(text, section(text, 'Goal'), file)];
 
@@ -1131,15 +1130,12 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   save(session, st);
   const files = Object.keys(sessionsOwn(pending, pending.total, repos).files); // the session's own, never an agent's tree
   return `This work is full-size (${s.why.join(', ')}), so it is planned before it is built (toolkit-standard §D 13).${theirs(st, session)} ${gaps ? `The plan at ${plan} lacks ${gaps.join(' and ')}; complete it` : `Write the plan to ${plan}`}, then retry this call. Sections, each a heading:\n`
-    + `  ## Before — the closing line of the repo's bin/check run before the work, pasted ("green…", "== N FAILED…", or the project's own), and the answers to §D 1, §D 2 and §D 5 (does the toolkit own this job; would the next project want it; is a new reader about stored state or the present)\n`
     + `  ## Aim — the main goal this work serves, as agreed with the person, kept as it is from piece to piece unless they agree to change it: what every Goal and course is held to\n`
-    + `  ## Goal — what done means\n`
+    + `  ## Goal — what done means, in plain words; in a staged plan, a \"Stage: Sx\" line naming the stage it moves\n`
     + `  ## Measure — "before:" the goal measured end to end, before any part is built: the command that runs the whole path and what it said (a count, a pass rate); the parts are chosen from what it shows, and the work ends by running it again\n`
-    + `  ## Impact — the output of: node ${SHOWN}/tools/claude-hooks/impact.mjs ${files.map((f) => JSON.stringify(f)).join(' ')} <and the files still to come>; what each reader needs\n`
-    + `  ## Claims — each claim the output's correctness or the work's scope rests on (a tool's limit, an API's behaviour, a file's state, what a test proves): checked (the probe run or the primary source read) or only believed, what being wrong would cost, and the check that settles a believed one before work rests on it; a "cannot" that would drop or shrink the work is probed first\n`
-    + `  ## Beyond scope — what nearby is broken, missing or stale, and whether this change fixes it (no loose ends: what is not fixed is named and why)\n`
+    + `  (who reads the files it touches, for Claims: node ${SHOWN}/tools/claude-hooks/impact.mjs ${files.map((f) => JSON.stringify(f)).join(' ')})\n`
+    + `  ## Claims — what the result rests on, checked or only believed, and what nearby is broken and left (named, with why)\n`
     + `  ## Budget — "appetite:" what the piece may spend (time, review rounds, usage %) before it is split, parked or killed, never extended (§D 28)\n`
-    + `  ## Review — who reviews which area\n`
     + `Then tell the user the plan in a few lines and carry on: it is the work's contract, not a request for approval.${compound(call)}`
     + (work.some((r) => !st.checkedAt?.[r] && fs.existsSync(path.join(r, 'bin', 'check'))) && (h = holder({ first: true })) ? `\nbin/check waits for the measuring lock, now held by ${describe(h)}.` : '');
 }
