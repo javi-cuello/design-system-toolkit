@@ -225,7 +225,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
     const byHand = arrangementOf({ name: 'O', set: { w: 344, h: 49 }, variants: [{ name: 'A=P', type: 'COMPONENT', w: 100, h: 9, place: { x: 20, y: 30 } }] }, ['A=P']);
     const hand = await runOffline(pluginCode(one, {}, { arrangement: byHand }), fakeFigma()), laid = await runOffline(pluginCode(one, {}, { arrangement: oneArr }), fakeFigma());
-    const setOf = (r) => Object.entries(r.shape).find(([k]) => !k.includes('/'))[1], variantOf = (r) => Object.entries(r.shape).find(([k]) => k.endsWith('/A=P'))[1];
+    const setOf = (r) => (Object.entries(r.shape || {}).find(([k]) => !k.includes('/')) || [, {}])[1], variantOf = (r) => (Object.entries(r.shape || {}).find(([k]) => k.endsWith('/A=P')) || [, {}])[1];
     // covers to-figma: layout-direction size-fixed size-hug item-spacing padding
     ok('…drawn so: its one variant at its place and the set at the library\'s size by hand, or laid out as the library lays it (its width fixed, its height hugging what it holds)',
       setOf(hand).type === 'COMPONENT_SET' && setOf(hand).width === 344 && setOf(hand).height === 49 && variantOf(hand).x === 20 && variantOf(hand).y === 30
@@ -353,7 +353,8 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   { const flat = arrangementOf(radio(1, { layout: 'NONE', strokes: ['#9747FF'], strokeSides: [1, 1, 1, 1], strokeAlign: 'INSIDE', strokesInLayout: true }), vn);
     const styled = [];
     for (const [how, arr] of [['at the library\'s places', older], ['no auto layout', flat], ['the grid', undefined]]) {
-      const { r, set } = await drawn(arr);
+      // (a stroke's room written on a frame with no auto layout makes the stand-in throw, as Figma does: that is a failure of this assert, by name)
+      const { r, set } = await drawn(arr).catch((e) => ({ r: { error: String(e) }, set: null }));
       styled.push([how, !r.error && !!set && set.fills.length === 0 && set.strokes.length === 1 && JSON.stringify(set.dashPattern) === '[10,5]' && set.cornerRadius === 5]);
     }
     ok('…and the set drawn at the library\'s places, with no auto layout, or as the grid, is styled alike: no fill, a dashed stroke, corners of 5; no error where Figma refuses a stroke\'s room', styled.every(([, good]) => good), JSON.stringify(styled)); }
@@ -1980,7 +1981,7 @@ delete globalThis.figma;
     const r = await drawnOffline(bare({ dot: { kind: 'graphic', parent: 'root', width: 8, height: 8, radius: 4, paths: P }, big: { kind: 'graphic', parent: 'root', width: 20, height: 12, paths: P },
       held: { kind: 'graphic', parent: 'root', width: 8, height: 8, paths: P }, 'held/part': { kind: 'graphic', parent: 'held', width: 2, height: 2 } }));
     ok('a graphic with paths of its own is drawn with them, a dot round as given and not its box, whatever its corners or size; one with parts is not',
-      ['Dot', 'Big'].every((n) => r.at(n).type === 'VECTOR' && r.at(n).vectorPaths.length === 1 && r.at(n).vectorPaths[0].data === P[0].data && r.at(n).vectorPaths[0].windingRule === 'NONE')
+      ['Dot', 'Big'].every((n) => r.at(n).type === 'VECTOR' && (r.at(n).vectorPaths || []).length === 1 && r.at(n).vectorPaths[0].data === P[0].data && r.at(n).vectorPaths[0].windingRule === 'NONE')
       && r.at('Big').width === 20 && r.at('Big').height === 12 && r.at('Held').type === 'FRAME', JSON.stringify([r.at('Dot'), r.at('Big'), r.at('Held')])); }
   { // (one with no padding either keeps Figma's size: a frame drawn by hand or in the editor stays there to drop into)
     const box = (e) => ({ kind: 'container', parent: 'root', width: 'hug', height: 'hug', layout: { direction: 'row', gap: 0, ...e } });

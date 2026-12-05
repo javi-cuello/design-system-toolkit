@@ -1041,7 +1041,7 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   const mine = styled(e, e.parent === host ? { ...M.root, ...a[host], layout: (a[host] || {}).layout || M.root.layout } : a[e.parent]).filter(([p]) => !fixed(p));
   const said = new Set(mine.map(([p]) => p));
   const removed = [...theirs.keys()].filter((p) => !said.has(p) && !fixed(p));
-  return { mine, theirs, removed, changed: [...mine.filter(([p, v]) => theirs.get(p) !== v), ...removed.map((p) => [p, 'unset'])] };
+  return { mine, theirs, removed, changed: [...mine.filter(([p, v]) => theirs.get(p) !== v), ...removed.map((p) => [p])] }; // (a dropped one is named, not valued: the sheet's 'unset' is written from `removed`, covered by 'a declaration the instance takes away is unset')
 }
 
 /* What a mark (an instance the library does not hold) that keeps room about its glyph (its layout's padding) declares
