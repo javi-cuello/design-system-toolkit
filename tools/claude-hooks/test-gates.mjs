@@ -205,12 +205,14 @@ test('plan gate: the call that makes the work full is refused until a plan with 
   // stage passed to a logged exit 0 (bin/status --exit)
   const exits = path.join(process.env.TOOLKIT_STATE_DIR, 'toolkit-stage-exits.jsonl');
   fs.rmSync(exits, { force: true });
-  const TABLE = '| Stage | Goal | Exit | Today |\n|---|---|---|---|\n| S0 base | a | `true` | x |\n| S1 next | b | `false` | y |\n';
+  const TABLE = '| Stage | Goal | Measure | Exit | Today |\n|---|---|---|---|---|\n| S0 base | a | m | `true` | x |\n| S1 next | b | m | `false` | y |\n';
   const STAGED = (goal, extra = '') => PLAN_TEXT.replace('## Goal\nx', `## Goal\n${goal}`) + `## Stages\n${TABLE}## Current stage: S0\n${extra}`;
   fs.writeFileSync(planPath(s.id), STAGED('x'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /"Stage: S0" line under Goal/, 'a staged plan\'s piece names its stage');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0'));
   assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a piece of the current stage proceeds');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0').replace('| Stage | Goal | Measure | Exit | Today |', '| Stage | Exit | Today | x | y |'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /a Goal column and a Measure column in the stage table/, 'each stage says its goal and its measure (§D 28)');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0').replace('| `false` | y |', '| written when it opens | y |'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /an exit command .* for S1, or move each to a Backlog/, 'a stage ahead without an exit command is backlog (§D 28)');
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0', 'line\n'.repeat(80)));

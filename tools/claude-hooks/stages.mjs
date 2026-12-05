@@ -70,6 +70,10 @@ export function phaseGaps(text, goal, plan, exits = loggedExits()) {
   else if (piece !== now && !deviation) gaps.push(`this piece is ${piece}, the current stage is ${now}: work the current stage, or add "Deviation (<date>): <why>" under Goal`);
   const rows = stageRows(text), at = rows.findIndex((r) => r.id === now);
   if (rows.length && at < 0) gaps.push(`a row for ${now} in the stage table`);
+  // top-down: every stage says what it is for and how that is measured, so each piece can say which goal it moves (§D 28)
+  const heads = rows.length ? Object.keys(rows[0].cells).map((h) => h.toLowerCase()) : [];
+  const cols = ['goal', 'measure'].filter((c) => rows.length && !heads.some((h) => h.startsWith(c)));
+  if (cols.length) gaps.push(`${cols.map((c) => `a ${c[0].toUpperCase() + c.slice(1)} column`).join(' and ')} in the stage table: each stage's goal in plain words and how it is measured (§D 28)`);
   const waived = (id) => new RegExp(`^\\W*Deviation ${DATED}:\\s*exit ${id}\\s*:\\s*\\S`, 'm').test(text);
   const owed = rows.filter((r, i) => (i < at || /^\W*done\b/i.test(r.cells.Today || '')) && !passed(r, exits, plan) && !waived(r.id)).map((r) => r.id);
   if (owed.length) gaps.push(`a logged exit 0 for ${owed.join(', ')} (bin/status --exit <stage>): a stage is done only when its exit command passed`);
