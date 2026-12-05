@@ -294,6 +294,13 @@ export function exceptionsUnsaid(entry) {
   return keys.filter((k) => !said(k));
 }
 
+/* The refusal a component's mapping earns with no browser opened (kind `unsaid-why`), its message, or null: the one
+   place the words are made, for the run (entryOf) and the pre-check that reads no browser (eval.mjs --refusals). */
+export function unsaidWhy(folder, mapping) {
+  const unsaid = exceptionsUnsaid(mapping);
+  return unsaid.length ? `${folder}: the mapping's exception(s) ${unsaid.join(', ')} say no why: write one for each in its \`why\`` : null;
+}
+
 /* A combination as the story's args and the pointer state to force. */
 export function argsFor(when, map) {
   const args = { ...(map.fixed || {}) };
@@ -1287,7 +1294,7 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   const show = (story, args, m) => showStory(S.PAGE, tab, story, args, m, map.mode);
   const entryOf = (folder) => {
     const said = project.targets.find((t) => t.folder === folder);
-    if (said) { const unsaid = exceptionsUnsaid(said.mapping); if (unsaid.length) refuse(`${folder}: the mapping's exception(s) ${unsaid.join(', ')} say no why: write one for each in its \`why\``, 'unsaid-why'); }
+    if (said) { const m = unsaidWhy(folder, said.mapping); if (m) refuse(m, 'unsaid-why'); }
     const entry = said ? { ...components[folder] } : { derived: true };
     const entries = storiesOf();
     if (entry.story) return { ...entry, found: 'named in the mapping' };

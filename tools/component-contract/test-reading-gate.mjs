@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER } from './reading-gate.mjs';
+import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText } from './reading-gate.mjs';
 import { worse } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
@@ -43,10 +43,16 @@ const { aliasOf } = await import('./offline-figma.mjs');
   ok('…a predicted count that rose while the rows fell is a fall, by eval.mjs\'s own rule', JSON.stringify(p) === JSON.stringify([{ leg: 'self predicted', component: 'a', was: 0, now: 3 }]), p);
   ok('…a strict count the project never accepted is none (worse()\'s derived-only rule)', fallsOf({ self: { a: 0 }, 'self strict': { a: 0 } }, { self: { a: 0 }, 'self strict': { a: 5 } }, { self: { a: 0 } }).length === 0);
   ok('a component accepted under a derived count alone is read too', JSON.stringify(acceptedOf((() => { const h = path.join(R, 'derived'); fs.mkdirSync(path.join(h, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(h, 'round-trip', 'accepted.json'), JSON.stringify({ self: { a: 0 }, 'self left': { z: 1 } })); return h; })()).components) === '["a","z"]');
-  ok('…and one accepted under a derived count that neither side gives is not judged, named', JSON.stringify(notJudged({ self: { a: 0 } }, { self: { a: 0 } }, { self: { a: 0 }, 'self left': { a: 0, z: 1 } })) === '["self left a","self left z"]');
+  ok('…and one accepted under a derived count that neither side gives is not judged, named', JSON.stringify(notJudged({ self: { a: 0 } }, { self: { a: 0 } }, { self: { a: 0 }, 'self left': { a: 0, z: 1 } }).map(gapText)) === '["self left a","self left z"]');
   ok('…while one the change now gives there is judged (worseRows: newly measured)', JSON.stringify(notJudged({ self: { a: 0 } }, { self: { a: 0 }, 'self left': { a: 2 } }, { self: { a: 0 }, 'self left': { a: 0 } })) === '[]');
   ok('worse() keeps its wording for an accepted null', JSON.stringify(worse({ self: { a: 2 } }, { self: { a: null } })) === '["self a: null → 2"]', worse({ self: { a: 2 } }, { self: { a: null } }));
-  ok('an accepted component a side gave no count is named, leg and component', JSON.stringify(unmeasured({ self: { b: 1 } }, { self: { a: 0, b: 1 }, 'self left': { a: 0 } })) === '["self a"]');
+  ok('an accepted component a side gave no count is named, leg and component', JSON.stringify(unmeasured({ self: { b: 1 } }, { self: { a: 0, b: 1 }, 'self left': { a: 0 } }).map(gapText)) === '["self a"]');
+  // (a component the base refused as a finding, the same way this change does: stale, not unjudged)
+  const R1 = { kind: 'unsaid-why', message: 'bx: say why' }, gp = [['browser', 'bx'], ['browser predicted', 'bx'], ['browser', 'bz'], ['browser', 'by'], ['browser', 'bw'], ['browser', 'bm']].map(([key, component]) => ({ key, component }));
+  const sg = staleOf(gp, { browser: { bx: R1, bz: { kind: 'no-story', message: 'm' }, by: R1, bw: R1, bm: R1 } }, { browser: { bx: R1, bz: { kind: 'other', message: 'm' }, bw: R1, bm: { kind: 'unsaid-why', message: 'bm: other words' } } }, { browser: { bw: 1 } });
+  ok('the same kind and message at both sides with no count now is stale (its derived counts too); another kind, another message, none said at the head, or a count now is still a gap', JSON.stringify(sg.stale.map(gapText)) === '["browser bx","browser predicted bx"]' && JSON.stringify(sg.open.map(gapText)) === '["browser bz","browser by","browser bw","browser bm"]', sg);
+  ok('…and no refusals at all (a time stop, a broken run) leaves every gap', staleOf(gp, undefined, undefined, {}).stale.length === 0);
+  ok('the stale line: one per project, leg, kind and components', staleLine('p-1', sg.stale, { browser: { bx: R1 } }) === 'stale: p-1: accepted browser readings the base cannot read (unsaid-why: bx): re-accept them or fix what refuses');
   const x = inputsOf(home);
   fs.writeFileSync(path.join(home, 'round-trip', 'self.json'), '{}');
   ok('the inputs leave the readings out: a reading written changes nothing', inputsOf(home) === x);
@@ -93,7 +99,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
   let was = {}; try { was = JSON.parse(fs.readFileSync(file(where), 'utf8')); } catch {}
   // (every count of the leg accepted, the rows and the derived ones; MISS: a component neither side counts)
-  for (const [key, cs] of Object.entries(acc)) if (key === leg || key.startsWith(leg + ' ')) was[key] = Object.fromEntries(Object.entries(cs).filter(([c]) => c !== process.env.MISS).map(([c, k]) => [c, k + biasOf(key)]));
+  // (REFUSE: \`component=kind\`s the base and this change both refuse, as from-code's exit 3, written to --outcomes as eval writes it;
+  // REFUSE_HEAD: this change's own instead, '-' none; REFUSE_WORDS_HEAD: the words this change's refusal says)
+  const root = process.env.TOOLKIT_PROJECTS_ROOT || '', head = root.endsWith(path.sep + 'head');
+  const refuse = Object.fromEntries(((head && process.env.REFUSE_HEAD !== undefined ? process.env.REFUSE_HEAD : process.env.REFUSE) || '').split(',').filter((x) => x.includes('=')).map((x) => x.split('=')));
+  const said = {};
+  for (const [c, k] of Object.entries(refuse)) if (acc[leg] && c in acc[leg]) { said[c] = { kind: k, message: \`\${c}: the mapping says no why\${head ? process.env.REFUSE_WORDS_HEAD || '' : ''}\` }; process.exitCode = 1; }
+  if (a.includes('--outcomes')) fs.writeFileSync(a[a.indexOf('--outcomes') + 1], JSON.stringify(said));
+  for (const [key, cs] of Object.entries(acc)) if (key === leg || key.startsWith(leg + ' ')) was[key] = Object.fromEntries(Object.entries(cs).filter(([c]) => c !== process.env.MISS && !(c in refuse)).map(([c, k]) => [c, k + biasOf(key)]));
   fs.writeFileSync(file(where), JSON.stringify(was));
 }
 `;
@@ -145,11 +158,25 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('the next land over that base and those inputs reuses the base\'s counts, reading only its own', twice.status === 0 && /the base's counts reused/.test(twice.stdout), said(twice));
   ok('…and a base kept is read on no leg: no base time is said', twice.status === 0 && !/read times: base/.test(twice.stdout), said(twice));
 
+  // (a component both sides refuse the same way, on the self and second legs: stale, said once, neither a skip nor a refusal; eval's own --outcomes record is what says it)
+  const kept = (k) => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-stale-${k}`), STARTS: path.join(R, `starts-${k}`) });
+  const staleSelf = gate({ ...kept('self'), REFUSE: 'box=unsaid-why' });
+  ok('a self and second component both sides refuse the same way is stale, one line, and the gate passes', staleSelf.status === 0 && new RegExp(`^stale: ${aliasOf('p')}: accepted second/self readings the base cannot read \\(unsaid-why: box\\): re-accept them or fix what refuses$`, 'm').test(staleSelf.stdout) && !/^skip:|^refused:/m.test(staleSelf.stdout) && /1 of 2|\(1 of 2/.test(staleSelf.stdout), said(staleSelf));
+  const startsBefore = fs.readFileSync(path.join(R, 'starts-self'), 'utf8').split('\n').length;
+  const staleAgain = gate({ ...kept('self'), REFUSE: 'box=unsaid-why' });
+  ok('…and a land of the same tree again is served from the cache, refusals kept beside the counts: nothing is read, the stale line stays', staleAgain.status === 0 && /the base's counts reused, this change's counts reused/.test(staleAgain.stdout) && new RegExp(`^stale: ${aliasOf('p')}: `, 'm').test(staleAgain.stdout) && fs.readFileSync(path.join(R, 'starts-self'), 'utf8').split('\n').length === startsBefore, said(staleAgain));
+  const words = gate({ ...kept('words'), REFUSE: 'box=unsaid-why', REFUSE_WORDS_HEAD: ' (now another mapping)' });
+  ok('…while the same kind with another message (another mapping refused) is judged as a gap: a skip, never stale', words.status === 77 && !/^stale:/m.test(words.stdout) && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: .*self box`, 'm').test(words.stdout), said(words));
+  const counts = gate({ ...kept('counts'), REFUSE: 'box=unsaid-why', REFUSE_HEAD: '-' });
+  ok('…and a base that refuses where this change reads a count is judged as a gap too: a skip', counts.status === 77 && !/^stale:/m.test(counts.stdout) && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: .*self box`, 'm').test(counts.stdout), said(counts));
+
   fs.writeFileSync(evalFile, stub(1)); git('commit', '-qam', 'every reading one row more');
   const fell = gate();
   ok('a land whose reader raises an accepted count is refused, naming each leg and component', fell.status === 1 && /this change moves 4 accepted reading\(s\), 4 not named/.test(fell.stdout) && /self box: 0 → 1/.test(fell.stdout) && /second rule: 2 → 3/.test(fell.stdout), said(fell));
   ok('…a project whose readings moved unsaid is refused, never named as owing a re-pin', !/re-pin owed/.test(fell.stdout), said(fell));
   ok('…the trailer it suggests names the project by its alias', fell.stdout.includes(`Reading: ${aliasOf('p')}/box, ${aliasOf('p')}/rule: <why>`), said(fell));
+  const fellStale = gate({ ...kept('fell'), REFUSE: 'box=unsaid-why' });
+  ok('a stale component does not mask a real fall on another component of its project: the fall is refused, the stale one said apart', fellStale.status === 1 && /^stale: .*\(unsaid-why: box\)/m.test(fellStale.stdout) && /self rule: 2 → 3/.test(fellStale.stdout) && !/ self box:/.test(fellStale.stdout), said(fellStale));
   git('commit', '-q', '--amend', '-m', 'every reading one row more\n\nReading: p/box, p/rule: the reader now reads one more row');
   // (a private project with no accepted readings: its label is still never a trailer's name)
   fs.mkdirSync(path.join(R, 'r', 'figma-design-system'), { recursive: true }); fs.writeFileSync(path.join(R, 'r', 'figma-design-system', 'design-system-context.md'), '# r\n');
@@ -266,6 +293,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     // (a project's shape: the base gives no browser count for a component it refuses to read; neither side counts it)
     const nobase = gate({ ...bcache('miss'), MISS: 'bx' });
     ok('a browser component the base gives no count (an unsaid-why refusal) is a skip line naming it, and with the browser code moved the gate refuses (1), never passes', nobase.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: browser bx, browser predicted bx`, 'm').test(nobase.stdout) && new RegExp(`^refused: ${aliasOf('p')}: its browser readings were not judged`, 'm').test(nobase.stdout), said(nobase));
+    // (the same refusal at both sides: the component is unmoved, said stale, and the gate is not a skip nor refused)
+    const same = gate({ ...bcache('stale'), REFUSE: 'bx=unsaid-why' });
+    ok('a browser component both sides refuse by one kind is stale, one line naming project, kind and component, and neither a skip nor a refusal', same.status === 0 && new RegExp(`^stale: ${aliasOf('p')}: accepted browser readings the base cannot read \\(unsaid-why: bx\\): re-accept them or fix what refuses$`, 'm').test(same.stdout) && !/^skip:|^refused:/m.test(same.stdout), said(same));
+    const other = gate({ ...bcache('stale2'), REFUSE: 'bx=unsaid-why', REFUSE_HEAD: 'bx=no-story' });
+    ok('…while a head that refuses it by another kind is judged as a gap: a skip, and with the browser code moved, refused', other.status === 1 && !/^stale:/m.test(other.stdout) && /^skip: .*gave no count: browser bx/m.test(other.stdout) && new RegExp(`^refused: ${aliasOf('p')}: its browser readings were not judged`, 'm').test(other.stdout), said(other));
     fs.writeFileSync(evalFile, stub({ browser: 1, default: 0 })); git('commit', '-qam', 'every browser count one higher');
     const bfell = gate(bcache('fell'));
     ok('a change that moves a browser reading is named, project by alias, leg and component, and refused unsaid', bfell.status === 1 && new RegExp(`^${aliasOf('p')}: this change moves 2 accepted reading\\(s\\), 2 not named`, 'm').test(bfell.stdout) && /browser bx: 1 → 2/.test(bfell.stdout) && /browser br: 2 → 3/.test(bfell.stdout) && !/ self box/.test(bfell.stdout) && !/re-pin owed/.test(bfell.stdout), said(bfell));

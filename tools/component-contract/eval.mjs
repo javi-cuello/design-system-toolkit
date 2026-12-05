@@ -1688,6 +1688,23 @@ export function cacheLine(outputs, what) {
   return t.n ? `${what} read cache: ${t.hits} hits, ${t.misses} misses (combinations asked of the page), ${t.kept} answers newly kept; Chrome launched by ${t.launched} of ${t.n} readings` : null;
 }
 
+/* The refusals of the browser leg that need no browser: a mapping with an exception saying no why (external.mjs unsaidWhy,
+   the words from-code says it in). { component: { kind, message } } over `only` (every mapped component where empty). A
+   refusal that needs the build's stories (a story not found) is not here: only a read says it. */
+export async function precheckRefusals(label, only = []) {
+  const { loadParity } = await import('../parity/project.mjs'), { unsaidWhy } = await import('../parity/external.mjs');
+  let project; try { project = await loadParity(label); } catch { return {}; }
+  // (only a compared library is opened by external.mjs openLibrary, whose entryOf says it; a governed one is read by run.mjs)
+  if (project.mode !== 'compared') return {};
+  const out = {};
+  for (const t of project.targets || []) {
+    if (only.length && !only.includes(t.folder)) continue;
+    const message = t.mapping && unsaidWhy(t.folder, t.mapping);
+    if (message) out[t.folder] = { kind: 'unsaid-why', message };
+  }
+  return out;
+}
+
 /* contract → to-markup and to-code → Chrome → from-code's walk → contract, per component (from-code --self), `jobs` at a
    time (each its own browser), stopping after three failures in a row. Each reading is noted with the hash of what it
    was read from (selfInputs); `changed` reads only the components whose hash moved since their last reading (the second
@@ -2211,7 +2228,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const say = (l) => (fd == null ? console.log(l) : fs.writeSync(fd, l + '\n'));
     process.exit(await runAll(o.projects, legs, { run: stepRunner(fd), say, jobs }));
   }
-  const outcomesFile = opt('--outcomes'), label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
+  const outcomesFile = opt('--outcomes'), refusalsOnly = flag('--refusals'), label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
   const browser = flag('--browser'), refreshing = flag('--refresh'), legsAsked = opt('--legs');
   const pinned = flag('--pinned'), acceptStale = flag('--accept-stale'), round = flag('--round'), fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
   const makeAt = argv.indexOf('--make-panel'), makePanel = makeAt >= 0 ? argv.splice(makeAt, 2)[1] : null;
@@ -2231,7 +2248,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   if (makePanel || makeHeld || into || self || second || browser || refreshing || accept || round) req('../shared/trial.cjs').refuseProjectWrite(where);
@@ -2337,6 +2354,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit();
   }
   if ([self, second, browser, refreshing].filter(Boolean).length > 1) { console.error('--self, --second, --browser and --refresh are each a run of their own'); process.exit(2); }
+  // the refusals a mapping earns with no browser opened (a finding about its component, from-code's exit 3), as the gate and
+  // bin/check read them: { component: { kind, message } }
+  if (refusalsOnly) { const r = await precheckRefusals(label, argv); if (outcomesFile) fs.writeFileSync(outcomesFile, JSON.stringify(r)); else console.log(JSON.stringify(r)); process.exit(); }
   if (refreshing) {
     const legs = legsAsked ? legsAsked.split(',') : REFRESH_LEGS;
     if (!legs.length || legs.some((l) => !REFRESH_LEGS.includes(l))) { console.error(`--refresh reads again the ${REFRESH_LEGS.join(', ')} legs: --legs names some of them`); process.exit(2); }

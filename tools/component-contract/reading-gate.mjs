@@ -8,7 +8,11 @@
  * its own, BROWSER_READER (from-code.mjs's closure, parity and shared/cdp among it, without eval.mjs): it is read
  * only where that code moved, and on every such land where a project accepted browser readings. A browser leg it
  * could not judge then (no Chrome, a component the base gave no count, a reading stopped for its time) is red, not a
- * skip: land takes a skip as green, and a moved reading would pass unsaid. Where only eval.mjs and the rest of READER
+ * skip: land takes a skip as green, and a moved reading would pass unsaid. A component the base REFUSED as a finding
+ * (from-code's exit 3, read at once, recorded by eval.mjs --outcomes as kind and message) that this change refuses the same
+ * way, kind and message, is unmoved: said once per project as `stale:` (re-accept it or fix what refuses), never a skip, and
+ * kept in the counts' cache beside them; another kind or message, or a count now, is judged as any gap. `--stale-registered`
+ * (bin/check's s_stale_accepted) warns of such acceptances on every run, with no land to move the browser code. Only a time stop or a broken run stays a skip. Where only eval.mjs and the rest of READER
  * moved, the browser leg is not read.
  *
  * For each project with accepted self, second or browser readings under a private root (projects.cjs privateRoots: the
@@ -103,12 +107,35 @@ export function withoutBrowser(acc) {
 }
 /* A side's counts cut to what the project accepted: each accepted count key, its accepted components. */
 const heldTo = (counts, accepted) => Object.fromEntries(Object.keys(accepted).map((k) => [k, Object.fromEntries(Object.keys(accepted[k]).filter((c) => (counts[k] || {})[c] !== undefined).map((c) => [c, counts[k][c]]))]));
-/* The accepted components a side gave no count on a leg it accepted them on (not read, or read stale): `leg component`. */
-export const unmeasured = (counts, accepted) => Object.keys(accepted).filter((k) => LEGS.includes(k)).flatMap((k) => Object.keys(accepted[k]).filter((c) => (counts[k] || {})[c] === undefined).map((c) => `${k} ${c}`)).sort();
-/* What cannot be judged, `key component`: a component the base gave no count on a leg's rows, or one accepted under a
+/* The accepted components a side gave no count on a leg it accepted them on (not read, or read stale): { key: the leg,
+   component }. */
+export const gapText = (g) => `${g.key} ${g.component}`;
+const gapsOf = (list) => list.sort((a, b) => (gapText(a) < gapText(b) ? -1 : 1));
+export const unmeasured = (counts, accepted) => gapsOf(Object.keys(accepted).filter((k) => LEGS.includes(k)).flatMap((k) => Object.keys(accepted[k]).filter((c) => (counts[k] || {})[c] === undefined).map((c) => ({ key: k, component: c }))));
+/* What cannot be judged, { key, component }: a component the base gave no count on a leg's rows, or one accepted under a
    derived count (left, predicted, strict) that neither side gave (worseRows sees neither, so it would pass unsaid). */
-export const notJudged = (base, now, accepted) => [...unmeasured(base, accepted), ...Object.keys(accepted).filter((k) => !LEGS.includes(k))
-  .flatMap((k) => Object.keys(accepted[k]).filter((c) => (base[k] || {})[c] === undefined && (now[k] || {})[c] === undefined).map((c) => `${k} ${c}`))].sort();
+export const notJudged = (base, now, accepted) => gapsOf([...unmeasured(base, accepted), ...Object.keys(accepted).filter((k) => !LEGS.includes(k))
+  .flatMap((k) => Object.keys(accepted[k]).filter((c) => (base[k] || {})[c] === undefined && (now[k] || {})[c] === undefined).map((c) => ({ key: k, component: c })))]);
+/* A refusal both sides make is unmoved. Of the gaps (`notJudged`), those a side's refusal explains at both sides, by the same
+   kind and the same message (the refused mapping's own words) and with no count from this change either, are stale: the
+   acceptance cannot be read at the base nor now. The refusals are given, never looked up: { [leg]: { [component]:
+   { kind, message } } }. { stale, open } (open: judged as any gap, a skip). */
+export function staleOf(gaps, baseRefusals, headRefusals, headCounts) {
+  const refused = (r, g) => ((r || {})[legOf(g.key)] || {})[g.component];
+  const stale = [], open = [];
+  for (const g of gaps) {
+    const b = refused(baseRefusals, g), h = refused(headRefusals, g);
+    (b && h && b.kind === h.kind && b.message === h.message && (headCounts[g.key] || {})[g.component] === undefined ? stale : open).push(g);
+  }
+  return { stale, open };
+}
+/* The one line a project's stale gaps are said in, by leg, kind and components. */
+export function staleLine(name, stale, baseRefusals) {
+  const legs = [...new Set(stale.map((g) => legOf(g.key)))].sort(), by = {};
+  for (const g of stale) (by[baseRefusals[legOf(g.key)][g.component].kind] ||= new Set()).add(g.component);
+  return `stale: ${name}: accepted ${legs.join('/')} readings the base cannot read (${Object.entries(by).sort().map(([k, cs]) => `${k}: ${[...cs].sort().join(', ')}`).join('; ')}): re-accept them or fix what refuses`;
+}
+
 /* Where a fall is: eval.mjs's own worse() rule (worseRows), with the base's counts in the place of the accepted ones,
    over every count key the project accepted on the two legs (the rows, left, predicted, strict) and its accepted
    components alone. [{ leg, component, was, now }] (now null: not measured; was null: newly measured). */
@@ -160,19 +187,24 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the same lock and read cache as the working tree's, named for a base taken out of git, never moved
   // (t0: when the side's budget began; the head's re-derive before it has its own, REDERIVE_TIMEOUT)
   const left = () => Math.max(1, TIMEOUT() * 1000 - (Date.now() - t0));
-  const times = {};
+  const times = {}, refusals = {};
+  // (a side whose eval.mjs is from before --outcomes is read without it: it has no refusals to say, so none is stale)
+  const records = fs.readFileSync(evalFile, 'utf8').includes("'--outcomes'");
   for (const leg of legs) {
     const tl = Date.now();
-    const r = await run([evalFile, '--project', label, `--${leg}`, '--jobs', String(JOBS()), ...components], { env, timeout: left() });
+    // (--outcomes: eval's own record of each component it refused, kind and message, JSON, never its console text)
+    const outcomes = path.join(work, `outcomes-${leg}-${process.hrtime.bigint()}.json`);
+    const r = await run([evalFile, '--project', label, `--${leg}`, '--jobs', String(JOBS()), ...(records ? ['--outcomes', outcomes] : []), ...components], { env, timeout: left() });
     times[leg] = (Date.now() - tl) / 1000;
     if (r.over) return { error: `its ${leg} reading took over ${TIMEOUT()} s and was stopped`, slow: true };
     // (1: a component not read, a finding its count says; 2 or more: the run broke)
     if (r.status == null || r.status >= 2) return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}` };
+    try { refusals[leg] = JSON.parse(fs.readFileSync(outcomes, 'utf8')); } catch { refusals[leg] = {}; }
   }
   const runner = path.join(work, 'measure.mjs'), out = path.join(work, `counts-${process.hrtime.bigint()}.json`);
   if (!fs.existsSync(runner)) fs.writeFileSync(runner, RUNNER); // not-shared: the gate's own temp folder
   const r = await run([runner, evalFile, label, components.join(','), legs.join(','), out], { env, timeout: left() });
-  try { return { counts: JSON.parse(fs.readFileSync(out, 'utf8')), times }; } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}` }; }
+  try { return { counts: JSON.parse(fs.readFileSync(out, 'utf8')), refusals, times }; } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}` }; }
 }
 
 /* The head copy as the land leaves the project: bin/land re-derives each store after its push (shared/land.mjs
@@ -207,7 +239,19 @@ const sha = (x) => createHash('sha1').update(x).digest('hex');
    out), and the runner that measured them (the gate's own code, which the reader's closure leaves out). The base's
    and this change's alike: counts are what that code reads of those inputs, whichever land read them. */
 export const countsKey = (code, label, inputs, acc) => path.join(cacheDir(), `${sha(JSON.stringify([Object.entries(code).sort(), label, inputs, chromeMajor(), acc.legs, acc.components, acc.hash, sha(RUNNER)]))}.json`);
-const keptAt = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+/* A side as kept: { counts, refusals } (a file of the counts alone, from before refusals were kept, has none). */
+const keptAt = (file) => { try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); return k.counts ? { counts: k.counts, refusals: k.refusals || {} } : { counts: k, refusals: {} }; } catch { return null; } };
+/* Whole sides only are kept: one missing an accepted component it did not refuse would pass its fall on every land after.
+   A refusal is read at once and is the same every time, so it is kept beside the counts, and a side whose only gaps are
+   refusals is whole: a stale project is not read cold at each land. */
+const wholeSide = (side, accepted) => unmeasured(side.counts, accepted).every((g) => ((side.refusals || {})[g.key] || {})[g.component]);
+const keepSide = (file, side, accepted) => { if (wholeSide(side, accepted)) writeWhole(file, JSON.stringify({ counts: side.counts, refusals: side.refusals || {} })); };
+/* The stale lines of a project, and the gaps left to judge: what both sides refuse the same way is unmoved (staleOf).
+   Each side is { counts, refusals }. */
+function staleSplit(name, gaps, base, head) {
+  const { stale, open } = staleOf(gaps, base.refusals, head.refusals, head.counts);
+  return { open, lines: stale.length ? [staleLine(name, stale, base.refusals)] : [] };
+}
 
 /* `f` with TOOLKIT_PROJECTS_ROOT at `root` (null: the default), put back after: synchronous only, so a task running
    beside it never sees another's root. */
@@ -233,8 +277,8 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
     // (the inputs, which key the base's counts, are the project as stored, taken before the re-derive below)
     const inputs = inputsOf(headRoot, headRoot);
     const key = countsKey(baseCode, label, inputs, acc);
-    let was = keptAt(key), headCached = false;
-    const cached = !!was;
+    let baseSide = keptAt(key), headCached = false;
+    const cached = !!baseSide;
     // (the base and this change read side by side: one slot each, the read cache shared. The base is queued first, and
     // a side that could not be read leaves the other unstarted: the project is a skip whatever it would read.
     // 2026-12-03: a land spent 2703 s here judging nothing, three readings stopped at 900 s, one of them this change's
@@ -243,7 +287,7 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
     const unread = { error: 'not read: its other side could not be', unread: true };
     const side = async (f) => { if (lost) return unread; const r = await f(); if (r.error) lost = true; return r; };
     const [b, now] = await Promise.all([
-      was ? null : (() => {
+      baseSide ? null : (() => {
         // (a copy of its own: the copy's routing names the folder it was copied into)
         const n = copyInto(baseRoot);
         if (n) { lost = true; return { error: n.replace(/^skip: [^:]+: /, '') }; }
@@ -259,40 +303,41 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
         // one read here; and a land of the same tree again reads neither side. 2026-12-03: every land over a base whose
         // reader had just moved read that base afresh, a cold read past 900 s)
         const hk = countsKey(headCode, label, inputsOf(headRoot, headRoot), acc), kept = keptAt(hk);
-        if (kept) { headCached = true; return { counts: kept }; }
+        if (kept) { headCached = true; return kept; }
         const r = await readSide(path.join(TOOLKIT, 'tools'), headRoot, label, acc.components, { work, legs: acc.legs });
-        // (whole counts only, as the base's)
-        if (r.counts && !unmeasured(r.counts, acc.accepted).length) writeWhole(hk, JSON.stringify(r.counts));
+        // (whole sides only, as the base's)
+        if (r.counts) keepSide(hk, r, acc.accepted);
         return r;
       })),
     ]);
     if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true, browserSkip: acc.legs.includes('browser') };
-    // (whole counts only are kept: one missing an accepted component would pass its fall on every land after)
-    const baseGaps = b ? unmeasured(b.counts, acc.accepted) : [];
-    if (b) { was = b.counts; if (!baseGaps.length) writeWhole(key, JSON.stringify(was)); }
+    if (b && b.counts) { baseSide = { counts: b.counts, refusals: b.refusals || {} }; keepSide(key, baseSide, acc.accepted); }
+    const was = baseSide && baseSide.counts;
     // (one stopped for its time is not judged, said; one that broke is this change's to answer)
     if (now.error && now.slow) return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}`], skipped: true, browserSkip: acc.legs.includes('browser') };
     if (now.error) return { lines: [...lines, `${name}: this change's reading failed: ${now.error}`], failed: true };
     // (an accepted component the base gave no count is not judged, each named: a fall nothing can see)
-    const gaps = notJudged(was, now.counts, acc.accepted), skipped = gaps.length > 0;
-    if (skipped) lines.push(`skip: ${name}: not judged, the base (${base.slice(0, 9)}) gave no count: ${gaps.join(', ')}`);
+    // (a component both sides refuse the same way, kind and message, is unmoved, said as stale; any other gap is judged as any gap)
+    const everyGap = notJudged(was, now.counts, acc.accepted), { open: openGaps, lines: staleLines } = staleSplit(name, everyGap, baseSide, { counts: now.counts, refusals: now.refusals || {} }), skipped = openGaps.length > 0;
+    lines.push(...staleLines);
+    if (skipped) lines.push(`skip: ${name}: not judged, the base (${base.slice(0, 9)}) gave no count: ${openGaps.map(gapText).join(', ')}`);
     const one = LEGS.filter((l) => !acc.legs.includes(l));
     if (one.length) lines.push(`${name}: accepted its ${said(acc.legs)} leg${acc.legs.length > 1 ? 's' : ''} only, its ${said(one)} not judged`);
     // (a component the base gave no rows on a leg is judged on none of that leg's counts)
-    const gone = new Set(unmeasured(was, acc.accepted));
+    const gone = new Set(unmeasured(was, acc.accepted).map(gapText));
     const falls = fallsOf(was, now.counts, acc.accepted).filter((f) => !gone.has(`${legOf(f.leg)} ${f.component}`));
-    const skippedComponents = new Set(gaps.map((g) => g.split(' ').pop())).size, browserSkip = gaps.some((g) => g.startsWith('browser'));
+    const componentsOf = (gs) => new Set(gs.map((g) => g.component)).size, unreadComponents = componentsOf(everyGap), unjudgedComponents = componentsOf(openGaps), browserSkip = openGaps.some((g) => g.key.startsWith('browser'));
     // (where the time went, each side's legs: what a slow land is read from)
     const spent = (side, r) => (r && r.times ? [`${side} ${Object.entries(r.times).map(([l, s]) => `${l} ${s.toFixed(1)}s`).join(', ')}`] : []);
     const legTimes = [...spent('base', b), ...spent('this change', now)];
     if (legTimes.length) lines.push(`${name}: read times: ${legTimes.join('; ')}`);
     const took = `${((Date.now() - t) / 1000).toFixed(1)}s, the base's ${cached ? 'counts reused' : 'read'}${headCached ? ', this change\'s counts reused' : ''}`;
-    if (!falls.length) return { judged: true, skipped, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - skippedComponents} of ${acc.components.length}, ${took})`], skippedComponents };
+    if (!falls.length) return { judged: true, skipped, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - unreadComponents} of ${acc.components.length}, ${took})`], unjudgedComponents };
     const unsaid = falls.filter((f) => !excused.has(`${label}/${f.component}`));
     lines.push(`${name}: this change moves ${falls.length} accepted reading(s), ${unsaid.length} not named in a Reading trailer (${took}):`);
     for (const f of falls) { const why = excused.get(`${label}/${f.component}`); lines.push(`  ${f.leg} ${f.component}: ${f.fresh ? 'not counted' : f.was} → ${f.now ?? 'not measured'}${why ? `, as the change says: ${why}` : ''}`); }
     if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${[...new Set(unsaid.map((f) => `${name}/${f.component}`))].join(', ')}: <why>`);
-    return { judged: true, failed: unsaid.length > 0, skipped, browserSkip, skippedComponents, lines };
+    return { judged: true, failed: unsaid.length > 0, skipped, browserSkip, unjudgedComponents, lines };
   }
 }
 
@@ -321,7 +366,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   const baseCode = closureAt(repo, base, READER);
   if (!baseCode) { say(`skip: the base (${base.slice(0, 9)}) has no self legs to read`); return 77; }
   const t0 = Date.now(), tasks = [];
-  let skippedAny = false, skippedProjects = 0, skippedComponents = 0;
+  let skippedAny = false, skippedProjects = 0, unjudgedComponents = 0;
   const browserUnjudged = [];
   // (the private roots only: the projects people own. A public root's libraries are held by their panels and the
   // offline drawing, and a cold read of one ran past 900 s)
@@ -369,7 +414,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       if (r.skipped || !r.judged) skippedAny = true;
       if (r.browserSkip && task.browserMoved) browserUnjudged.push(task.name);
       if (!r.judged) skippedProjects++;
-      skippedComponents += r.skippedComponents || 0;
+      unjudgedComponents += r.unjudgedComponents || 0;
     }));
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
   say(`self, second and browser legs: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${judged} of ${tasks.length} project(s), ${PARALLEL()} reading(s) at a time`);
@@ -382,11 +427,40 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   if (browserUnjudged.length) { for (const n of browserUnjudged.sort()) say(`refused: ${n}: its browser readings were not judged (each skip said above) and this change moves the browser read's code: judge them (Chrome installed, every accepted component read at the base), then land`); return 1; }
   if (failed) { say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…)'); return 1; }
   if (!judged) { say('skip: no project with accepted self, second or browser readings could be judged here'); return 77; }
-  if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, skippedComponents && `${skippedComponents} component(s)`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
+  if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, unjudgedComponents && `${unjudgedComponents} component(s)`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;
 }
 
+/* The accepted browser readings that cannot be read today, said before any land moves the browser read's code: for each
+   project of a private root with accepted browser counts, eval's own refusals that need no browser (eval.mjs --refusals,
+   --outcomes: a mapping's exceptions saying no why), a warning per project naming its alias, the kind, the components and
+   the commands that re-accept them. A warning only: 0 always, nothing is read in Chrome. */
+export function staleAccepted({ say = console.log } = {}) {
+  const projects = req('../snapshot/projects.cjs');
+  let n = 0;
+  for (const root of privateRoots()) {
+    if (!fs.existsSync(root)) continue;
+    underRoot(root, () => {
+      for (const h of projects.homes()) {
+        const acc = acceptedOf(h.home);
+        const comps = acc && acc.legs.includes('browser') ? Object.keys(acc.accepted.browser || {}).sort() : [];
+        if (!comps.length) continue;
+        const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'stale-accepted-')), 'outcomes.json');
+        try { execFileSync(process.execPath, [path.join(TOOLKIT, 'tools', 'component-contract', 'eval.mjs'), '--project', h.name, '--refusals', '--outcomes', out, ...comps], { stdio: 'ignore', timeout: 120000 }); } catch { continue; }
+        let r; try { r = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { continue; } finally { fs.rmSync(path.dirname(out), { recursive: true, force: true }); }
+        const stale = comps.filter((c) => r[c]).map((c) => ({ key: 'browser', component: c }));
+        if (!stale.length) continue;
+        n++;
+        const eval_ = `node tools/component-contract/eval.mjs --project ${h.name}`;
+        say(`${staleLine(aliasOf(h.name), stale, { browser: r }).replace(' readings the base cannot read', ' readings that cannot be read now').replace(/: re-accept them or fix what refuses$/, '')}: fix what refuses, read them again, then accept: ${eval_} --browser ${stale.map((g) => g.component).join(' ')}; ${eval_} --accept`);
+      }
+    });
+  }
+  return n;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
-  if (process.argv[2] !== '--check-registered' || process.argv.length > 3) { console.error('usage: reading-gate.mjs --check-registered'); process.exit(2); }
+  if (!['--check-registered', '--stale-registered'].includes(process.argv[2]) || process.argv.length > 3) { console.error('usage: reading-gate.mjs --check-registered | --stale-registered'); process.exit(2); }
+  if (process.argv[2] === '--stale-registered') { staleAccepted(); process.exit(0); }
   process.exit(await checkRegistered());
 }

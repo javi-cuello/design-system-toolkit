@@ -525,6 +525,15 @@ s_reading_gate() {
     else bad "$(printf '%s\n' "$OUT" | head -60)"; fi
 }
 
+# The reading gate holds a browser acceptance only where a land moves the browser read's code; an accepted component that
+# cannot be read at all (its mapping's exception says no why, a refusal found with no browser opened: eval.mjs --refusals)
+# stays unseen until then. A warning per project, never a failure: what to fix and the commands that accept it again.
+s_stale_accepted() {
+    step "accepted browser readings that cannot be read now"
+    OUT=$(node tools/component-contract/reading-gate.mjs --stale-registered 2>&1)
+    if [ -z "$OUT" ]; then ok; else echo "warn $(took)"; printf '%s\n' "$OUT" | sed 's/^/  /'; fi
+}
+
 # Every test a skill or tool ships, by discovery: a new suite is covered by
 # existing here, not by being added to a list somebody forgets.
 #
@@ -910,6 +919,8 @@ EOF
     l home:toolkit s_offline_figma
     # reads the projects; copies them into the temp folder; launches Chrome; writes ~/.toolkit/reading-gate and the read cache
     l chrome,home:toolkit,lockdir s_reading_gate
+    # reads the projects, no browser; its refusals come from eval.mjs --refusals, written to the temp folder (lockdir: it imports the gate, which names the lock)
+    l home:toolkit,lockdir s_stale_accepted
     while IFS="$TAB" read -r label home; do
         # no project: the list is empty, and the here-document still gives one empty line
         [ -n "$label" ] && l "chrome,home:downloads,project:$label" s_editor "$label"

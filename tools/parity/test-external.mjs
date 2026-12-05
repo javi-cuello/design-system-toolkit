@@ -440,6 +440,7 @@ ok('an exception owes its why: every key it holds with none is named (code, fixe
   JSON.stringify(exceptionsUnsaid({ storyId: 's', axes: { Tone: { Loud: { variant: 'tone--strong' } }, Kind: { Icon: { skip: 'another story' } } }, layers: { a: '.a' }, code: 'Badge', fixed: { open: true }, note: 'see the docs', why: { storyId: 'its name meets no title' } })) === '["Tone","layers","code","fixed","note"]'
   && exceptionsUnsaid({ axes: { Tone: { A: { variant: 'a' } } }, layers: { root: { selector: '.r', why: 'the wrapper is no part' } }, why: { Tone: 'the code calls it variant' } }).length === 0
   && JSON.stringify(exceptionsUnsaid({ layers: { root: { selector: '.r', note: 'a note' } } })) === '["layers"]');
+ok('the refusal a mapping earns with no browser (unsaidWhy) is the words the run says it in, or null: one source for the run and bin/check\'s pre-check', (await import('./external.mjs')).unsaidWhy('btn', { layers: { root: { selector: '.r', note: 'n' } } }) === 'btn: the mapping\'s exception(s) layers say no why: write one for each in its `why`' && (await import('./external.mjs')).unsaidWhy('btn', {}) === null);
 // (2026-12-01: an entry's Placeholder was read in its ::placeholder colour but named by the input's own `color`, so the
 // token the code wrote it with was never found and the self leg read a literal; Chrome lists no placeholder among the
 // matched pseudo-elements, so its rules come from the page's sheets)
