@@ -245,6 +245,13 @@ ok('a value that is currentColor is followed to the color the element takes, its
 ok('an ancestor\'s color is followed from that ancestor, past a var the element redefines; unset and revert pass up as inherit',
   varChain([[D('background-color', 'currentColor'), D('--icon', 'var(--wrong)')], [D('color', 'var(--icon)'), D('--icon', 'var(--right)')]], 'background-color').join() === '--icon,--right'
   && ['unset', 'revert', 'revert-layer'].every((k) => varChain([[D('background-color', 'currentColor'), D('color', k)], [D('color', 'var(--up)')]], 'background-color').join() === '--up'));
+// (reports efe8d8da, 8a19b374: a text colour the element does not declare is its host's, which it inherits: the token named is the ancestor's)
+ok('a colour the element declares nothing of is traced to the ancestor that declares it; its own declaration, and a property that does not inherit, are not followed up',
+  varChain([[D('font-size', '14px')], [D('color', 'var(--text)')]], 'color').join() === '--text'
+  && varChain([[D('font-size', '14px')], [D('font-size', '1px')], [D('color', 'var(--a)'), D('--a', 'var(--b)')], [D('color', 'var(--far)')]], 'color').join() === '--a,--b'
+  && varChain([[D('color', 'var(--own)')], [D('color', 'var(--up)')]], 'color').join() === '--own'
+  && varChain([[D('color', 'inherit')], [D('color', 'var(--up)')]], 'color').join() === '--up'
+  && varChain([[D('font-size', '14px')], [D('background-color', 'var(--bg)')]], 'background-color').length === 0);
 // (review round 3: a custom property holding currentColor names the color of the element that uses it, not of the one
 // that set it; in a color value, currentColor is the parent's color)
 ok('a custom property holding currentColor is followed from the element that uses it; in a color value, from its parent',

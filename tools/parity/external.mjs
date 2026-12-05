@@ -1204,6 +1204,13 @@ export function varChain(levels, property, { leading = false, value } = {}) {
   };
   // (`value`: a value given in place of the property's own, one side of a shorthand, followed the same way)
   // (the element's own color, where currentColor in it is its parent's: C starts a level up)
+  // (a colour inherits: where the element declares none, or says inherit, unset or revert, the one it draws is the nearest
+  // ancestor's that does, and the vars it names are the token the code meant, as the design binds on the text itself)
+  if (value === undefined && property === 'color') {
+    const PASS = /^\s*(inherit|unset|revert|revert-layer)\s*$/i;
+    const at = levels.findIndex((styles) => { const c = winning(styles, 'color', { raw: true }); return c != null && !PASS.test(c); });
+    if (at > 0) { walk(winning(levels[at], 'color', { raw: true }), 0, levels.slice(at), levels.slice(at + 1)); return names; }
+  }
   walk(value !== undefined ? value : winning(levels[0] || [], property, { raw: true }), 0, levels, value === undefined && property === 'color' ? levels.slice(1) : levels);
   return names;
 }
