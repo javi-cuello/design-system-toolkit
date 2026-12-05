@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const GAP = 120; // seconds between commits of one replayed batch
-const git = (dir, ...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).stdout || '';
+const git = (dir, ...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: 5000 }).stdout || '';
 export const historyFile = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim(), 'land-history.jsonl');
 export const REVIEW = /\breview\b/i;
 
@@ -56,8 +56,9 @@ export function lands(main, since, until, ref = 'origin/main') {
 export function branches(entries, since, until) {
   const by = new Map();
   for (const e of entries.filter((e) => e.at >= since && e.at < until)) {
-    const b = by.get(e.branch) || { branch: e.branch, attempts: 0, reds: 0, landed: false, age: null };
-    b.attempts++; if (e.outcome === 'landed') b.landed = true; else b.reds++;
+    const b = by.get(e.branch) || { branch: e.branch, attempts: 0, reds: 0, lands: 0, landed: false, age: null };
+    // a red is a failed check; a conflict or a refused push is an attempt, never a red
+    b.attempts++; if (e.outcome === 'landed') { b.landed = true; b.lands++; } else if (e.outcome === 'red') b.reds++;
     if (e.born) b.age = (e.at - e.born) / 3600;
     by.set(e.branch, b);
   }
@@ -80,7 +81,8 @@ export function summary(main, since, until, { file = historyFile(main), ref = 'o
     commitsPerLand: L.length ? sum(L, 'commits') / L.length : null,
     reviewsPerLand: L.length ? sum(L, 'reviews') / L.length : null,
     hoursToLand: median(L.map((l) => l.hours)),
-    redsPerLand: recorded && B.some((b) => b.landed) ? sum(B, 'reds') / B.filter((b) => b.landed).length : null,
+    // per branch landed, from the queue (a batch of two is one land in git, two here)
+    redsPerLand: recorded && B.some((b) => b.landed) ? sum(B, 'reds') / sum(B, 'lands') : null,
     relandsPerBranch: recorded && B.length ? B.reduce((a, b) => a + Math.max(0, b.attempts - 1), 0) / B.length : null,
     ageAtEnd: recorded ? median(B.map((b) => b.age)) : null,
     recorded,

@@ -29,15 +29,15 @@ test('commits replayed within seconds are one land; its hours run from the earli
 
 test('the queue history: reds before a land, re-lands, and a window it does not cover is not recorded', () => {
   const at = Date.parse('2026-12-01T10:00:00Z') / 1000;
-  const E = [{ at, branch: 'a', outcome: 'red', born: at - 3600 }, { at: at + 60, branch: 'a', outcome: 'landed', born: at - 3600 }, { at: at + 90, branch: 'b', outcome: 'landed' }];
+  const E = [{ at, branch: 'a', outcome: 'red', born: at - 3600 }, { at: at + 60, branch: 'a', outcome: 'landed', born: at - 3600 }, { at: at + 90, branch: 'b', outcome: 'conflict' }, { at: at + 95, branch: 'b', outcome: 'landed' }];
   const B = branches(E, at - 1, at + 1000);
-  assert.deepEqual(B.map((b) => [b.branch, b.attempts, b.reds, b.landed]), [['a', 2, 1, true], ['b', 1, 0, true]]);
+  assert.deepEqual(B.map((b) => [b.branch, b.attempts, b.reds, b.landed]), [['a', 2, 1, true], ['b', 2, 0, true]]);
   const r = repo(), file = path.join(r.dir, 'h.jsonl');
   fs.writeFileSync(file, E.map((e) => JSON.stringify(e)).join('\n') + '\n');
   const s = summary(r.dir, '2026-12-01', '2026-12-02', { file, ref: 'main' });
   assert.equal(s.recorded, false, 'history starting inside the window would undercount: not recorded');
   const all = summary(r.dir, '2026-12-01T10:00:00Z', '2026-12-02', { file, ref: 'main' });
-  assert.deepEqual([all.recorded, all.redsPerLand, all.relandsPerBranch], [true, 0.5, 0.5]);
+  assert.deepEqual([all.recorded, all.redsPerLand, all.relandsPerBranch], [true, 0.5, 1]);
   r.clean();
 });
 
