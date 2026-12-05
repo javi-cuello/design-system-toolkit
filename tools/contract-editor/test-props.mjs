@@ -12,6 +12,8 @@ ok('names are spelled as derive.cjs spells a stored spec: the one module both im
   assert.ok(camel === L.camel && kebab === L.kebab);
   assert.ok(!/^const (camel|kebab) = /m.test(fs.readFileSync(new URL('../component-contract/derive.cjs', import.meta.url), 'utf8')), 'derive.cjs keeps no copy of its own');
   assert.deepEqual(['Leading icon', 'Show  icon', ' Extra large ', '2xl', ''].map(camel), ['leadingIcon', 'showIcon', 'extraLarge', '2xl', 'layer']);
+  // F7: the words of any script survive, split where slug.mjs splits (`Größe` once became `grE`)
+  assert.deepEqual(['Größe', 'größe maß', 'Gro\u0308ße', 'Größe (px)', 'サイズ 大', '⛔️ Deprecated'].map(camel), ['größe', 'größeMaß', 'größe', 'größePx', 'サイズ大', 'deprecated']);
   const mine = toContract('Chip', [draft({ name: 'Leading icon', type: 'boolean' }), draft({ name: 'Size', type: 'enum', values: ['Extra large', 'Small'], default: 'Small' })]);
   assert.deepEqual(Object.keys(mine.props), ['leadingIcon', 'size']);
   assert.deepEqual(mine.props.size.values, ['extra-large', 'small']);

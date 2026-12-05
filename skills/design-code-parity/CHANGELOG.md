@@ -1,5 +1,6 @@
 # Changelog — design-code-parity
 
+- 1.73.1 (2026-12-05): gates ignore geometry by node type (a vector called Icon too), an instance never; a tier's scheme is tokens.modes colorScheme; contract ids keep non-ASCII letters (`grE` is `größe`). F7.
 - 1.73.0 (2026-12-04): gates.md: gate 10's excuse is stale when the walk no longer writes its key, judged from the walk's code, never from the projects met (toolkit-standard §D 10); a key the walk gains fails the walk-key test first; T73 walked.
 - 1.72.2 (2026-12-04): gates.md: `unreadRules` asks again with the layer's size unrecorded, so a rule observable only past the drawn geometry is not "never read" where no layer overruns; T17 walked.
 - 1.72.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).

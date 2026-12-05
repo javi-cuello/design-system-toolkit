@@ -199,14 +199,14 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // for the same reason, held to it by tools/shared/test-names.mjs.
   const variantValues = (name) => Object.fromEntries(String(name ?? '').split(/,\s*/).filter((p) => p.includes('=')).map((p) => { const i = p.indexOf('='); return [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
   const solid=n=>Array.isArray(n.fills)?n.fills.filter(f=>f.visible!==false&&f.type==="SOLID").pop()||null:null;
-  // A layer Figma names itself: the shape or frame type and a number.
+  // A layer Figma names itself, by its type (tools/shared/names.js hasDefaultName, of which this is a copy).
   // figma-standard rule 18: a word after the first that starts with a capital breaks sentence
   // case unless it is all capitals, an acronym (`Show AM-PM`). Each part between the marks figma-standard rule 20
   // gives a name (` / `, ` - `) starts afresh, so `Context menu item / Default` passes.
   const capsInside=s=>s.replace(/\(.*?\)/g,"").split(/ \/ | - /).some(seg=>seg.trim().split(/\s+/).slice(1).some(w=>/^[A-Z]/.test(w)&&w!==w.toUpperCase()));
   // figma-standard rule 9: inside its parent a part's layer is the part's last word.
   const lastWord=nm=>{ const w=nm.replace(/^[^\p{L}\p{N}_]+/u,"").replace(/^_/,"").split(" / ")[0].trim().split(/\s+/).pop()||""; return w.charAt(0).toUpperCase()+w.slice(1); };
-  const AUTO_NAME=/^(Frame|Rectangle|Group|Ellipse|Vector|Component|Line|Polygon|Star|Union|Subtract|Intersect|Exclude|Image|Section|Slot|Text) \d+$/;
+  const hasDefaultName = (n) => { const w = { FRAME: 'Frame', GROUP: 'Group!', RECTANGLE: 'Rectangle!|Image', ELLIPSE: 'Ellipse!', VECTOR: 'Vector!', LINE: 'Line!', POLYGON: 'Polygon', STAR: 'Star', COMPONENT: 'Component', SECTION: 'Section', SLOT: 'Slot', TEXT: 'Text', BOOLEAN_OPERATION: 'Union!|Subtract!|Intersect!|Exclude!' }[n.type]; return Boolean(w) && w.split('|').some((x) => new RegExp('^' + x.replace('!', '') + (x.endsWith('!') ? '(?: \\d+)?' : ' \\d+') + '$').test(n.name)); };
   // The guidance sections the descriptions skill writes, as headings.
   const SECTION_RE={usage:/^\s*(#{1,6}\s*)?usage\s*:?\s*$/im, dont:/^\s*(#{1,6}\s*)?(don['’]?t|do not|avoid)\s*:?\s*$/im, code:/^\s*(#{1,6}\s*)?code gen(eration)? notes\s*:?\s*$/im};
   // Right to left (figma-standard rule 50), only where the project names its
@@ -414,7 +414,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
               advice:"Apply a text style whose "+SAY[k]+" is bound, or bind the "+SAY[k]+" to its typography variable."});
           }
           if(path) M.layers++;
-          if(AUTO_NAME.test(n.name)){ M.autoNamed++; F.push({sev:"warning",rule:"naming",key:"naming|default|"+at,text:'"'+n.name+'" keeps the name Figma gave it, so the layers panel, Dev Mode and code generated from the file say nothing about what it is',
+          if(hasDefaultName(n)){ M.autoNamed++; F.push({sev:"warning",rule:"naming",key:"naming|default|"+at,text:'"'+n.name+'" keeps the name Figma gave it, so the layers panel, Dev Mode and code generated from the file say nothing about what it is',
             advice:"Rename it for what it holds or does: Label, Icon, Content."}); }
           // figma-standard rule 33: a frame that holds layers lays them out with
           // auto layout; without it an agent reading the file through Figma's

@@ -1,4 +1,6 @@
-# Eval cases — figma-components-audit (v2.59.0)
+# Eval cases — figma-components-audit (v2.59.1)
+
+**Walked: 2026-12-05 for 2.59.1** — the scanner's unnamed-layer test reads a layer's type with its name (names.js hasDefaultName, a copy held by test-names); the naming case (rule 10: `Line 3` on a line is automatic, a chosen `Image` is not) holds, its fixture's `Line 3` now typed LINE, and a bare `Vector` is new to it. `node tests/test-audit.mjs` 158 of 158, `test-probes.mjs` 65 of 65, `node tools/shared/test-names.mjs` green; no other case reads the check.
 
 **Walked: 2026-12-04 for 2.59.0** — A146 added and executed, then again after the review's seven fixes: `node tests/test-from-snapshot.mjs` 27 of 27, `node tools/figma-audit/test-stored-components.mjs` 18 of 18, `node tools/figma-audit/test-rows.mjs` 132 of 132. The scanner's one change (a set's `linked`) is absent on every live read, so `node tests/test-audit.mjs` 158 of 158 and every A-case reading the scan hold.
 

@@ -5,8 +5,8 @@
       "reason": "an allowed value of the propertyCase key, compared against the setting, not a preference"
     },
     {
-      "literal": "/^(Frame|Rectangle|Group|Ellipse|Vector|Component|Line|Polygon|Star|Union|Subtract|Intersect|Exclude|Image|Section|Slot|Text) \\d+$/",
-      "reason": "Figma's default layer names (a node type and a number), not house values: not the page template's Component section, not a text style"
+      "literal": "COMPONENT: 'Component', SECTION: 'Section', SLOT: 'Slot', TEXT: 'Text'",
+      "reason": "Figma's default layer names by node type (hasDefaultName), not house values: not the page template's Component section, not a text style"
     }
   ],
   "skills/figma-components-audit/scripts/probes.js": [
@@ -177,6 +177,12 @@
     {
       "literal": "/^\\w*Error(?: \\[[^\\]]+\\])?:\\s*(.+)$/",
       "reason": "reads a thrown error's message from a child process's output (Error:, TypeError:, Error [ERR_…]:), not a house value"
+    }
+  ],
+  "tools/shared/names.js": [
+    {
+      "literal": "COMPONENT: 'Component', SECTION: 'Section', SLOT: 'Slot', TEXT: 'Text'",
+      "reason": "Figma's default layer names by node type (hasDefaultName), not house values: not the page template's Component section, not a text style"
     }
   ]
 }

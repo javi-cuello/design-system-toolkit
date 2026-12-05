@@ -3313,7 +3313,7 @@ async function selfSource(project, name, { second = false } = {}) {
     // the tier's colour scheme, as the parity engine opens a page (hosts.mjs schemeOf): headless Chrome takes the
     // system's otherwise, and a Mac that turns dark at night read a library's dark tokens (a spinner's currentcolor as
     // text/subtle), and kept them in the read cache
-    const scheme = schemeOf(tier);
+    const scheme = schemeOf(tier, project.schemes);
     await media(tab, { 'prefers-color-scheme': scheme });
     if (!(await call(tab, (s) => matchMedia(`(prefers-color-scheme: ${s})`).matches, scheme))) throw new Error(`the toolkit's own page did not take the ${scheme} colour scheme`);
     return tab;

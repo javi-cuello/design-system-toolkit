@@ -372,7 +372,7 @@ export async function session(project, { page = true, app = true, browser = true
     // a second checkout serves its own components: PARITY_HOST_BASE moves the host, as PARITY_APP_PORT moves the app
     : hosts.host(P.host.kind, process.env.PARITY_HOST_BASE ? { ...P.host, base: process.env.PARITY_HOST_BASE } : P.host)) : null;
   const APP = app ? await appUp() : null;
-  const ROUTES = APP ? hosts.app({ ...P.app, base: APP.base }) : null;
+  const ROUTES = APP ? hosts.app({ ...P.app, base: APP.base, schemes: project.schemes }) : null;
   const b = browser ? await launch({ chrome: CHROME }) : null;
   if (b) cleanup.push(() => b.close());
   /* code-standard 35: the time zone and the locale are the check's, never the

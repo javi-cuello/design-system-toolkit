@@ -37,6 +37,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { layerIndex } from './layers.mjs';
+import { isPrimitive } from '../shared/names.js';
 import { SPEC_KEYS, unreadRules, propTypeIn } from './adapt.mjs';
 const { drawsStroke } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 import { checkContract, checkDeclarations, staleExcuses } from './spec-keys.mjs';
@@ -48,9 +49,8 @@ const { nameOf } = require('../snapshot/graph.cjs');
 const { slug, layerPaths } = require('../snapshot/spec.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-/* Figma's own default names for drawing primitives: a browser draws them,
-   nobody maps them. */
-const GENERIC = /^(icon|vector|union|subtract|ellipse|rectangle|line|path|group|frame \d+)$/i;
+/* Shape geometry, and a frame Figma named itself, is a drawing primitive a browser draws and nobody maps; an instance
+   never is: names.js isPrimitive, by type (its hasDefaultName is the rule the components audit flags unnamed layers by). */
 /* A slot is a node Figma made a slot (`type: 'SLOT'`), whatever it is called:
    a name test missed `Main menu slot`, `Buttons slot` and `Extra content slot`
    and walked their contents as the placing instance's chrome. */
@@ -479,7 +479,7 @@ export function screenCoverage(tree, mapping, links = null) {
   const own = [], chrome = new Map();
   (function walk(n, owner) {
     if (owner) chrome.set(n, owner);
-    else if (n !== tree && !GENERIC.test(n.name)) own.push(n);
+    else if (n !== tree && !isPrimitive(n)) own.push(n);
     const next = isSlot(n) ? null : (n !== tree && n.type === 'INSTANCE' ? n : owner);
     (n.children || []).forEach((c) => walk(c, next));
   })(tree, null);
@@ -530,7 +530,7 @@ export function componentCoverage(variant, layers, library, slots = EMPTY) {
   (function link(n) { (n.children || []).forEach((c) => { parents.set(c, n); link(c); }); })(variant);
   const own = [];
   (function walk(n) {
-    if (n !== variant && !GENERIC.test(n.name)) own.push(n);
+    if (n !== variant && !isPrimitive(n)) own.push(n);
     // an instance is one layer, and what a slot holds is the caller's
     if ((n.type === 'INSTANCE' && n !== variant) || isSlot(n, slots)) return;
     (n.children || []).forEach(walk);

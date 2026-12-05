@@ -40,6 +40,7 @@ import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { layerAt } from './layers.mjs';
+import { schemesOf } from './hosts.mjs';
 import { OWNERS } from './waivers.mjs';
 /* What a project's facts lack is said to its user, never thrown as a stack: an error made here carries `usage`, and each
    command that loads a project prints its message and exits 2 (from-code, run, gates, pages). */
@@ -299,6 +300,9 @@ export function scopeTargets(all, words) {
   return { targets: all.filter((t) => words.some((w) => scope(w).includes(t))), unknown: words.filter((w) => !scope(w).length) };
 }
 
+/** The tiers the project declares for each colour scheme (hosts.mjs schemesOf), from its context document's tokens.modes. */
+const schemesOfLabel = (label) => schemesOf((require('../snapshot/projects.cjs').tokenSettings(label) || {}).modes);
+
 /** The project at `repo`, read once. */
 export async function loadProject(repo) {
   repo = path.resolve(repo);
@@ -361,6 +365,7 @@ export async function loadProject(repo) {
   return {
     // the window a page and a component are measured in, where the parity facts name none: the interface settings'
     limits: require('../snapshot/projects.cjs').interfaceLimits(config.project || null),
+    schemes: schemesOfLabel(config.project),
     repo, config, parity: P, paths, snapshot, library, specs, frames, targets, orphans, unusedFalse,
     // what layers each component's props drive (the snapshot's `links`), built once: every reader of a path takes
     // them, so a layer an INSTANCE_SWAP renamed answers at its component's path (layers.mjs layerIndex)
@@ -437,7 +442,7 @@ export async function loadParity(label, { self = false } = {}) {
   if (self) {
     const P = (lib && lib.code && lib.code.parity) || {};
     if (!Array.isArray(P.tiers) || !P.tiers.length) throw said(`${label}: the self leg needs the tier its page is measured in: a library's \`code.parity.tiers\` in the context document`);
-    return { mode: 'self', label, where, lib: lib || null, libKey, config: { project: label, parity: P }, parity: P, paths: where.paths, snapshot: readJson(where.paths.tokens, null) };
+    return { mode: 'self', label, schemes: schemesOfLabel(label), where, lib: lib || null, libKey, config: { project: label, parity: P }, parity: P, paths: where.paths, snapshot: readJson(where.paths.tokens, null) };
   }
   if (!lib) throw said(`${label}: no parity facts — a repo's snapshot.config.json \`parity\` block, or a library's \`code.parity\` in the context document`);
   const P = lib.code.parity;
@@ -457,7 +462,7 @@ export async function loadParity(label, { self = false } = {}) {
     targets.push({ name: folder, kind: 'component', folder, family: folder, file, mapping, spec: onDisk });
   }
   return {
-    mode: 'compared', label, where, lib, libKey, repo: projects.expand(lib.code.repo), config, parity: P, paths: where.paths, limits: projects.interfaceLimits(label),
+    mode: 'compared', label, schemes: schemesOfLabel(label), where, lib, libKey, repo: projects.expand(lib.code.repo), config, parity: P, paths: where.paths, limits: projects.interfaceLimits(label),
     storybookOut: P.host.dir ? pinnedDir(P.host, where.doc) : where.storybook, snapshot: readJson(where.paths.tokens, null), specs, targets, orphans, file,
   };
 }

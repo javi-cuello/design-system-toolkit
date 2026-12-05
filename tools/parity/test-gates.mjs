@@ -149,6 +149,11 @@ ok('a variant\'s library instance under a mapped layer is its own run\'s, what i
   // round 4 (F1): a variant the plugin derived from a boolean records its slot as a FRAME; the set's props still say which names are slots
   && eq(componentCoverage({ ...variant, children: [{ name: 'Main menu slot', type: 'FRAME', children: [{ name: 'Navigation button', type: 'INSTANCE' }] }] }, { 'Main menu slot': '.b' }, new Set(), slotsOf({ props: { 'Main menu slot': 'SLOT', 'Title text': 'TEXT' } })).missed, [])
   && eq(slotsOf({ props: { 'Main menu slot': 'SLOT', 'Title text': 'TEXT' } }).size, 1) && eq(slotsOf(undefined).size, 0));
+// F7: what the gates ignore is decided by node type (names.js isPrimitive): geometry whatever it is called, a frame or
+// group only by a Figma default name, an instance never
+ok('geometry is ignored by its type (a vector called Icon too), an instance is a real part whatever it is called, a frame is ignored only by a default name',
+  eq(componentCoverage({ name: 'V', type: 'COMPONENT', children: [{ name: 'Vector 3', type: 'VECTOR' }, { name: 'Icon', type: 'VECTOR' }, { name: 'Dot', type: 'ELLIPSE' }, { name: 'Union', type: 'BOOLEAN_OPERATION' },
+    { name: 'Icon', type: 'INSTANCE' }, { name: 'Frame 3', type: 'INSTANCE' }, { name: 'Frame 3', type: 'FRAME' }, { name: 'Icon', type: 'FRAME' }, { name: 'Vector', type: 'FRAME' }] }, {}, new Set()).missed, ['Icon#2', 'Frame 3', 'Icon#3', 'Vector']));
 ok('a library instance is credited by its component\'s name, whatever folder the store keeps it in (a platform library stores `mobile-badge`)',
   eq(layerCoverage({ parity: {}, library: new Map([['Badge', {}]]), specs: new Map([['mobile-badge', {}]]), targets: [target('card', 'component', variant, { Box: '.box', 'Content slot': '.slot' }, {})] }), []));
 

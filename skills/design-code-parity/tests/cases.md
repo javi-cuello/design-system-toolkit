@@ -1,4 +1,6 @@
-# Eval cases — design-code-parity (v1.73.0)
+# Eval cases — design-code-parity (v1.73.1)
+
+**Walked: 2026-12-05 for 1.73.1** — gates 5 and 7's coverage walk ignores shape geometry by type and a frame only by Figma's default name (an instance is always mapped); the tier's colour scheme is read from tokens.modes. Cases naming a layer ignored by name (`Icon`, `Vector`) read against it still hold. `node tools/parity/test-gates.mjs` 30 of 30, `test-hosts.mjs`, `test-project.mjs`, `test-pages.mjs` green.
 
 **Walked: 2026-12-04 for 1.73.0** — T73 read against the gate 10 staleness line: an unused rule is not stale and an unused excuse is, now an excuse whose key the walk no longer writes (`test-spec-keys`, a planted drop of `mask`); T81's and T83's quoted assertions renamed with it. `node tools/parity/test-spec-keys.mjs` and `test-gates.mjs` green; no other case reads the line.
 

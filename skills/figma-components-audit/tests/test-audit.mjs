@@ -476,7 +476,7 @@ expect("a layer that is the same in every variant still fires when some forget i
 // ---- figma-standard rule 10: every automatic layer name, not only a frame's --
 {
   const fx = fresh(); const v = find(fx, "Chip").children[0];
-  v.children.push(leaf("RECTANGLE", "Line 3")); v.children.push(leaf("RECTANGLE", "Image"));
+  v.children.push(leaf("LINE", "Line 3")); v.children.push(leaf("RECTANGLE", "Image"));
   const r = await run(fx);
   expect("figma-standard rule 10: \"Line 3\" is an automatic name; a chosen \"Image\" is not", keyed(r, "Chip", /^naming\|default\|/), ['Chip | warning naming | "Line 3" keeps the name Figma gave it, so the layers panel, Dev Mode and code generated from the file say nothing about what it is']);
   expect("and the measure counts it", r.measures.autoNamed, 1);

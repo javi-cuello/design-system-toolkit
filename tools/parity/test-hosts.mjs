@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { launch, newPage, attach, navigate, viewport as setViewport, findChrome } from '../shared/cdp.mjs';
-import { host, settle, settled, fontsAnswered, quietUnder, ReadStopped, declaredValue, schemeOf } from './hosts.mjs';
+import { host, settle, settled, fontsAnswered, quietUnder, ReadStopped, declaredValue, schemeOf, schemesOf } from './hosts.mjs';
 
 // no browser needed: a story's declared default, read back from Storybook's summary
 assert.ok(declaredValue("'medium'") === 'medium' && declaredValue('true') === true && declaredValue('12') === 12, 'a summary written as code is its value');
@@ -196,4 +196,15 @@ try {
   await browser.close();
   server.closeAllConnections(); server.close();
 }
+// F7: a tier's colour scheme is what the project's tokens.modes colorScheme says, not what its name looks like
+{
+  const schemes = schemesOf({ Colour: { colorScheme: { light: 'Day', dark: 'Night' } }, Brand: { breakpoints: { Wide: 'lg' } } });
+  assert.ok(schemeOf('Night', schemes) === 'dark' && schemeOf('night', schemes) === 'dark' && schemeOf('Day', schemes) === 'light',
+    'a tier the project declares dark is read dark, whatever it is called');
+  assert.ok(schemeOf('Dark', schemesOf({ Colour: { colorScheme: { light: 'Dark', dark: 'Ink' } } })) === 'light', 'a declared light tier named Dark is light');
+  assert.ok(schemeOf('Dark', schemesOf(undefined)) === 'dark' && schemeOf('Mode 1', schemes) === 'light' && schemeOf('Night') === 'light',
+    'a tier the project does not declare keeps the name rule, then light');
+  console.log('ok  a tier\'s scheme is the one tokens.modes declares');
+}
+
 console.log(`\n${n} passed`);

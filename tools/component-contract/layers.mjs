@@ -4,7 +4,7 @@
  * (derive.cjs, which requires it) and the contract editor's page alike, so
  * the editor never draws a variant otherwise than the contract says.
  */
-import { slug } from '../shared/slug.mjs';
+import { slug, SEP, composed } from '../shared/slug.mjs';
 
 /*
  * Each prop's default, as the props that choose a variant: a text prop's
@@ -82,11 +82,11 @@ function rooted(flat) {
 }
 
 /* The words a contract and a drawing share, one way each (the editor's page imports this module too):
-   an id from a name (`Show icon` → `showIcon`, nothing left → `layer`), a file or class name (`Show icon` →
+   an id from a name (`Show icon` → `showIcon`, `Größe` → `größe`, nothing left → `layer`; split where slug.mjs splits, its SEP), a file or class name (`Show icon` →
    `show-icon`), and a code identifier in the house's words (`selectionGroup` → `Selection group`, `size2` →
    `Size 2`; figma-standard rule 18). to-figma, from-code, derive and the editor each kept their own: one split
    a number off its word and one did not, so `icon20` drew as "Icon 20" and read back as "Icon20". */
-export const camel = (s) => String(s).trim().replace(/[^A-Za-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : '')).replace(/^[A-Z]/, (c) => c.toLowerCase()) || 'layer';
+export const camel = (s) => composed(s).trim().replace(new RegExp(`(?:${SEP.source})(.)?`, 'gu'), (_, c) => (c ? c.toUpperCase() : '')).replace(/^\p{Lu}/u, (c) => c.toLowerCase()) || 'layer';
 /* The prop id a code argument names: the argument as it is where it is already an id (camel's output, or propIds' with
    its number: a second Title's title_2), else its name camel-cased (is-open is isOpen). to-markup names each argument
    by its prop's id (propsOf) and every reader keys an argument by this, so the two agree; camel alone drops the

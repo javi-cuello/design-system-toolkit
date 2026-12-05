@@ -23,11 +23,16 @@ import { navigate, viewport as setViewport, media } from '../shared/cdp.mjs';
    likes (`Dark`, `light`), and a page's `data-theme` is lower case. One rule,
    here, so a fragments page stamped `Dark` is not read as matching nothing. */
 export const tierName = (tier) => String(tier).toLowerCase();
-/* The colour scheme a tier is read in (code-standard rule 35: pinned, never the machine's): a tier named for one, else
-   light, the scheme under which a token build's base tier stands (build-tokens writes another theme mode under its
-   own `prefers-color-scheme`). A tier named otherwise (Mode 1, White Theme) passed as is was no scheme, so Chrome kept
-   the system's, and a Mac that turns dark at night read the dark tokens. */
-export const schemeOf = (tier) => (/^(light|dark)$/.test(tierName(tier)) ? tierName(tier) : 'light');
+/* The tiers a project declares for each colour scheme: its context document's tokens.modes, `{ <collection>: {
+   colorScheme: { light: <mode>, dark: <mode> } } }`, the setting the token build writes `prefers-color-scheme` from
+   (build-tokens switchesOf). { tier name lower-cased: 'light' | 'dark' }; {} where it says none. */
+export const schemesOf = (modes) => Object.fromEntries(Object.values(modes || {}).flatMap((m) => Object.entries((m && m.colorScheme) || {}).filter(([k, v]) => /^(light|dark)$/.test(k) && v).map(([k, v]) => [tierName(v), k])));
+/* The colour scheme a tier is read in (code-standard rule 35: pinned, never the machine's): the one the project declares
+   for it (`schemes`, schemesOf), else a tier named for one, else light, the scheme under which a token build's base tier
+   stands (build-tokens writes another theme mode under its own `prefers-color-scheme`). A tier named by its look alone
+   (`Night`, `Mode 1`, `White Theme`) said nothing the page could use: `Night` read as light, and one named for no scheme
+   kept the machine's, so a Mac that turns dark at night read the dark tokens. */
+export const schemeOf = (tier, schemes = {}) => schemes[tierName(tier)] || (/^(light|dark)$/.test(tierName(tier)) ? tierName(tier) : 'light');
 
 /* Blank page around each batched section: see `open` in the fragments host. */
 const SECTION_GAP = 16;
@@ -285,7 +290,7 @@ export function storybook({ base, themeGlobal, frameGlobal }) {
  * tenant). A mapping keeps naming `/projects`; the tenant is the database's.
  * Links are matched against `params` with the prefix taken off.
  */
-export function app({ base, shell, login, params = {}, prefix }) {
+export function app({ base, shell, login, params = {}, prefix, schemes }) {
   const resolved = {}, resolving = {};
   let placed = null, placing = null;
   const tenant = async (tab) => {
@@ -324,7 +329,7 @@ export function app({ base, shell, login, params = {}, prefix }) {
     scope: null,
     async open(tab, { route: wanted, tier, viewport, keepFocus, targets = null }) {
       if (viewport) await setViewport(tab, viewport[0], viewport[1]);
-      await media(tab, { 'prefers-color-scheme': schemeOf(tier) });
+      await media(tab, { 'prefers-color-scheme': schemeOf(tier, schemes) });
       const path = await route(tab, wanted);
       const url = `${base}${path}`;
       tab.trouble.length = 0;

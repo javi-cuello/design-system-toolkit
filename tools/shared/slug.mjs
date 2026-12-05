@@ -8,7 +8,7 @@
    always did. Tested by test-slug.mjs. */
 // (a variation selector is a mark too, and an emoji's: `⛔️ Deprecated` slugs as `deprecated`, as it did; so is an
 // enclosing mark, a keycap's)
-const SEP = /(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu;
+export const SEP = /(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu;
 // (composed first, so a letter typed as base and mark slugs as the composed one; a zero-width joiner or non-joiner
 // shapes a word and splits nothing, so it goes, never a hyphen)
 const JOINERS = /[\u200C\u200D]/g;
