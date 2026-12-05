@@ -92,10 +92,15 @@ expect("a store with nothing of this file files nothing, never an empty full run
   const later = join(dir, "later");
   let fired = 0;
   const stop = watchStore(later, ["tokens.json"], () => fired++);
-  mkdirSync(later); await new Promise((r) => setTimeout(r, 300));
-  writeFileSync(join(later, "tokens.json"), "{}"); await new Promise((r) => setTimeout(r, 300));
+  // no fixed timer: the watch registers with the OS a moment after watch() returns, and a folder made before that is an event
+  // the parent's watch never sees (seen under load). So the folder is made and removed again every 100 ms until the watch
+  // fires, then the file written every 100 ms until the folder's own watch fires, each bounded at 15 s
+  const until = async (done, step) => { for (let i = 0, end = Date.now() + 15000; !done() && Date.now() < end; i++) { step(i); await new Promise((r) => setTimeout(r, 100)); } };
+  await until(() => fired >= 1, () => { rmSync(later, { recursive: true, force: true }); mkdirSync(later); });
+  const seen = fired; fired = 0;
+  await until(() => fired >= 1, (i) => writeFileSync(join(later, "tokens.json"), `{"n":${i}}`));
   stop();
-  expect("a store folder made after the watch began is watched once it appears", fired >= 1, true);
+  expect("a store folder made after the watch began is watched once it appears", seen >= 1 && fired >= 1, true);
   rmSync(dir, { recursive: true, force: true });
 }
 
