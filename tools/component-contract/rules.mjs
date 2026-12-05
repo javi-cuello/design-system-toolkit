@@ -169,7 +169,7 @@ function sides(own) {
     if (w) Object.assign(out, { [a]: w[0], [z]: w[1] ?? w[0] });
   }
   for (const [k, ps] of [['top', ['padding-top', 'padding-block-start']], ['end', ['padding-right', 'padding-inline-end']], ['bottom', ['padding-bottom', 'padding-block-end']], ['start', ['padding-left', 'padding-inline-start']]]) for (const p of ps) if (own[p] != null) out[k] = word(own[p]);
-  return Object.keys(out).length ? out : null;
+  return Object.keys(out).length ? Object.fromEntries(['top', 'end', 'bottom', 'start'].filter((k) => k in out).map((k) => [k, out[k]])) : null;
 }
 
 /* Text that resizes: Figma's textAutoResize has no CSS property; it is the text's own sizes, said once. A text whose

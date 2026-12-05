@@ -2054,7 +2054,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     const rootCond = Object.entries(r.when).map(([k, v]) => `:where(${condition(c, n, k, v, settings, mains, library)})`).join('')
       + (r.except || []).map(([k, v]) => `:where(:not(${condition(c, n, k, v, settings, mains, library)}))`).join('');
     for (const [id, decls] of Object.entries(r.parts)) {
-      lines.push(`  ${id === 'root' ? n.root + rootCond + through(n, c) : chain(c, n, id, rootCond, mains, library)} {`);
+      const selector = id === 'root' ? n.root + rootCond + through(n, c) : chain(c, n, id, rootCond, mains, library);
+      lines.push(`  ${selector} {`);
       let dimmed = false, undimmed = false;
       for (const [p, { v, note, knob: k }] of decls) {
         const dims = id === 'root' && p === 'opacity' && dis && r.when[dis] === true && v !== 'unset';
@@ -2064,6 +2065,12 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         lines.push(`    ${p}: ${k && v !== 'unset' ? knob(k, v) : dims ? knob('dim', v) : v};${note ? ` /* ${said(note)} */` : ''}`);
       }
       lines.push('  }');
+      // a pointer state that differs from the box before it by its fill alone: forced colours replace every fill, so the
+      // state would show nothing; it takes an outline in the system's colour there (set by its own rule, so the rules after
+      // it, a focus ring's among them, still outrank it)
+      if (Object.keys(r.when).some((k) => (c.props[k] || {}).role === 'interaction') && [...decls].every(([p, { v }]) => /^background/.test(p) && v !== 'unset')) {
+        lines.push('  @media (forced-colors: active) {', `    ${selector} { outline: 2px solid Highlight; outline-offset: -2px; }`, '  }');
+      }
       // and sets it on what it holds, so a dimmed component inside does not dim again (to a quarter)
       // and takes it back where a later rule undoes the dim (initial: the knob unset, so the token stands)
       if (dimmed || undimmed) lines.push(`  ${n.root + rootCond + through(n, c)} > * { --${(naming && naming.prefix) || ''}dim: ${dimmed ? '1' : 'initial'}; }`);

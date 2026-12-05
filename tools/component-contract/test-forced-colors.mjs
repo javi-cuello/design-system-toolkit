@@ -65,6 +65,20 @@ try {
     ok('focused: the ring and the stroke both drawn, forced colours off', row.none.length === 4, JSON.stringify(row));
     ok('focused, forced colours on: the stroke still draws beside the ring, each edge where it was, within a pixel', same(row.none, row.active), JSON.stringify(row));
   }
+  {
+    // a state that differs from rest by its fill alone: forced colours replace the fill, so hover would show nothing; it
+    // takes an outline there, in the system's colour, and rest takes none
+    const c = { props: { state: { type: 'enum', role: 'interaction', values: ['rest', 'hover'], default: 'rest', pointer: ['hover'] } }, anatomy: { root: { kind: 'container', width: 80, height: 40, background: 'C/bg' } }, variants: [{ when: { state: 'hover' }, set: { 'root.background': 'C/hover' } }] };
+    const css = toCss(c, 'box', naming);
+    ok('fill-only hover: the sheet says what forced colours draw for it', /@media \(forced-colors: active\)/.test(css) && /hover/.test(css), css);
+    const page = `<!doctype html><style>:root{--c-bg:#fff;--c-hover:#eee}body{margin:0;background:#fff}.ds-box{position:absolute;left:60px;top:40px}${css}</style><div class="ds-box"></div>`;
+    await navigate(tab, `data:text/html,${encodeURIComponent(page)}`);
+    await media(tab, { 'forced-colors': 'active', 'prefers-color-scheme': 'light' });
+    const rest = runs(await screenshot(tab), 60);
+    await forceState(tab, [{ selector: '.ds-box', pseudo: 'hover' }]);
+    const hover = runs(await screenshot(tab), 60);
+    ok('fill-only hover, forced colours on: rest draws no edge and hover draws its outline', rest.length === 0 && hover.length > 0, JSON.stringify({ rest, hover }));
+  }
 } finally { await browser.close(); }
 console.log(`test-forced-colors: ${n - bad} of ${n} passed`);
 process.exit(bad ? 1 : 0);
