@@ -49,6 +49,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for the reader and the parity probe alike |
 | `chromes.mjs` | finds the headless Chromes `cdp.mjs` started and kills those whose parent is gone |
 | `free-port.mjs` | a free port for tests |
+| `busy.mjs` | CPU load for a test or repro "under load", which never outlives its run |
 | `origin.mjs` | whether a request comes from Figma |
 | `figma-rest.cjs` | the one rule for a Figma REST call that is rate-limited (429) |
 | `real-path.mjs` | a path in its on-disk spelling |

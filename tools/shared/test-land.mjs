@@ -584,5 +584,13 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.ok(!covers('s_structure\tlabel\thome', 'tools/snapshot/x.cjs', { homes }));
   assert.deepEqual(blame(['s_structure\tp\th'], [a, { branch: 'c', files: ['tools/docs-site/x.mjs'] }], homes).map((x) => x.branch), ['c']); }
 
+// a swamped machine is said, with what swamps it; a busy one is not (2026-12-05: a red from 32 orphaned loops, unnamed)
+{ const { loadNote, topOf } = await import('./land.mjs');
+  assert.equal(loadNote(30, 10, () => 'x'), null, 'three per core is not swamped');
+  assert.equal(loadNote(150, 10, () => 'node -e for(;;); ×32 (3100%)'), 'load average 150 on 10 cores; most CPU: node -e for(;;); ×32 (3100%)');
+  assert.equal(topOf(' 99.0 node -e for(;;);\n 98.5 node -e for(;;);\n 40.0 chrome --headless\n  1.0 zsh\n'), 'node -e for(;;); ×2 (198%), chrome --headless (40%), zsh (1%)');
+  assert.equal(topOf(' 64,7 node x\n'), 'node x (65%)', 'a comma-decimal locale read too');
+  assert.equal(topOf(''), '', 'no ps lines: nothing named'); }
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

@@ -752,6 +752,7 @@ tools/project-check/test-loop.mjs                                -
 tools/project-check/test-pre-push.mjs                            -
 tools/project-check/test-split-decisions.mjs                     -
 tools/service/test-supervisor.mjs                                -
+tools/shared/test-busy.mjs                                       -
 tools/shared/test-cdp.mjs                                        chrome
 tools/shared/test-check-cache.mjs                                -
 tools/shared/test-fs-events.mjs                                  -

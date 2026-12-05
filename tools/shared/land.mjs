@@ -34,6 +34,32 @@ const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; 
 const say = (l) => console.log(`land: ${l}`);
 const PAUSE = +process.env.TOOLKIT_LAND_PAUSE || 2500; // ms between steps, so a waiter gets the lock
 
+/* A machine too loaded to measure on (the 1-minute load average over three per core), sampled before the land's own
+   check starts so it never names itself, said with the commands taking the most CPU, so a red measured there is called that rather than pinned on a branch unread; null otherwise. Warned, never
+   waited on: a wait could hold every land behind a load nobody stops. ps is bounded at 5 s (2026-12-05: 32 orphaned
+   busy loops, load ~150, ps hung past 120 s, and a land's step was killed at its 30-minute ceiling). */
+export function loadNote(load = os.loadavg()[0], cores = os.cpus().length, top = topCommands) {
+  if (!(load > 3 * cores)) return null;
+  const t = top();
+  return `load average ${Math.round(load)} on ${cores} cores${t ? `; most CPU: ${t}` : ''}`;
+}
+/* `ps -Ao pcpu=,args=` output: the `k` commands (their first 50 characters) with the most CPU summed, with their count. */
+export function topOf(ps, k = 3) {
+  const by = new Map();
+  for (const l of ps.split('\n')) {
+    const m = /^\s*([\d.,]+)\s+(.+)$/.exec(l);
+    if (!m) continue;
+    const c = m[2].trim().slice(0, 50), e = by.get(c) || { cpu: 0, n: 0 };
+    e.cpu += +m[1].replace(',', '.'); e.n++; by.set(c, e);
+  }
+  return [...by].sort((a, b) => b[1].cpu - a[1].cpu).slice(0, k).map(([c, e]) => `${c}${e.n > 1 ? ` ×${e.n}` : ''} (${Math.round(e.cpu)}%)`).join(', ');
+}
+function topCommands() {
+  // the C locale: a comma-decimal one prints "64,7", which no line would parse
+  const r = spawnSync('ps', ['-Ao', 'pcpu=,args='], { encoding: 'utf8', timeout: 5000, maxBuffer: 1 << 24, env: { ...process.env, LC_ALL: 'C' } });
+  return r.error || r.status !== 0 ? 'ps did not answer within 5 s' : topOf(r.stdout);
+}
+
 const queueDir = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'land-queue');
 const qfile = (main, branch) => path.join(queueDir(main), encodeURIComponent(branch));
 const readJSON = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -244,7 +270,7 @@ async function step(main, me, state) {
   if (named) say(`${applied.map((a) => a.branch).join(', ')}: ${named}`);
   // the failed steps, as bin/check records them, for running again and for blame
   const rec = fs.mkdtempSync(path.join(os.tmpdir(), 'land-failed-')), got = {};
-  let code, failed = [];
+  let code, failed = [], load = null;
   try {
     if (named || known) code = 1;
     else if (!applied.some((a) => a.commits)) code = 0;
@@ -252,6 +278,8 @@ async function step(main, me, state) {
       process.env.TOOLKIT_CHECK_RERUN_FILE = path.join(rec, 'steps');
       // four workers, not bin/check's two: the land's check is the one every session waits on (2026-12-03, this
       // machine's 10 cores: one full check at four took 768 s, against 15 to 25 minutes at two that day, nothing red from load)
+      load = loadNote();
+      if (load) say(`measuring on a swamped machine: ${load}`);
       try { code = await check(dir, ['--no-fix', '--workers=4'], got); } finally { delete process.env.TOOLKIT_CHECK_RERUN_FILE; }
       try { failed = fs.readFileSync(path.join(rec, 'steps'), 'utf8').split('\n').filter(Boolean); } catch { failed = []; }
     }
@@ -275,6 +303,7 @@ async function step(main, me, state) {
   const shown = [...new Set(failed)];
   if (!recorded) failed = [];
   if (code !== 0) {
+    if (load) say(`this red was measured on a swamped machine (${load}): read its failures as load before blaming a branch`);
     if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); unqueue(main, applied[0], 'red'); setGroups(main, rest); return null; }
     const sus = blame(failed, applied, homes);
     if (sus && sus.length && sus.length < applied.length) {
