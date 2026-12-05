@@ -37,7 +37,7 @@ export const MEASURES = {
   S2: { legs: ['self', 'second'], count: 'strictly', label: 'self+second strict' },
   S2b: { legs: ['browser'], count: 'same', label: 'browser leg same' },
 };
-const WIDTH = 79;
+const WIDTH = 79; // every table line under 80 columns: the maintainer's rule for tables in a reply
 
 /* A box-drawn table no wider than `max`: the widest column is cut (…) until it fits. */
 export function render(head, rows, max = WIDTH) {

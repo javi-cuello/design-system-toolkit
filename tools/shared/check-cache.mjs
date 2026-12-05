@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { hold, release, lockDir } from './lock.mjs';
 import { temp } from './worktree.mjs';
 
-export const MAX_AGE = 6 * 3600 * 1000;
+export const MAX_AGE = 6 * 3600 * 1000; // a green run is reused for 6 h: chosen with the cache (2026-11-20), no measure recorded
 const KEEP = 40; // lines of the run's output kept: the closing summary and what it names
 const cacheFile = () => path.join(lockDir(), 'toolkit-check-cache.json');
 

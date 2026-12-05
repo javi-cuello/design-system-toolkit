@@ -28,7 +28,7 @@
  */
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 
-export const MAX_DIFFS = 12;
+export const MAX_DIFFS = 12; // differences shown per row: chosen, no source recorded (found 2026-12-05)
 
 /* A component's verdict from its counts: drift where an assertion failed; match where one matched or was translated
    within its bound (compared, and explained); none of either (every row waived, or none measured) compared nothing, so

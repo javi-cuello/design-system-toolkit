@@ -811,6 +811,7 @@ tools/toolkit-check/test-cadence.mjs                             -
 tools/toolkit-check/test-check-parallel.mjs                      -
 tools/toolkit-check/test-check-runs.mjs                          -
 tools/toolkit-check/test-check-shares.mjs                        -
+tools/toolkit-check/test-constants.mjs                           -
 tools/toolkit-check/test-check-standards.mjs                     -
 tools/toolkit-check/test-check-summary.mjs                       -
 tools/toolkit-check/test-closing.mjs                             -

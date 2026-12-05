@@ -52,7 +52,7 @@ import { createRequire } from 'node:module';
 
 const MODES = createRequire(import.meta.url)('./modes.cjs');
 
-const ROOT_PX = 16;
+const ROOT_PX = 16; // 1rem: the browsers' default font size, 16px, which a project's root does not change here
 const FALLBACK = 'system-ui, sans-serif';
 // Lengths that must not scale with the reader's text size.
 const FIXED = /(^|-)(radius|stroke|border|blur|spread|position|offset|shadow|elevation)(-|$)/;

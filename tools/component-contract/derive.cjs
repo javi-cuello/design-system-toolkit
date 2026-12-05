@@ -24,7 +24,7 @@ const { nameOf } = require('../snapshot/graph.cjs');
 const MODES = require('../tokens/modes.cjs');
 const { resolve, layerPaths, boxOnly, smoothingEffect, strokeEffect, drawsStroke } = require('../snapshot/spec.cjs');
 
-const SHAPE = 1;
+const SHAPE = 1; // the contract format's version, written as `contract`: raised when a contract's shape changes
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
 const { variantDefaults, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches } = require('./layers.mjs');

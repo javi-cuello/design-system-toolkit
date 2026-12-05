@@ -51,7 +51,7 @@ export function parseArgs(argv) {
 
 const tagsOf = (s) => (s === '-' ? [] : !s || s === 'alone' ? ['alone'] : s.split(',').filter(Boolean));
 
-export const DEFAULT_CEILING_MS = 30 * 60 * 1000;
+export const DEFAULT_CEILING_MS = 30 * 60 * 1000; // a step's ceiling: chosen 2026-12-05 after a step hung 5h20m at 0% CPU; the slowest steps take minutes
 const alive = new Set(); // process groups of the steps running now, killed with the scheduler
 const killGroup = (pid) => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone already */ } };
 const fmt = (ms) => (ms < 120000 ? `${Math.round(ms / 100) / 10} s` : `${Math.round(ms / 6000) / 10} min`);

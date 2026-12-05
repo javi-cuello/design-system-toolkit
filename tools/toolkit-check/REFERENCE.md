@@ -14,6 +14,10 @@ bin/check's scheduler. bin/check lists its steps (`bin/check --list`: shares, fu
 
 Every step's declared shares cover what its code uses: a Chrome launch through `cdp.mjs`, a `launchctl` call, the measuring lock or the read cache, and each write. A write goes by the path on its statement. A path set from a temp folder, or from a function that makes one, is the step's own. One set from the home folder needs `home:<its first folder there>`. Any other, in a step's own code or its bin/check body, is the tree; git counts when it changes worktrees, branches or refs. It reads each step's entry files and the scripts they start by path whole, and their direct imports for a Chrome launch and a `launchctl` call only. A use an environment variable moves (`HOME`, `TOOLKIT_LOCK_DIR`) is not needed by a process whose start sets it: the start statement, the env object it passes, or the starter's top-level `process.env`. A line marked `not-shared: <why>` is not read; a tag past what the grep reads is set by hand, with `# <why>` on its `SUITE_SHARES` line. It also fails a `SUITE_SHARES` line naming a suite that is gone.
 
+## `test-constants.mjs`
+
+Every named top-level numeric constant in a tracked tools/ script (`const NAME = <number>`, tests, vendored and fixture files aside) says where its number comes from: a comment on its line, or one directly above the run of declarations it sits in (a source, a measure, or "chosen" with a date). A unit (`DAY`, `HOUR`…) and a format version (`…VERSION`) say it in their name. A constant in a run under an unrelated comment passes: the check is a floor, the per-batch review the rest (toolkit-standard §D 28; round-trip's S0 sweep found invented values behind clean reviews, 2026-12-05).
+
 ## `check-runs.mjs`
 
 Every assertion a skill's `tests/cases.md` says it runs still exists in the test it names. `CHECK_RUNS_ROOT` here, and `STANDARDS_ROOT`, `STANDARDS_SCANNERS`, `STANDARDS_OPTS` and `STANDARDS_READERS` in `check-standards.mjs`, are test seams: they point a check at a fixture tree, never set in a real run.

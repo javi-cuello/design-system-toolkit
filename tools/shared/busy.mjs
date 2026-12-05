@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const MAX_SECONDS = 600;
+export const MAX_SECONDS = 600; // chosen 2026-12-05: ten minutes outlasts any repro under load the tests need
 export const maxChildren = () => 4 * os.cpus().length;
 
 /* The child's source: spins, asking every ~1M turns whether its parent is still `parent` and its deadline not passed. */

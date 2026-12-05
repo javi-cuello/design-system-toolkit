@@ -113,6 +113,19 @@ ok('an exit that fails: its code, logged', fail.status === 3 && last.stage === '
 const none = run('--exit', 'S2');
 ok('a stage whose Exit names no command is refused, nothing logged', none.status === 2 && /no command/.test(none.stderr) && fs.readFileSync(exits, 'utf8').trim().split('\n').length === 2);
 ok('an unknown stage is refused', run('--exit', 'S9').status === 2);
+// a waiver still naming a stage outlives it: only a tracked JSON line, the whole word (S4 is not S4b)
+{ const { waiversNaming } = await import('./status.mjs');
+  const g = fs.mkdtempSync(path.join(os.tmpdir(), 'status-waivers-'));
+  const sh = (...c) => spawnSync('git', ['-C', g, ...c], { encoding: 'utf8' });
+  sh('init', '-q');
+  fs.writeFileSync(path.join(g, 'coverage.json'), '{"waive": {"x": "built in stage S4b"}}\n');
+  fs.writeFileSync(path.join(g, 'notes.md'), 'stage S4b is next\n');
+  fs.writeFileSync(path.join(g, 'loose.json'), '{"y": "stage S4b"}\n');
+  sh('add', 'coverage.json', 'notes.md');
+  const hits = waiversNaming('S4b', g);
+  ok('a tracked JSON waiver names its stage', hits.length === 1 && /^coverage\.json:1:/.test(hits[0]), hits.join('\n'));
+  ok('S4 is not S4b, and prose or an untracked file is not a waiver', waiversNaming('S4', g).length === 0);
+  fs.rmSync(g, { recursive: true, force: true }); }
 const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { encoding: 'utf8', env });
 ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(noPlan.stderr));
 
