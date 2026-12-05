@@ -84,7 +84,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `stages.mjs` | a staged plan's current stage, stage table and logged exits |
 | `impact.mjs` | who reads the files a change touches |
 | `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
-| `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and name-only stubs, go to the Trash |
+| `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
 
 Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Claims weigh who reads the touched files; this command lists them:
 
