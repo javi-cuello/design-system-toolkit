@@ -76,9 +76,6 @@ const agentsDir = (st, f, repos) => { const w = where(f, repos); return !!w?.wor
 const agentsTree = (st, f, repos) => { const w = where(f, repos); return !!w?.worktree && (st.agentTrees || []).includes(w.repo) && !(st.ownTrees || []).includes(w.repo); };
 const sessionsOwn = (st, a, repos) => { const files = Object.fromEntries(Object.entries(a.files).filter(([f]) => !agentsTree(st, f, repos))); return { files, wide: a.wide.filter((f) => files[f] !== undefined) }; };
 const BOOKKEEPING = /(^|\/)(CHANGELOG\.md|README\.md)$|(^|\/)tests\/cases\.md$|^standards\/changelog\//;
-// The plan's sections, each a heading; Aim is the main goal the work serves, as agreed with the person, kept unchanged
-// from piece to piece; Before must hold bin/check's closing line, Measure the goal measured
-// end to end before any part is built, Impact impact.mjs's output.
 /* A piece's card (toolkit-standard §D 28): what it is for, how success is shown, what may break it, what it may spend.
    What a tool knows (the check's run, read from the transcript; the readers of a file, impact.mjs) is never pasted. */
 export const PLAN = ['Aim', 'Goal', 'Measure', 'Claims', 'Budget'];
@@ -907,8 +904,8 @@ function openWork(st, repos) {
 // a plan covered, or a review cleared, a file's lines counted so far
 const settle = (st, list) => { st.settled ||= {}; for (const f of list) if (st.total.files[f] !== undefined) st.settled[f] = Math.max(st.settled[f] || 0, st.total.files[f]); };
 
-/* What the plan lacks: a missing section, a Before without bin/check's closing line
-   and §D 0's three questions, or an Impact that is not impact.mjs's output. */
+/* What the plan lacks: a missing section, a Measure without `before:`, a Budget without `appetite:`, a staged plan
+   without its `success:` line, or a bin/check run in the transcript. */
 const section = (text, h) => {
   const m = text.match(new RegExp(`^(#+)\\s*${h}\\b[^\\n]*\\n`, 'im'));
   if (!m) return '';
@@ -943,7 +940,7 @@ const quickOf = (r) => { try { return fs.readFileSync(path.join(r, 'bin', 'check
 const planGaps = (text, st = {}, work = [], changed = Infinity, file = '') => [
   // a plan kept from a piece already closed: reviewed for this one before it starts (its Goal for this piece, its Impact on
   // the files this one touches, its Measure), or marked done and a new one written
-  ...(st.closedAt && changed < Date.parse(st.closedAt) ? [`a review of the kept plan for this piece: it was written for work closed at ${st.closedAt}; update its Goal, Measure and Impact for this piece under the same Aim (or, if this work serves another aim, mark it "Status: done" and write a new plan)`] : []),
+  ...(st.closedAt && changed < Date.parse(st.closedAt) ? [`a review of the kept plan for this piece: it was written for work closed at ${st.closedAt}; update its Goal, Measure and Claims for this piece under the same Aim (or, if this work serves another aim, mark it "Status: done" and write a new plan)`] : []),
   ...PLAN.filter((h) => !new RegExp(`^#+\\s*${h}\\b`, 'im').test(text)).map((h) => `the ${h} section`),
   ...work.filter((r) => !st.checkedAt?.[r] && fs.existsSync(path.join(r, 'bin', 'check'))).map((r) => `a bin/check run in ${r} whose closing line came back (${quickOf(r) ? `\`cd ${r} && bin/check --quick 2>&1 | tail -2\`: under a minute, no measuring lock, enough before the work; ${fs.existsSync(path.join(r, "bin", "land")) ? "bin/land" : "the push"} runs the full one; ` : ''}pasted text alone is not a run; output redirected to a file, or cut to a preview, hides that line: pipe it through tail; run it as the command, not behind time or env)`),
   // top-down: the whole goal is measured before a part is built, so parts are chosen by what the measure says (14 Nov)

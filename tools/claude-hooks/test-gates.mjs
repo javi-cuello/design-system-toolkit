@@ -251,8 +251,6 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   const late = session([user('go'), edit('a.mjs', 200), withId(call('Bash', { command: `cd ${TOOLKIT} && bin/check 2>&1 | tail -3` }), 'late1'), checkResult('late1', '== 1 FAILED (detail above each):')], { checked: false });
   fs.writeFileSync(planPath(late.id), PLAN_TEXT);
   assert.equal(planGate(late.id, late.file, REPOS, next, TOOLKIT), null, 'a check after the first edit is read from the transcript: nothing to write');
-  fs.writeFileSync(planPath(late.id), PLAN_TEXT.replace('green\n', 'green\nlate: the first edit was a.mjs, before the check\n'));
-  assert.equal(planGate(late.id, late.file, REPOS, next, TOOLKIT), null, 'and, said, the work goes on');
   late.clean();
   const dated = (rec) => ({ ...rec, timestamp: '2020-01-01T00:00:00.000Z' }); // see session(): a shell call's span is read from disk
   const bg = session([dated(withId(call('Bash', { command: 'bin/check', run_in_background: true }), 'bg1')), dated(checkResult('bg1', 'Command running in background with ID: b1.')), harness('<task-notification>\n<tool-use-id>bg1</tool-use-id>\n<status>completed</status>\n</task-notification>'), user('go'), edit('a.mjs', 200)], { checked: false });
