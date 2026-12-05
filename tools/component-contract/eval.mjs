@@ -1692,7 +1692,7 @@ export function cacheLine(outputs, what) {
    time (each its own browser), stopping after three failures in a row. Each reading is noted with the hash of what it
    was read from (selfInputs); `changed` reads only the components whose hash moved since their last reading (the second
    trip: since the first reading it goes round from, too). */
-export async function readSelf(where, label, only, second = false, { changed = false, jobs = 1, browser = false } = {}) {
+export async function readSelf(where, label, only, second = false, { changed = false, jobs = 1, browser = false, outcomes = null } = {}) {
   // the browser leg: the project's own code as its host renders it (from-code with no flag, written to parity/from-code),
   // with no inputs of the toolkit's own to key it by: fingerprinted by its contract and Chrome in the reading itself
   const { inputs, own } = browser ? { inputs: {}, own: {} } : await selfKeys(label, where, only);
@@ -1715,7 +1715,7 @@ export async function readSelf(where, label, only, second = false, { changed = f
   }
   // (each component's refusal by its kind, from-code's `[refused: kind]`, or null where it was read or broke the run)
   let fails = 0, stopped = false;
-  const outcomes = [], cached = [];
+  const kinds = [], cached = [], refusals = {};
   const one = ({ folder, contract }) => new Promise((done) => {
     execFile('node', [path.join(HERE, 'from-code.mjs'), '--project', label, folder, ...(browser ? [] : [second ? '--second' : '--self'])], { encoding: 'utf8', maxBuffer: 64 << 20 }, (e, stdout, stderr) => {
       const ok = !e, out = ok ? stdout : `${stdout || ''}${stderr || ''}`;
@@ -1728,7 +1728,8 @@ export async function readSelf(where, label, only, second = false, { changed = f
       const kind = !ok && e.code === 3 ? (said ? said.match(/\[refused: ([^\]]+)\]\s*$/)[1] : 'no kind said') : null;
       const last = said || lines.find((l) => l.startsWith(`${folder}:`)) || lines.find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l)) || '';
       console.log(`${folder}: ${ok ? last.split(' — ')[0] : `not read — ${last}`}`);
-      outcomes.push(kind);
+      kinds.push(kind);
+      if (kind) refusals[folder] = { kind, message: last };
       if (ok) {
         fails = 0;
         if (browser) noteTaken(where.projectDir, 'browser', folder, contract, false, { chrome, toolkit });
@@ -1771,8 +1772,10 @@ export async function readSelf(where, label, only, second = false, { changed = f
   // what the read cache answered over the run, one line (each reading says its own on a stdout no one sees)
   { const l = cacheLine(cached, `${label} ${leg}`); if (l) console.log(l); }
   // the run's refusals, its own line: findings about components, never counted as the run broken
-  const refused = outcomes.filter(Boolean);
-  if (refused.length) { const by = {}; for (const k of refused) by[k] = (by[k] || 0) + 1; console.log(`${refused.length} of ${outcomes.length} refused as findings (exit 3): ${Object.entries(by).sort((a, b) => b[1] - a[1] || byCodePoint(a[0], b[0])).map(([k, n]) => `${k} ${n}`).join(', ')}`); }
+  // (--outcomes <file>: each component's refusal, its kind and message, as JSON, for the land's gate; the one format of them)
+  if (outcomes) fs.writeFileSync(outcomes, JSON.stringify(refusals));
+  const refused = kinds.filter(Boolean);
+  if (refused.length) { const by = {}; for (const k of refused) by[k] = (by[k] || 0) + 1; console.log(`${refused.length} of ${kinds.length} refused as findings (exit 3): ${Object.entries(by).sort((a, b) => b[1] - a[1] || byCodePoint(a[0], b[0])).map(([k, n]) => `${k} ${n}`).join(', ')}`); }
   // (whether three failures in a row stopped it: --refresh reads no leg after one that stopped)
   return { stopped };
 }
@@ -2208,7 +2211,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const say = (l) => (fd == null ? console.log(l) : fs.writeSync(fd, l + '\n'));
     process.exit(await runAll(o.projects, legs, { run: stepRunner(fd), say, jobs }));
   }
-  const label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
+  const outcomesFile = opt('--outcomes'), label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
   const browser = flag('--browser'), refreshing = flag('--refresh'), legsAsked = opt('--legs');
   const pinned = flag('--pinned'), acceptStale = flag('--accept-stale'), round = flag('--round'), fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
   const makeAt = argv.indexOf('--make-panel'), makePanel = makeAt >= 0 ? argv.splice(makeAt, 2)[1] : null;
@@ -2218,7 +2221,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const heldAt = argv.indexOf('--make-held-out'), makeHeld = heldAt >= 0 ? argv.splice(heldAt, 2)[1] : null;
   if (heldAt >= 0 && !/^[1-9]\d*$/.test(makeHeld || '')) { console.error('--make-held-out takes the set\'s size, a whole number (10)'); process.exit(2); }
   const heldSeed = heldAt >= 0 ? (opt('--seed') || '1') : null, heldOut = flag('--held-out');
-  const jobsGiven = argv.includes('--jobs'), opts = { changed: flag('--changed'), jobs: Math.max(1, +(opt('--jobs') || 1)) };
+  const jobsGiven = argv.includes('--jobs'), opts = { outcomes: outcomesFile, changed: flag('--changed'), jobs: Math.max(1, +(opt('--jobs') || 1)) };
   // the components an accept gives up as the same, each named (lostOf): --lose a,b or --lose a --lose b
   const lose = []; for (let x; (x = opt('--lose')) != null;) lose.push(...x.split(',').map((c) => c.trim()).filter(Boolean));
   // the comparer proven beside the headline (mutate.mjs): a sample's known changes, each leg's share caught
@@ -2228,7 +2231,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   if (makePanel || makeHeld || into || self || second || browser || refreshing || accept || round) req('../shared/trial.cjs').refuseProjectWrite(where);

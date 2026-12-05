@@ -2222,6 +2222,13 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
     ok('components refused as findings (from-code exit 3) are said with why and kind and never stop the run, however many share a kind; the refusals counted on their own line',
       (await run()).filter((l) => /not read — .*\[refused: story-not-found\]/.test(l)).length === 4 && said.filter((l) => /no story title is named for/.test(l)).length === 3
       && said.some((l) => /^panel: not read — .*more than one title/.test(l)) && !said.some((l) => /stopped/.test(l)) && said.at(-1) === '4 of 4 refused as findings (exit 3): story-not-found 4', said.join('\n'));
+    {
+      // (--outcomes: each refused component's kind and message as JSON, the format the land's gate reads, never the console text)
+      const file = path.join(os.tmpdir(), `outcomes-${process.pid}.json`);
+      console.log = () => {}; await readSelf(at, 'acme', ['badge', 'panel', 'note', 'card'], false, { browser: true, outcomes: file }); console.log = log;
+      const o = JSON.parse(fs.readFileSync(file, 'utf8')); fs.rmSync(file);
+      ok('--outcomes writes each refused component as { kind, message }, one record of the run', Object.keys(o).length === 4 && Object.values(o).every((r) => r.kind === 'story-not-found' && /not found|no story title|more than one title/.test(r.message)), JSON.stringify(o));
+    }
   } finally {
     console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock], ['CHROME', was.chrome]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
     // (what this block made in the temp folder, removed: each run left three folders behind)
