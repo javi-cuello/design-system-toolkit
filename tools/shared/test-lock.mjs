@@ -66,6 +66,9 @@ await Promise.all([s1, s2].map((s) => new Promise((r) => (s.exitCode !== null ? 
 assert.ok(Date.now() - t2 < 5500, 'the two ran side by side, not in turn');
 // checks and lands take slot 0 alone: a second waits for the first even with a slot free
 const { hold, release } = await import('./lock.mjs');
+// every slot let go first: a run's lock-holding child can outlive its 'close' by a moment, and a measure that finds
+// slot 1 still held takes slot 0 (CI, 2026-12-05: the measure held slot 0 and the assertion below failed)
+await until(() => spawnSync('node', [LOCK, '--who'], { env: env2, encoding: 'utf8' }).stdout.startsWith('free'));
 const l1 = spawn('node', [LOCK, '--run', 'a measure', '--', 'sleep', '3'], { env: env2 });
 await until(() => spawnSync('node', [LOCK, '--who'], { env: env2, encoding: 'utf8' }).stdout.startsWith('1 of 2 slots held'));
 process.env.TOOLKIT_LOCK_SLOTS = '2';
