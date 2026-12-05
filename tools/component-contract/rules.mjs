@@ -164,6 +164,10 @@ function sides(own) {
   const out = {};
   const v = word(own.padding).match(/(?:[^\s(]+|\([^)]*\))+/g);
   if (v) { const [t, e = t, b = t, s = e] = v; Object.assign(out, { top: t, end: e, bottom: b, start: s }); }
+  for (const [prop, [a, z]] of [['padding-block', ['top', 'bottom']], ['padding-inline', ['start', 'end']]]) {
+    const w = own[prop] != null ? word(own[prop]).match(/(?:[^\s(]+|\([^)]*\))+/g) : null;
+    if (w) Object.assign(out, { [a]: w[0], [z]: w[1] ?? w[0] });
+  }
   for (const [k, ps] of [['top', ['padding-top', 'padding-block-start']], ['end', ['padding-right', 'padding-inline-end']], ['bottom', ['padding-bottom', 'padding-block-end']], ['start', ['padding-left', 'padding-inline-start']]]) for (const p of ps) if (own[p] != null) out[k] = word(own[p]);
   return Object.keys(out).length ? out : null;
 }

@@ -267,4 +267,7 @@ ok('a literal colour is recognised in every CSS form; a token name is not, a low
   const tree = (cut, held) => node('holder', {}, [node('cut', { overflow: 'hidden', ...cut }, [node('in', held, [node('menu', { abs: true })]), node('pop', { fixed: true })])]);
   ok('spillingParts: a fixed part leaves a clipping box; an absolute one too where no box from that box down is positioned, never where one is',
     ids(tree({}, {})) === 'menu,pop' && ids(tree({ rel: true }, {})) === 'pop' && ids(tree({}, { rel: true })) === 'pop' && clipsOverflow('visible clip') && clipsOverflow('auto') && !clipsOverflow('visible')); }
+// covers parity: padding
+{ const l = layoutFromCss({ display: 'flex', 'flex-direction': 'row', 'padding-block': '4px 6px', 'padding-inline': '8px 12px' });
+  ok('layoutFromCss reads logical padding, block and inline, as top bottom and start end', l && l.padding && l.padding.top === '4px' && l.padding.bottom === '6px' && l.padding.start === '8px' && l.padding.end === '12px'); }
 console.log(`${n}/${n} passed`);

@@ -291,7 +291,7 @@ export function readPage(tag, colours) {
       shown: s.display !== 'none' && s.visibility !== 'hidden' && !el.closest('[hidden]') && (b.width > 0 || b.height > 0 || el.getClientRects().length > 0),
       display: s.display, direction: s.flexDirection,
       gap: { row: s.rowGap === 'normal' ? 0 : px(s.rowGap), column: s.columnGap === 'normal' ? 0 : px(s.columnGap) },
-      padding: { top: px(s.paddingTop), end: px(s.paddingRight), bottom: px(s.paddingBottom), start: px(s.paddingLeft) },
+      padding: { top: px(s.paddingTop), end: px(s.paddingInlineEnd), bottom: px(s.paddingBottom), start: px(s.paddingInlineStart) },
       radius: ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'].map((k) => px(s[k])),
       background: bg, border, borderColour,
       // (a clear outline draws nothing: to-code's beside a ring drawn as a box-shadow, there for forced colours alone)

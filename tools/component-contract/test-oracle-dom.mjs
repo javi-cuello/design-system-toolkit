@@ -230,6 +230,9 @@ else {
     const padded = await run(f, `\n${root} { padding-inline-start: 41px !important; }`);
     // covers oracle: padding
     ok(`a padding changed on ${f}'s page is a padding row`, padded.rows.some((r) => r.kind === 'padding' && /root\.padding\.start$/.test(r.at)) && padded.rows.length > base[f].rows.length, JSON.stringify(padded.rows.slice(0, 3)));
+    // the same in a right-to-left page: start is the right edge there, and the oracle reads it as start
+    const rtl = await run(f, `\n${root} { direction: rtl; padding-inline-start: 41px !important; }`);
+    ok(`a padding changed in a right-to-left page is still a start row`, rtl.rows.some((r) => r.kind === 'padding' && /root\.padding\.start$/.test(r.at)) && !rtl.rows.some((r) => r.kind === 'padding' && /root\.padding\.end$/.test(r.at) && !base[f].rows.some((b) => b.at === r.at)), JSON.stringify(rtl.rows.slice(0, 3)));
     const filled = await run(f, `\n${root} { background: rgb(1, 2, 3) !important; }`);
     const fillRows = filled.rows.filter((r) => /\/root\.background$/.test(r.at));
     // covers oracle: fill-solid

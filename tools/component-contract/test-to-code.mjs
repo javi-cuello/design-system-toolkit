@@ -60,6 +60,9 @@ const box = decl({ layout: { direction: 'column', gap: 'Spacing/8', padding: { t
 ok('auto layout is flex: direction, gap, padding (shortest form), alignment, each a token; hug writes nothing; a number is rem',
   box.display === 'flex' && box['flex-direction'] === 'column' && box.gap === 'var(--spacing-8)' && box.padding === 'var(--s-4) var(--s-8)'
   && box['justify-content'] === 'center' && box['align-items'] === 'stretch' && !('inline-size' in box) && box['min-block-size'] === '1.5rem');
+{ const a = decl({ layout: { direction: 'row', gap: 0, padding: { top: 4, end: 12, bottom: 6, start: 8 } } }, { holds: true, root: false });
+  ok('padding that differs between start and end is written logically, so a right-to-left page keeps the design\'s start and end (a physical shorthand swapped them)',
+    !('padding' in a) && a['padding-block'] === '0.25rem 0.375rem' && a['padding-inline'] === '0.5rem 0.75rem', JSON.stringify(a)); }
 // covers to-code: size-hug
 ok('a hugging outer box is inline-flex, as it sits in a line of text', decl({ layout: {}, width: 'hug' }, { holds: true, root: true }).display === 'inline-flex');
 // covers to-code: size-fill-main size-fill-cross
