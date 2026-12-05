@@ -266,6 +266,15 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   assert.ok(sp.checked > 20, 'and its fields were checked, each counted');
   // 0.102.0: a set's own auto layout recorded beside its size is not held to REST's size alone
   { const s = storedFull(); if (s.set) { s.set = { ...s.set, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, wrap: false, align: 'MIN/MIN' }; assert.deepEqual(compareSpec('chip', setNode, s, ctx).rows, [], 'a set\'s recorded layout is no row against its size'); } else assert.fail('the fixture records no set size'); }
+  // a REST key on a layer that nothing reads is skipped by name, never dropped: one a comparison asks for, or Figma's own
+  // bookkeeping (REST_IGNORED), is not
+  { const grown = { ...setNode, children: (setNode.children || []).map((v, i) => (i ? v : { ...v, zzNewKey: 1, pluginData: { a: 1 }, children: (v.children || []).map((c, j) => (j ? c : { ...c, zzDeepKey: true })) })) };
+    for (const r of [compareSpec('chip', grown, storedFull(), ctx), compareContract('chip', grown, contract(), ctx)]) {
+      assert.equal(r.skipped['REST key not read: zzNewKey'], 1, 'a key on a variant that nothing reads is a skipped field, by name');
+      assert.equal(r.skipped['REST key not read: zzDeepKey'], 1, 'and one on a layer inside it');
+      assert.ok(!Object.keys(r.skipped).some((k) => /REST key not read: (pluginData|name|type|opacity)$/.test(k)), 'a key Figma keeps for itself, or one read, is not');
+    }
+    assert.ok(!Object.keys(sp.skipped).some((k) => /zz/.test(k)), 'a REST tree without them skips none'); }
   const cp = compareContract('chip', setNode, contract(), ctx);
   assert.deepEqual(cp.rows, [], 'a contract that says what Figma says has no row');
   assert.ok(cp.checked > 10, 'and its fields were checked, each counted');

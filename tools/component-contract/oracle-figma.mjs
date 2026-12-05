@@ -488,12 +488,60 @@ function tally(component, against) {
   t.skip = (why, n = 1) => { t.skipped[why] = (t.skipped[why] || 0) + n; };
   return t;
 }
-const result = (t) => ({ rows: t.rows, checked: t.checked, skipped: t.skipped });
+/* The REST keys of a layer the oracle reads nowhere. A layer's REST JSON is read through `track`, which notes every key
+   a comparison asks for; each key a layer carries that nothing asked for is skipped, counted by name (`REST key not
+   read: k`), never passed over: a key Figma adds, or one FIELDS has no row for, shows in the report instead of
+   vanishing. Keys listed here are Figma's own bookkeeping, no drawn fact. */
+export const REST_IGNORED = {
+  id: 'Figma\'s own id, which the layer is matched by name and place without',
+  pluginData: 'a plugin\'s private notes, nothing drawn',
+  sharedPluginData: 'plugins\' shared notes, nothing drawn',
+  devStatus: 'Dev Mode\'s ready-for-dev mark, nothing drawn',
+  locked: 'an editing lock, nothing drawn',
+  exportSettings: 'export presets, nothing drawn',
+  interactions: 'prototype reactions, nothing drawn',
+  transitionNodeID: 'a prototype link, nothing drawn',
+  transitionDuration: 'a prototype link, nothing drawn',
+  transitionEasing: 'a prototype link, nothing drawn',
+};
+const TRACKED = new WeakMap();
+export function track(node, seen) {
+  if (!node || typeof node !== 'object' || Array.isArray(node)) return node;
+  // (one proxy per layer per comparison: the layers compare by identity, and each comparison keeps its own `seen`)
+  if (!TRACKED.has(seen)) TRACKED.set(seen, new WeakMap());
+  const mine = TRACKED.get(seen);
+  if (mine.has(node)) return mine.get(node);
+  const proxy = new Proxy(node, {
+    get(target, k) {
+      if (typeof k === 'string') seen.add(k);
+      const v = Reflect.get(target, k);
+      return k === 'children' && Array.isArray(v) ? v.map((c) => track(c, seen)) : v;
+    },
+    has(target, k) { if (typeof k === 'string') seen.add(k); return Reflect.has(target, k); },
+  });
+  mine.set(node, proxy);
+  return proxy;
+}
+/* Per key a layer under `root` carries that `seen` never holds and REST_IGNORED does not name: the layers carrying it. */
+export function restUnread(root, seen) {
+  const out = {};
+  const visit = (n) => {
+    if (!n || typeof n !== 'object') return;
+    for (const k of Object.keys(n)) if (k !== 'children' && !seen.has(k) && !(k in REST_IGNORED)) out[k] = (out[k] || 0) + 1;
+    for (const c of Array.isArray(n.children) ? n.children : []) visit(c);
+  };
+  visit(root);
+  return out;
+}
+const result = (t, raw, seen) => {
+  if (raw) for (const [k, n] of Object.entries(restUnread(raw, seen))) t.skip(`REST key not read: ${k}`, n);
+  return { rows: t.rows, checked: t.checked, skipped: t.skipped };
+};
 
 /* -------------------------------------------------------- figma vs the spec */
 
-export function compareSpec(component, setNode, spec, ctx) {
-  const t = tally(component, 'spec');
+export function compareSpec(component, rawNode, spec, ctx) {
+  const t = tally(component, 'spec'), seen = new Set(), setNode = track(rawNode, seen);
   const isSet = setNode.type === 'COMPONENT_SET';
   const variants = isSet ? setNode.children || [] : [setNode];
   // set level
@@ -540,7 +588,7 @@ export function compareSpec(component, setNode, spec, ctx) {
     if (booleans.some((b) => new RegExp(`, ${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}=(True|False)$`).test(name))) t.skip('flipped-boolean tree');
     else t.differ(name, '$root', 'variant', 'missing', 'stored');
   }
-  return result(t);
+  return result(t, rawNode, seen);
 }
 // a description as words: REST gives it plain, the walk as markdown (a link's text, emphasis, a list's markers)
 // (REST also drops the line a bold heading ends, so the words are held with no space between them)
@@ -847,8 +895,8 @@ export function propsOfDefs(defs, cprops) {
   return out;
 }
 
-export function compareContract(component, setNode, contract, ctx) {
-  const t = tally(component, 'contract');
+export function compareContract(component, rawNode, contract, ctx) {
+  const t = tally(component, 'contract'), seen = new Set(), setNode = track(rawNode, seen);
   const isSet = setNode.type === 'COMPONENT_SET';
   const variants = isSet ? setNode.children || [] : [setNode];
   const defs = setNode.componentPropertyDefinitions || {};
@@ -1076,7 +1124,7 @@ export function compareContract(component, setNode, contract, ctx) {
       fields(v.name, p, node, a, said, {}, constrained(node, parentOf.get(node), geo, {}));
     }
   }
-  return result(t);
+  return result(t, rawNode, seen);
 
   function fields(vname, id, n, a, b, part, moved = null) {
     // a layer a resized instance's constraints move: its main's place and size where they put it (constrained, below)
