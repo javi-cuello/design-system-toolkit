@@ -2314,6 +2314,10 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // a dash the code states as `dashed` alone is drawn as Chrome draws a dashed border of that width, measured (dashedFor's probe):
     // width 1 -> dash 3 gap 2; 2 -> 6, 4; 3 -> 6, 3; 4 -> 8, 4; 6 -> 12, 6; 8 -> 16, 9 (a gap stretched to fit the edge, within 1px)
     ok('a dashed border with no stated length is drawn at the dash and gap Chrome draws at its width', [[1, 3, 2], [2, 6, 4], [3, 6, 3], [4, 8, 4], [6, 12, 6], [8, 16, 9]].every(([w, d, g]) => { const p = dashedFor(w); return p[0] === d && Math.abs(p[1] - g) <= 1; }) && dashedFor(0)[0] === 3);
+    // one pattern for the box: a border of mixed side widths is dashed at its widest side's
+    line = null;
+    await run('const __token = 1;\n' + pluginCode(rule({ border: { color: '#ff0000', width: [1, 0, 4, 0], dash: 'dashed' } }), {}));
+    ok('…and a border of sides 1, 0, 4 and 0 is one pattern, the widest side\'s ([8,4])', !!line && JSON.stringify(line.dashPattern) === '[8,4]', line && line.dashPattern);
     for (const [w, want] of [[1, '[3,2]'], [3, '[6,3]']]) {
       line = null;
       await run('const __token = 1;\n' + pluginCode(rule({ border: { color: '#ff0000', width: w, dash: 'dashed' } }), {}));
@@ -3817,6 +3821,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('a placed instance inside an instance of a reading from code takes the clip the design says', (await dotOf({ code: { from: 'code' } }, { overflow: 'visible' })).at('dot').clipsContent === false && (await dotOf({ code: { from: 'code' } }, { overflow: 'hidden' })).at('dot').clipsContent === true);
   const clipped = async (btn, extra) => (await draw(row(btn, {}, extra))).at('Btn').clipsContent;
   ok('a placed instance takes the clip the design says over its component\'s, in a reading of a walk, of code, and with none said', await clipped({ overflow: 'visible' }, { code: { from: 'code' } }) === false && await clipped({ overflow: 'visible' }) === false && await clipped({}, { code: { from: 'code' } }) === true);
+  // (the shape lists only the properties the drawing wrote, so `closed.fills === undefined` below is the real assertion: it wrote none)
   const opened = await draw(row({ open: true }, { box: { kind: 'container' } })), closed = await draw(row({}, { box: { kind: 'container' } })), painted = await draw(row({ open: true }, { box: { kind: 'container', background: '#ff0000' } }));
   ok('a layer of an instance drawn open that states no fill has none; one drawn as the library has it keeps its component\'s; one that states a fill is painted', opened.at('box').fills.length === 0 && closed.at('box').fills === undefined && painted.at('box').fills.length === 1);
   const shown = await draw(row({}, { hint: { kind: 'container', shownBy: 'Hint', shownKey: 'hint' }, tip: { kind: 'container', shownBy: 'Tip', shownKey: 'tip' } }));

@@ -104,8 +104,9 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `capabilities.json` | what Figma and CSS each say |
 | `figma-facts.json` | the facts about Figma the translation rests on |
 | `coverage.mjs` | counts what the tests cover |
+| `probe-dash.mjs` | measures Chrome's dashes |
 
-Each module's full job is in its header and in [modules](REFERENCE.md#modules).
+See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
 
 ## How it fits
 

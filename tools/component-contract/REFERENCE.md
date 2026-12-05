@@ -174,6 +174,16 @@ The router writes the contract beside every spec on each library snapshot (`stor
 
 On every component stored on 2026-10-05 — 419, across four projects — every variant rebuilt exactly, the contracts are 12% of the specs' size, and deriving all of them took under a second.
 
+## Data files
+
+| File | What it holds |
+|---|---|
+| `coverage.json` | The waivers (dated, with a reason) and each scenario cell's rule, test, measure and enforcer, with paths from the repo root; `coverage.mjs --check` holds it. |
+| `css-properties.json` | Every standard, unprefixed CSS property (mdn-data), the cells of the `probe` family; made again by `coverage.mjs --css-from`. |
+| `figma-nodes.json` | Each Figma node type's properties and methods, from the plugin typings: the offline stand-in's node types (`offline-figma.mjs --node-sets`). |
+
+`probe-dash.mjs` is a probe, not a module: `node tools/component-contract/probe-dash.mjs` renders `border: Npx dashed` in headless Chrome at six widths and prints the dash and gap pixel runs from a screenshot, the measure behind `to-figma.mjs` `dashedFor`.
+
 ## Tests
 
 Each module's `test-<module>.mjs` is named in its section above; `bin/check` runs every one by discovery.

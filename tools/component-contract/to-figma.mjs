@@ -997,9 +997,10 @@ export function makeProps(P, set, comps, mainOf, refs, defaults, missing) {
 /* The dash and gap a dashed CSS border draws at, by its width: what the code states as `dashed` and no length (a computed
    style holds `border-style: dashed` and no dash array, so no length can be read) is drawn as the browser draws it.
    Measured, not chosen: headless Chrome, `border: Npx dashed` on a 200px box, the top edge's pixel runs read from a
-   screenshot (probe 2026-12-05, ~/Projects/temp/probe-dash.mjs): width 1 -> dash 3, gap 2; 2 -> 6, 4; 3 -> 6, 3; 4 -> 8, 4;
+   screenshot (probe 2026-12-05, tools/component-contract/probe-dash.mjs): width 1 -> dash 3, gap 2; 2 -> 6, 4; 3 -> 6, 3; 4 -> 8, 4;
    6 -> 12, 6 (5); 8 -> 16, 9. So under 3px a dash is 3x the width and a gap 2x, from 3px a dash is 2x and a gap 1x (Chrome
    stretches the gap to fit the edge, +-1px at 200px, which a nominal pattern does not). Inlined into the plugin. */
+// (one pattern for the box, the widest side wins: Figma has one dash pattern a node, where CSS dashes each side by its own width)
 export function dashedFor(width) {
   const w = width > 0 ? width : 1;
   return w < 3 ? [3 * w, 2 * w] : [2 * w, w];

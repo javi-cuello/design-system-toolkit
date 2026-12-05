@@ -97,10 +97,13 @@ expect("a store with nothing of this file files nothing, never an empty full run
   // fires, then the file written every 100 ms until the folder's own watch fires, each bounded at 15 s
   const until = async (done, step) => { for (let i = 0, end = Date.now() + 15000; !done() && Date.now() < end; i++) { step(i); await new Promise((r) => setTimeout(r, 100)); } };
   await until(() => fired >= 1, () => { rmSync(later, { recursive: true, force: true }); mkdirSync(later); });
+  // (writing stopped, the count is read after a settle window: a folder that fires twice for one appearance shows as 2)
+  const settle = () => new Promise((r) => setTimeout(r, 600));
+  await settle();
   const seen = fired; fired = 0;
   await until(() => fired >= 1, (i) => writeFileSync(join(later, "tokens.json"), `{"n":${i}}`));
   stop();
-  expect("a store folder made after the watch began is watched once it appears", seen >= 1 && fired >= 1, true);
+  expect("a store folder made after the watch began is watched once it appears, and fires once for it", [seen, fired >= 1], [1, true]);
   rmSync(dir, { recursive: true, force: true });
 }
 
