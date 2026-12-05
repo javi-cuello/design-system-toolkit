@@ -826,17 +826,19 @@ export const reportScope = (panelNames, folders, held = []) => (panelNames ? pan
 
 /* The snapshot walk's VERSION, the reader of every Figma reading; undefined with no walk. */
 const walkVersion = () => { try { return (fs.readFileSync(path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1]; } catch { return undefined; } };
-/* A library snapshot walked 10 or more plugin releases before today's: what the plugin records now that it did not
-   (a stroke's place, a set's auto layout) is read as drawn wrong, so the Figma leg is no measure until the snapshot is
-   retaken (report b78c61e7). Why, or null; a store naming no walk release is said too, as an unknown age. */
-export const libraryBehind = (tokens, plugin, gap = 10) => {
-  const m = (tokens && tokens._meta) || {}, all = [m.plugin, ...Object.values(m.sources || {}).map((x) => x && x.plugin)].filter(Boolean);
-  if (!plugin) return null;
-  if (!all.length) return `library records no walk release, plugin is ${plugin}: retake the snapshot before comparing the Figma leg`;
-  const v = (r) => String(r).split('.').map(Number), P = v(plugin);
-  const behind = (r) => { const R = v(r); return R[0] < P[0] || (R[0] === P[0] && P[1] - R[1] >= gap); };
-  const old = all.filter(behind).sort((a, b) => { const A = v(a), B = v(b); return A[0] - B[0] || A[1] - B[1] || A[2] - B[2]; })[0];
-  return old ? `library walked by ${old}, plugin is ${plugin}: retake the snapshot before comparing the Figma leg` : null;
+/* A library snapshot walked before a release that began recording something the plugin records now: the store's own
+   arrival steps (store.cjs ARRIVALS, the releases alignReleases takes a first arrival out at) name them, so an older
+   walk's absence is read as drawn wrong (a stroke's place, a set's auto layout) and the Figma leg is no measure until
+   the snapshot is retaken (report b78c61e7). store.cjs does not say which key each release added in code, only in its
+   comment, so the rule is any arrival release in (the oldest stored walk, today's plugin]. Why, or null. Null too where
+   today's plugin is unknown (no walk code to compare with: nothing to judge, and the figma inputs say they could not
+   be checked) and where the store records no walk at all (nothing recorded to be behind). */
+export const libraryBehind = (tokens, plugin) => {
+  const { ARRIVALS } = req('../snapshot/store.cjs'), { oldestRelease, versionLess } = req('../snapshot/spec.cjs');
+  const was = plugin && oldestRelease(tokens);
+  if (!was) return null;
+  const since = ARRIVALS.filter((v) => versionLess(was, v) && !versionLess(plugin, v)).sort((a, b) => (versionLess(a, b) ? -1 : 1));
+  return since.length ? `library walked by ${was}, plugin is ${plugin} (it records what ${since.join(', ')} began recording): retake the snapshot before comparing the Figma leg` : null;
 };
 /* A Figma reading drawn from another stored figma.json, walk or drawing code than today's (figmaInputs) is stale: why,
    or null. */

@@ -749,6 +749,10 @@ function gradeOf(changes) {
  * later side's is at or past the release (arrivedFor).
  * Returns the two spec maps, each component touched in its full form (resolved) on both sides, so the two compare, and
  * as `gated` the components whose flipped trees 0.111.0's step changed, which the change log says (diff). */
+// (the releases the list above names, one owner: alignReleases reads them, and eval.mjs's libraryBehind says a library
+// walked before any of them is no measure of a Figma leg drawn by the plugin that records them)
+const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', live: '0.111.0', face: '0.114.0' };
+const ARRIVALS = Object.values(ARRIVAL);
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
 const SET_SIZE = ['w', 'h'];
 const FACE_KEYS = ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'paragraphIndent', 'textWrapStyle', 'hangingPunctuation', 'hangingList'];
@@ -774,9 +778,9 @@ function alignReleases(before, after, known = knownFor(before, after)) {
   const A = { ...sb }, B = { ...sa }, gated = new Set();
   for (const k of Object.keys(sa)) {
     if (!sb[k]) continue;
-    const ins = arrivedFor(before, after, k, '0.101.0'), turn = arrivedFor(before, after, k, '0.102.0');
-    const room = arrivedFor(before, after, k, '0.104.0'), exposing = arrivedFor(before, after, k, '0.106.0');
-    const live = arrivedFor(before, after, k, '0.111.0'), face = arrivedFor(before, after, k, '0.114.0');
+    const ins = arrivedFor(before, after, k, ARRIVAL.ins), turn = arrivedFor(before, after, k, ARRIVAL.turn);
+    const room = arrivedFor(before, after, k, ARRIVAL.room), exposing = arrivedFor(before, after, k, ARRIVAL.exposing);
+    const live = arrivedFor(before, after, k, ARRIVAL.live), face = arrivedFor(before, after, k, ARRIVAL.face);
     if (!ins && !turn && !room && !exposing && !live && !face) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
@@ -1801,4 +1805,4 @@ function iconComponents(tokens) {
   return { icons: out, unplaced };
 }
 
-module.exports = { alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
+module.exports = { ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
