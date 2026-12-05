@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
+import { dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS } from './cloud-draw.mjs';
 
@@ -2310,6 +2310,14 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       && JSON.stringify(line.dashPattern) === '[6,2]' && line.strokeCap === 'ROUND' && line.fills.length === 0 && line.width === 120 && line.height === 0
       && line.topLeftRadius === 0 && line.cornerSmoothing === 0 && line.clipsContent === false,
       line && { strokes: line.strokes, weight: line.strokeWeight, align: line.strokeAlign, dash: line.dashPattern, cap: line.strokeCap, fills: line.fills, w: line.width, h: line.height, r: line.topLeftRadius, sm: line.cornerSmoothing, clip: line.clipsContent });
+    // a dash the code states as `dashed` alone is drawn as Chrome draws a dashed border of that width, measured (dashedFor's probe):
+    // width 1 -> dash 3 gap 2; 2 -> 6, 4; 3 -> 6, 3; 4 -> 8, 4; 6 -> 12, 6; 8 -> 16, 9 (a gap stretched to fit the edge, within 1px)
+    ok('a dashed border with no stated length is drawn at the dash and gap Chrome draws at its width', [[1, 3, 2], [2, 6, 4], [3, 6, 3], [4, 8, 4], [6, 12, 6], [8, 16, 9]].every(([w, d, g]) => { const p = dashedFor(w); return p[0] === d && Math.abs(p[1] - g) <= 1; }) && dashedFor(0)[0] === 3);
+    for (const [w, want] of [[1, '[3,2]'], [3, '[6,3]']]) {
+      line = null;
+      await run('const __token = 1;\n' + pluginCode(rule({ border: { color: '#ff0000', width: w, dash: 'dashed' } }), {}));
+      ok(`…on the part drawn, a ${w}px one is ${want}, never a fixed [4,4]`, !!line && JSON.stringify(line.dashPattern) === want, line && line.dashPattern);
+    }
     // (a line read from code with a bottom border only: its one weight is that side's, never the top's 0)
     for (const w of [1, 3]) {
       line = null;

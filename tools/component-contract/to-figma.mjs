@@ -994,6 +994,17 @@ export function makeProps(P, set, comps, mainOf, refs, defaults, missing) {
   }
 }
 
+/* The dash and gap a dashed CSS border draws at, by its width: what the code states as `dashed` and no length (a computed
+   style holds `border-style: dashed` and no dash array, so no length can be read) is drawn as the browser draws it.
+   Measured, not chosen: headless Chrome, `border: Npx dashed` on a 200px box, the top edge's pixel runs read from a
+   screenshot (probe 2026-12-05, ~/Projects/temp/probe-dash.mjs): width 1 -> dash 3, gap 2; 2 -> 6, 4; 3 -> 6, 3; 4 -> 8, 4;
+   6 -> 12, 6 (5); 8 -> 16, 9. So under 3px a dash is 3x the width and a gap 2x, from 3px a dash is 2x and a gap 1x (Chrome
+   stretches the gap to fit the edge, +-1px at 200px, which a nominal pattern does not). Inlined into the plugin. */
+export function dashedFor(width) {
+  const w = width > 0 ? width : 1;
+  return w < 3 ? [3 * w, 2 * w] : [2 * w, w];
+}
+
 /* An update in place: each drawn property (`fresh`, beyond the variants) paired with one of the library's (`target`)
    of its name and type, each taken once and in order, so two of one name are two properties; `gone`, the library's
    that none pairs. Inlined into the plugin. Tested by test-to-figma.mjs. */
@@ -1011,8 +1022,6 @@ export function pairProps(target, fresh) {
    style or component the contract names; what it could not bind, listed.
    Drawn on `page`, the run's own, whichever page Figma shows meanwhile. */
 const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = globalThis.__drawingStarted) => {
-  // the pattern a dashed border the code states no length for is drawn at (this runs inside Figma: its own constant, not the module's)
-  const DASHED = [4, 4];
   const missing = new Set();
   // what this run made, kept here and not in the page's record alone: a run the runner gave up on records nothing
   // there, and its parts were left on the page for the next drawing to refuse
@@ -1729,7 +1738,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const side = (i) => (Array.isArray(b.width) ? b.width[i] : b.width ?? (b.sides || {})[['top', 'end', 'bottom', 'start'][i]] ?? 1);
       const fields = 'strokeTopWeight' in n ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'] : ['strokeWeight'];
       for (const [i, f] of fields.entries()) if (!(await sameNum(n, f, side(i)))) await num(n, f, side(i));
-      if (b.dash && 'dashPattern' in n) { const d = Array.isArray(b.dash) ? b.dash : DASHED; if (JSON.stringify(n.dashPattern) !== JSON.stringify(d)) n.dashPattern = d; }
+      if (b.dash && 'dashPattern' in n) { const d = Array.isArray(b.dash) ? b.dash : dashedFor(Math.max(...[0, 1, 2, 3].map(side))); if (JSON.stringify(n.dashPattern) !== JSON.stringify(d)) n.dashPattern = d; }
     }
     if (e.radius != null && 'topLeftRadius' in n) for (const [i, f] of ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].entries()) { const t = Array.isArray(e.radius) ? e.radius[i] : e.radius; if (!(await sameNum(n, f, t))) await num(n, f, t); }
     clipOver(n, e);
@@ -2129,11 +2138,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           // where the contract says (a divider's on its centre), else inside; taking room in the layout only where it says
           n.strokeAlign = (e.border.align || 'inside').toUpperCase();
           if ('layoutMode' in n && n.layoutMode !== 'NONE') n.strokesIncludedInLayout = !!e.border.inLayout;
-          // (a dash code reads only as dashed, CSS stating no length: drawn at DASHED, a pattern of its own, compared as dashed. Probed in headless Chrome
-          // 2026-12-05: a dashed border's computed style holds `border-style: dashed` and no dash array (`stroke-dasharray` is SVG's and stays none), so no length can be read)
-          if (e.border.dash) n.dashPattern = Array.isArray(e.border.dash) ? e.border.dash : DASHED;
           if (e.border.cap && 'strokeCap' in n) n.strokeCap = e.border.cap.toUpperCase();
           const side = (i) => (Array.isArray(e.border.width) ? e.border.width[i] : e.border.width ?? (e.border.sides || {})[['top', 'end', 'bottom', 'start'][i]] ?? 1);
+          // (a dash code reads only as dashed, CSS stating no length: drawn as Chrome draws a dashed border of that width, dashedFor)
+          if (e.border.dash) n.dashPattern = Array.isArray(e.border.dash) ? e.border.dash : dashedFor(Math.max(...[0, 1, 2, 3].map(side)));
           // a vector has one weight, a box one a side (a line read with one side, a bottom border, takes that side's)
           // (its overall weight set first: a box whose overall weight is 0 draws an outside stroke on one side and leaves it
           // out of what renders, a list item's bottom line gone)
@@ -2703,6 +2711,7 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
 const variantValues = ${variantValues.toString()};
 const imageOptionOf = ${imageOptionOf.toString()};
 const bareProp = ${bareProp.toString()};
+const dashedFor = ${dashedFor.toString()};
 ${propKeyFor.toString()}
 ${makeProps.toString()}
 ${pairProps.toString()}
