@@ -80,7 +80,7 @@ export function tokens(repo, since, until, root = PROJECTS()) {
   const walk = (d) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.jsonl')) { try { if (fs.statSync(p).mtimeMs >= s) files.push(p); } catch { /* gone */ } } } };
   walk(root);
-  let sum = 0;
+  let sum = 0, first = Infinity;
   for (const f of files) {
     let text = ''; try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
     for (const l of text.split('\n')) {
@@ -89,10 +89,12 @@ export function tokens(repo, since, until, root = PROJECTS()) {
       const m = d.message, use = m?.usage, at = Date.parse(d.timestamp || '');
       if (!use || !(at >= s && at < u) || !inside(d.cwd, repo)) continue; // the folder may be spelt in either case
       const id = m.id || `${f}:${d.uuid}`; if (seen.has(id)) continue; seen.add(id);
+      first = Math.min(first, at);
       sum += (use.input_tokens || 0) + (use.cache_creation_input_tokens || 0) + (use.output_tokens || 0);
     }
   }
-  return sum;
+  // the transcripts start later than the window: a part would read as fewer tokens, so it is not recorded
+  return first - s > 864e5 ? null : sum;
 }
 
 export const median = (xs) => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
@@ -111,7 +113,7 @@ export function summary(main, since, until, { file = historyFile(main), ref = 'o
     commitsPerLand: L.length ? sum(L, 'commits') / L.length : null,
     reviewsPerLand: L.length ? sum(L, 'reviews') / L.length : null,
     hoursToLand: median(L.map((l) => l.hours)),
-    tokensPerLand: L.length ? tokens(mainRepo(main), at0(since), at0(until), root) / L.length : null,
+    tokensPerLand: (() => { const t = L.length ? tokens(mainRepo(main), at0(since), at0(until), root) : null; return t === null ? null : t / L.length; })(),
     // per branch landed, from the queue (a batch of two is one land in git, two here)
     redsPerLand: recorded && B.some((b) => b.landed) ? sum(B, 'reds') / sum(B, 'lands') : null,
     relandsPerBranch: recorded && B.length ? B.reduce((a, b) => a + Math.max(0, b.attempts - 1), 0) / B.length : null,
@@ -120,7 +122,7 @@ export function summary(main, since, until, { file = historyFile(main), ref = 'o
   };
 }
 
-export const line = (r) => `work ${r.window}: ${r.lands} lands · ${n1(r.commitsPerLand)} commits and ${n1(r.reviewsPerLand)} review fixes a land · ${n1(r.hoursToLand)} h first commit → land (median) · ${r.tokensPerLand === null ? '—' : Math.round(r.tokensPerLand / 1000)}k fresh tokens a land · `
+export const line = (r) => `work ${r.window}: ${r.lands} lands · ${n1(r.commitsPerLand)} commits and ${n1(r.reviewsPerLand)} review fixes a land · ${n1(r.hoursToLand)} h first commit → land (median) · ${r.tokensPerLand === null ? 'tokens not recorded for this window' : `${Math.round(r.tokensPerLand / 1000)}k fresh tokens a land`} · `
   + (r.recorded ? `${n1(r.redsPerLand)} reds a land, ${n1(r.relandsPerBranch)} re-lands a branch, worktree ${n1(r.ageAtEnd)} h old at its end` : 'reds, re-lands and worktree age not recorded for this window');
 
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();

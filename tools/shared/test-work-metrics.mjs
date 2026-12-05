@@ -64,5 +64,6 @@ test('fresh tokens: each message once, only in the window, only sessions working
     rec('m2', '2026-12-03T10:00:00Z', '/R/toolkit', use), rec('m3', '2026-12-01T11:00:00Z', '/R/other', use), rec('m5', '2026-12-01T11:00:00Z', '/R/toolkit-other', use)].join('\n'));
   fs.writeFileSync(path.join(root, 'p', 'subagents', 'a.jsonl'), rec('m4', '2026-12-01T12:00:00Z', '/r/TOOLKIT/.claude/worktrees/x', use));
   assert.equal(tokens('/R/toolkit', '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', root), 222, 'm1 once and the subagent\'s m4; m2 outside, m3 another repo');
+  assert.equal(tokens('/R/toolkit', '2026-11-25T00:00:00Z', '2026-12-02T00:00:00Z', root), null, 'transcripts starting days into the window: not recorded');
   fs.rmSync(root, { recursive: true, force: true });
 });
