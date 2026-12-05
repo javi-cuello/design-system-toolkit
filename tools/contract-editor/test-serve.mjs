@@ -40,6 +40,11 @@ writeFileSync(join(home, 'contracts', `${'b'.repeat(40)}.json`), JSON.stringify(
 mkdirSync(join(home, 'snapshot', 'components', 'gone'));
 writeFileSync(join(home, 'snapshot', 'components', 'gone', 'contract.json'), JSON.stringify({ ...chip('md'), component: 'Gone', figma: { name: 'Gone', key: 'c'.repeat(40), id: '3:3' } }));
 writeFileSync(join(home, 'design-system-context.md'), '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYA: { source: 'contract' } } }) + '\n```\n');
+// a second library on the contract by default with no contracts folder: nothing is behind, said once
+const pend = join(dir, 'projects', 'pend', 'figma-design-system');
+mkdirSync(join(pend, 'snapshot', 'components', 'chip'), { recursive: true });
+writeFileSync(join(pend, 'snapshot', 'components', 'chip', 'contract.json'), JSON.stringify(chip('md')));
+writeFileSync(join(pend, 'design-system-context.md'), '# pend\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYA: {} } }) + '\n```\n');
 
 async function serve(at, fn, args = ['--snapshot', at], env = {}) {
   const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url)), '--port', '0', ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(dir, 'projects'), ...env } });
@@ -92,6 +97,12 @@ try {
       dropped.ok && dropped.facts.behind.map((d) => d.kind).join() === 'new' && dropped.facts.contracts.filter((c) => c.component === 'Gone').length === 1);
     ok('a file already gone is not said to be dropped', !(await sync({ action: 'drop-official', component: 'Gone', key: 'b'.repeat(40) })).ok);
   }, ['--project', 'acme']);
+  await serve(null, async (url) => {
+    const pf = await (await fetch(url + '/project.json?label=pend')).json();
+    ok('a library on the contract by default with no official contracts yet: Figma read, nothing behind, and one line says so', pf.source === 'figma' && pf.behind.length === 0 && /No official contracts yet/.test(pf.pending) && pf.contracts.length === 1);
+    const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: 'pend', action: 'take-figma', component: 'Chip', key: KEY }) });
+    ok('and taking one as official is refused with the same line', r.status === 400 && /No official contracts yet/.test((await r.json()).output));
+  }, ['--project', 'pend']);
   await serve(null, async (url) => {
     const sync = async (body) => { const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: '', ...body }) }); return { status: r.status, ...(await r.json()) }; };
     ok('started on no project, it serves none', (await (await fetch(url + '/projects.json')).json()).projects.length === 0);

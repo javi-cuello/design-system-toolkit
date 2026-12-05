@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { tokenLists, usedGroups } from './anatomy.mjs';
 import { parityMode, libraryOf } from '../parity/project.mjs';
 import { codeComponents, compare } from '../shared/code-inventory.mjs';
-import { officials, readings, behind, figmaBrief, same, switchTo } from '../component-contract/official.mjs';
+import { officials, readings, behind, figmaBrief, same, switchTo, PENDING } from '../component-contract/official.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { namingFault, NAMING, FRAMEWORKS } from '../component-contract/to-markup.mjs';
 
@@ -72,7 +72,7 @@ function project(label) {
   const facts = read(where.paths || {}, plain, o.of);
   const late = behind(where);
   for (const d of late) if (d.kind === 'gone') facts.contracts.push(d.official);
-  return { ...facts, source: o.source, behind: late.map((d) => ({ kind: d.kind, component: d.component, key: (d.official || d.figma).figma.key, figma: d.figma, brief: figmaBrief(d) })), project: where.name || label, settings: lib.tokens || plain.settings, optionOrder: lib.optionOrder || plain.optionOrder, hasCode: !!mode.mode, codeOnly: codeOnlyOf(mode, facts.contracts), toFigma: true, settingsDoc: !!libKey, scratch: (lib.draw && lib.draw.scratch) || null, docs: docsOf(where), code: codeOf(where) };
+  return { ...facts, source: o.held ? o.source : 'figma', pending: o.source === 'contract' && !o.held ? PENDING : '', behind: late.map((d) => ({ kind: d.kind, component: d.component, key: (d.official || d.figma).figma.key, figma: d.figma, brief: figmaBrief(d) })), project: where.name || label, settings: lib.tokens || plain.settings, optionOrder: lib.optionOrder || plain.optionOrder, hasCode: !!mode.mode, codeOnly: codeOnlyOf(mode, facts.contracts), toFigma: true, settingsDoc: !!libKey, scratch: (lib.draw && lib.draw.scratch) || null, docs: docsOf(where), code: codeOf(where) };
 }
 // the code repo the project routes to, and where Push to code writes a component's stylesheet and how it names it
 function codeOf(where) {
@@ -322,7 +322,7 @@ async function sync(body) {
     // held to what Figma has: the draft's own base, or, where the official contract is the project's own, Figma's reading of it
     const where = projects.layout(null, label);
     const o = officials(where);
-    const reading = o.source === 'contract' && readings(where).find((r) => r.contract.figma && r.contract.figma.key === now.figma.key);
+    const reading = o.held && o.source === 'contract' && readings(where).find((r) => r.contract.figma && r.contract.figma.key === now.figma.key);
     // the official contract is the source: the draft becomes it first, so Figma is then brought up to it, never ahead of it
     if (reading) { const no = treeRefusal(where); if (no) { fs.rmSync(dir, { recursive: true, force: true }); return no; } }
     if (reading) fs.writeFileSync(o.fileOf(now.figma.key), JSON.stringify({ ...contract, figma: now.figma }, null, 2) + '\n');
@@ -372,6 +372,7 @@ async function sync(body) {
   if (action === 'save-official' || action === 'take-figma' || action === 'drop-official') {
     const where = projects.layout(null, label);
     const o = officials(where);
+    if (o.source === 'contract' && !o.held) return { status: 400, ok: false, output: PENDING };
     if (o.source !== 'contract') return { status: 400, ok: false, output: `${label} takes Figma as its source: its contracts are Figma's.` };
     cache.delete(label);
     const facts = factsOf(label);

@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.65.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.66.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -324,13 +324,7 @@ router calls the store, and the store is what a replay calls by hand.
 *Checked:* `standards/tests/check.sh` "reads another skill's files" (skill-standard §A clause H), `bin/check` "every skill, from bin/get, has what it names" and `standards/tests/check.sh` "clause G says an engine in scripts/" (§A clause G). *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — §D 0's
 first question — an orchestrator that owns logic is a second owner of it.
 
-### 5 · The contract is the default source of truth; Figma is the source where a project's ruling says so
-
-**The default source is the contract.** A library's official contracts are the project's own files, and Figma's reading is compared with them (audit-settings `library.source`, absent or `"contract"`). Figma is the source only where a project's own context document rules it, recorded there as `"source": "figma"`; the toolkit never assumes it, and a tool reading the setting treats absent as the contract.
-
-*Why:* the maintainer ruled it (2026-12-04, confirmed 2026-12-05): "only for these projects, but otherwise the contract is the default source of truth".
-
-*Checked:* `tools/component-contract/test-official.mjs` "the contract is the source by default".
+### 5 · Figma is read once; the snapshot is its representation
 
 **Figma is read once, by the plugin, and every output reads what was stored.** A
 tool that reads Figma live for data the snapshot carries is a second reader of
@@ -839,3 +833,15 @@ Claude Code keeps a memory folder for each project (`~/.claude/projects/<folder>
 *Evidence:* maintainer-decreed 2026-12-02 ("make it work beyond claude and be agent-agnostic … this should be part of toolkit checks"). That day the 26 skills' frontmatter already met the Agent Skills limits, but 48 lines of their SKILL.md and 12 of their references named one host alone.
 
 *Checked:* `standards/tests/check.sh` "names one agent host alone", for skills (skill-standard §A clause L) and for each plugin's words, what it hands a chat and its tests. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — an MCP setup guide or a tool that calls a model is read for one host named alone when it changes.
+
+### 27 · The contract is the default source of truth; Figma is the source where a project's ruling says so
+
+**A library's source of truth is the contract unless its project's own context document rules Figma.** The official contracts are the project's files and Figma's reading is compared with them (audit-settings `library.source`, absent or `"contract"`); Figma is the source only where the document records `"source": "figma"`, and the toolkit never assumes it. §5 (Figma read once, through the snapshot) holds either way: it is about how Figma is read, this about which side decides.
+
+**Where nothing can hold a contract, the source is read as Figma.** With no contracts folder (none taken yet), no components library or no context document, every reader (`officials().of`, `contracts()`, the one-spelling and own-styling passes) returns Figma's reading as the Figma source does, so what is generated is unchanged, and nothing is "behind": the docs site, the editor and the CLI say once that no official contracts exist yet and how to take them (`official.mjs --switch contract`) or rule Figma.
+
+*Why:* the maintainer ruled it (2026-12-04, confirmed 2026-12-05): "only for these projects, but otherwise the contract is the default source of truth". A default must not turn every component of every unswitched project into a finding.
+
+*Evidence:* two flipped projects' 217 and 2022 contracts read byte for byte alike before and after.
+
+*Checked:* `tools/component-contract/test-official.mjs` "the contract is the source by default", "with no contracts folder, every reader gets what the Figma source does", "a project with no components library resolves to Figma"; `tools/contract-editor/test-serve.mjs` "a library on the contract by default with no official contracts yet".

@@ -19,7 +19,7 @@ import { pathToFileURL } from 'node:url';
 import { compareNames } from '../../../shared/output.mjs';
 // loaded where they are, not bundled: they require their neighbours by relative path, as project.js's tools do
 const toolkitModule = (p) => import(/* @vite-ignore */ pathToFileURL(join(TOOLKIT, p)).href);
-const { officials, behind, figmaBrief } = await toolkitModule('tools/component-contract/official.mjs');
+const { officials, behind, figmaBrief, PENDING } = await toolkitModule('tools/component-contract/official.mjs');
 // whether the project's code is built from the design or compared with it, and where its mappings are: the parity engine's
 const { parityMode } = await toolkitModule('tools/parity/project.mjs');
 
@@ -34,6 +34,8 @@ export const hasSnapshot = existsSync(P.tokens);
 // project's own where it takes the contract as its source; null where none was derived yet
 const official = officials(layout);
 export const contractOf = (folder) => official.of(readOr(join(P.components, folder, 'contract.json'), null));
+// said once where the contract is the default source and none are taken yet, in place of a brief for each component
+export const officialPending = official.source === 'contract' && !official.held ? PENDING : '';
 // where Figma is behind the official contracts, each with the brief for its designer; empty while Figma is the source
 export const figmaBehind = behind(layout).map((d) => ({ kind: d.kind, component: d.component, folder: d.folder, brief: figmaBrief(d) }));
 export const snapshot = readOr(P.tokens, { _meta: { file: 'no snapshot yet' }, collections: {}, textStyles: [], paintStyles: [], effects: [] });

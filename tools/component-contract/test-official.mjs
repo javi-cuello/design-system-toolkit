@@ -24,12 +24,20 @@ try {
   const { officials, behind, contracts, switchTo, figmaBrief, differences } = await import('./official.mjs');
   const where = () => createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, 'acme');
 
-  ok('the contract is the source by default: a library with no setting takes it, and its readings are all new until taken',
-    officials(where()).source === 'contract' && behind(where()).length === 1 && behind(where())[0].kind === 'new');
+  ok('the contract is the source by default, but with no contracts folder there is nothing to hold: Figma is behind on nothing, and it is said as pending',
+    officials(where()).source === 'contract' && officials(where()).held === false && behind(where()).length === 0 && officials(where()).of(chip) === chip);
+  // the nowhere-to-hold case reads every contract as the Figma source does: same objects out, whatever the reader
+  const KEYD = 'e'.repeat(40), KEYH = 'f'.repeat(40);
+  put('dialog', { contract: 1, component: 'Dialog', figma: { name: 'Dialog', key: KEYD, id: '5:5' }, props: {}, anatomy: { root: { kind: 'container', background: 'surface/overlay', border: { width: 1, color: 'line/default' } } }, variants: [] });
+  put('host', { contract: 1, component: 'Host', figma: { name: 'Host', key: KEYH, id: '6:6' }, props: {}, anatomy: { root: { kind: 'container' }, dialog: { kind: 'instance', parent: 'root', component: 'Dialog', background: 'surface/overlay' } }, variants: [] });
+  const pending = JSON.stringify(contracts(where()));
   const setDoc = (lib) => fs.writeFileSync(doc, '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYA: lib } }, null, 2) + '\n```\n');
   setDoc({ name: 'Acme', source: 'figma' });
   ok('a project that rules Figma its source says so: the official contract is its reading, and Figma is behind on nothing',
     officials(where()).source === 'figma' && officials(where()).of(chip) === chip && behind(where()).length === 0);
+  ok('with no contracts folder, every reader gets what the Figma source gives: contracts() is the same, byte for byte',
+    JSON.stringify(contracts(where())) === pending);
+  fs.rmSync(path.join(comps, 'dialog'), { recursive: true }); fs.rmSync(path.join(comps, 'host'), { recursive: true });
   setDoc({ name: 'Acme' });
 
   switchTo('acme', 'contract');
@@ -77,6 +85,19 @@ try {
     createRequire(import.meta.url)('../snapshot/projects.cjs').dtcgOf(where().paths));
   ok('a contract stored by hand holds a placed instance\'s fill from another collection under the library\'s build: kept where it writes the name per collection, the component\'s with none',
     hostFill() === 'surface/overlay' && unbuilt === undefined);
+
+  // a library on the default, with no folder: switching takes each reading as official and records it
+  fs.rmSync(path.join(home, 'contracts'), { recursive: true, force: true });
+  setDoc({ name: 'Acme' });
+  ok('--switch contract on a default library with no folder writes the official files and records the source',
+    !officials(where()).held && /took|takes the contract/.test(switchTo('acme', 'contract').said) && officials(where()).held && /"source": "contract"/.test(fs.readFileSync(doc, 'utf8')));
+  // a project with a context document but no components library, and one with no context document: Figma's reading
+  const bare = path.join(root, 'bare', 'figma-design-system');
+  fs.mkdirSync(bare, { recursive: true });
+  fs.writeFileSync(path.join(bare, 'design-system-context.md'), '# bare\n');
+  const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
+  const { sourceOf } = await import('./official.mjs');
+  ok('a project with no components library resolves to Figma, and nothing is behind', sourceOf(P.layout(null, 'bare')) === 'figma' && sourceOf(null) === 'figma' && sourceOf({ label: 'bare' }) === 'figma' && behind(P.layout(null, 'bare')).length === 0);
 } finally {
   if (before === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = before;
   fs.rmSync(root, { recursive: true, force: true });

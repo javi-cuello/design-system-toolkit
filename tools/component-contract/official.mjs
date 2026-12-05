@@ -61,23 +61,27 @@ export function homeIn(repo) {
 export function officials(where) {
   const source = sourceOf(where);
   const dir = where && where.projectDir ? path.join(where.projectDir, 'contracts') : null;
+  // the contract holds as the source only where its files can be: with no contracts folder (not yet taken, or nowhere
+  // to put one) every reader below behaves as the Figma source does, so what is generated does not change
+  const held = !!(dir && fs.existsSync(dir));
+  const active = source === 'contract' && held;
   // the one way a key names a file: Figma's hex key, nothing a path could be made of
   const fileOf = (key) => (dir && key && /^[0-9a-f]{20,64}$/.test(key) ? path.join(dir, `${key}.json`) : null);
   const of = (c) => {
-    if (source !== 'contract' || !c) return c;
+    if (!active || !c) return c;
     const f = fileOf(c.figma && c.figma.key);
     return f && fs.existsSync(f) ? readJson(f) : c;
   };
   // every official contract, by its key
-  const all = () => (source === 'contract' && dir && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(dir, f))) : []);
+  const all = () => (active ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(dir, f))) : []);
   // an official contract stored by hand (source: contract) is read in the one spelling every reader writes (derive's normalForm)
-  const spelt = (o) => (o && source === 'contract' ? inOneSpelling(o) : o);
+  const spelt = (o) => (o && active ? inOneSpelling(o) : o);
   // (and read under its library's settings, by the folder the store holds it in: projects.cjs recordSettings, which
   // to-code's entryOf, controlOf and controlsOf read back; once, here, for every loader)
   const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
   const settingsOf = where && where.paths && where.paths.components ? P.librarySettingsFor(where.paths.components) : null;
   const recorded = (o, folder) => (o && folder && settingsOf ? P.recordSettings(o, settingsOf(folder)) : o);
-  return { source, dir, fileOf, of: (c, folder = null) => { const o = spelt(of(c)); return recorded(o && c && o !== c ? { ...o, figma: c.figma } : o, folder); }, all };
+  return { source, held, dir, fileOf, of: (c, folder = null) => { const o = spelt(of(c)); return recorded(o && c && o !== c ? { ...o, figma: c.figma } : o, folder); }, all };
 }
 
 /* Figma's readings, one per component folder that has one. */
@@ -101,10 +105,10 @@ export function inOneSpelling(c) {
 }
 
 export function contracts(where) {
-  const { of, source } = officials(where);
+  const { of, source, held } = officials(where);
   const out = readings(where).map((r) => ({ folder: r.folder, contract: of(r.contract, r.folder) }));
   // a contract stored by hand is held to the rest as derive holds a reading: a placed instance's own styling is its component's
-  if (source === 'contract') {
+  if (source === 'contract' && held) {
     const { ownStyling, byComponentName } = createRequire(import.meta.url)('./derive.cjs');
     // (under the library's token build, as derive holds a reading: the settings each was read under, byComponentName's)
     const mainOf = byComponentName(out.map((x) => x.contract));
@@ -120,11 +124,15 @@ export function contracts(where) {
   return out;
 }
 
+/* What a library on the contract by default, with no official contracts taken yet, is told once, in place of a brief
+   for each component. */
+export const PENDING = "No official contracts yet; Figma's reading is used. Run official.mjs --switch contract to take them, or set source figma.";
+
 /* Where Figma is behind the official contracts: a component whose reading differs (`changed`), one Figma has that has no
-   official contract yet (`new`), one with an official contract Figma no longer has (`gone`). Empty in figma mode. */
+   official contract yet (`new`), one with an official contract Figma no longer has (`gone`). Empty in figma mode, and where no official contracts are taken yet (PENDING). */
 export function behind(where) {
   const o = officials(where);
-  if (o.source !== 'contract') return [];
+  if (o.source !== 'contract' || !o.held) return [];
   const read = readings(where);
   const byKey = new Map(read.map((r) => [r.contract.figma && r.contract.figma.key, r]));
   const out = [];
@@ -181,7 +189,7 @@ export function switchTo(label, to, { confirm = false } = {}) {
   // (a toolkit branch writes no real project's contracts or context document: shared/trial.cjs)
   const guard = () => require('../shared/trial.cjs').projectWriteRefusal(where);
   if (to === 'contract') {
-    if (o.source === 'contract' && o.dir && fs.existsSync(o.dir) && lib(where) === 'contract') return { said: `${label} already takes the contract as its source.` };
+    if (o.held && lib(where) === 'contract') return { said: `${label} already takes the contract as its source.` };
     { const no = guard(); if (no) return { refused: true, said: no }; }
     fs.mkdirSync(o.dir, { recursive: true });
     let n = 0;
@@ -196,7 +204,7 @@ export function switchTo(label, to, { confirm = false } = {}) {
   }
   if (to !== 'figma') throw new Error(`--switch figma or --switch contract, not ${to}`);
   if (o.source !== 'contract') return { said: `${label} already takes Figma as its source.` };
-  const lost = o.dir && fs.existsSync(o.dir) ? behind(where) : [];
+  const lost = o.held ? behind(where) : [];
   if (!lost.length || confirm) { const no = guard(); if (no) return { refused: true, said: no }; }
   if (lost.length && !confirm) return { refused: true, said: `Figma is behind on ${lost.length} component(s); switching back drops the official contracts, and with them:\n${lost.map(figmaBrief).join('\n')}\nRun again with --confirm to switch anyway.` };
   fs.rmSync(o.dir, { recursive: true, force: true });
@@ -222,7 +230,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const o = officials(where);
     const list = behind(where);
     console.log(`${label}: ${o.source === 'contract' ? `the contract is the source (${o.dir})` : 'Figma is the source'}`);
+    if (o.source === 'contract' && !o.held) console.log(PENDING);
     for (const d of list) console.log(figmaBrief(d));
-    if (o.source === 'contract' && !list.length) console.log('Figma matches every official contract.');
+    if (o.held && !list.length) console.log('Figma matches every official contract.');
   } catch (e) { console.error(`official: ${e.message}`); process.exit(2); }
 }

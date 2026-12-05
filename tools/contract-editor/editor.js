@@ -2861,7 +2861,7 @@ let codeOnly = [];
 let toFigma = false;
 // the library's source of truth (component-contract's official.mjs): 'contract' keeps its official contracts apart from
 // Figma's reading, and `behind` lists where Figma differs, each with its brief for the designer
-let source = 'contract', behindList = [];
+let source = 'contract', pending = '', behindList = [];
 // the scratch file a new component is drawn into, from the library's settings in its context document (draw.scratch)
 // where the library's settings live: its context document, else (no document, or no library in it) this browser
 let scratch = null, settingsDoc = false;
@@ -3043,6 +3043,8 @@ function renderBehind() {
   // by its Figma key: a component redrawn under its old name is two, one new and one gone
   const key = state.from && state.from.figma && state.from.figma.key;
   const d = source === 'contract' && !fromCode() && key && behindList.find((x) => x.key === key);
+  // a library on the contract by default with none taken yet: said once, never a brief for each component
+  if (pending && !fromCode()) { box.hidden = false; box.replaceChildren(el('p', {}, el('strong', { text: pending }))); return; }
   box.hidden = !d;
   if (!d) return;
   const said = { changed: `Figma is behind the official contract of ${d.component}.`, new: `${d.component} is in Figma and has no official contract yet.`, gone: `${d.component} is no longer in Figma; its official contract stays.` }[d.kind];
@@ -3126,6 +3128,7 @@ async function connect(label) {
   codeOnly = facts.codeOnly || [];
   toFigma = !!facts.toFigma;
   source = facts.source || 'contract';
+  pending = facts.pending || '';
   settingsDoc = !!facts.settingsDoc;
   scratch = facts.scratch || (settingsDoc ? null : recall(KEY + ':scratch:' + (label || '')) || null);
   behindList = facts.behind || [];
@@ -3215,7 +3218,7 @@ function pushFigma({ asNew = false } = {}) {
    into, never the library, and the source of truth (serve.mjs's settings action, official.mjs's switch). */
 function openSettings({ then = null } = {}) {
   if (!connected) { openCreate(); return; }
-  const w = { scratch: scratch || '', source, repo: (code && code.repo) || '', styles: (code && code.styles) || '', prefix: (code && code.prefix) || '', framework: (code && code.framework) || '' };
+  const w = { scratch: scratch || '', source: pending ? 'contract' : source, repo: (code && code.repo) || '', styles: (code && code.styles) || '', prefix: (code && code.prefix) || '', framework: (code && code.framework) || '' };
   const text = (title, key, placeholder) => only(title, el('input', { class: 'filter', value: w[key], 'data-field': key, autocomplete: 'off', placeholder, oninput: (e) => { w[key] = e.target.value.trim(); } }));
   const body = el('div', { class: 'ce-form' },
     el('p', { class: 'ce-hint', text: settingsDoc ? `Saved in ${connected}'s context document, for everyone who works on the library.` : 'No context document holds this library\'s settings, so they are kept in this browser.' }),
@@ -3233,7 +3236,7 @@ function openSettings({ then = null } = {}) {
   openDialog('Settings', 'Save', body, () => {
     if (w.scratch && !/^[A-Za-z0-9]{10,64}$/.test(w.scratch)) return [{ field: 'scratch', message: 'That is not a Figma file link or key: copy the scratch file\'s address.' }];
     if (then && !w.scratch) return [{ field: 'scratch', message: 'Name the scratch file to draw into.' }];
-    const asked = { ...(w.scratch !== (scratch || '') ? { scratch: w.scratch } : {}), ...(w.source !== source ? { source: w.source } : {}),
+    const asked = { ...(w.scratch !== (scratch || '') ? { scratch: w.scratch } : {}), ...(w.source !== (pending ? 'contract' : source) ? { source: w.source } : {}),
       ...(code && w.styles !== (code.styles || '') ? { styles: w.styles } : {}), ...(code && w.prefix !== code.prefix ? { prefix: w.prefix } : {}), ...(code && w.framework !== (code.framework || '') ? { framework: w.framework } : {}) };
     const joining = !code && w.repo;
     if (!Object.keys(asked).length && !joining) { if (then) then(); return []; }

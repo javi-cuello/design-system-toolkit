@@ -20,7 +20,7 @@ import ChangeLog from '../../components/ChangeLog.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import UpdatedBy from '../../components/UpdatedBy.astro';
 import Time from '../../components/Time.astro';
-import { componentPages, hasStorybook, parity, figmaBehind } from '../../lib/snapshot.js';
+import { componentPages, hasStorybook, parity, figmaBehind, officialPending } from '../../lib/snapshot.js';
 import { ladder, LEVEL_LABEL } from '../../lib/ladder.js';
 import DoneTable from '../../components/DoneTable.astro';
 import { shows, project, ours } from '../../lib/project.js';
@@ -107,6 +107,7 @@ const docTitle = `${part ? `${title} · ${page.title}` : title} component${page.
     {g.unknown ? null : g.empty
       ? <p class="lede lede--empty">No purpose or usage written yet: the component's Figma description is empty.</p>
       : g.purpose && <p class="lede" set:html={md(g.purpose)} />}
+    {officialPending && <p class="hero__behind">{officialPending}</p>}
     {late && (
       <p class="hero__behind">
         {late.kind === 'new' ? 'In Figma, with no official contract yet.' : 'Figma is behind the official contract: the props here are the official ones, the specs what Figma draws.'}
