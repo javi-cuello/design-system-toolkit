@@ -2017,6 +2017,16 @@ export function sheetAndGaps(c, folder, opts = {}) {
   const said = missingSaid(c.component, missing);
   return { css: out.replace('\n', `\n/* Not named: ${said.join('; ').replace(/\*\//g, '* /')}. */\n`), missing };
 }
+/* A padding of four values that differ at start and end, as the model holds it (top end bottom start), written logically:
+   the physical shorthand's right is the design's end only left to right. One of fewer values is symmetric: as it was. */
+function paddingLines(value) {
+  const words = []; let depth = 0, cur = '';
+  for (const ch of String(value)) { if (ch === '(') depth++; if (ch === ')') depth--; if (!depth && ch === ' ') { if (cur) words.push(cur); cur = ''; } else cur += ch; }
+  if (cur) words.push(cur);
+  if (words.length !== 4 || words[1] === words[3]) return null;
+  const [t, e, b, st] = words;
+  return [['padding-block', t === b ? t : `${t} ${b}`], ['padding-inline', `${st} ${e}`]];
+}
 function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, mains: given, library, settingsOf = null } = {}) {
   const n = namer(folder, naming);
   // every question of a placed instance (held or a mark, what it draws inside, its own parts' names) is asked of the one
@@ -2062,7 +2072,10 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         dimmed ||= dims;
         // only where disabled: elsewhere the knob a holder set is the holder's dim, and its parts keep it
         undimmed ||= id === 'root' && p === 'opacity' && dis && r.when[dis] === true && v === 'unset';
-        lines.push(`    ${p}: ${k && v !== 'unset' ? knob(k, v) : dims ? knob('dim', v) : v};${note ? ` /* ${said(note)} */` : ''}`);
+        const text = k && v !== 'unset' ? knob(k, v) : dims ? knob('dim', v) : v;
+        const logical = p === 'padding' ? paddingLines(text) : null;
+        if (logical) { for (const [lp, lv] of logical) lines.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
+        lines.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
       }
       lines.push('  }');
       // an interaction state (hover, press, focus) that differs from the box before it by its fill alone: forced colours replace every fill, so the

@@ -60,9 +60,16 @@ const box = decl({ layout: { direction: 'column', gap: 'Spacing/8', padding: { t
 ok('auto layout is flex: direction, gap, padding (shortest form), alignment, each a token; hug writes nothing; a number is rem',
   box.display === 'flex' && box['flex-direction'] === 'column' && box.gap === 'var(--spacing-8)' && box.padding === 'var(--s-4) var(--s-8)'
   && box['justify-content'] === 'center' && box['align-items'] === 'stretch' && !('inline-size' in box) && box['min-block-size'] === '1.5rem');
-{ const a = decl({ layout: { direction: 'row', gap: 0, padding: { top: 4, end: 12, bottom: 6, start: 8 } } }, { holds: true, root: false });
+{ const a = toCss({ contract: 1, component: 'Pad', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, padding: { top: 4, end: 12, bottom: 6, start: 8 } } } }, variants: [] }, 'pad', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
   ok('padding that differs between start and end is written logically, so a right-to-left page keeps the design\'s start and end (a physical shorthand swapped them)',
-    !('padding' in a) && a['padding-block'] === '0.25rem 0.375rem' && a['padding-inline'] === '0.5rem 0.75rem', JSON.stringify(a)); }
+    !/\bpadding:/.test(a) && /padding-block: 0\.25rem 0\.375rem;/.test(a) && /padding-inline: 0\.5rem 0\.75rem;/.test(a), a); }
+// (and one model key: a layer that takes the padding away resets `padding`, which unsets the logical longhands too, and one
+// that sets another asymmetric padding after it is not unset by it: the 2026-12-05 landing check read a project's field
+// padding as 0 where logical longhands and a `padding: unset` shared a rule)
+{ const lay = (p) => ({ direction: 'row', gap: 0, padding: p });
+  const c = { contract: 1, component: 'Pad', props: { size: { type: 'enum', values: ['a', 'b'], default: 'a' } }, anatomy: { root: { kind: 'container', layout: lay({ top: 4, end: 12, bottom: 4, start: 8 }) } }, variants: [{ when: { size: 'b' }, set: { 'root.layout': lay({ top: 4, end: 4, bottom: 4, start: 4 }) } }] };
+  const css = toCss(c, 'pad', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  ok('a symmetric layer after an asymmetric one writes the shorthand, and no rule holds a logical longhand beside a padding reset', /padding-inline: 0\.5rem 0\.75rem/.test(css) && /\[data-size="b"\][^{]*\{[^}]*padding: 0\.25rem/.test(css) && !/padding-(block|inline)[^}]*padding: unset/.test(css), css); }
 // covers to-code: size-hug
 ok('a hugging outer box is inline-flex, as it sits in a line of text', decl({ layout: {}, width: 'hug' }, { holds: true, root: true }).display === 'inline-flex');
 // covers to-code: size-fill-main size-fill-cross

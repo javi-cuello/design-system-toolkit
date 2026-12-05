@@ -110,10 +110,8 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
     const pad = l.padding || {};
     if (SIDES.some((s) => pad[s] !== undefined)) {
       const four = SIDES.map((s) => len(pad[s] ?? 0));
-      const note = SIDES.some((s) => literal(pad[s])) ? NOTE : undefined, [t, e, b, st] = four;
-      // start and end that differ are written logically: the physical shorthand's right is the design's end only left to right
-      if (e === st) put('padding', t === b ? (t === e ? t : `${t} ${e}`) : `${t} ${e} ${b}`, note);
-      else { put('padding-block', t === b ? t : `${t} ${b}`, note); put('padding-inline', `${st} ${e}`, note); }
+      // (top, end, bottom, start: the sheet writer says four that differ logically, to-code's sheetOf paddingLines)
+      put('padding', four[0] === four[2] && four[1] === four[3] ? (four[0] === four[1] ? four[0] : `${four[0]} ${four[1]}`) : four.join(' '), SIDES.some((s) => literal(pad[s])) ? NOTE : undefined);
     }
     if (alignToCss(l.align)) put('justify-content', alignToCss(l.align));
     if (alignToCss(l.crossAlign)) put('align-items', alignToCss(l.crossAlign));
