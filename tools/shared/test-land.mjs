@@ -474,6 +474,15 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.match(messagesWhy(g, at, 'HEAD') || '', /Toolkit: a trailer git does not read/, 'a land whose trailer git does not read is refused');
   gg('commit', '-q', '--amend', '--allow-empty', '-m', 'set apart\n\n- a change\n\nToolkit: tools/x.mjs');
   assert.equal(messagesWhy(g, at, 'HEAD'), null, 'the same trailer set apart passes');
+  // a branch's own messages: only what a land replays; a glued commit main already holds by content never refuses it
+  { const { ownMessagesWhy } = await import('./land.mjs');
+    gg('checkout', '-q', '-b', 'side', at); fs.writeFileSync(path.join(g, 'f.txt'), 'f\n'); gg('add', 'f.txt');
+    gg('commit', '-q', '-m', 'f\n\n- a change\nToolkit: tools/x.mjs'); const side = gg('rev-parse', 'HEAD');
+    gg('checkout', '-q', '-b', 'm', at); gg('cherry-pick', side); gg('commit', '-q', '--amend', '-m', 'f, reworded on main');
+    gg('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    assert.equal(ownMessagesWhy(g, gg('rev-parse', 'origin/main'), side), null, 'held by main under another sha: not read');
+    gg('checkout', '-q', side); gg('commit', '-q', '--allow-empty', '-m', 'g\n\n- more\nToolkit: tools/x.mjs');
+    assert.match(ownMessagesWhy(g, gg('rev-parse', 'origin/main'), 'HEAD') || '', /trailer git does not read/, 'a new one is'); }
 }
 
 // (w) blame first: a red batch whose failed step covers one branch's files checks that branch alone and the rest

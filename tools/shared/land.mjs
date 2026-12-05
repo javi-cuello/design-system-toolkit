@@ -227,6 +227,13 @@ function stepAgain(dir, line) {
 const stepName = (line) => line.split('\t').slice(1).join(' ') || line.split('\t')[0];
 function setGroups(main, g) { if (g.length) writeJSON(splitFile(main), g); else fs.rmSync(splitFile(main), { force: true }); }
 
+/* Why a branch's own messages refuse it, or null: only the commits a land would replay (fresh: new to main by content),
+   so an old commit main already holds under another sha never refuses it (review, 2026-12-05); where fresh cannot be
+   read, the whole range from `base`, as messagesWhy reads it. */
+export const ownMessagesWhy = (main, base, sha) => {
+  const c = base ? fresh(main, sha) : null;
+  return c ? (c.length ? messagesIn(main, ['--no-walk', ...c]) : null) : messagesWhy(main, base, sha);
+};
 /* Why a land from `base` (origin/main, '' where it does not resolve) to `checked` is refused for its messages, or null:
    with no base there is no range to read, which is a refusal, never an empty range read clean. */
 export const messagesWhy = (dir, base, checked) => (base ? messagesIn(dir, `${base}..${checked}`) : 'origin/main does not resolve, so the messages this land would push cannot be read (for project names and trailers): fetch it, then land again');
@@ -235,7 +242,7 @@ export const messagesWhy = (dir, base, checked) => (base ? messagesIn(dir, `${ba
    included. */
 export function messagesIn(dir, range) {
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'toolkit-check', 'messages-check.sh');
-  const r = spawnSync('sh', [script, range], { cwd: dir, encoding: 'utf8' });
+  const r = spawnSync('sh', [script, ...[].concat(range)], { cwd: dir, encoding: 'utf8' });
   if (r.status === 0) return null;
   if (r.status === 1) return `${r.stdout.trim()}\n(then land again)`;
   return `the commit messages could not be read: ${String(r.stderr || (r.error && r.error.message) || r.status).trim()}`;
@@ -274,7 +281,7 @@ async function step(main, me, state) {
   // the messages it would push name no project: bin/check's cached green is keyed by the tree, and a message is not in it.
   // Read per branch, so a refusal falls on the branch that carries it and the rest go on, never a batch red unblamed and
   // halved (2026-12-04: four halvings, ~13 min each, for one trailer)
-  const refused = applied.map((a) => ({ a, why: messagesWhy(main, base, a.sha) })).filter((x) => x.why);
+  const refused = applied.map((a) => ({ a, why: ownMessagesWhy(main, base, a.sha) })).filter((x) => x.why);
   if (refused.length) {
     for (const { a, why } of refused) { say(`${a.branch}: ${why}`); unqueue(main, a, 'refused'); }
     setGroups(main, g); // the rest of its group is tried next, without them
@@ -587,7 +594,7 @@ export async function land(from, target) {
   // its commit messages before anything is run: the quick check below runs check-cache.mjs, past bin/check's own scan,
   // so a bad trailer was first read under the lock (2026-12-04)
   tryGit(main, 'fetch', '-q', 'origin');
-  const why = messagesWhy(main, tryGit(main, 'rev-parse', '--verify', '-q', 'origin/main').out, sha);
+  const why = ownMessagesWhy(main, tryGit(main, 'rev-parse', '--verify', '-q', 'origin/main').out, sha);
   if (why) { say(`${branch} not queued: ${why}`); return 1; }
   // the quick check first, on the commit merged with main (a temporary worktree), with no lock: a branch it finds red
   // never waits for the lock and a full check to be told so (2026-11-24: two lands red on quick steps after 13 minutes each)

@@ -136,7 +136,8 @@ export const line = (r) => `work ${r.window}: ${r.lands} lands · ${n1(r.commits
 /* Land speed, toolkit-standard §D 28 S0b: the last `n` landing steps that ran the full check, newest last: { at, branch,
    wall, held } in seconds (wall: queued → landed, the wait included; held: the deciding step's time under the lock, so a
    split batch's earlier red rounds are not in it). A batch is one sample (its branches share one step), and a step that
-   ran no check (a cached green, nothing new) is no sample. The check passes when there are `n` and their median held
+   ran no check (nothing new, a conflict, a refused message) is no sample; the land's check is --no-fix, which bin/check
+   never answers from its cache. The check passes when there are `n` and their median held
    time is at most `limit`; fewer say "not recorded", never a pass. */
 export const LAND_LIMIT = 768; // one full check at four workers on this machine, 2026-12-03 (land.mjs's own note)
 export function landSpeed(entries, { n = 5, limit = LAND_LIMIT } = {}) {
