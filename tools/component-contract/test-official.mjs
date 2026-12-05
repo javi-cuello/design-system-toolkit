@@ -24,8 +24,13 @@ try {
   const { officials, behind, contracts, switchTo, figmaBrief, differences } = await import('./official.mjs');
   const where = () => createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, 'acme');
 
-  ok('Figma is the source by default: the official contract is its reading, and Figma is behind on nothing',
+  ok('the contract is the source by default: a library with no setting takes it, and its readings are all new until taken',
+    officials(where()).source === 'contract' && behind(where()).length === 1 && behind(where())[0].kind === 'new');
+  const setDoc = (lib) => fs.writeFileSync(doc, '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYA: lib } }, null, 2) + '\n```\n');
+  setDoc({ name: 'Acme', source: 'figma' });
+  ok('a project that rules Figma its source says so: the official contract is its reading, and Figma is behind on nothing',
     officials(where()).source === 'figma' && officials(where()).of(chip) === chip && behind(where()).length === 0);
+  setDoc({ name: 'Acme' });
 
   switchTo('acme', 'contract');
   const o = officials(where());
@@ -57,7 +62,7 @@ try {
   const refused = switchTo('acme', 'figma');
   ok('switching back is refused while Figma is behind, naming what would be lost', refused.refused && /Badge/.test(refused.said) && fs.existsSync(o.dir));
   switchTo('acme', 'figma', { confirm: true });
-  ok('confirmed, it drops the official files and the setting', !fs.existsSync(o.dir) && !/"source"/.test(fs.readFileSync(doc, 'utf8')) && officials(where()).source === 'figma');
+  ok('confirmed, it drops the official files and records Figma as the source', !fs.existsSync(o.dir) && /"source": "figma"/.test(fs.readFileSync(doc, 'utf8')) && officials(where()).source === 'figma');
 
   // a contract stored by hand is held to its component under the library's token build, as derive holds a reading: a
   // placed instance's fill from another collection the build writes per collection stays its own

@@ -2861,7 +2861,7 @@ let codeOnly = [];
 let toFigma = false;
 // the library's source of truth (component-contract's official.mjs): 'contract' keeps its official contracts apart from
 // Figma's reading, and `behind` lists where Figma differs, each with its brief for the designer
-let source = 'figma', behindList = [];
+let source = 'contract', behindList = [];
 // the scratch file a new component is drawn into, from the library's settings in its context document (draw.scratch)
 // where the library's settings live: its context document, else (no document, or no library in it) this browser
 let scratch = null, settingsDoc = false;
@@ -3125,7 +3125,7 @@ async function connect(label) {
   hasCode = !!facts.hasCode;
   codeOnly = facts.codeOnly || [];
   toFigma = !!facts.toFigma;
-  source = facts.source || 'figma';
+  source = facts.source || 'contract';
   settingsDoc = !!facts.settingsDoc;
   scratch = facts.scratch || (settingsDoc ? null : recall(KEY + ':scratch:' + (label || '')) || null);
   behindList = facts.behind || [];
@@ -3223,8 +3223,8 @@ function openSettings({ then = null } = {}) {
     only('Scratch file', el('input', { class: 'filter', value: w.scratch, 'data-scratch': true, 'data-field': 'scratch', autocomplete: 'off', placeholder: 'figma.com/design/<key>/…', oninput: (e) => { const v = e.target.value.trim(); w.scratch = (v.match(/figma\.com\/(?:design|file|board)\/([A-Za-z0-9]+)/) || [, v])[1]; } })),
     el('p', { class: 'ce-hint', text: 'A new component is drawn into the scratch file, on a page of its own, never into the library.' }),
     // the source is the context document's to say: with none, Figma's reading is the only contract there is
-    ...(settingsDoc ? [choice('Source of truth', 'source', [['figma', 'Figma'], ['contract', 'Contract']], w.source, (v) => { w.source = v; }),
-      el('p', { class: 'ce-hint', text: 'Figma: the official contract is the snapshot\'s reading of the library. Contract: the official contracts are the project\'s own files, and Figma is compared with them.' })] : []),
+    ...(settingsDoc ? [choice('Source of truth', 'source', [['contract', 'Contract'], ['figma', 'Figma']], w.source, (v) => { w.source = v; }),
+      el('p', { class: 'ce-hint', text: 'Contract (the default): the official contracts are the project\'s own files, and Figma is compared with them. Figma: only where the project\'s context document rules it, the official contract is the snapshot\'s reading of the library.' })] : []),
     // a code repo is connected once, by init.mjs; moving it is the context document's to change by hand
     ...(!settingsDoc ? [] : code ? [only('Code repo', el('input', { class: 'filter', value: w.repo, readonly: true })), text('Styles folder', 'styles', 'src/styles/components'), text('Class prefix', 'prefix', 'ds-'),
       choice('Framework', 'framework', [['', 'None'], ['react', 'React'], ['web-components', 'Web components'], ['kirby', 'Kirby snippets']], w.framework, (v) => { w.framework = v; }),

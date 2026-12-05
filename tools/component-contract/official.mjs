@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /*
- * Which contract is a component's official one. A project's components library takes Figma as its source by default:
- * its official contract is the reading of Figma the snapshot writes beside each spec (contract.json). One that takes the
- * contract as its source (`"source": "contract"` in the library's audit settings) keeps its official contracts in its
+ * Which contract is a component's official one. A project's components library takes the contract as its source by
+ * default; Figma is the source only where the project's own ruling says so (`"source": "figma"` in the library's audit
+ * settings), and then its official contract is the reading of Figma the snapshot writes beside each spec (contract.json).
+ * One that takes the contract as its source (the default, or `"source": "contract"`) keeps its official contracts in its
  * home, one file per component named by its Figma component key (contracts/<key>.json), written when it switches and
  * when the contract editor saves one, never by a snapshot; so a component renamed in Figma keeps its contract, and
  * Figma's reading, still written on every snapshot, is compared with it: where they differ, Figma is behind.
@@ -32,12 +33,15 @@ export const same = (a, b) => JSON.stringify(sorted(a ?? null)) === JSON.stringi
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 
 /* The project's components library's source, read from the context document `where` names (a worktree's own, where
-   its home is in the repo): 'contract' where the library's audit settings say so, else 'figma'. */
+   its home is in the repo): 'figma' where the library's audit settings say so (the project's own ruling), else
+   'contract'. With no context document or no components library there is nothing to hold a setting or a contract:
+   Figma's reading is then the only contract there is. */
 export function sourceOf(where) {
   if (!where || !where.label || !where.doc) return 'figma';
   const { libKey } = libraryOf(where.label);
   const lib = libKey && projects.auditContext(where.doc).libraries[libKey];
-  return lib && lib.source === 'contract' ? 'contract' : 'figma';
+  if (!lib) return 'figma';
+  return lib.source === 'figma' ? 'figma' : 'contract';
 }
 
 /* A checkout's own project, for its official contracts: the checkout's home where the home is in the repo, so a
@@ -159,8 +163,12 @@ export function figmaBrief(d) {
   return [`${d.component} in Figma, to match the official contract:`, ...lines.map((x) => `- ${x.at}: ${say(x.official)} (Figma has ${say(x.figma)})`)].join('\n');
 }
 
-/* The library's audit settings with `source` set, written back into the context document. */
-const setSource = (where, libKey, source) => projects.setLibrary(where.doc, libKey, (lib) => { if (source === 'figma') delete lib.source; else lib.source = source; });
+/* The library's audit settings with `source` set, written back into the context document: stated either way, since an
+   absent setting now means the contract and Figma's is the project's ruling to record. */
+const setSource = (where, libKey, source) => projects.setLibrary(where.doc, libKey, (lib) => { lib.source = source; });
+
+/* The source the library's settings state, '' where they state none (the default, the contract, then holds). */
+const lib = (where) => { const { libKey } = libraryOf(where.label); const l = libKey && projects.auditContext(where.doc).libraries[libKey]; return (l && l.source) || ''; };
 
 /* Into contract mode: each component's contract as it is becomes its official file, and the setting says so. Back to
    figma mode: refused while Figma is behind on anything, unless confirmed, since the official files are then dropped. */
@@ -173,7 +181,7 @@ export function switchTo(label, to, { confirm = false } = {}) {
   // (a toolkit branch writes no real project's contracts or context document: shared/trial.cjs)
   const guard = () => require('../shared/trial.cjs').projectWriteRefusal(where);
   if (to === 'contract') {
-    if (o.source === 'contract') return { said: `${label} already takes the contract as its source.` };
+    if (o.source === 'contract' && o.dir && fs.existsSync(o.dir) && lib(where) === 'contract') return { said: `${label} already takes the contract as its source.` };
     { const no = guard(); if (no) return { refused: true, said: no }; }
     fs.mkdirSync(o.dir, { recursive: true });
     let n = 0;
@@ -188,7 +196,7 @@ export function switchTo(label, to, { confirm = false } = {}) {
   }
   if (to !== 'figma') throw new Error(`--switch figma or --switch contract, not ${to}`);
   if (o.source !== 'contract') return { said: `${label} already takes Figma as its source.` };
-  const lost = behind(where);
+  const lost = o.dir && fs.existsSync(o.dir) ? behind(where) : [];
   if (!lost.length || confirm) { const no = guard(); if (no) return { refused: true, said: no }; }
   if (lost.length && !confirm) return { refused: true, said: `Figma is behind on ${lost.length} component(s); switching back drops the official contracts, and with them:\n${lost.map(figmaBrief).join('\n')}\nRun again with --confirm to switch anyway.` };
   fs.rmSync(o.dir, { recursive: true, force: true });

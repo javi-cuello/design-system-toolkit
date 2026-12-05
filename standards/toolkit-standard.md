@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.64.1** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.65.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -324,7 +324,13 @@ router calls the store, and the store is what a replay calls by hand.
 *Checked:* `standards/tests/check.sh` "reads another skill's files" (skill-standard §A clause H), `bin/check` "every skill, from bin/get, has what it names" and `standards/tests/check.sh` "clause G says an engine in scripts/" (§A clause G). *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — §D 0's
 first question — an orchestrator that owns logic is a second owner of it.
 
-### 5 · Figma is the source of truth; the snapshot is its representation
+### 5 · The contract is the default source of truth; Figma is the source where a project's ruling says so
+
+**The default source is the contract.** A library's official contracts are the project's own files, and Figma's reading is compared with them (audit-settings `library.source`, absent or `"contract"`). Figma is the source only where a project's own context document rules it, recorded there as `"source": "figma"`; the toolkit never assumes it, and a tool reading the setting treats absent as the contract.
+
+*Why:* the maintainer ruled it (2026-12-04, confirmed 2026-12-05): "only for these projects, but otherwise the contract is the default source of truth".
+
+*Checked:* `tools/component-contract/test-official.mjs` "the contract is the source by default".
 
 **Figma is read once, by the plugin, and every output reads what was stored.** A
 tool that reads Figma live for data the snapshot carries is a second reader of

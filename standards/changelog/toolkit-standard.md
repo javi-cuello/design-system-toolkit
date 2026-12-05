@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.65.0 (2026-12-05): §5: the contract is the default source of truth; Figma is the source only where a project's context document rules it (`library.source` "figma"). Maintainer-decreed.
 - 2.64.1 (2026-12-05): §D 21: no review ledger, the KB changes too fast; `kb-restated.mjs` fails a `required` item naming no owner, and the 14-day review reads changed lines for a restated rule. Maintainer-decreed.
 - 2.64.0 (2026-12-04): §D 21: a page restates no rule; a `required` item carries a pointer (spec, rule handle or clause link) and a tool lists each line that may restate one (`kb-restated.mjs`), reviewed once into a ledger. Maintainer-decreed.
 - 2.63.0 (2026-12-04): §D 25: the toolkit's standing sessions keep one memory file each, named for the session and written by it alone. Maintainer-decreed.
