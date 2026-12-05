@@ -17,6 +17,8 @@ const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` :
    declarations by property (the last of a property winning), the at-rule it sits in (`at`: a @media or @supports, never the
    @layer wrapper) and the conditions its selector holds (`when`: each pseudo-class and attribute). A test asks what a rule
    declares, never what the text holds (2026-12-05: a regex over the sheet passed a value written in another rule). */
+// (a declaration ends at a `;` outside parentheses and quotes, so a url(data:image/svg+xml;base64,…) or a quoted `;` stays in its value)
+const declsOf = (body) => { const parts = ['']; let depth = 0, q = null; for (const ch of body) { if (q) { if (ch === q) q = null; } else if (ch === '"' || ch === "'") q = ch; else if (ch === '(') depth++; else if (ch === ')') depth--; if (ch === ';' && !depth && !q) parts.push(''); else parts[parts.length - 1] += ch; } return parts; };
 const sheetRules = (css) => {
   const out = [], stack = [], src = css.replace(/\/\*[\s\S]*?\*\//g, '');
   let from = 0;
@@ -25,7 +27,7 @@ const sheetRules = (css) => {
     else if (src[i] === '}') {
       const sel = stack.pop(), body = src.slice(from, i);
       if (sel && !sel.startsWith('@') && body.trim()) {
-        const d = Object.fromEntries(body.split(';').map((x) => x.trim()).filter(Boolean).map((x) => [x.slice(0, x.indexOf(':')).trim(), x.slice(x.indexOf(':') + 1).trim()]));
+        const d = Object.fromEntries(declsOf(body).map((x) => x.trim()).filter(Boolean).map((x) => [x.slice(0, x.indexOf(':')).trim(), x.slice(x.indexOf(':') + 1).trim()]));
         const at = stack.filter((x) => x.startsWith('@') && !x.startsWith('@layer')).join(' ');
         let depth = 0, cut = [''];
         for (const ch of sel) { if ('([' .includes(ch)) depth++; if (')]'.includes(ch)) depth--; if (ch === ',' && !depth) cut.push(''); else cut[cut.length - 1] += ch; }
@@ -47,18 +49,24 @@ const declaredAt = (css, sel, { any = false, when = null } = {}) => Object.assig
     g(/^\.a$/).x === '1' && g(/^\.a$/).y === '1' && g(/^\.a$/).z === '1' && !('y' in g(/^\.b/)) && g(/^\.b/, { any: true }).y === '1'
     && g(/^\.a/, { when: /hover/ }).x === '2' && g(/^\.a$/, { any: true }).x === '3' && sheetRules(sheet).find((r) => r.at).at === '@media (forced-colors: active)'); }
 
-// DELIBERATE (F5b): a few asserts still read the sheet's text, never a rule's declarations: the selector spelling itself
+// DELIBERATE (F5b): the asserts named `DELIBERATE (...)` below read the sheet's text, not a rule's declarations; every other one reads declarations. They are the selector spelling itself
 // (`.includes('... {')`, the `[^{]*` over a rule's selector, where the selector is the contract), and the sheet's comments
 // (`Do not edit`, `is no number`, `said` notes), which are output text with no declaration to read. Every declaration is read by sheetRules.
+{ const sheet = '.a { background: url(data:image/svg+xml;base64,AAA=); content: "a;b"; color: red } .b { x: 1 }';
+  const r = sheetRules(sheet);
+  ok('sheetRules splits declarations at a semicolon outside parentheses and quotes: a data URI and a quoted semicolon stay whole', r[0].d.background === 'url(data:image/svg+xml;base64,AAA=)' && r[0].d.content === '"a;b"' && r[0].d.color === 'red' && r[1].d.x === '1'); }
+
 // what every rule whose selector is `sel` (a string, exactly; a RegExp, by test) declares in the sheet, conditional ones too (its pseudo-class, attribute or at-rule is in the
 // selector asked for, or `sel` is a RegExp over it); `has` says whether the sheet holds some rule matching `sel` that declares each of `d` (a value: exactly, a RegExp: by test)
 const ruleAt = (css, sel) => declaredAt(css, sel, { any: true });
-const has = (css, sel, d) => sheetRules(css).some((r) => (sel instanceof RegExp ? sel.test(r.sel) : r.sel === sel) && Object.entries(d).every(([k, v]) => (v instanceof RegExp ? v.test(r.d[k] ?? '') : r.d[k] === v)));
+const has = (css, sel, d) => sheetRules(css).some((r) => (sel instanceof RegExp ? sel.test(r.sel) : r.sel === sel) && Object.entries(d).every(([k, v]) => (v instanceof RegExp ? k in r.d && v.test(r.d[k]) : r.d[k] === v)));
 // whether some rule of the sheet (whose selector matches `sel`, if given) declares `prop` at all, or a value matching `value`
 const sets = (css, prop, sel = null) => sheetRules(css).some((r) => prop in r.d && (!sel || sel.test(r.sel)));
 // whether some rule of the sheet declares `prop` as `v` (a value: exactly, a RegExp: by test)
 const holds = (css, prop, v) => sheetRules(css).some((r) => (v instanceof RegExp ? v.test(r.d[prop] ?? '') : r.d[prop] === v));
 const setsValue = (css, value) => sheetRules(css).some((r) => Object.values(r.d).some((v) => value.test(v)));
+{ const sheet = '.b { x: 1 }';
+  ok('has() holds a RegExp value to a property the rule declares: one matching the empty string does not pass a missing property', has(sheet, '.b', { x: /1/ }) && !has(sheet, '.b', { missing: /.*/ }) && !has(sheet, '.b', { missing: /^$/ })) }
 
 /* A button by its name, however written; never a radio, a group of buttons, or one that holds a button. */
 const buttons = ['Button', 'Icon button', 'IconButton', 'Button_Primary', 'Close button', 'Compact button'];
@@ -358,8 +366,8 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
       const placed = (theirs) => toCss(host('Stack'), 'host', { naming, mains: mains(theirs), settings: { ...HOUSE } });
       const unheld = (mine) => toCss(host('Ghost'), 'host', { naming, mains: mains(HOUSE), settings: mine });
       ok('a placed component\'s override says a gap token below 0 by that component\'s library\'s settings, an unheld instance by the sheet\'s: no gap line',
-        !holds(placed({ ...HOUSE, belowZero: [neg] }), 'gap', /^var\(\-\-space\-negative\-100\)/) && holds(placed({ ...HOUSE }), 'gap', /^var\(\-\-space\-negative\-100\)/)
-        && !holds(unheld({ ...HOUSE, belowZero: [neg] }), 'gap', /^var\(\-\-space\-negative\-100\)/) && holds(unheld({ ...HOUSE }), 'gap', /^var\(\-\-space\-negative\-100\)/), placed({ ...HOUSE }) + unheld({ ...HOUSE })); }
+        !has(placed({ ...HOUSE, belowZero: [neg] }), '.ds-host > .ds-host__inst', { gap: /^var\(--space-negative-100\)/ }) && has(placed({ ...HOUSE }), '.ds-host > .ds-host__inst', { gap: /^var\(--space-negative-100\)/ })
+        && !has(unheld({ ...HOUSE, belowZero: [neg] }), '.ds-host > .ds-host__inst', { gap: /^var\(--space-negative-100\)/ }) && has(unheld({ ...HOUSE }), '.ds-host > .ds-host__inst', { gap: /^var\(--space-negative-100\)/ }), placed({ ...HOUSE }) + unheld({ ...HOUSE })); }
     // (which boxes a sheet restacks, by the settings it is drawn under: the same contract under another library's
     // settings is restacked by those, never by the first answer kept; a placed component's by its own, placedSettings)
     { const { restacked } = await import('./to-code.mjs'), pl = pile(neg, true);
@@ -431,11 +439,11 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
     anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, p: { kind: 'instance', parent: 'root', order: 0, component: 'Held', key: 'k' }, 'p/box': { kind: 'container', parent: 'p', order: 0, layout: { direction: 'row', gap: 4 } }, 'p/box/bg': g('p/box', 0), 'p/box/a': g('p/box', 1) },
     variants: [{ when: { ro: true }, set: { 'p.kind': 'container', 'p.component': null, 'p.key': null } }, { when: { ro: true, x: true }, set: { 'p/box/bg.position': 'absolute', 'p/box/bg.absolute': { x: 0, y: 0 } } }] };
   const scss = toCss(shut, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? plain : null) });
-  ok('a copy another variant opens is restacked where a variant of its own sets a part out of the flow there', holds(scss, 'isolation', /^isolate/) && holds(scss, 'z-index', '1'), scss);
+  ok('a copy another variant opens is restacked where a variant of its own sets a part out of the flow there', has(scss, /> \.ds-held__box$/, { isolation: 'isolate' }) && has(scss, /> \.ds-held__box > \.ds-held__bg$/, { 'z-index': '1' }), scss);
   // (a part set out of the flow under one prop, in a copy another prop opens: read at the combination of the two)
   const pair = { ...shut, variants: [shut.variants[0], { when: { x: true }, set: { 'p/box/bg.position': 'absolute', 'p/box/bg.absolute': { x: 0, y: 0 } } }] };
   const pcss = toCss(pair, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? plain : null) });
-  ok('a copy one prop opens is restacked where another prop sets a part of it out of the flow, at the two together', holds(pcss, 'isolation', /^isolate/) && sets(pcss, 'z-index'), pcss);
+  ok('a copy one prop opens is restacked where another prop sets a part of it out of the flow, at the two together', has(pcss, /> \.ds-held__box$/, { isolation: 'isolate' }) && sets(pcss, 'z-index', /> \.ds-held__box/), pcss);
   // (a child of the copy positioned to anchor a part another layer adds there paints with the positioned ones: read off
   // the copy as drawn, so a background already under it is not restacked)
   const anchor = { ...shut, anatomy: { ...shut.anatomy, 'p/box/bg': g('p/box', 0, true) }, variants: [shut.variants[0], { when: { ro: true }, add: { 'p/box/a/dot': g('p/box/a', 0, true) } }] };
@@ -468,8 +476,8 @@ ok('a value is an attribute, a state its pseudo-class, disabled the control\'s o
   css.includes('.ds-chip:where([data-size="sm"]) > .ds-chip__label') && css.includes('.ds-chip:where(:hover:not(:is([data-disabled]:not([data-disabled="false"]), :disabled, :has(> :disabled)))) {') && css.includes('.ds-chip:where(:is([data-disabled]:not([data-disabled="false"]), :disabled, :has(> :disabled)))') && !sets(css, 'data-state'));
 ok('a pair is one rule over its two conditions, after the singles, each condition weighing nothing so order decides', css.indexOf('.ds-chip:where(:is([data-selected]:not([data-selected="false"]), :has(> :checked))):where(:hover') > css.indexOf('.ds-chip:where(:hover:not('));
 ok('a layer says only what it changes: the label\'s colour is written once', sheetRules(css).flatMap((r) => Object.values(r.d)).filter((v) => /var\(--t-base\)/.test(v)).length === 1);
-ok('parts are reached by child combinators only (code-standard rule 5)', !/\.ds-chip(\[[^\]]*\]|:[a-z-]+(\([^)]*\))?)* \.ds-chip__/.test(css));
-ok('the file says it is generated and how it is chosen', /Do not edit/.test(css) && /Chosen by: size: data-size="md\|sm"/.test(css));
+ok('DELIBERATE (the spelling of a selector is the contract, no declaration to read): parts are reached by child combinators only (code-standard rule 5)', !/\.ds-chip(\[[^\]]*\]|:[a-z-]+(\([^)]*\))?)* \.ds-chip__/.test(css));
+ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): the file says it is generated and how it is chosen', /Do not edit/.test(css) && /Chosen by: size: data-size="md\|sm"/.test(css));
 ok('element naming: the element, its parts by data-part, a prop that is an HTML attribute kept off it',
   namer('chip', { kind: 'element', prefix: 'ds-' }).root === 'ds-chip' && namer('chip', { kind: 'element', prefix: 'ds-' }).part('label') === '[data-part="label"]'
   && namer('chip', { kind: 'element', prefix: 'ds-' }).attr('size') === 'data-size' && namer('chip', { kind: 'element', prefix: 'ds-' }).attr('tone') === 'tone');
@@ -487,7 +495,7 @@ const field = { contract: 1, component: 'Search',
     { when: { state: 'focus' }, set: { 'field.background': 'C/focus' } }, { when: { disabled: true }, set: { 'root.opacity': 'State/Disabled/opacity' } }] };
 const fcss = toCss(field, 'search', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
 // covers to-code: css-placeholder state-focus state-disabled
-ok('a text entry is one input with its ::placeholder, focus and disabled reached down to it, no attribute for holding a value',
+ok('DELIBERATE (the spelling of a selector is the contract, no declaration to read): a text entry is one input with its ::placeholder, focus and disabled reached down to it, no attribute for holding a value',
   fcss.includes('.ds-search > .ds-search__field > .ds-search__input {') && fcss.includes('.ds-search__input::placeholder {') && fcss.includes(':has(> .ds-search__field > .ds-search__input:focus-visible)')
   && fcss.includes(':has(> .ds-search__field > .ds-search__input:disabled)') && !sets(fcss, 'data-has-value') && selfCheck(field).length === 0);
 // a boolean whose default is on is on with no attribute; Selected is a native control's :checked as well
@@ -659,7 +667,7 @@ ok('a reordering variant writes each child\'s order', has(rcss2, /__texts > \.ds
     anatomy: { root: { kind: 'container', layout: { direction: 'column', firstOnTop: true } }, head: box('root', 0, { layout: { direction: 'column', firstOnTop: true } }), 'head/trigger': { ...flowAt(0), parent: 'head' }, body: box('root', 1), 'body/row': { ...flowAt(0), parent: 'body', opacity: 0.5 } },
     variants: [{ when: { open: true }, add: { 'head/menu': menuOf('head') } }] };
   const scss = toCss(side, 'side', { naming: ELEMENT }), zOf = (k) => +(ruleAt(scss, new RegExp(`\\[data-part="${k}"\\]$`))['z-index'] ?? NaN);
-  ok('a box whose child holds a part out of the flow, a variant\'s, says its children\'s order by z-index, the first on top as the design stacks it',
+  ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): a box whose child holds a part out of the flow, a variant\'s, says its children\'s order by z-index, the first on top as the design stacks it',
     zOf('head') > zOf('body') && has(scss, /ds-side$/, { 'isolation': 'isolate' }) && !/layout\.firstOnTop on root\b/.test(scss) && selfCheck(side).length === 0, scss);
   // (not where the child clips what it holds: the part cannot leave it, so nothing it holds reaches a sibling)
   const clipped = { ...side, anatomy: { ...side.anatomy, head: { ...side.anatomy.head, overflow: 'hidden' } } };
@@ -708,7 +716,7 @@ ok('a reordering variant writes each child\'s order', has(rcss2, /__texts > \.ds
 const card = { ...chip, anatomy: { ...chip.anatomy, top: { kind: 'container', parent: 'root', order: 1, layout: { direction: 'row' } }, 'top/check': { kind: 'instance', parent: 'top', order: 0, component: 'Checkbox', with: { Selected: 'False' } }, foot: { kind: 'instance', parent: 'root', order: 2, component: 'Button' } },
   variants: [...chip.variants, { when: { selected: true }, set: { 'top/check.with': { Selected: 'True' } } }] };
 const ccss = toCss(card, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-ok('a placed control the contract names drives the state, and no other', ccss.includes(':has(> .ds-chip__top > .ds-chip__check :checked)') && ccss.includes(':has(> .ds-chip__top > .ds-chip__check :disabled)') && !ccss.includes('__foot :') && !/:has\(:/.test(ccss) && !ccss.includes(':has(> :disabled)') && !ccss.includes(':has(> :checked)') && selfCheck(card).length === 0);
+ok('DELIBERATE (the spelling of a selector is the contract, no declaration to read): a placed control the contract names drives the state, and no other', ccss.includes(':has(> .ds-chip__top > .ds-chip__check :checked)') && ccss.includes(':has(> .ds-chip__top > .ds-chip__check :disabled)') && !ccss.includes('__foot :') && !/:has\(:/.test(ccss) && !ccss.includes(':has(> :disabled)') && !ccss.includes(':has(> :checked)') && selfCheck(card).length === 0);
 // where Figma draws no disabled hover, a disabled box under the pointer is drawn at rest: rest admits it
 const restDis = toCss({ ...chip, props: { ...chip.props, state: { ...chip.props.state, values: ['rest', 'hover', 'press'], pointer: ['hover', 'press'] } }, variants: [...chip.variants, { when: { state: 'press' }, set: { 'root.background': 'C/p' } }, { when: { state: 'rest', disabled: true }, set: { 'root.background': 'C/r' } }] }, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
 ok('rest is also a disabled box hovered, where disabled hover is not drawn', condition(chip, namer('chip'), 'state', 'rest').includes(':not(:hover:not(:is([data-disabled]') && !restDis.includes('undefined'));
@@ -722,7 +730,7 @@ const rows = toCss({ ...chip, anatomy: { ...chip.anatomy, nav: { kind: 'containe
 const odd = toCss({ ...chip, anatomy: { ...chip.anatomy, nav: { kind: 'container', parent: 'root', order: 1, layout: { direction: 'column' } }, 'nav/day': { kind: 'instance', parent: 'nav', order: 0, component: 'Day', opacity: 'O/dim' }, 'nav/day_2': { kind: 'instance', parent: 'nav', order: 1, component: 'Day', width: 'fill' } } }, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
 ok('a copy drawn otherwise than its first stays a part of its own', has(odd, /__day-2$/, { 'align-self': 'stretch' }) && sets(odd, 'opacity', /__day$/));
 const texts = toCss({ ...chip, anatomy: { ...chip.anatomy, title: { kind: 'text', parent: 'root', order: 1, color: 'C/a' }, title_2: { kind: 'text', parent: 'root', order: 2, color: 'C/b' } } }, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-ok('numbered copies of a placed component take their first\'s class; two texts stay two parts', rows.includes('.ds-chip__nav > .ds-chip__item {') && !/item-2/.test(rows) && texts.includes('__title-2 {') && texts.includes('var(--c-b)'));
+ok('DELIBERATE (the spelling of a selector is the contract, no declaration to read; the class a copy takes): numbered copies of a placed component take their first\'s class; two texts stay two parts', rows.includes('.ds-chip__nav > .ds-chip__item {') && !/item-2/.test(rows) && texts.includes('__title-2 {') && texts.includes('var(--c-b)'));
 // a slot's children are its sample, drawn while the caller passes nothing: one rule places any child a caller puts there,
 // placed and no more, and each part of the sample is written by its own class, as the design draws it (what the
 // rule for any child says that a sample's child does not, unset on it)
@@ -747,7 +755,7 @@ const painted = cornered({ background: 'C/x' }), clipped = cornered({ overflow: 
   // (forced colours still draw its stroke at focus); a box with no outline of its own turns the browser's off with 0
   const stroked = cornered({ background: 'C/x', border: { color: 'C/line', width: 1, align: 'inside' } });
   const focused = (css) => sheetRules(css).filter((r) => /:focus-visible/.test(r.sel) && r.d.position === 'relative');
-  ok('a painted box ringed by a box of its own keeps its stroke\'s transparent outline at focus; one with none says outline: 0', !focused(stroked).some((r) => 'outline' in r.d) && holds(stroked, 'outline', /^1px solid transparent/) && focused(painted).some((r) => r.d.outline === '0') && !holds(painted, 'outline', /^none/));
+  ok('a painted box ringed by a box of its own keeps its stroke\'s transparent outline at focus; one with none says outline: 0', !focused(stroked).some((r) => 'outline' in r.d) && has(stroked, '.ds-chip', { outline: /^1px solid transparent/ }) && focused(painted).some((r) => r.d.outline === '0') && !holds(painted, 'outline', /^none/));
 }
 {
   // 2026-12-03 review: a gradient stroke is border-image, no outline, so the browser's focus outline is turned off at
@@ -769,7 +777,7 @@ const bordered = cornered({ border: { color: 'C/x', width: [1, 1, 2, 1], inLayou
 ok('a ring\'s own box stands over a border in the layout, its border box', has(bordered, /::after$/, { 'inset': '-1px -1px -2px -1px' }));
 // a box that clips at rest and not while focused is bare where its ring is drawn: it takes the ring's corners
 const unclipped = (() => { const r = JSON.parse(JSON.stringify(ringed)); for (const v of r.variants) if (v.set) for (const k of Object.keys(v.set)) if (/^root\.(background|border|shadow|overflow|shape|mask)$/.test(k)) delete v.set[k]; delete r.anatomy.root.background; r.anatomy.root.overflow = 'hidden'; r.variants.at(-1).add.ring.radius = 'Corner/16'; r.variants.push({ when: { state: 'focus' }, set: { 'root.overflow': null } }); return toCss(r, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }); })();
-ok('a box that stops clipping when focused takes the ring\'s corners there, no box of its own', holds(unclipped, 'border-radius', /^calc\(var\(\-\-corner\-16\)\ \-\ 4px\)/) && !has(unclipped, /::after$/, { outline: /./ }));
+ok('a box that stops clipping when focused takes the ring\'s corners there, no box of its own', has(unclipped, /^\.ds-chip:where\(:is\(:focus-visible/, { 'border-radius': /^calc\(var\(--corner-16\) - 4px\)/ }) && !has(unclipped, /::after$/, { outline: /./ }));
 // a box bare at one size and painted at another: its own box at the second, its outline at the first and no box beside
 // it there, which the ::after rule would otherwise double; the ring knob kept in every rule
 const once = cornered({}, true);
@@ -782,14 +790,14 @@ ok('a ring stroked outside its layer starts at the layer\'s edge: offset 4, not 
 const boxed = JSON.parse(JSON.stringify(ringed)); boxed.variants.push({ when: { selected: true }, add: { ring: boxed.variants.at(-1).add.ring } });
 const bcss = toCss(boxed, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
 ok('a ring layer drawn as a box at another combination draws nothing where its outline rings it, and the cascade replays it',
-  has(bcss, /:focus-visible[^{]*> \.ds-chip__ring$/, { 'display': 'none' }) && holds(bcss, 'outline', /^var\(\-\-ds\-ring/) && selfCheck(boxed).length === 0 && !has(rcss, /__ring$/, { 'display': 'none' }));
+  has(bcss, /:focus-visible[^{]*> \.ds-chip__ring$/, { 'display': 'none' }) && has(bcss, /^\.ds-chip:where\(:is\(:focus-visible/, { outline: /^var\(--ds-ring/ }) && selfCheck(boxed).length === 0 && !has(rcss, /__ring$/, { 'display': 'none' }));
 // the disabled dim on the root reads the dim knob, so a holder that dims sets it to 1 and its parts dim once (code-standard rule 62)
 const dimmed = toCss(chip, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
 // covers to-code: state-disabled opacity
-ok('the disabled dim on the root reads the dim knob first, and sets it on what the root holds', holds(dimmed, 'opacity', 'var(--ds-dim, var(--state-disabled-opacity))') && /\) > \* \{ --ds-dim: 1; \}/.test(dimmed));
+ok('the disabled dim on the root reads the dim knob first, and sets it on what the root holds', holds(dimmed, 'opacity', 'var(--ds-dim, var(--state-disabled-opacity))') && has(dimmed, /\) > \*$/, { '--ds-dim': '1' }));
 // a later disabled rule that undoes the dim takes the knob back, so a disabled part inside dims itself again
 const undim = toCss({ ...chip, variants: [...chip.variants, { when: { selected: true, disabled: true }, set: { 'root.opacity': null } }] }, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-ok('a disabled rule that undoes the dim sets the knob back to initial', /> \* \{ --ds-dim: initial; \}/.test(undim));
+ok('a disabled rule that undoes the dim sets the knob back to initial', has(undim, /> \*$/, { '--ds-dim': 'initial' }));
 ok('a stroke with no paint draws nothing', !('box-shadow' in decl({ border: { width: 'Stroke/1' } })) && !('border' in decl({ border: { width: 1, inLayout: true } })));
 
 // many axes, a pointer state, a pair, a combination's own and a combination left out: the rules that hold, found by the
@@ -883,7 +891,7 @@ else console.log('skip: no stored contracts on this machine');
     const css = fs.readFileSync(path.join(repo, 'styles', 'fresh-tag.css'), 'utf8');
     ok('a contract not stored yet is generated on its own, named as the store would name its folder', /\.ds-fresh-tag/.test(css) && fs.existsSync(path.join(repo, 'styles', 'kept.css')));
     const run = (...a) => { try { execFileSync(process.execPath, [new URL('./to-code.mjs', import.meta.url).pathname, '--repo', repo, ...a], { stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
-    ok('its sheet says it is a draft\'s, so no check holds it as generated', !css.includes("Do not edit") && /from a draft contract/.test(css));
+    ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): its sheet says it is a draft\'s, so no check holds it as generated', !css.includes("Do not edit") && /from a draft contract/.test(css));
     run('--contract', path.join(repo, 'draft.json'), '--platform', 'web');
     ok('a library routed with a platform names it as the store does', fs.existsSync(path.join(repo, 'styles', 'web-fresh-tag.css')));
     fs.writeFileSync(path.join(repo, 'styles', 'kept.css'), '/* by hand */\n');
@@ -936,7 +944,7 @@ else console.log('skip: no stored contracts on this machine');
   const sheet = toCss(btn, 'button', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains });
   ok('an instance with no recorded glyph draws in its component\'s glyph colour at its props, each variant its own',
     has(sheet, /> \.ds-button__spinner$/, { 'color': 'var(--c-medium)' }) && has(sheet, /data-loud[^{]*> \.ds-button__spinner$/, { 'color': 'var(--c-inverse)' }) && selfCheck(btn, undefined, mains).length === 0);
-  ok('without the library, no colour is guessed', !/color:/.test(toCss(btn, 'button', { naming: { kind: 'class', prefix: 'ds-', part: '__' } })));
+  ok('without the library, no colour is guessed', !sets(toCss(btn, 'button', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }), 'color'));
 }
 
 // an instance of a component the store does not hold (an icon of another library: one library's checkbox draws its Checkbox
@@ -949,7 +957,7 @@ else console.log('skip: no stored contracts on this machine');
     variants: [{ when: { state: 'focus' }, set: { 'check.border': { color: 'Focus/focus', align: 'center', width: 2 }, 'check.radius': 4 }, add: { 'note/warn': { kind: 'instance', parent: 'note', component: 'Warn', key: 'aa11', width: 16, height: 16, border: { color: 'C/clear', width: 1 } } } }] };
   const mains = (n) => (n === 'Note' ? note : null);
   const sheet = toCss(box, 'box', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains });
-  ok('an instance the store does not hold draws its own stroke and corners, placed directly or inside a held one',
+  ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): an instance the store does not hold draws its own stroke and corners, placed directly or inside a held one',
     has(sheet, /focus-visible[^{]*> \.ds-box__check$/, { 'border-radius': '4px', outline: '2px solid var(--focus-focus)' }) && has(sheet, /focus-visible[^{]*> \.ds-box__note > \.ds-note__warn$/, { 'box-shadow': 'inset 0 0 0 1px var(--c-clear)' })
     && selfCheck(box, rulesOf(box, mains).rules, mains).length === 0 && !/key on/.test(sheet));
   // (and its layout, the room about its glyph an icon's frame keeps: written on its mark as a box's, so the reading finds it)
@@ -1061,7 +1069,7 @@ else console.log('skip: no stored contracts on this machine');
   const sheet = toCss(chip, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
   // covers to-code: opacity
   ok('a lone glyph\'s opacity is written on its instance, times the instance\'s own',
-    has(sheet, /data-off[^{]*> \.ds-chip__icon$/, { 'opacity': '0.38' }) && holds(sheet, 'opacity', '0.144') && selfCheck(chip, rulesOf(chip).rules).length === 0);
+    has(sheet, /data-off[^{]*> \.ds-chip__icon$/, { 'opacity': '0.38' }) && has(sheet, /data-off[^{]*data-raised[^{]*> \.ds-chip__icon$/, { opacity: '0.144' }) && selfCheck(chip, rulesOf(chip).rules).length === 0);
   // (only a glyph the comparison folds up: one that also overrides its size keeps its opacity to itself, said as it is)
   const sized = { ...chip, anatomy: { ...chip.anatomy, 'icon/vector': { ...chip.anatomy['icon/vector'], width: 12 } } };
   ok('a glyph that overrides more than its colour and opacity gives the instance no opacity', !holds(toCss(sized, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }), 'opacity', '0.144'));
@@ -1118,7 +1126,7 @@ else console.log('skip: no stored contracts on this machine');
   // covers to-code: instance-overrides nested-instance
   ok('an override inside a placed component is its own part\'s, through the instance, only what differs',
     has(sheet, /\.ds-card > \.ds-card__tag > \.ds-tag__text$/, { 'color': 'var(--c-danger)' }) && selfCheck(card, rulesOf(card, mains).rules, mains).length === 0);
-  ok('a layer the placed component has under no such name is said', /an override on gone, a layer Tag has under no such name/.test(sheet));
+  ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): a layer the placed component has under no such name is said', /an override on gone, a layer Tag has under no such name/.test(sheet));
   // a variant where the override is gone says the component's own value, not the base's override
   const loud = { ...card, props: { loud: { type: 'boolean', default: false, axis: true, figma: 'Loud' } }, anatomy: { ...card.anatomy }, variants: [{ when: { loud: true }, set: { 'tag/text.color': 'C/strong' } }] };
   delete loud.anatomy['tag/gone'];
@@ -1346,7 +1354,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // (and stacked by that place: out of the flow, it would paint over the grip the design puts above it)
   const out = { ...c, variants: c.variants.map((v) => (v.add && v.add.icon ? { ...v, add: { icon: { ...v.add.icon, position: 'absolute', absolute: { x: 2, y: 2 } } } } : v)) };
   const css = toCss(out, 'btn');
-  ok('and is stacked by that place where it stands out of the flow', holds(css, 'isolation', /^isolate/) && has(css, /:where\(:hover\) > \.btn__grip$/, { 'z-index': '3' })); }
+  ok('and is stacked by that place where it stands out of the flow', has(css, '.btn', { isolation: 'isolate' }) && has(css, /:where\(:hover\) > \.btn__grip$/, { 'z-index': '3' })); }
 // two parts a combination numbers alike (each placed by a variant of its own) stack as they are listed, as the compare
 // ranks them, never both at one z-index left to the markup's order
 { const c = { contract: 1, component: 'Btn', props: { grip: { type: 'boolean', default: false }, big: { type: 'boolean', default: false }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'] } },
@@ -1354,7 +1362,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     variants: [{ when: { grip: true }, add: { grip: { kind: 'container', parent: 'root', order: 1, width: 4, height: 4 } } }, { when: { state: 'hover' }, add: { icon: { kind: 'container', parent: 'root', order: 1, width: 4, height: 4, position: 'absolute', absolute: { x: 0, y: 0 } } } },
       { when: { grip: true, big: true, state: 'hover' }, set: { 'grip.order': 3 }, combination: true }] };
   const css = toCss(c, 'btn');
-  ok('two parts a combination numbers alike stack in the order they are listed', holds(css, 'isolation', /^isolate/) && has(css, /\[data-grip\][^{]*:hover[^{]*> \.btn__icon$/, { 'z-index': '3' }) && selfCheck(c, rulesOf(c).rules).length === 0); }
+  ok('two parts a combination numbers alike stack in the order they are listed', has(css, '.btn', { isolation: 'isolate' }) && has(css, /\[data-grip\][^{]*:hover[^{]*> \.btn__icon$/, { 'z-index': '3' }) && selfCheck(c, rulesOf(c).rules).length === 0); }
 // a part the rest of the grid draws that a pointer state also puts in (a tile's border, framed or hovered): the markup
 // holds it, so the sheet hides it where the contract draws none and shows it at the pointer state (a library's tile, 2026-11-21)
 { const border = { kind: 'graphic', shape: 'rectangle', parent: 'root', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'C/s', width: 1 } };
@@ -1504,7 +1512,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const css = toCss(sk, 'skel', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
   const shine = declaredAt(css, /__shine$/);
   // covers to-code: constraint-scale
-  ok('a part scaled in a stretched parent is a share of that parent\'s size: the grandparent\'s less both offsets',
+  ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): a part scaled in a stretched parent is a share of that parent\'s size: the grandparent\'s less both offsets',
     shine['inset-inline-start'] === '-100%' && shine['inline-size'] === '100%' && shine['inset-block-start'] === '0%' && shine['block-size'] === '100%' && !/is no number/.test(css));
 }
 // a part scaled in a parent that hugs: a share of the size a part placed by both its edges gives that parent, else of
@@ -1606,7 +1614,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const oneSide = glyphIn({ color: 'C/line', sides: { top: 0, end: 0, bottom: 0, start: 2 }, align: 'inside', inLayout: true });
   ok('…a border on the start side alone comes off the width only: 0% in, 50% wide; 25% down, 50% high', decl(oneSide, 'inset-inline-start') === '0%' && decl(oneSide, 'inline-size') === '50%' && decl(oneSide, 'inset-block-start') === '25%' && decl(oneSide, 'block-size') === '50%', oneSide);
   const tokenW = glyphIn({ color: 'C/line', width: 'border/thick', align: 'inside', inLayout: true });
-  ok('…a border whose width is a token leaves no share written, said unwritten', decl(tokenW, 'inline-size') !== '50%' && !sheetRules(tokenW).some((r) => /^[\d.]+%$/.test(r.d['inset-inline-start'] ?? '')) && /constraints \(scale: its parent's width inside its border/.test(tokenW), tokenW);
+  ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): …a border whose width is a token leaves no share written, said unwritten', decl(tokenW, 'inline-size') !== '50%' && !sheetRules(tokenW).some((r) => /^[\d.]+%$/.test(r.d['inset-inline-start'] ?? '')) && /constraints \(scale: its parent's width inside its border/.test(tokenW), tokenW);
   const outside = glyphIn({ color: 'C/line', width: 2, align: 'outside' }, { x: 4, y: 4, w: 8, h: 8 }), none = glyphIn(undefined, { x: 4, y: 4, w: 8, h: 8 });
   ok('…an outside stroke, or none, takes nothing off: 25% in, 50% wide', [outside, none].every((x) => decl(x, 'inset-inline-start') === '25%' && decl(x, 'inline-size') === '50%'), outside + none);
 }
@@ -1676,22 +1684,21 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     ok(`…the sheets rebuild every declaration (${JSON.stringify(set)})`, selfCheck(opened(tip), undefined, M).length === 0 && selfCheck(opened(host), undefined, M).length === 0, JSON.stringify([selfCheck(opened(tip), undefined, M), selfCheck(opened(host), undefined, M)]));
     return { tip: toCss(tip, 'tip', N), box: toCss(host, 'box', N) };
   };
-  const dstr = (d) => Object.entries(d).map(([k, v]) => `${k}: ${v};`).join(' ');
-  const off = (css, sel) => dstr(ruleAt(css, new RegExp(`:where\\(\\[data-off\\]:not\\(\\[data-off="false"\\]\\)\\) > \\.ds-box__tip > ${sel.replace(/[.>]/g, '\\$&')}$`)));
-  const own = (css, sel) => dstr(ruleAt(css, `.ds-tip > ${sel}`));
+  const off = (css, sel) => (ruleAt(css, new RegExp(`:where\\(\\[data-off\\]:not\\(\\[data-off="false"\\]\\)\\) > \\.ds-box__tip > ${sel.replace(/[.>]/g, '\\$&')}$`)));
+  const own = (css, sel) => ruleAt(css, `.ds-tip > ${sel}`);
   // (1) a token on the held icon, a number override on the glyph: nothing moves on either sheet; both say so
   const p1 = pair('Opacity/80', { 'tip/info/v.opacity': 0.3 });
   ok('a held icon whose opacity is a token keeps its glyph\'s opacity on the glyph, on its own sheet and its placer\'s, and both say so',
-    /opacity: var\(--opacity-80\)/.test(own(p1.tip, '.ds-tip__info')) && /opacity: 0\.5/.test(own(p1.tip, '.ds-tip__info > .ds-tip__v')) && /opacity: 0\.3/.test(off(p1.box, '.ds-tip__info > .ds-tip__v')) && !/opacity/.test(off(p1.box, '.ds-tip__info')) && STAYS.test(p1.tip) && STAYS.test(p1.box), p1.tip + p1.box);
+    own(p1.tip, '.ds-tip__info').opacity === 'var(--opacity-80)' && own(p1.tip, '.ds-tip__info > .ds-tip__v').opacity === '0.5' && off(p1.box, '.ds-tip__info > .ds-tip__v').opacity === '0.3' && !('opacity' in off(p1.box, '.ds-tip__info')) && STAYS.test(p1.tip) && STAYS.test(p1.box), p1.tip + p1.box);
   // (2) the same, the icon overridden with a number too: still nothing moves (the held sheet's glyph keeps its own)
   const p2 = pair('Opacity/80', { 'tip/info/v.opacity': 0.3, 'tip/info.opacity': 0.6 });
   ok('…and with the icon overridden by a number: the icon 0.6, the glyph 0.3, each where it is, said',
-    /opacity: 0\.6;/.test(off(p2.box, '.ds-tip__info')) && /opacity: 0\.3;/.test(off(p2.box, '.ds-tip__info > .ds-tip__v')) && STAYS.test(p2.box), p2.box);
+    off(p2.box, '.ds-tip__info').opacity === '0.6' && off(p2.box, '.ds-tip__info > .ds-tip__v').opacity === '0.3' && STAYS.test(p2.box), p2.box);
   // (3) a number on the held icon (its sheet moved the glyph's), a token override on the glyph: the icon back to its own
   // number, the token on the glyph, said
   const p3 = pair(0.8, { 'tip/info/v.opacity': 'Opacity/30' });
   ok('…a number on the held icon, a token override on its glyph: the icon its own 0.8, the token on the glyph, said',
-    /opacity: 0\.4;/.test(own(p3.tip, '.ds-tip__info')) && !/opacity/.test(own(p3.tip, '.ds-tip__info > .ds-tip__v')) && /opacity: 0\.8;/.test(off(p3.box, '.ds-tip__info')) && /opacity: var\(--opacity-30\)/.test(off(p3.box, '.ds-tip__info > .ds-tip__v')) && STAYS.test(p3.box), p3.tip + p3.box);
+    own(p3.tip, '.ds-tip__info').opacity === '0.4' && !('opacity' in own(p3.tip, '.ds-tip__info > .ds-tip__v')) && off(p3.box, '.ds-tip__info').opacity === '0.8' && off(p3.box, '.ds-tip__info > .ds-tip__v').opacity === 'var(--opacity-30)' && STAYS.test(p3.box), p3.tip + p3.box);
 }
 { // review round 3 (2026-12-01): the pair is read from the held component at the props the instance places it at, so an
   // icon opacity a variant of it sets is the one multiplied, never its defaults'
@@ -1711,7 +1718,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const host = { component: 'Box', folder: 'box', props: { off: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', name: 'Status icon', component: 'Info', width: 16, height: 16, opacity: 0.5 }, 'tip/info/v': { kind: 'graphic', parent: 'tip/info', background: 'Icon/soft', opacity: 0.5, ...box } },
     variants: [{ when: { off: true }, set: { 'tip/info/v.opacity': 0.2 } }] };
   const css = toCss(host, 'box', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tip: tip, Box: host } });
-  ok('a renamed held icon\'s glyph opacity override goes on the icon, times the icon\'s own', has(css, /data-off/, { opacity: '0.1' }), css);
+  ok('a renamed held icon\'s glyph opacity override goes on the icon, times the icon\'s own', has(css, /^\.ds-box:where\(\[data-off\][^{]*> \.ds-box__tip > \.ds-tip__info$/, { opacity: '0.1' }), css);
 }
 { // another library's instance drawn open keeps its fixed size along its parent's flow, as Figma's fixed size does: it holds
   // only placed layers, so CSS's automatic minimum is 0 and it would shrink (a tile's radio icon drawn 4 wide, 2026-11-27)
@@ -1891,7 +1898,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     const badge = { component: 'Badge', folder: 'badge', props: {}, variants: [], anatomy: { root: { kind: 'container' } } };
     const added = (cols) => ({ component: 'Pill', folder: 'pill', props: {}, variants: [], anatomy: { root: { kind: 'container' }, badge: { kind: 'instance', parent: 'root', component: 'Badge' }, 'badge/extra': { kind: 'container', parent: 'badge', background: 'pill-fill', width: 4, height: 4, ...(cols && { collections: cols }) } } });
     const bad = toElement(added(null), 'pill', { settings, library: { Badge: badge } }), good = toElement(added({ 'pill-fill': 'Shades 1' }), 'pill', { settings, library: { Badge: badge } });
-    ok('…the markup names an inline token by its layer\'s collection, and carries one it could not name into its gaps',
+    ok('DELIBERATE (the markup\'s inline style and a gap note, which are element text, no sheet to read): …the markup names an inline token by its layer\'s collection, and carries one it could not name into its gaps',
       /background: var\(--shades-1-pill-fill\)/.test(good) && !/Pill binds/.test(good) && /frontend-build: Pill binds pill-fill, which the token build writes per collection/.test(bad), bad); }
   { const { selfDrawn } = await import('./site.mjs');
     const said = [], was = console.error; console.error = (x) => said.push(String(x));
@@ -1967,7 +1974,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // (an override the design sets on the instance there stands over that look, as in Figma: a selected split button's
   // menu button filled its own way)
   const own = { ...card, variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Hover' }, 'link.background': 'C/mine' } }] }, ownCss = toCss(own, 'card', { naming: { kind: 'element', prefix: 'ds-' }, library: { Card: own, Link: link } });
-  ok('…an override the design sets on the instance there stands over that look', /--c-mine/.test(ownCss) && !/--c-hi/.test(ownCss) && /--c-ink-hi/.test(ownCss), ownCss); }
+  ok('…an override the design sets on the instance there stands over that look', setsValue(ownCss, /--c-mine/) && !setsValue(ownCss, /--c-hi(?![\w-])/) && setsValue(ownCss, /--c-ink-hi/), ownCss); }
 { // a part placed at a point here no tree records in its variant's frame (derive's placeUnrecorded: a boolean's tree walked
   // from a copy of another width, with no constraint to rebase it by) is drawn out of the flow at no inset, and said by
   // name, never a guessed point
@@ -1976,6 +1983,6 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
   const css = toCss(derive(centredGroupSpec({ wideFlip: true, unconstrained: true })), 'panel');
   const at = sheetRules(css).filter((r) => /\[data-show-trail="false"\]\) > \.panel__group$/.test(r.sel)).map((r) => r.d)[0];
-  ok('a part placed nowhere recorded is drawn at no inset there, and said by name',
+  ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): a part placed nowhere recorded is drawn at no inset there, and said by name',
     !!at && at['inset-inline-start'] === 'unset' && at['inset-block-start'] === 'unset' && /absolute \(placeUnrecorded[^)]*\) on group/.test(css), css); }
 console.log(`${n} passed`);

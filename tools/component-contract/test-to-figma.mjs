@@ -14,6 +14,8 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
 // DELIBERATE source reads, the only ones in this file: the drawing's helpers that run only inside Figma, on the layers of a placed
 // instance (the stand-in's instances hold no layers, so a drawing offline never reaches them) are taken out by their declaration
 // line and run on hand-made nodes (`toFigmaSource`, below the last assert: what each wiring clause holds is named there)
+// (a DELIBERATE clause says two statements follow one another, whatever the line breaks and indentation between them: formatting is no contract)
+const inOrder = (src, a, b) => { const i = src.indexOf(a); return i >= 0 && src.slice(i + a.length).trimStart().startsWith(b); };
 const toFigmaSource = () => fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
 // the drawing run against the stand-in for Figma (offline-figma.mjs): what each node it makes is, and what the drawing set on it
 // (`at(name)`: the node a part of that name made); a drawing the stand-in refuses throws, said
@@ -3783,22 +3785,26 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     src.includes("catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed}"));
   ok('DELIBERATE (the layers of a placed instance, which the stand-in\'s instances do not hold): the drawing runs each override on the layers it finds inside an instance, in this order, and exposes, clips and blends as the tests above run them',
     src.includes('exposes(e, n.componentProperties, P.walked)) expose(n, e, missing, P.walked && e.exposed === true);')
-    && /clipOver\(n, e\);\n\s*const lookOver|lookOver = async \(n, e\) => \{[\s\S]{0,4000}?clipOver\(n, e\);/.test(src)
-    && src.includes("if (e.kind !== 'text' && P.fromCode) clipOver(n, e);\n    if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e);")
+    && /clipOver\(n, e\);\s*const lookOver|lookOver = async \(n, e\) => \{[\s\S]{0,4000}?clipOver\(n, e\);/.test(src)
+    && inOrder(src, "if (e.kind !== 'text' && P.fromCode) clipOver(n, e);", "if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e);")
     && src.includes("else if (P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') clipOver(n, e);")
-    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?blendLook\(n, e\);/.test(src) && src.includes("if (e.opacity != null) await num(n, 'opacity', e.opacity);\n      blendLook(n, e);")
+    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?blendLook\(n, e\);/.test(src) && inOrder(src, "if (e.opacity != null) await num(n, 'opacity', e.opacity);", "blendLook(n, e);")
     && src.includes('const blendLook = ${blendLook.toString()};')
-    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src)
+    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\s*blendLook\(n, e\);/.test(src)
     && /if \(host && \(variant\.anatomy\[host\] \|\| \{\}\)\.open\) \{ unpaintOpen\(at, e\); unstyleOpen\(at, e\); \}/.test(src)
-    && pluginCode(chipContract, {}).includes('const shownInside = ') && /nodes\[id\] = at;\n\s*shownInside\(at, e, P\.booleans, missing\);\n\s*await override\(at, e\);/.test(src));
+    && pluginCode(chipContract, {}).includes('const shownInside = ') && /nodes\[id\] = at;\s*shownInside\(at, e, P\.booleans, missing\);\s*await override\(at, e\);/.test(src));
 }
+{ // no font is named by the tool: the drawing's code (output) names none, and eval.mjs, which never draws, is read as source because no output of it is a font
+  const code = pluginCode(chipContract, {});
+  ok('no font is named in the code a drawing runs', !/['"(]Inter\b/.test(code));
+  ok('DELIBERATE (eval.mjs\'s rows come from a live file, nothing of it runs offline here to show a font): no font is named in eval.mjs', !/['"(]Inter\b/.test(fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'))); }
 { // DELIBERATE (ownFile is off in the stand-in): a drawing made inside the library's own file, which is not published: every import by key is asked of the file's
   // own components, sets, styles and variables first, listed only when the runner says the file is the library's
   const code = pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
   const at = [...code.matchAll(/figma\.(?:variables\.)?import\w+ByKeyAsync\(/g)].map((m) => m.index);
   const unowned = at.filter((i) => !/own\([^\n]*$/.test(code.slice(Math.max(0, i - 160), i)));
   const block = code.slice(code.indexOf('if (K.ownFile) {'), code.indexOf('const lib = K.vars'));
-  ok('a listing of the file that stalls or fails is never a token unbound (it is not under tried, so no patch is refused): it stops the drawing, naming itself, its silence the breaker\'s (a read of the file\'s own)', block.length > 0 && !block.includes('tried(') && block.includes("answer(what, f, 'local')"));
-  ok('every import by key is asked of the open file first, and the file is listed only when it is the library', at.length > 0 && !unowned.length && /if \(K\.ownFile\) \{/.test(code) && code.includes('getLocalVariablesAsync'));
+  ok('DELIBERATE (ownFile is off in the stand-in, the own-file block runs only in the library\'s file): a listing of the file that stalls or fails is never a token unbound (it is not under tried, so no patch is refused): it stops the drawing, naming itself, its silence the breaker\'s (a read of the file\'s own)', block.length > 0 && !block.includes('tried(') && block.includes("answer(what, f, 'local')"));
+  ok('DELIBERATE (ownFile is off in the stand-in, the own-file block runs only in the library\'s file): every import by key is asked of the open file first, and the file is listed only when it is the library', at.length > 0 && !unowned.length && /if \(K\.ownFile\) \{/.test(code) && code.includes('getLocalVariablesAsync'));
 }
 console.log(`${n}/${n} passed`);
