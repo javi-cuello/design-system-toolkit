@@ -147,7 +147,8 @@ const rootOf = (dir) => {
 // a folder outside git has no label to report under: refused, never its own name taken for one
 export const labelOf = (dir) => { const r = rootOf(dir); if (!r) throw new Error(`${dir} is not in a git repo: run bin/report from the project's repo`); return path.basename(r); };
 export { rootOf };
-// the reporter a toolkit session files under; settled by its `Report:` commit, it confirms nothing (it is the fixer)
+// the reporter a toolkit session files under: it confirms nothing (it is the fixer), so settled or ruled it is done;
+// a project repo of that name is refused, never taken for it
 export const TOOLKIT_REPORTER = 'toolkit';
 const isToolkit = (dir, toolkit) => { const r = rootOf(dir); return !!r && r === rootOf(toolkit); };
 // whether the toolkit checkout holds a commit: a reporter whose toolkit lacks the fix reruns the old code
@@ -216,7 +217,7 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
   for (const c of commits) if (c.tests) for (const id of c.ids) { const r = all.get(resolve(all, id)); if (r && !r.settledBy && settles(r, c)) r.settledBy = c.sha; }
   for (const r of all.values()) {
     r.status = r.closed ? 'closed' : r.settledBy ? 'settled' : r.triage?.class === 'ruling' ? 'routed' : 'open';
-    r.done = r.status === 'closed' || (r.status !== 'open' && r.reporters.every((p) => r.confirmed.includes(p) || (p === TOOLKIT_REPORTER && r.status === 'settled')));
+    r.done = r.status === 'closed' || (r.status !== 'open' && r.reporters.every((p) => r.confirmed.includes(p) || p === TOOLKIT_REPORTER));
     r.claimedBy = r.claim && Math.max(r.claim.at, activeAt(r.claim.session)) > now - HOUR ? r.claim.session : null;
     // a hold lasts a day: past it, the claim is the session's to settle or release again
     r.held = r.claim?.held && now - r.claim.held.at < DAY ? r.claim.held.why : null;
@@ -352,7 +353,7 @@ export function counts(all, commits = [], now = Date.now(), main = {}) {
     strays: main.strays || [],
   };
 }
-export const countsLine = (c) => `reports (bin/report): ${c.open} open${c.oldest ? ` (oldest ${c.oldest}, ${c.stale} stale)` : ''}, ${c.settled} settled awaiting their projects' confirm, ${c.multi} of ${c.settling} settling commit(s) settled more than one${c.unread ? `; settling unread (${c.unread})` : ''}${c.strays?.length ? `; ${c.strays.length} commit(s) with a Report: line git does not read as a trailer: ${c.strays.join(', ')}` : ''}`;
+export const countsLine = (c) => `reports (bin/report): ${c.open} open${c.oldest ? ` (oldest ${c.oldest}, ${c.stale} stale)` : ''}, ${c.settled} settled awaiting their reporters' confirm, ${c.multi} of ${c.settling} settling commit(s) settled more than one${c.unread ? `; settling unread (${c.unread})` : ''}${c.strays?.length ? `; ${c.strays.length} commit(s) with a Report: line git does not read as a trailer: ${c.strays.join(', ')}` : ''}`;
 
 /* The Stop hook's one refusal here: a report this session claimed, neither settled nor released. */
 export function claimNote(session, toolkit = TOOLKIT, now = Date.now()) {
@@ -439,7 +440,7 @@ export function startLines(cwd, toolkit = TOOLKIT, { session, nameOf, now = Date
     const known = [GENERAL, ...ROUTES.map(([s]) => s)].includes(name);
     const mine = known ? open.filter((r) => r.session === name) : open;
     const others = open.length - mine.length;
-    return [`Reports from projects (bin/report; §D 8), ${known ? `routed to ${name}` : 'open'}: claim one before fixing it (bin/report claim <id>); the fix lands with a test and a "Report: <id>" trailer, and neither carries a reporter's label.`,
+    return [`Reports (bin/report; §D 8), ${known ? `routed to ${name}` : 'open'}: claim one before fixing it (bin/report claim <id>); the fix lands with a test and a "Report: <id>" trailer, and neither carries a reporter's label.`,
       ...lines(mine, now).map((l) => `  ${l}`), ...(others ? [`  and ${others} others routed to other sessions (bin/report list --open)`] : []), ...unread];
   }
   const label = labelOf(cwd);
@@ -485,6 +486,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
       // reporter `toolkit`: every toolkit file is in its own repo, so no place is refused and no folder scrubbed
       const own = isToolkit(process.cwd(), TOOLKIT);
       const label = own ? TOOLKIT_REPORTER : labelOf(process.cwd()), dir = own ? null : rootOf(process.cwd());
+      if (!own && label === TOOLKIT_REPORTER) throw new Error(`a project repo named ${label} cannot report: that name is the toolkit's own reporter; rename the folder`);
       const r = open({ tool: o.tool, where: o.where, repro: o.repro, expected: o.expected, actual: o.actual, fix: o.fix }, { project: label, dir, head: git(TOOLKIT, ['rev-parse', '--short', 'HEAD']), same: o.same && resolve(all, o.same), isNew: o.new === true, main });
       if (!r.id) {
         console.error(`bin/report: reports already sit on this tool and file; say which:\n${lines(r.near).map((l, i) => `  ${l} · ${r.near[i].status}`).join('\n')}\n  the same gap: bin/report open … --same <id> (joins it; reopens it once settled)\n  another gap: bin/report open … --new`);
@@ -499,7 +501,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
       (cmd === 'claim' ? claim : release)(id, session);
       console.log(`${id} ${cmd === 'claim' ? 'claimed' : 'released'}`);
     } else if (cmd === 'triage') { triage(id, o._[1], typeof o.note === 'string' ? o.note : ''); console.log(`${id} triaged ${o._[1]}${o._[1] === 'ruling' ? ': routed back to its reporters' : ''}`); }
-    else if (cmd === 'confirm') { const label = labelOf(process.cwd()); confirm(id, label, TOOLKIT, main); console.log(`${id} confirmed by ${label}`); }
+    else if (cmd === 'confirm') { if (isToolkit(process.cwd(), TOOLKIT)) throw new Error('the toolkit confirms nothing: a report it filed is done once settled'); const label = labelOf(process.cwd()); confirm(id, label, TOOLKIT, main); console.log(`${id} confirmed by ${label}`); }
     else if (cmd === 'close') { close(id, o.why, o.same); console.log(`${id} closed${o.same ? `: a repeat joins ${o.same}` : ''}`); }
     else if (cmd === 'migrate') { const m = migrate(); console.log(m.length ? m.map(([a, b]) => `${a} → ${b}`).join('\n') : 'nothing to migrate'); }
     else if (cmd === 'list') {

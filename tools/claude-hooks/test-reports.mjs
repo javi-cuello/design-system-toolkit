@@ -148,6 +148,16 @@ test('confirm closes a settled report for the project that runs it', () => {
   assert.equal(R.fold(R.events(), R.settling(tk)).get(own).done, false, 'open, it is not done');
   commit(tk, 'tests/own.md', `fix\n\nReport: ${own}`);
   assert.equal(R.fold(R.events(), R.settling(tk)).get(own).done, true);
+  // ruled, it is done too: no confirm will ever come from it; beside a project, only the project's confirm is waited on
+  const ruled = O({ tool: 't', where: 'd', repro: 'r', expected: 'e', actual: 'a' }, { project: R.TOOLKIT_REPORTER, head: 'h', at: 0 }).id;
+  R.triage(ruled, 'ruling', '');
+  assert.equal(R.fold(R.events(), R.settling(tk)).get(ruled).done, true);
+  const both = O({ tool: 't', where: 'e', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
+  O({ tool: 't', where: 'e', repro: 'r', expected: 'e', actual: 'a' }, { project: R.TOOLKIT_REPORTER, head: 'h', at: 0, same: both });
+  commit(tk, 'tests/both.md', `fix\n\nReport: ${both}`);
+  assert.equal(R.fold(R.events(), R.settling(tk)).get(both).done, false, 'the project has not confirmed');
+  R.confirm(both, 'proj', tk);
+  assert.equal(R.fold(R.events(), R.settling(tk)).get(both).done, true);
 });
 
 test('the toolkit lists open reports by reporters, then age, stale past 14 days', () => {
@@ -382,10 +392,15 @@ test('the reporter\'s folder never reaches what a report says; a place in the pr
   const out = cli(loose, ...OPEN);
   assert.notEqual(out.status, 0); assert.match(out.stderr, /not in a git repo/);
   // a toolkit session files a gap in another session's path like a project, under `toolkit`, its own files not refused
-  const own = cli(path.resolve(HERE, '../..'), ...OPEN, '--new'); // acme-site's report above sits on the same file
+  // (its own folder named in --where and --repro: not refused, not scrubbed)
+  const kit = path.resolve(HERE, '../..');
+  const own = cli(kit, 'open', '--tool', 'parity', '--where', `${kit}/tools/parity/run.mjs:10`, '--repro', `cd ${kit} && node tools/parity/run.mjs`, '--expected', '4px', '--actual', '5px', '--new'); // acme-site's report above sits on the same file
   assert.equal(own.status, 0, own.stderr);
   const filed = R.fold(R.events()).get(own.stdout.slice(0, 8));
-  assert.deepEqual([filed.reporters, filed.where, filed.repro], [['toolkit'], 'tools/parity/run.mjs:10', 'node tools/parity/run.mjs']);
+  assert.deepEqual([filed.reporters, filed.where, filed.repro], [['toolkit'], 'tools/parity/run.mjs:10', `cd ${kit} && node tools/parity/run.mjs`]);
+  assert.match(cli(kit, 'confirm', filed.id).stderr, /the toolkit confirms nothing/);
+  const named = cli(repo('toolkit'), ...OPEN, '--new');
+  assert.notEqual(named.status, 0); assert.match(named.stderr, /a project repo named toolkit/);
   // a label is the push's name check's: project-names.sh matches it inside identifiers (test-pre-push-names.mjs)
   assert.match(fs.readFileSync(path.join(HERE, '../toolkit-check/project-names.sh'), 'utf8'), /inside\s+(#\s+)?an identifier/);
 });
