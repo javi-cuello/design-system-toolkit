@@ -40,7 +40,7 @@ Second, files the session wrote but did not commit block the turn once. See [The
 
 ## Reports from projects
 
-A project session that finds a gap in a toolkit tool reports it. It never works around the gap in its own code (toolkit-standard §D 8).
+A project session that finds a gap in a toolkit tool reports it. It never works around the gap in its own code (toolkit-standard §D 8). A toolkit session reports a gap in a path another session owns the same way.
 
 ```sh
 bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected "…" --actual "…"

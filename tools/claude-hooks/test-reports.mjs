@@ -143,6 +143,11 @@ test('confirm closes a settled report for the project that runs it', () => {
   assert.equal(got.done, true);
   assert.deepEqual(R.forProject(R.fold(R.events(), R.settling(tk)), 'proj'), []);
   assert.notEqual(cli(p, 'confirm', 'ffffffff').status, 0, 'an unknown id is refused');
+  // a report the toolkit filed is done once its fix settles it: the fixer confirms nothing
+  const own = O({ tool: 't', where: 'c', repro: 'r', expected: 'e', actual: 'a' }, { project: R.TOOLKIT_REPORTER, head: 'h', at: 0 }).id;
+  assert.equal(R.fold(R.events(), R.settling(tk)).get(own).done, false, 'open, it is not done');
+  commit(tk, 'tests/own.md', `fix\n\nReport: ${own}`);
+  assert.equal(R.fold(R.events(), R.settling(tk)).get(own).done, true);
 });
 
 test('the toolkit lists open reports by reporters, then age, stale past 14 days', () => {
@@ -376,8 +381,11 @@ test('the reporter\'s folder never reaches what a report says; a place in the pr
   const loose = fs.mkdtempSync(path.join(TMP, 'loose-'));
   const out = cli(loose, ...OPEN);
   assert.notEqual(out.status, 0); assert.match(out.stderr, /not in a git repo/);
-  const own = cli(path.resolve(HERE, '../..'), ...OPEN);
-  assert.notEqual(own.status, 0); assert.match(own.stderr, /never from the toolkit/);
+  // a toolkit session files a gap in another session's path like a project, under `toolkit`, its own files not refused
+  const own = cli(path.resolve(HERE, '../..'), ...OPEN, '--new'); // acme-site's report above sits on the same file
+  assert.equal(own.status, 0, own.stderr);
+  const filed = R.fold(R.events()).get(own.stdout.slice(0, 8));
+  assert.deepEqual([filed.reporters, filed.where, filed.repro], [['toolkit'], 'tools/parity/run.mjs:10', 'node tools/parity/run.mjs']);
   // a label is the push's name check's: project-names.sh matches it inside identifiers (test-pre-push-names.mjs)
   assert.match(fs.readFileSync(path.join(HERE, '../toolkit-check/project-names.sh'), 'utf8'), /inside\s+(#\s+)?an identifier/);
 });

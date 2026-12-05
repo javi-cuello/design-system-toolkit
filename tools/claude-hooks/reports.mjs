@@ -9,7 +9,8 @@
  *                                                 aside) and a random part, never by its wording: where open or settled ones
  *                                                 sit on that tool and file, open lists them and asks for --same <id> (join
  *                                                 it, or reopen it once settled) or --new. The reporter's folder becomes
- *                                                 <project>; its label is kept out by the push's name check (§D 6)
+ *                                                 <project>; its label is kept out by the push's name check (§D 6). Run in
+ *                                                 the toolkit (a gap in another session's path), the reporter is `toolkit`
  *   bin/report claim <id> | release <id>          the session working on it (CLAUDE_CODE_SESSION_ID); only it releases
  *   bin/report hold <id> --why "…"                its claimer, while the fix waits on something outside it: the Stop
  *                                                 hook leaves the claim alone for a day, and lists it as held
@@ -146,6 +147,8 @@ const rootOf = (dir) => {
 // a folder outside git has no label to report under: refused, never its own name taken for one
 export const labelOf = (dir) => { const r = rootOf(dir); if (!r) throw new Error(`${dir} is not in a git repo: run bin/report from the project's repo`); return path.basename(r); };
 export { rootOf };
+// the reporter a toolkit session files under; settled by its `Report:` commit, it confirms nothing (it is the fixer)
+export const TOOLKIT_REPORTER = 'toolkit';
 const isToolkit = (dir, toolkit) => { const r = rootOf(dir); return !!r && r === rootOf(toolkit); };
 // whether the toolkit checkout holds a commit: a reporter whose toolkit lacks the fix reruns the old code
 const holds = (toolkit, sha) => { try { execFileSync('git', ['-C', toolkit, 'merge-base', '--is-ancestor', sha, 'HEAD'], { stdio: 'ignore' }); return true; } catch { return false; } };
@@ -213,7 +216,7 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
   for (const c of commits) if (c.tests) for (const id of c.ids) { const r = all.get(resolve(all, id)); if (r && !r.settledBy && settles(r, c)) r.settledBy = c.sha; }
   for (const r of all.values()) {
     r.status = r.closed ? 'closed' : r.settledBy ? 'settled' : r.triage?.class === 'ruling' ? 'routed' : 'open';
-    r.done = r.status === 'closed' || (r.status !== 'open' && r.reporters.every((p) => r.confirmed.includes(p)));
+    r.done = r.status === 'closed' || (r.status !== 'open' && r.reporters.every((p) => r.confirmed.includes(p) || (p === TOOLKIT_REPORTER && r.status === 'settled')));
     r.claimedBy = r.claim && Math.max(r.claim.at, activeAt(r.claim.session)) > now - HOUR ? r.claim.session : null;
     // a hold lasts a day: past it, the claim is the session's to settle or release again
     r.held = r.claim?.held && now - r.claim.held.at < DAY ? r.claim.held.why : null;
@@ -478,8 +481,10 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     const id = given ? resolve(all, given) : given;
     if (id !== given) console.log(`${given} is now ${id}`);
     if (cmd === 'open') {
-      if (isToolkit(process.cwd(), TOOLKIT)) throw new Error('open is run from the project that found the gap, never from the toolkit: the toolkit fixes what it finds itself');
-      const label = labelOf(process.cwd()), dir = rootOf(process.cwd());
+      // a toolkit session files a gap in a path another session owns (one writer per path) as a project does, its
+      // reporter `toolkit`: every toolkit file is in its own repo, so no place is refused and no folder scrubbed
+      const own = isToolkit(process.cwd(), TOOLKIT);
+      const label = own ? TOOLKIT_REPORTER : labelOf(process.cwd()), dir = own ? null : rootOf(process.cwd());
       const r = open({ tool: o.tool, where: o.where, repro: o.repro, expected: o.expected, actual: o.actual, fix: o.fix }, { project: label, dir, head: git(TOOLKIT, ['rev-parse', '--short', 'HEAD']), same: o.same && resolve(all, o.same), isNew: o.new === true, main });
       if (!r.id) {
         console.error(`bin/report: reports already sit on this tool and file; say which:\n${lines(r.near).map((l, i) => `  ${l} · ${r.near[i].status}`).join('\n')}\n  the same gap: bin/report open … --same <id> (joins it; reopens it once settled)\n  another gap: bin/report open … --new`);
