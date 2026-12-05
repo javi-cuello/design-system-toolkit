@@ -117,10 +117,13 @@ function trash(dir, id, title) {
   return to;
 }
 
-const NAMING = new Set(['custom-title', 'agent-name']);
+// what a conversation holds: a transcript with none of these is a stub, whatever else Claude Code writes at a start
+// (2026-12-05: `claude --resume <name>` wrote mode and session-owner records beside the name, and its stub stayed in
+// the picker beside the real session, read as more than names)
+const CONTENT = new Set(['user', 'assistant', 'summary']);
 
-/* A /clear followed by /resume or by quitting, before any prompt, leaves the new session as a stub: its
-   name and nothing else, listed in the picker beside the real one (2026-11-30). At any session's start or
+/* A /clear followed by /resume or by quitting, before any prompt, and `claude --resume <name>` itself (it
+   names its new session before the picker opens), leave the new session as a stub: its name and no message, listed in the picker beside the real one (2026-11-30). At any session's start or
    prompt, a stub of any name goes to the Trash when a transcript with more than names carries the same
    name: it holds nothing to lose, and the name stays. Checking only the calling session's own name left a
    stub until that name's next prompt, after a checkout then /clear, for hours (2026-12-04). A stub open now
@@ -141,7 +144,7 @@ export function pruneStubs(transcript) {
       const records = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
       const t = records.filter((r) => r.type === 'custom-title').at(-1)?.customTitle;
       if (!t) continue;
-      if (!records.every((r) => NAMING.has(r.type))) { named.add(t); continue; }
+      if (records.some((r) => CONTENT.has(r.type))) { named.add(t); continue; }
       if (id !== self && Date.now() - st.mtimeMs >= 60_000) stubs.set(id, t);
     } catch { /* a torn or unreadable file: left alone */ }
   }

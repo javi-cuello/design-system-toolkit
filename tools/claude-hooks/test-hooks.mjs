@@ -284,6 +284,8 @@ test('every other copy of the running session\'s name goes to the Trash with its
   const talk = session(0, [title(id(0)), JSON.stringify({ type: 'user', message: 'hi' })]);
   session('b', [title(id('b'), 'kb-other'), JSON.stringify({ type: 'user', message: 'hi' })]);
   session('c', [title(id('c'), 'kb-other'), agent(id('c'), 'kb-other')]);
+  // the stub `claude --resume <name>` leaves: the name, the mode and the owner, no message
+  session('d', [title(id('d'), 'kb-other'), agent(id('d'), 'kb-other'), JSON.stringify({ type: 'mode', mode: 'normal', sessionId: id('d') }), JSON.stringify({ type: 'session-owner', via: 'login', sessionId: id('d') })]);
   fs.writeFileSync(path.join(dir, `${'a'.repeat(8)}-aaaa-aaaa-aaaa-${'a'.repeat(12)}.jsonl`), '{"type":"custom-title","customTitle":"toolkit-kb"}\n{"ty');
   const big = session(6, [title(id(6)), JSON.stringify({ type: 'agent-name', agentName: 'toolkit-kb', pad: 'x'.repeat(5000) })]);
   const old = Date.now() / 1000 - 120;
@@ -296,6 +298,7 @@ test('every other copy of the running session\'s name goes to the Trash with its
   assert.equal(fs.existsSync(path.join(dir, id(8))), false);
   assert.ok(fs.readdirSync(trash).some((d) => fs.existsSync(path.join(trash, d, id(8)))));
   assert.equal(fs.existsSync(path.join(dir, `${id('c')}.jsonl`)), false, "another name's stub goes when its name has a real transcript");
+  assert.equal(fs.existsSync(path.join(dir, `${id('d')}.jsonl`)), false, 'a resume\'s stub, its mode and owner beside the name, goes too');
   for (const f of [`${id(9)}.jsonl`, path.basename(talk), `${'a'.repeat(8)}-aaaa-aaaa-aaaa-${'a'.repeat(12)}.jsonl`, `${id(2)}.jsonl`]) assert.equal(fs.existsSync(path.join(dir, f)), true, f);
   fs.rmSync(dir, { recursive: true, force: true });
 });
