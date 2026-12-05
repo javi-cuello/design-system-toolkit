@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCHED = path.join(HERE, 'check-parallel.mjs');
@@ -130,5 +130,23 @@ fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {
   try { process.kill(Number(fs.readFileSync(pidFile, 'utf8')), 'SIGKILL'); } catch { /* gone */ }
 }
 
+// The longest step by its last run starts first, an unknown one counting as longest; the output stays in list order and
+// each step's time is written back over the last.
+{
+  const { pick } = await import(pathToFileURL(SCHED).href);
+  const P = [{ fields: ['a'] }, { fields: ['b'] }, { fields: ['c'] }], yes = () => true;
+  assert.equal(pick(P, yes, null), 0, 'no durations: the list order');
+  assert.equal(pick(P, yes, { a: 10, b: 500, c: 100 }), 1, 'the longest last run first');
+  assert.equal(pick(P, yes, { a: 10, b: 500 }), 2, 'a step never timed counts as longest');
+  assert.equal(pick(P, (s, j) => j !== 1, { a: 10, b: 500, c: 100 }), 2, 'only among the steps that may start');
+  const dur = path.join(fs.mkdtempSync(path.join(tmp, 'dur-')), 'durations.json');
+  fs.writeFileSync(dur, JSON.stringify({ 'a\t-\tok': 10, 'b\t-\tok': 500, 'c\t-\tok': 100 }));
+  const d = run([['-', 'a', '-', 'ok'], ['-', 'b', '-', 'ok'], ['-', 'c', '-', 'ok']], ['--workers', '1', '--durations', dur]);
+  assert.ok(d.at('b') < d.at('c') && d.at('c') < d.at('a'), 'one worker starts b, c, a: longest first');
+  assert.equal(d.out, 'a first line\na last line\nb first line\nb last line\nc first line\nc last line\n', 'the output still in list order');
+  const next = JSON.parse(fs.readFileSync(dur, 'utf8'));
+  assert.ok(['a', 'b', 'c'].every((n) => Number.isFinite(next[`${n}\t-\tok`]) && next[`${n}\t-\tok`] !== { a: 10, b: 500, c: 100 }[n]), 'each step\'s time written back');
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('ok check scheduler: 24 assertions');
+console.log('ok check scheduler: 31 assertions');

@@ -2,7 +2,7 @@
 /*
  * bin/check's scheduler: runs its steps a few at a time, and prints them as a serial run would.
  *
- *   node tools/toolkit-check/check-parallel.mjs [--workers N] [--limit tag=n]… --state <dir> -- <runner…>
+ *   node tools/toolkit-check/check-parallel.mjs [--workers N] [--limit tag=n]… [--durations <file>] --state <dir> -- <runner…>
  *
  * stdin: one step per line, `<shares>\t<field>\t…`; each runs as `<runner…> <field>…`, with TOOLKIT_CHECK_STATE set to
  * a path of its own: the step writes its failed names to `<path>.failed` and its skipped ones to `<path>.skipped`.
@@ -13,12 +13,16 @@
  * started first when it fits, while a worker stays for the list's own order: that lane is the run's floor
  * (2026-11-24: the 42 Chrome steps took 358-444 s of an 823 s serial run).
  *
+ * Of the steps that may start, the longest by its last run starts first (--durations: a JSON file of each step's last
+ * milliseconds, keyed by its fields, rewritten at the end; a step never timed counts as longest, so it is learnt at
+ * once): a long step started last holds the whole run past the floor (2026-12-04: holds of 11–24 min against a 381 s
+ * floor, the first fitting step started, not the longest). Without the file, the list's order, as before.
  * Each step's stdout and stderr are kept apart, as a serial run keeps them, and printed whole, in list order, once it
  * and every step before it ended, so the output reads as a serial run's. At the end <dir>/failed and <dir>/skipped
  * hold every step's names in list order; a step that exited non-zero and named nothing is named there, never lost.
  * A step that runs past a ceiling is killed, its whole process group (a headless Chrome child included), and named a
  * failure with the ceiling and the elapsed time; it is noted for bin/land's one re-run like any red step
- * (TOOLKIT_CHECK_RERUN_FILE). The ceiling is 30 min: no step's duration is kept, so none can scale it
+ * (TOOLKIT_CHECK_RERUN_FILE). The ceiling is 30 min, the same for every step: the durations kept only order the start
  * (2026-12-05: a step hung 5 h 20 min at 0% CPU and held the measuring lock). TOOLKIT_CHECK_STEP_CEILING_MS overrides it.
  * Every live step's group pid is a file in <dir>/pids, so bin/check's EXIT trap kills what a crashed or signalled
  * scheduler left; still open: a SIGKILL of bin/check itself, which no trap sees. A group is killed only while its step
@@ -34,30 +38,44 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export function parseArgs(argv) {
-  const o = { workers: 2, limits: {}, state: null, runner: [] };
+  const o = { workers: 2, limits: {}, state: null, runner: [], durations: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { o.runner = argv.slice(i + 1); break; }
     if (a === '--workers') o.workers = Number(argv[++i]);
     else if (a === '--limit') { const [t, n] = String(argv[++i]).split('='); o.limits[t] = Number(n); }
     else if (a === '--state') o.state = argv[++i];
+    else if (a === '--durations') o.durations = argv[++i];
     else return { error: `unknown option ${a}` };
   }
   if (!Number.isInteger(o.workers) || o.workers < 1) return { error: 'workers must be a whole number, at least 1' };
   if (Object.values(o.limits).some((n) => !Number.isInteger(n) || n < 1)) return { error: 'a limit is tag=n, n at least 1' };
-  if (!o.state || !o.runner.length) return { error: 'usage: check-parallel.mjs [--workers N] [--limit tag=n] --state <dir> -- <runner…>' };
+  if (!o.state || !o.runner.length) return { error: 'usage: check-parallel.mjs [--workers N] [--limit tag=n] [--durations <file>] --state <dir> -- <runner…>' };
   return o;
 }
 
 const tagsOf = (s) => (s === '-' ? [] : !s || s === 'alone' ? ['alone'] : s.split(',').filter(Boolean));
 
 export const DEFAULT_CEILING_MS = 30 * 60 * 1000; // a step's ceiling: chosen 2026-12-05 after a step hung 5h20m at 0% CPU; the slowest steps take minutes
+export const keyOf = (s) => s.fields.join('\t');
+/* The index in `pending` of the step to start among those `ok` accepts: the longest by `last` (key → ms; unknown counts
+   as longest), the list's order breaking ties; -1 where none. With no durations, the first, as the list orders them. */
+export function pick(pending, ok, last) {
+  let best = -1, bestMs = -1;
+  for (let j = 0; j < pending.length; j++) {
+    if (!ok(pending[j], j)) continue;
+    if (!last) return j;
+    const ms = Object.hasOwn(last, keyOf(pending[j])) ? last[keyOf(pending[j])] : Infinity;
+    if (ms > bestMs) { best = j; bestMs = ms; }
+  }
+  return best;
+}
 const alive = new Set(); // process groups of the steps running now, killed with the scheduler
 const killGroup = (pid) => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone already */ } };
 const fmt = (ms) => (ms < 120000 ? `${Math.round(ms / 100) / 10} s` : `${Math.round(ms / 6000) / 10} min`);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { for (const p of alive) killGroup(p); process.exit(128); });
 
-export function schedule({ steps, workers, limits, state, runner, ceilingMs = Number(process.env.TOOLKIT_CHECK_STEP_CEILING_MS) || DEFAULT_CEILING_MS, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s) }) {
+export function schedule({ steps, workers, limits, state, runner, last = null, ceilingMs = Number(process.env.TOOLKIT_CHECK_STEP_CEILING_MS) || DEFAULT_CEILING_MS, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s) }) {
   const pids = path.join(state, 'pids'); fs.mkdirSync(pids, { recursive: true });
   const held = {}; // tag -> how many running steps hold it
   const running = new Set();
@@ -81,8 +99,8 @@ export function schedule({ steps, workers, limits, state, runner, ceilingMs = Nu
         // …but one worker is always left to the list's own order: with chrome=2 and two workers, the Chrome steps took
         // both, and nothing else (the first step's output with it) moved until all 34 had run (2026-11-24)
         const busy = [...running].filter(counted).length;
-        let k = busy < workers - 1 ? pending.findIndex((s, j) => j < open && counted(s) && fits(s)) : -1;
-        if (k < 0) k = pending.findIndex((s, j) => j < open && fits(s));
+        let k = busy < workers - 1 ? pick(pending, (s, j) => j < open && counted(s) && fits(s), last) : -1;
+        if (k < 0) k = pick(pending, (s, j) => j < open && fits(s), last);
         if (k < 0) break;
         const s = pending.splice(k, 1)[0];
         running.add(s); for (const t of s.tags) held[t] = (held[t] || 0) + 1;
@@ -106,7 +124,7 @@ export function schedule({ steps, workers, limits, state, runner, ceilingMs = Nu
             const rf = process.env.TOOLKIT_CHECK_RERUN_FILE; // the step died before it could note itself
             if (rf) try { fs.appendFileSync(rf, s.fields.join('\t') + '\n'); } catch { /* the re-run is a courtesy */ }
           } else if (code !== 0 && !failed) failed = `step ${s.i + 1} (${s.fields.join(' ')}) ended with exit ${code} and no result\n`;
-          done[s.i] = { out, err, failed, skipped: read('.skipped') };
+          done[s.i] = { out, err, failed, skipped: read('.skipped'), ms: killed !== null ? null : Number((process.hrtime.bigint() - t0) / 1000000n) };
           flush();
           if (printed === steps.length) resolve(done); else pump();
         };
@@ -123,7 +141,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const o = parseArgs(process.argv.slice(2));
   if (o.error) { console.error(`check-parallel: ${o.error}`); process.exit(2); }
   const steps = fs.readFileSync(0, 'utf8').split('\n').filter((l) => l.trim()).map((l) => { const [shares, ...fields] = l.split('\t'); return { shares, fields }; });
-  const done = await schedule({ ...o, steps });
+  let last = null;
+  if (o.durations) { try { last = JSON.parse(fs.readFileSync(o.durations, 'utf8')); } catch { last = {}; } }
+  const done = await schedule({ ...o, steps, last });
+  // each step's time this run, over its last (a killed step keeps its last: its ceiling says nothing of its length)
+  if (o.durations) {
+    const next = { ...last }; done.forEach((d, i) => { if (Number.isFinite(d.ms)) next[keyOf(steps[i])] = d.ms; });
+    try { const tmp = `${o.durations}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(next)); fs.renameSync(tmp, o.durations); } catch { /* the order is a courtesy */ }
+  }
   fs.writeFileSync(path.join(o.state, 'failed'), done.map((d) => d.failed).join(''));
   fs.writeFileSync(path.join(o.state, 'skipped'), done.map((d) => d.skipped).join(''));
 }

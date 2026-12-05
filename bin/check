@@ -958,7 +958,9 @@ else
     # a crashed or signalled scheduler leaves its detached step groups: kill what pids/ still records
     trap 'for p in "$ST"/pids/*; do [ -e "$p" ] && kill -9 -- "-${p##*/}" 2>/dev/null; done; rm -rf "$ST"' EXIT
     trap 'exit 130' INT TERM
-    steps_list | TOOLKIT_CHECK_FIX="$FIX" node tools/toolkit-check/check-parallel.mjs --workers "$WORKERS" --limit "$LIMITS" --state "$ST" -- sh "$REPO/bin/check" --step
+    # the longest step first, by each step's last time, kept beside the land queue for every checkout and worktree
+    DUR="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/check-durations.json"
+    steps_list | TOOLKIT_CHECK_FIX="$FIX" node tools/toolkit-check/check-parallel.mjs --workers "$WORKERS" --limit "$LIMITS" --durations "$DUR" --state "$ST" -- sh "$REPO/bin/check" --step
     gather "$ST" $?
     rm -rf "$ST"; trap - EXIT
 fi
