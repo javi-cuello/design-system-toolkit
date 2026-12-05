@@ -88,6 +88,13 @@ try {
   const g = figma.createFrame(); g.__refuses = ['itemReverseZIndex'];
   let said = null; try { g.itemReverseZIndex = true; } catch (e) { said = e.message; }
   ok('…a write a case says is refused throws, naming it', /in set_itemReverseZIndex: refused/.test(said || ''), said);
+  // (a variable of a type its field does not take: Figma refuses it; where `types` does not name the variable, it is taken)
+  { const T = fakeFigma({ types: { 'k-num': 'FLOAT', 'k-bool': 'BOOLEAN', 'k-col': 'COLOR' } }).figma, fr = T.createFrame();
+    const tries = async (f, key) => { try { fr.setBoundVariable(f, await T.variables.importVariableByKeyAsync(key)); return null; } catch (e) { return e.message; } };
+    const bad = [await tries('visible', 'k-num'), await tries('width', 'k-bool'), await tries('paddingLeft', 'k-col')], good = [await tries('visible', 'k-bool'), await tries('width', 'k-num'), await tries('paddingLeft', 'k-num'), await tries('width', 'k-other')];
+    let paint = null; try { T.variables.setBoundVariableForPaint({ type: 'SOLID' }, 'color', await T.variables.importVariableByKeyAsync('k-num')); } catch (e) { paint = e.message; }
+    ok('a variable is taken only on a field of its type: visible a BOOLEAN, a paint a COLOR, the rest FLOAT; one `types` does not name is taken anywhere',
+      bad.every((x) => /cannot be bound/.test(x || '')) && good.every((x) => x === null) && /cannot be bound/.test(paint || ''), JSON.stringify([bad, good, paint])); }
 }
 
 // an accept gives up a component accepted as the same only by name; a check says it as lost, a stale one too

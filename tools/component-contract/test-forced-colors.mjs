@@ -12,7 +12,7 @@ import { png } from '../parity/shots.mjs';
 
 let n = 0, bad = 0;
 const ok = (name, cond, more = '') => { n++; if (!cond) bad++; console.log(`${cond ? 'ok' : 'not ok'} ${name}${cond ? '' : ` ${more}`}`); };
-if (!fs.existsSync(findChrome())) { console.log('skip: no Chrome'); process.exit(0); }
+if (!fs.existsSync(findChrome())) { console.log('skip: no Chrome'); process.exit(77); } // a skip: bin/check says "skip", never "ok"
 
 const naming = { naming: { kind: 'class', prefix: 'ds-', part: '__' } };
 // (the outside ring beside an effect style is a shadow layer; alone it is an outline already, nothing to test)

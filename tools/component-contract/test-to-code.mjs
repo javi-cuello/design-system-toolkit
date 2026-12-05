@@ -13,6 +13,39 @@ import { fillCss, fillsFromCss, smoothingToCss } from './rules.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
+/* A sheet as the browser reads it: one entry per selector of each rule (a comma group split where not inside brackets), with its
+   declarations by property (the last of a property winning), the at-rule it sits in (`at`: a @media or @supports, never the
+   @layer wrapper) and the conditions its selector holds (`when`: each pseudo-class and attribute). A test asks what a rule
+   declares, never what the text holds (2026-12-05: a regex over the sheet passed a value written in another rule). */
+const sheetRules = (css) => {
+  const out = [], stack = [], src = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  let from = 0;
+  for (let i = 0; i < src.length; i++) {
+    if (src[i] === '{') { stack.push(src.slice(from, i).trim().replace(/\s+/g, ' ')); from = i + 1; }
+    else if (src[i] === '}') {
+      const sel = stack.pop(), body = src.slice(from, i);
+      if (sel && !sel.startsWith('@') && body.trim()) {
+        const d = Object.fromEntries(body.split(';').map((x) => x.trim()).filter(Boolean).map((x) => [x.slice(0, x.indexOf(':')).trim(), x.slice(x.indexOf(':') + 1).trim()]));
+        const at = stack.filter((x) => x.startsWith('@') && !x.startsWith('@layer')).join(' ');
+        let depth = 0, cut = [''];
+        for (const ch of sel) { if ('([' .includes(ch)) depth++; if (')]'.includes(ch)) depth--; if (ch === ',' && !depth) cut.push(''); else cut[cut.length - 1] += ch; }
+        for (const one of cut.map((x) => x.trim()).filter(Boolean)) out.push({ sel: one, at, when: one.match(/::?[\w-]+(?:\([^)]*\))?|\[[^\]]+\]/g) || [], d });
+      }
+      from = i + 1;
+    } else if (src[i] === ';' && !stack.some((x) => !x.startsWith('@'))) from = i + 1;
+  }
+  return out;
+};
+// what the rules whose selector matches `sel` declare, together (a later one's property replacing an earlier one's): only the
+// unconditional ones (no at-rule, no pseudo-class or attribute in the selector) unless `any`, or `when` (a regex over a rule's conditions)
+const declaredAt = (css, sel, { any = false, when = null } = {}) => Object.assign({}, ...sheetRules(css)
+  .filter((r) => (sel instanceof RegExp ? sel.test(r.sel) : r.sel === sel) && (any || (when ? r.when.some((w) => when.test(w)) : !r.at && !r.when.length))).map((r) => r.d));
+
+{ const sheet = '@layer c { .a { x: 1; z: 1 } .a:hover { x: 2 } .a:where([data-on]) { z: 4 } @media (forced-colors: active) { .a { x: 3 } } .a, .b:where(:is(.q, .r)) { y: 1 } }';
+  const g = (sel, o) => declaredAt(sheet, sel, o);
+  ok('declaredAt reads the unconditional rules of a selector, a comma group split, and says a pseudo-class or at-rule only when asked',
+    g(/^\.a$/).x === '1' && g(/^\.a$/).y === '1' && g(/^\.a$/).z === '1' && !('y' in g(/^\.b/)) && g(/^\.b/, { any: true }).y === '1'
+    && g(/^\.a/, { when: /hover/ }).x === '2' && g(/^\.a$/, { any: true }).x === '3' && sheetRules(sheet).find((r) => r.at).at === '@media (forced-colors: active)'); }
 
 /* A button by its name, however written; never a radio, a group of buttons, or one that holds a button. */
 const buttons = ['Button', 'Icon button', 'IconButton', 'Button_Primary', 'Close button', 'Compact button'];
@@ -69,7 +102,10 @@ ok('auto layout is flex: direction, gap, padding (shortest form), alignment, eac
 { const lay = (p) => ({ direction: 'row', gap: 0, padding: p });
   const c = { contract: 1, component: 'Pad', props: { size: { type: 'enum', values: ['a', 'b'], default: 'a' } }, anatomy: { root: { kind: 'container', layout: lay({ top: 4, end: 12, bottom: 4, start: 8 }) } }, variants: [{ when: { size: 'b' }, set: { 'root.layout': lay({ top: 4, end: 4, bottom: 4, start: 4 }) } }] };
   const css = toCss(c, 'pad', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-  ok('a symmetric layer after an asymmetric one writes the shorthand, and no rule holds a logical longhand beside a padding reset', /padding-inline: 0\.5rem 0\.75rem/.test(css) && /\[data-size="b"\][^{]*\{[^}]*padding: 0\.25rem/.test(css) && !/padding-(block|inline)[^}]*padding: unset/.test(css), css); }
+  const rs = sheetRules(css);
+  ok('a symmetric layer after an asymmetric one writes the shorthand, and no rule holds a logical longhand beside a padding reset',
+    declaredAt(css, /^\.ds-pad$/)['padding-inline'] === '0.5rem 0.75rem' && declaredAt(css, /\[data-size="b"\]/, { any: true }).padding === '0.25rem'
+    && !rs.some((r) => ('padding-block' in r.d || 'padding-inline' in r.d) && ('padding' in r.d)), css); }
 // covers to-code: size-hug
 ok('a hugging outer box is inline-flex, as it sits in a line of text', decl({ layout: {}, width: 'hug' }, { holds: true, root: true }).display === 'inline-flex');
 // covers to-code: size-fill-main size-fill-cross
@@ -559,11 +595,11 @@ ok('a reordering variant writes each child\'s order', /__texts > \.ds-chip__a \{
   const pin = { contract: 1, component: 'Pin', props: { swapped: { type: 'boolean', default: false, axis: true } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, a: flowAt(0), x: absAt(1), y: absAt(2), b: flowAt(3) },
     variants: [{ when: { swapped: true }, set: { 'x.order': 2, 'y.order': 1 } }] };
   const css = toCss(pin, 'pin', { naming: ELEMENT }), mk = toElement(pin, 'pin', { naming: ELEMENT, library: {} });
-  ok('a part out of the flow says no CSS order: it moves nothing there', !/\[data-part="[xy]"\] \{[^}]*order:/.test(css));
+  ok('a part out of the flow says no CSS order: it moves nothing there', !sheetRules(css).some((r) => /\[data-part="[xy]"\]$/.test(r.sel) && 'order' in r.d), css);
   ok('two parts out of the flow between two in it, which a variant swaps: the browser paints each variant in the design\'s order',
     paints(mk, css, ['a', 'x', 'y', 'b'], null) === 'a,x,y,b' && paints(mk, css, ['a', 'x', 'y', 'b'], '[swapped]') === 'a,y,x,b' && selfCheck(pin).length === 0);
   // covers to-code: css-z-index
-  ok('the box whose children say a z-index is isolated, so they stack within it', /ds-pin \{[^}]*isolation: isolate;/.test(css));
+  ok('the box whose children say a z-index is isolated, so they stack within it', sheetRules(css).some((r) => /ds-pin$/.test(r.sel) && r.d.isolation === 'isolate'), css);
   // over every child in the flow, in the markup's order: the browser paints it so with nothing said
   const over = { ...pin, anatomy: { ...pin.anatomy, x: absAt(2), y: absAt(3), b: flowAt(1) }, variants: [] };
   const ocss = toCss(over, 'pin', { naming: ELEMENT });
@@ -1452,10 +1488,10 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     fill: { kind: 'container', parent: 'root', background: 'C/soft', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' } },
     'fill/shine': { kind: 'graphic', parent: 'fill', background: 'C/strong', width: 160, height: 16, position: 'absolute', absolute: { x: -160, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [] };
   const css = toCss(sk, 'skel', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-  const rule = (css.match(/\.ds-skel__shine \{[^}]*\}/) || [''])[0];
+  const shine = declaredAt(css, /__shine$/);
   // covers to-code: constraint-scale
   ok('a part scaled in a stretched parent is a share of that parent\'s size: the grandparent\'s less both offsets',
-    /inset-inline-start: -100%/.test(rule) && /inline-size: 100%/.test(rule) && /inset-block-start: 0%/.test(rule) && /block-size: 100%/.test(rule) && !/is no number/.test(css));
+    shine['inset-inline-start'] === '-100%' && shine['inline-size'] === '100%' && shine['inset-block-start'] === '0%' && shine['block-size'] === '100%' && !/is no number/.test(css));
 }
 // a part scaled in a parent that hugs: a share of the size a part placed by both its edges gives that parent, else of
 // the size its auto layout's padding and parts in the flow give it
@@ -1547,7 +1583,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const c = { component: 'Badge', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 16, height: 16, border: { color: 'C/line', width: 2, align: 'inside', inLayout: true } },
     glyph: { kind: 'graphic', parent: 'root', width: 6, height: 6, absolute: { x: 5, y: 5 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'C/fill' } } };
   const css = toCss(c, 'badge');
-  ok('…and in a parent with a 2 border, of the 12 inside it, from inside it: 25% in, 50% wide', /inset-inline-start: 25%;/.test(css) && /inline-size: 50%;/.test(css) && /border-top: 2px solid/.test(css), css);
+  ok('…and in a parent with a 2 border, of the 12 inside it, from inside it: 25% in, 50% wide', declaredAt(css, /__glyph$/)['inset-inline-start'] === '25%' && declaredAt(css, /__glyph$/)['inline-size'] === '50%' && (declaredAt(css, /^\.badge$/)["border-top"] || "").startsWith('2px solid'), css);
   // (review: a border on one side only comes off that axis alone; one whose width is a token leaves no number, said
   // unwritten; a stroke that is no CSS border (outside, or not in the layout) takes nothing off)
   const glyphIn = (border, g = { x: 2, y: 4, w: 7, h: 8 }) => toCss({ ...c, anatomy: { root: { ...c.anatomy.root, border }, glyph: { ...c.anatomy.glyph, width: g.w, height: g.h, absolute: { x: g.x, y: g.y } } } }, 'badge');

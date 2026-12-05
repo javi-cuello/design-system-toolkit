@@ -1247,9 +1247,11 @@ delete globalThis.figma;
   const want = needs({ variants: [{ anatomy: { root: { kind: 'container', width: 'Size/panel', opacity: 'O/half', radius: ['R/4', 0, 'R/4', 0], border: { color: 'C/line', width: ['S/1', 0, 'S/1', 0] }, layout: { wrap: true, crossGap: 'S/8' } } } }] }).vars;
   ok('every token a part is drawn with is looked up: a size, an opacity, a corner, a side, the gap between wrapped rows', ['Size/panel', 'O/half', 'R/4', 'S/1', 'S/8', 'C/line'].every((t) => want.includes(t)));
   // a layer a boolean variable shows per mode (contract visible, snapshot 0.95.0): its variable looked up and bound to the layer
+  const shown = await (async () => { const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+    const r = await runOffline(pluginCode({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container' }, badge: { kind: 'container', parent: 'root', visible: 'Show/Badge' } } }, { vars: { 'Show/Badge': 'k-show' } }), fakeFigma({ names: { 'k-show': 'Show/Badge' }, types: { 'k-show': 'BOOLEAN' } }));
+    if (r.error) throw new Error(r.error); return Object.entries(r.shape).find(([k]) => k.endsWith('/Badge'))[1]; })();
   ok('a visibility a boolean variable binds is looked up, and the drawing binds the layer\'s visible to it',
-    needs({ variants: [{ anatomy: { root: { kind: 'container' }, badge: { kind: 'container', parent: 'root', visible: 'Show/Badge' } } }] }).vars.includes('Show/Badge')
-    && pluginCode({ component: 'Row', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {}).includes("if (e.visible) await num(n, 'visible', e.visible);"));
+    needs({ variants: [{ anatomy: { root: { kind: 'container' }, badge: { kind: 'container', parent: 'root', visible: 'Show/Badge' } } }] }).vars.includes('Show/Badge') && shown.bound && shown.bound.visible === 'var Show/Badge', JSON.stringify(shown));
 }
 
 {
@@ -1260,10 +1262,14 @@ delete globalThis.figma;
   const keys = storeKeys(want, tokenFile, {});
   ok('a name two collections hold is bound from the collection the part says: its key is that collection\'s, beside the one by name',
     keys.vars['Text/inverse'] === 'k-brand' && JSON.stringify(keys.held) === JSON.stringify({ 'Color\0Text/inverse': 'k-color' }));
-  // (in the drawing, each part binds from what it says, drawn whole before the next)
-  const code = pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
-  ok('…and the drawing binds the part\'s name from that collection, the name\'s own where it is not reached',
-    /const h = held && typeof held\[n\] === 'string' && heldVars\[`\$\{held\[n\]\}\\0\$\{n\}`\]; if \(h\) return h;/.test(code) && /held = e\.collections \|\| null;/.test(code));
+  // (in the drawing, each part binds from what it says, drawn whole before the next: run against the stand-in, what each text's fill is bound to)
+  { const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+    const c = { contract: 1, component: 'Chip', props: {}, variants: [], anatomy: { root: { kind: 'container', background: 'Text/plain' }, label: { kind: 'text', parent: 'root', color: 'Text/inverse', collections: { 'Text/inverse': 'Color' } }, other: { kind: 'text', parent: 'root', color: 'Text/inverse', collections: { 'Text/inverse': 'Brand' } }, plain: { kind: 'text', parent: 'root', color: 'Text/inverse' } } };
+    const r = await runOffline(pluginCode(c, storeKeys(needs({ variants: [{ anatomy: c.anatomy }] }), tokenFile, {})), fakeFigma({ names: { 'k-brand': 'Brand:Text/inverse', 'k-color': 'Color:Text/inverse', 'k-plain': 'Text/plain' } }));
+    if (r.error) throw new Error(r.error);
+    const bound = (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1].fills[0].boundVariables.color;
+    ok('…and the drawing binds the part\'s name from that collection, the name\'s own where it is not reached',
+      bound('Label') === 'var Color:Text/inverse' && bound('Other') === 'var Brand:Text/inverse' && bound('Plain') === 'var Brand:Text/inverse', JSON.stringify(Object.entries(r.shape).map(([k, v]) => [k, v.fills && v.fills[0] && v.fills[0].boundVariables]))); }
 }
 
 {

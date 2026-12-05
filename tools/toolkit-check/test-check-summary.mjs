@@ -31,6 +31,21 @@ const ci = run('step "browser suite"; skip "skip: no Chrome"; [ "$FAIL" = 1 ] &&
 assert.match(ci, /browser suite\s+FAIL/, 'in CI a skip is a failure');
 assert.match(ci, /== 1 FAILED/, '…and is counted as one');
 
+// A suite with nothing to run without Chrome exits 77, never 0: run with no Chrome, each says skip to bin/check, not ok
+// (2026-12-05: component-contract/test-forced-colors.mjs exited 0 there, and bin/check printed it as a pass).
+import { spawnSync } from 'node:child_process';
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+for (const suite of ['component-contract/test-forced-colors.mjs', 'parity/test-probe.mjs', 'parity/test-ax.mjs']) {
+  const r = spawnSync('node', [join(ROOT, suite)], { encoding: 'utf8', env: { ...process.env, CHROME: '/nonexistent/chrome' } });
+  assert.equal(r.status, 77, `${suite} with no Chrome must exit 77 (a skip), not ${r.status}: ${r.stdout}${r.stderr}`.slice(0, 400));
+}
+// The battery with no Chrome: its Figma half still runs in Node against the stand-in, and green it exits 0 with the skip line said
+// (its browser half did not run); the half that ran is what the exit is about.
+{ const r = spawnSync('node', [join(ROOT, 'component-contract/test-battery.mjs')], { encoding: 'utf8', env: { ...process.env, CHROME: '/nonexistent/chrome' } });
+  assert.equal(r.status, 0, `the battery with no Chrome must exit 0 when its Figma half ran green: ${r.stdout}${r.stderr}`.slice(-600));
+  assert.match(r.stdout, /Figma \(stand-in\) → contract: (\d+)\/\1 cases come back the same/, 'the Figma half ran, every case the same');
+  assert.match(r.stdout, /^skip: no Chrome/m, 'the skipped browser half is said on a skip: line'); }
+
 // A parallel run's names come back from the scheduler's folder; a scheduler that died names itself, never "== 0 FAILED".
 import('node:fs').then(({ default: fs }) => {
   const st = fs.mkdtempSync(join((process.env.TMPDIR || '/tmp'), 'gather-'));
@@ -41,5 +56,5 @@ import('node:fs').then(({ default: fs }) => {
   assert.match(died[0], /check-parallel\.mjs\) exited 1/, 'a scheduler that died says so, as a failed step\'s detail');
   assert.deepEqual(died.slice(1), ['== 1 FAILED (detail above each):', '  - the scheduler (tools/toolkit-check/check-parallel.mjs)'], '…and is the failure the summary names');
   fs.rmSync(st, { recursive: true, force: true });
-  console.log('ok check summary: 16 assertions');
+  console.log('ok check summary: 22 assertions');
 });

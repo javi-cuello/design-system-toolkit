@@ -20,7 +20,10 @@
  * laid out and no wrap, so only a size the drawing also writes, or a point it places from one, says it), what a placed instance holds inside (its main is a stub with no layers, so an override on its insides is
  * not drawn here and a failure to find one is said in `missing` only), fonts (every font loads), the library file's
  * own keys (what the snapshot does not key is taken as found under a made-up key, as the live lookup mostly finds it),
- * and the drawing in the library's own file (ownFile is off). A change only those reach still needs the live redraw.
+ * and the drawing in the library's own file (ownFile is off). Its other laxities: collections are fabricated (every variable sits
+ * in one made-up collection, with modes it never holds), fonts always load, text is never measured, a variable is taken on any field
+ * unless `types` names its type (then the field's type must match, as Figma refuses: typeOfField), and a placed instance's insides are
+ * a stub. A change only those reach still needs the live redraw.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -299,7 +302,12 @@ export function frozenCounts(drawn) {
 }
 export const sayFrozen = (label, counts) => { const all = Object.entries(counts).sort((a, b) => b[1] - a[1]); return all.length ? `${label}: ${all.reduce((x, [, n]) => x + n, 0)} fill(s) frozen, their size the drawing's, not measured: ${all.map(([w, n]) => `${n} ${w}`).join(', ')}` : null; };
 
-export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
+/* The type of variable Figma takes on a field (the plugin API's setBoundVariable): visible a BOOLEAN, characters a STRING, a paint's
+   or effect's colour a COLOR, every other node field a FLOAT. A variable of another type is refused, as Figma refuses it. */
+export const typeOfField = (f) => (f === 'visible' ? 'BOOLEAN' : f === 'characters' ? 'STRING' : f === 'color' ? 'COLOR' : 'FLOAT');
+export function fakeFigma({ known = {}, names = {}, families = [], types = {} } = {}) {
+  // (a variable whose key `types` does not name is taken on any field: its type is not known here)
+  const typed = (f, v) => { const t = types[v && v.key]; if (t && t !== typeOfField(f)) throw new Error(`in setBoundVariable: Variable of type ${t} cannot be bound to ${f}, which takes ${typeOfField(f)}`); };
   let ids = 0;
   const varNames = new Map();
   const pd = {};
@@ -485,7 +493,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       appendChildAt(c, i) { impl.insertChild(i, c); },
       remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; for (const d of all(proxy).slice(1)) d.__set('removed', true); const up = vals.parent; detach(proxy); vals.parent = null; if (up) rehug(up); },
       resize(w, h) { sized(w, h); }, resizeWithoutConstraints(w, h) { sized(w, h); },
-      setBoundVariable(f, v) { if (v) refuse(f, 0); written.add('bound'); vals.boundVariables = { ...vals.boundVariables, [f]: v ? { type: 'VARIABLE_ALIAS', id: v.id } : undefined }; },
+      setBoundVariable(f, v) { if (v) { refuse(f, 0); typed(f, v); } written.add('bound'); vals.boundVariables = { ...vals.boundVariables, [f]: v ? { type: 'VARIABLE_ALIAS', id: v.id } : undefined }; },
       setExplicitVariableModeForCollection(col, mode) { written.add('modes'); data.modes = { ...(data.modes || {}), [typeof col === 'string' ? col : col.name || col.id]: mode }; },
       async setTextStyleIdAsync(id) { write('textStyleId', id); }, async setFillStyleIdAsync(id) { write('fillStyleId', id); }, async setEffectStyleIdAsync(id) { write('effectStyleId', id); },
       async setStrokeStyleIdAsync(id) { write('strokeStyleId', id); },
@@ -559,7 +567,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     if (wantSet && out.type !== 'COMPONENT_SET') return null;
     return out;
   };
-  const variable = (key) => { const v = { id: `V:${key}`, key, name: names[key] || key, resolvedType: 'COLOR', valuesByMode: {}, variableCollectionId: 'C:0', remote: true }; varNames.set(v.id, v.name); return v; };
+  const variable = (key) => { const v = { id: `V:${key}`, key, name: names[key] || key, resolvedType: types[key] || 'COLOR', valuesByMode: {}, variableCollectionId: 'C:0', remote: true }; varNames.set(v.id, v.name); return v; };
   const style = (key) => ({ id: `S:${key}`, key, name: names[key] || key, type: 'TEXT', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 12 });
   const root = { children: [], type: 'DOCUMENT', getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; }, getSharedPluginData: (ns, k) => pd[`${ns}:${k}`] || '', setSharedPluginData: (ns, k, v) => { pd[`${ns}:${k}`] = v; }, findAllWithCriteria: () => [], findAll: () => [], findOne: () => null };
   const page = mk('PAGE', { name: 'Drawing' });
@@ -594,8 +602,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     variables: {
       importVariableByKeyAsync: async (key) => variable(key), getVariableByIdAsync: async (id) => (typeof id === 'string' && id.startsWith('V:') ? variable(id.slice(2)) : null),
       getLocalVariablesAsync: async () => [], getVariableCollectionByIdAsync: async (id) => ({ id, name: id, modes: [], defaultModeId: 'M:0' }),
-      setBoundVariableForPaint: (p, f, v) => ({ ...p, boundVariables: { ...(p.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
-      setBoundVariableForEffect: (e, f, v) => ({ ...e, boundVariables: { ...(e.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
+      setBoundVariableForPaint: (p, f, v) => (typed('color', v), { ...p, boundVariables: { ...(p.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
+      setBoundVariableForEffect: (e, f, v) => (typed('color', v), { ...e, boundVariables: { ...(e.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
       createVariableAlias: (v) => ({ type: 'VARIABLE_ALIAS', id: v.id }),
     },
   };

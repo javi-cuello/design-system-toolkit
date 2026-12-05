@@ -7,6 +7,8 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { launch, newPage, attach, navigate, viewport, forceState, findChrome } from '../shared/cdp.mjs';
 import { probeSource, measure } from './probe.mjs';
+import { diff, BAD } from './diff.mjs';
+import { adapt } from './adapt.mjs';
 
 const CHROME = findChrome();
 if (!existsSync(CHROME)) {
@@ -202,6 +204,17 @@ try {
   const spinning = await measure(tab, { k: { scope: null, layers: { S: { selector: '#spin', props: ['width'] } } } }, { core: true });
   ok('an animation that never ends is held at its start, so its box reads the same twice', spinning.moved.length === 0 && spinning.read.k.S.w === 16);
   ok('a value that moves between the readings is named with both values', moving.moved.length === 1 && /^k › W › width: "\d+px" vs "\d+px"$/.test(moving.moved[0]));
+  // The planted defect, end to end (the loop's own proof that red is reachable): the design draws a box with 12px of padding
+  // (a fixture tree), adapt.mjs makes its assertions, the probe reads the code's box in Chrome (#box: 10px of padding), and diff
+  // holds the one to the other. The same design held to code drawn right (12px) must read green: a loop that cannot go red, or
+  // that is red for nothing, is not a measure, and the step from design to assertion is held too, never typed in beside it.
+  const design = (pad) => ({ name: 'Box', type: 'FRAME', w: 100, h: 44, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', pad: [pad, pad, pad, pad], gap: 0, children: [] });
+  const asserted = (pad) => adapt(design(pad), { layers: { $root: '#box' } }, { snapshot: { collections: {}, textStyles: [], effects: [], paintStyles: [], _meta: { components: [] } }, tier: 'Dark' });
+  const sides = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'];
+  const planted = await measure(tab, { k: { scope: '#one', layers: { $root: { selector: '#box', props: sides } } } });
+  const held = (pad) => diff(asserted(pad), planted.read.k).filter((r) => sides.includes(r.prop)).map((r) => r.kind).join();
+  ok('a planted wrong component (design 12px padding, code 10px) is reported differs on every side, and the design drawn at 10 matches',
+    held(12) === 'differs,differs,differs,differs' && held(10) === 'match,match,match,match' && BAD.includes('differs'), JSON.stringify([planted.read.k, asserted(12)[0].assertions.slice(0, 2)]));
 } finally {
   await browser.close();
   server.close();

@@ -8,11 +8,12 @@
  *
  *   node tools/component-contract/test-battery.mjs                    contract → to-code's CSS → Chrome → the authored
  *                                                                      reader and the table (from-code's) → contract
- *   node tools/component-contract/test-battery.mjs --figma <fileKey>   also contract → to-figma → the file → the
+ *   node tools/component-contract/test-battery.mjs --figma <fileKey>   also contract → to-figma → the real file → the
  *                                                                      snapshot's walk and derive → contract
  *
- * The browser half skips, saying so, without Chrome; the Figma half runs only when asked, through a running service
- * the file is connected to (it draws into the file it is given: a scratch file). It belongs to no library: it makes
+ * The browser half skips, saying so, without Chrome (the exit is 0 when the Figma half ran green). The Figma half runs in Node
+ * on every run against offline-figma's stand-in (offlineSide: the drawing, then the snapshot's walk and derive); with --figma it
+ * also runs in the real file, through a running service the file is connected to (it draws into the file it is given: a scratch file). It belongs to no library: it makes
  * its own fixtures in the file (FIXTURES: two local text styles and a local colour variable, under Battery), and the
  * drawing takes them from the file as a drawing in a library's own file does (to-figma's K.ownFile), never by import.
  * Every run first holds FIXTURES to a fake figma (fixturesSelfTest).
@@ -350,6 +351,57 @@ async function figmaSide(into) {
   return report('contract → Figma → contract', rows);
 }
 
+/* ---- contract → Figma (the stand-in) → contract: the Figma half, run in Node, so bin/check holds it ---- */
+// The drawing run against offline-figma's stand-in (what it cannot see is in that file's header), then read by the
+// snapshot's own walk and derive, as figmaSide reads a file: the cases whose drawing the stand-in acts out are held every
+// run, with no Figma; --figma <file> still measures the real one.
+async function offlineSide() {
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const { pluginCode, roundTrip } = await import('./to-figma.mjs');
+  const fx = { styles: Object.fromEntries(NAMES.styles.map((n, i) => [n, `k-style-${i}`])), vars: { [NAMES.colour]: 'k-colour' } };
+  const f = fakeFigma({ types: { 'k-colour': 'COLOR' }, names: { 'k-colour': NAMES.colour, ...Object.fromEntries(NAMES.styles.map((n, i) => [`k-style-${i}`, n])) }, families: FIXTURE_SPEC.styles.map((x) => x.font.family) });
+  // (a variable the stand-in hands the walk holds no value, which the walk reads as a clear colour and leaves unbound: each is given
+  // its own, the spec's colour for its name; a name the spec has no colour for is a failure of the probe, never a made-up one)
+  const asked = f.figma.variables.getVariableByIdAsync;
+  f.figma.variables.getVariableByIdAsync = async (id) => {
+    const v = await asked(id);
+    if (!v) return v;
+    if (v.name !== FIXTURE_SPEC.colour.name) throw new Error(`the stand-in has no colour for the variable ${v.name}: the spec holds ${FIXTURE_SPEC.colour.name} only`);
+    return { ...v, valuesByMode: { 'M:0': { ...FIXTURE_SPEC.colour.value } } };
+  };
+  const r = await runOffline(pluginCode(contract, batteryKeys(fx)), f);
+  if (r.error) throw new Error(`offline drawing: ${r.error}`);
+  const set = [...f.byId.values()].find((n) => n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && !(n.parent && n.parent.type === 'COMPONENT_SET')));
+  const walk = fs.readFileSync(path.join(HERE, '../../plugins/design-system-snapshot/code.js'), 'utf8');
+  const saved = globalThis.figma; globalThis.figma = f.figma;
+  let live;
+  try { live = await new (Object.getPrototypeOf(async () => {}).constructor)(`const SCOPE = ${JSON.stringify([set.id])}; const SHARED = [];\n${walk}\nreturn __headless();`)(); } finally { if (saved === undefined) delete globalThis.figma; else globalThis.figma = saved; }
+  const comp = ((live && live.components) || []).find((x) => x.id === set.id);
+  if (!comp) throw new Error('the walk did not read the offline drawing');
+  comp.name = contract.component;
+  const { compact } = req('../snapshot/spec.cjs');
+  const { derive } = req('./derive.cjs');
+  const rows = {};
+  for (const x of roundTrip(contract, derive(compact(comp), [], {})).rows) (rows[caseOf(x.at)] = rows[caseOf(x.at)] || []).push(`${x.at}: wrote ${JSON.stringify(x.library)}, read ${JSON.stringify(x.drawn)}`);
+  // The cases the stand-in cannot act out (offline-figma.mjs: a hugging box round a layer that fills along keeps the size it has,
+  // where Figma re-hugs it), each held to the one row it says: the along-axis size written "hug", whatever the stand-in reads, and
+  // nothing else (any other row, or none, is red: a row that differs is a finding, and one that is gone is a stale entry). The live
+  // half (--figma) is where their size is held.
+  const blind = Object.keys(label).filter((id) => /^size: (row|column), box hug, child fill along/.test(label[id]));
+  const alongOf = (id) => `${id}.${/^size: row/.test(label[id]) ? 'width' : 'height'}: wrote "hug", read `;
+  const stale = [], moved = [];
+  for (const id of blind) {
+    const got = rows[id] || [];
+    if (!got.length) stale.push(id);
+    else if (got.length !== 1 || !got[0].startsWith(alongOf(id))) moved.push(id);
+    else delete rows[id];
+  }
+  console.log(`the stand-in cannot act out ${blind.length - stale.length - moved.length} case(s) (a hugging box round a layer filling along it): their size is held by --figma only`);
+  const out = report('contract → Figma (stand-in) → contract', rows);
+  if (stale.length) { console.log(`  stale: ${stale.map((id) => label[id]).join('; ')} now come back the same on the stand-in: take them off the list`); out.failed += stale.length; }
+  return out;
+}
+
 /* ---- the self-test: FIXTURES against a fake figma ---- */
 export async function fixturesSelfTest() {
   // a file as FIXTURES reads it: its plugin data, text styles, collections and variables; `calls` what changed it
@@ -447,7 +499,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const into = opt('--figma');
   let failed = await fixturesSelfTest();
   const b = await browserSide();
-  if (b === null && !into) process.exit(failed ? 1 : 77);
+  // the Figma half runs every time, in Node, against the stand-in; --figma is the live file, which is the real measure
+  const o = await offlineSide(); failed += o.failed;
+  if (b === null && !into) { if (!failed) console.log('skip: no Chrome, so the browser half did not run (the Figma half ran against the stand-in)'); process.exit(failed ? 1 : 0); }
   if (b) { failed += b.failed; coverage('the browser path', b.bad, { ...covers, ...browserCovers }); }
   if (into) { const f = await figmaSide(into); failed += f.failed; coverage('the Figma path', f.bad); }
   process.exit(failed ? 1 : 0);
