@@ -10,7 +10,9 @@
  *                                            a ledger × leg, total, stale)
  *   bin/status --exit <stage> [--plan <file>]   runs that stage's exit command (the first `backticked` text in its Exit
  *                                            cell) from the toolkit's root and logs its exit code (stages.mjs logExit);
- *                                            the plan gate holds a stage done only on a logged 0
+ *                                            the plan gate holds a stage done only on a logged 0; an exit
+ *                                            that passes while a tracked JSON file still waives a cell for
+ *                                            "stage <id>" is logged 1, the waivers named (waiversNaming)
  *
  * The plan is the session's (state-dir.mjs planPath, by CLAUDE_CODE_SESSION_ID) unless --plan names one. Projects are
  * the default projects root's, and TOOLKIT_PROJECTS_ROOT's too where it names another (only it, for a test's root
@@ -122,6 +124,13 @@ export function tables(text, all = ledgers(), before = {}) {
   return { out, now };
 }
 
+/* The tracked JSON lines in `root` that still name `stage` ("stage S4b", a whole word, so S4 never matches S4b): a
+   waiver left for a stage that closes outlives it (round-trip's S0 sweep, 2026-12-05: waivers naming a closed stage). */
+export function waiversNaming(stage, root) {
+  const r = spawnSync('git', ['-C', root, 'grep', '-n', '-w', '-F', `stage ${stage}`, '--', '*.json'], { encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : [];
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const a = process.argv.slice(2), opt = (k) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : undefined; };
   const session = process.env.CLAUDE_CODE_SESSION_ID, file = opt('--plan') || (session ? planPath(session) : null);
@@ -132,7 +141,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (!row) { console.error(`status: the plan's stage table has no row ${stage}`); process.exit(2); }
     if (!cmd) { console.error(`status: ${stage}'s Exit cell names no command in backticks: write the command there first`); process.exit(2); }
     const r = spawnSync('sh', ['-c', cmd], { cwd: TOOLKIT, stdio: 'inherit' });
-    const code = r.status ?? 1;
+    let code = r.status ?? 1;
+    const left = code === 0 ? waiversNaming(stage, TOOLKIT) : [];
+    if (left.length) { console.error(`status: ${stage}'s exit passed, but ${left.length} waiver(s) still name "stage ${stage}": build each or move it to a later stage\n${left.slice(0, 20).map((l) => `  ${l}`).join('\n')}`); code = 1; }
     logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file) });
     console.log(`status: ${stage} exit ${code} (${cmd}), logged`);
     process.exit(code);
