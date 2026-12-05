@@ -14,7 +14,7 @@
  *
  * Imported by the verify/generate scripts.
  */
-import { byCodePoint } from '../shared/code-point.cjs';
+import { byCodePoint } from '../shared/output.mjs';
 import fs from 'fs';
 import path from 'path';
 

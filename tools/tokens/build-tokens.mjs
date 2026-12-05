@@ -44,7 +44,7 @@
  *     shorthand, which cannot carry letter-spacing;
  *   - a font family gets the system fallback stack.
  */
-import { byCodePoint } from '../shared/code-point.cjs';
+import { byCodePoint } from '../shared/output.mjs';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

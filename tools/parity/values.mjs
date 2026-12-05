@@ -12,7 +12,6 @@
  * wide-gamut value) and `rgb(r g b / a)`, the other read three- and
  * four-digit hex and padded a shadow's missing spread.
  */
-import { createRequire } from 'node:module';
 import { oklabToLinearSrgb, linearToSrgb } from '../shared/colour.js';
 
 /** `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` in either
@@ -228,10 +227,15 @@ export function parseGradient(value) {
  * or case: Figma spells a style with or without its space (`Semi Bold`,
  * `SemiBold`) depending on the font, and a weight variable may hold it in lower
  * case (`regular`). Each weight's first name is the one a weight is written
- * back as (`weightName`). The one table lives in weights.cjs, which the token build (dtcg.js) reads too; only the doc
+ * back as (`weightName`). The one table, which the token build (dtcg.js) reads too; only the doc
  * generator, which runs in Figma's sandbox, keeps a copy, which its test holds to this.
  */
-export const { WEIGHTS } = createRequire(import.meta.url)('./weights.cjs');
+export const WEIGHTS = Object.freeze({
+  thin: 100, hairline: 100, extralight: 200, ultralight: 200, light: 300,
+  regular: 400, normal: 400, book: 400, medium: 500, semibold: 600, demibold: 600,
+  bold: 700, extrabold: 800, ultrabold: 800, black: 900, heavy: 900,
+  extrablack: 950, ultrablack: 950,
+});
 // a CSS weight → its name in the table, for a reading that goes the other way (code → Figma)
 export const weightName = (w) => Object.keys(WEIGHTS).find((k) => WEIGHTS[k] === Number(w));
 export function figmaWeight(style) {

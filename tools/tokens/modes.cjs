@@ -12,7 +12,7 @@
  * DTCG export gives it (dtcg.js `pathFor`), which are the same once slugged.
  */
 const DTCG = require('./dtcg.js');
-const { byCodePoint } = require('../shared/code-point.cjs');
+const { byCodePoint } = require('../shared/output.mjs');
 
 const slug = (name) => DTCG.pathFor(String(name), '')[0];
 const THEME = new Set(['light', 'dark']);
@@ -34,7 +34,7 @@ function kindOf(modes) {
  */
 function axesOf(collections) {
   const bySet = new Map();
-  // (code-unit order, shared/code-point.cjs: a locale's collation would put an axis's first member, its key, elsewhere)
+  // (code-unit order, shared/output.mjs byCodePoint: a locale's collation would put an axis's first member, its key, elsewhere)
   // (each member's slug as the build gives it, dtcg.js collectionSlugs; and its Figma name, which a layer's modes say)
   const S = DTCG.collectionSlugs(collections);
   for (const c of [...collections].sort((a, b) => byCodePoint(S[a.name], S[b.name]))) {
