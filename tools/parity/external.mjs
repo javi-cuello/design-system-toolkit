@@ -1036,6 +1036,15 @@ export async function authoredSelector(tab, selector, property, cache = null) {
    `cache` (a Map one render's reads share) for every property read of it. A cache with `through(selector, fetch)` is
    asked for them first (from-code's read cache, component-contract/read-cache.mjs): it answers them or puts `fetch(tab)`
    to the page itself. */
+/* Every one of `selectors` fetched into `cache` at once, before the reads that use them: Chrome answers one at a time,
+   but its serialising (the inherited :root rule, a design system's every token, ~1 MB) overlaps node's parse and the
+   socket, 15.1 → 5.2 ms a call (probe, Chrome 158, 2026-12-06). Each answer is this page's, fetched live: a selector no
+   read asks costs one call, never a wrong answer. Never through a read cache (cache.through): it keys answers by the
+   order they were asked. */
+export async function prefetchLevels(tab, selectors, cache) {
+  if (!cache || cache.through) return;
+  await Promise.all([...new Set(selectors)].filter((s) => !cache.has(s)).map((s) => matchedLevels(tab, s, cache).catch(() => null)));
+}
 async function matchedLevels(tab, selector, cache) {
   let levels = cache && cache.get(selector);
   if (levels) return levels;

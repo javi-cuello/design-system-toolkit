@@ -468,4 +468,25 @@ ok('the refusal a mapping earns with no browser (unsaidWhy) is the words the run
     return {}; } };
   ok('an entry\'s ::placeholder colour is named by the var its own rule writes, not the input\'s color',
     (await authoredVars(tab, '.f', 'color::placeholder')).join() === '--text-medium' && (await authoredVars(tab, '.f', 'color')).join() === '--text-strong'); }
+// prefetchLevels: every selector fetched at once into the cache, each answer the one a read alone gets; none already
+// held asked again; never through a read cache, whose answers are keyed by the order they were asked
+{ const { prefetchLevels, authoredVars } = await import('./external.mjs');
+  const D = (name, value) => ({ name, value });
+  let inFlight = 0, most = 0; const asked = [];
+  const tab = { send: async (m, p) => {
+    if (m === 'Runtime.evaluate' && /^document\.querySelector/.test(p.expression)) return { result: { objectId: JSON.parse(p.expression.slice(23, -1)) } };
+    if (m === 'DOM.requestNode') return { nodeId: { '.a': 1, '.b': 2 }[p.objectId] };
+    if (m === 'CSS.getMatchedStylesForNode') { asked.push(p.nodeId); inFlight++; most = Math.max(most, inFlight); await new Promise((r) => setTimeout(r, 5)); inFlight--;
+      return { matchedCSSRules: [{ rule: { style: { cssProperties: [D('color', `var(--c${p.nodeId})`)] }, selectorList: { text: 'x' } } }] }; }
+    return { result: {} }; } };
+  const cache = new Map();
+  await prefetchLevels(tab, ['.a', '.b', '.a'], cache);
+  ok('prefetch asks each selector once, side by side', asked.length === 2 && most === 2);
+  ok('a read after it is answered from the cache, as a read alone would be',
+    (await authoredVars(tab, '.a', 'color', cache)).join() === '--c1' && (await authoredVars(tab, '.b', 'color', cache)).join() === '--c2' && asked.length === 2);
+  await prefetchLevels(tab, ['.a', '.b'], cache);
+  ok('a selector already held is not asked again', asked.length === 2);
+  const through = Object.assign(new Map(), { through: () => { throw new Error('asked'); } });
+  await prefetchLevels(tab, ['.a'], through);
+  ok('a read cache is never prefetched into', through.size === 0 && asked.length === 2); }
 console.log(`${n}/${n} passed`);
