@@ -84,4 +84,31 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
   assert.deepEqual(ciMain('.', ask([])), { none: true }, 'no run is none, never green');
   assert.ok(ciMain('.', () => { throw new Error('gh: not logged in'); }).unread, 'gh unreadable is said as not read, never as green');
 }
-console.log('test-closing: 20 assertions passed');
+// namedIn (multigrep.mjs) says what `git grep -l -F` says for each needle: overlapping needles (one part of another),
+// a binary file, the pathspec, a tracked file gone from the tree; checked against git itself on a repo of its own
+{
+  const { namedIn } = await import('./multigrep.mjs');
+  const r = fs.mkdtempSync(path.join(os.tmpdir(), 'multigrep-'));
+  const g = (...a) => execFileSync('git', ['-C', r, ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' } });
+  try {
+    g('init', '-q'); fs.mkdirSync(path.join(r, 'content')); fs.mkdirSync(path.join(r, 'd'));
+    fs.writeFileSync(path.join(r, 'a.md'), 'see button.png and x-button.png\nsearch-input.png\n');
+    fs.writeFileSync(path.join(r, 'b.md'), 'only x-button.png here, and héllo.png');
+    fs.writeFileSync(path.join(r, 'content/c.md'), 'button.png'); fs.writeFileSync(path.join(r, 'yarn.lock'), 'button.png');
+    fs.writeFileSync(path.join(r, 'd/CHANGELOG.md'), 'button.png'); fs.writeFileSync(path.join(r, 'gone.md'), 'button.png');
+    fs.writeFileSync(path.join(r, 'bin.dat'), Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from('input.png'), Buffer.from([0, 255])]));
+    fs.writeFileSync(path.join(r, 'abc.txt'), 'abc'); fs.symlinkSync('x-button.png', path.join(r, 'sym'));
+    g('add', '-A'); g('commit', '-q', '-m', 'one'); fs.rmSync(path.join(r, 'gone.md'));
+    const needles = ['button.png', 'x-button.png', 'input.png', 'search-input.png', 'héllo.png', 'a.md', 'nothing.png', 'd', 'abcd', 'bc', ...Array.from({ length: 2100 }, (_, i) => `filler-${i}.png`)];
+    const spec = ['.', ':!content', ':!*.lock', ':!**/CHANGELOG.md'];
+    const got = namedIn(r, needles, spec);
+    for (const n of needles) {
+      let want = []; try { want = g('grep', '-l', '-F', n, '--', ...spec).split('\n').filter(Boolean); } catch { /* no match */ }
+      assert.deepEqual(got.get(n), want, `"${n}": the files named are what git grep names`);
+    }
+    assert.deepEqual(got.get('bc'), ['abc.txt'], 'a needle that is the tail of a state no needle ends at (abc, on the way to abcd) is found');
+    assert.ok(!Object.values([...got.values()]).flat().includes('sym'), 'a symlink is not searched, as git grep does not');
+    assert.ok(got.get('input.png').includes('bin.dat') && got.get('button.png').includes('a.md'), 'the control: a binary file and an overlapping needle are found');
+  } finally { fs.rmSync(r, { recursive: true, force: true }); }
+}
+console.log('test-closing: 21 groups of assertions passed');

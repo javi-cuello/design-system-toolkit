@@ -27,10 +27,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { rulesOf } from './rules.mjs';
+import { namedIn } from './multigrep.mjs';
 import { areas } from '../claude-hooks/standards-read.mjs';
 import { sweep, reapChromes, chromeItems } from './leftovers.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
@@ -107,7 +108,7 @@ export function stillNamed(repo, upstream) {
      still referenced everywhere (2026-10-13). */
   const tracked = gitRaw(repo, ['ls-files']).split('\n').filter(Boolean);
   const shared = (name) => tracked.some((t) => path.basename(t) === name);
-  const out = [], said = new Set();
+  const todo = [], said = new Set();
   for (const f of gone) {
     // a shared name (README.md) is searched by its folder, unless the folder lives on: then by the file's own path
     // (a folder named everywhere would flag every mention; code joining the folder to the name is not seen)
@@ -115,7 +116,14 @@ export function stillNamed(repo, upstream) {
     const needle = shared(path.basename(f)) ? (lives ? f : path.dirname(f)) : path.basename(f);
     if (needle === '.' || said.has(needle)) continue;
     said.add(needle);
-    const hits = gitRaw(repo, ['grep', '-l', '-F', needle, '--', '.', ':!content', ':!*.lock', ':!**/CHANGELOG.md']).split('\n').filter(Boolean).filter((h) => !/changes\.json$/.test(h));
+    todo.push({ f, needle });
+  }
+  /* One pass over the tracked files for every needle (multigrep.mjs), not one `git grep` per deleted file
+     (1443 spawns, 31 s, on a project that had deleted many). */
+  const hitsOf = namedIn(repo, todo.map((t) => t.needle), ['.', ':!content', ':!*.lock', ':!**/CHANGELOG.md']);
+  const out = [];
+  for (const { f, needle } of todo) {
+    const hits = hitsOf.get(needle).filter((h) => !/changes\.json$/.test(h));
     if (hits.length) out.push(`${needle === path.dirname(f) ? needle + '/' : f} is deleted and still named in ${hits.slice(0, 3).join(', ')}${hits.length > 3 ? ' …' : ''}`);
   }
   return out;
@@ -305,6 +313,12 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
   let where = '';
   const say = (l) => { if (!BRIEF) console.log(l); else if (/^\n?\S/.test(l) && !/^\nwhat no script/.test(l)) where = l.trim(); };
   const flag = (l) => { open++; console.log(BRIEF ? `${where.split(' — ')[0]}: ${l}` : `  ! ${l}`); };
+  /* The slow reads run beside the sequential ones, started now and awaited where each is said: every project's gate plan
+     (a node process each) and main's CI (a network call), which in sequence cost 5 s of the hook's 20. */
+  const later = (cmd, args, opts) => new Promise((res) => execFile(cmd, args, { encoding: 'utf8', ...opts }, (err, stdout, stderr) => res({ err, stdout: stdout || '', stderr: stderr || '', status: err ? (typeof err.code === 'number' ? err.code : null) : 0 })));
+  const planned = new Map();
+  for (const [name, repo] of repos) if (name !== 'toolkit' && contract.projects().list.some((p) => p.name === name && p.repo)) planned.set(name, later('node', [path.join(TOOLKIT, 'tools/project-check/check.mjs'), '--repo', repo, '--plan']));
+  const ciRead = later('gh', ['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName'], { cwd: repos[0][1], timeout: 4000 });
   for (const [name, repo] of repos) {
     say(`\n${name} — ${repo}`);
     // worktrees and branches merged, clean and a day old go without asking; the rest bin/check warns of (leftovers.mjs)
@@ -328,7 +342,7 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
     // a project with no code repo registered (a library only) has no gates to plan
     if (name !== 'toolkit' && contract.projects().list.some((p) => p.name === name && p.repo)) {
       // a toolkit gate this project cannot run (tools/project-check/check.mjs --plan)
-      const plan = spawnSync('node', [path.join(TOOLKIT, 'tools/project-check/check.mjs'), '--repo', repo, '--plan'], { encoding: 'utf8' });
+      const plan = await planned.get(name);
       // a plan that did not finish (a bad config, a crash) is a finding, never a quiet "nothing"
       if (!/^toolkit gates:/m.test(plan.stdout || '')) flag(`toolkit gates could not be planned: ${((plan.stderr || plan.stdout || '').trim().split('\n').pop() || `exit ${plan.status}`).slice(0, 160)}`);
       for (const l of (plan.stdout || '').split('\n').filter((x) => (/RED/.test(x) && !/^toolkit gates:/.test(x)) || /check\.without names/.test(x))) flag(`toolkit gate: ${l.replace(/\s{2,}/g, ' — ')}`);
@@ -359,7 +373,8 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
     if (name === 'toolkit') for (const b of reviewBranches(repo)) flag(`review branch ${b.branch} was held, not merged (${b.commits} commit(s); its last message says why): the next owed bin/review run redoes it, unless a person has committed on it, which keeps it theirs; nothing is owed here unless that reason is yours to fix`);
     // main's CI, on the brief pass too (4 s at most): a red seen only in its emails went eight hours unread
     if (name === 'toolkit') {
-      const c = ciMain(repo);
+      const read = await ciRead;
+      const c = ciMain(repo, () => { if (read.err) throw Object.assign(new Error(read.err.message), { stderr: read.stderr }); return read.stdout; });
       if (c.unread) say(`  (main's CI not read: ${c.unread})`);
       else for (const r of c.reds || []) flag(`main's CI is red: ${r.workflow} failed on ${r.red}${r.more ? '+' : ''} push(es) in a row since ${r.since.slice(0, 16).replace('T', ' ')} UTC, last on ${r.sha}: read the failing step (gh run view --log-failed) and fix it before the next land`);
     }
