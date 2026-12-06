@@ -844,10 +844,29 @@ expect("a layer that is the same in every variant still fires when some forget i
   page.sets.push({ id: "0:10", type: "COMPONENT_SET", name: "Pick", description: "A pick.", visible: true, fills: [], strokes: [], effects: [], boundVariables: {},
     componentPropertyDefinitions: { Selected: { type: "VARIANT", variantOptions: ["False", "True"] } },
     children: [leaf("COMPONENT", "Selected=False", { children: [glyph({ visible: false })] }), leaf("COMPONENT", "Selected=True", { children: [glyph({ fills: paint(0, 0, 1) })] })] });
+  const ring = [{ type: "DROP_SHADOW", visible: true, spread: 1, radius: 0, offset: { x: 0, y: 0 }, color: { r: 0, g: 0, b: 0, a: 1 } }];
+  v0.children.push(leaf("FRAME", "Wrap", { effects: ring, clipsContent: true }));
+  v0.children.push(leaf("FRAME", "Unclipped", { effects: ring, fills: paint(1, 1, 1) }));
+  v0.children.push(leaf("FRAME", "Bound", { effects: [Object.assign({}, ring[0], { spread: 0, boundVariables: { spread: { id: vid } } })], clipsContent: true, fills: [{ type: "SOLID", visible: true, opacity: 0.005, color: { r: 1, g: 1, b: 1 } }] }));
+  v0.children.push(leaf("FRAME", "Card", { effects: ring, clipsContent: true, fills: paint(1, 1, 1) }));
+  v0.children.push(leaf("RECTANGLE", "Plate", { effects: ring }));
+  v0.children.push(leaf("FRAME", "Soft", { effects: [Object.assign({}, ring[0], { spread: 0 })] }));
+  v0.children.push(leaf("TEXT", "Caption", { effects: ring, fills: paint(0, 0, 0) }));
+  v0.children.push(leaf("ELLIPSE", "Dot", { effects: ring }));
+  v0.children.push(leaf("COMPONENT", "Nested", { effects: [Object.assign({}, ring[0], { type: "INNER_SHADOW" })], clipsContent: true }));
+  v0.children.push(leaf("FRAME", "Off", { effects: [Object.assign({}, ring[0], { visible: false })] }));
+  v0.children.push(leaf("INSTANCE", "Used", { effects: ring, getMainComponentAsync: async () => ({ parent: {}, key: "k" }) }));
   const r2 = await run(fx);
   const ks = (set, re) => r2.audited.filter((e) => e.set === set).flatMap((e) => e.candidates.filter((c) => re.test(c.key)).map((c) => c.key + " " + c.rule + (c.visible ? " visible" : "") + (c.breaking ? " breaking" : "")));
   expect("text fixed in height is one user-visible structure finding", ks("Chip", /^structure\|fixed-text\|/).map((k) => k.replace(/^structure\|fixed-text\|[^ ]* /, "")), ["structure visible"]);
-  expect("a switched-off stroke is a structure finding", ks("Chip", /^structure\|disabled-paint\|/), ["structure|disabled-paint|/|strokes structure"]);
+  expect("a switched-off stroke is a structure finding, and a switched-off effect too", ks("Chip", /^structure\|disabled-paint\|/), ["structure|disabled-paint|/|strokes structure", "structure|disabled-paint|/Off|effects structure"]);
+  expect("a spread on a frame with no fill, no clip, or a fill under 1% draws nothing: one visible structure finding each; a filled clipping frame, a rectangle and a spread of 0 are fine",
+    ks("Chip", /^structure\|dead-spread\|/).filter((k) => !/Caption|Nested/.test(k)), ["structure|dead-spread|/Wrap structure visible", "structure|dead-spread|/Unclipped structure visible", "structure|dead-spread|/Bound structure visible"]);
+  const spreadRow = (name) => r2.audited.flatMap((e) => e.candidates).find((c) => c.key === "structure|dead-spread|/" + name);
+  expect("…a text layer and an inner shadow on a component with no fill are raised too, each saying why and what to do; an ellipse, a hidden ring and an instance are not",
+    [/it is a text layer/.test(spreadRow("Caption").text), /Move the effect onto a filled rectangle/.test(spreadRow("Caption").advice),
+     /it has no visible fill/.test(spreadRow("Nested").text), /turn on Clip content/.test(spreadRow("Nested").advice), /Clip content is off/.test(spreadRow("Unclipped").text),
+     ["Dot", "Off", "Used"].some((x) => spreadRow(x))], [true, true, true, true, true, false]);
   expect("an instance whose main cannot be resolved is an orphan", ks("Chip", /^structure\|orphan\|/), ["structure|orphan|/Ghost structure"]);
   expect("a raw minimum height asks for a size token, once", ks("Chip", /^tokens\|minHeight\|/), ["tokens|minHeight|/ tokens"]);
   expect("an axis with one option is a breaking properties question", ks("Chip", /^properties\|single-option\|/), ["properties|single-option|Tone properties breaking"]);

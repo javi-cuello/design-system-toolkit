@@ -281,6 +281,13 @@
      "text": "Disabled paints, strokes and effects: switched off in the panel, still in the array carrying a colour and a binding",
      "status": "scanner",
      "note": "audit.js structure|disabled-paint|; from probes.js §3.10a, 2026-11-20."
+    },
+    {
+     "tier": "warning",
+     "who": "scanner",
+     "text": "A shadow with a spread sits where Figma draws none: not a rectangle or ellipse, nor a frame or component that clips its content and has a visible fill of 1% or more",
+     "status": "scanner",
+     "note": "audit.js structure|dead-spread|, from knowledge/ui/design/visual.md (the Plugin API's Effect page and Figma's help), report e717fa49, 2026-12-06. A spread bound to a variable counts though the effect reads 0. A stored run reads it from the snapshot's `:spread` effects and `clips`. Instances are not walked: an override adding a spread or dropping a fill or clip is not seen."
     }
    ]
   },

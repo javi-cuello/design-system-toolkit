@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.60.0 (2026-12-06): a shadow spread where Figma draws none (a frame with no fill, no clip, or a fill under 1%; a non-shape layer) is a visible structure finding, `structure|dead-spread|`, live and from a stored snapshot (report e717fa49, case A148).
 - 2.59.2 (2026-12-05): component case read past a status marker (report 1fe5e25c); a grid set pairs Disabled with Rest by place or child order (report b0d24a57); cases.md's A145/A146 merge markers removed (A147).
 - 2.59.1 (2026-12-05): unnamed layers are read by node type (names.js hasDefaultName, copied here, as the parity gates read it); a bare `Vector` now counts, a `Line 3` on a rectangle no longer (F7).
 - 2.59.0 (2026-12-04): scripts/from-snapshot.mjs builds the scanner's facts from a stored snapshot and names what the store cannot see (`UNSEEN`); the audit service files them, unjudged, on each delivery (case A146).

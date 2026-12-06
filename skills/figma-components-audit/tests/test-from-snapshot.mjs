@@ -88,5 +88,14 @@ expect("the families that read a set's own notes are unseen", ["accessibility|na
 expect("held lists every layer path a set's variants draw, inside instances too, and which carry a fill",
   [F.held.Button.includes("/"), F.held.Button.includes("/Content/Label"), F.held.Button.includes("/Content/Label|fills"), F.held.Button.includes("/Spinner/Shape"), F.held.Button.includes("/Icon")], [true, true, true, true, false]);
 
+// A148: the store keeps a shadow's spread (`DROP_SHADOW:spread`) and a frame's clip (`clips`), so a stored run raises a
+// spread Figma draws nothing for, as the live scan does
+{ const fx = fresh(); const content = fx.specs[0].variants[0].children[0];
+  content.effects = ["DROP_SHADOW:spread"];
+  const raised = keys(await stored(fx)).filter((k) => k.includes("dead-spread"));
+  content.clips = true; content.fills = ["Colour/Bg/default"];
+  expect("a stored spread on a frame with no fill is raised, and on a filled clipping frame it is not",
+    [raised, keys(await stored(fx)).filter((k) => k.includes("dead-spread"))], [["Button | structure|dead-spread|/Content"], []]); }
+
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
 process.exit(failed ? 1 : 0);

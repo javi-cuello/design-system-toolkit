@@ -288,7 +288,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       // floor (WCAG 1.4.3, figma-standard rule 32).
       let curV=null, curDisabled=false; const contrast={};
       const overlay={};
-      const fixedText={}, offPaint={}, orphan={}, rawSize={}, smallText={};
+      const fixedText={}, offPaint={}, orphan={}, rawSize={}, smallText={}, deadSpread={};
       const walk=async(n,path,par)=>{
         if(n.type==="SLOT") return;
         M.nodes++;
@@ -333,6 +333,17 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         // and binding into Dev Mode and generated code (probes.js §3.10a).
         if(n.type!=="INSTANCE"&&shown.has(at)) for(const prop of ["fills","strokes","effects"]){ const arr=n[prop];
           if(Array.isArray(arr)&&arr.some(x=>x&&x.visible===false)){ const k=at+"|"+prop; const e=(offPaint[k]=offPaint[k]||{name:n.name,prop,variants:[]}); e.variants.push(curV); } }
+        // A shadow's spread draws only on a rectangle or an ellipse, or on a frame or component that clips its content
+        // and has a visible fill of 1% or more (knowledge/ui/design/visual.md, from the Plugin API's Effect page and
+        // Figma's help); anywhere else it is kept and nothing draws. A spread bound to a variable counts even when the
+        // effect's own value reads 0 (a re-bound colour zeroes it). Instances are skipped as the other paint checks skip
+        // them: the main is audited itself; an instance override that adds a spread or drops the fill or clip is not seen.
+        if(n.type!=="INSTANCE"&&shown.has(at)&&Array.isArray(n.effects)&&n.effects.some(x=>x&&x.visible!==false&&(x.type==="DROP_SHADOW"||x.type==="INNER_SHADOW")&&((typeof x.spread==="number"&&x.spread!==0)||(x.boundVariables&&x.boundVariables.spread)))){
+          const shape=n.type==="RECTANGLE"||n.type==="ELLIPSE";
+          const filled=Array.isArray(n.fills)&&n.fills.some(p=>p&&p.visible!==false&&def(p.opacity,1)>=0.01);
+          const frame=n.type==="FRAME"||n.type==="COMPONENT";
+          const KIND={TEXT:"a text layer",VECTOR:"a vector",GROUP:"a group",BOOLEAN_OPERATION:"a boolean shape",LINE:"a line",POLYGON:"a polygon",STAR:"a star",COMPONENT_SET:"a component set",SECTION:"a section"};
+          if(!shape&&!(frame&&n.clipsContent===true&&filled)){ const e=(deadSpread[at]=deadSpread[at]||{name:n.name,frame,why:!frame?"it is "+(KIND[n.type]||"a layer of that kind"):!filled?"it has no visible fill":"Clip content is off",variants:[]}); e.variants.push(curV); } }
         // An instance whose main component cannot be resolved, or sits outside the
         // document with no publish key, stops receiving updates while it keeps looking
         // right (probes.js §3.10d). A remote main with a key is not judged: proving it
@@ -525,6 +536,10 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         F.push({sev:"hygiene",rule:"structure",key:"structure|disabled-paint|"+k,
           text:'"'+e.name+'" keeps a switched-off '+what+" in "+nV(e.variants.length)+", which still carries its colour and binding into Dev Mode and generated code \u2014 e.g. "+e.variants.slice(0,3).join("; "),
           advice:"Delete the switched-off "+what+"."}); }
+      for(const [at,e] of Object.entries(deadSpread))
+        F.push({sev:"warning",rule:"structure",visible:true,key:"structure|dead-spread|"+at,
+          text:'"'+e.name+'" has a shadow with a spread, but Figma draws a spread only on a rectangle, an ellipse, or a frame that clips its content and has a visible fill; '+e.why+", so the ring or spread draws nothing in "+nV(e.variants.length)+" \u2014 e.g. "+e.variants.slice(0,3).join("; "),
+          advice:e.frame?"Give the frame a fill of 1% or more and turn on Clip content, checking nothing drawn outside it is cut off; or move the effect onto a filled layer inside it.":"Move the effect onto a filled rectangle, or a filled frame that clips its content, or set the spread to 0."});
       for(const [at,e] of Object.entries(orphan))
         F.push({sev:"error",rule:"structure",key:"structure|orphan|"+at,
           text:'"'+e.name+'" is an instance of a component that is gone from the file, so it no longer receives updates while it keeps looking right \u2014 e.g. '+e.variants.slice(0,3).join("; "),

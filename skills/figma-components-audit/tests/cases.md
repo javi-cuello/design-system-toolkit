@@ -1,4 +1,6 @@
-# Eval cases — figma-components-audit (v2.59.1)
+# Eval cases — figma-components-audit (v2.60.0)
+
+**Walked: 2026-12-06 for 2.60.0** — A148 added and executed: `node tests/test-audit.mjs` 165 of 165 (163 of 164 on the scanner before the change), `test-from-snapshot.mjs` 28 of 28 (the store's `:spread` and `clips` now mapped), `test-probes.mjs` green; A146's `unseen` list unchanged by this family; no other case reads effects' spread.
 
 **Walked: 2026-12-05 for 2.59.1** — the scanner's unnamed-layer test reads a layer's type with its name (names.js hasDefaultName, a copy held by test-names); the naming case (rule 10: `Line 3` on a line is automatic, a chosen `Image` is not) holds, its fixture's `Line 3` now typed LINE, and a bare `Vector` is new to it. `node tests/test-audit.mjs` 158 of 158, `test-probes.mjs` 65 of 65, `node tools/shared/test-names.mjs` green; no other case reads the check.
 
@@ -2093,3 +2095,10 @@ Assert: no marked part raises `naming|component-case`; the grid raises no `schem
 Negative: on the scanner before the fix, the marked parts raise component-case, and the grid raises disabled-order on every Disabled cell, both tests fail (158 and 159 of 161).
 Traced: reports 1fe5e25c (the foundations audit's `🚧` rename raised the components audit's case finding) and b0d24a57 (FW3's wrapping grids told to reorder, which scrambled them).
 Runs: node tests/test-audit.mjs — "a status marker or the internal prefix before the name is set aside…", "a grid in rows by State, each Disabled cell directly under its Rest cell…", "and a Disabled cell moved off its Rest sibling's column is raised".
+
+## A148 · A shadow spread where Figma draws none is raised — WALKED 2026-12-06
+Fixture: the eight-set slice, Chip's first variant given layers with a ring (drop shadow, spread 1): a frame with no fill that clips, a filled frame that does not clip, a clipping frame whose fill is 0.5% and whose spread is bound to a variable while the effect reads 0, a filled clipping frame, a rectangle, an ellipse, a frame whose shadow has spread 0, a text layer, a component with an inner shadow and no fill, a frame whose ring is switched off, and an instance; the stored slice's Button `Content` frame given `DROP_SHADOW:spread`.
+Assert: the unfilled, unclipped, under-1% frames, the text layer and the unfilled component each raise one visible `structure|dead-spread|` finding, the text saying why (it is a text layer; it has no visible fill; Clip content is off) and the advice fitting the layer (a frame: fill and clip, minding what is cut off; any other layer: move the effect or set the spread to 0); the filled clipping frame, the rectangle, the ellipse, the spread of 0, the switched-off ring and the instance raise none; a stored run raises it on the unfilled frame and not once the frame clips and is filled.
+Negative: on the scanner before the change the test fails (163 of 164).
+Traced: report e717fa49 (a ring style on a fill-less wrapper around a glass layer drew no ring); the rule is knowledge/ui/design/visual.md's, from the Plugin API's Effect page and Figma's help. Review round 1 found the store keeps spread and clip (it had been listed unseen), the wording and advice by case, the instance limit unnamed, and fixture gaps; all built.
+Runs: node tests/test-audit.mjs — "a spread on a frame with no fill, no clip, or a fill under 1% draws nothing…", "…a text layer and an inner shadow…"; node tests/test-from-snapshot.mjs — "a stored spread on a frame with no fill is raised…".

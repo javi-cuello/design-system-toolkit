@@ -177,7 +177,9 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       const sw = B.strokeWeight;
       if (sw) { if (BOXED.has(n.type)) SIDES.forEach((k, i) => { if (sw[i]) bv[k] = { id: idOf(sw[i], n) }; }); else if (sw[0]) bv.strokeWeight = { id: idOf(sw[0], n) }; }
     }
-    o.effects = (n.effects || []).map((t) => ({ type: String(t).split(':')[0], visible: true }));
+    // a shadow with a spread is stored as `<type>:spread`, a bound spread included; its size is not, so 1 stands for any
+    o.effects = (n.effects || []).map((t) => Object.assign({ type: String(t).split(':')[0], visible: true }, /:spread$/.test(String(t)) ? { spread: 1 } : {}));
+    o.clipsContent = !!n.clips;
     if (n.notes) o.annotations = n.notes.map((x) => ({ label: plainNote(x.text) }));
     if (n.type === 'TEXT') {
       o.characters = n.text;
