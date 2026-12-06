@@ -335,7 +335,10 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
     if (!falls.length) return { judged: true, skipped, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - unreadComponents} of ${acc.components.length}, ${took})`], unjudgedComponents };
     const unsaid = falls.filter((f) => !excused.has(`${label}/${f.component}`));
     lines.push(`${name}: this change moves ${falls.length} accepted reading(s), ${unsaid.length} not named in a Reading trailer (${took}):`);
-    for (const f of falls) { const why = excused.get(`${label}/${f.component}`); lines.push(`  ${f.leg} ${f.component}: ${f.fresh ? 'not counted' : f.was} → ${f.now ?? 'not measured'}${why ? `, as the change says: ${why}` : ''}`); }
+    // (a reading not measured says why, where eval's own record of this change's refusal holds it: a read lost under load
+    // and a mapping refused read alike as "not measured" otherwise, 2026-12-06)
+    const refusedNow = (f) => (((now.refusals || {})[legOf(f.leg)] || {})[f.component] || {}).message;
+    for (const f of falls) { const why = excused.get(`${label}/${f.component}`), lost = f.now == null && refusedNow(f); lines.push(`  ${f.leg} ${f.component}: ${f.fresh ? 'not counted' : f.was} → ${f.now ?? 'not measured'}${lost ? ` (${sentence(lost)})` : ''}${why ? `, as the change says: ${why}` : ''}`); }
     if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${[...new Set(unsaid.map((f) => `${name}/${f.component}`))].join(', ')}: <why>`);
     return { judged: true, failed: unsaid.length > 0, skipped, browserSkip, unjudgedComponents, lines };
   }

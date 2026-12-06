@@ -170,6 +170,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const counts = gate({ ...kept('counts'), REFUSE: 'box=unsaid-why', REFUSE_HEAD: '-' });
   ok('…and a base that refuses where this change reads a count is judged as a gap too: a skip', counts.status === 77 && !/^stale:/m.test(counts.stdout) && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: .*self box`, 'm').test(counts.stdout), said(counts));
 
+  const lostNow = gate({ ...kept('lost'), REFUSE_HEAD: 'box=read-stopped' });
+  ok('a reading this change could not measure says why, from eval\'s own record of its refusal', lostNow.status === 1 && /self box: 0 → not measured \(box: the mapping says no why\)/.test(lostNow.stdout), said(lostNow));
+
   fs.writeFileSync(evalFile, stub(1)); git('commit', '-qam', 'every reading one row more');
   const fell = gate();
   ok('a land whose reader raises an accepted count is refused, naming each leg and component', fell.status === 1 && /this change moves 4 accepted reading\(s\), 4 not named/.test(fell.stdout) && /self box: 0 → 1/.test(fell.stdout) && /second rule: 2 → 3/.test(fell.stdout), said(fell));
