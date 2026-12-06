@@ -373,11 +373,13 @@ export function startBroker({ node = process.execPath, log = 'ignore' } = {}) {
    made again, twice at most; a call in another file, or more or fewer calls than given, is refused (heldTo). With
    `keep` false, nothing is written into the file but what the code itself does. `say` hears each turn's cost; `run`
    is the session: the run's broker where one runs, else a session of its own. */
-export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROKER ? brokered(process.env.TOOLKIT_CLOUD_BROKER) : session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3, keep = true, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), limitWait = 65000, limitWaits = 3 } = {}) {
-  let kept = null, cap = CAP, shrunk = 0, waited = 0;
+export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROKER ? brokered(process.env.TOOLKIT_CLOUD_BROKER) : session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3, keep = true, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), limitWait = 65000, limitWaits = 3, jitter = Math.random } = {}) {
+  let kept = null, cap = CAP, shrunk = 0;
   const spent = { sessions: 0, cost: 0, input: 0, output: 0, cached: 0 };
   const exec = async (code, ms = 120000) => {
     if (!kept) kept = keep ? (await read(fileKey, token)).parts : new Set();
+    // (the limit's waits are this call's own: a long run meets the limit many times, each wait recovering)
+    let waited = 0;
     for (let attempt = 1; ; attempt++) {
       const calls = callsFor(code, kept, `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, { keep, cap });
       // (its time: the code's own in Figma, and the agent's copying of what it sends, some 600 characters a second
@@ -403,7 +405,8 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
           if (waited >= limitWaits) throw new Error(`refused: Figma's MCP tool-call limit for this seat held after ${limitWaits} waits of ${Math.round(limitWait / 1000)} s (a daily limit, or runs sharing the seat): ${oneLine(h.limited)}`);
           waited++; attempt--;
           say(null, calls, `waiting ${Math.round(limitWait / 1000)} s: Figma's MCP tool-call limit for this seat was reached`);
-          await sleep(limitWait);
+          // (a random 0–20 s beside the minute, chosen: runs sharing the seat do not all come back at once)
+          await sleep(limitWait + Math.floor(jitter() * 20000));
           continue;
         }
         if (h.answers) {

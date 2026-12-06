@@ -115,10 +115,15 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   // (2026-12-06 live) the seat's tool-call limit is waited out and the calls made again, never a try; held, refused naming it
   { const limitSaid = "You've reached the Figma MCP tool call limit for your Full seat on the Professional plan. Upgrade your seat or plan for more tool calls.";
     let m = 0; const slept = [];
-    const limitedOnce = cloudExec('K', 't', { read: store, sleep: async (ms) => { slept.push(ms); }, run: async (cs) => { m++; if (m === 1) return { server: 'connected', tools: [], uses: [{ fileKey: 'K', code: cs[0].code }], sent: [cs[0].code], results: [limitSaid], cost: 0, usage: {} }; return agent()(cs); } });
+    const limitedOnce = cloudExec('K', 't', { read: store, jitter: () => 0, sleep: async (ms) => { slept.push(ms); }, run: async (cs) => { m++; if (m === 1) return { server: 'connected', tools: [], uses: [{ fileKey: 'K', code: cs[0].code }], sent: [cs[0].code], results: [limitSaid], cost: 0, usage: {} }; return agent()(cs); } });
     ok("the seat's tool-call limit is waited out, then answers", JSON.stringify(await limitedOnce(codeOf('Limited'))) === JSON.stringify({ name: 'Limited', sum: 3002 }) && m === 2 && slept.length === 1 && slept[0] === 65000, { m, slept });
     const always = async (cs) => ({ server: 'connected', tools: [], uses: [{ fileKey: 'K', code: cs[0].code }], sent: [cs[0].code], results: [limitSaid], cost: 0, usage: {} });
     const held = await (async () => { try { await cloudExec('K', 't', { read: store, sleep: async () => {}, run: always })(codeOf('Held')); return ''; } catch (e) { return e.message; } })();
+    // each call's waits are its own: four limited turns over two calls, each recovering, never refused (review 2026-12-06)
+    let q = 0;
+    const often = cloudExec('K', 't', { read: store, jitter: () => 0, sleep: async () => {}, run: async (cs) => { q++; if (q % 3 !== 0) return { server: 'connected', tools: [], uses: [{ fileKey: 'K', code: cs[0].code }], sent: [cs[0].code], results: [limitSaid], cost: 0, usage: {} }; return agent()(cs); } });
+    const r1 = await often(codeOf('Often1')), r2 = await often(codeOf('Often2'));
+    ok("…each call's waits are its own, so a long run meeting the limit often still answers", r1.name === 'Often1' && r2.name === 'Often2' && q === 6, q);
     ok('…and held after three waits, refused naming the limit', /^refused: Figma's MCP tool-call limit for this seat held after 3 waits/.test(held), held);
     ok('control: a result that is ours is never taken for the limit', !rateLimited('{"__cloud":"inline","value":"reached the Figma MCP tool call limit"}') && rateLimited(limitSaid)); }
   // a call made twice, or in another file: refused, nothing it answered read
