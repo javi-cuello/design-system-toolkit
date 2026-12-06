@@ -85,16 +85,27 @@ function unqueue(main, b, outcome, said = []) {
    project's state (a contract left stale, since re-derived and committed) is not the branch's to fix, and the same
    commit checked against the projects as they now stand may be green (2026-12-03: a re-derive outside the branch
    still needed an empty commit to land it). Null when the projects cannot be read, which never matches. */
+/* A folder's files as a print, for one no git repo holds: each file's path, size and modified time, sorted. */
+export function statPrint(dir) {
+  const out = [];
+  const walk = (d) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else { try { const st = fs.statSync(p); out.push(`${path.relative(dir, p)}\0${st.size}\0${st.mtimeMs}`); } catch { /* gone */ } } } };
+  walk(dir);
+  return out.sort().join('\n');
+}
 export function outsidePrint() {
   try {
     const projects = createRequire(import.meta.url)('../snapshot/projects.cjs');
-    const dirs = [...new Set([...projects.repos().map((r) => r.dir), ...projects.homes().map((h) => h.home)])].sort();
+    // (the registered round-trip roots' homes too, which the reading gate also judges: a red from one was kept stale)
+    const dirs = [...new Set([...projects.repos().map((r) => r.dir), ...projects.homes().map((h) => h.home),
+      ...projects.registeredRoots().flatMap((r) => projects.homes(r).map((x) => x.home))])].sort();
     const h = crypto.createHash('sha1');
     for (const d of dirs) {
       let head = '', dirty = '';
       try { head = execFileSync('git', ['-C', d, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* not a repo */ }
       try { dirty = execFileSync('git', ['-C', d, 'status', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* not a repo */ }
-      h.update(`${d}\0${head}\0${dirty}\0`);
+      // (a home in no git repo, as a copied library's is: its files' paths, sizes and times, or a change there never shows)
+      h.update(`${d}\0${head}\0${head ? dirty : statPrint(d)}\0`);
     }
     return h.digest('hex');
   } catch { return null; }

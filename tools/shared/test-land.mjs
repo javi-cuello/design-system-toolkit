@@ -631,5 +631,18 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const h = fs.readFileSync(path.join(main, '.git', 'land-history.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.branch === 'worktree-tr1').pop();
   assert.equal(h.outcome, 'refused'); }
 
+// (t) a kept red's outside print covers the registered round-trip roots' homes, by their files where no git repo holds them
+{ const { outsidePrint } = await import('./land.mjs');
+  const rt = path.join(tmp, 'rt-root'), home = path.join(rt, 'lib', 'figma-design-system'), list = path.join(tmp, 'rt-roots');
+  fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(path.join(home, 'design-system-context.md'), '# lib\n');
+  const was = process.env.TOOLKIT_ROUND_TRIP_ROOTS; process.env.TOOLKIT_ROUND_TRIP_ROOTS = list;
+  fs.writeFileSync(list, `${rt}\n`);
+  const before = outsidePrint();
+  fs.writeFileSync(path.join(home, 'contract.json'), '{}');
+  const after = outsidePrint();
+  if (was === undefined) delete process.env.TOOLKIT_ROUND_TRIP_ROOTS; else process.env.TOOLKIT_ROUND_TRIP_ROOTS = was;
+  assert.ok(before && after && before !== after, 'a file changed in a registered root\'s home (no git) moves the print');
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');
