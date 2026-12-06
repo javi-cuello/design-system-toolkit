@@ -10,8 +10,11 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-')));
-// the registered round-trip roots are this run's own (none unless a case names some): the outside print reads every one, and a real root being written to (a live draw) would move it under the test (2026-12-06)
+// the projects and registered round-trip roots are this run's own (none unless a case names some): the outside print
+// reads every project's home, each uncommitted file's size and time included, and a real project written to (a live
+// draw) moved it under the test (2026-12-06)
 process.env.TOOLKIT_ROUND_TRIP_ROOTS = path.join(tmp, 'round-trip-roots');
+process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'no-projects'); fs.mkdirSync(process.env.TOOLKIT_PROJECTS_ROOT);
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock');
 process.env.TOOLKIT_LOCK_SLOTS = '1'; // one run at a time, what these cases measure
 delete process.env.TOOLKIT_LOCK_HELD; delete process.env.TOOLKIT_CHECK_FRESH;
@@ -453,7 +456,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const before = git(tracked.origin, 'rev-parse', 'main');
   const W = wt('n16'); fs.writeFileSync(path.join(W, 'tools', 'unread.txt'), 'n16\n'); git(W, 'add', 'tools'); git(W, 'commit', '-qm', 'n16');
   r = await quiet(() => land(W));
-  delete process.env.TOOLKIT_PROJECTS_ROOT;
+  process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'no-projects');
   assert.equal(r.code, 0, r.out);
   assert.equal(git(tracked.origin, 'rev-parse', 'main'), before);
   assert.doesNotMatch(r.out, /alpha, beta re-derived|uncommitted changes/, r.out);
