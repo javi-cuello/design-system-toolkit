@@ -232,6 +232,14 @@ ok('Open counts no breaking change; Breaking changes counts the file in view\'s 
   && meas.includes('["Breaking changes"') && meas.includes('String(total - open - (breaking || 0) - others.breaking)'));
 ok('the Open and Breaking changes tiles are links to their lists: a plain click opens it here, a modified one is the browser\'s',
   /"open"\],/.test(meas) && /"changes"\],/.test(meas) && meas.includes('document.createElement(list ? "a" : "div")') && /e\.metaKey \|\| e\.ctrlKey[^\n]*showList\(list\)/.test(meas));
+// b3a73136: the Audit window's files read as rows, each tied to the line that says what the Audit reads
+const picksSrc = lift(meas, 'paintPicks', 'measures.js');
+ok('each Audit window row: the name first and the role beside it, its note tied to the box, a blocked file saying why and what to do, a stale snapshot its own line',
+  picksSrc.includes('name.textContent = r.name || r.label') && picksSrc.includes('role.textContent = r.label')
+  && picksSrc.includes('box.setAttribute("aria-describedby", note.id)') && picksSrc.includes('li.dataset.blocked')
+  && meas.includes("Can\\u2019t be audited: not open in Figma. Open it and run the Desktop Bridge plugin in it.")
+  && picksSrc.includes('box.setAttribute("aria-describedby", note.id + " " + st.id)') && /Run the snapshot plugin in it/.test(picksSrc)
+  && !picksSrc.includes('"\\u26a0 Snapshot again"'));
 const showListSrc = lift(queue, 'showList', 'queue.js');
 ok('…which selects the tab, and scrolls to and focuses the heading of the first section it shows',
   showListSrc.includes('selectStatus(tab)') && showListSrc.includes('tab === "changes" ? ["bk"]') && showListSrc.includes('h.tabIndex = -1') && showListSrc.includes('document.getElementById("firstRunH")') && showListSrc.includes('h.focus('));
