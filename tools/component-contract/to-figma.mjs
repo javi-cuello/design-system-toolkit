@@ -63,6 +63,9 @@ export function writeKept(file, body) {
   const tmp = `${file}.${process.pid}.tmp`;
   try { fs.writeFileSync(tmp, body); fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
 }
+/* The refusal of a page that holds a node this tool did not record, as the drawing's code words it: 'the <page> page holds
+   something this tool did not draw: <names>'. eval.mjs reads it by this wording, so the drawing and its reader share one. */
+export const PAGE_HOLDS = 'page holds something this tool did not draw';
 export const PRIVATE = (node, key) => `(() => { try { return ${node}.getPluginData(${JSON.stringify(key)}); } catch (e) { return ''; } })()`;
 const { nameOf } = req('../snapshot/graph.cjs');
 const { expand } = req('./derive.cjs');
@@ -3058,7 +3061,7 @@ export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsy
       __other.push(n);
     } }
   if (__lost()) return { refused: 'a newer drawing began while this one read its page; nothing was changed' };
-  if (__other.length) { __release(); return { refused: 'the ' + __page.name + ' page holds something this tool did not draw: ' + __other.map((n) => n.name).slice(0, 5).join(', ') }; }
+  if (__other.length) { __release(); return { refused: 'the ' + __page.name + ' ${PAGE_HOLDS}: ' + __other.map((n) => n.name).slice(0, 5).join(', ') }; }
   __page.setSharedPluginData(${DQ}, 'drawings', JSON.stringify(__rec));
   // each node the drawing makes, recorded as it is made, so a run that fails partway is cleared by the next
   const __given = [];

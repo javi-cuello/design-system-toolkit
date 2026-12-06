@@ -63,7 +63,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, drawRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, PAGE_HOLDS, drawRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -1381,6 +1381,10 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   // (and refusals where Figma answered neither the read nor the read after it, to-figma's NOT_ANSWERING, counted apart:
   // three in a row stop the run, the retry pass stops at the first; a frozen Figma cost some 140 s a component, unstopped)
   let deaf = 0;
+  // a page that holds what this tool did not record (to-figma's PAGE_HOLDS refusal) is that page's state, not the draw's
+  // failing: said, exit 1, never one of the three in a row; counted and named once at the end
+  const holds = [];
+  const pageHolds = (out) => out.trim().split('\n').pop().startsWith('refused: the ') && out.trim().split('\n').pop().includes(` ${PAGE_HOLDS}: `);
   const failed = (folder, what, out) => { deaf = 0; console.log(`${folder}: ${what} — ${out.trim().split('\n').pop()}`); process.exitCode = 1; if (++fails < 3) return false; console.log('three failures in a row: stopped'); process.exitCode = 1; return true; };
   // a component Figma never publishes (`_`, `.`) is placed from its own page in the scratch file, so it is drawn before
   // the components that place it: a modal drawn first placed its dialog as it was before this run
@@ -1464,6 +1468,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       // one that cannot be measured where it was drawn (a font Figma's cloud lacks): its reason kept as its reading, no rows
       { const why = (d.out.match(new RegExp(`^${UNMEASURED}(.*)$`, 'm')) || [])[1];
         if (why) { fs.unlinkSync(file); writeKept(reading(folder), JSON.stringify({ component: contract.component, unmeasured: why }, null, 2) + '\n'); console.log(`${folder}: not measured: ${why}`); fails = 0; continue; } }
+      if (!d.ok && pageHolds(d.out)) { fs.unlinkSync(file); holds.push(folder); console.log(`${folder}: not drawn — ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; continue; }
       if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
       // to-figma's own line, with its lookup and drawing times
       const drew = d.out.split('\n').find((l) => /keys looked up: /.test(l));
@@ -1492,6 +1497,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
     if (inFlight && inFlight.last && !fs.existsSync(reading(inFlight.folder))) writeKept(reading(inFlight.folder), inFlight.last);
     throw e;
   } finally {
+    if (holds.length) console.log(`${holds.length} of ${todo.length} pages hold drawings this tool did not record here: run eval.mjs --adopt-legacy through the Bridge`);
     for (const { file } of todo) fs.rmSync(file, { force: true });
     if (lookedHere) fs.rmSync(lookedHere, { force: true });
   }

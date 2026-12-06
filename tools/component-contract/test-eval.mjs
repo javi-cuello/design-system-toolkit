@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
-import { drawSettings, ownerSilent, busyRead, UNANSWERED, writeKept, writeReading } from './to-figma.mjs';
+import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
 import { chromeMajor, chromeVersion } from '../shared/cdp.mjs';
@@ -1635,6 +1635,20 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     said = go({ run: slowRun }); process.exitCode = 0;
     ok('draw: a --verify read that outran its time is not read back, its cause said, drawn once, never Figma busy',
       said.includes(`tag: not read back — ${slow.message}`) && runs().filter((f) => f === 'tag').length === 1 && !said.some((l) => /^tag: Figma busy/.test(l)), said); }
+  { // a page holding what the tool did not record is that page's state: every page tried, exit 1, one closing line, never the three-in-a-row stop
+    const holdOut = { ok: false, out: `refused: the Tag ${PAGE_HOLDS}: Frame 1, Notes\n` };
+    const holds = (names) => (args) => (args.includes('--run') && names.includes(args[args.indexOf('--folder') + 1]) ? (calls.push(args), holdOut) : fake(args));
+    process.exitCode = 0;
+    said = go({ run: holds(['apple', 'chip', 'tag', 'zebra']) }); const code = process.exitCode; process.exitCode = 0;
+    ok('draw: four pages refused for holding what the tool did not record are all tried, exit 1, no stop', runs().length === 4 && code === 1 && !said.some((l) => /three failures in a row/.test(l)), { said, runs: runs() });
+    ok('…and one closing line counts them', said.filter((l) => /pages hold drawings/.test(l)).join() === '4 of 4 pages hold drawings this tool did not record here: run eval.mjs --adopt-legacy through the Bridge', said);
+    said = go({ run: holds(['apple']) }); const some = process.exitCode; process.exitCode = 0;
+    ok('…one of four says 1 of 4, and the rest are drawn', said.includes('1 of 4 pages hold drawings this tool did not record here: run eval.mjs --adopt-legacy through the Bridge') && some === 1, said);
+    // control: any other refusal still counts, three in a row stop the run
+    const other = { ok: false, out: 'refused: the Tag page is locked\n' };
+    said = go({ run: (args) => (args.includes('--run') ? (calls.push(args), other) : fake(args)) }); process.exitCode = 0;
+    ok('control: another refusal still counts three in a row and stops, with no page-holds line', said.includes('three failures in a row: stopped') && runs().length === 3 && !said.some((l) => /pages hold drawings/.test(l)), said);
+  }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true });
 }
