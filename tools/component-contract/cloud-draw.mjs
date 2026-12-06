@@ -38,6 +38,12 @@ export const ENTRY = 90000;
 /* A part ends after a line whose hash ends in this many zero bits, or at PART characters. */
 const BITS = 4;
 export const PART = 12000;
+/* What a call carries is measured as the request carries it: the code as a JSON string, escaped, in UTF-8 bytes (a
+   newline is two, a quote two, a character past ASCII up to four), never in characters. */
+export const wire = (s) => Buffer.byteLength(JSON.stringify(s)) - 2;
+/* use_figma's own rejection of a call too large for it (not a result of ours, which always carries `__cloud`): the
+   wording is the tool's, "too large". */
+export const rejectedTooLarge = (text) => typeof text === 'string' && !/"__cloud"/.test(text) && /too large/i.test(text);
 
 /* A 64-bit hash of a string, as hex: run here and, as its own source, in Figma, so both read the same code alike. */
 export const codeHash = (s) => {
@@ -49,14 +55,14 @@ export const codeHash = (s) => {
 /* The code cut into parts. A cut falls after a line whose own hash says so, so the same run of lines cuts the same way
    in any code that holds it; a part past PART is cut at PART. No part holds a comment's end, so each is carried inside
    a comment: one that would is cut between its two characters. Joined, the parts are the code. */
-export function parts(code) {
+export function parts(code, part = PART) {
   const out = [];
   let cur = '';
-  const push = (s) => { for (let i = 0; i < s.length; i += PART) out.push(s.slice(i, i + PART)); };
+  const push = (s) => { for (let i = 0; i < s.length; i += part) out.push(s.slice(i, i + part)); };
   const lines = code.split('\n');
   lines.forEach((l, i) => {
     cur += i < lines.length - 1 ? `${l}\n` : l;
-    if (parseInt(codeHash(l).slice(-1), 16) % (1 << BITS) === 0 || cur.length >= PART) { push(cur); cur = ''; }
+    if (parseInt(codeHash(l).slice(-1), 16) % (1 << BITS) === 0 || cur.length >= part) { push(cur); cur = ''; }
   });
   if (cur) push(cur);
   return out.flatMap((p) => { const bits = []; let at; while ((at = p.indexOf('*/')) >= 0) { bits.push(p.slice(0, at + 1)); p = p.slice(at + 1); } return [...bits, p]; }).filter(Boolean);
@@ -72,8 +78,9 @@ const Q = JSON.stringify(NS);
    it, carrying what is left inline and keeping that too. `run` names the answer it leaves. Each call: { code, keeps } (the hashes it keeps).
    With `keep` false (a project's own library file, never written into) nothing is kept there: the code must fit one
    call, and an answer past INLINE is refused, never kept. */
-export function callsFor(code, kept = new Set(), run = 'r', { keep = true } = {}) {
-  const all = parts(code), whole = codeHash(code);
+export function callsFor(code, kept = new Set(), run = 'r', { keep = true, cap = CAP } = {}) {
+  // (a part is cut shorter only where a halved cap could not carry the usual one: at CAP, PART as ever)
+  const all = parts(code, Math.min(PART, Math.floor(cap / 3))), whole = codeHash(code);
   const order = all.map(codeHash);
   const want = [...new Set(order)].filter((h) => !keep || !kept.has(h)).map((h) => all[order.indexOf(h)]);
   const runHead = (inline) => `${HASH}\n${OPEN}\nconst __in = new Map([${inline.map(carried).join(',\n')}]);\n`;
@@ -93,12 +100,12 @@ return { __cloud: 'kept', run: ${JSON.stringify(run)}, n: __n };` : `return { __
   const calls = [];
   let inline = [...want];
   // what the run call cannot carry beside its own tail goes in keeping calls before it
-  const size = (ps) => runHead(ps).length + runTail.length;
-  if (!keep && size(inline) > CAP) throw new Error(`refused: this code (${code.length} characters) does not fit one call, and nothing is kept in a library's own file: draw into a scratch file`);
-  while (size(inline) > CAP) {
+  const size = (ps) => wire(runHead(ps) + runTail);
+  if (!keep && size(inline) > cap) throw new Error(`refused: this code (${code.length} characters) does not fit one call, and nothing is kept in a library's own file: draw into a scratch file`);
+  while (size(inline) > cap) {
     const batch = [];
-    let n = HASH.length + OPEN.length + 400;
-    while (inline.length && n + inline[0].length + 60 <= CAP) { n += inline[0].length + 60; batch.push(inline.shift()); }
+    let n = wire(HASH + OPEN) + 400;
+    while (inline.length && n + wire(inline[0]) + 60 <= cap) { n += wire(inline[0]) + 60; batch.push(inline.shift()); }
     if (!batch.length) throw new Error('a part does not fit a call');
     calls.push({ keeps: batch.map(codeHash), code: `${HASH}\n${OPEN}\nconst __in = [${batch.map(carried).join(',\n')}];
 for (const [h, f] of __in) { const b = __open(f); if (__hash(b) !== h) return { __cloud: 'refused', why: 'part ' + h + ' was not copied exactly (it hashes to ' + __hash(b) + ')' }; }
@@ -132,10 +139,15 @@ export function answerOf(text) {
    of neither kind is thrown, its answers never read. → { answers: what answerOf read of each } */
 export function heldTo(s, calls, fileKey) {
   const uses = s.uses || [];
+  // (the tool's own rejection of a call too large for it, whatever else the agent did after it: made again smaller)
+  const big = (s.results || []).find(rejectedTooLarge);
+  if (big !== undefined) return { tooBig: big };
   if (uses.some((u) => u.fileKey !== fileKey)) throw new Error(`refused: the agent called use_figma in another file (${[...new Set(uses.map((u) => u.fileKey).filter((k) => k !== fileKey))].join(', ')}) than ${fileKey}; nothing it answered is read`);
   // (none made: the agent declined, its answers none: asked again in a fresh session, as a mistyped call is)
   if (!uses.length) return { mistyped: `the agent made none of the ${calls.length} call(s)${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}` };
-  if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given; nothing it answered is read${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`), { count: true });
+  const sizes = (cs) => cs.map((c) => wire(c || '')).join('+');
+  const got = (s.results || []).filter((r) => r !== undefined), first = got.find((r) => !/"__cloud"/.test(r)) ?? got[0];
+  if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given (sent ${sizes(uses.map((u) => u.code))} bytes, given ${sizes(calls.map((c) => c.code))} bytes); nothing it answered is read${first === undefined ? '' : `; the first result: ${first}`}${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`), { count: true });
   const off = uses.findIndex((u, i) => u.code !== calls[i].code);
   if (off >= 0) return { mistyped: `call ${off + 1} of ${calls.length} was not sent as given` };
   const answers = [];
@@ -256,7 +268,7 @@ export function stream({ model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', ser
       s.cost = Math.max(0, (s.total || 0) - spent); spent = s.total || spent;
       if (s.usage) read = (s.usage.input_tokens || 0) + (s.usage.cache_creation_input_tokens || 0) + (s.usage.cache_read_input_tokens || 0);
       // (a session that declined a call is not asked again: its next turn starts a fresh one)
-      if (s.error || s.server !== 'connected' || s.uses.length !== calls.length) stop();
+      if (s.error || s.server !== 'connected' || s.uses.length !== calls.length || s.results.some(rejectedTooLarge)) stop();
       return s;
     }, (e) => { stop(); throw e; });
   };
@@ -345,12 +357,12 @@ export function startBroker({ node = process.execPath, log = 'ignore' } = {}) {
    `keep` false, nothing is written into the file but what the code itself does. `say` hears each turn's cost; `run`
    is the session: the run's broker where one runs, else a session of its own. */
 export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROKER ? brokered(process.env.TOOLKIT_CLOUD_BROKER) : session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3, keep = true } = {}) {
-  let kept = null;
+  let kept = null, cap = CAP, shrunk = 0;
   const spent = { sessions: 0, cost: 0, input: 0, output: 0, cached: 0 };
   const exec = async (code, ms = 120000) => {
     if (!kept) kept = keep ? (await read(fileKey, token)).parts : new Set();
     for (let attempt = 1; ; attempt++) {
-      const calls = callsFor(code, kept, `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, { keep });
+      const calls = callsFor(code, kept, `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, { keep, cap });
       // (its time: the code's own in Figma, and the agent's copying of what it sends, some 600 characters a second
       // measured, given 250, and a minute to start)
       const s = await run(calls, fileKey, { ms: ms + 60000 + 4 * calls.reduce((n, c) => n + c.code.length, 0) });
@@ -362,6 +374,13 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
       let why;
       try {
         const h = heldTo(s, calls, fileKey);
+        // the tool's own "too large": the calls made again in a fresh turn with the cap halved, twice at most (a rejection is no mistyping, so no try is used)
+        if (h.tooBig !== undefined) {
+          if (shrunk >= 2) throw new Error(`refused: use_figma rejected the calls as too large at ${cap} bytes a call, after halving twice: ${h.tooBig}`);
+          shrunk++; cap = Math.floor(cap / 2); attempt--;
+          say(null, calls, `made again with the cap halved to ${cap} bytes: use_figma said: ${h.tooBig}`);
+          continue;
+        }
         if (h.answers) {
           for (const c of calls) for (const x of c.keeps) kept.add(x);
           const a = h.answers.at(-1);

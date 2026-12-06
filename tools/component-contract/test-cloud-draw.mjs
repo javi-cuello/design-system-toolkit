@@ -3,7 +3,7 @@
 // the runner's handling of a lapsed sign-in, a mistyped or repeated call, another file and a part the file no longer
 // keeps; a library's own file left unwritten, the tools' list kept, and one session across turns.
 import assert from 'node:assert/strict';
-import { parts, callsFor, codeHash, answerOf, streamOf, cloudExec, CAP, NS, INLINE } from './cloud-draw.mjs';
+import { parts, callsFor, codeHash, answerOf, streamOf, cloudExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
 
 let passed = 0;
 const ok = (name, cond, detail) => { assert.ok(cond, `${name}${detail === undefined ? '' : `\n${JSON.stringify(detail).slice(0, 600)}`}`); passed++; console.log(`ok ${name}`); };
@@ -109,6 +109,42 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   let said = null;
   try { await cloudExec('K', 't', { read: store, run: async () => ({ server: 'needs-auth', uses: [], sent: [], results: [], cost: 0 }) })('return 1;'); } catch (e) { said = e.message; }
   ok('a lapsed sign-in stops at once, named, with what to do', /^refused: Figma's MCP server is needs-auth.*sign in again/.test(said || ''), said);
+}
+{ // a call's size is what the request carries: escaped UTF-8 bytes, never characters (item 3b)
+  const plain = 'x'.repeat(3000), heavy = 'é\n"'.repeat(1000);
+  ok('a call is measured in bytes as the request carries it: a newline and a quote are two, an accent two', wire('a\n') === 3 && wire('"') === 2 && wire('é') === 2 && wire(plain) === 3000);
+  const code = `const P = ${JSON.stringify(heavy)};\n${shared.split('\n').slice(0, 1500).join('\n')}\nreturn 1;`;
+  const bytes = (cs) => cs.map((c) => wire(c.code));
+  ok('every call is held under the byte cap, escapes and accents counted', bytes(callsFor(code)).every((n) => n <= CAP), bytes(callsFor(code)));
+  const small = callsFor(code, new Set(), 'r', { cap: 20000 });
+  ok('…a smaller cap gives more calls, each under it', small.length > callsFor(code).length && bytes(small).every((n) => n <= 20000), bytes(small));
+  // control: the same code measured in characters would pass a call the byte measure refuses
+  ok('control: the escapes put some call\'s bytes past its characters', callsFor(code).some((c) => wire(c.code) > c.code.length), bytes(callsFor(code)));
+}
+{ // use_figma's "too large" rejection (items 3a, 3c)
+  const file = fakeFile();
+  const store = async () => ({ parts: new Set(), entries: {} });
+  const rejection = 'Error: the request is too large for use_figma (limit exceeded)';
+  const caps = [];
+  // a tool that rejects any call over `limit` bytes as too large, and runs the rest
+  const tool = (limit) => async (calls) => {
+    caps.push(Math.max(...calls.map((c) => wire(c.code))));
+    const results = [];
+    for (const c of calls) { if (wire(c.code) > limit) { results.push(rejection); break; } results.push(await inFile(file, c.code)); }
+    return { server: 'connected', uses: calls.slice(0, results.length).map((c) => ({ fileKey: 'K', code: c.code })), sent: [], results, cost: 0 };
+  };
+  const code = codeOf('Big');
+  const exec = cloudExec('K', 't', { read: store, run: tool(30000) });
+  ok('a "too large" rejection is made again in a fresh turn with the cap halved, and answers', JSON.stringify(await exec(code)) === JSON.stringify({ name: 'Big', sum: 3002 }) && caps.length === 2 && caps[1] <= CAP / 2, caps);
+  caps.length = 0;
+  let said = null; try { await cloudExec('K', 't', { read: store, run: tool(1000) })(code); } catch (e) { said = e.message; }
+  ok('…halved twice at most, then refused with the tool\'s own text', caps.length === 3 && /too large at 10000 bytes a call, after halving twice: Error: the request is too large for use_figma/.test(said || ''), { caps, said });
+  // 3a: the count refusal names the sizes and the first result's whole text
+  const long = 'Error: something else said '.repeat(30);
+  let count = null; try { heldTo({ uses: [{ fileKey: 'K', code: 'abc' }], results: [long] }, [{ code: 'abc' }, { code: 'defg' }], 'K'); } catch (e) { count = e.message; }
+  ok('the count refusal gives the sent and given sizes in bytes and the first result in full', /made 1 use_figma call\(s\), not the 2 given \(sent 3 bytes, given 3\+4 bytes\)/.test(count || '') && (count || '').includes(long) && long.length > 200, count);
+  ok('a "too large" among the results is returned for a remake, whatever the count', heldTo({ uses: [{ fileKey: 'K', code: 'a' }], results: [rejection] }, [{ code: 'a' }, { code: 'b' }], 'K').tooBig === rejection);
+  ok('control: one of our own answers that says "too large" is not the rejection', (() => { try { heldTo({ uses: [{ fileKey: 'K', code: 'a' }], results: ['{"__cloud":"too large","length":9}'] }, [{ code: 'a' }], 'K'); return false; } catch (e) { return e.tooLarge === true; } })());
 }
 { // a project's own library file: nothing kept there, the code in one call, an answer over INLINE refused, not kept
   const file = fakeFile();
