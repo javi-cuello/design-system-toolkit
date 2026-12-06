@@ -117,8 +117,11 @@ for (const h of __order) { const b = __in.has(h) ? __in.get(h) : figma.root.getS
 if (__hash(__src) !== ${JSON.stringify(whole)}) return { __cloud: 'refused', why: 'the code joined does not hash to ${whole}' };
 ${keep ? `for (const k of figma.root.getSharedPluginDataKeys(${Q})) if (k.startsWith('answer ')) figma.root.setSharedPluginData(${Q}, k, '');
 ` : ''}let __v;
-try { __v = await new (Object.getPrototypeOf(async () => {}).constructor)(__src)(); } catch (e) { return { __cloud: 'threw', error: String((e && e.message) || e) }; }
-const __t = JSON.stringify(__v === undefined ? null : __v);
+const __said = (e) => { try { return String((e && e.message) || e); } catch (x) { return 'a value that cannot be said (' + typeof e + ')'; } };
+try { __v = await new (Object.getPrototypeOf(async () => {}).constructor)(__src)(); } catch (e) { return { __cloud: 'threw', error: __said(e) }; }
+// (its answer made text in the same guard: a value the text cannot hold is said, never thrown past it, which Figma answered
+// only as "[unsupported type]", 2026-12-06 live)
+let __t; try { __t = JSON.stringify(__v === undefined ? null : __v); } catch (e) { return { __cloud: 'threw', error: 'its answer cannot be made text: ' + __said(e) }; }
 if (__t.length <= ${INLINE}) return { __cloud: 'inline', value: __t };
 ${keep ? `let __n = 0;
 for (let i = 0; i < __t.length; i += ${ENTRY}) figma.root.setSharedPluginData(${Q}, 'answer ${run} ' + __n++, __t.slice(i, i + ${ENTRY}));

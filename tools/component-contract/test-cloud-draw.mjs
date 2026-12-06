@@ -63,6 +63,11 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   ok('an answer past INLINE is kept in the file under the run\'s name, in entries', big.stored && big.stored.run === 'r4' && file.d[`${NS} answer r4 0`] && JSON.parse(Array.from({ length: big.stored.n }, (_, i) => file.d[`${NS} answer r4 ${i}`]).join('')).length === INLINE * 3, big);
   let threw = null; try { answerOf(await inFile(file, callsFor("throw new Error('refused: the page holds something');", new Set(), 'r5').at(-1).code)); } catch (e) { threw = e.message; }
   ok('…a code that throws is thrown here with its message, and the last run\'s kept answer is cleared', threw === 'refused: the page holds something' && !file.d[`${NS} answer r4 0`]);
+  // an answer the text cannot hold, or a throw that cannot be said, is named, never thrown past the guard
+  let big2 = null; try { answerOf(await inFile(file, callsFor('return { n: 1n };', new Set(), 'r7').at(-1).code)); } catch (e) { big2 = e.message; }
+  ok('an answer JSON cannot hold is refused by name', /^its answer cannot be made text: /.test(big2 || ''), big2);
+  let mute = null; try { answerOf(await inFile(file, callsFor("throw { get message() { throw 1; }, toString() { throw 1; } };", new Set(), 'r8').at(-1).code)); } catch (e) { mute = e.message; }
+  ok('…and a throw that cannot be said is named by its type', mute === 'a value that cannot be said (object)', mute);
   // code holding a comment's end (a regex, a string) is carried whole
   const ender = "const s = '/* a */'; const r = /x*/; return s + r.source;";
   ok('code that holds a comment\'s end is cut around it and carried whole', JSON.stringify(answerOf(await inFile(file, callsFor(ender, new Set(), 'r6').at(-1).code))) === JSON.stringify({ value: '/* a */x*' }));
