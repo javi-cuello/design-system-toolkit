@@ -147,7 +147,7 @@ export function heldTo(s, calls, fileKey) {
   if (!uses.length) return { mistyped: `the agent made none of the ${calls.length} call(s)${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}` };
   const sizes = (cs) => cs.map((c) => wire(c || '')).join('+');
   const got = (s.results || []).filter((r) => r !== undefined), first = got.find((r) => !/"__cloud"/.test(r)) ?? got[0];
-  if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given (sent ${sizes(uses.map((u) => u.code))} bytes, given ${sizes(calls.map((c) => c.code))} bytes); nothing it answered is read${first === undefined ? '' : `; the first result: ${first}`}${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`), { count: true, mistyped: true });
+  if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given (sent ${sizes(uses.map((u) => u.code))} bytes, given ${sizes(calls.map((c) => c.code))} bytes); nothing it answered is read${first === undefined ? '' : `; the first result: ${first}`}${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`), { mistyped: true });
   const off = uses.findIndex((u, i) => u.code !== calls[i].code);
   if (off >= 0) return { mistyped: `call ${off + 1} of ${calls.length} was not sent as given` };
   const answers = [];
@@ -390,7 +390,7 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
       } catch (e) {
         if (!e.mistyped && !e.missing) throw e;
         if (e.missing) kept.delete(e.missing);
-        why = e.message.replace(/^refused: /, "");
+        why = e.message.replace(/^refused: /, '');
       }
       say(null, calls, `made again: ${why}`);
       if (attempt >= tries) throw Object.assign(new Error(`refused: ${why} (${tries} tries)`), { mistyped: true });
