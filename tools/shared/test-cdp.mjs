@@ -135,6 +135,17 @@ try {
   ok('forceState alone forces the element and none around it', await tab.evaluate(`document.querySelector('#fh > i.r:hover') !== null && document.querySelector('#fh:hover') === null`));
   await tab.send('DOM.getDocument', { depth: 0 });
 
+  // an entry's ::placeholder rules, read by parity's fetchLevels, keep their states: a :hover one counts on the hovered
+  // render only, since a page query sees the state forced through Chrome (report a2c20c1c)
+  { const { fetchLevels } = await import('../parity/external.mjs');
+    await tab.evaluate(`document.body.insertAdjacentHTML('beforeend', '<style>#ph::placeholder { color: rgb(0, 0, 0) } #ph:hover::placeholder { color: rgb(255, 0, 0) }</style><input id="ph" placeholder="p">')`);
+    const sels = async () => ((await fetchLevels(tab, '#ph')).placeholder || [[]])[0].map((x) => x.selector).join(' | ');
+    const rest = await sels();
+    await within(5000, forceState(tab, [{ selector: '#ph', pseudo: 'hover', alone: true }]), 'forceState placeholder');
+    const hovered = await sels();
+    await within(5000, releaseStates(tab), 'releaseStates placeholder');
+    ok('a :hover ::placeholder rule is read on the hovered render, never the resting one', rest === '#ph::placeholder' && /#ph:hover::placeholder/.test(hovered)); }
+
   // a target that matches nothing lets go of the ones forced before it, before it throws
   await within(5000, forceState(tab, [{ selector: '#fh', pseudo: 'active' }, { selector: '#no-such', pseudo: 'hover' }]).catch(() => {}), 'forceState thrown');
   ok('forceState lets go of what it forced when a later target throws', await tab.evaluate(`document.querySelector('#fh:active') === null`));

@@ -1079,17 +1079,18 @@ export async function fetchLevels(tab, selector) {
   const after = (r.pseudoElements || []).find((x) => x.pseudoType === 'after');
   // (and an entry's ::placeholder, read as `<selector>::placeholder`: Chrome lists no placeholder among the matched
   // pseudo-elements, so its rules are taken from the page's sheets, every rule naming ::placeholder (or Chrome's
-  // ::-webkit-input-placeholder) whose rest matches the element, its states (:hover, :focus…) left out since the reader
-  // forces them through Chrome and matches() does not see that. The cascade is not recomputed (media, specificity,
-  // layers, states): the rules whose colour draws the colour the placeholder computes to are put last, where a level's
+  // ::-webkit-input-placeholder) whose rest matches the element, states included: matches() sees a state the reader
+  // forced through Chrome (test-cdp), so a :hover placeholder rule counts on the hovered render only (report a2c20c1c:
+  // stripped, it counted on every render, the resting one too). The cascade is not recomputed (media, specificity,
+  // layers): the rules whose colour draws the colour the placeholder computes to are put last, where a level's
   // winner stands, so the token named is the one that drew it)
   const { result: ph } = await tab.send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
     const n = document.querySelector(${JSON.stringify(selector)});
     if (!n || !/^(INPUT|TEXTAREA)$/.test(n.tagName)) return null;
-    const PH = /::(-webkit-input-)?placeholder$/, STATE = /:(hover|focus|focus-visible|focus-within|active)\b/g, out = [];
+    const PH = /::(-webkit-input-)?placeholder$/, out = [];
     const tops = (t) => { const r = []; let d = 0, s = 0; for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '(') d++; else if (c === ')') d--; else if (c === ',' && !d) { r.push(t.slice(s, i)); s = i + 1; } } r.push(t.slice(s)); return r.map((x) => x.trim()); };
     const walk = (rules) => { for (const r of rules) {
-      if (r.selectorText && /::(-webkit-input-)?placeholder/.test(r.selectorText) && tops(r.selectorText).some((b) => { if (!PH.test(b)) return false; try { return n.matches(b.replace(PH, '').replace(STATE, '') || '*'); } catch { return false; } }))
+      if (r.selectorText && /::(-webkit-input-)?placeholder/.test(r.selectorText) && tops(r.selectorText).some((b) => { if (!PH.test(b)) return false; try { return n.matches(b.replace(PH, '') || '*'); } catch { return false; } }))
         out.push({ selector: r.selectorText, cssProperties: [...r.style].map((name) => ({ name, value: r.style.getPropertyValue(name).trim(), ...(r.style.getPropertyPriority(name) && { important: true }) })) });
       if (r.cssRules) { try { walk(r.cssRules); } catch {} } } };
     for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch {} }
