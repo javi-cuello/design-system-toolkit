@@ -99,7 +99,7 @@ export { hashOf };
 /* a draw refused for the Claude account's usage limit (cloud-draw's ACCOUNT_SPENT): every component after it would fail
    alike, so the run stops at once and exits 3, which stops drawAll's run of libraries too */
 export const accountSpent = (line) => String(line || '').includes(`refused: ${ACCOUNT_SPENT}`);
-export const ACCOUNT_RC = 3;
+export const ACCOUNT_RC = 3; // chosen: above the 1 of a failed draw and the 2 of a refused run, so drawAll tells it apart
 export const outputLines = (out) => String(out || '').trim().split('\n').filter((l) => !/^\(node:\d+\) |^\(Use `node --trace-/.test(l)).reverse();
 /* When each reading was taken, of which contract: <home>/round-trip/taken.json, { self|second|figma: { <component>: { hash,
    kept?, inputs?, own?, reader?, chrome?, toolkit? } } }: a self or second reading also the hash of its inputs (selfInputs),
