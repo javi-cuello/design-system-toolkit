@@ -2148,12 +2148,12 @@ export function drawTargets(labels, targetOf) {
   return bad.length || !labels.length ? { error: bad.join('\n') || PROJECTS_USAGE } : { targets };
 }
 
-export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run\n       eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg\'s drawing run in Node; --check, the land\'s gate against the base\'s\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
+export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run\n       eval.mjs --projects <label,label…> --adopt-legacy   what the Desktop Bridge kept privately copied to shared, in each draw.scratch\n       eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg\'s drawing run in Node; --check, the land\'s gate against the base\'s\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
 /* --projects' options checked before any step runs: every label a project (labelError(p) → why not, or nothing), the
    legs known, jobs a whole number, the log made absolute against cwd. { error } or { projects, legs, jobs, log }. */
 export function projectsOptions({ projects, legs, jobs, log, rest = [] }, { cwd, labelError }) {
   const ps = (projects || '').split(',').filter(Boolean), ls = (legs || 'self,second').split(',').filter(Boolean);
-  if (rest.length || !ps.length || !ls.length || ls.some((l) => !['self', 'second'].includes(l)) || (jobs != null && !/^[1-9]\d*$/.test(jobs))) return { error: PROJECTS_USAGE };
+  if (rest.length || !ps.length || !ls.length || ls.some((l) => !['self', 'second'].includes(l)) || (jobs != null && !/^[1-9]\d*$/.test(jobs))) return { error: (rest.length ? `${rest[0]} is not an option here\n` : '') + PROJECTS_USAGE };
   const bad = ps.map((p) => labelError(p)).filter(Boolean);
   if (bad.length) return { error: bad.join('\n') };
   return { projects: ps, legs: ls, jobs: +(jobs || 4), log: log ? path.resolve(cwd, log) : null };

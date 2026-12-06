@@ -7,7 +7,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
+import { PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -725,6 +725,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const opts = (o) => projectsOptions(o, { cwd: '/here', labelError: (p) => (p === 'nope' ? `no context document for ${p}` : null) });
   ok('--projects: a misspelled label is refused, named, before any step', opts({ projects: 'lib-a,nope' }).error === 'no context document for nope');
   ok('--projects: jobs that are not a whole number, or no project, are refused', /usage/.test(opts({ projects: 'lib-a', jobs: 'abc' }).error) && /usage/.test(opts({ projects: ',' }).error) && /usage/.test(opts({ projects: 'lib-a', jobs: '0' }).error));
+  ok('--projects: an option it does not take is named before the usage, and the usage lists --adopt-legacy', /^--adopt-legac is not an option here\nusage: /.test(opts({ projects: 'lib-a', rest: ['--adopt-legac'] }).error) && /--projects <label,label…> --adopt-legacy/.test(PROJECTS_USAGE));
   const good = opts({ projects: 'lib-a,lib-b', log: 'l.txt' });
   ok('--projects: the log made absolute against the folder run in, the rest defaulted', good.log === '/here/l.txt' && good.jobs === 4 && good.legs.join() === 'self,second' && good.projects.join() === 'lib-a,lib-b' && opts({ projects: 'a', log: '/abs/l' }).log === '/abs/l');
   { const was = process.env.TOOLKIT_LOCK_HELD; process.env.TOOLKIT_LOCK_HELD = '1'; let seen;
