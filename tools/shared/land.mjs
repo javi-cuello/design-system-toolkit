@@ -85,6 +85,21 @@ function unqueue(main, b, outcome, said = []) {
    project's state (a contract left stale, since re-derived and committed) is not the branch's to fix, and the same
    commit checked against the projects as they now stand may be green (2026-12-03: a re-derive outside the branch
    still needed an empty commit to land it). Null when the projects cannot be read, which never matches. */
+/* `git status --porcelain -z -uall` of `dir`'s repo with each listed file's size and modified time beside its entry:
+   a file already modified and edited again keeps its status letters. Paths are the repo's, unquoted under -z; a rename
+   or copy's second entry (its old path) is skipped. */
+export function dirtyPrint(dir, status) {
+  if (!status) return '';
+  let top; try { top = execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return status; }
+  const parts = status.split('\0'), out = [];
+  for (let i = 0; i < parts.length; i++) {
+    const e = parts[i]; if (!e) continue;
+    if (/^[RC]/.test(e)) i++;
+    const f = e.slice(3);
+    try { const st = fs.statSync(path.join(top, f)); out.push(`${e}\0${st.size}\0${st.mtimeMs}`); } catch { out.push(e); }
+  }
+  return out.join('\n');
+}
 /* A folder's files as a print, for one no git repo holds: each file's path, size and modified time, sorted. */
 export function statPrint(dir) {
   const out = [];
@@ -103,9 +118,9 @@ export function outsidePrint() {
     for (const d of dirs) {
       let head = '', dirty = '';
       try { head = execFileSync('git', ['-C', d, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* not a repo */ }
-      try { dirty = execFileSync('git', ['-C', d, 'status', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* not a repo */ }
+      try { dirty = execFileSync('git', ['-C', d, 'status', '--porcelain', '-z', '-uall'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* not a repo */ }
       // (a home in no git repo, as a copied library's is: its files' paths, sizes and times, or a change there never shows)
-      h.update(`${d}\0${head}\0${head ? dirty : statPrint(d)}\0`);
+      h.update(`${d}\0${head}\0${head ? dirtyPrint(d, dirty) : statPrint(d)}\0`);
     }
     return h.digest('hex');
   } catch { return null; }

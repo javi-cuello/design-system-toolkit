@@ -643,6 +643,16 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   if (was === undefined) delete process.env.TOOLKIT_ROUND_TRIP_ROOTS; else process.env.TOOLKIT_ROUND_TRIP_ROOTS = was;
   assert.ok(before && after && before !== after, 'a file changed in a registered root\'s home (no git) moves the print');
 }
+// (t2) in a git repo, a file already modified and edited again moves its print, a space in its name and an untracked folder's file included
+{ const { dirtyPrint } = await import('./land.mjs');
+  const d = path.join(tmp, 'dp'); fs.mkdirSync(d); execFileSync('git', ['-C', d, 'init', '-q']); fs.writeFileSync(path.join(d, 'a b.txt'), '1');
+  execFileSync('git', ['-C', d, 'add', '.']); execFileSync('git', ['-C', d, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'i']);
+  const st = () => execFileSync('git', ['-C', d, 'status', '--porcelain', '-z', '-uall'], { encoding: 'utf8' });
+  fs.writeFileSync(path.join(d, 'a b.txt'), '22'); const p1 = dirtyPrint(d, st());
+  fs.writeFileSync(path.join(d, 'a b.txt'), '333'); const p2 = dirtyPrint(d, st());
+  fs.mkdirSync(path.join(d, 'n')); fs.writeFileSync(path.join(d, 'n', 'f'), 'x');
+  assert.notEqual(p1, p2, 'a modified file edited again moves the print');
+  assert.ok(dirtyPrint(d, st()).includes('n/f'), 'a file in an untracked folder is listed'); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');
