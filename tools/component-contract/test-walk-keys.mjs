@@ -25,6 +25,7 @@ import { createRequire } from 'node:module';
 import { walkKeys } from '../parity/spec-keys.mjs';
 import { SPEC_KEYS } from '../parity/adapt.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
+import { DRAWING } from './offline-figma.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const store = createRequire(import.meta.url)('../snapshot/store.cjs');
@@ -50,7 +51,9 @@ const NOT_DERIVED = {
 
 /* The drawing's code: to-figma.mjs and every file of this folder it runs, comments taken out. */
 function drawingSource() {
-  return importClosure([path.join(HERE, 'to-figma.mjs')])
+  // (without what the drawing's own code key leaves out, offline-figma.mjs DRAWING.skip: eval.mjs lends it the panel's
+  // list only, and through it the code readers would read as drawing code)
+  return importClosure([path.join(HERE, 'to-figma.mjs')], new Set(DRAWING.skip.map((f) => path.join(HERE, f))))
     .filter((f) => path.dirname(f) === HERE && /\.[cm]?js$/.test(f))
     .map((f) => fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/.*$/gm, '$1'))
     .join('\n');
