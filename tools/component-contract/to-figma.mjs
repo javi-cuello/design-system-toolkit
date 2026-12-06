@@ -4000,14 +4000,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
         return id && { id, live: await read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};\n${walk}\nreturn __headless();`, 120000) };
       };
-      let setId, live;
-      if (cloud && drew && !target) {
-        const { readOverRest, readSet } = await import('./rest-read.mjs');
-        const token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
-        const got = await readSet({ rest: () => readOverRest({ fileKey: into, token, pageName, name: p.name, drew, tokens: tokenFile, shared }), figma: viaFigma });
-        console.log(got.via === 'rest' ? `${p.name} read over REST` : `${p.name} read through use_figma (${got.why})`);
-        if (got.via === 'rest') { setId = got.comp.id; live = { components: [got.comp] }; } else if (got.comp) ({ id: setId, live } = got.comp);
-      } else { const got = await viaFigma(); if (got) ({ id: setId, live } = got); }
+      const { readDrawn, readOverRest } = await import('./rest-read.mjs');
+      const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
+      const got = await readDrawn({ cloud, drew, target, figma: viaFigma, rest: () => readOverRest({ fileKey: into, token, pageName, name: p.name, drew, tokens: tokenFile, shared, libraryKey: (tokenFile._meta || {}).fileKey, textDefaults: !/"(textWrapStyle|hangingPunctuation|hangingList|textDecoration\w*)"/.test(JSON.stringify(p)) }) });
+      if (got.via) console.log(got.via === 'rest' ? `${p.name} read over REST` : `${p.name} read through use_figma (${got.why})`);
+      const { id: setId, live } = got.read || {};
       const comp = live && (live.components || []).find((x) => x.id === setId);
       readMs += Date.now() - tr; tr = Date.now();
       // the snapshot walk names a set after its page where the two differ (Page/Set); in the library's own file the page

@@ -12,16 +12,29 @@ import { walkRest } from './rest-walk.mjs';
 const require = createRequire(import.meta.url);
 const { limited } = require('../shared/figma-rest.cjs');
 
-/* → { comp } (the walk's component, as __headless gives it) or { why } (a refusal, said). `drew`: the id the draw made. */
-export async function readOverRest({ fileKey, token, pageName, name, drew, tokens, shared = [], within = 90000, every = 3000, fetch: send = globalThis.fetch, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+/* → { comp } (the walk's component, as __headless gives it) or { why } (a refusal, said). `drew`: the id the draw made.
+   `within`: how long the copy may take to name the drawn set. Our own bound, not Figma's: a draw's record showed in the copy
+   within seconds, so 90 s leaves room, and past it use_figma reads the set, so the bound costs time, never a reading.
+   `every`: the poll's gap, a few seconds so the waiting stays well under the REST rate limit (`limited` backs off on a 429).
+   The abort below, 120000 ms, is the ceiling to-figma.mjs gives each use_figma reading, so neither route waits longer.
+   `libraryKey`: the library whose tokens `tokens` hold; one edited after the tokens were stored may hold other values, so
+   its set is read through use_figma. `textDefaults`: the drawing writes no text wrapping, hanging or decoration face. */
+export async function readOverRest({ fileKey, token, pageName, name, drew, tokens, shared = [], libraryKey = null, textDefaults = false, within = 90000, every = 3000, fetch: send = globalThis.fetch, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   if (!drew) return { why: 'the draw named no set id' };
-  const get = async (url, what) => {
-    const r = await limited(() => send(`https://api.figma.com/v1/files/${fileKey}${url}`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }), { what, sleep });
+  const get = async (url, what, key = fileKey) => {
+    const r = await limited(() => send(`https://api.figma.com/v1/files/${key}${url}`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }), { what, sleep });
     if (!r.ok) throw new Error(`Figma answered ${r.status} reading ${what}`);
     return r.json();
   };
   let seen = null, d = null;
   try {
+    // (the tokens' own age: a variable's value the library changed since is no value REST can be held to)
+    const at = Date.parse((tokens._meta && tokens._meta.version && tokens._meta.version.editedSince) || (tokens._meta && tokens._meta.snapshotAt) || '');
+    if (libraryKey) {
+      const lib = await get('?depth=1', 'the library', libraryKey);
+      if (!(at > 0)) return { why: 'the stored tokens carry no snapshot time' };
+      if (Date.parse(lib.lastModified) > at) return { why: `the library was edited ${lib.lastModified}, after the stored tokens (${new Date(at).toISOString()})` };
+    }
     for (const end = Date.now() + within; ; await sleep(every)) {
       const page = ((await get('?depth=1&plugin_data=shared', 'the pages')).document.children || []).find((p) => p.name === pageName);
       let rec = null; try { rec = JSON.parse(((page.sharedPluginData || {})[NS] || {}).drawings).by; } catch { /* none yet */ }
@@ -34,7 +47,7 @@ export async function readOverRest({ fileKey, token, pageName, name, drew, token
       if (Date.now() >= end) return { why: `Figma's copy of the file still ${seen && seen !== drew ? `names ${seen}` : 'holds no record of it'} after ${Math.round(within / 1000)} s (the draw made ${drew})` };
     }
     const lookup = async (ids) => { const q = await get(`/nodes?ids=${ids.map(encodeURIComponent).join(',')}&depth=1`, 'swapped components'); const nodes = Object.values(q.nodes || {}); return { components: Object.assign({}, ...nodes.map((x) => x && x.components)), componentSets: Object.assign({}, ...nodes.map((x) => x && x.componentSets)) }; };
-    const out = await walkRest({ doc: d.document, components: d.components, componentSets: d.componentSets, styles: d.styles, pageName, tokens, shared, lookup });
+    const out = await walkRest({ doc: d.document, components: d.components, componentSets: d.componentSets, styles: d.styles, pageName, tokens, shared, lookup, textDefaults });
     return out.unmeasured ? { why: `REST cannot give all of it: ${out.unmeasured.join('; ')}` } : { comp: out.comp };
   } catch (e) { return { why: `REST failed: ${e.message.split('\n')[0]}` }; }
 }
@@ -44,4 +57,13 @@ export async function readOverRest({ fileKey, token, pageName, name, drew, token
 export async function readSet({ rest, figma }) {
   const r = await rest();
   return r.comp ? { comp: r.comp, via: 'rest' } : { comp: await figma(), via: 'figma', why: r.why };
+}
+
+/* The drawn set as --verify reads it: over REST (then through use_figma where REST refuses) only on the cloud route, with the
+   id the draw made, and not for a target file; on the bridge, or with none of those, through use_figma alone, REST never
+   asked. → { read: { id, live } | null, via?, why? }; `figma()` answers { id, live } (or null), `rest()` as readOverRest. */
+export async function readDrawn({ cloud, drew, target, rest, figma }) {
+  if (!(cloud && drew && !target)) return { read: await figma() };
+  const got = await readSet({ rest, figma });
+  return got.via === 'rest' ? { read: { id: got.comp.id, live: { components: [got.comp] } }, via: 'rest' } : { read: got.comp, via: 'figma', why: got.why };
 }

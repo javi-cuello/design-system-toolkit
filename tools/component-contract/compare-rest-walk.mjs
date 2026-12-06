@@ -19,6 +19,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const { limited } = require('../shared/figma-rest.cjs');
 
+// (the text facts REST gives no field for: the caller says a text holds none, here by the stored walk recording none)
+const UNSAID = /"(textWrapStyle|hangingPunctuation|hangingList|textDecoration\w*)"/;
+
 /* The fields at which two walks differ: ['<path>: rest <x>, stored <y>']. */
 export function differences(x, y, at = '') {
   if (JSON.stringify(x) === JSON.stringify(y)) return [];
@@ -52,7 +55,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const row = { label, folder, ms: Date.now() - t0 };
       if (!d || !d.document) { rows.push({ ...row, verdict: `not found: ${stored.id} is no longer in the scratch file (${r.status})` }); continue; }
       const lookup = lib && (async (ids) => { const q = await limited(() => fetch(`https://api.figma.com/v1/files/${lib}/nodes?ids=${ids.map(encodeURIComponent).join(',')}&depth=1`, { headers: { 'X-Figma-Token': token } }), { what: 'swapped components' }); const nodes = Object.values((await q.json()).nodes || {}); return { components: Object.assign({}, ...nodes.map((x) => x && x.components)), componentSets: Object.assign({}, ...nodes.map((x) => x && x.componentSets)) }; });
-      const out = await walkRest({ doc: d.document, components: d.components, componentSets: d.componentSets, styles: d.styles, pageName: stored.page, tokens, shared: sharedOf(tokens.collections), lookup });
+      const out = await walkRest({ doc: d.document, components: d.components, componentSets: d.componentSets, styles: d.styles, pageName: stored.page, tokens, shared: sharedOf(tokens.collections), lookup, textDefaults: !UNSAID.test(JSON.stringify(stored)) });
       row.ms = Date.now() - t0;
       if (out.unmeasured) { rows.push({ ...row, verdict: 'unmeasured', why: out.unmeasured }); continue; }
       const diff = differences(out.comp, stored);

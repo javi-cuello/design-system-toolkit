@@ -1594,6 +1594,16 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   retake((t) => { t.figma.zebra.kept = true; });
   go({ keepUnchanged: true });
   ok('draw: one placing a component drawn again is drawn again though it comes first', JSON.stringify(runs().sort()) === '["apple","zebra"]', calls);
+  { // the drawn set's id, said by --run (`drawn set <id>`), is handed to --verify as --drew, for it to wait for in Figma's saved copy
+    const named = (args) => { const r = fake(args); return args.includes('--run') && args[args.indexOf('--folder') + 1] === 'tag' ? { ...r, out: `${r.out}drawn set 9:41\n` } : r; };
+    retake((t) => { t.figma.tag.kept = true; });
+    go({ keepUnchanged: true, run: named });
+    const verify = (f) => calls.find((a) => a.includes('--verify') && a[a.indexOf('--folder') + 1] === f);
+    ok('draw: the set id --run printed is passed to --verify as --drew', verify('tag') && verify('tag')[verify('tag').indexOf('--drew') + 1] === '9:41', calls);
+    retake((t) => { t.figma.tag.kept = true; });
+    go({ keepUnchanged: true });
+    ok('…and a run that printed none passes no --drew (control)', verify('tag') && !verify('tag').includes('--drew'), calls);
+  }
   { // a drawing to-figma refused for an import left unanswered (it exits 1): its last reading kept, drawn once more, never a failure counted
     const before = fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8');
     const silent = (args) => (args.includes('--run') && args[args.indexOf('--folder') + 1] === 'tag' ? (calls.push(args), { ok: false, out: 'refused: an import went unanswered, so the drawing was removed rather than kept with it unbound: Space/150 (no answer)\nunanswered: ["Space/150 (no answer)"]\n' }) : fake(args));

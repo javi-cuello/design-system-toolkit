@@ -13,15 +13,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js');
-const require = createRequire(import.meta.url);
 const MIXED = Symbol('mixed');
-const FRAMES = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'SLOT']);
-const BOXES = new Set([...FRAMES, 'RECTANGLE']);
-const SHAPES = new Set(['VECTOR', 'LINE', 'ELLIPSE', 'RECTANGLE', 'STAR', 'POLYGON', 'BOOLEAN_OPERATION']);
+// the layer types a stored walk met on both sides: any other is refused
+const TYPES = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'SLOT', 'TEXT', 'VECTOR', 'RECTANGLE', 'ELLIPSE', 'LINE']);
+// each type's properties as the plugin typings declare them (offline-figma.mjs, figma-nodes.json): the authority for what
+// the plugin has on a layer, so a property it has that the shim sets nothing for is never read as absent
+const PROPS = Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(HERE, 'figma-nodes.json'), 'utf8')).types).map(([t, x]) => [t, new Set(x.props)]));
+// the override field names REST and a stored walk agree on (the walk lists them under these names)
+const OVERRIDES = new Set(['characters', 'componentProperties', 'counterAxisAlignItems', 'counterAxisSizingMode', 'fills', 'height', 'layoutAlign', 'layoutGrow', 'layoutPositioning', 'maxHeight', 'maxWidth', 'name', 'pluginData', 'primaryAxisAlignItems', 'primaryAxisSizingMode', 'styledTextSegments', 'textAutoResize', 'visible', 'width']);
 // (REST names a constraint by its side, the plugin by MIN, MAX and STRETCH)
 const PIN = { LEFT: 'MIN', RIGHT: 'MAX', TOP: 'MIN', BOTTOM: 'MAX', LEFT_RIGHT: 'STRETCH', TOP_BOTTOM: 'STRETCH' };
 const REST_ONLY = new Set(['children', 'boundVariables', 'style', 'styles', 'size', 'strokeDashes', 'individualStrokeWeights', 'rectangleCornerRadii', 'fillGeometry', 'strokeGeometry']);
@@ -31,7 +33,9 @@ const colourOf = (s) => {
   let m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(s);
   if (m) return { r: parseInt(m[1].slice(0, 2), 16) / 255, g: parseInt(m[1].slice(2, 4), 16) / 255, b: parseInt(m[1].slice(4), 16) / 255, a: m[2] ? parseInt(m[2], 16) / 255 : 1 };
   m = /^rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)$/.exec(s);
-  return m ? { r: +m[1] / 255, g: +m[2] / 255, b: +m[3] / 255, a: m[4] === undefined ? 1 : +m[4] } : s;
+  if (m) return { r: +m[1] / 255, g: +m[2] / 255, b: +m[3] / 255, a: m[4] === undefined ? 1 : +m[4] };
+  // (a colour in another notation is no colour here: the variable is refused where it is read, never taken for a number)
+  return typeof s === 'string' && /^(#|rgb|hsl|oklch|color\()/i.test(s) ? { unreadable: s } : s;
 };
 /* The variables the stored tokens hold, by the key REST ids carry (`VariableID:<key>/<local id>`). */
 export function variablesOf(tokens) {
@@ -50,12 +54,12 @@ export function variablesOf(tokens) {
 
 /* The plugin API over `doc` (a REST node: the set, with its maps) on a page named `pageName`.
    → { figma, unmeasured } */
-export function restFigma({ doc, components = {}, componentSets = {}, styles = {}, pageName, tokens }) {
+export function restFigma({ doc, components = {}, componentSets = {}, styles = {}, pageName, tokens, textDefaults = false }) {
   const unmeasured = [];
   const say = (why) => { if (!unmeasured.includes(why)) unmeasured.push(why); };
   const { byKey, cols } = variablesOf(tokens);
   const byId = new Map();
-  const variableOf = (id) => { const v = byKey.get(String(id).replace(/^VariableID:/, '').split('/')[0]); if (!v) say(`a variable the stored tokens do not hold (${id})`); return v ? { ...v, id } : null; };
+  const variableOf = (id) => { const v = byKey.get(String(id).replace(/^VariableID:/, '').split('/')[0]); if (!v) say(`a variable the stored tokens do not hold (${id})`); else if (Object.values(v.valuesByMode).some((x) => x && x.unreadable)) say(`a variable whose stored colour is in a notation not read (${v.name})`); return v ? { ...v, id } : null; };
   // a component the file or a library holds, named as the plugin names it: a variant by its set
   const compView = (id) => {
     const c = components[id];
@@ -84,60 +88,106 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
   // the path as the plugin writes it (each command and number apart; REST: `M0 5C0 2.2`). REST keeps six significant digits,
   // so a coordinate that falls exactly on a rounding tie of the walk (two decimals) cannot be told from one just past it
   const pathOf = (d, at) => {
-    for (const x of d.match(/-?\d*\.?\d+/g) || []) { const t = Math.abs(+x) * 1000; if (Math.abs(t - Math.round(t)) < 1e-6 && Math.round(t) % 10 === 5 && !/\.\d{4}/.test(x)) say(`a path coordinate on a rounding tie (${x}, ${at}): REST keeps six digits`); }
+    for (const x of d.match(/-?\d*\.?\d+/g) || []) { if (Math.abs(+x) >= 1000) say(`a path coordinate of 1000 or more (${x}, ${at}): REST keeps six digits, under three decimals`); const t = Math.abs(+x) * 1000; if (Math.abs(t - Math.round(t)) < 1e-6 && Math.round(t) % 10 === 5 && !/\.\d{4}/.test(x)) say(`a path coordinate on a rounding tie (${x}, ${at}): REST keeps six digits`); }
     return d.replace(/([MLCQZAHVST])/g, ' $1 ').replace(/\s+/g, ' ').trim();
   };
+  // each node as a Proxy: a property the plugin API has on this type (offline-figma's typings table) that the shim has not
+  // set is a property REST was not asked for or does not give, and reading it refuses the reading, never reads as undefined
+  const proxied = (n) => new Proxy(n, {
+    has: (t, k) => Object.hasOwn(t, k) || (PROPS[t.type] ? PROPS[t.type].has(k) : false),
+    get: (t, k) => {
+      if (Object.hasOwn(t, k)) return t[k];
+      if (typeof k === 'symbol') return undefined;
+      if (PROPS[t.type] && PROPS[t.type].has(k)) say(`a property REST does not give (${t.type}.${k}, ${t.name})`);
+      return undefined;
+    },
+  });
   const view = (r, parent, within) => {
-    const n = { id: r.id, name: r.name, type: r.type, parent, removed: false, visible: r.visible !== false, rest: r };
-    for (const k of Object.keys(r)) if (!REST_ONLY.has(k)) n[k] = r[k];
+    if (!TYPES.has(r.type)) say(`a ${r.type} layer (${r.name}): never read over REST`);
+    const give = (names) => { for (const k of names) if (k in r) n[k] = r[k]; };
+    const has = (k) => !!(PROPS[r.type] && PROPS[r.type].has(k));
+    const n = { id: r.id, name: r.name, type: r.type, parent, removed: false, visible: r.visible !== false };
     const [w, h] = r.size ? [r.size.x, r.size.y] : r.absoluteBoundingBox ? [r.absoluteBoundingBox.width, r.absoluteBoundingBox.height] : [0, 0];
     n.width = w; n.height = h;
-    if (r.relativeTransform) { n.x = r.relativeTransform[0][2]; n.y = r.relativeTransform[1][2]; n.rotation = r.rotation === undefined ? Math.atan2(-r.relativeTransform[1][0], r.relativeTransform[0][0]) * 180 / Math.PI : r.rotation * 180 / Math.PI; }
-    else { n.x = 0; n.y = 0; n.rotation = 0; }
+    // (a turned or mirrored layer: REST's rotation is in radians and its matrix the plugin's, neither held to a stored walk)
+    const m = r.relativeTransform;
+    if (m && (Math.abs(m[0][0] - 1) > 1e-9 || Math.abs(m[1][1] - 1) > 1e-9 || Math.abs(m[0][1]) > 1e-9 || Math.abs(m[1][0]) > 1e-9) || r.rotation) say(`a turned or mirrored layer (${r.name})`);
+    n.relativeTransform = m || [[1, 0, 0], [0, 1, 0]]; n.x = n.relativeTransform[0][2]; n.y = n.relativeTransform[1][2]; n.rotation = 0;
+    if (r.absoluteBoundingBox) n.absoluteBoundingBox = r.absoluteBoundingBox;
     { const own = r.type === 'COMPONENT_SET' ? componentSets[r.id] : r.type === 'COMPONENT' ? components[r.id] : null; if (own && own.key) n.key = own.key; }
     n.opacity = r.opacity === undefined ? 1 : r.opacity;
     n.boundVariables = boundOf(r.boundVariables);
-    if (r.styles && r.styles.fill) n.fillStyleId = r.styles.fill;
-    if (r.styles && r.styles.effect) n.effectStyleId = r.styles.effect;
-    if (r.styles && r.styles.stroke) n.strokeStyleId = r.styles.stroke;
-    if (r.explicitVariableModes && Object.keys(r.explicitVariableModes).length) say(`a layer set to another mode of a collection (${r.name})`);
+    // (the plugin gives an empty id where no style is set)
+    for (const [k, s] of [['fillStyleId', 'fill'], ['strokeStyleId', 'stroke'], ['effectStyleId', 'effect'], ['textStyleId', 'text']]) if (has(k)) n[k] = (r.styles && r.styles[s]) || '';
+    // (REST gives the map only where a layer sets a mode; none is the plugin's empty map)
+    n.explicitVariableModes = r.explicitVariableModes || {};
+    if (Object.keys(n.explicitVariableModes).length) say(`a layer set to another mode of a collection (${r.name})`);
     if (r.annotations && r.annotations.length) say(`Dev Mode annotations (${r.name})`);
-    if ('fills' in r || SHAPES.has(r.type) || r.type === 'TEXT' || FRAMES.has(r.type)) { n.fills = paintsOf(r.fills, r.name); n.strokes = paintsOf(r.strokes, r.name); n.effects = (r.effects || []).map((e) => ({ visible: true, ...e })); }
-    if (FRAMES.has(r.type) || r.type === 'TEXT' || SHAPES.has(r.type)) {
-      n.layoutSizingHorizontal = r.layoutSizingHorizontal || 'FIXED'; n.layoutSizingVertical = r.layoutSizingVertical || 'FIXED';
-      n.layoutPositioning = r.layoutPositioning || 'AUTO'; n.isMask = !!r.isMask; n.blendMode = r.blendMode || 'PASS_THROUGH';
-      n.constraints = r.constraints ? { horizontal: PIN[r.constraints.horizontal] || r.constraints.horizontal, vertical: PIN[r.constraints.vertical] || r.constraints.vertical } : { horizontal: 'MIN', vertical: 'MIN' };
+    // (REST lists none: the drawing writes none, and a library's own layer read this way is said in the header)
+    if (has('annotations')) n.annotations = [];
+    if (has('fills')) n.fills = paintsOf(r.fills, r.name);
+    if (has('strokes')) n.strokes = paintsOf(r.strokes, r.name);
+    if (has('effects')) n.effects = (r.effects || []).map((e) => ({ visible: true, ...e }));
+    if (has('layoutSizingHorizontal')) {
+      // (REST leaves a sizing out where it is FIXED, but a text that resizes with its words the plugin says HUG:
+      // refused where REST is silent on a text that does)
+      for (const [k, key] of [['layoutSizingHorizontal', 'H'], ['layoutSizingVertical', 'V']]) {
+        if (r[k]) n[k] = r[k];
+        else if (r.type === 'TEXT' && ((r.style || {}).textAutoResize === 'WIDTH_AND_HEIGHT' || (key === 'V' && (r.style || {}).textAutoResize === 'HEIGHT'))) say(`a layer's ${key} sizing REST leaves out where it could hug (${r.name})`);
+        else n[k] = 'FIXED';
+      }
     }
-    if (FRAMES.has(r.type)) {
+    if (has('layoutPositioning')) n.layoutPositioning = r.layoutPositioning || 'AUTO';
+    if (has('isMask')) n.isMask = !!r.isMask;
+    if (has('blendMode')) n.blendMode = r.blendMode || 'PASS_THROUGH';
+    if (has('constraints')) n.constraints = r.constraints ? { horizontal: PIN[r.constraints.horizontal] || r.constraints.horizontal, vertical: PIN[r.constraints.vertical] || r.constraints.vertical } : { horizontal: 'MIN', vertical: 'MIN' };
+    if (has('layoutMode')) {
       n.layoutMode = r.layoutMode || 'NONE'; n.layoutWrap = r.layoutWrap || 'NO_WRAP'; n.itemReverseZIndex = !!r.itemReverseZIndex;
       for (const k of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing']) n[k] = r[k] || 0;
+      n.counterAxisSpacing = r.counterAxisSpacing ?? null;
       n.primaryAxisAlignItems = r.primaryAxisAlignItems || 'MIN'; n.counterAxisAlignItems = r.counterAxisAlignItems || 'MIN';
-      n.clipsContent = !!r.clipsContent; n.strokesIncludedInLayout = !!r.strokesIncludedInLayout;
-      n.minWidth = r.minWidth ?? null; n.maxWidth = r.maxWidth ?? null; n.minHeight = r.minHeight ?? null; n.maxHeight = r.maxHeight ?? null;
+      n.strokesIncludedInLayout = !!r.strokesIncludedInLayout;
     }
-    if (BOXES.has(r.type)) {
+    if (has('clipsContent')) n.clipsContent = !!r.clipsContent;
+    if (has('minWidth')) { n.minWidth = r.minWidth ?? null; n.maxWidth = r.maxWidth ?? null; n.minHeight = r.minHeight ?? null; n.maxHeight = r.maxHeight ?? null; }
+    if (has('strokeTopWeight')) {
       const sw = r.individualStrokeWeights;
       n.strokeTopWeight = sw ? sw.top : r.strokeWeight || 0; n.strokeRightWeight = sw ? sw.right : r.strokeWeight || 0; n.strokeBottomWeight = sw ? sw.bottom : r.strokeWeight || 0; n.strokeLeftWeight = sw ? sw.left : r.strokeWeight || 0;
       n.strokeWeight = sw ? MIXED : r.strokeWeight || 0;
+    } else if (has('strokeWeight')) n.strokeWeight = r.strokeWeight || 0;
+    if (has('strokeAlign')) n.strokeAlign = r.strokeAlign || 'INSIDE';
+    if (has('strokeCap')) n.strokeCap = r.strokeCap || 'NONE';
+    if (has('cornerRadius')) {
       const cr = r.rectangleCornerRadii;
       if (cr) { n.cornerRadius = cr.every((x) => x === cr[0]) ? cr[0] : MIXED; [n.topLeftRadius, n.topRightRadius, n.bottomRightRadius, n.bottomLeftRadius] = cr; }
       else { n.cornerRadius = r.cornerRadius || 0; n.topLeftRadius = n.topRightRadius = n.bottomRightRadius = n.bottomLeftRadius = n.cornerRadius; }
-      n.cornerSmoothing = r.cornerSmoothing || 0;
     }
-    if (r.strokeDashes) n.dashPattern = r.strokeDashes;
+    if (has('cornerSmoothing')) n.cornerSmoothing = r.cornerSmoothing || 0;
+    if (has('dashPattern')) n.dashPattern = r.strokeDashes || [];
     if (r.type === 'VECTOR') {
       n.vectorPaths = (r.fillGeometry || []).map((g) => ({ windingRule: g.windingRule, data: pathOf(g.path, r.name) }));
       if (!n.vectorPaths.length && (r.strokeGeometry || []).length) say(`an open vector's own path (${r.name}): REST gives its outline only`);
     }
+    if (r.type === 'ELLIPSE') n.arcData = r.arcData || { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0 };
     if (r.type === 'TEXT') {
       const s = r.style || {};
+      n.characters = r.characters;
       n.fontSize = s.fontSize; n.fontName = { family: s.fontFamily, style: s.fontStyle };
       n.textAlignHorizontal = s.textAlignHorizontal; n.textAlignVertical = s.textAlignVertical; n.textAutoResize = s.textAutoResize || 'NONE';
-      n.textCase = s.textCase || 'ORIGINAL'; n.textDecoration = s.textDecoration || 'NONE'; n.textTruncation = s.textTruncation || 'DISABLED'; n.maxLines = s.maxLines;
-      n.paragraphSpacing = s.paragraphSpacing || 0; n.listSpacing = s.listSpacing || 0;
+      n.textCase = s.textCase || 'ORIGINAL'; n.textTruncation = s.textTruncation || 'DISABLED'; n.maxLines = s.maxLines ?? null;
+      n.paragraphSpacing = s.paragraphSpacing || 0; n.listSpacing = s.listSpacing || 0; n.paragraphIndent = s.paragraphIndent || 0;
+      // (a decoration's own face, offset, thickness and colour are no REST field: a text decorated is refused)
+      n.textDecoration = s.textDecoration || 'NONE';
+      for (const k of ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk']) n[k] = undefined;
+      if (n.textDecoration !== 'NONE') say(`an underlined or struck text (${r.name}): REST gives no decoration style, offset, thickness or colour`);
+      // (nor are wrapping and hanging punctuation or lists: read as their defaults only where the caller proves the text
+      // says none, `textDefaults`, as the drawing writes none unless its contract does)
+      if (textDefaults) { n.textWrapStyle = 'AUTO'; n.hangingPunctuation = false; n.hangingList = false; }
       n.lineHeight = s.lineHeightUnit === 'INTRINSIC_%' ? { unit: 'AUTO' } : s.lineHeightUnit === 'PIXELS' ? { unit: 'PIXELS', value: s.lineHeightPx } : { unit: 'PERCENT', value: s.lineHeightPercentFontSize };
       // REST gives a spacing in pixels alone, never the unit it was set in: a layer on a text style that holds the spacing
-      // the style authored takes the style's own (unit and value), one set apart from its style is not known
+      // the style authored takes the style's own (unit and value). The limit: a layer overriding its style with a spacing
+      // that is the same in pixels (a style's 2% and an override of 0.24px at 12px) reads as the style's own, which the
+      // plugin would say in the unit of the override; REST cannot tell the two
       n.letterSpacing = { unit: 'PIXELS', value: s.letterSpacing || 0 };
       if (s.letterSpacing) {
         const st = (tokens.textStyles || []).find((x) => x.name === (styles[r.styles && r.styles.text] || {}).name), a = st && st.authored && st.authored.letterSpacing;
@@ -145,15 +195,20 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
         if (a && Math.abs(px - s.letterSpacing) < 0.005) n.letterSpacing = { unit: a.unit, value: a.value };
         else say(`a letter spacing (${r.name}): REST gives it in pixels, the plugin in the unit it was set in, and the layer's text style does not say it`);
       }
-      n.textStyleId = (r.styles && r.styles.text) || '';
       if ((r.characterStyleOverrides || []).some(Boolean)) say(`a text with several styles (${r.name})`);
     }
-    if (r.type === 'COMPONENT' || r.type === 'COMPONENT_SET') n.description = ((r.type === 'COMPONENT_SET' ? componentSets : components)[r.id] || {}).description || '';
-    if (r.type === 'COMPONENT' || r.type === 'COMPONENT_SET') n.componentPropertyDefinitions = Object.fromEntries(Object.entries(r.componentPropertyDefinitions || {}).map(([k, d]) => [k, d.type === 'SLOT' ? { type: d.type, description: d.description || '', slotSettings: d.slotSettings, preferredValues: d.preferredValues || [] } : d]));
-    if (r.type === 'ELLIPSE' && r.arcData) n.arcData = r.arcData;
+    if (r.type === 'COMPONENT' || r.type === 'COMPONENT_SET') {
+      const d = ((r.type === 'COMPONENT_SET' ? componentSets : components)[r.id] || {}).description || '';
+      n.description = d; n.descriptionMarkdown = '';
+      n.componentPropertyDefinitions = Object.fromEntries(Object.entries(r.componentPropertyDefinitions || {}).map(([k, e]) => [k, e.type === 'SLOT' ? { type: e.type, description: e.description || '', slotSettings: e.slotSettings, preferredValues: e.preferredValues || [] } : e]));
+    }
+    if (r.componentPropertyReferences) n.componentPropertyReferences = r.componentPropertyReferences;
+    else if (has('componentPropertyReferences')) n.componentPropertyReferences = {};
     if (r.type === 'INSTANCE') {
       n.getMainComponentAsync = async () => { const c = compView(r.componentId); if (!c) say(`an instance's component REST does not list (${r.name})`); return c; };
-      n.overrides = (r.overrides || []).map((o) => ({ ...o, overriddenFields: o.overriddenFields.map((f) => (f === 'sharedPluginData' ? 'pluginData' : f)) })); n.componentProperties = Object.fromEntries(Object.entries(r.componentProperties || {}).filter(([, v]) => v.type !== 'SLOT')); n.exposedInstances = r.exposedInstances || []; n.isExposedInstance = !!r.isExposedInstance;
+      // (only the field names a stored walk met on REST's side too are known to be the plugin's: another is refused)
+      n.overrides = (r.overrides || []).map((o) => ({ ...o, overriddenFields: o.overriddenFields.map((f) => { const g = f === 'sharedPluginData' ? 'pluginData' : f; if (!OVERRIDES.has(g)) say(`an override REST names ${f} (${r.name}): not yet held to a stored walk`); return g; }) }));
+      n.componentProperties = Object.fromEntries(Object.entries(r.componentProperties || {}).filter(([, v]) => v.type !== 'SLOT')); n.exposedInstances = r.exposedInstances || []; n.isExposedInstance = !!r.isExposedInstance;
     }
     if (r.type === 'COMPONENT_SET') {
       // the variant Figma holds as the default is the one whose axes are all at the set's defaults
@@ -161,15 +216,16 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
       Object.defineProperty(n, 'defaultVariant', { get: () => n.children.find((c) => want.every((w) => c.name.split(', ').includes(w))) || null });
     }
     n.getStyledTextSegments = () => { say(`a text with several faces (${r.name})`); return []; };
+    const p = proxied(n);
     // inside an instance a layer hidden is not handed over while the plugin skips invisible instance children
     if (r.children) {
-      const kids = r.children.map((c) => view(c, n, within || r.type === 'INSTANCE'));
+      const kids = r.children.map((c) => view(c, p, within || r.type === 'INSTANCE'));
       Object.defineProperty(n, 'children', { enumerable: true, get: () => (figma.skipInvisibleInstanceChildren && (within || r.type === 'INSTANCE') ? kids.filter((c) => c.visible) : kids) });
     }
-    n.findAll = (f) => { const out = []; const go = (x) => { for (const c of x.children || []) { if (!f || f(c)) out.push(c); go(c); } }; go(n); return out; };
+    n.findAll = (f) => { const out = []; const go = (x) => { for (const c of x.children || []) { if (!f || f(c)) out.push(c); go(c); } }; go(p); return out; };
     n.findOne = (f) => n.findAll(f)[0] || null;
-    byId.set(r.id, n);
-    return n;
+    byId.set(r.id, p);
+    return p;
   };
 
   const page = { id: '0:1', type: 'PAGE', name: pageName, parent: null, removed: false, loadAsync: async () => {} };
@@ -199,7 +255,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
 /* The plugin's walk of the set `doc` (REST's node, with its maps), the shape `__headless` returns for it: the component
    (`comp`), or `{ unmeasured: [...] }` where REST cannot give all of it. A set with a boolean property is refused at once: its
    flipped trees are an instance Figma lays out again. */
-export async function walkRest({ doc, components, componentSets, styles, pageName, tokens, shared = [], lookup = null }) {
+export async function walkRest({ doc, components, componentSets, styles, pageName, tokens, shared = [], lookup = null, textDefaults = false }) {
   const defs = doc.componentPropertyDefinitions || {};
   if (Object.values(defs).some((d) => d.type === 'BOOLEAN')) return { unmeasured: [`a boolean property (${Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').join(', ')}): its flipped trees are an instance Figma lays out again, which REST cannot do`] };
   // the components an instance swap names that REST left out (another file's, an icon not placed): asked once, by id, of
@@ -207,7 +263,7 @@ export async function walkRest({ doc, components, componentSets, styles, pageNam
   const swaps = new Set();
   (function scan(r) { for (const v of Object.values(r.componentProperties || {})) if (v.type === 'INSTANCE_SWAP' && typeof v.value === 'string' && !components[v.value]) swaps.add(v.value); (r.children || []).forEach(scan); })(doc);
   if (swaps.size && lookup) { const got = await lookup([...swaps]).catch(() => null); if (got) { components = { ...components, ...got.components }; componentSets = { ...componentSets, ...got.componentSets }; } }
-  const { figma, unmeasured } = restFigma({ doc, components, componentSets, styles, pageName, tokens });
+  const { figma, unmeasured } = restFigma({ doc, components, componentSets, styles, pageName, tokens, textDefaults });
   const code = fs.readFileSync(PLUGIN, 'utf8');
   const run = new (Object.getPrototypeOf(async () => {}).constructor)('figma', 'SCOPE', 'SHARED', `${code}\nreturn __headless();`);
   let out;
@@ -218,4 +274,3 @@ export async function walkRest({ doc, components, componentSets, styles, pageNam
   if (out.unanswered) return { unmeasured: [`${out.unanswered} lookup(s) unanswered`] };
   return { comp };
 }
-void require;

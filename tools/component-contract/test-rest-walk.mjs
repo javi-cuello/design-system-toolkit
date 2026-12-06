@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { walkRest } from './rest-walk.mjs';
-import { readOverRest, readSet } from './rest-read.mjs';
+import { readOverRest, readSet, readDrawn } from './rest-read.mjs';
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -17,7 +17,7 @@ const box = (id, name, extra = {}) => ({ id, name, type: 'COMPONENT', layoutMode
   boundVariables: { paddingLeft: { type: 'VARIABLE_ALIAS', id: 'VariableID:k8/1:1' } }, children: [
     { id: `${id}:t`, name: 'Label', type: 'TEXT', characters: 'Hi', size: { x: 10, y: 12 }, relativeTransform: [[1, 0, 8], [0, 1, 4]], fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:ki/2:2' } } }], style: { fontFamily: 'Inter', fontStyle: 'Medium', fontSize: 12, textAlignHorizontal: 'LEFT', lineHeightUnit: 'INTRINSIC_%', letterSpacing: 0 }, styles: { text: 'S:1' } }], ...extra });
 const set = (children, defs = { Size: { type: 'VARIANT', defaultValue: 'sm', variantOptions: ['sm'] } }) => ({ id: '9:1', name: 'Tag', type: 'COMPONENT_SET', componentPropertyDefinitions: defs, size: { x: 40, y: 20 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], children });
-const read = (doc, extra = {}) => walkRest({ doc, components: { '9:2': { key: 'ck', name: 'Size=sm' } }, componentSets: { '9:1': { key: 'sk', name: 'Tag' } }, styles: { 'S:1': { name: 'Label/xs', styleType: 'TEXT' } }, pageName: 'Tag', tokens, ...extra });
+const read = (doc, extra = {}) => walkRest({ doc, components: { '9:2': { key: 'ck', name: 'Size=sm' } }, componentSets: { '9:1': { key: 'sk', name: 'Tag' } }, styles: { 'S:1': { name: 'Label/xs', styleType: 'TEXT' } }, pageName: 'Tag', tokens, textDefaults: true, ...extra });
 
 const got = await read(set([box('9:2', 'Size=sm')]));
 const v = got.comp && got.comp.variants[0];
@@ -36,6 +36,48 @@ const hidden = box('9:2', 'Size=sm', { children: [{ id: '9:i', name: 'Icon', typ
 const inst = await read(set([hidden]));
 ok('a plugin-data override is no override, and an instance walks as its main: no hidden layer inside it', inst.comp && inst.comp.variants[0].children[0].type === 'INSTANCE' && !inst.comp.variants[0].children[0].children, inst);
 
+// each fact the walk records that REST cannot give faithfully is refused; each refusal has a twin without the fact that reads
+const rot = (r) => [[Math.cos(r), -Math.sin(r), 0], [Math.sin(r), Math.cos(r), 0]];
+const withText = (f) => { const b = box('9:2', 'Size=sm'); f(b.children[0], b); return set([b]); };
+const withKid = (kid) => set([box('9:2', 'Size=sm', { children: [{ size: { x: 4, y: 4 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], ...kid }] })]);
+const refusals = [
+  ['an underlined text', (x) => { x.style.textDecoration = 'UNDERLINE'; }, /underlined or struck/],
+  ['a text that resizes with its words, outside a sizing REST states', (x) => { x.style.textAutoResize = 'WIDTH_AND_HEIGHT'; }, /sizing REST leaves out/],
+  ['a text with several styles', (x) => { x.characterStyleOverrides = [0, 1]; }, /several styles/],
+];
+for (const [name, f, re] of refusals) {
+  await why(withText(f), re, `${name} is refused`);
+  ok(`…its twin without it reads (control for: ${name})`, !!(await read(withText(() => {}))).comp);
+}
+await why(withKid({ id: '9:r', name: 'Turned', type: 'RECTANGLE', relativeTransform: rot(0.5), rotation: 0.5 }), /turned or mirrored/, 'a turned layer is refused');
+await why(withKid({ id: '9:r', name: 'Mirrored', type: 'RECTANGLE', relativeTransform: [[-1, 0, 0], [0, 1, 0]] }), /turned or mirrored/, 'a mirrored layer is refused');
+await why(withKid({ id: '9:v', name: 'Open', type: 'VECTOR', strokeGeometry: [{ path: 'M0 0L4 4', windingRule: 'NONZERO' }], fillGeometry: [] }), /open vector/, 'an open vector is refused');
+await why(withKid({ id: '9:v', name: 'Big', type: 'VECTOR', fillGeometry: [{ path: 'M0 0L1234.5 4Z', windingRule: 'NONZERO' }] }), /1000 or more/, 'a path coordinate of a thousand or more is refused');
+await why(withKid({ id: '9:v', name: 'Note', type: 'RECTANGLE', annotations: [{ label: 'x' }] }), /annotations/, 'a layer with annotations is refused');
+await why(withKid({ id: '9:w', name: 'Star', type: 'STAR' }), /never read over REST/, 'a layer type no stored walk met is refused');
+await why(withKid({ id: '9:i', name: 'Lost', type: 'INSTANCE', componentId: '0:0', componentProperties: {}, overrides: [] }), /does not list/, 'an instance whose component REST does not list is refused');
+await why(withKid({ id: '9:i', name: 'Swap', type: 'INSTANCE', componentId: '9:2', componentProperties: { Icon: { type: 'INSTANCE_SWAP', value: '7:7' } }, overrides: [] }), /does not list/, 'an instance swap naming a component nobody lists is refused');
+await why(withKid({ id: '9:i', name: 'Odd', type: 'INSTANCE', componentId: '9:2', componentProperties: {}, overrides: [{ id: '9:i', overriddenFields: ['strokeWeight'] }] }), /override REST names strokeWeight/, 'an override field no stored walk has met is refused');
+{
+  const odd = { ...tokens, collections: { ...tokens.collections, Colour: { ...tokens.collections.Colour, values: { Light: { 'Colour/Clear': 'oklch(0.5 0.1 20)', 'Colour/Ink': 'oklch(0.2 0.1 20)' } } } } };
+  await why(set([box('9:2', 'Size=sm')]), /notation not read/, 'a stored colour in a notation not read is refused', { tokens: odd });
+}
+await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, 'a text whose wrapping and hanging REST gives no field for is refused unless the caller says the drawing writes none', { textDefaults: false });
+{
+  const { restFigma } = await import('./rest-walk.mjs');
+  const { figma, unmeasured } = restFigma({ doc: set([box('9:2', 'Size=sm')]), pageName: 'Tag', tokens });
+  let thrown = 0; for (const f of ['importComponentByKeyAsync', 'importComponentSetByKeyAsync']) { try { await figma[f]('abc'); } catch { thrown++; } }
+  ok('a component placed from another file by key is no node here: it throws, and the reading says it', thrown === 2 && unmeasured.some((x) => /from another file by key/.test(x)), unmeasured);
+  (await figma.getNodeByIdAsync('9:2:t')).getStyledTextSegments(['fontName']);
+  ok('a text asked for its faces says it cannot give them', unmeasured.some((x) => /several faces/.test(x)), unmeasured);
+  ok('control: a fresh shim that is asked for none says none', restFigma({ doc: set([box('9:2', 'Size=sm')]), pageName: 'Tag', tokens }).unmeasured.length === 0);
+}
+for (const [what, bound, re] of [['a bound corner radius REST names by a field not known', { rectangleCornerRadii: { WHAT: { type: 'VARIABLE_ALIAS', id: 'VariableID:k8/1:1' } } }, /bound corner radius/],
+  ['a bound stroke weight REST names by a field not known', { individualStrokeWeights: { WHAT: { type: 'VARIABLE_ALIAS', id: 'VariableID:k8/1:1' } } }, /bound stroke weight/],
+  ['a binding REST gives as a group', { fills: { WHAT: 1 } }, /as a group/]]) {
+  await why(set([box('9:2', 'Size=sm', { boundVariables: bound })]), re, `${what} is refused`);
+}
+
 // the cloud route's --verify: REST first, use_figma where REST refuses or Figma's copy does not catch up (rest-read.mjs)
 const served = (doc, record) => async (url) => {
   const json = /plugin_data/.test(url) ? { document: { children: [{ name: 'Tag', sharedPluginData: { 'toolkit.roundtrip': { drawings: JSON.stringify({ by: { Tag: typeof record === 'function' ? record() : record } }) } } }] } }
@@ -43,7 +85,7 @@ const served = (doc, record) => async (url) => {
   return { ok: true, status: 200, json: async () => json };
 };
 const sleep = () => new Promise((r) => setTimeout(r, 2));
-const through = (fetch, extra = {}) => { const asked = []; return readSet({ rest: () => readOverRest({ fileKey: 'f', token: 't', pageName: 'Tag', name: 'Tag', drew: '9:1', tokens, fetch, sleep, every: 2, within: 60, ...extra }), figma: async () => { asked.push(1); return { id: '9:1', live: 'figma' }; } }).then((r) => ({ ...r, asked: asked.length })); };
+const through = (fetch, extra = {}) => { const asked = []; return readSet({ rest: () => readOverRest({ fileKey: 'f', token: 't', pageName: 'Tag', name: 'Tag', drew: '9:1', tokens, textDefaults: true, fetch, sleep, every: 2, within: 60, ...extra }), figma: async () => { asked.push(1); return { id: '9:1', live: 'figma' }; } }).then((r) => ({ ...r, asked: asked.length })); };
 const plain = set([box('9:2', 'Size=sm')]);
 {
   const r = await through(served(plain, '9:1'));
@@ -58,7 +100,26 @@ const plain = set([box('9:2', 'Size=sm')]);
   polls = 0;
   const c = await through(served(plain, late), { within: 0 });
   ok('control: the same catch-up with no wait falls back to use_figma, so the wait is what takes it', c.via === 'figma' && c.asked === 1, c);
+  // the tokens' age: a library edited after the stored tokens is read through use_figma
+  const lib = (at) => async (url) => (/\/LIB/.test(url) ? { ok: true, status: 200, json: async () => ({ lastModified: at }) } : served(plain, '9:1')(url));
+  const old = { ...tokens, _meta: { fileKey: 'LIB', snapshotAt: '2026-01-01T00:00:00Z' } };
+  const edited = await through(lib('2026-02-01T00:00:00Z'), { tokens: old, libraryKey: 'LIB' });
+  ok('a library edited after the stored tokens is read through use_figma', edited.via === 'figma' && /edited/.test(edited.why), edited);
+  const kept = await through(lib('2025-12-01T00:00:00Z'), { tokens: old, libraryKey: 'LIB' });
+  ok('control: a library not edited since is read over REST', kept.via === 'rest', kept);
   const none = await readSet({ rest: () => readOverRest({ fileKey: 'f', token: 't', pageName: 'Tag', name: 'Tag', drew: null, tokens }), figma: async () => 'f' });
   ok('a draw that named no set id is read through use_figma', none.via === 'figma' && /no set id/.test(none.why), none);
+}
+// to-figma --verify's choice of route: REST only on the cloud with a drawn id and no target; the bridge never asks it
+{
+  const asks = { rest: 0, figma: 0 };
+  const rest = async () => { asks.rest++; return { comp: { id: '9:1' } }; }, figma = async () => { asks.figma++; return { id: '9:1', live: { components: [{ id: '9:1' }] } }; };
+  const go = async (o) => { asks.rest = asks.figma = 0; const r = await readDrawn({ rest, figma, ...o }); return { r, ...asks }; };
+  const c = await go({ cloud: true, drew: '9:1' });
+  ok('--verify on the cloud with a drawn set id reads over REST, use_figma not asked', c.r.via === 'rest' && c.rest === 1 && c.figma === 0 && c.r.read.id === '9:1', c);
+  for (const [name, o] of [['on the bridge', { cloud: false, drew: '9:1' }], ['with no drawn set id', { cloud: true, drew: null }], ['against a target file', { cloud: true, drew: '9:1', target: 'T' }]]) {
+    const b = await go(o);
+    ok(`--verify ${name} reads through use_figma alone: REST is never called`, b.rest === 0 && b.figma === 1 && b.r.read.id === '9:1', b);
+  }
 }
 console.log(`${n} ok`);
