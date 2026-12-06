@@ -87,12 +87,13 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `to-markup.mjs` | writes each component's markup, mapping and stories |
 | `site.mjs` | renders a library with no project code |
 | `from-code.mjs` | reads a contract back from code |
-| `read-cache.mjs` | keeps the self reading's page answers, so a reinterpretation skips Chrome (`TOOLKIT_READ_CACHE=off` bypasses it) |
+| `read-cache.mjs` | keeps the self reading's page answers, so a reinterpretation skips Chrome (`TOOLKIT_READ_CACHE=off` skips it) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
 | `cloud-draw.mjs` | the cloud route, and its `--broker` |
+| `rest-walk.mjs`, `compare-rest-walk.mjs` | REST walk, proof |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
-| `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs under this change's and the base's code |
+| `offline-figma.mjs`, `reading-gate.mjs` | run both legs under this change's and the base's code |
 | `panel.mjs` | reads a library's fixed round-trip panel |
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each leg's compare catches known changes (`eval.mjs --mutate`) |

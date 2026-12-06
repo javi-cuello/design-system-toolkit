@@ -681,6 +681,7 @@ tools/component-contract/test-oracle-dom.mjs                     chrome
 tools/component-contract/test-oracle-figma.mjs                   -
 tools/component-contract/test-read-cache.mjs                     -
 tools/component-contract/test-reading-gate.mjs                   -
+tools/component-contract/test-rest-walk.mjs                       -
 tools/component-contract/test-rules.mjs                          -
 tools/component-contract/test-to-code.mjs                        -
 tools/component-contract/test-to-figma.mjs                       -
