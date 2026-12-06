@@ -8,6 +8,10 @@
  *   bin/status [--plan <file>]               Table 0 (every stage: progress, change since the last run, measure, oldest
  *                                            reading), Table 1 (the current stage's fronts), Table 2 (each project with
  *                                            a ledger × leg, total, stale)
+ *   node tools/shared/status.mjs --meets S1 --projects <label,label…> [--root <path>]   a stage's exit from the ledgers alone, no plan: exit 0
+ *                                            only when each project's panel AND held-out set read at the stage's target
+ *                                            (MEASURES) with nothing stale; else 1, each project's shares printed, a
+ *                                            missing reading "not measured" (never a pass)
  *   bin/status --exit <stage> --sweep "<counts>" [--plan <file>]   runs that stage's exit command (the first
  *                                            `backticked` text in its Exit cell) from the toolkit's root and logs its
  *                                            exit code with the exit sweep's counts by kind (stages.mjs logExit; §D 28),
@@ -29,12 +33,12 @@ import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
 import { CURRENT, currentStages, stageRows, exitCommand, logExit } from '../claude-hooks/stages.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const { homes, root, defaultRoot } = createRequire(import.meta.url)('../snapshot/projects.cjs');
+const { homes, root, defaultRoot, registeredRoots } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 export const LEGS = ['figma', 'self', 'second', 'browser'];
 /* The stages whose measure the ledger holds: which legs, and which count. Every other stage is "not measured" until its
    own stored source exists (coverage.mjs, the battery, the land log). */
 export const MEASURES = {
-  S1: { legs: ['figma'], count: 'same', label: 'Figma leg same' },
+  S1: { legs: ['figma'], count: 'same', label: 'Figma leg same', target: 95 },
   S2: { legs: ['self', 'second'], count: 'strictly', label: 'self+second strict' },
   S2b: { legs: ['browser'], count: 'same', label: 'browser leg same' },
 };
@@ -55,24 +59,30 @@ export const bar = (pct, n = 10) => { pct = Math.min(100, Math.max(0, pct)); con
 /* The projects with a rounds ledger, each with the last panel line per leg: a held-out line (`set`) left out, a line
    under an older definition than the leg's newest left out (two definitions never compare), and a draw's line
    (`at: 'draw'`) over fewer components than the leg's last round line left out (a few named components redrawn are not
-   the library's reading). */
-export function ledgers() {
+   the library's reading). `{ set: 'held-out' }` reads the held-out set's lines instead, by the same rules; `{ registered: true }`
+   adds the roots registered in round-trip-roots (the outside libraries), not read for the tables. */
+export function ledgers({ set, registered } = {}) {
   const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
   const tmp = real(os.tmpdir()), r = real(root());
-  const roots = r === tmp || r.startsWith(tmp + path.sep) ? [r] : [...new Set([real(defaultRoot()), r])];
+  const roots = r === tmp || r.startsWith(tmp + path.sep) ? [r] : [...new Set([real(defaultRoot()), r, ...(registered ? registeredRoots().map(real) : [])])];
   const out = [];
   for (const at of roots) for (const h of homes(at)) {
     let text; try { text = fs.readFileSync(path.join(h.home, 'round-trip', 'rounds.jsonl'), 'utf8'); } catch { continue; }
-    const lines = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && !x.set && LEGS.includes(x.leg));
+    const lines = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && (set ? x.set === set : !x.set) && LEGS.includes(x.leg));
+    // a held-out set's size is the floor for its lines: the set's own record (--make-held-out's list) where there is one, else the most
+    // components any of its lines measured; a later redraw of a few is never the set's reading
+    let floor = 0;
+    if (set) { try { floor = JSON.parse(fs.readFileSync(path.join(h.home, 'round-trip', 'held-out.json'), 'utf8')).components.length; } catch { floor = Math.max(0, ...lines.map((x) => Number(x.of) || 0)); } }
     const newest = {}, last = {}, round = {};
     for (const x of lines) newest[x.leg] = Math.max(newest[x.leg] ?? -Infinity, Number(x.definition) || 0);
     for (const x of lines) {
       if ((Number(x.definition) || 0) < newest[x.leg]) continue;
+      if (set && x.of < floor) continue;
       if (x.at === 'draw' && round[x.leg] && x.of < round[x.leg].of) continue;
       if (!x.at) round[x.leg] = x;
       last[x.leg] = x;
     }
-    out.push({ label: h.name, last });
+    out.push({ label: h.name, last, home: h.home, root: at });
   }
   return out;
 }
@@ -92,6 +102,32 @@ export function measure(id, all) {
   }
   if (!den) return null;
   return { pct: Math.round((100 * num) / den), label: `${m.label}, ${got}/${all.length * m.legs.length} read`, at: String(oldest).slice(0, 10) };
+}
+
+/* A stage's exit from the ledgers: each named project's panel and held-out readings of the stage's legs, all at or over
+   the stage's `target` percent (exact, never rounded up: 94.9% fails) with nothing stale. A project, a set or a leg with
+   no reading is "not measured", never a pass. → { ok, rows: [[project, panel, held-out, stale, verdict]] } */
+export function meets(id, projects, panelLedgers, heldLedgers, root = null) {
+  const m = MEASURES[id];
+  if (!m?.target) throw new Error(`stage ${id} has no target in MEASURES`);
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+  const found = (label) => panelLedgers.filter((p) => p.label === label && (!root || real(p.root) === real(root)));
+  const of = (all, home, leg) => all.find((p) => p.home === home)?.last[leg];
+  const staleOf = (xs) => xs.reduce((a, x) => a + (x?.stale || 0), 0);
+  const share = (xs) => (xs.every((x) => read(x, m.count)) ? { pct: Math.floor((1000 * xs.reduce((a, x) => a + x[m.count], 0)) / xs.reduce((a, x) => a + x.of, 0)) / 10, pass: 100 * xs.reduce((a, x) => a + x[m.count], 0) >= m.target * xs.reduce((a, x) => a + x.of, 0) } : null);
+  const rows = projects.map((label) => {
+    const at = found(label);
+    // a label under several roots is never picked by file order: --root says which
+    if (at.length > 1) return { row: [label, 'not measured', 'not measured', '0', `found under ${at.length} roots (${at.map((p) => p.root).join(', ')})`], pass: false };
+    const home = at[0]?.home, pa = m.legs.map((leg) => of(panelLedgers, home, leg)), pb = m.legs.map((leg) => of(heldLedgers, home, leg));
+    const a = share(pa), b = share(pb);
+    // the held-out set is read under the panel's definition, or the two shares are not comparable
+    const older = !!a && !!b && pb.some((x, i) => (Number(x.definition) || 0) !== (Number(pa[i].definition) || 0));
+    const stale = staleOf(pa) + staleOf(pb), pass = !!a && !!b && a.pass && b.pass && !stale && !older;
+    const why = [!a && 'no panel', !b && 'no held-out', a && !a.pass && 'panel low', b && !b.pass && 'held-out low', older && 'held-out on another definition', stale && 'stale'].filter(Boolean).join(', ');
+    return { row: [label, a ? `${a.pct}%` : 'not measured', b ? `${b.pct}%` : 'not measured', String(stale), pass ? 'pass' : why], pass };
+  });
+  return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row) };
 }
 
 // the last run's percentages, per plan file: { <plan path>: { <stage>: pct } }, only the stages measured then
@@ -138,6 +174,13 @@ export function waiversNaming(stage, root) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const a = process.argv.slice(2), opt = (k) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : undefined; };
+  if (a.includes('--meets')) {
+    const id = opt('--meets'), projects = (opt('--projects') || '').split(',').filter(Boolean);
+    if (!MEASURES[id]?.target || !projects.length) { console.error(`status: --meets <${Object.keys(MEASURES).filter((k) => MEASURES[k].target).join('|')}> --projects <label,label…>`); process.exit(2); }
+    const r = meets(id, projects, ledgers({ registered: true }), ledgers({ set: 'held-out', registered: true }), opt('--root'));
+    console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Verdict'], r.rows)}\n${id}: ${r.ok ? 'met' : 'not met'}`);
+    process.exit(r.ok ? 0 : 1);
+  }
   const session = process.env.CLAUDE_CODE_SESSION_ID, file = opt('--plan') || (session ? planPath(session) : null);
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch { console.error(`status: no plan to read (${file || 'no --plan and no CLAUDE_CODE_SESSION_ID'})`); process.exit(2); }
   const stage = opt('--exit');

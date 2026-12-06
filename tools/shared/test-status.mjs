@@ -134,6 +134,48 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   ok('an exit that passes with a waiver left naming its stage: logged 1, the waiver named', held.status === 1 && rec.stage === 'S0' && rec.code === 1 && /coverage\.json:1:/.test(held.stderr), held.stderr);
   ok('a grep that cannot run is thrown, never read as none', (() => { try { waiversNaming('S0', path.join(g, 'nope')); return false; } catch { return true; } })());
   fs.rmSync(g, { recursive: true, force: true }); }
+
+// --meets S1: the stage's exit from the ledgers alone (95% on the panel and the held-out set, nothing stale)
+{ const mroot = path.join(tmp, 'meets'), menv = { ...env, TOOLKIT_PROJECTS_ROOT: mroot };
+  const mk = (label, lines) => {
+    const home = path.join(mroot, label, 'figma-design-system'); fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'design-system-context.md'), '# context\n');
+    fs.writeFileSync(path.join(home, 'round-trip', 'rounds.jsonl'), lines.map(line).join('\n') + '\n');
+  };
+  const f = (same, of, o = {}) => ({ date: '2026-12-02T10:00:00Z', leg: 'figma', same, strictly: null, measured: of, stale: 0, of, ...o });
+  const held = (same, of, o = {}) => f(same, of, { at: 'draw', set: 'held-out', ...o });
+  mk('exact', [f(19, 20), held(19, 20)]);        // 95% on both
+  mk('under', [f(19, 20), held(949, 1000)]);     // 94.9% held-out
+  mk('stale', [f(20, 20), held(20, 20, { stale: 1, measured: 19 })]);
+  mk('nohold', [f(20, 20)]);
+  mk('older', [f(20, 20, { definition: 2 }), f(1, 20, { definition: 1 }), held(20, 20, { definition: 2 })]);
+  mk('olderheld', [f(20, 20, { definition: 2 }), held(20, 20, { definition: 1 })]);
+  mk('redraw', [f(20, 20), held(5, 10), held(2, 2, { date: '2026-12-03T10:00:00Z' })]);
+  const meet = (...ps) => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S1', '--projects', ps.join(',')], { encoding: 'utf8', env: menv });
+  const pass = meet('exact', 'older');
+  ok('--meets: exactly 95% on the panel and the held-out set passes (a newer definition only), exit 0', pass.status === 0 && /S1: met/.test(pass.stdout), pass.stdout + pass.stderr);
+  const under = meet('exact', 'under');
+  ok('--meets: 94.9% held-out fails, exit 1, its share printed', under.status === 1 && /under\s+│ 95%\s+│ 94\.9%/.test(under.stdout) && /held-out low/.test(under.stdout), under.stdout);
+  const stale = meet('stale');
+  ok('--meets: a stale reading fails even at 100%', stale.status === 1 && /stale/.test(stale.stdout) && !/S1: met/.test(stale.stdout), stale.stdout);
+  const nohold = meet('nohold');
+  ok('--meets: no held-out line is "not measured", never a pass', nohold.status === 1 && /not measured/.test(nohold.stdout) && /no held-out/.test(nohold.stdout), nohold.stdout);
+  const miss = meet('exact', 'ghost');
+  ok('--meets: a project with no ledger fails as not measured, the others still shown', miss.status === 1 && /ghost\s+│ not measured\s+│ not measured/.test(miss.stdout) && /exact\s+│ 95%/.test(miss.stdout), miss.stdout);
+  const oh = meet('olderheld');
+  ok('--meets: a held-out set on an older definition than the panel fails', oh.status === 1 && /another definition/.test(oh.stdout), oh.stdout);
+  const rd = meet('redraw');
+  ok('--meets: a later redraw of 2 components at 100% does not replace the 10-component set at 50%', rd.status === 1 && /held-out\s*│|50%/.test(rd.stdout) && /held-out low/.test(rd.stdout), rd.stdout);
+  // a label under two roots, by the pure function (the sandbox root reads only its own)
+  ok('--meets: control, the label under one root passes', meet('exact').status === 0);
+  const { meets } = await import('./status.mjs');
+  const rows = (o) => ({ last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1 } }, ...o });
+  const two = [rows({ label: 'x', home: 'h1', root: '/r1' }), rows({ label: 'x', home: 'h2', root: '/r2' })];
+  const dup = meets('S1', ['x'], two, two);
+  ok('--meets: a label under two roots is not met, both roots named', !dup.ok && /found under 2 roots \(\/r1, \/r2\)/.test(dup.rows[0][4]), JSON.stringify(dup));
+  ok('--meets: --root says which', meets('S1', ['x'], two, two, '/r2').ok);
+  ok('--meets: no projects named is refused', spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S1'], { encoding: 'utf8', env: menv }).status === 2);
+}
 const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { encoding: 'utf8', env });
 ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(noPlan.stderr));
 
