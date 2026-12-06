@@ -80,7 +80,7 @@ const Q = JSON.stringify(NS);
 /* The calls that run `code` in a file holding the parts `kept` (a Set of hashes): a call keeping the parts not yet
    held, as many as fit under CAP, then the call that joins every part, holds each and the whole to its hash, and runs
    it, carrying what is left inline and keeping that too. `run` names the answer it leaves. Each call: { code, keeps } (the hashes it keeps).
-   With `keep` false (a project's own library file, never written into) nothing is kept there: the code must fit one
+   With `keep` false (a project's library file the run does not draw in: keepsIn) nothing is kept there: the code must fit one
    call, and an answer past INLINE is refused, never kept. */
 export function callsFor(code, kept = new Set(), run = 'r', { keep = true, cap = CAP } = {}) {
   // (a part is cut shorter only where a halved cap could not carry the usual one: at CAP, PART as ever)
@@ -105,7 +105,7 @@ return { __cloud: 'kept', run: ${JSON.stringify(run)}, n: __n };` : `return { __
   let inline = [...want];
   // what the run call cannot carry beside its own tail goes in keeping calls before it
   const size = (ps) => wire(runHead(ps) + runTail);
-  if (!keep && size(inline) > cap) throw new Error(`refused: this code (${code.length} characters) does not fit one call, and nothing is kept in a library's own file: draw into a scratch file`);
+  if (!keep && size(inline) > cap) throw new Error(`refused: this code (${code.length} characters) does not fit one call, and nothing is kept in the project's library file unless the run draws there: draw into a scratch file or into the library itself`);
   while (size(inline) > cap) {
     const batch = [];
     let n = wire(HASH + OPEN) + 400;
@@ -133,7 +133,7 @@ export function answerOf(text) {
   if (j.__cloud === 'kept parts') return { kept: j.parts };
   if (j.__cloud === 'threw') throw new Error(j.error);
   if (j.__cloud === 'missing') throw Object.assign(new Error(`part ${j.part} is not kept in the file`), { missing: j.part });
-  if (j.__cloud === 'too large') throw Object.assign(new Error(`the answer (${j.length} characters) is over ${INLINE}, and nothing is kept in a library's own file`), { tooLarge: true });
+  if (j.__cloud === 'too large') throw Object.assign(new Error(`the answer (${j.length} characters) is over ${INLINE}, and nothing is kept in the project's library file unless the run draws there`), { tooLarge: true });
   throw Object.assign(new Error(`refused: ${j.why}`), { mistyped: true });
 }
 
