@@ -1825,9 +1825,34 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 { const { readCombinations } = await import('./from-code.mjs');
   const L = (s) => s.split('').map((k) => [k, true]);
   const seen = [];
-  const got = await readCombinations([L('cdefg'), L('abdef'), L('abde'), L('abcde')], async (l) => { seen.push(l.map(([x]) => x).join('')); return false; });
+  const got = await readCombinations([L('cdefg'), L('abdef'), L('abde'), L('abcde')], async (l) => ({ got: l }), (l) => { seen.push(l.map(([x]) => x).join('')); });
   ok('every combination is read, fewest props first, whether or not three of its props build a layer; none is left unread',
     seen.join() === 'abde,cdefg,abdef,abcde' && got.read === 4 && got.skipped === undefined); }
+// reads on several tabs at once (S0b F5b): each read's effects on the run are kept apart and taken in the items' order,
+// so the notes, ties and assists a run holds are what reading them one by one left, whichever read ended first
+{ const { readInOrder, scratchOf, assistsOf: assists } = await import('./from-code.mjs');
+  const run = () => ({ L: null, notes: [], ties: [], A: assists(), declared: new Set(), layered: new Set(), ownIcon: new Set(), a11y: new Map(), undrawn: new Set(), remPx: null });
+  // what a read does: a note it says once (guarded by includes), one it says every time, a tie, an assist, a declared, a tree for its combination
+  const effects = (C, i) => {
+    const once = `shared ${i % 2}`;
+    if (!C.notes.includes(once)) C.notes.push(once);
+    C.notes.push(`own ${i}`); C.ties.push({ at: `t${i}`, token: 'x', tie: 'y' });
+    C.A.add('rule', `anatomy.p${i % 3}`); C.declared.add(`d${i % 2}`);
+    const at = `args${i % 4}`; if (!C.a11y.has(at)) C.a11y.set(at, { i });
+    C.undrawn.add(`slot${i % 2}`);
+  };
+  const items = [...Array(9).keys()], serial = run();
+  for (const i of items) effects(serial, i);
+  const wide = run(), applied = [];
+  // (the first reads end last)
+  await readInOrder(items, [1, 2, 3], async (i) => { const C = scratchOf(wide, null); await new Promise((r) => setTimeout(r, (9 - i) * 3)); effects(C, i); return { got: i, merge: C.merge }; }, (got) => applied.push(got));
+  const same = (k) => JSON.stringify(wide[k]) === JSON.stringify(serial[k]);
+  ok('reads taken in order whichever ends first: applied in the items\' order, and the notes (each once where it guarded itself), ties, assists, declared and a11y are a serial read\'s',
+    applied.join() === items.join() && same('notes') && same('ties') && JSON.stringify(wide.A.out()) === JSON.stringify(serial.A.out()) && [...wide.declared].join() === [...serial.declared].join() && JSON.stringify([...wide.a11y]) === JSON.stringify([...serial.a11y]) && [...wide.undrawn].join() === [...serial.undrawn].join());
+  // a failure stops the rest being started, and is thrown after every item before it was taken
+  const took = []; let started = 0;
+  const failed = await readInOrder(items, [1, 2], async (i) => { started++; await new Promise((r) => setTimeout(r, i === 2 ? 20 : 1)); if (i === 4) throw new Error('read 4'); return { got: i }; }, (got) => took.push(got)).then(() => null, (e) => e.message);
+  ok('a read that fails is thrown once those under way end, every one before it taken and none after, the rest not started', failed === 'read 4' && took.join() === '0,1,2,3' && started < items.length); }
 { // an instance the design keeps whole, its glyph's place and constraints unstated as derive keeps none inside an instance
   // (a library's Status notification in a slider's error state), is kept whole by the reading: the reading's cut drops that
   // glyph as its component's, so it is one that cut drops something from; one the design keeps a different glyph in is not

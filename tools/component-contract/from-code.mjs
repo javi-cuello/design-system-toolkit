@@ -854,13 +854,64 @@ export function combinationsToRead(keys, valuesOf, draws = null, from = 4) {
 
 /* Reads the combinations combinationsToRead gave, fewest props first, every one: the round trip compares every
    combination the design draws, and one left to the layers was a guess it counts as not the same (eval.mjs isSame),
-   even where no three of its props build a layer together (a library's checkbox left 1,360 so). `readOne(list)` reads it.
+   even where no three of its props build a layer together (a library's checkbox left 1,360 so). `ask(list, lane)`
+   reads it, `apply(list, got)` takes what it read, in that order whichever read ends first (readInOrder).
    { read }: the count, said in the self-check.
    Tested by test-from-code.mjs. */
-export async function readCombinations(lists, readOne) {
-  let read = 0;
-  for (const list of [...lists].sort((a, b) => a.length - b.length)) { read++; await readOne(list); }
-  return { read };
+export async function readCombinations(lists, ask, apply, lanes = [null]) {
+  const sorted = [...lists].sort((a, b) => a.length - b.length);
+  await readInOrder(sorted, lanes, ask, (got, i) => apply(sorted[i], got));
+  return { read: sorted.length };
+}
+
+/* Reads each of `items` on one of `lanes` (a tab each), the next on whichever is free, and hands each result to `apply`
+   one after another in the items' order, the effects its read held apart (`merge`) first: what the run keeps from the
+   reads is what it kept reading them one by one. `ask(item, lane)` gives `{ got, merge }`. The first failure in the
+   items' order stops the rest being started and is thrown once those under way end, after every item before it was
+   applied, as a serial read would have left them. One lane is the serial read. Tested by test-from-code.mjs. */
+export async function readInOrder(items, lanes, ask, apply) {
+  const done = new Map();
+  let next = 0, upto = 0, err = null;
+  const fail = (i, e) => { if (!err || i < err.i) err = { i, e }; };
+  const drain = () => {
+    while (done.has(upto) && !(err && err.i <= upto)) {
+      const r = done.get(upto); done.delete(upto);
+      try { if (r.merge) r.merge(); apply(r.got, upto); } catch (e) { fail(upto, e); return; }
+      upto++;
+    }
+  };
+  await Promise.all(lanes.map(async (lane) => {
+    while (!err && next < items.length) {
+      const i = next++;
+      try { done.set(i, await ask(items[i], lane)); } catch (e) { fail(i, e); }
+      drain();
+    }
+  }));
+  if (err) throw err.e;
+}
+
+/* What one read holds of the run, apart from it, so reads on several tabs at once keep nothing of each other's until
+   each is taken in its place (readInOrder): `run` the run's own { L, notes, ties, A, declared, layered, ownIcon, a11y,
+   undrawn, forwarded, remPx }, `L` the source on the tab this read is given. `merge()` puts the read's effects in the
+   run's as the same read would have made them in its turn: its notes in order, each one that guarded itself with an
+   `includes` said once (as the run's own check would have found it said), its ties, its assists, what it declared, its
+   combination's tree, the slots it found undrawn. Tested by test-from-code.mjs. */
+export function scratchOf(run, L) {
+  const said = new Set(run.notes), mine = [], own = new Map(), A = assistsOf();
+  const C = { L, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), undrawn: new Set(run.undrawn), forwarded: new Map(), remPx: run.remPx };
+  let last;
+  // (a note pushed straight after the check for it is one that guarded itself)
+  C.notes = { includes: (x) => { last = x; return said.has(x); }, push: (x) => { mine.push([x, last === x]); said.add(x); } };
+  C.a11y = { has: (k) => run.a11y.has(k) || own.has(k), set: (k, v) => own.set(k, v) };
+  C.merge = () => {
+    for (const [x, guarded] of mine) if (!guarded || !run.notes.includes(x)) run.notes.push(x);
+    run.ties.push(...C.ties);
+    for (const [rule, ats] of Object.entries(A.out())) run.A.add(rule, ...ats);
+    for (const k of ['declared', 'layered', 'ownIcon', 'undrawn']) for (const x of C[k]) run[k].add(x);
+    for (const [k, v] of own) if (!run.a11y.has(k)) run.a11y.set(k, v);
+    if (run.remPx == null) run.remPx = C.remPx;
+  };
+  return C;
 }
 
 /* The layers a design states a colour for, in its base or any variant (an add's background, or a set of one). */
@@ -3055,7 +3106,26 @@ export async function governedSource(project, name) {
   const S = await session(project, { app: false });
   const tab = await S.acquire();
   const tokens = project.snapshot;
-  let opened = false, forced = false;
+  // a tab's own page: whether Storybook's story is open on it, and whether a state was forced there, so one tab never
+  // takes another's for its own (fork, below, reads on more tabs of this session's pool)
+  const renderOn = (tab) => {
+    let opened = false, forced = false;
+    return async (all, { reload = false } = {}) => {
+      const { __state, ...args } = all;
+      // the story already on screen takes new args through Storybook's own channel, with no reload of the preview
+      // (a reload is most of a read: avatar's 600 reads took 2 minutes); a forced pointer state, before or now, reloads,
+      // as a forced state would outlive the args it was forced for; so does a slot's stand-in
+      const at = src.pseudoOf[__state];
+      if (host === 'storybook' && opened && !forced && !reload && !(at && at.on)) {
+        if (await argsInPlace(tab, args, name)) return;
+      }
+      forced = !!(at && at.on) || reload;
+      opened = host === 'storybook';
+      if (host === 'storybook') await S.PAGE.open(tab, { storyId: t.mapping.storyId, args, tier });
+      else await S.PAGE.open(tab, [{ key: 'c', html: await S.PAGE.fragment(t.name, Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined))) }], { tier, viewport: [project.limits.viewportWidth, project.limits.componentWindowHeight] });
+      await forceAt(tab, src.pseudoOf[__state]);
+    };
+  };
   const src = {
     governed: true, label: project.config.project, tab, lib, repo: project.repo, out: project.where.parity, mode: tier, tokens,
     value: (x) => (typeof x === 'string' ? valueOf(tokens, x, tier) ?? x : x),
@@ -3071,21 +3141,10 @@ export async function governedSource(project, name) {
     axesOf: (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping ? x.mapping.axes || null : null; },
     // its mapping's named combinations (Inverse=True, Feedback=Neutral → { inverse: true }), where it lists them instead of axes
     combosOf: (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping && !x.mapping.axes && x.mapping.variants ? x.mapping.variants : null; },
-    async render(all, { reload = false } = {}) {
-      const { __state, ...args } = all;
-      // the story already on screen takes new args through Storybook's own channel, with no reload of the preview
-      // (a reload is most of a read: avatar's 600 reads took 2 minutes); a forced pointer state, before or now, reloads,
-      // as a forced state would outlive the args it was forced for; so does a slot's stand-in
-      const at = src.pseudoOf[__state];
-      if (host === 'storybook' && opened && !forced && !reload && !(at && at.on)) {
-        if (await argsInPlace(tab, args, name)) return;
-      }
-      forced = !!(at && at.on) || reload;
-      opened = host === 'storybook';
-      if (host === 'storybook') await S.PAGE.open(tab, { storyId: t.mapping.storyId, args, tier });
-      else await S.PAGE.open(tab, [{ key: 'c', html: await S.PAGE.fragment(t.name, Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined))) }], { tier, viewport: [project.limits.viewportWidth, project.limits.componentWindowHeight] });
-      await forceAt(tab, src.pseudoOf[__state]);
-    },
+    render: renderOn(tab),
+    // the same source on another tab of the pool, its own page and its own pointer state: what a read beside others is
+    // given (readInOrder)
+    fork: async () => { const t2 = await S.acquire(); return { ...src, tab: t2, levelsAsked: undefined, render: renderOn(t2) }; },
     api: async () => api || S.PAGE.api(tab),
     elements: async () => elements,
     // the mapping's joins, and the engine's one rule (effectiveProps) for a prop the mapping's variants do not move (a text)
@@ -3828,11 +3887,12 @@ async function main() {
   try {
     // a contract's values are words: an option the story lists as null (no icon) is "null" in it, and null to the story
     let nullable = new Set();
-    let forwarded = new Map();
     // a slot's stand-in: a Storybook will not take a word for content through its address (an object control), so
     // it is set through the preview's own channel once the story has drawn, and waited for on screen
     const slotArgs = {};
-    const show = async (all) => {
+    // (what a read holds of the run, `C`: this tab, its notes and the rest; the run's own, or one's held apart beside others, scratchOf)
+    const show = async (all, C = RUN) => {
+      const { L, notes, undrawn } = C;
       const fill = Object.fromEntries(Object.entries(all).filter(([k]) => k in slotArgs));
       const viaChannel = Object.keys(fill).length && await call(L.tab, () => !!window.__STORYBOOK_PREVIEW__);
       const given = Object.fromEntries(Object.entries(all).filter(([k]) => !(viaChannel && k in fill)).map(([k, v]) => [k, v === 'null' && nullable.has(k) ? null : v]));
@@ -3840,14 +3900,19 @@ async function main() {
       // (the placed components this render forced a pointer state of their own on, or found drawn at one, by part id: their
       // state, read below)
       const fw = L.forwardedOf ? L.forwardedOf(given) : [], asked = fw.filter((x) => x.selector);
-      forwarded = new Map([...fw.filter((x) => !x.selector), ...(asked.length ? await L.seenAs(asked) : [])].map((x) => [x.id, x.pseudo]));
+      C.forwarded = new Map([...fw.filter((x) => !x.selector), ...(asked.length ? await L.seenAs(asked) : [])].map((x) => [x.id, x.pseudo]));
       if (!viaChannel) return;
       const missing = await slotsDrawn(L.tab, fill, Object.keys(fill).filter((k) => !undrawn.has(k)));
       // a slot the story draws only at some props (date input's error, section marker's description on lg) is placed
       // where it draws, if anywhere; it neither stops the read nor is waited for again
-      for (const k of missing) if (!undrawn.has(k)) { undrawn.add(k); notes.push(`${k}: a slot the story does not draw at its starting props (the story may not render it at all); placed where a read draws it`); }
+      for (const k of missing) if (!undrawn.has(k)) {
+        undrawn.add(k);
+        const said = `${k}: a slot the story does not draw at its starting props (the story may not render it at all); placed where a read draws it`;
+        if (!notes.includes(said)) notes.push(said);
+      }
     };
     const undrawn = new Set();
+    const RUN = { L, notes, ties, A, declared, layered, ownIcon, a11y, undrawn, forwarded: new Map(), remPx: null };
     await show({});
     // the code's own props and their starting values
     const story = await L.api();
@@ -3937,7 +4002,6 @@ async function main() {
     // and its name there (none where its id spells it), for a layer placed inside another component's markup: nameInside
     // (on --second, the first reading's, which the markup was drawn from: layerNames)
     const designNames = L.governed ? layerNames(named.map(([, id]) => id), figmaContract, L.drawnFrom) : null;
-    let remPx = null;
     // the room the component is given: Figma's own, so a root that fills its room fills the width Figma draws it at
     // (a canvas fact, as derive records a root fill's), and a fixed or hugging root is read in the same room. Its
     // fixed width, else the room a root that fills is given; a width a token says is not resolved here, and the story's
@@ -3963,15 +4027,16 @@ async function main() {
       const r = expand(figmaContract, { ...variantDefaults(figmaContract), ...combo }).root || {};
       return typeof r.width === 'number' ? r.width : r.width === 'fill' && r.canvas && typeof r.canvas.width === 'number' ? r.canvas.width : room;
     };
-    const read = async (asked) => {
+    const read = async (asked, C = RUN) => {
+      const { L, notes, ties, A, declared, layered, ownIcon, a11y } = C;
       // (the code's args; `asked` keeps a boolean said by an empty text a boolean, as the design's combination names it)
       const words = { words: L.container !== '#storybook-root' };
       let args = emptiedArgs(asked, props, words);
-      try { await show(args); } catch (e) {
+      try { await show(args, C); } catch (e) {
         if (!stateHidden(e, asked, props, L.pseudoOf, restOf(figmaContract))) throw e;
         // only where the boolean is what took it away: shown, the state finds it; hidden, no element of its own kind is left
-        await show(emptiedArgs({ ...asked, ...Object.fromEntries(Object.values(props).filter((p) => p.emptied !== undefined).map((p) => [p.code, true])) }, props, words));
-        await show({ ...args, __state: restOf(figmaContract) });
+        await show(emptiedArgs({ ...asked, ...Object.fromEntries(Object.values(props).filter((p) => p.emptied !== undefined).map((p) => [p.code, true])) }, props, words), C);
+        await show({ ...args, __state: restOf(figmaContract) }, C);
         const on = ((L.pseudoOf || {})[asked.__state] || {}).on;
         if (!on || await call(L.tab, ([r, s]) => { const box = document.querySelector(r); return !box || !!box.querySelector(s); }, [L.container, subjectOf(on)])) throw e;
         const said = `${asked.__state}: with what takes it hidden by an empty text, nothing takes that state; read as rest there`;
@@ -4395,7 +4460,7 @@ async function main() {
       // a box the code sizes itself (height: 24px, a minimum), which a hug would lose: the cascade's own value,
       // as the contract's minHeight/minWidth (Figma's min sizes on an auto layout)
       // written physically or logically (block-size is height in a horizontal writing mode), in px or rem
-      if (remPx == null) remPx = await call(L.tab, () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+      if (C.remPx == null) C.remPx = await call(L.tab, () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
       // where a text is cut: the declarations of the element that holds its words; white-space as it computes, as a
       // parent's nowrap reaches the words (an inherited property)
       const readCut = async (e, loose) => {
@@ -4411,7 +4476,7 @@ async function main() {
         // (the overflow a cut needs is the cut's, as css.mjs writes it for one: no clip of the text's own beside it)
         if (lines) { Object.assign(e, lines); if (e.kind === 'text' && e.overflow === 'hidden') delete e.overflow; }
       };
-      const lengthOf = (v) => { const m = /^\s*(-?[\d.]+)(px|rem)\s*$/.exec(v || ''); return m ? +(+m[1] * (m[2] === 'rem' ? remPx : 1)).toFixed(2) : null; };
+      const lengthOf = (v) => { const m = /^\s*(-?[\d.]+)(px|rem)\s*$/.exec(v || ''); return m ? +(+m[1] * (m[2] === 'rem' ? C.remPx : 1)).toFixed(2) : null; };
       // a minimum or maximum the code writes (a set size is the size's own, read with the sizing below)
       // (one taken from a var's computed length: kept only where the tokens name it back, never as the length a window gave)
       const viaVar = new Set();
@@ -4702,9 +4767,9 @@ async function main() {
           // (and each axis's value were it not disabled, where that differs: inheritedDisabled's mark)
           const plain = Object.fromEntries(Object.entries(x.attrs).filter(([k]) => !/^(data-|aria-)?disabled$/.test(k)));
           if (axes) for (const [ax, vals] of Object.entries(axes)) {
-            const got = axisValueOf(vals, x.attrs, x.innerDisabled, forwarded.get(id));
+            const got = axisValueOf(vals, x.attrs, x.innerDisabled, C.forwarded.get(id));
             if (got != null) w[ax] = got;
-            const was = axisValueOf(vals, plain, false, forwarded.get(id));
+            const was = axisValueOf(vals, plain, false, C.forwarded.get(id));
             if (got != null && was != null && was !== got) (x.enabledAs ||= {})[ax] = was;
           }
           // a mapping that names whole combinations: the one whose args the markup carries, the most of them, by its name
@@ -4967,6 +5032,21 @@ async function main() {
       return anatomy;
     };
 
+    // the tabs a run of independent reads goes through: this one alone, or, where the source can fork and no read cache
+    // answers (the browser leg, whose reads are its time), up to four of the session's pool, each read on its own tab
+    // and taken in its place (readInOrder, scratchOf)
+    const forks = [];
+    const lanesFor = async (n) => {
+      if (!L.fork || L.cache || n < 2) return [null];
+      const more = Math.min(4, n) - 1;
+      while (forks.length < more) forks.push(await L.fork());
+      return [L, ...forks.slice(0, more)];
+    };
+    const readOn = async (asked, lane) => {
+      if (!lane) return { got: await read(asked) };
+      const C = scratchOf(RUN, lane);
+      return { got: await read(asked, C), merge: C.merge };
+    };
     let base, variants, renders;
     const build = async () => {
     base = await read(defaults); variants = []; renders = [[{}, base]];
@@ -5042,20 +5122,21 @@ async function main() {
     const argOf = (p, v) => (p.type === 'boolean' ? v : String(v));
     const keys = Object.keys(props);
     const combos = (n) => { const out = []; const go = (i, acc) => { if (acc.length === n) { out.push(acc); return; } for (let j = i; j < keys.length; j++) for (const v of valuesOf(props[keys[j]])) go(j + 1, [...acc, [keys[j], v]]); }; go(0, []); return out; };
-    for (const pair of combos(2)) {
-      const when = Object.fromEntries(pair.map(([k, v]) => [k, argOf(props[k], v)]));
-      const got = await read({ ...defaults, ...Object.fromEntries(pair.map(([k, v]) => [props[k].code, v])) });
+    const askOf = (list) => ({ ...defaults, ...Object.fromEntries(list.map(([k, v]) => [props[k].code, v])) });
+    const pairs = combos(2);
+    await readInOrder(pairs, await lanesFor(pairs.length), (pair, lane) => readOn(askOf(pair), lane), (got, i) => {
+      const when = Object.fromEntries(pairs[i].map(([k, v]) => [k, argOf(props[k], v)]));
       const d = delta(expand(fromCode, when), got, base);
       if (Object.keys(d).length) variants.push({ when, ...d });
       renders.push([when, got]);
-    }
+    });
     // the self-check reads what built nothing: every three-prop combination, which the layers must predict
     const unread = [];
-    for (const three of combos(3)) {
-      const when = Object.fromEntries(three.map(([k, v]) => [k, argOf(props[k], v)]));
-      const got = await read({ ...defaults, ...Object.fromEntries(three.map(([k, v]) => [props[k].code, v])) });
+    const threes = combos(3);
+    await readInOrder(threes, await lanesFor(threes.length), (three, lane) => readOn(askOf(three), lane), (got, i) => {
+      const when = Object.fromEntries(threes[i].map(([k, v]) => [k, argOf(props[k], v)]));
       if (Object.keys(delta(expand(fromCode, when), got, base)).length) unread.push([when, got]);
-    }
+    });
     // what three props together do beyond their pairs is a layer of its own, read the way a grid is read:
     // it applies wherever those three hold, whatever the rest (a combination layer naming every prop applied
     // at the default of the others alone, and the four-prop check below found it wrong in every feedback)
@@ -5080,16 +5161,15 @@ async function main() {
     });
     const beyond = combinationsToRead(keys, (k) => valuesOf(props[k]), drawsIt);
     let fourLayers = 0;
-    const { read: readBeyond } = await readCombinations(beyond, async (four) => {
+    const { read: readBeyond } = await readCombinations(beyond, (four, lane) => readOn(askOf(four), lane), (four, got) => {
       const when = Object.fromEntries(four.map(([k, v]) => [k, argOf(props[k], v)]));
-      const got = await read({ ...defaults, ...Object.fromEntries(four.map(([k, v]) => [props[k].code, v])) });
       const d = delta(expand(fromCode, { ...allDefaults, ...when }), got, base);
       // (held only where it was read, every other prop at its default, as derive pins what is left over: an open four-prop
       // layer reached combinations no read saw, a tag's close button Cyan where its icon draws it Blue)
       if (!Object.keys(d).length) return false;
       variants.push({ when: { ...allDefaults, ...when }, combination: true, ...d }); fourLayers++;
       return true;
-    });
+    }, await lanesFor(beyond.length));
 
     // self-check, as derive.cjs's: every render rebuilt by expand(), and every unread one predicted
     // (by delta, so a corner a focus ring takes off its box counts as rebuilt)
