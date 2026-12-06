@@ -102,7 +102,15 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   ok('…and one whose checker lines were altered (it ran unchecked) is never read, and made again', JSON.stringify(await unchecked(codeOf('Flaky2'))) === JSON.stringify({ name: 'Flaky2', sum: 3002 }) && turns === 2, turns);
   // a call made twice, or in another file: refused, nothing it answered read
   const refusal = async (alter) => { try { await cloudExec('K', 't', { read: store, run: agent(alter) })(codeOf('Twice')); return null; } catch (e) { return e.message; } };
-  ok('a call the agent made twice is refused, its answers unread', /^refused: the agent made \d+ use_figma call\(s\), not the \d+ given/.test(await refusal((cs) => [...cs, cs.at(-1)].map((c) => ({ fileKey: 'K', code: c.code }))) || ''));
+  { const m = await refusal((cs) => [...cs, cs.at(-1)].map((c) => ({ fileKey: 'K', code: c.code }))) || '';
+    ok('a call the agent made twice is made again, then refused, its answers unread', /^refused: the agent made \d+ use_figma call\(s\), not the \d+ given.*\(3 tries\)$/.test(m) && !/refused: refused/.test(m), m); }
+  // (2026-12-06, live: the agent joined three calls into one) a turn with the calls joined is made again in a fresh one, and answers
+  turns = 0; n = 0;
+  const plainAgent = agent(), joinFirst = async (calls) => { n++; if (n > 1 || calls.length < 2) return plainAgent(calls);
+    const code = calls.map((c) => c.code).join('\n'); // (as Figma answers code that declares its helpers twice: an error, nothing run)
+    return { server: 'connected', tools: [], uses: [{ fileKey: 'K', code }], sent: [code], results: ["SyntaxError: Identifier '__hash' has already been declared"], cost: 0.001, usage: { input_tokens: 1, output_tokens: 1 } }; };
+  const joined = cloudExec('K', 't', { read: store, run: counted(joinFirst) });
+  ok('…and calls the agent joined into one are made again in a fresh turn, and answer', JSON.stringify(await joined(codeOf('Joined', '\n' + Array.from({ length: 3000 }, (_, i) => `const j${i} = ${i}; // joined ${'q '.repeat(i % 9)}`).join('\n')))) === JSON.stringify({ name: 'Joined', sum: 3002 }) && turns === 2, turns);
   ok('…and so is a call in another file', /^refused: the agent called use_figma in another file \(OTHER\)/.test(await refusal((cs) => cs.map((c, i) => ({ fileKey: i ? 'K' : 'OTHER', code: c.code }))) || ''));
   turns = 0;
   ok('…and calls the agent declined are asked again in a fresh turn, then refused with what it said', /^refused: the agent made none of the \d+ call\(s\) \(it said: no\) \(3 tries\)/.test(await (async () => { try { await cloudExec('K', 't', { read: store, run: counted(async () => ({ server: 'connected', uses: [], sent: [], results: [], said: 'no', cost: 0 })) })(codeOf('Twice')); return null; } catch (e) { return e.message; } })() || '') && turns === 3, turns);

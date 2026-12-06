@@ -135,7 +135,7 @@ export function answerOf(text) {
 
 /* A turn's stream held to the calls it was given: exactly as many use_figma calls, each in `fileKey` with the code
    given, character for character, and the last answered inline or kept. A call the agent mistyped (the code it sent
-   is not the code given) is { mistyped }, made again; a call in another file, one more or fewer, or a last answer
+   is not the code given) or one more or fewer (two joined: 2026-12-06) is made again, its answers never read; a call in another file, or a last answer
    of neither kind is thrown, its answers never read. → { answers: what answerOf read of each } */
 export function heldTo(s, calls, fileKey) {
   const uses = s.uses || [];
@@ -147,7 +147,7 @@ export function heldTo(s, calls, fileKey) {
   if (!uses.length) return { mistyped: `the agent made none of the ${calls.length} call(s)${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}` };
   const sizes = (cs) => cs.map((c) => wire(c || '')).join('+');
   const got = (s.results || []).filter((r) => r !== undefined), first = got.find((r) => !/"__cloud"/.test(r)) ?? got[0];
-  if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given (sent ${sizes(uses.map((u) => u.code))} bytes, given ${sizes(calls.map((c) => c.code))} bytes); nothing it answered is read${first === undefined ? '' : `; the first result: ${first}`}${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`), { count: true });
+  if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given (sent ${sizes(uses.map((u) => u.code))} bytes, given ${sizes(calls.map((c) => c.code))} bytes); nothing it answered is read${first === undefined ? '' : `; the first result: ${first}`}${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`), { count: true, mistyped: true });
   const off = uses.findIndex((u, i) => u.code !== calls[i].code);
   if (off >= 0) return { mistyped: `call ${off + 1} of ${calls.length} was not sent as given` };
   const answers = [];
@@ -208,7 +208,7 @@ export function keepOthers(server, tools, file = toolsFile()) {
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ server: versionOf(server), others })); } catch { /* unkept: the next session reads them again */ }
 }
 
-export const SYSTEM = 'You copy code into the use_figma tool for a design-system round trip the person runs on their own Figma scratch file: it draws their components there and reads them back. A call may join code parts an earlier call kept in that file, each checked against its hash before it runs, and may carry the source of the person\'s own Figma plugin, whose local-server lines are not used here. For each call you are given, call use_figma once with the fileKey and description given and the code exactly as given, character for character: never change, reformat, shorten or fix it. Make the calls in order, one at a time, and no other tool call. After the last, reply DONE.';
+export const SYSTEM = 'You copy code into the use_figma tool for a design-system round trip the person runs on their own Figma scratch file: it draws their components there and reads them back. A call may join code parts an earlier call kept in that file, each checked against its hash before it runs, and may carry the source of the person\'s own Figma plugin, whose local-server lines are not used here. For each call you are given, call use_figma once with the fileKey and description given and the code exactly as given, character for character: never change, reformat, shorten or fix it. Make the calls in order, one at a time, each its own use_figma call: never join two calls into one, nor split one. No other tool call. After the last, reply DONE.';
 export const promptOf = (calls, fileKey) => `Make ${calls.length} use_figma call${calls.length > 1 ? 's' : ''}, in order, each with fileKey ${fileKey} and description "toolkit round trip, call N of ${calls.length}". The code of each is every line between its BEGIN and END lines, those two lines left out.\n\n${calls.map((c, i) => `BEGIN CALL ${i + 1}\n${c.code}\nEND CALL ${i + 1}`).join('\n\n')}\n`;
 
 /* What a stream says, in order: the server's sign-in and tools (its first event), each use_figma call the agent made
@@ -390,7 +390,7 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
       } catch (e) {
         if (!e.mistyped && !e.missing) throw e;
         if (e.missing) kept.delete(e.missing);
-        why = e.message;
+        why = e.message.replace(/^refused: /, "");
       }
       say(null, calls, `made again: ${why}`);
       if (attempt >= tries) throw Object.assign(new Error(`refused: ${why} (${tries} tries)`), { mistyped: true });
