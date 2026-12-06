@@ -118,6 +118,13 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   try { await cloudExec('K', 't', { read: store, run: async () => ({ server: 'needs-auth', uses: [], sent: [], results: [], cost: 0 }) })('return 1;'); } catch (e) { said = e.message; }
   ok('a lapsed sign-in stops at once, named, with what to do', /^refused: Figma's MCP server is needs-auth.*sign in again/.test(said || ''), said);
 }
+{ // a tool answer that is not ours is said on one line, so a runner's last line holds its cause, not Figma's footer
+  const { oneLine } = await import('./cloud-draw.mjs');
+  const said = oneLine('Error: node 1:2 not found\n\nFigma Debug UUID: b58f');
+  const { answerOf } = await import('./cloud-draw.mjs');
+  const thrown = (() => { try { answerOf('Error: node 1:2 not found\n\nFigma Debug UUID: b58f'); return ''; } catch (e) { return e.message; } })();
+  ok("Figma's error is said on one line, its cause first, so a runner's last line holds it", said === 'Error: node 1:2 not found Figma Debug UUID: b58f' && /^use_figma answered with no result: Error: node 1:2 not found/.test(thrown.split('\n').pop()), thrown);
+}
 { // where parts are kept: never in the project's library file, unless the drawing goes there (2026-12-06)
   const { keepsIn } = await import('./cloud-draw.mjs');
   ok('parts are kept in a scratch file, and in the library file when it is where the run draws', keepsIn('S', { libKey: 'L', into: 'S' }) && keepsIn('L', { libKey: 'L', into: 'L' }));

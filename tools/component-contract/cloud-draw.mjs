@@ -35,6 +35,9 @@ export const NS = 'toolkit.roundtrip';
 export const CAP = 40000;
 export const INLINE = 8000;
 export const ENTRY = 90000;
+/* What a tool answer that is not ours says, on one line (a runner logs a failure's last line, and Figma's own error
+   ends with a "Figma Debug UUID" footer that hid its cause, 2026-12-06), at most 600 characters. */
+export const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim().slice(0, 600);
 /* Whether a run keeps its parts and large answers in a file: everywhere but the project's library file, unless that file
    is where the run draws (a library drawn in itself: the drawing writes its pages there anyway, and without kept parts
    no drawing fits a call; 2026-12-06, three libraries drawn in their own files refused every component). */
@@ -125,9 +128,9 @@ return { __cloud: 'kept parts', parts: __in.map((x) => x[0]) };` });
    { kept }, or thrown as what refused it (`mistyped`, `missing` a part, `tooLarge` for a file nothing is kept in). */
 export function answerOf(text) {
   let j;
-  try { j = JSON.parse(text); } catch { throw new Error(`use_figma answered with no result: ${String(text).slice(0, 300)}`); }
+  try { j = JSON.parse(text); } catch { throw new Error(`use_figma answered with no result: ${oneLine(text)}`); }
   if (j && typeof j === 'object' && 'result' in j && !('__cloud' in j)) j = j.result;
-  if (!j || typeof j !== 'object' || !j.__cloud) throw new Error(`use_figma answered with no result: ${String(text).slice(0, 300)}`);
+  if (!j || typeof j !== 'object' || !j.__cloud) throw new Error(`use_figma answered with no result: ${oneLine(text)}`);
   if (j.__cloud === 'inline') return { value: JSON.parse(j.value) };
   if (j.__cloud === 'kept') return { stored: { run: j.run, n: j.n } };
   if (j.__cloud === 'kept parts') return { kept: j.parts };
