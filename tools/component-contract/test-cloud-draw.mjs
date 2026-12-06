@@ -53,6 +53,11 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   delete file.d[lost];
   let miss = null; try { answerOf(await inFile(file, callsFor(a, new Set(Object.keys(file.d).map((k) => k.split(' part ')[1]).filter(Boolean)).add(lost.split(' part ')[1]), 'r3').at(-1).code)); } catch (e) { miss = e; }
   ok('a part the file no longer keeps is named, never run without', miss && miss.missing === lost.split(' part ')[1]);
+  // a kept part that no longer holds to its hash is cleared and named missing, so the runner sends it again (review 2026-12-06)
+  const bad = Object.keys(file.d).find((k) => k.includes(' part ')), badH = bad.split(' part ')[1];
+  file.d[bad] = file.d[bad] + ' ';
+  let corrupt = null; try { answerOf(await inFile(file, callsFor(a, new Set(Object.keys(file.d).map((k) => k.split(' part ')[1]).filter(Boolean)), 'r4').at(-1).code)); } catch (e) { corrupt = e; }
+  ok('a kept part that does not hash is cleared and named missing, never run', corrupt && corrupt.missing === badH && !file.d[bad], corrupt && corrupt.message);
   // a large answer is kept in the file, in entries, for REST; a throw is the code's own message
   const big = answerOf(await inFile(file, callsFor(`return 'y'.repeat(${INLINE * 3});`, new Set(), 'r4').at(-1).code));
   ok('an answer past INLINE is kept in the file under the run\'s name, in entries', big.stored && big.stored.run === 'r4' && file.d[`${NS} answer r4 0`] && JSON.parse(Array.from({ length: big.stored.n }, (_, i) => file.d[`${NS} answer r4 ${i}`]).join('')).length === INLINE * 3, big);

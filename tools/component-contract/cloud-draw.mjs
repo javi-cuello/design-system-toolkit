@@ -96,10 +96,10 @@ const __bad = [];
 for (const [h, f] of __in) { const b = __open(f); if (__hash(b) !== h) { __bad.push(h + ' (it hashes to ' + __hash(b) + ')'); continue; } __in.set(h, b);${keep ? ` figma.root.setSharedPluginData(${Q}, 'part ' + h, b);` : ''} }
 if (__bad.length) return { __cloud: 'refused', why: 'part ' + __bad.join(', part ') + ' was not copied exactly${keep ? ' (the others kept)' : ''}' };
 let __src = '';
-for (const h of __order) { const b = __in.has(h) ? __in.get(h) : figma.root.getSharedPluginData(${Q}, 'part ' + h); if (!b) return { __cloud: 'missing', part: h }; if (__hash(b) !== h) return { __cloud: 'refused', why: 'kept part ' + h + ' does not hash to its name' }; __src += b; }
+for (const h of __order) { const b = __in.has(h) ? __in.get(h) : figma.root.getSharedPluginData(${Q}, 'part ' + h); if (!b) return { __cloud: 'missing', part: h }; if (__hash(b) !== h) { figma.root.setSharedPluginData(${Q}, 'part ' + h, ''); return { __cloud: 'missing', part: h }; } __src += b; }
 if (__hash(__src) !== ${JSON.stringify(whole)}) return { __cloud: 'refused', why: 'the code joined does not hash to ${whole}' };
 ${keep ? `for (const k of figma.root.getSharedPluginDataKeys(${Q})) if (k.startsWith('answer ')) figma.root.setSharedPluginData(${Q}, k, '');
-for (const [h, b] of __in) figma.root.setSharedPluginData(${Q}, 'part ' + h, b);\n` : ''}let __v;
+` : ''}let __v;
 try { __v = await new (Object.getPrototypeOf(async () => {}).constructor)(__src)(); } catch (e) { return { __cloud: 'threw', error: String((e && e.message) || e) }; }
 const __t = JSON.stringify(__v === undefined ? null : __v);
 if (__t.length <= ${INLINE}) return { __cloud: 'inline', value: __t };
@@ -405,8 +405,8 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
       say(null, calls, `made again: ${why}`);
       // (each part a call held to its hash is kept even when another was not: the file's own list, read again, so the
       // next turn carries only what is still missing; a part is held to its hash again wherever it is used)
-      if (keep) { try { kept = (await read(fileKey, token)).parts; } catch { /* the list as it was */ } }
       if (attempt >= tries) throw Object.assign(new Error(`refused: ${why} (${tries} tries)`), { mistyped: true });
+      if (keep) { try { kept = (await read(fileKey, token)).parts; } catch { /* the list as it was */ } }
     }
   };
   return Object.assign(exec, { cloud: true, spent });
