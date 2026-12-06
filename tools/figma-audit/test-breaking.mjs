@@ -248,4 +248,22 @@ ok("a later log write closes nothing", r.closed === 0 && Object.values(record.ro
   ok("…and the router's next filing sends it no more, so it stays closed", !again.some((f) => f.key === k) && rec.rows[id].done === true && rec.rows[id].verified === true && !out.reopened);
 }
 
+// 915ff0e1: a record emptied by hand gets its breaking rows back. The service files on a change-log write and on a
+// write to any audit record (server.mjs, its breaking block: a DELIBERATE source read, since the service's watches
+// have no harness here), and writes a record only when filing changed it, so its own write settles.
+{
+  const libOf = libOfFor([{ fileKey: "KEY1" }], [{ key: "KEY1" }]);
+  const emptied = { rows: {} };
+  const first = breakingFindings(log, { libOf, filed: new Set(filedKeys(emptied)) }).get("KEY1") || [];
+  const out = applyRows(emptied, { owner: OWNER, fileKey: "KEY1", origin: "snapshot", findings: first });
+  const again = breakingFindings(log, { libOf, filed: new Set(filedKeys(emptied)) });
+  ok("an emptied record is filed again in full, and the pass after files nothing", first.length === 3 && out.added === 3 && !again.has("KEY1"));
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./server.mjs", import.meta.url), "utf8");
+  const block = src.slice(src.indexOf("const fileBreaking = async"), src.indexOf("Consistency, from the stored contracts"));
+  ok("the service re-files on a write to an audit record, and skips a write that changed nothing",
+    /watchStore\(dirname\(recordPaths\[0\]\), recordPaths, soon\)/.test(block) && /contract\.auditRecords\(where\)\.map\(\(r\) => r\.path\)/.test(block)
+    && /if \(!out\.added && !out\.reopened && !out\.closed && !out\.rekeyed && !out\.updated\) return;\s*await writeData\(data, lib\)/.test(block));
+}
+
 console.log(n + "/" + n + " passed");

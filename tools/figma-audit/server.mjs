@@ -1614,6 +1614,8 @@ if (!TRANSIENT) {
         await inOrder(lib, async () => {
           const data = await readData(lib);
           const out = await applyRows(data, { owner: breaking.OWNER, fileKey: lib, origin: "snapshot", findings });
+          // nothing changed, nothing written: the record watch above would otherwise answer its own write
+          if (!out.added && !out.reopened && !out.closed && !out.rekeyed && !out.updated) return;
           await writeData(data, lib);
           console.log(`breaking       ${LABEL}: ${out.added} filed from the change log for ${lib}`);
         });
@@ -1624,6 +1626,11 @@ if (!TRANSIENT) {
     let t = null;
     const soon = () => { clearTimeout(t); t = setTimeout(fileBreaking, 2000); };
     if (existsSync(dirname(P.changes))) watch(dirname(P.changes), (_, name) => { if (String(name) === basename(P.changes)) soon(); });
+    // and each audit record: one emptied by hand (a reset) gets its breaking rows back without a change-log write
+    // (report 915ff0e1). Filing writes only what is missing, so its own write settles after one more pass.
+    const { watchStore } = await import(pathToFileURL(join(HERE, "stored-components.mjs")).href);
+    const recordPaths = contract.auditRecords(where).map((r) => r.path);
+    if (recordPaths.length) watchStore(dirname(recordPaths[0]), recordPaths, soon);
     fileBreaking();
   }
 }
