@@ -2148,6 +2148,10 @@ export function drawTargets(labels, targetOf) {
   return bad.length || !labels.length ? { error: bad.join('\n') || PROJECTS_USAGE } : { targets };
 }
 
+/* Whether a run takes a measuring slot: every long leg does, but a draw through Figma's cloud alone, which waits on
+   Figma and spends next to no CPU here (2.3 CPU-seconds over 44 minutes, 2026-12-06), takes none: it held one of the
+   machine's slots for hours while two other draws queued. Its file is guarded in Figma itself (one drawing at a time). */
+export const holdsLock = ({ into, self, second, browser, refreshing, route }) => !!(self || second || browser || refreshing || (into && route !== 'cloud'));
 export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run\n       eval.mjs --projects <label,label…> --adopt-legacy   what the Desktop Bridge kept privately copied to shared, in each draw.scratch\n       eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg\'s drawing run in Node; --check, the land\'s gate against the base\'s\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
 /* --projects' options checked before any step runs: every label a project (labelError(p) → why not, or nothing), the
    legs known, jobs a whole number, the log made absolute against cwd. { error } or { projects, legs, jobs, log }. */
@@ -2375,7 +2379,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   { const t = await staleTokens(where.repo);
     if (t) { if (t.refuse && (into || self || second || browser || refreshing)) { console.error(t.said); process.exit(2); } console.log(`warning: ${t.said}`); } }
   // the long legs hold the one measuring lock, niced (tools/shared/lock.mjs); from-code, run under it, does not wait
-  if (into || self || second || browser || refreshing) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
+  if (holdsLock({ into, self, second, browser, refreshing, route: into ? (() => { try { return drawRoute(); } catch { return null; } })() : null })) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
   let broker = null;
   if (into) {
     const route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
