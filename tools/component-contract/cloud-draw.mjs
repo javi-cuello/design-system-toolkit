@@ -84,9 +84,15 @@ export function parts(code, part = PART) {
   return out.flatMap((p) => { const bits = []; let at; while ((at = p.indexOf('*/')) >= 0) { bits.push(p.slice(0, at + 1)); p = p.slice(at + 1); } return [...bits, p]; }).filter(Boolean);
 }
 
+/* A part carried with < and > escaped, as ~ and four hex digits (~ itself as ~~): text such as "<a>" or `<regex>` in a
+   call made Figma read every function's text in it as other text, the parts before it too (2026-12-06 live, bisected to
+   one comment line: the snapshot walk's `const PAGES = "<regex source>"` refused every part on every try; a carbon and
+   an atlassian draw the same). The escape writes neither * nor /, so no comment's end is made. */
+export const ascii = (p) => p.replace(/[~<>]/g, (c) => (c === '~' ? '~~' : `~${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
+export const unascii = (t) => t.replace(/~(~|[0-9a-f]{4})/g, (_, x) => (x === '~' ? '~' : String.fromCharCode(parseInt(x, 16))));
 const HASH = `const __hash = ${codeHash.toString()};`;
-const OPEN = `const __open = (f) => { const t = f.toString(); return t.slice(t.indexOf('/*') + 2, t.lastIndexOf('*/')); };`;
-const carried = (p) => `[${JSON.stringify(codeHash(p))}, () => {/*${p}*/}]`;
+const OPEN = `const __open = (f) => { const t = f.toString(); return t.slice(t.indexOf('/*') + 2, t.lastIndexOf('*/')).replace(/~(~|[0-9a-f]{4})/g, (_, x) => (x === '~' ? '~' : String.fromCharCode(parseInt(x, 16)))); };`;
+const carried = (p) => `[${JSON.stringify(codeHash(p))}, () => {/*${ascii(p)}*/}]`;
 const Q = JSON.stringify(NS);
 
 /* The calls that run `code` in a file holding the parts `kept` (a Set of hashes): a call keeping the parts not yet
@@ -123,7 +129,7 @@ return { __cloud: 'kept', run: ${JSON.stringify(run)}, n: __n };` : `return { __
   while (size(inline) > cap) {
     const batch = [];
     let n = wire(HASH + OPEN) + 400;
-    while (inline.length && n + wire(inline[0]) + 60 <= cap) { n += wire(inline[0]) + 60; batch.push(inline.shift()); }
+    while (inline.length && n + wire(ascii(inline[0])) + 60 <= cap) { n += wire(ascii(inline[0])) + 60; batch.push(inline.shift()); }
     if (!batch.length) throw new Error('a part does not fit a call');
     calls.push({ keeps: batch.map(codeHash), code: `${HASH}\n${OPEN}\nconst __in = [${batch.map(carried).join(',\n')}];
 const __bad = [];

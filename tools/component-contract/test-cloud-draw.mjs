@@ -3,7 +3,7 @@
 // the runner's handling of a lapsed sign-in, a mistyped or repeated call, another file and a part the file no longer
 // keeps; a library's own file left unwritten, the tools' list kept, and one session across turns.
 import assert from 'node:assert/strict';
-import { whereDiffers, rateLimited, ACCOUNT_SPENT, parts, callsFor, codeHash, answerOf, streamOf, cloudExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
+import { ascii, unascii, whereDiffers, rateLimited, ACCOUNT_SPENT, parts, callsFor, codeHash, answerOf, streamOf, cloudExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
 
 let passed = 0;
 const ok = (name, cond, detail) => { assert.ok(cond, `${name}${detail === undefined ? '' : `\n${JSON.stringify(detail).slice(0, 600)}`}`); passed++; console.log(`ok ${name}`); };
@@ -135,6 +135,15 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   ok('whereDiffers names the offset, both lengths and the text around it', whereDiffers('abc\u2028def', 'abc def') === 'first differs at 3 of 7 given, 7 sent: given "abc\u2028def", sent "abc def"', whereDiffers('abc\u2028def', 'abc def'));
   { const h = heldTo({ uses: [{ fileKey: 'K', code: 'return 2;' }], results: ['x'] }, [{ code: 'return 1;', keeps: [] }], 'K');
     ok('…and heldTo says it in its mistyped line', h.mistyped === 'call 1 of 1 was not sent as given (first differs at 7 of 9 given, 9 sent: given "return 1;", sent "return 2;")', h); }
+  // (2026-12-06 live) no carried part holds < or >: text like "<a>" in a call made Figma read every part in it as other
+  // text; the parts are escaped and opened again in Figma, the escape itself too
+  { const odd = 'a ~ b ~~ c "<a>" `<regex source>` i < n > 0 — ✏️ ~003c end';
+    ok('ascii and unascii round-trip any text, the escape itself included', unascii(ascii(odd)) === odd && !/[<>]/.test(ascii(odd)) && !ascii(odd).includes('*/'), ascii(odd));
+    const wide = codeOf('Wide', '\n' + Array.from({ length: 2000 }, (_, i) => `const w${i} = "<a>" + '~ ${i}' + (${i} < 3);`).join('\n'));
+    const cs = callsFor(wide, new Set(), 'rw', { keep: true, cap: CAP });
+    ok('…every call carrying such code holds no quoted tag, and is held under the cap', cs.every((c) => !/["'`]</.test(c.code)) && cs.every((c) => wire(c.code) <= CAP), cs.map((c) => wire(c.code)));
+    turns = 0;
+    ok('…and it runs, its parts held to their hashes once opened', JSON.stringify(await cloudExec('K', 't', { read: store, run: counted(agent()) })(wide)) === JSON.stringify({ name: 'Wide', sum: 3002 }), turns); }
   // a call made twice, or in another file: refused, nothing it answered read
   const refusal = async (alter) => { try { await cloudExec('K', 't', { read: store, run: agent(alter) })(codeOf('Twice')); return null; } catch (e) { return e.message; } };
   { const m = await refusal((cs) => [...cs, cs.at(-1)].map((c) => ({ fileKey: 'K', code: c.code }))) || '';
