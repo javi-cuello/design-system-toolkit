@@ -7,7 +7,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { holdsLock, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
+import { holdsLock, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent } from './eval.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -762,6 +762,8 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   ok('drawAll: no service, no draw: said, and the run fails', c.rc === 1 && !c.ran.length && c.stopped === 0 && c.log.join('\n') === '== no service for the run: no port of 9223–9232 is free');
   const d = await go({ rcs: (k) => (k === 2 ? 1 : 0) });
   ok('drawAll: a draw that fails fails the run, which goes on to the next library', d.rc === 1 && d.ran.length === 3 && d.stopped === 1);
+  // (2026-12-06 live) the Claude account's usage limit stops a draw run at once: every component after it would fail alike
+  ok("accountSpent: the account's usage limit is known by its own words, never by our refusals or another's limit", accountSpent("You've hit your 5-hour limit · resets 7:30pm (Europe/Amsterdam)") && accountSpent("You've hit your weekly limit") && !accountSpent("refused: the agent said You've hit your 5-hour limit") && !accountSpent("You've reached the Figma MCP tool call limit for your Full seat") && !accountSpent(''));
   const e = await go({ rcs: () => 2 });
   ok('drawAll: three failures in a row stop the run, and the service is still stopped', e.rc === 1 && e.ran.length === 3 && e.stopped === 1 && e.log.includes('== three failures in a row: stopped'));
   const f = await go({ throwsAt: 1 });

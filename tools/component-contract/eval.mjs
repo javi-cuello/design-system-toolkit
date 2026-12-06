@@ -95,6 +95,9 @@ export const fieldOf = (at) => (at.includes('.') ? `*.${at.split('.').slice(1).j
 export { hashOf };
 /* A reader's output, last line first, without Node's own warnings ("(node:123) [DEP0…] …" and its "(Use `node
    --trace-…`" hint), which say nothing of the read: a failure named by one hid the real error (2026-12-03). */
+/* the Claude account's own usage limit, said by the headless session that draws through Figma's cloud (2026-12-06 live:
+   "You've hit your 5-hour limit · resets 7:30pm"): every component after it fails the same way, so the run stops at once */
+export const accountSpent = (line) => /^You've hit your .*limit/i.test(String(line || '').trim());
 export const outputLines = (out) => String(out || '').trim().split('\n').filter((l) => !/^\(node:\d+\) |^\(Use `node --trace-/.test(l)).reverse();
 /* When each reading was taken, of which contract: <home>/round-trip/taken.json, { self|second|figma: { <component>: { hash,
    kept?, inputs?, own?, reader?, chrome?, toolkit? } } }: a self or second reading also the hash of its inputs (selfInputs),
@@ -1386,7 +1389,9 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   // failing: said, exit 1, never one of the three in a row; counted and named once at the end
   const holds = [];
   const pageHolds = (out) => out.trim().split('\n').pop().startsWith('refused: the ') && out.trim().split('\n').pop().includes(` ${PAGE_HOLDS}: `);
-  const failed = (folder, what, out) => { deaf = 0; console.log(`${folder}: ${what} — ${out.trim().split('\n').pop()}`); process.exitCode = 1; if (++fails < 3) return false; console.log('three failures in a row: stopped'); process.exitCode = 1; return true; };
+  const failed = (folder, what, out) => { deaf = 0; console.log(`${folder}: ${what} — ${out.trim().split('\n').pop()}`); process.exitCode = 1;
+    if (accountSpent(out.trim().split('\n').pop())) { console.log('the Claude account\'s usage limit is reached: stopped (run again after its reset)'); return true; }
+    if (++fails < 3) return false; console.log('three failures in a row: stopped'); process.exitCode = 1; return true; };
   // a component Figma never publishes (`_`, `.`) is placed from its own page in the scratch file, so it is drawn before
   // the components that place it: a modal drawn first placed its dialog as it was before this run
   const unpublished = (c) => hiddenFromPublishing(c.component);
