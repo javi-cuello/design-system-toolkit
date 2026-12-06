@@ -2971,8 +2971,8 @@ return out;`;
 /* A file with no owner claim the cloud can read, that holds a page with content and no shared record of drawings: where
    the claim and the records would be private ones (drawn before they moved) the cloud cannot see, so it would claim the
    file and refuse each page as a person's. Decided by that absence alone, never by names: the pages' names that hold
-   content with no shared record, or none. A page the host will not load is not counted. */
-export const UNRECORDED = `const __u = []; for (const pg of figma.root.children) { try { await pg.loadAsync(); } catch (e) { continue; } if (pg.children.length && !pg.getSharedPluginData(${DQ}, 'drawings')) __u.push(pg.name); }`;
+   content with no shared record, or none. A page the host will not load is counted too (named "(not loaded)"): what it holds is unknown, so the file is never claimed over it. */
+export const UNRECORDED = `const __u = []; for (const pg of figma.root.children) { try { await pg.loadAsync(); } catch (e) { __u.push(pg.name + ' (not loaded)'); continue; } if (pg.children.length && !pg.getSharedPluginData(${DQ}, 'drawings')) __u.push(pg.name); }`;
 /* Where a drawing goes: a page of the component's own name in the scratch file,
    made if missing and put in alphabetical order, at 0,0, so nothing on another page is touched. The page records
    the drawings this tool made, by node id (a copy someone makes keeps the
@@ -3557,7 +3557,7 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
       if (!/timed out|plugin_timeout/i.test(e.message)) throw e;
       throw ownerSilent(await exec(HEARD, 10000).catch(() => null));
     });
-    if (owner && owner.unrecorded) throw new Error(`refused: ${into} has no owner claim the cloud can read, and ${owner.unrecorded.length === 1 ? 'a page holds' : `${owner.unrecorded.length} pages hold`} content with no shared record (${owner.unrecorded.slice(0, 5).join(', ')}): drawings made before the records moved to shared plugin data keep theirs where only the Desktop Bridge reads, so run eval.mjs --adopt-legacy through the Bridge first (or, for a file a person drew in, draw through the Bridge once)`);
+    if (owner && owner.unrecorded) throw new Error(`refused: ${into} has no owner claim the cloud can read, and ${owner.unrecorded.length === 1 ? 'a page holds' : `${owner.unrecorded.length} pages hold`} content with no shared record (${owner.unrecorded.slice(0, 5).join(', ')}): drawings made before the records moved to shared plugin data keep theirs where only the Desktop Bridge reads, so run eval.mjs --adopt-legacy through the Bridge first (a file this tool never drew in has nothing to adopt: draw through the Bridge once to claim it)`);
     if (owner && owner !== project) throw new Error(`refused: ${into} is ${owner}'s scratch file; draw ${project || p.name} into a file of its own (a private component is placed from the file's own page by name, so two projects in one file mix their parts)`);
   }
   const t0 = Date.now();

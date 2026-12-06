@@ -42,8 +42,8 @@ export const PART = 12000;
    newline is two, a quote two, a character past ASCII up to four), never in characters. */
 export const wire = (s) => Buffer.byteLength(JSON.stringify(s)) - 2;
 /* use_figma's own rejection of a call too large for it (not a result of ours, which always carries `__cloud`): the
-   wording is the tool's, "too large". */
-export const rejectedTooLarge = (text) => typeof text === 'string' && !/"__cloud"/.test(text) && /too large/i.test(text);
+   wording is the tool's, "The MCP JSON request is too large (limit about 100 KiB…" as seen live on 2026-12-06. */
+export const rejectedTooLarge = (text) => typeof text === 'string' && !/"__cloud"/.test(text) && /request is too large/i.test(text);
 
 /* A 64-bit hash of a string, as hex: run here and, as its own source, in Figma, so both read the same code alike. */
 export const codeHash = (s) => {

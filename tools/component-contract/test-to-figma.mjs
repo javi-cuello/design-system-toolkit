@@ -695,7 +695,11 @@ ok('with none running, it takes the file\'s token and draws on a page of its own
     b.rootNode.sh['round-trip-project'] = '';
     b.chip.sh.drawings = '';
     b.chip.children = [];
-    ok('control: a file whose pages hold nothing without a record is claimed, never refused', (await cloudTry()) === 'drawn' && b.rootNode.sh['round-trip-project'] === 'one'); }
+    ok('control: a file whose pages hold nothing without a record is claimed, never refused', (await cloudTry()) === 'drawn' && b.rootNode.sh['round-trip-project'] === 'one');
+    b.rootNode.sh['round-trip-project'] = '';
+    b.chip.loadAsync = async () => { throw new Error('page not loaded'); };
+    const unloaded = await cloudTry();
+    ok('…and a page the host will not load refuses the claim, named as not loaded: what it holds is unknown', /a page holds content with no shared record \(Chip \(not loaded\)\)/.test(unloaded || '') && !b.rootNode.sh['round-trip-project'], unloaded); }
 }
 { // (2026-12-04) every reader of a drawing's records reads a private one too (drawn before the move), so the bridge and
   // the cloud see the same records; and a drawing by older code, holding the file under the private keys, still excludes

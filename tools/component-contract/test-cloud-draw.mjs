@@ -124,7 +124,7 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
 { // use_figma's "too large" rejection (items 3a, 3c)
   const file = fakeFile();
   const store = async () => ({ parts: new Set(), entries: {} });
-  const rejection = 'Error: the request is too large for use_figma (limit exceeded)';
+  const rejection = 'Error: The MCP JSON request is too large (limit about 100 KiB; Figma debug id 0)';
   const caps = [];
   // a tool that rejects any call over `limit` bytes as too large, and runs the rest
   const tool = (limit) => async (calls) => {
@@ -138,7 +138,7 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   ok('a "too large" rejection is made again in a fresh turn with the cap halved, and answers', JSON.stringify(await exec(code)) === JSON.stringify({ name: 'Big', sum: 3002 }) && caps.length === 2 && caps[1] <= CAP / 2, caps);
   caps.length = 0;
   let said = null; try { await cloudExec('K', 't', { read: store, run: tool(1000) })(code); } catch (e) { said = e.message; }
-  ok('…halved twice at most, then refused with the tool\'s own text', caps.length === 3 && /too large at 10000 bytes a call, after halving twice: Error: the request is too large for use_figma/.test(said || ''), { caps, said });
+  ok('…halved twice at most, then refused with the tool\'s own text', caps.length === 3 && /too large at 10000 bytes a call, after halving twice: Error: The MCP JSON request is too large/.test(said || ''), { caps, said });
   // 3a: the count refusal names the sizes and the first result's whole text
   const long = 'Error: something else said '.repeat(30);
   let count = null; try { heldTo({ uses: [{ fileKey: 'K', code: 'abc' }], results: [long] }, [{ code: 'abc' }, { code: 'defg' }], 'K'); } catch (e) { count = e.message; }
