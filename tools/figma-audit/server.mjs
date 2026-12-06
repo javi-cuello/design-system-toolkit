@@ -1602,6 +1602,8 @@ if (!TRANSIENT) {
           const { rekey, close } = breaking.upkeep(log, data, { libOf, lib: r.key, code });
           if (!rekey.length && !close.length) return;
           const out = await applyRows(data, { owner: breaking.OWNER, fileKey: r.key, origin: "snapshot", rekey, close });
+          // nothing changed, nothing written, as for the filing below
+          if (!out.rekeyed && !out.closed) return;
           await writeData(data, r.key);
           console.log(`breaking       ${LABEL}: ${out.rekeyed || 0} re-keyed, ${out.closed} closed for ${r.key}`);
         });

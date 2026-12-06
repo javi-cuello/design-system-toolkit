@@ -194,9 +194,15 @@ export function unmatched(entries, records, { libOf, code = true }) {
 export function upkeep(entries, record, { libOf, lib, code = true }) {
   const all = raisedBy(entries, libOf, code).get(lib) || new Map();
   const rekey = [], close = [];
-  for (const r of Object.values((record && record.rows) || {})) {
+  const rows = Object.values((record && record.rows) || {});
+  const held = new Set(rows.map((r) => r && r.key));
+  for (const r of rows) {
     if (!r || r.owner !== OWNER || typeof r.key !== "string") continue;
     const to = rekeyOf(r.key), key = to || r.key;
+    // a row under an old key whose new form another row already holds is a duplicate the writer will not re-key
+    // (rows.mjs keeps one row per key): sending it, or a close aimed at its new key on its behalf, changes nothing
+    // and would be sent again on every pass
+    if (to && to !== r.key && held.has(to)) continue;
     if (to && to !== r.key) rekey.push([r.key, to]);
     const by = all.get(key), note = String(r.verifyNote || "");
     const ours = !r.done || /^(Cleared|Closed) by figma-snapshot-router/.test(note);

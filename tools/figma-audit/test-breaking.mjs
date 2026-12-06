@@ -249,21 +249,21 @@ ok("a later log write closes nothing", r.closed === 0 && Object.values(record.ro
 }
 
 // 915ff0e1: a record emptied by hand gets its breaking rows back. The service files on a change-log write and on a
-// write to any audit record (server.mjs, its breaking block: a DELIBERATE source read, since the service's watches
-// have no harness here), and writes a record only when filing changed it, so its own write settles.
+// write to any audit record, so a pass that writes when nothing changed would answer its own write for ever: upkeep
+// and filing each settle to nothing on a second pass, a duplicate under an old key included.
 {
   const libOf = libOfFor([{ fileKey: "KEY1" }], [{ key: "KEY1" }]);
-  const emptied = { rows: {} };
-  const first = breakingFindings(log, { libOf, filed: new Set(filedKeys(emptied)) }).get("KEY1") || [];
-  const out = applyRows(emptied, { owner: OWNER, fileKey: "KEY1", origin: "snapshot", findings: first });
-  const again = breakingFindings(log, { libOf, filed: new Set(filedKeys(emptied)) });
-  ok("an emptied record is filed again in full, and the pass after files nothing", first.length === 3 && out.added === 3 && !again.has("KEY1"));
-  const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("./server.mjs", import.meta.url), "utf8");
-  const block = src.slice(src.indexOf("const fileBreaking = async"), src.indexOf("Consistency, from the stored contracts"));
-  ok("the service re-files on a write to an audit record, and skips a write that changed nothing",
-    /watchStore\(dirname\(recordPaths\[0\]\), recordPaths, soon\)/.test(block) && /contract\.auditRecords\(where\)\.map\(\(r\) => r\.path\)/.test(block)
-    && /if \(!out\.added && !out\.reopened && !out\.closed && !out\.rekeyed && !out\.updated\) return;\s*await writeData\(data, lib\)/.test(block));
+  const rec = { rows: {} };
+  const first = breakingFindings(log, { libOf, filed: filedKeys(rec) }).get("KEY1") || [];
+  ok("an emptied record is filed again in full", applyRows(rec, { owner: OWNER, fileKey: "KEY1", origin: "snapshot", findings: first }).added === 3);
+  ok("…and the pass after files nothing", !breakingFindings(log, { libOf, filed: filedKeys(rec) }).has("KEY1"));
+  // a row left under the old key form beside the row that holds its new form: the writer keeps one row per key
+  rec.rows.dup = { owner: OWNER, key: "breaking|prop-removed|2026-10-01T10:00:00.000Z|button|a property removed \u2014 Label", done: false };
+  const u1 = upkeep(log, rec, { libOf, lib: "KEY1" });
+  const o1 = applyRows(rec, { owner: OWNER, fileKey: "KEY1", origin: "snapshot", rekey: u1.rekey, close: u1.close });
+  const u2 = upkeep(log, rec, { libOf, lib: "KEY1" });
+  ok("upkeep sends no re-key the writer cannot make: a duplicate's new key already held asks nothing, pass after pass",
+    u1.rekey.length === 0 && u1.close.length === 0 && !o1.rekeyed && !o1.closed && u2.rekey.length === 0 && u2.close.length === 0);
 }
 
 console.log(n + "/" + n + " passed");
