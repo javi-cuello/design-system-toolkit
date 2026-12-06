@@ -67,15 +67,19 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   const ender = "const s = '/* a */'; const r = /x*/; return s + r.source;";
   ok('code that holds a comment\'s end is cut around it and carried whole', JSON.stringify(answerOf(await inFile(file, callsFor(ender, new Set(), 'r6').at(-1).code))) === JSON.stringify({ value: '/* a */x*' }));
 }
-{ // the stream a session prints, read
+{ // the stream a session prints, read: the file the model read and the hook's answer, use_figma's
   const lines = [
-    { type: 'system', subtype: 'init', mcp_servers: [{ name: 'plugin:figma:figma', status: 'connected' }], tools: ['mcp__plugin_figma_figma__use_figma', 'mcp__plugin_figma_figma__whoami'] },
-    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'mcp__plugin_figma_figma__use_figma', input: { code: 'C1' } }] } },
-    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: '{"__cloud":"inline","value":"1"}' }] }] } },
+    { type: 'system', subtype: 'init', mcp_servers: [{ name: 'plugin:figma:figma', status: 'connected' }], tools: ['Read', 'mcp__plugin_figma_figma__whoami'] },
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/d/call-1.js' } }] } },
+    { type: 'system', subtype: 'hook_response', hook_name: 'SessionStart:startup', output: 'not this' },
+    { type: 'system', subtype: 'hook_response', hook_name: 'PostToolUse:Read', output: '{"__cloud":"inline","value":"1"}' },
     { type: 'result', total_cost_usd: 0.01, usage: { input_tokens: 5, output_tokens: 7 }, duration_ms: 900 },
   ].map((x) => JSON.stringify(x)).join('\n');
   const s = streamOf(lines);
-  ok('the stream says the server\'s sign-in, the code sent, the tool\'s result and the cost', s.server === 'connected' && s.sent[0] === 'C1' && s.results[0] === '{"__cloud":"inline","value":"1"}' && s.cost === 0.01 && s.tools.length === 2);
+  ok('the stream says the server\'s sign-in, the file read, the hook\'s answer (only the Read hook\'s) and the cost', s.server === 'connected' && s.uses[0].file === '/d/call-1.js' && s.results.length === 1 && s.results[0] === '{"__cloud":"inline","value":"1"}' && s.cost === 0.01 && s.tools.length === 2, s);
+  const { hookSettings } = await import('./cloud-draw.mjs');
+  const h = hookSettings('K').hooks.PostToolUse[0];
+  ok('the hook hands the read file\'s text as use_figma\'s code, in the given file', h.matcher === 'Read' && h.hooks[0].type === 'mcp_tool' && h.hooks[0].tool === 'use_figma' && h.hooks[0].input.fileKey === 'K' && h.hooks[0].input.code === '${tool_response.file.content}');
 }
 { // the runner: every call the agent made held to the file and the code it was given before any answer is read
   const file = fakeFile();
@@ -207,6 +211,7 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   const long = 'Error: something else said '.repeat(30);
   let count = null; try { heldTo({ uses: [{ fileKey: 'K', code: 'abc' }], results: [long] }, [{ code: 'abc' }, { code: 'defg' }], 'K'); } catch (e) { count = e.message; }
   ok('the count refusal gives the sent and given sizes in bytes and the first result in full', /made 1 use_figma call\(s\), not the 2 given \(sent 3 bytes, given 3\+4 bytes\)/.test(count || '') && (count || '').includes(long) && long.length > 200, count);
+  ok('a file read in place of a call\'s is asked again, naming what was read', heldTo({ uses: [{ fileKey: 'K', code: 'abc' }, { fileKey: 'K', code: '(read /etc/hosts)' }], results: ['x', 'y'] }, [{ code: 'abc' }, { code: 'defg' }, { code: 'h' }], 'K').mistyped === "call 2 of 3: the agent read /etc/hosts, not the call's file");
   ok('a "too large" among the results is returned for a remake, whatever the count', heldTo({ uses: [{ fileKey: 'K', code: 'a' }], results: [rejection] }, [{ code: 'a' }, { code: 'b' }], 'K').tooBig === rejection);
   ok('control: one of our own answers that says "too large" is not the rejection', (() => { try { heldTo({ uses: [{ fileKey: 'K', code: 'a' }], results: ['{"__cloud":"too large","length":9}'] }, [{ code: 'a' }], 'K'); return false; } catch (e) { return e.tooLarge === true; } })());
 }
@@ -234,17 +239,22 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   const { stream } = await import('./cloud-draw.mjs');
   const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-stream-'));
-  // a stand-in for claude: one init per start, and per user line a use_figma call answered and a result whose cost
-  // and context grow as a session's do
+  // a stand-in for claude: one init per start, and per user line a Read of the file it names (a stray read when that
+  // file holds 'stray') and the hook's answer, the file's text as read, and a result whose cost and context grow as a
+  // session's do
   const bin = path.join(dir, 'claude');
   fs.writeFileSync(bin, `#!/usr/bin/env node
-const starts = require('path').join(${JSON.stringify(dir)}, 'starts'); require('fs').appendFileSync(starts, 'x');
-require('fs').writeFileSync(require('path').join(${JSON.stringify(dir)}, 'argv'), JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }));
-console.log(JSON.stringify({ type: 'system', subtype: 'init', mcp_servers: [{ name: 'plugin:figma:figma', status: 'connected' }], tools: ['mcp__plugin_figma_figma__use_figma', 'mcp__plugin_figma_figma__whoami'] }));
+const fs = require('fs'), path = require('path');
+fs.appendFileSync(path.join(${JSON.stringify(dir)}, 'starts'), 'x');
+const argv = process.argv.slice(2), settings = JSON.parse(fs.readFileSync(argv[argv.indexOf('--settings') + 1], 'utf8'));
+fs.writeFileSync(path.join(${JSON.stringify(dir)}, 'argv'), JSON.stringify({ argv, cwd: process.cwd(), fileKey: settings.hooks.PostToolUse[0].hooks[0].input.fileKey }));
+console.log(JSON.stringify({ type: 'system', subtype: 'init', mcp_servers: [{ name: 'plugin:figma:figma', status: 'connected' }], tools: ['Read', 'mcp__plugin_figma_figma__use_figma', 'mcp__plugin_figma_figma__whoami'] }));
 let n = 0, buf = '';
-process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { buf = buf.slice(i + 1); n++;
-  console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't' + n, name: 'mcp__plugin_figma_figma__use_figma', input: { fileKey: 'K', code: 'C' + n } }] } }));
-  console.log(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't' + n, content: 'R' + n }] } }));
+process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); n++;
+  const file = JSON.parse(line).message.content.match(/^Read (.*), then/)[1], code = fs.readFileSync(file, 'utf8');
+  const read = code === 'stray' ? '/etc/hosts' : file, input = code === 'part' ? { file_path: read, limit: 10 } : { file_path: read };
+  console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't' + n, name: 'Read', input }] } }));
+  console.log(JSON.stringify({ type: 'system', subtype: 'hook_response', hook_name: 'PostToolUse:Read', output: 'R' + n + ':' + code }));
   console.log(JSON.stringify({ type: 'result', total_cost_usd: 0.01 * n, usage: { input_tokens: 0, cache_read_input_tokens: 40000 * n } })); } });
 `);
   fs.chmodSync(bin, 0o755);
@@ -252,13 +262,29 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   const t1 = await s.turn([{ code: 'x' }], 'K'), t2 = await s.turn([{ code: 'y' }], 'K'), t3 = await s.turn([{ code: 'z' }], 'K'), t4 = await s.turn([{ code: 'w' }], 'K');
   s.close();
   const starts = fs.readFileSync(path.join(dir, 'starts'), 'utf8').length;
-  ok('a stream\'s turns each carry their own calls and their own cost, the session\'s sign-in with each', t1.sent[0] === 'C1' && t2.sent[0] === 'C2' && t2.results[0] === 'R2' && Math.abs(t2.cost - 0.01) < 1e-9 && t2.server === 'connected', { t1, t2 });
-  ok('…and it starts again once a turn has read past its bound (the third read 120 000 tokens)', starts === 2 && t4.sent[0] === 'C1', { starts, t4: t4.sent });
+  ok('a stream\'s turns each carry their own calls and their own cost, the session\'s sign-in with each', t1.sent[0] === 'x' && t2.sent[0] === 'y' && t2.results[0] === 'R2:y' && Math.abs(t2.cost - 0.01) < 1e-9 && t2.server === 'connected', { t1, t2 });
+  ok('…and it starts again once a turn has read past its bound (the third read 120 000 tokens)', starts === 2 && t4.results[0] === 'R1:w', { starts, t4: t4.results });
   ok('…learning the server\'s other tools from its first event', fs.readFileSync(path.join(dir, 'tools.json'), 'utf8').includes('whoami'));
   // each claude it starts saves no session (none left to resume or list), and its folder is gone once it ends
   const seen = JSON.parse(fs.readFileSync(path.join(dir, 'argv'), 'utf8'));
   await new Promise((ok2) => setTimeout(ok2, 300));
   ok('a session is started with -p and --no-session-persistence, its MCP config strict, and its folder removed when it ends', seen.argv[0] === '-p' && seen.argv.includes('--no-session-persistence') && seen.argv.includes('--strict-mcp-config') && !fs.existsSync(seen.cwd), seen);
+  // a batch: one turn per call, in order, in one session; the model never holds use_figma itself
+  const s3 = stream({ bin, server: { mcpServers: {} }, context: 1e9, toolsAt: path.join(dir, 'tools.json') });
+  const b = await s3.turn([{ code: 'a<b>"\\n' }, { code: 'c' }], 'K');
+  const argv3 = JSON.parse(fs.readFileSync(path.join(dir, 'argv'), 'utf8'));
+  ok('a batch is one Read a call, in order, each answer the file\'s text exactly as written', b.sent.join('|') === 'a<b>"\\n|c' && b.results.join('|') === 'R1:a<b>"\\n|R2:c', b);
+  ok('…the model given Read alone, use_figma refused to it, the hook bound to the call\'s file', argv3.argv[argv3.argv.indexOf('--tools') + 1] === 'Read' && argv3.argv[argv3.argv.indexOf('--disallowedTools') + 1] === 'mcp__plugin_figma_figma__use_figma' && argv3.argv.includes('--include-hook-events') && argv3.fileKey === 'K', argv3);
+  // another file starts a session whose hook is bound to it
+  const before = fs.readFileSync(path.join(dir, 'starts'), 'utf8').length;
+  await s3.turn([{ code: 'z' }], 'L'); const boundTo = JSON.parse(fs.readFileSync(path.join(dir, 'argv'), 'utf8')).fileKey; await s3.turn([{ code: 'z2' }], 'K');
+  ok('another Figma file starts a session bound to it, and the first file one again', fs.readFileSync(path.join(dir, 'starts'), 'utf8').length === before + 2 && boundTo === 'L', { boundTo });
+  // a read of another file is no call held: it names what was read, and the batch stops there
+  const st = await s3.turn([{ code: 'stray' }, { code: 'never' }], 'K');
+  const pt = await s3.turn([{ code: 'part' }, { code: 'never' }], 'K');
+  ok('a read of part of the call\'s file is named, not taken as the call, and stops the batch', pt.sent.length === 1 && /^\(read part of .*call-\d+\.js\)$/.test(pt.sent[0]), pt);
+  ok('a stray read is named, not taken as the call, and stops the batch', st.sent.length === 1 && st.sent[0] === '(read /etc/hosts)' && !st.sent.includes('never'), st);
+  s3.close();
   // (and so on error: claude not found)
   const { session } = await import('./cloud-draw.mjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-tmp-')), was = process.env.TMPDIR;

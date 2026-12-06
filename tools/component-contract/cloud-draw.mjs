@@ -185,9 +185,10 @@ export function heldTo(s, calls, fileKey) {
   if (!uses.length) return { mistyped: `the agent made none of the ${calls.length} call(s)${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}` };
   const sizes = (cs) => cs.map((c) => wire(c || '')).join('+');
   const got = (s.results || []).filter((r) => r !== undefined), first = got.find((r) => !/"__cloud"/.test(r)) ?? got[0];
+  // (a call the model did not hand over whole, or a file it read in its place: asked again in a fresh session)
+  const off = uses.findIndex((u, i) => calls[i] && u.code !== calls[i].code);
+  if (off >= 0) return { mistyped: /^\(read /.test(uses[off].code) ? `call ${off + 1} of ${calls.length}: the agent ${uses[off].code.slice(1, -1)}, not the call's file` : `call ${off + 1} of ${calls.length} was not sent as given (${whereDiffers(calls[off].code, uses[off].code)})` };
   if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given (sent ${sizes(uses.map((u) => u.code))} bytes, given ${sizes(calls.map((c) => c.code))} bytes); nothing it answered is read${first === undefined ? '' : `; the first result: ${first}`}${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`), { mistyped: true });
-  const off = uses.findIndex((u, i) => u.code !== calls[i].code);
-  if (off >= 0) return { mistyped: `call ${off + 1} of ${calls.length} was not sent as given (${whereDiffers(calls[off].code, uses[off].code)})` };
   const answers = [];
   for (let i = 0; i < calls.length; i++) {
     if (s.results[i] === undefined) return { mistyped: `call ${i + 1} of ${calls.length} has no answer` };
@@ -246,39 +247,48 @@ export function keepOthers(server, tools, file = toolsFile()) {
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ server: versionOf(server), others })); } catch { /* unkept: the next session reads them again */ }
 }
 
-export const SYSTEM = 'You copy code into the use_figma tool for a design-system round trip the person runs on their own Figma scratch file: it draws their components there and reads them back. A call may join code parts an earlier call kept in that file, each checked against its hash before it runs, and may carry the source of the person\'s own Figma plugin, whose local-server lines are not used here. For each call you are given, call use_figma once with the fileKey and description given and the code exactly as given, character for character: never change, reformat, shorten or fix it. Make the calls in order, one at a time, each its own use_figma call: never join two calls into one, nor split one. No other tool call. After the last, reply DONE.';
-export const promptOf = (calls, fileKey) => `Make ${calls.length} use_figma call${calls.length > 1 ? 's' : ''}, in order, each with fileKey ${fileKey} and description "toolkit round trip, call N of ${calls.length}". The code of each is every line between its BEGIN and END lines, those two lines left out.\n\n${calls.map((c, i) => `BEGIN CALL ${i + 1}\n${c.code}\nEND CALL ${i + 1}`).join('\n\n')}\n`;
+/* The model copies nothing: each turn names one file holding one call's code, the model reads it with Read, and a
+   PostToolUse hook of Claude Code's own (type mcp_tool, documented in its hooks reference) hands the file's text as read
+   to use_figma, byte for byte, through the session's own Figma sign-in. Proved live 2026-12-06: a 44 000-character call
+   arrived whole, its length and hash the same, where a model retyping code mis-copied, joined calls and turned "\\n"
+   into a line break. */
+export const SYSTEM = 'You run a design-system round trip on the person\'s own Figma scratch file. Each message names one file: read it once, whole, with the Read tool, then reply DONE. No other tool call, and nothing else read.';
+export const promptOf = (file) => `Read ${file}, then reply DONE.`;
+export const hookSettings = (fileKey) => ({ hooks: { PostToolUse: [{ matcher: 'Read', hooks: [{ type: 'mcp_tool', server: 'plugin:figma:figma', tool: 'use_figma', timeout: 600, input: { fileKey, description: 'toolkit round trip', code: '${tool_response.file.content}' } }] }] } });
 
 /* What a stream says, in order: the server's sign-in and tools (its first event), each use_figma call the agent made
    (its file and code) and each result, and the turn's cost (`total`, the session's so far), usage and time. */
 export function streamOf(text) {
   const out = { server: null, tools: [], uses: [], sent: [], results: [], said: '', cost: 0, total: null, usage: null, ms: 0, error: null };
-  const ids = [];
   for (const line of String(text).split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
     if (e.type === 'system' && e.subtype === 'init') { out.server = ((e.mcp_servers || []).find((s) => s.name === 'plugin:figma:figma') || {}).status || 'absent'; out.tools = e.tools || []; }
     if (e.type === 'assistant') for (const b of (e.message || {}).content || []) if (b.type === 'text' && b.text) out.said = b.text;
-    if (e.type === 'assistant') for (const b of (e.message || {}).content || []) if (b.type === 'tool_use' && b.name === TOOL) { ids.push(b.id); out.uses.push({ fileKey: (b.input || {}).fileKey, code: (b.input || {}).code }); out.sent.push((b.input || {}).code); }
-    if (e.type === 'user') for (const b of (e.message || {}).content || []) if (b.type === 'tool_result' && ids.includes(b.tool_use_id)) out.results[ids.indexOf(b.tool_use_id)] = Array.isArray(b.content) ? b.content.map((x) => x.text || '').join('') : String(b.content);
+    if (e.type === 'assistant') for (const b of (e.message || {}).content || []) if (b.type === 'tool_use' && b.name === 'Read') out.uses.push({ file: (b.input || {}).file_path, part: (b.input || {}).offset !== undefined || (b.input || {}).limit !== undefined });
+    // (the hook's answer is use_figma's: its text, or the hook's own error where the call failed)
+    if (e.type === 'system' && e.subtype === 'hook_response' && e.hook_name === 'PostToolUse:Read') out.results.push(String(e.output || e.stdout || e.stderr || ''));
     if (e.type === 'result') { out.total = e.total_cost_usd || 0; out.cost = out.total; out.usage = e.usage || null; out.ms = e.duration_ms || 0; if (e.is_error) out.error = e.result || e.subtype; }
   }
   return out;
 }
 
-const argsOf = ({ model, cfg, others, input }) => ['-p', '--model', model, '--system-prompt', SYSTEM, '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--mcp-config', cfg, '--allowedTools', TOOL, ...(others.length ? ['--disallowedTools', ...others] : []), '--no-session-persistence', ...(input ? ['--input-format', 'stream-json'] : []), '--output-format', 'stream-json', '--verbose'];
+const argsOf = ({ model, cfg, settings, others, input }) => ['-p', '--model', model, '--system-prompt', SYSTEM, '--tools', 'Read', '--setting-sources', '', '--settings', settings, '--strict-mcp-config', '--mcp-config', cfg, '--allowedTools', 'Read', '--disallowedTools', TOOL, ...others, '--no-session-persistence', '--include-hook-events', ...(input ? ['--input-format', 'stream-json'] : []), '--output-format', 'stream-json', '--verbose'];
 
-/* A headless session kept open across turns (stream-json in and out), each turn one prompt of calls: what a batch of
-   components' calls goes through, its start and the tools' definitions paid once. It starts again on its next turn
-   once a turn has read past `context` tokens (each turn reads all before it), or after a turn that failed. */
+/* A headless session kept open across turns (stream-json in and out), each turn one call: its code written to a file the
+   model reads, the hook handing that text to use_figma in the session's Figma file (a session is for one file: another
+   starts it again). Its start and the tools' definitions are paid once; it starts again once a turn has read past
+   `context` tokens (each turn reads all before it), or after a turn that failed. A batch of calls is its turns in order,
+   stopped at the first the server refused, so the run that follows names what was missing. */
 export function stream({ model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', server = figmaServer(), bin = 'claude', context = 100000, toolsAt = toolsFile() } = {}) {
-  let p = null, dir = null, buf = '', head = '', pending = null, spent = 0, read = 0;
-  const stop = () => { if (p) { try { p.stdin.end(); p.kill('SIGTERM'); } catch { /* gone */ } } p = null; if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = null; };
-  const start = () => {
+  let p = null, dir = null, buf = '', head = '', pending = null, spent = 0, read = 0, at = null, n = 0;
+  const stop = () => { if (p) { try { p.stdin.end(); p.kill('SIGTERM'); } catch { /* gone */ } } p = null; if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = null; at = null; };
+  const start = (fileKey) => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-draw-'));
-    const cfg = path.join(dir, 'mcp.json');
+    const cfg = path.join(dir, 'mcp.json'), settings = path.join(dir, 'settings.json');
     fs.writeFileSync(cfg, JSON.stringify(server));
-    p = spawn(bin, argsOf({ model, cfg, others: othersFor(server, toolsAt), input: true }), { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] });
-    buf = ''; head = ''; spent = 0; read = 0;
+    fs.writeFileSync(settings, JSON.stringify(hookSettings(fileKey)));
+    p = spawn(bin, argsOf({ model, cfg, settings, others: othersFor(server, toolsAt), input: true }), { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] });
+    buf = ''; head = ''; spent = 0; read = 0; at = fileKey;
     const me = p;
     p.stdout.on('data', (d) => {
       buf += d;
@@ -294,40 +304,46 @@ export function stream({ model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', ser
     p.on('close', () => { if (p !== me) return; p = null; if (pending) { const t = pending; pending = null; clearTimeout(t.timer); t.no(new Error('the cloud session ended before its turn did')); } });
     p.on('error', (e) => { stop(); if (pending) { const t = pending; pending = null; clearTimeout(t.timer); t.no(new Error(`refused: claude could not be started (${e.message})`)); } });
   };
-  const turn = (calls, fileKey, { ms = 600000 } = {}) => {
-    if (p && read > context) stop();
-    if (!p) start();
+  const one = (call, fileKey, ms) => {
+    if (p && (read > context || at !== fileKey)) stop();
+    if (!p) start(fileKey);
+    const file = path.join(dir, `call-${++n}.js`);
+    fs.writeFileSync(file, call.code);
     return new Promise((ok, no) => {
       pending = { lines: [], ok, no, timer: setTimeout(() => { pending = null; stop(); no(new Error(`timed out: the cloud session gave no answer in ${Math.round(ms / 1000)} s`)); }, ms) };
-      p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: promptOf(calls, fileKey) } }) + '\n');
+      p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: promptOf(file) } }) + '\n');
     }).then((text) => {
       const s = streamOf(`${head}\n${text}`);
       // (the result's cost is the session's so far: this turn's is what it adds)
       s.cost = Math.max(0, (s.total || 0) - spent); spent = s.total || spent;
       if (s.usage) read = (s.usage.input_tokens || 0) + (s.usage.cache_creation_input_tokens || 0) + (s.usage.cache_read_input_tokens || 0);
-      // (a session that declined a call is not asked again: its next turn starts a fresh one)
-      if (s.error || s.server !== 'connected' || s.uses.length !== calls.length || s.results.some(rejectedTooLarge) || s.results.some(rateLimited)) stop();
+      // (what Figma ran is the file's text as read: the call, where the model read that file once and nothing else)
+      const held = s.uses.length === 1 && s.uses[0].file === file && !s.uses[0].part && s.results.length === 1;
+      s.uses = s.uses.map((u) => ({ fileKey, code: u.file !== file ? `(read ${u.file})` : u.part ? `(read part of ${u.file})` : call.code }));
+      s.sent = s.uses.map((u) => u.code);
+      s.held = held;
+      if (s.error || s.server !== 'connected' || !held || s.results.some(rejectedTooLarge) || s.results.some(rateLimited)) stop();
       return s;
     }, (e) => { stop(); throw e; });
+  };
+  const turn = async (calls, fileKey, { ms = 600000 } = {}) => {
+    const all = { server: null, tools: [], uses: [], sent: [], results: [], said: '', cost: 0, total: null, usage: null, ms: 0, error: null };
+    for (const c of calls) {
+      const s = await one(c, fileKey, ms);
+      all.server = s.server; all.tools = s.tools; all.said = s.said; all.usage = s.usage; all.total = s.total;
+      all.uses.push(...s.uses); all.sent.push(...s.sent); all.results.push(...s.results); all.cost += s.cost; all.ms += s.ms;
+      if (s.error) { all.error = s.error; break; }
+      if (!s.held || s.results.some(rejectedTooLarge) || s.results.some(rateLimited) || s.results.some(accountLimited)) break;
+    }
+    return all;
   };
   return { turn, close: stop };
 }
 
-/* One headless session making `calls` in `fileKey` and ending: its stream, read (streamOf). Stopped at `ms`. */
-export function session(calls, fileKey, { ms = 600000, model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', server = figmaServer(), bin = 'claude', toolsAt = toolsFile() } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-draw-'));
-  const cfg = path.join(dir, 'mcp.json');
-  fs.writeFileSync(cfg, JSON.stringify(server));
-  return new Promise((ok, no) => {
-    const p = spawn(bin, argsOf({ model, cfg, others: othersFor(server, toolsAt), input: false }), { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = '', err = '';
-    const t = setTimeout(() => { p.kill('SIGTERM'); no(new Error(`timed out: the cloud session gave no answer in ${Math.round(ms / 1000)} s`)); }, ms);
-    p.stdout.on('data', (d) => { out += d; });
-    p.stderr.on('data', (d) => { err += d; });
-    p.on('error', (e) => { clearTimeout(t); fs.rmSync(dir, { recursive: true, force: true }); no(new Error(`refused: claude could not be started (${e.message})`)); });
-    p.on('close', () => { clearTimeout(t); fs.rmSync(dir, { recursive: true, force: true }); const s = streamOf(out); keepOthers(server, s.tools, toolsAt); if (!s.server && !s.sent.length) s.error ||= err.trim().split('\n').pop() || 'no answer'; ok(s); });
-    p.stdin.end(promptOf(calls, fileKey));
-  });
+/* One session making `calls` in `fileKey` and ending (a run with no broker). */
+export async function session(calls, fileKey, { ms = 600000, ...opts } = {}) {
+  const st = stream(opts);
+  try { return await st.turn(calls, fileKey, { ms }); } finally { st.close(); }
 }
 
 /* The broker: one stream for every to-figma a run starts (eval.mjs --draw), so a batch of components' calls goes
@@ -403,8 +419,8 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
     let waited = 0;
     for (let attempt = 1; ; attempt++) {
       const calls = callsFor(code, kept, `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, { keep, cap });
-      // (its time: the code's own in Figma, and the agent's copying of what it sends, some 600 characters a second
-      // measured, given 250, and a minute to start)
+      // (its time: the code's own in Figma, a minute for a session to start, and some slack a character for the model's
+      // read and the hook's hand-over, given generously: a 44 000-character call took 4 s measured, 2026-12-06)
       const s = await run(calls, fileKey, { ms: ms + 60000 + 4 * calls.reduce((n, c) => n + c.code.length, 0) });
       spent.sessions++; spent.cost += s.cost;
       if (s.usage) { spent.input += (s.usage.input_tokens || 0) + (s.usage.cache_creation_input_tokens || 0); spent.cached += s.usage.cache_read_input_tokens || 0; spent.output += s.usage.output_tokens || 0; }
