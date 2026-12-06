@@ -50,6 +50,10 @@ export const PART = 12000;
 export const wire = (s) => Buffer.byteLength(JSON.stringify(s)) - 2;
 /* use_figma's own rejection of a call too large for it (not a result of ours, which always carries `__cloud`): the
    wording is the tool's, "The MCP JSON request is too large (limit about 100 KiB…" as seen live on 2026-12-06. */
+/* Figma's own refusal of a call past the seat's MCP tool-call limit (2026-12-06 live, on a Full seat: "You've reached the
+   Figma MCP tool call limit for your Full seat…"; its page gives 10 a minute and 200 a day for reading tools, use_figma's
+   share unstated): no mistyping, so waited out, never counted as a try. */
+export const rateLimited = (text) => typeof text === 'string' && !/"__cloud"/.test(text) && /reached the Figma MCP tool call limit/i.test(text);
 export const rejectedTooLarge = (text) => typeof text === 'string' && !/"__cloud"/.test(text) && /request is too large/i.test(text);
 
 /* A 64-bit hash of a string, as hex: run here and, as its own source, in Figma, so both read the same code alike. */
@@ -152,6 +156,9 @@ export function heldTo(s, calls, fileKey) {
   // (the tool's own rejection of a call too large for it, whatever else the agent did after it: made again smaller)
   const big = (s.results || []).find(rejectedTooLarge);
   if (big !== undefined) return { tooBig: big };
+  // (the seat's tool-call limit: waited out and made again, whatever else the agent did after it)
+  const limit = (s.results || []).find(rateLimited);
+  if (limit !== undefined) return { limited: limit };
   if (uses.some((u) => u.fileKey !== fileKey)) throw new Error(`refused: the agent called use_figma in another file (${[...new Set(uses.map((u) => u.fileKey).filter((k) => k !== fileKey))].join(', ')}) than ${fileKey}; nothing it answered is read`);
   // (none made: the agent declined, its answers none: asked again in a fresh session, as a mistyped call is)
   if (!uses.length) return { mistyped: `the agent made none of the ${calls.length} call(s)${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}` };
@@ -278,7 +285,7 @@ export function stream({ model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', ser
       s.cost = Math.max(0, (s.total || 0) - spent); spent = s.total || spent;
       if (s.usage) read = (s.usage.input_tokens || 0) + (s.usage.cache_creation_input_tokens || 0) + (s.usage.cache_read_input_tokens || 0);
       // (a session that declined a call is not asked again: its next turn starts a fresh one)
-      if (s.error || s.server !== 'connected' || s.uses.length !== calls.length || s.results.some(rejectedTooLarge)) stop();
+      if (s.error || s.server !== 'connected' || s.uses.length !== calls.length || s.results.some(rejectedTooLarge) || s.results.some(rateLimited)) stop();
       return s;
     }, (e) => { stop(); throw e; });
   };
@@ -366,8 +373,8 @@ export function startBroker({ node = process.execPath, log = 'ignore' } = {}) {
    made again, twice at most; a call in another file, or more or fewer calls than given, is refused (heldTo). With
    `keep` false, nothing is written into the file but what the code itself does. `say` hears each turn's cost; `run`
    is the session: the run's broker where one runs, else a session of its own. */
-export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROKER ? brokered(process.env.TOOLKIT_CLOUD_BROKER) : session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3, keep = true } = {}) {
-  let kept = null, cap = CAP, shrunk = 0;
+export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROKER ? brokered(process.env.TOOLKIT_CLOUD_BROKER) : session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3, keep = true, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), limitWait = 65000, limitWaits = 3 } = {}) {
+  let kept = null, cap = CAP, shrunk = 0, waited = 0;
   const spent = { sessions: 0, cost: 0, input: 0, output: 0, cached: 0 };
   const exec = async (code, ms = 120000) => {
     if (!kept) kept = keep ? (await read(fileKey, token)).parts : new Set();
@@ -389,6 +396,14 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
           if (shrunk >= 2) throw new Error(`refused: use_figma rejected the calls as too large at ${cap} bytes a call, after halving twice: ${h.tooBig}`);
           shrunk++; cap = Math.floor(cap / 2); attempt--;
           say(null, calls, `made again with the cap halved to ${cap} bytes: use_figma said: ${h.tooBig}`);
+          continue;
+        }
+        // the seat's tool-call limit: a minute waited and the calls made again, three times at most, then refused naming it
+        if (h.limited !== undefined) {
+          if (waited >= limitWaits) throw new Error(`refused: Figma's MCP tool-call limit for this seat held after ${limitWaits} waits of ${Math.round(limitWait / 1000)} s (a daily limit, or runs sharing the seat): ${oneLine(h.limited)}`);
+          waited++; attempt--;
+          say(null, calls, `waiting ${Math.round(limitWait / 1000)} s: Figma's MCP tool-call limit for this seat was reached`);
+          await sleep(limitWait);
           continue;
         }
         if (h.answers) {

@@ -3,7 +3,7 @@
 // the runner's handling of a lapsed sign-in, a mistyped or repeated call, another file and a part the file no longer
 // keeps; a library's own file left unwritten, the tools' list kept, and one session across turns.
 import assert from 'node:assert/strict';
-import { parts, callsFor, codeHash, answerOf, streamOf, cloudExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
+import { rateLimited, parts, callsFor, codeHash, answerOf, streamOf, cloudExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
 
 let passed = 0;
 const ok = (name, cond, detail) => { assert.ok(cond, `${name}${detail === undefined ? '' : `\n${JSON.stringify(detail).slice(0, 600)}`}`); passed++; console.log(`ok ${name}`); };
@@ -112,6 +112,15 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
     return cs.map((c, i) => ({ fileKey: 'K', code: n === 1 && i === 0 ? c.code.replace('keepme 7;', 'keepme 8;') : c.code })); })) });
   const big = codeOf('Partial', '\n' + Array.from({ length: 3000 }, (_, i) => `const k${i} = ${i}; // keepme ${i}; ${'z '.repeat(i % 11)}`).join('\n'));
   ok('a turn with one part mis-copied keeps the others, and the next carries far less, and answers', JSON.stringify(await partial(big)) === JSON.stringify({ name: 'Partial', sum: 3002 }) && turns === 2 && sent[1] < sent[0] / 2, { turns, sent });
+  // (2026-12-06 live) the seat's tool-call limit is waited out and the calls made again, never a try; held, refused naming it
+  { const limitSaid = "You've reached the Figma MCP tool call limit for your Full seat on the Professional plan. Upgrade your seat or plan for more tool calls.";
+    let m = 0; const slept = [];
+    const limitedOnce = cloudExec('K', 't', { read: store, sleep: async (ms) => { slept.push(ms); }, run: async (cs) => { m++; if (m === 1) return { server: 'connected', tools: [], uses: [{ fileKey: 'K', code: cs[0].code }], sent: [cs[0].code], results: [limitSaid], cost: 0, usage: {} }; return agent()(cs); } });
+    ok("the seat's tool-call limit is waited out, then answers", JSON.stringify(await limitedOnce(codeOf('Limited'))) === JSON.stringify({ name: 'Limited', sum: 3002 }) && m === 2 && slept.length === 1 && slept[0] === 65000, { m, slept });
+    const always = async (cs) => ({ server: 'connected', tools: [], uses: [{ fileKey: 'K', code: cs[0].code }], sent: [cs[0].code], results: [limitSaid], cost: 0, usage: {} });
+    const held = await (async () => { try { await cloudExec('K', 't', { read: store, sleep: async () => {}, run: always })(codeOf('Held')); return ''; } catch (e) { return e.message; } })();
+    ok('…and held after three waits, refused naming the limit', /^refused: Figma's MCP tool-call limit for this seat held after 3 waits/.test(held), held);
+    ok('control: a result that is ours is never taken for the limit', !rateLimited('{"__cloud":"inline","value":"reached the Figma MCP tool call limit"}') && rateLimited(limitSaid)); }
   // a call made twice, or in another file: refused, nothing it answered read
   const refusal = async (alter) => { try { await cloudExec('K', 't', { read: store, run: agent(alter) })(codeOf('Twice')); return null; } catch (e) { return e.message; } };
   { const m = await refusal((cs) => [...cs, cs.at(-1)].map((c) => ({ fileKey: 'K', code: c.code }))) || '';
