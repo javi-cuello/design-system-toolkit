@@ -15,11 +15,13 @@ const { limited } = require('../shared/figma-rest.cjs');
 /* → { comp } (the walk's component, as __headless gives it) or { why } (a refusal, said). `drew`: the id the draw made.
    `within`: how long the copy may take to name the drawn set. Our own bound, not Figma's: a draw's record showed in the copy
    within seconds, so 90 s leaves room, and past it use_figma reads the set, so the bound costs time, never a reading.
-   `every`: the poll's gap, a few seconds so the waiting stays well under the REST rate limit (`limited` backs off on a 429).
+   `every`: the poll's gap, 6 s: GET file and file nodes are Tier 1, 15 a minute per user on a Full seat (developers.figma.com
+   rest-api/rate-limits), shared with every other reader the account runs, so one poll takes at most 10 of them (a 3 s gap
+   took 20, over it alone); `limited` backs off on a 429.
    The abort below, 120000 ms, is the ceiling to-figma.mjs gives each use_figma reading, so neither route waits longer.
    `libraryKey`: the library whose tokens `tokens` hold; one edited after the tokens were stored may hold other values, so
    its set is read through use_figma. `textDefaults`: the drawing writes no text wrapping, hanging or decoration face. */
-export async function readOverRest({ fileKey, token, pageName, name, drew, tokens, shared = [], libraryKey = null, textDefaults = false, within = 90000, every = 3000, fetch: send = globalThis.fetch, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+export async function readOverRest({ fileKey, token, pageName, name, drew, tokens, shared = [], libraryKey = null, textDefaults = false, within = 90000, every = 6000, fetch: send = globalThis.fetch, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   if (!drew) return { why: 'the draw named no set id' };
   const get = async (url, what, key = fileKey) => {
     const r = await limited(() => send(`https://api.figma.com/v1/files/${key}${url}`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }), { what, sleep });
