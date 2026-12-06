@@ -35,6 +35,7 @@ export function namedIn(repo, needles, pathspec = ['.']) {
   return hits;
 }
 
+// chosen: the table costs ~1 KB a needle byte, so 2000 needles of ~15 bytes stay near 30 MB (review 2026-12-06)
 const CHUNK = 2000;
 
 /* The automaton of some needles: a dense table, one lookup a byte; `link` runs from a state to the nearest
