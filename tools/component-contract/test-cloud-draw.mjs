@@ -3,7 +3,7 @@
 // the runner's handling of a lapsed sign-in, a mistyped or repeated call, another file and a part the file no longer
 // keeps; a library's own file left unwritten, the tools' list kept, and one session across turns.
 import assert from 'node:assert/strict';
-import { rateLimited, ACCOUNT_SPENT, parts, callsFor, codeHash, answerOf, streamOf, cloudExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
+import { whereDiffers, rateLimited, ACCOUNT_SPENT, parts, callsFor, codeHash, answerOf, streamOf, cloudExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
 
 let passed = 0;
 const ok = (name, cond, detail) => { assert.ok(cond, `${name}${detail === undefined ? '' : `\n${JSON.stringify(detail).slice(0, 600)}`}`); passed++; console.log(`ok ${name}`); };
@@ -131,6 +131,10 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
     const spentRun = async (cs) => { sessions++; return { server: 'connected', tools: [], uses: [{ fileKey: 'K', code: cs[0].code }], sent: [cs[0].code], results: ['partial'], error: "You've hit your 5-hour limit · resets 7:30pm (Europe/Amsterdam)", cost: 0, usage: {} }; };
     const why = await (async () => { try { await cloudExec('K', 't', { read: store, run: spentRun })(codeOf('Spent')); return ''; } catch (e) { return e.message; } })();
     ok("the Claude account's usage limit refuses at once, naming it, in one session", why === `refused: ${ACCOUNT_SPENT}: You've hit your 5-hour limit · resets 7:30pm (Europe/Amsterdam)` && sessions === 1, { why, sessions }); }
+  // (2026-12-06 live) a mis-sent call is named with where it first differs, so a mistyping that repeats can be read
+  ok('whereDiffers names the offset, both lengths and the text around it', whereDiffers('abc\u2028def', 'abc def') === 'first differs at 3 of 7 given, 7 sent: given "abc\u2028def", sent "abc def"', whereDiffers('abc\u2028def', 'abc def'));
+  { const h = heldTo({ uses: [{ fileKey: 'K', code: 'return 2;' }], results: ['x'] }, [{ code: 'return 1;', keeps: [] }], 'K');
+    ok('…and heldTo says it in its mistyped line', h.mistyped === 'call 1 of 1 was not sent as given (first differs at 7 of 9 given, 9 sent: given "return 1;", sent "return 2;")', h); }
   // a call made twice, or in another file: refused, nothing it answered read
   const refusal = async (alter) => { try { await cloudExec('K', 't', { read: store, run: agent(alter) })(codeOf('Twice')); return null; } catch (e) { return e.message; } };
   { const m = await refusal((cs) => [...cs, cs.at(-1)].map((c) => ({ fileKey: 'K', code: c.code }))) || '';

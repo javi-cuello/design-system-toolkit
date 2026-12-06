@@ -156,6 +156,14 @@ export function answerOf(text) {
    given, character for character, and the last answered inline or kept. A call the agent mistyped (the code it sent
    is not the code given) or one more or fewer (two joined: 2026-12-06) is made again, its answers never read; a call in another file, or a last answer
    of neither kind is thrown, its answers never read. → { answers: what answerOf read of each } */
+/* where a sent call first differs from the one given, for the log: the offset, both lengths, and the given and sent
+   text around it, escaped (2026-12-06 live: one call mis-sent on all three tries with no clue to what changed) */
+export function whereDiffers(given, sent) {
+  let i = 0; while (i < given.length && i < sent.length && given[i] === sent[i]) i++;
+  const near = (t) => JSON.stringify(t.slice(Math.max(0, i - 30), i + 30));
+  return `first differs at ${i} of ${given.length} given, ${sent.length} sent: given ${near(given)}, sent ${near(sent)}`;
+}
+
 export function heldTo(s, calls, fileKey) {
   const uses = s.uses || [];
   // (the tool's own rejection of a call too large for it, whatever else the agent did after it: made again smaller)
@@ -171,7 +179,7 @@ export function heldTo(s, calls, fileKey) {
   const got = (s.results || []).filter((r) => r !== undefined), first = got.find((r) => !/"__cloud"/.test(r)) ?? got[0];
   if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given (sent ${sizes(uses.map((u) => u.code))} bytes, given ${sizes(calls.map((c) => c.code))} bytes); nothing it answered is read${first === undefined ? '' : `; the first result: ${first}`}${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`), { mistyped: true });
   const off = uses.findIndex((u, i) => u.code !== calls[i].code);
-  if (off >= 0) return { mistyped: `call ${off + 1} of ${calls.length} was not sent as given` };
+  if (off >= 0) return { mistyped: `call ${off + 1} of ${calls.length} was not sent as given (${whereDiffers(calls[off].code, uses[off].code)})` };
   const answers = [];
   for (let i = 0; i < calls.length; i++) {
     if (s.results[i] === undefined) return { mistyped: `call ${i + 1} of ${calls.length} has no answer` };
