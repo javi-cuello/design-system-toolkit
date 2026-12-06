@@ -488,5 +488,12 @@ ok('the refusal a mapping earns with no browser (unsaidWhy) is the words the run
   ok('a selector already held is not asked again', asked.length === 2);
   const through = Object.assign(new Map(), { through: () => { throw new Error('asked'); } });
   await prefetchLevels(tab, ['.a'], through);
-  ok('a read cache is never prefetched into', through.size === 0 && asked.length === 2); }
+  ok('a read cache is never prefetched into', through.size === 0 && asked.length === 2);
+  let fail = true; const flaky = { send: async (m, p) => { if (m === 'CSS.getMatchedStylesForNode' && fail) throw new Error('gone'); return tab.send(m, p); } };
+  const fresh = new Map();
+  await prefetchLevels(flaky, ['.a'], fresh);
+  const raised = await authoredVars(flaky, '.a', 'color', fresh).then(() => false, (e) => /gone/.test(e.message));
+  fail = false;
+  ok('a failed prefetch caches nothing: the read asks again, raising its own error, then answering once Chrome does',
+    fresh.size === 0 && raised && (await authoredVars(flaky, '.a', 'color', fresh)).join() === '--c1'); }
 console.log(`${n}/${n} passed`);

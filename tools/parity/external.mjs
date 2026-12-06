@@ -1032,19 +1032,20 @@ export async function authoredSelector(tab, selector, property, cache = null) {
   return (st && st.selector) || null;
 }
 
-/* An element's matched styles, its own and then each ancestor's (lowest precedence first in each), fetched once per
-   `cache` (a Map one render's reads share) for every property read of it. A cache with `through(selector, fetch)` is
-   asked for them first (from-code's read cache, component-contract/read-cache.mjs): it answers them or puts `fetch(tab)`
-   to the page itself. */
 /* Every one of `selectors` fetched into `cache` at once, before the reads that use them: Chrome answers one at a time,
    but its serialising (the inherited :root rule, a design system's every token, ~1 MB) overlaps node's parse and the
    socket, 15.1 → 5.2 ms a call (probe, Chrome 158, 2026-12-06). Each answer is this page's, fetched live: a selector no
    read asks costs one call, never a wrong answer. Never through a read cache (cache.through): it keys answers by the
-   order they were asked. */
+   order they were asked. A fetch that fails is dropped here and leaves nothing cached: the read that needs it
+   fetches again and raises its own error. No cap on asks in flight: about 18 a render (board-card, 15,808 over 894). */
 export async function prefetchLevels(tab, selectors, cache) {
   if (!cache || cache.through) return;
   await Promise.all([...new Set(selectors)].filter((s) => !cache.has(s)).map((s) => matchedLevels(tab, s, cache).catch(() => null)));
 }
+/* An element's matched styles, its own and then each ancestor's (lowest precedence first in each), fetched once per
+   `cache` (a Map one render's reads share) for every property read of it. A cache with `through(selector, fetch)` is
+   asked for them first (from-code's read cache, component-contract/read-cache.mjs): it answers them or puts `fetch(tab)`
+   to the page itself. */
 async function matchedLevels(tab, selector, cache) {
   let levels = cache && cache.get(selector);
   if (levels) return levels;
@@ -1055,8 +1056,8 @@ async function matchedLevels(tab, selector, cache) {
   if (cache) cache.set(selector, got.levels);
   return got.levels;
 }
-/* What matchedLevels keeps of an element, fetched from Chrome: { levels, after } (its ::after's, where it has one), or
-   null where no element matches. */
+/* What matchedLevels keeps of an element, fetched from Chrome: { levels, after, placeholder } (its ::after's and
+   ::placeholder's, where it has them), or null where no element matches. */
 export async function fetchLevels(tab, selector) {
   // the node found without fetching the document again: that resets the node ids a forced :hover or :active is held
   // against (shared/cdp.mjs forceState), and the rules matched would be the resting ones

@@ -135,7 +135,7 @@ export const line = (r) => `work ${r.window}: ${r.lands} lands · ${n1(r.commits
 
 /* Land speed, toolkit-standard §D 28 S0b: the last `n` landing steps that ran the full check, newest last: { at, branch,
    wall, held } in seconds (wall: queued → landed, the wait included; held: the deciding step's time under the lock, so a
-   split batch's earlier red rounds are not in it). A batch is one sample (its branches share one step), and a step that
+   split batch's earlier red rounds are not in it). A batch is one sample (its branches share one step; its branch and wall are its last branch's), and a step that
    ran no check (nothing new, a conflict, a refused message) is no sample; the land's check is --no-fix, which bin/check
    never answers from its cache. The check passes when there are `n` and their median held
    time is at most `limit`; fewer say "not recorded", never a pass. */

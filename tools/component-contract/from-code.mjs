@@ -4366,7 +4366,7 @@ async function main() {
       const styles = L.cache ? Object.assign(new Map(), { through: (sel, f) => L.cache.step('levels', `${fetchLevels}\0${sel}`, f) }) : new Map();
       // (with no read cache, the browser leg: the selectors the last render asked for, fetched together first, and this
       // render's asks noted for the next. A component's renders ask much the same: board-card's 15,808 asks over 894
-      // renders, 205 of its 590 s, 2026-12-06)
+      // renders, 205 of its 590 s, 2026-12-06; a `::` key is not noted: its base selector's fetch fills it)
       if (!L.cache) {
         await prefetchLevels(L.tab, L.levelsAsked || [], styles);
         const asked = L.levelsAsked = [], get = styles.get.bind(styles);

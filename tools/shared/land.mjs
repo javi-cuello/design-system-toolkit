@@ -632,7 +632,7 @@ export async function land(from, target) {
       continue; // queued again at this commit by a second bin/land of it: wait on
     }
     let out;
-    try { out = await step(main, { branch, sha }, state); } finally { if (!outer) release(); }
+    try { out = await step(main, { branch, sha }, state); } finally { heldSince = null; stepChecked = false; if (!outer) release(); }
     out ||= settled(main, { branch, sha }, state); // its own landing is read without another turn of the lock
     if (out) return out === 'landed' ? 0 : 1;
     // a waiter asks the lock once a second (lock.mjs HOLD): without a pause this holder takes it back first, every time
