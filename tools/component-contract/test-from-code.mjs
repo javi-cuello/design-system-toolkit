@@ -1830,7 +1830,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     seen.join() === 'abde,cdefg,abdef,abcde' && got.read === 4 && got.skipped === undefined); }
 // reads on several tabs at once (S0b F5b): each read's effects on the run are kept apart and taken in the items' order,
 // so the notes, ties and assists a run holds are what reading them one by one left, whichever read ended first
-{ const { readInOrder, scratchOf, assistsOf: assists } = await import('./from-code.mjs');
+{ const { readInOrder, readCombinations, scratchOf, assistsOf: assists } = await import('./from-code.mjs');
   const run = () => ({ L: null, notes: [], ties: [], A: assists(), declared: new Set(), layered: new Set(), ownIcon: new Set(), a11y: new Map(), undrawn: new Set(), remPx: null });
   // what a read does: a note it says once (guarded by includes), one it says every time, a tie, an assist, a declared, a tree for its combination
   const effects = (C, i) => {
@@ -1852,7 +1852,26 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // a failure stops the rest being started, and is thrown after every item before it was taken
   const took = []; let started = 0;
   const failed = await readInOrder(items, [1, 2], async (i) => { started++; await new Promise((r) => setTimeout(r, i === 2 ? 20 : 1)); if (i === 4) throw new Error('read 4'); return { got: i }; }, (got) => took.push(got)).then(() => null, (e) => e.message);
-  ok('a read that fails is thrown once those under way end, every one before it taken and none after, the rest not started', failed === 'read 4' && took.join() === '0,1,2,3' && started < items.length); }
+  ok('a read that fails is thrown once those under way end, every one before it taken and none after, the rest not started', failed === 'read 4' && took.join() === '0,1,2,3' && started < items.length);
+  // an apply that throws at 3 while later reads are done: those before it were applied, none after, its error thrown
+  const got2 = []; const thrown = await readInOrder(items, [1, 2, 3], async (i) => ({ got: i }), (got) => { if (got === 3) throw new Error('apply 3'); got2.push(got); }).then(() => null, (e) => e.message);
+  ok('an apply that throws is thrown with every item before it applied and none after', thrown === 'apply 3' && got2.join() === '0,1,2');
+  // item i on lane i % lanes, whichever lane is free
+  const onLane = {}; await readInOrder(items, ['a', 'b', 'c'], async (i, lane) => { await new Promise((r) => setTimeout(r, (9 - i) * 2)); (onLane[lane] = onLane[lane] || []).push(i); return { got: i }; }, () => {});
+  ok('each item is read on its own lane, i % lanes, so a tab\'s history repeats', ['a', 'b', 'c'].map((l) => (onLane[l] || []).join()).join(';') === '0,3,6;1,4,7;2,5,8');
+  // a slot an earlier read of the wave found undrawn is one a serial read does not wait for: the later read, begun without it, is read again
+  const run2 = run(), tab = [], again = []; const slotted = [];
+  await readInOrder([0, 1, 2], [1, 2, 3], async (i) => {
+    const C = scratchOf(run2, null); await new Promise((r) => setTimeout(r, (3 - i) * 5));
+    const waited = !C.undrawn.has('s'); tab.push(`${i}${waited ? 'w' : 's'}`);
+    if (i === 0) C.undrawn.add('s');
+    return { got: `${i}${waited ? 'w' : 's'}`, merge: C.merge, stale: C.stale };
+  }, (got) => slotted.push(got));
+  ok('a read begun without a slot an earlier read of the wave found undrawn is read again, and equals the serial read (waits only for the first)',
+    slotted.join() === '0w,1s,2s' && tab.length === 5);
+  // the same through readCombinations on several lanes
+  const sc = []; await readCombinations([[1, 2, 3], [1], [1, 2], [2]], async (l, lane) => ({ got: l.length }), (l, got) => sc.push(`${l.length}:${got}`), [1, 2]);
+  ok('readCombinations on several lanes applies fewest props first, each with its own read', sc.join() === '1:1,1:1,2:2,3:3'); }
 { // an instance the design keeps whole, its glyph's place and constraints unstated as derive keeps none inside an instance
   // (a library's Status notification in a slider's error state), is kept whole by the reading: the reading's cut drops that
   // glyph as its component's, so it is one that cut drops something from; one the design keeps a different glyph in is not

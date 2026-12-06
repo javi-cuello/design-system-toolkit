@@ -864,27 +864,34 @@ export async function readCombinations(lists, ask, apply, lanes = [null]) {
   return { read: sorted.length };
 }
 
-/* Reads each of `items` on one of `lanes` (a tab each), the next on whichever is free, and hands each result to `apply`
-   one after another in the items' order, the effects its read held apart (`merge`) first: what the run keeps from the
-   reads is what it kept reading them one by one. `ask(item, lane)` gives `{ got, merge }`. The first failure in the
-   items' order stops the rest being started and is thrown once those under way end, after every item before it was
-   applied, as a serial read would have left them. One lane is the serial read. Tested by test-from-code.mjs. */
+/* Reads each of `items` on `lanes` (a tab each), item i always on lane i % lanes, so a tab's own history of renders
+   repeats from run to run (Storybook's in-place args carry the page's state), and hands each result to `apply` one
+   after another in the items' order, the effects its read held apart (`merge`) first: what the run keeps from the
+   reads is what it kept reading them one by one. `ask(item, lane)` gives `{ got, merge, stale }` (or `{ error }`: a
+   read that failed, with its `stale`). A lane that has read waits for its turn, and a read whose `stale()` says the
+   run has learned since it began what a serial read would have known (a slot found undrawn, which a read then does not
+   wait for) is read again on its own tab, now in the run's state as the serial read had it, before it is taken or its
+   failure thrown. The first failure in the items' order stops the rest being started and is thrown once those under
+   way end, after every item before it was applied. One lane is the serial read. Tested by test-from-code.mjs. */
 export async function readInOrder(items, lanes, ask, apply) {
-  const done = new Map();
-  let next = 0, upto = 0, err = null;
-  const fail = (i, e) => { if (!err || i < err.i) err = { i, e }; };
-  const drain = () => {
-    while (done.has(upto) && !(err && err.i <= upto)) {
-      const r = done.get(upto); done.delete(upto);
-      try { if (r.merge) r.merge(); apply(r.got, upto); } catch (e) { fail(upto, e); return; }
+  const waiting = new Map();
+  let upto = 0, err = null;
+  const fail = (i, e) => { if (!err) err = { i, e }; for (const wake of waiting.values()) wake(); waiting.clear(); };
+  const turn = (i) => (upto === i || err ? Promise.resolve() : new Promise((r) => waiting.set(i, r)));
+  const ask1 = (item, lane) => ask(item, lane).catch((error) => ({ error }));
+  await Promise.all(lanes.map(async (lane, j) => {
+    for (let i = j; i < items.length && !err; i += lanes.length) {
+      let r = await ask1(items[i], lane);
+      await turn(i);
+      if (err) return;
+      if (r.stale && r.stale()) r = await ask1(items[i], lane);
+      try {
+        if (r.error) throw r.error;
+        if (r.merge) r.merge();
+        apply(r.got, i);
+      } catch (e) { fail(i, e); return; }
       upto++;
-    }
-  };
-  await Promise.all(lanes.map(async (lane) => {
-    while (!err && next < items.length) {
-      const i = next++;
-      try { done.set(i, await ask(items[i], lane)); } catch (e) { fail(i, e); }
-      drain();
+      const wake = waiting.get(upto); if (wake) { waiting.delete(upto); wake(); }
     }
   }));
   if (err) throw err.e;
@@ -895,14 +902,16 @@ export async function readInOrder(items, lanes, ask, apply) {
    undrawn, forwarded, remPx }, `L` the source on the tab this read is given. `merge()` puts the read's effects in the
    run's as the same read would have made them in its turn: its notes in order, each one that guarded itself with an
    `includes` said once (as the run's own check would have found it said), its ties, its assists, what it declared, its
-   combination's tree, the slots it found undrawn. Tested by test-from-code.mjs. */
+   combination's tree, the slots it found undrawn. `stale()`: the run knows a slot undrawn that the read began without,
+   which a serial read would not have waited for. Tested by test-from-code.mjs. */
 export function scratchOf(run, L) {
-  const said = new Set(run.notes), mine = [], own = new Map(), A = assistsOf();
-  const C = { L, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), undrawn: new Set(run.undrawn), forwarded: new Map(), remPx: run.remPx };
+  const said = new Set(run.notes), mine = [], own = new Map(), A = assistsOf(), before = new Set(run.undrawn);
+  const C = { L, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), undrawn: new Set(before), forwarded: new Map(), remPx: run.remPx };
   let last;
   // (a note pushed straight after the check for it is one that guarded itself)
   C.notes = { includes: (x) => { last = x; return said.has(x); }, push: (x) => { mine.push([x, last === x]); said.add(x); } };
   C.a11y = { has: (k) => run.a11y.has(k) || own.has(k), set: (k, v) => own.set(k, v) };
+  C.stale = () => [...run.undrawn].some((k) => !before.has(k));
   C.merge = () => {
     for (const [x, guarded] of mine) if (!guarded || !run.notes.includes(x)) run.notes.push(x);
     run.ties.push(...C.ties);
@@ -5023,6 +5032,8 @@ async function main() {
       // what assistive technology is told at this combination and what Tab reaches (parity/ax.mjs), once per combination,
       // last (it presses Tab); a question the read cache keeps as any other, by the reader's source and the container.
       // Kept with the combination as the design names it, for eval to judge against the knowledge base's kind
+      // (reads beside each other in a wave that ask this same combination each read it, and the later is dropped as it is
+      // taken: the run keeps the first, as the serial read does, which skipped the second)
       const at = JSON.stringify(args);
       if (!a11y.has(at)) {
         const AX = await import('../parity/ax.mjs');
@@ -5045,7 +5056,8 @@ async function main() {
     const readOn = async (asked, lane) => {
       if (!lane) return { got: await read(asked) };
       const C = scratchOf(RUN, lane);
-      return { got: await read(asked, C), merge: C.merge };
+      // (a read that failed says so with what it began without: readInOrder reads it again where the run knows more)
+      return read(asked, C).then((got) => ({ got, merge: C.merge, stale: C.stale }), (error) => ({ error, stale: C.stale }));
     };
     let base, variants, renders;
     const build = async () => {
