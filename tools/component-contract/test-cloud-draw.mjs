@@ -141,7 +141,7 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
     ok('ascii and unascii round-trip any text, the escape itself included', unascii(ascii(odd)) === odd && !/[<>]/.test(ascii(odd)) && !ascii(odd).includes('*/'), ascii(odd));
     const wide = codeOf('Wide', '\n' + Array.from({ length: 2000 }, (_, i) => `const w${i} = "<a>" + '~ ${i}' + (${i} < 3);`).join('\n'));
     const cs = callsFor(wide, new Set(), 'rw', { keep: true, cap: CAP });
-    ok('…every call carrying such code holds no quoted tag, and is held under the cap', cs.every((c) => !/["'`]</.test(c.code)) && cs.every((c) => wire(c.code) <= CAP), cs.map((c) => wire(c.code)));
+    ok('…every call carrying such code holds no quoted tag, and is held under the cap', cs.every((c) => !/["'`]</.test(c.code) && !/<[A-Za-z\/!]/.test(c.code)) && cs.every((c) => wire(c.code) <= CAP), cs.map((c) => wire(c.code)));
     turns = 0;
     ok('…and it runs, its parts held to their hashes once opened', JSON.stringify(await cloudExec('K', 't', { read: store, run: counted(agent()) })(wide)) === JSON.stringify({ name: 'Wide', sum: 3002 }), turns); }
   // a call made twice, or in another file: refused, nothing it answered read

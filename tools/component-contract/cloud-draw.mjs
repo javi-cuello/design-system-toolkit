@@ -91,7 +91,9 @@ export function parts(code, part = PART) {
 export const ascii = (p) => p.replace(/[~<>]/g, (c) => (c === '~' ? '~~' : `~${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
 export const unascii = (t) => t.replace(/~(~|[0-9a-f]{4})/g, (_, x) => (x === '~' ? '~' : String.fromCharCode(parseInt(x, 16))));
 const HASH = `const __hash = ${codeHash.toString()};`;
-const OPEN = `const __open = (f) => { const t = f.toString(); return t.slice(t.indexOf('/*') + 2, t.lastIndexOf('*/')).replace(/~(~|[0-9a-f]{4})/g, (_, x) => (x === '~' ? '~' : String.fromCharCode(parseInt(x, 16)))); };`;
+// (its decoding the same function as here, as its own source, as the hash is; a part dense in < or > grows five times
+// over when escaped, so one past a call's cap is refused by callsFor: ordinary code holds a few)
+const OPEN = `const __unascii = ${unascii.toString()}; const __open = (f) => { const t = f.toString(); return __unascii(t.slice(t.indexOf('/*') + 2, t.lastIndexOf('*/'))); };`;
 const carried = (p) => `[${JSON.stringify(codeHash(p))}, () => {/*${ascii(p)}*/}]`;
 const Q = JSON.stringify(NS);
 
