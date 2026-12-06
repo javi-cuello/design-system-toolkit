@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-')));
+// the registered round-trip roots are this run's own (none unless a case names some): the outside print reads every one, and a real root being written to (a live draw) would move it under the test (2026-12-06)
+process.env.TOOLKIT_ROUND_TRIP_ROOTS = path.join(tmp, 'round-trip-roots');
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock');
 process.env.TOOLKIT_LOCK_SLOTS = '1'; // one run at a time, what these cases measure
 delete process.env.TOOLKIT_LOCK_HELD; delete process.env.TOOLKIT_CHECK_FRESH;
