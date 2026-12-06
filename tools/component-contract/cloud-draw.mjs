@@ -35,6 +35,10 @@ export const NS = 'toolkit.roundtrip';
 export const CAP = 40000;
 export const INLINE = 8000;
 export const ENTRY = 90000;
+/* Whether a run keeps its parts and large answers in a file: everywhere but the project's library file, unless that file
+   is where the run draws (a library drawn in itself: the drawing writes its pages there anyway, and without kept parts
+   no drawing fits a call; 2026-12-06, three libraries drawn in their own files refused every component). */
+export const keepsIn = (fileKey, { libKey, into }) => fileKey !== libKey || fileKey === into;
 /* A part ends after a line whose hash ends in this many zero bits, or at PART characters. */
 const BITS = 4;
 export const PART = 12000;

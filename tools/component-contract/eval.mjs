@@ -2400,7 +2400,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       process.env.TOOLKIT_CLOUD_BROKER = String(broker.port);
       const token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
       if (!token) { console.log('refused: the cloud route reads its answers over REST, and this machine has no Figma token: bin/set-key figma'); process.exit(1); }
-      try { await cd.cloudExec(into, token, { run: cd.brokered(broker.port), keep: libraryOf(label).libKey !== into })('return 1;', 60000); } catch (e) { console.log(`not drawn through Figma's cloud: ${e.message}`); process.exit(1); }
+      try { await cd.cloudExec(into, token, { run: cd.brokered(broker.port), keep: cd.keepsIn(into, { libKey: libraryOf(label).libKey, into }) })('return 1;', 60000); } catch (e) { console.log(`not drawn through Figma's cloud: ${e.message}`); process.exit(1); }
       console.log(`drawing through Figma's cloud (one session for the run, port ${broker.port})`);
     }
   }

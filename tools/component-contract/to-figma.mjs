@@ -3919,9 +3919,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (!clouds.has(fileKey)) {
       const token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
       if (!token) { console.error('refused: the cloud route reads its answers over REST, and this machine has no Figma token: bin/set-key figma'); process.exit(2); }
-      const { cloudExec } = await import('./cloud-draw.mjs');
-      // (nothing is kept in the project's library file itself: its parts and its large answers are refused there)
-      clouds.set(fileKey, cloudExec(fileKey, token, { keep: fileKey !== libKey, say: (x, calls, why) => console.error(why ? `cloud: ${why}` : `cloud: ${x.sent.length} call(s), ${x.ms} ms, $${x.cost.toFixed(4)}, tokens in ${((x.usage || {}).input_tokens || 0) + ((x.usage || {}).cache_creation_input_tokens || 0)}, cached ${(x.usage || {}).cache_read_input_tokens || 0}, out ${(x.usage || {}).output_tokens || 0}`) }));
+      const { cloudExec, keepsIn } = await import('./cloud-draw.mjs');
+      // (nothing is kept in the project's library file itself unless the drawing goes there: keepsIn)
+      clouds.set(fileKey, cloudExec(fileKey, token, { keep: keepsIn(fileKey, { libKey, into }), say: (x, calls, why) => console.error(why ? `cloud: ${why}` : `cloud: ${x.sent.length} call(s), ${x.ms} ms, $${x.cost.toFixed(4)}, tokens in ${((x.usage || {}).input_tokens || 0) + ((x.usage || {}).cache_creation_input_tokens || 0)}, cached ${(x.usage || {}).cache_read_input_tokens || 0}, out ${(x.usage || {}).output_tokens || 0}`) }));
     }
     return clouds.get(fileKey);
   };

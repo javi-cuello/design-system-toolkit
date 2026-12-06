@@ -118,6 +118,11 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   try { await cloudExec('K', 't', { read: store, run: async () => ({ server: 'needs-auth', uses: [], sent: [], results: [], cost: 0 }) })('return 1;'); } catch (e) { said = e.message; }
   ok('a lapsed sign-in stops at once, named, with what to do', /^refused: Figma's MCP server is needs-auth.*sign in again/.test(said || ''), said);
 }
+{ // where parts are kept: never in the project's library file, unless the drawing goes there (2026-12-06)
+  const { keepsIn } = await import('./cloud-draw.mjs');
+  ok('parts are kept in a scratch file, and in the library file when it is where the run draws', keepsIn('S', { libKey: 'L', into: 'S' }) && keepsIn('L', { libKey: 'L', into: 'L' }));
+  ok('control: never in the library file when the drawing goes elsewhere', !keepsIn('L', { libKey: 'L', into: 'S' }));
+}
 { // a call's size is what the request carries: escaped UTF-8 bytes, never characters (item 3b)
   const plain = 'x'.repeat(3000), heavy = 'é\n"'.repeat(1000);
   ok('a call is measured in bytes as the request carries it: a newline and a quote are two, an accent two', wire('a\n') === 3 && wire('"') === 2 && wire('é') === 2 && wire(plain) === 3000);
