@@ -54,6 +54,11 @@ export const wire = (s) => Buffer.byteLength(JSON.stringify(s)) - 2;
    Figma MCP tool call limit for your Full seat…"; its page gives 10 a minute and 200 a day for reading tools, use_figma's
    share unstated): no mistyping, so waited out, never counted as a try. */
 export const rateLimited = (text) => typeof text === 'string' && !/"__cloud"/.test(text) && /reached the Figma MCP tool call limit/i.test(text);
+/* the Claude account's own usage limit, the headless session's result (2026-12-06 live: "You've hit your 5-hour limit ·
+   resets 7:30pm (Europe/Amsterdam)"): no try can pass while it holds, so the call is refused at once, naming it, and a
+   run stops on that refusal (eval's accountSpent) */
+export const ACCOUNT_SPENT = "the Claude account's usage limit is reached";
+export const accountLimited = (text) => typeof text === 'string' && /You've hit your [^\n]*limit/i.test(text);
 export const rejectedTooLarge = (text) => typeof text === 'string' && !/"__cloud"/.test(text) && /request is too large/i.test(text);
 
 /* A 64-bit hash of a string, as hex: run here and, as its own source, in Figma, so both read the same code alike. */
@@ -389,6 +394,7 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
       if (s.usage) { spent.input += (s.usage.input_tokens || 0) + (s.usage.cache_creation_input_tokens || 0); spent.cached += s.usage.cache_read_input_tokens || 0; spent.output += s.usage.output_tokens || 0; }
       say(s, calls);
       if (s.server && s.server !== 'connected') throw new Error(`refused: Figma's MCP server is ${s.server} in a headless session (its sign-in lapsed?): sign in again with claude, then /mcp, then figma`);
+      if (accountLimited(s.error)) throw new Error(`refused: ${ACCOUNT_SPENT}: ${oneLine(s.error)}`);
       if (s.error && !s.results.length) throw new Error(`refused: the cloud session failed: ${s.error}`);
       let why;
       try {

@@ -3,7 +3,7 @@
 // the runner's handling of a lapsed sign-in, a mistyped or repeated call, another file and a part the file no longer
 // keeps; a library's own file left unwritten, the tools' list kept, and one session across turns.
 import assert from 'node:assert/strict';
-import { rateLimited, parts, callsFor, codeHash, answerOf, streamOf, cloudExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
+import { rateLimited, ACCOUNT_SPENT, parts, callsFor, codeHash, answerOf, streamOf, cloudExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
 
 let passed = 0;
 const ok = (name, cond, detail) => { assert.ok(cond, `${name}${detail === undefined ? '' : `\n${JSON.stringify(detail).slice(0, 600)}`}`); passed++; console.log(`ok ${name}`); };
@@ -126,6 +126,11 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
     ok("…each call's waits are its own, so a long run meeting the limit often still answers", r1.name === 'Often1' && r2.name === 'Often2' && q === 6, q);
     ok('…and held after three waits, refused naming the limit', /^refused: Figma's MCP tool-call limit for this seat held after 3 waits/.test(held), held);
     ok('control: a result that is ours is never taken for the limit', !rateLimited('{"__cloud":"inline","value":"reached the Figma MCP tool call limit"}') && rateLimited(limitSaid)); }
+  // (2026-12-06 live, review) the Claude account's usage limit refuses the call at once, results or none, never a second session
+  { let sessions = 0;
+    const spentRun = async (cs) => { sessions++; return { server: 'connected', tools: [], uses: [{ fileKey: 'K', code: cs[0].code }], sent: [cs[0].code], results: ['partial'], error: "You've hit your 5-hour limit · resets 7:30pm (Europe/Amsterdam)", cost: 0, usage: {} }; };
+    const why = await (async () => { try { await cloudExec('K', 't', { read: store, run: spentRun })(codeOf('Spent')); return ''; } catch (e) { return e.message; } })();
+    ok("the Claude account's usage limit refuses at once, naming it, in one session", why === `refused: ${ACCOUNT_SPENT}: You've hit your 5-hour limit · resets 7:30pm (Europe/Amsterdam)` && sessions === 1, { why, sessions }); }
   // a call made twice, or in another file: refused, nothing it answered read
   const refusal = async (alter) => { try { await cloudExec('K', 't', { read: store, run: agent(alter) })(codeOf('Twice')); return null; } catch (e) { return e.message; } };
   { const m = await refusal((cs) => [...cs, cs.at(-1)].map((c) => ({ fileKey: 'K', code: c.code }))) || '';
