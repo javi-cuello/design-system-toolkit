@@ -261,8 +261,8 @@ export const SYSTEM = 'You run a design-system round trip on the person\'s own F
 export const promptOf = (file) => `Read ${file}, then reply DONE.`;
 export const hookSettings = (fileKey, calls) => ({ hooks: { PostToolUse: [{ matcher: 'Read', hooks: [{ type: 'mcp_tool', if: `Read(/${calls}/call-*.js)`, server: 'plugin:figma:figma', tool: 'use_figma', timeout: 600, input: { fileKey, description: 'toolkit round trip', code: '${tool_response.file.content}' } }] }] } });
 
-/* What a stream says, in order: the server's sign-in and tools (its first event), each use_figma call the agent made
-   (its file and code) and each result, and the turn's cost (`total`, the session's so far), usage and time. */
+/* What a stream says, in order: the server's sign-in and tools (its first event), each file the model read (and
+   whether only part of it), each answer the hook had from use_figma, and the turn's cost (`total`, the session's so far), usage and time. */
 export function streamOf(text) {
   const out = { server: null, tools: [], uses: [], sent: [], results: [], said: '', cost: 0, total: null, usage: null, ms: 0, error: null };
   for (const line of String(text).split('\n')) {
@@ -313,6 +313,8 @@ export function stream({ model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', ser
       }
     });
     p.on('close', () => { if (p !== me) return; p = null; if (pending) { const t = pending; pending = null; clearTimeout(t.timer); t.no(new Error('the cloud session ended before its turn did')); } });
+    // (a claude that died before a write: its close names the turn's end, never an EPIPE thrown past the broker)
+    p.stdin.on('error', () => {});
     p.on('error', (e) => { if (p !== me) return; stop(); if (pending) { const t = pending; pending = null; clearTimeout(t.timer); t.no(new Error(`refused: claude could not be started (${e.message})`)); } });
   };
   const one = (call, fileKey, ms) => {
@@ -333,8 +335,9 @@ export function stream({ model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', ser
       // (what Figma ran is the file's text as read: the call, where the model read that file once, whole, and the hook
       // answered once; reads elsewhere fire no hook and are left out. One use a call: its code, or what went wrong)
       const mine = s.uses.filter((u) => u.file === file);
-      const held = mine.length === 1 && !mine[0].part && s.results.length === 1;
-      const why = held ? null : !mine.length ? (s.uses.length ? `(the agent read ${s.uses.map((u) => u.file).join(', ')}, not the call's file)` : null) : mine.length > 1 ? "(the agent read the call's file more than once)" : mine[0].part ? "(the agent read only part of the call's file)" : '(the hook gave no answer)';
+      // (a read after the first finds no file and runs nothing: the call ran once, held)
+      const held = mine.length >= 1 && !mine[0].part && s.results.length === 1;
+      const why = held ? null : !mine.length ? (s.uses.length ? `(the agent read ${s.uses.map((u) => u.file).join(', ')}, not the call's file)` : null) : mine[0].part ? "(the agent read only part of the call's file)" : '(the hook gave no answer)';
       s.uses = held ? [{ fileKey, code: call.code }] : why ? [{ fileKey, code: why }] : [];
       s.sent = s.uses.map((u) => u.code);
       s.held = held;
@@ -425,8 +428,8 @@ export function startBroker({ node = process.execPath, log = 'ignore' } = {}) {
 }
 
 /* An exec(code, ms) that runs code in `fileKey` through the cloud: the parts it needs kept first (once per file), the
-   run's answer read back. A sign-in that has lapsed stops at once, named; a call the agent did not copy exactly is
-   made again, twice at most; a call in another file, or more or fewer calls than given, is refused (heldTo). With
+   run's answer read back. A sign-in that has lapsed stops at once, named; a call not held (its file read elsewhere, in
+   part or not at all, or no answer) is made again, twice at most; a call in another file is refused (heldTo). With
    `keep` false, nothing is written into the file but what the code itself does. `say` hears each turn's cost; `run`
    is the session: the run's broker where one runs, else a session of its own. */
 export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROKER ? brokered(process.env.TOOLKIT_CLOUD_BROKER) : session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3, keep = true, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), limitWait = 65000, limitWaits = 3, jitter = Math.random } = {}) {
@@ -446,7 +449,8 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
       say(s, calls);
       if (s.server && s.server !== 'connected') throw new Error(`refused: Figma's MCP server is ${s.server} in a headless session (its sign-in lapsed?): sign in again with claude, then /mcp, then figma`);
       if (accountLimited(s.error)) throw new Error(`refused: ${ACCOUNT_SPENT}: ${oneLine(s.error)}`);
-      if (s.error && !s.results.length) throw new Error(`refused: the cloud session failed: ${s.error}`);
+      // (the session's own failure, at whichever call of the batch: refused, named, never taken for a call not read)
+      if (s.error && s.results.length < calls.length) throw new Error(`refused: the cloud session failed${s.results.length ? ` at call ${s.results.length + 1} of ${calls.length}` : ''}: ${s.error}`);
       let why;
       try {
         const h = heldTo(s, calls, fileKey);

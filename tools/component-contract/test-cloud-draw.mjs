@@ -154,6 +154,11 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
     ok('…every call carrying such code holds no quoted tag, and is held under the cap', cs.every((c) => !/["'`]</.test(c.code) && !/<[A-Za-z\/!]/.test(c.code)) && cs.every((c) => wire(c.code) <= CAP), cs.map((c) => wire(c.code)));
     turns = 0;
     ok('…and it runs, its parts held to their hashes once opened', JSON.stringify(await cloudExec('K', 't', { read: store, run: counted(agent()) })(wide)) === JSON.stringify({ name: 'Wide', sum: 3002 }), turns); }
+  // the session failing after the batch's first call: refused, named at the call it failed on, never made again
+  { let runs = 0, err = null;
+    const failing = async (calls, fileKey) => { runs++; return { server: 'connected', uses: [{ fileKey, code: calls[0].code }], sent: [calls[0].code], results: ['{"__cloud":"kept-parts"}'], said: '', cost: 0, usage: null, ms: 0, error: 'boom' }; };
+    try { await cloudExec('K', 't', { read: store, run: failing })(codeOf('Wide', '\n' + Array.from({ length: 2000 }, (_, i) => `const w${i} = ${i};`).join('\n'))); } catch (e) { err = e.message; }
+    ok('a session failing mid-batch is refused at the call it failed on, not made again', /^refused: the cloud session failed at call 2 of \d+: boom$/.test(err || '') && runs === 1, { err, runs }); }
   // a call made twice, or in another file: refused, nothing it answered read
   const refusal = async (alter) => { try { await cloudExec('K', 't', { read: store, run: agent(alter) })(codeOf('Twice')); return null; } catch (e) { return e.message; } };
   { const m = await refusal((cs) => [...cs, cs.at(-1)].map((c) => ({ fileKey: 'K', code: c.code }))) || '';
@@ -297,7 +302,7 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   ok('a read of part of the call\'s file is named, not taken as the call, and stops the batch', pt.sent.length === 1 && pt.sent[0] === "(the agent read only part of the call's file)", pt);
   ok('a stray read is named, not taken as the call, and stops the batch', st.sent.length === 1 && st.sent[0] === "(the agent read /etc/hosts, not the call's file)" && !st.sent.includes('never'), st);
   const tw = await s3.turn([{ code: 'twice' }, { code: 'never' }], 'K');
-  ok('a call\'s file read twice runs once (gone once handed over), is named, and stops the batch', fs.readFileSync(path.join(dir, 'reran'), 'utf8') === 'no' && tw.sent.join('|') === "(the agent read the call's file more than once)", tw);
+  ok('a call\'s file read twice runs once (gone once handed over), and is held: never made again', fs.readFileSync(path.join(dir, 'reran'), 'utf8') === 'no' && tw.sent.join('|') === 'twice|never', tw);
   const mu = await s3.turn([{ code: 'mute' }], 'K');
   ok('a hook that failed and said nothing is named so, never an empty answer', mu.results[0] === 'the hook failed (exit 1) and said nothing', mu);
   const two = await s3.turn([{ code: 'u1' }, { code: 'u2' }], 'K');
