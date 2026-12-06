@@ -31,7 +31,7 @@ node tools/component-contract/to-markup.mjs --project <label> --framework react
 node tools/component-contract/from-code.mjs --project <label> <component>
 node tools/component-contract/from-code.mjs --project <label> <component> --rebuild --code-only
 node tools/component-contract/to-figma.mjs <contract> --run --project <label> --into <scratch fileKey> [--looked <keys file>]
-node tools/component-contract/to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey>
+node tools/component-contract/to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey> [--drew <set id>]
 node tools/component-contract/to-figma.mjs <contract>… --lookup <keys file> --project <label>
 node tools/component-contract/to-figma.mjs <contract> --patch <set id> --base <contract> --project <label> --library <key> --folder <name>
 node tools/component-contract/looks.mjs --project <label> [components…] --out <dir>
@@ -90,7 +90,7 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `read-cache.mjs` | keeps the self reading's page answers, so a reinterpretation skips Chrome (`TOOLKIT_READ_CACHE=off` skips it) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
 | `cloud-draw.mjs` | the cloud route, and its `--broker` |
-| `rest-walk.mjs`, `compare-rest-walk.mjs` | REST walk, proof |
+| `rest-walk.mjs`, `rest-read.mjs`, `compare-rest-walk.mjs` | REST walk |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
 | `offline-figma.mjs`, `reading-gate.mjs` | run both legs under this change's and the base's code |

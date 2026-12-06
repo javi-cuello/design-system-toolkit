@@ -148,6 +148,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
       n.textStyleId = (r.styles && r.styles.text) || '';
       if ((r.characterStyleOverrides || []).some(Boolean)) say(`a text with several styles (${r.name})`);
     }
+    if (r.type === 'COMPONENT' || r.type === 'COMPONENT_SET') n.description = ((r.type === 'COMPONENT_SET' ? componentSets : components)[r.id] || {}).description || '';
     if (r.type === 'COMPONENT' || r.type === 'COMPONENT_SET') n.componentPropertyDefinitions = Object.fromEntries(Object.entries(r.componentPropertyDefinitions || {}).map(([k, d]) => [k, d.type === 'SLOT' ? { type: d.type, description: d.description || '', slotSettings: d.slotSettings, preferredValues: d.preferredValues || [] } : d]));
     if (r.type === 'ELLIPSE' && r.arcData) n.arcData = r.arcData;
     if (r.type === 'INSTANCE') {

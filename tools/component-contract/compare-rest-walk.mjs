@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { unpackWalked } from './to-figma.mjs';
 import { walkRest } from './rest-walk.mjs';
+import { sharedOf } from '../tokens/names.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -25,7 +26,7 @@ export function differences(x, y, at = '') {
   return [`${at}: rest ${JSON.stringify(x)}, stored ${JSON.stringify(y)}`];
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const argv = process.argv.slice(2);
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
   const labels = (opt('--projects') || '').split(',').filter(Boolean), only = (opt('--only') || '').split(',').filter(Boolean);
@@ -51,7 +52,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
       const row = { label, folder, ms: Date.now() - t0 };
       if (!d || !d.document) { rows.push({ ...row, verdict: `not found: ${stored.id} is no longer in the scratch file (${r.status})` }); continue; }
       const lookup = lib && (async (ids) => { const q = await limited(() => fetch(`https://api.figma.com/v1/files/${lib}/nodes?ids=${ids.map(encodeURIComponent).join(',')}&depth=1`, { headers: { 'X-Figma-Token': token } }), { what: 'swapped components' }); const nodes = Object.values((await q.json()).nodes || {}); return { components: Object.assign({}, ...nodes.map((x) => x && x.components)), componentSets: Object.assign({}, ...nodes.map((x) => x && x.componentSets)) }; });
-      const out = await walkRest({ doc: d.document, components: d.components, componentSets: d.componentSets, styles: d.styles, pageName: stored.page, tokens, lookup });
+      const out = await walkRest({ doc: d.document, components: d.components, componentSets: d.componentSets, styles: d.styles, pageName: stored.page, tokens, shared: sharedOf(tokens.collections), lookup });
       row.ms = Date.now() - t0;
       if (out.unmeasured) { rows.push({ ...row, verdict: 'unmeasured', why: out.unmeasured }); continue; }
       const diff = differences(out.comp, stored);

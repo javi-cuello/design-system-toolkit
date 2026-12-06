@@ -1481,7 +1481,9 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       // to-figma's own line, with its lookup and drawing times
       const drew = d.out.split('\n').find((l) => /keys looked up: /.test(l));
       if (drew) console.log(drew);
-      const v = step(['--verify']);
+      // (the set the draw made, for --verify to wait for in Figma's saved copy: to-figma's `drawn set` line)
+      const drewId = (d.out.match(/^drawn set (\S+)$/m) || [])[1];
+      const v = step(['--verify', ...(drewId ? ['--drew', drewId] : [])]);
       fs.unlinkSync(file);
       fs.rmSync(path.join(dir, `${folder}.drawn.json`), { force: true });
       const line = v.out.split('\n').find((l) => /against the library's own/.test(l));

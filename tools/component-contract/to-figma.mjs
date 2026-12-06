@@ -3889,9 +3889,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the keys every component of a run wants, looked up once in the library file and written to this file (eval.mjs
   // --draw); a drawing given it (--looked) takes its own from there
   const lookupOut = opt('--lookup'), lookedFile = opt('--looked');
+  // the set the draw made (its `drawn set` line, eval.mjs hands it on): what --verify waits for in Figma's saved copy before it reads over REST
+  const drew = opt('--drew');
   if (target && !check) run = true;
   const [report, keysFile] = argv;
-  if (!report || (!run && !check && !lookupOut && !keysFile) || ((run || check) && (!label || !into)) || (lookupOut && !label)) { console.error('usage: to-figma.mjs <from-code report> <keys.json>            prints the plugin code\n       to-figma.mjs <from-code report> --run --project <label> --into <scratch fileKey>   draws it through the project\'s docs service\n       to-figma.mjs <contract> --patch <set id> [--base <contract>] --project <label> --into <fileKey>   updates that component set in place, refused where the set is no longer the base\n       to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey> [--patch <set id>] [--library <contract> --folder <component folder>]   reads the drawing back and holds it to the contract, and to the library\'s own (its contract.json, or the one --library names)\n       to-figma.mjs <contract>… --lookup <keys file> --project <label>   looks up in the library file, once, the keys every one of them wants; a --run given --looked <keys file> takes its own from there'); process.exit(2); }
+  if (!report || (!run && !check && !lookupOut && !keysFile) || ((run || check) && (!label || !into)) || (lookupOut && !label)) { console.error('usage: to-figma.mjs <from-code report> <keys.json>            prints the plugin code\n       to-figma.mjs <from-code report> --run --project <label> --into <scratch fileKey>   draws it through the project\'s docs service\n       to-figma.mjs <contract> --patch <set id> [--base <contract>] --project <label> --into <fileKey>   updates that component set in place, refused where the set is no longer the base\n       to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey> [--patch <set id>] [--drew <set id>] [--library <contract> --folder <component folder>]   reads the drawing back and holds it to the contract, and to the library\'s own (its contract.json, or the one --library names)\n       to-figma.mjs <contract>… --lookup <keys file> --project <label>   looks up in the library file, once, the keys every one of them wants; a --run given --looked <keys file> takes its own from there'); process.exit(2); }
   // --verify writes its reading beside the contract it is given, --lookup the file it names: into a real project only from
   // a toolkit checkout on its upstream (shared/trial.cjs); a drawing goes to Figma, never the tree
   { const { refuseProjectWrite } = req('../shared/trial.cjs'); if (check) refuseProjectWrite(path.resolve(report)); if (lookupOut) refuseProjectWrite(path.resolve(lookupOut)); }
@@ -3988,10 +3990,24 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (refused) { console.error(refused); process.exit(2); }
     if (libFile && fs.existsSync(libFile)) {
       tr = Date.now();
-      const setId = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
       const walk = fs.readFileSync(path.join(TOOLKIT, 'plugins/design-system-snapshot/code.js'), 'utf8');
-      // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
-      const live = setId && await read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([setId])}; const SHARED = ${JSON.stringify(sharedOf(tokenFile.collections))};\n${walk}\nreturn __headless();`, 120000);
+      const shared = sharedOf(tokenFile.collections);
+      // on the cloud route the set is read over REST where it gives all of it (rest-read.mjs: the same walk, run in Node
+      // on Figma's saved copy once it names the set just drawn); a set it cannot give all of, or a copy that does not catch
+      // up, is read through use_figma as before: one reading of each set, from the walk's code
+      const viaFigma = async () => {
+        const id = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
+        // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
+        return id && { id, live: await read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};\n${walk}\nreturn __headless();`, 120000) };
+      };
+      let setId, live;
+      if (cloud && drew && !target) {
+        const { readOverRest, readSet } = await import('./rest-read.mjs');
+        const token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
+        const got = await readSet({ rest: () => readOverRest({ fileKey: into, token, pageName, name: p.name, drew, tokens: tokenFile, shared }), figma: viaFigma });
+        console.log(got.via === 'rest' ? `${p.name} read over REST` : `${p.name} read through use_figma (${got.why})`);
+        if (got.via === 'rest') { setId = got.comp.id; live = { components: [got.comp] }; } else if (got.comp) ({ id: setId, live } = got.comp);
+      } else { const got = await viaFigma(); if (got) ({ id: setId, live } = got); }
       const comp = live && (live.components || []).find((x) => x.id === setId);
       readMs += Date.now() - tr; tr = Date.now();
       // the snapshot walk names a set after its page where the two differ (Page/Set); in the library's own file the page
@@ -4092,6 +4108,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     return new Promise(() => process.stderr.write('', () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1))));
   });
   for (const x of notes) console.log(`note: ${x}`);
+  if (!target && res.set) console.log(`drawn set ${res.set}`);
   // (and as lines eval.mjs draw records with the reading, said once: a lookup unanswered makes it stale, what it did not
   // find is kept beside it)
   if (notOpen.length) console.log(`lookup unanswered: ${notOpen.join('; ')}`);
