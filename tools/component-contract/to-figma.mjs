@@ -2957,6 +2957,22 @@ export function storeKeys(want, tokenFile, components, container = null, specsOf
 /* The plugin data key a drawing marks a node with while it is made and not yet placed (RUNTIME's unplaced, which spells it
    out: a function run in Figma imports nothing). */
 export const MADE = 'to-figma-made';
+/* The migration of what this tool recorded in the Desktop Bridge plugin's private plugin data (before the records moved to
+   shared plugin data, 2026-12-04), which only the bridge reads, to shared, which Figma's cloud reads too: run through
+   the bridge (eval.mjs --adopt-legacy). Copies, never moves, and only where the shared one is empty: each page's
+   `drawings` record, each page child's MADE marker, the file's owner claim. Nothing else is read or written, no name
+   is matched, and a second run copies nothing. Returns { owner, pages, nodes } (what it copied). */
+export const ADOPT = `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
+const NS = ${DQ};
+const copy = (node, key) => { if (node.getSharedPluginData(NS, key)) return 0; let v = ''; try { v = node.getPluginData(key); } catch (e) { v = ''; } if (!v) return 0; node.setSharedPluginData(NS, key, v); return 1; };
+const out = { owner: copy(figma.root, 'round-trip-project'), pages: 0, nodes: 0 };
+for (const pg of figma.root.children) { out.pages += copy(pg, 'drawings'); for (const n of pg.children) out.nodes += copy(n, ${JSON.stringify(MADE)}); }
+return out;`;
+/* A file with no owner claim the cloud can read, that holds a page with content and no shared record of drawings: where
+   the claim and the records would be private ones (drawn before they moved) the cloud cannot see, so it would claim the
+   file and refuse each page as a person's. Decided by that absence alone, never by names: the pages' names that hold
+   content with no shared record, or none. A page the host will not load is not counted. */
+export const UNRECORDED = `const __u = []; for (const pg of figma.root.children) { try { await pg.loadAsync(); } catch (e) { continue; } if (pg.children.length && !pg.getSharedPluginData(${DQ}, 'drawings')) __u.push(pg.name); }`;
 /* Where a drawing goes: a page of the component's own name in the scratch file,
    made if missing and put in alphabetical order, at 0,0, so nothing on another page is touched. The page records
    the drawings this tool made, by node id (a copy someone makes keeps the
@@ -3537,10 +3553,11 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
     // silence Figma busy, refused with nothing changed and the row eval.mjs draws again after the rest, where the file
     // stands read once more, bounded (ownerSilent). Thirty seconds with no step named failed the component drawn after
     // an 840-variant one, Figma still busy for 35 s after that drawing's readback (2026-12-01)
-    const owner = await exec(project ? `const p = figma.root.getSharedPluginData(${DQ}, 'round-trip-project') || ${LEGACY_OWNER}; if (!p) figma.root.setSharedPluginData(${DQ}, 'round-trip-project', ${JSON.stringify(project)}); return p || null;` : `return figma.root.getSharedPluginData(${DQ}, 'round-trip-project') || ${LEGACY_OWNER} || null;`, 60000).catch(async (e) => {
+    const owner = await exec(project ? `const p = figma.root.getSharedPluginData(${DQ}, 'round-trip-project') || ${LEGACY_OWNER};${cloud ? ` if (!p) { ${UNRECORDED} if (__u.length) return { unrecorded: __u }; }` : ''} if (!p) figma.root.setSharedPluginData(${DQ}, 'round-trip-project', ${JSON.stringify(project)}); return p || null;` : `return figma.root.getSharedPluginData(${DQ}, 'round-trip-project') || ${LEGACY_OWNER} || null;`, 60000).catch(async (e) => {
       if (!/timed out|plugin_timeout/i.test(e.message)) throw e;
       throw ownerSilent(await exec(HEARD, 10000).catch(() => null));
     });
+    if (owner && owner.unrecorded) throw new Error(`refused: ${into} has no owner claim the cloud can read, and ${owner.unrecorded.length === 1 ? 'a page holds' : `${owner.unrecorded.length} pages hold`} content with no shared record (${owner.unrecorded.slice(0, 5).join(', ')}): drawings made before the records moved to shared plugin data keep theirs where only the Desktop Bridge reads, so run eval.mjs --adopt-legacy through the Bridge first (or, for a file a person drew in, draw through the Bridge once)`);
     if (owner && owner !== project) throw new Error(`refused: ${into} is ${owner}'s scratch file; draw ${project || p.name} into a file of its own (a private component is placed from the file's own page by name, so two projects in one file mix their parts)`);
   }
   const t0 = Date.now();

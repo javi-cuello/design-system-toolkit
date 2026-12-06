@@ -46,6 +46,7 @@ node tools/component-contract/eval.mjs --project <label> --self --twice --change
 node tools/component-contract/eval.mjs --projects <label,label…> --legs self,second --jobs 4 --log <file>
 node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms --top 25 --near 15
 node tools/component-contract/eval.mjs --projects <label,label…> --draw --keep-unchanged --log <file>   # each panel into its draw.scratch, one service for the run
+node tools/component-contract/eval.mjs --project <label> --adopt-legacy <scratch fileKey>   # (or --projects a,b: each draw.scratch) private plugin-data records copied to shared, through the Bridge, once per file; the cloud draw asks for it
 node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check]   # the Figma leg's drawing in Node, no Figma; --check against the base's
 node tools/component-contract/offline-figma.mjs --check-registered   # every round-trip library's, as bin/check runs it
 node tools/component-contract/offline-figma.mjs --draw <out.json> <label,label…>   # libraries' panels drawn, as JSON; the gate runs HEAD's own code and only draws with the base's

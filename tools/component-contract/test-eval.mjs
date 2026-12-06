@@ -788,6 +788,22 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   ok('--projects … --draw refuses a file key, before any service starts', r1.status === 2 && /takes no file key/.test(r1.stderr), r1.stderr);
   const r2 = spawnSync(process.execPath, [new URL('./eval.mjs', import.meta.url).pathname, '--projects', 'no-such-project-here', '--draw'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(os.tmpdir(), 'no-such-root-eval') } }); // projects-path: none
   ok('--projects … --draw refuses an unknown project, before any service starts', r2.status === 2 && /no-such-project-here/.test(r2.stderr) && !/service/.test(r2.stdout), r2.stderr);
+  { // --adopt-legacy: each target's file adopted through one service, stopped after; a file not connected or refused fails the run
+    const { adoptAll } = await import('./eval.mjs'), { ADOPT } = await import('./to-figma.mjs');
+    const log = [], seen = []; let stops = 0;
+    const go = (files, exec, targets = [{ label: 'a', scratch: 'KA' }, { label: 'b', scratch: 'KB' }]) => adoptAll(targets, { start: async () => ({ port: 9230, stop: async () => { stops++; } }), files: async () => files, exec, say: (l) => log.push(l), wait: 10, poll: 5 });
+    const rc = await go(['KA', 'KB'], async (svc, key, code) => { seen.push([svc.port, key, code]); return key === 'KA' ? { owner: 1, pages: 2, nodes: 5 } : { owner: 0, pages: 0, nodes: 0 }; });
+    ok('adoptAll: ADOPT is run in each target\'s file through the service, said per file with what was copied, the service stopped', rc === 0 && stops === 1 && seen.length === 2 && seen.every(([port, , code]) => port === 9230 && code === ADOPT)
+      && log.includes('a: KA: 2 page record(s), 5 node mark(s) and the owner claim copied to shared plugin data') && log.includes('b: KB: 0 page record(s), 0 node mark(s) copied to shared plugin data (nothing left to copy)'), log);
+    log.length = 0; seen.length = 0;
+    const rc2 = await go(['KA'], async (svc, key) => { seen.push(key); return { owner: 0, pages: 0, nodes: 0 }; });
+    ok('…a file not connected is said, not adopted, and fails the run; the others are', rc2 === 1 && seen.join() === 'KA' && log.some((l) => /not connected after .*b's KB/.test(l)), log);
+    log.length = 0;
+    const rc3 = await go(['KA', 'KB'], async (svc, key) => { if (key === 'KA') throw new Error('the bridge refused the code'); return { owner: 0, pages: 1, nodes: 0 }; });
+    ok('…and one the bridge refused is said with why, the rest still adopted', rc3 === 1 && log.includes('a: KA: not adopted: the bridge refused the code') && log.some((l) => /^b: KB: 1 page record/.test(l)), log);
+    const bad = spawnSync(process.execPath, [new URL('./eval.mjs', import.meta.url).pathname, '--project', 'x', '--adopt-legacy'], { encoding: 'utf8' });
+    ok('--adopt-legacy with no file key (and no --projects) is a usage error, before any service starts', bad.status === 2 && /usage: eval\.mjs --project <label> --adopt-legacy <scratch fileKey>/.test(bad.stderr), bad.stderr);
+  }
 }
 // the service a run starts, end to end: a real server.mjs on a port outside the bridge's range (the test seam), marked as
 // a run's, found by its port for any project's draw, a fake bridge plugin's file routed through it, then stopped

@@ -656,6 +656,47 @@ ok('with none running, it takes the file\'s token and draws on a page of its own
   const cloud = await run(BEFORE('Chip') + 'return __rec;');
   ok('…and where private plugin data is refused, the page has no record yet', JSON.stringify(cloud.all) === '[]', cloud);
 }
+{ // --adopt-legacy: the records the bridge kept privately copied to shared, exactly, once; and a cloud draw into a file whose
+  // records are private refuses before it claims the file
+  const { ADOPT, MADE } = await import('./to-figma.mjs');
+  // a node holding shared and private plugin data apart, as Figma does
+  const node = (name, kids = [], priv = {}) => { const sh = {}, pr = { ...priv }; return { name, type: 'FRAME', children: kids, sh, pr, getSharedPluginData: (ns, k) => (ns === DATA_NS ? sh[k] || '' : ''), setSharedPluginData: (ns, k, v) => { if (ns === DATA_NS) sh[k] = v; }, getPluginData: (k) => pr[k] || '', setPluginData: (k, v) => { pr[k] = v; }, async loadAsync() {} }; };
+  const record = JSON.stringify({ by: { Chip: '9:9' }, all: ['9:9', 'kept:8:8'] });
+  const build = () => {
+    const mine = node('Chip set', [], { [MADE]: 'made:1:1' }), theirs = node('A person\'s frame'), shared = node('Already shared', [], { [MADE]: 'made:2:2' });
+    shared.sh[MADE] = 'made:shared:2';
+    const chip = node('Chip', [mine, theirs, shared], { drawings: record }), empty = node('Page 1'), done = node('Done', [], { drawings: 'private' });
+    done.sh.drawings = 'shared record';
+    const rootNode = node('root', [chip, empty, done], { 'round-trip-project': 'one' });
+    globalThis.figma = { root: rootNode, loadAllPagesAsync: async () => {} };
+    return { rootNode, chip, mine, theirs, shared, done, empty };
+  };
+  const w = build();
+  const first = await run(ADOPT);
+  ok('--adopt-legacy: a page\'s private record, a child\'s private marker and the file\'s owner claim are copied to shared as they were',
+    w.chip.sh.drawings === record && w.mine.sh[MADE] === 'made:1:1' && w.rootNode.sh['round-trip-project'] === 'one' && JSON.stringify(first) === '{"owner":1,"pages":1,"nodes":1}', first);
+  ok('…what the tool did not record stays unrecorded, and a shared value already there is not overwritten', Object.keys(w.theirs.sh).length === 0 && w.shared.sh[MADE] === 'made:shared:2' && w.done.sh.drawings === 'shared record' && Object.keys(w.empty.sh).length === 0, { theirs: w.theirs.sh, done: w.done.sh });
+  ok('…the private data is left where it was', w.chip.pr.drawings === record && w.rootNode.pr['round-trip-project'] === 'one');
+  const second = await run(ADOPT);
+  ok('…and a second run copies nothing', JSON.stringify(second) === '{"owner":0,"pages":0,"nodes":0}', second);
+  // control: a host that refuses private plugin data (the cloud) copies nothing and does not throw
+  build(); for (const n of [figma.root, ...figma.root.children, ...figma.root.children.flatMap((c) => c.children)]) n.getPluginData = () => { throw new Error('not supported in this host runtime'); };
+  ok('control: where private plugin data is refused, nothing is copied', JSON.stringify(await run(ADOPT)) === '{"owner":0,"pages":0,"nodes":0}');
+  // the cloud draw: no shared claim and a page with content and no shared record refuses before claiming; the record shared, it claims
+  const { drawRun, HEARD } = await import('./to-figma.mjs');
+  const owner = (z) => async (code) => { if (!code.startsWith('const p = ')) throw new Error('drawn'); return run(code); };
+  const cloudTry = async (project = 'one') => { try { await drawRun(owner(), contract, {}, { into: 'F', project, cloud: true }); return null; } catch (e) { return e.message; } };
+  { const b = build(); b.rootNode.pr = {}; b.rootNode.getPluginData = () => ''; for (const n of b.rootNode.children) n.getPluginData = () => '';
+    const said = await cloudTry();
+    ok('a cloud draw into a file with no shared claim and a page with content and no shared record refuses, naming it, before claiming', /^refused: F has no owner claim the cloud can read, and a page holds content with no shared record \(Chip\).*run eval\.mjs --adopt-legacy through the Bridge first/.test(said || '') && !b.rootNode.sh['round-trip-project'], said);
+    b.chip.sh.drawings = record;
+    const after = await cloudTry();
+    ok('…and once that page has its shared record it goes on to draw (the stand-in stops it there) and claims the file', after === 'drawn' && b.rootNode.sh['round-trip-project'] === 'one', after);
+    b.rootNode.sh['round-trip-project'] = '';
+    b.chip.sh.drawings = '';
+    b.chip.children = [];
+    ok('control: a file whose pages hold nothing without a record is claimed, never refused', (await cloudTry()) === 'drawn' && b.rootNode.sh['round-trip-project'] === 'one'); }
+}
 { // (2026-12-04) every reader of a drawing's records reads a private one too (drawn before the move), so the bridge and
   // the cloud see the same records; and a drawing by older code, holding the file under the private keys, still excludes
   root = file(['Alpha']);

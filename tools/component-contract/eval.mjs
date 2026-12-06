@@ -34,6 +34,7 @@
  *   node tools/component-contract/eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]
  *   node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top 25] [--near 15]   the panels' rows by mechanism, across libraries, and the components nearest the same: what to fix first
  *   node tools/component-contract/eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library's panel drawn into its draw.scratch, through one service started for the run and stopped after (drawAll)
+ *   node tools/component-contract/eval.mjs --project <label> --adopt-legacy <scratch fileKey>   (or --projects <label,label…> --adopt-legacy: each draw.scratch) what the Desktop Bridge kept in private plugin data of this tool's records (page records, node marks, the file's owner claim) copied to shared, so Figma's cloud reads them; through a service started for it, idempotent, copies nothing else
  *   node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg's drawing run in Node, no Figma: each panel component's drawn shape; --check, the land's gate, red where this change moves one unsaid (offline-figma.mjs)
  *
  * Each leg says how many components came back the same of all, how many were measured, and its rows folded to causes (a
@@ -63,7 +64,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, PAGE_HOLDS, drawRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, PAGE_HOLDS, ADOPT, drawRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -1944,6 +1945,41 @@ export async function serviceForDraw(keys, { connected, start }) {
   return start();
 }
 
+/* Every target's file waited for until it is connected to the service or the wait is out, said: → { want, missing }. */
+async function connectedFiles(svc, targets, { files, say, wait, poll, sleep }) {
+  const want = targets.map((t) => t.scratch);
+  let have = svc.cloud ? want : [];
+  for (const t0 = Date.now(); !svc.cloud; await sleep(poll)) {
+    try { have = await files(svc.port); } catch { have = []; }
+    if (want.every((k) => have.includes(k)) || Date.now() - t0 >= wait) break;
+  }
+  const missing = targets.filter((t) => !have.includes(t.scratch));
+  say(missing.length ? `== not connected after ${wait / 1000} s: ${missing.map((t) => `${t.label}'s ${t.scratch}`).join(', ')}: open it in Figma and run the Desktop Bridge plugin in it` : `== every file connected: ${want.join(', ')}`);
+  return { want, missing };
+}
+
+/* --adopt-legacy: what this tool recorded in the Desktop Bridge plugin's private plugin data copied to shared, in each
+   target's scratch file (to-figma's ADOPT), through the same service a draw uses, which is stopped at the end. The
+   copy runs through the bridge only: Figma's cloud cannot read private plugin data. targets [{ label, scratch }];
+   start() → { port, stop, borrowed? }; files(port); exec(svc, fileKey, code) → ADOPT's answer. 0 when every file was
+   adopted, 1 where one was not connected or refused. */
+export async function adoptAll(targets, { start, files, exec, say, wait = 60000, poll = 1000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+  let svc;
+  try { svc = await start(); } catch (e) { say(`no service for the run: ${e.message}`); return 1; }
+  let failed = false;
+  try {
+    const { missing } = await connectedFiles(svc, targets, { files, say, wait, poll, sleep });
+    for (const t of targets) {
+      if (missing.includes(t)) { failed = true; continue; }
+      try {
+        const r = await exec(svc, t.scratch, ADOPT);
+        say(`${t.label}: ${t.scratch}: ${r.pages} page record(s), ${r.nodes} node mark(s)${r.owner ? ' and the owner claim' : ''} copied to shared plugin data${r.pages + r.nodes + r.owner ? '' : ' (nothing left to copy)'}`);
+      } catch (e) { failed = true; say(`${t.label}: ${t.scratch}: not adopted: ${e.message}`); }
+    }
+  } finally { await svc.stop(); }
+  return failed ? 1 : 0;
+}
+
 export async function drawAll(targets, { start, files, run, say, extra = [], wait = 60000, poll = 1000, now = () => new Date(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   const hhmm = () => now().toTimeString().slice(0, 5);
   let svc;
@@ -1953,14 +1989,7 @@ export async function drawAll(targets, { start, files, run, say, extra = [], wai
     say(svc.cloud ? `== ${hhmm()} drawing through Figma's cloud: no service, no Figma app` : svc.borrowed ? `== ${hhmm()} the service on port ${svc.port}, every file already connected to it, borrowed (left running)` : `== ${hhmm()} a service for the run on port ${svc.port}`);
     // every file waited for until it is connected or the wait is out; one still missing then is its draw's probe's to refuse
     // (in the cloud, none is waited for: each draw asks the cloud's sign-in itself)
-    const want = targets.map((t) => t.scratch);
-    let have = svc.cloud ? want : [];
-    for (const t0 = Date.now(); !svc.cloud; await sleep(poll)) {
-      try { have = await files(svc.port); } catch { have = []; }
-      if (want.every((k) => have.includes(k)) || Date.now() - t0 >= wait) break;
-    }
-    const missing = targets.filter((t) => !have.includes(t.scratch));
-    say(missing.length ? `== not connected after ${wait / 1000} s: ${missing.map((t) => `${t.label}'s ${t.scratch}`).join(', ')}: open it in Figma and run the Desktop Bridge plugin in it` : `== every file connected: ${want.join(', ')}`);
+    const { want, missing } = await connectedFiles(svc, targets, { files, say, wait, poll, sleep });
     let fails = 0;
     for (const t of targets) {
       const args = ['--project', t.label, '--draw', t.scratch, '--panel', '--held-out', ...extra];
@@ -2205,6 +2234,28 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(await offlineRun(all.split(',').filter(Boolean), { check }));
   }
 
+  if (argv.includes('--adopt-legacy')) {
+    // what the bridge's private plugin data holds of this tool's records, copied to shared (adoptAll): one library's file
+    // (--project <label> <fileKey>) or each library's draw.scratch (--projects a,b), through a service started for it
+    flag('--adopt-legacy');
+    const usage = 'usage: eval.mjs --project <label> --adopt-legacy <scratch fileKey>\n       eval.mjs --projects <label,label…> --adopt-legacy   each library\'s draw.scratch';
+    const projects = req('../snapshot/projects.cjs'), one = opt('--project');
+    let targets;
+    if (all && !one && !argv.length) {
+      const t = drawTargets(all.split(',').filter(Boolean), (label) => { const w = projects.layout(null, label); return w.error ? { error: w.error } : { scratch: ((libraryOf(label).lib || {}).draw || {}).scratch, panel: true }; });
+      if (t.error) { console.error(t.error); process.exit(2); }
+      targets = t.targets;
+    } else if (one && !all && argv.length === 1 && !argv[0].startsWith('-')) {
+      const w = projects.layout(null, one);
+      if (w.error) { console.error(w.error); process.exit(2); }
+      targets = [{ label: one, scratch: argv[0] }];
+    } else { console.error(usage); process.exit(2); }
+    guardLabels(targets.map((t) => t.label));
+    const { statusOf, running, connectedService, figmaExec } = await import('../figma-audit/services.mjs');
+    const serviceLog = path.join((await import('node:os')).tmpdir(), `eval-adopt-service-${process.pid}.log`);
+    const say = (l) => console.log(l);
+    process.exit(await adoptAll(targets, { start: () => serviceForDraw(targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), exec: (svc, key, code) => figmaExec(svc, key, code, 120000), say }));
+  }
   if (all && argv.includes('--draw')) {
     // each library's panel into its draw.scratch, through one service started here and stopped at the end (drawAll); no
     // lock here: each draw is its own eval.mjs, which takes it
