@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.72.0 (2026-12-06): §D 0 question 2: a check dodged (code reshaped so it no longer sees it) is a finding like one loosened; a red is fixed at its cause; a piece called done with part unbuilt is one too.
 - 2.71.0 (2026-12-05): §28: the exit sweep's kinds gain a waiver naming the closing stage (refused by `bin/status --exit`), an unlisted file, a flaky test, a stale README; counts by kind on the exit's log line; every per-batch review asked for them.
 - 2.70.0 (2026-12-05): §8: a toolkit session files a gap in another session's path with `bin/report open`, as the reporter `toolkit`, done once settled (round-trip's report: such gaps travelled as untracked messages). The user agreed.
 - 2.69.1 (2026-12-05): §28: a plan's head counts non-blank lines (round-trip's trial: one success line pushed a head to 81).

@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.71.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.72.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -129,9 +129,12 @@ correctness**, because a check only sees what it measures:
 
 1. **Is any job done twice** — in two projects, in a project and the toolkit,
    in a skill and a tool (§D 1, §D 2)?
-2. **Was any check loosened** — a tolerance, a slack, a bound or a waiver
-   widened, a gate deleted — to make it pass? A loosening is a finding to
-   report, never a fix.
+2. **Was any check loosened or dodged** — a tolerance, a slack, a bound or a
+   waiver widened, a gate deleted, or the code reshaped so the check no longer
+   sees it (a rename, a split line, a moved string) — to make it pass? A red is
+   fixed at its cause: in the code it caught, or in the check where the check
+   is wrong. A loosening or a dodge is a finding to report, never a fix. A
+   piece called done with part of it unbuilt is a finding too.
 3. **Did run time or cost grow** — compared before and after on the same
    input, the way output is compared?
 4. **Does anything the toolkit claims lack a trigger** — a *reviewed* with no
