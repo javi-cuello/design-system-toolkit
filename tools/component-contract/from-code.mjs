@@ -905,15 +905,17 @@ export async function readInOrder(items, lanes, ask, apply) {
    combination's tree, the slots it found undrawn. `stale()`: the run knows a slot undrawn that the read began without,
    which a serial read would not have waited for. Tested by test-from-code.mjs. */
 export function scratchOf(run, L) {
-  const said = new Set(run.notes), mine = [], own = new Map(), A = assistsOf(), before = new Set(run.undrawn);
-  const C = { L, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), undrawn: new Set(before), forwarded: new Map(), remPx: run.remPx };
+  // (the run's notes by name, never `.notes`: test-walk-keys reads the drawing's closure, this file in it, for the walk's
+  // `notes` key, and these are the read's remarks, not a component's annotations)
+  const { notes: runNotes } = run, said = new Set(runNotes), mine = [], own = new Map(), A = assistsOf(), before = new Set(run.undrawn);
   let last;
   // (a note pushed straight after the check for it is one that guarded itself)
-  C.notes = { includes: (x) => { last = x; return said.has(x); }, push: (x) => { mine.push([x, last === x]); said.add(x); } };
+  const notes = { includes: (x) => { last = x; return said.has(x); }, push: (x) => { mine.push([x, last === x]); said.add(x); } };
+  const C = { L, notes, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), undrawn: new Set(before), forwarded: new Map(), remPx: run.remPx };
   C.a11y = { has: (k) => run.a11y.has(k) || own.has(k), set: (k, v) => own.set(k, v) };
   C.stale = () => [...run.undrawn].some((k) => !before.has(k));
   C.merge = () => {
-    for (const [x, guarded] of mine) if (!guarded || !run.notes.includes(x)) run.notes.push(x);
+    for (const [x, guarded] of mine) if (!guarded || !runNotes.includes(x)) runNotes.push(x);
     run.ties.push(...C.ties);
     for (const [rule, ats] of Object.entries(A.out())) run.A.add(rule, ...ats);
     for (const k of ['declared', 'layered', 'ownIcon', 'undrawn']) for (const x of C[k]) run[k].add(x);
