@@ -100,6 +100,13 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   turns = 0; n = 0;
   const unchecked = cloudExec('K', 't', { read: store, run: counted(agent((cs) => { n++; return cs.map((c) => ({ fileKey: 'K', code: n === 1 ? c.code.replace(/if \(__hash\(__src\) !== "[0-9a-f]+"\) return [^\n]*\n/, '').replaceAll('if (__hash(b) !== h) return', 'if (false) return').replace('"Flaky2"', '"Flakz2"') : c.code })); })) });
   ok('…and one whose checker lines were altered (it ran unchecked) is never read, and made again', JSON.stringify(await unchecked(codeOf('Flaky2'))) === JSON.stringify({ name: 'Flaky2', sum: 3002 }) && turns === 2, turns);
+  // (2026-12-06, live: a 34 KB part mis-copied three times over) the parts a turn held to their hashes are kept though
+  // another was not, so the next turn carries only what is missing, and answers
+  turns = 0; n = 0; const sent = [];
+  const partial = cloudExec('K', 't', { read: store, run: counted(agent((cs) => { n++; sent.push(cs.reduce((t, c) => t + c.code.length, 0));
+    return cs.map((c, i) => ({ fileKey: 'K', code: n === 1 && i === 0 ? c.code.replace('keepme 7;', 'keepme 8;') : c.code })); })) });
+  const big = codeOf('Partial', '\n' + Array.from({ length: 3000 }, (_, i) => `const k${i} = ${i}; // keepme ${i}; ${'z '.repeat(i % 11)}`).join('\n'));
+  ok('a turn with one part mis-copied keeps the others, and the next carries far less, and answers', JSON.stringify(await partial(big)) === JSON.stringify({ name: 'Partial', sum: 3002 }) && turns === 2 && sent[1] < sent[0] / 2, { turns, sent });
   // a call made twice, or in another file: refused, nothing it answered read
   const refusal = async (alter) => { try { await cloudExec('K', 't', { read: store, run: agent(alter) })(codeOf('Twice')); return null; } catch (e) { return e.message; } };
   { const m = await refusal((cs) => [...cs, cs.at(-1)].map((c) => ({ fileKey: 'K', code: c.code }))) || '';

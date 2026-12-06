@@ -92,7 +92,9 @@ export function callsFor(code, kept = new Set(), run = 'r', { keep = true, cap =
   const want = [...new Set(order)].filter((h) => !keep || !kept.has(h)).map((h) => all[order.indexOf(h)]);
   const runHead = (inline) => `${HASH}\n${OPEN}\nconst __in = new Map([${inline.map(carried).join(',\n')}]);\n`;
   const runTail = `const __order = ${JSON.stringify(order)};
-for (const [h, f] of __in) { const b = __open(f); if (__hash(b) !== h) return { __cloud: 'refused', why: 'part ' + h + ' was not copied exactly (it hashes to ' + __hash(b) + ')' }; __in.set(h, b); }
+const __bad = [];
+for (const [h, f] of __in) { const b = __open(f); if (__hash(b) !== h) { __bad.push(h + ' (it hashes to ' + __hash(b) + ')'); continue; } __in.set(h, b);${keep ? ` figma.root.setSharedPluginData(${Q}, 'part ' + h, b);` : ''} }
+if (__bad.length) return { __cloud: 'refused', why: 'part ' + __bad.join(', part ') + ' was not copied exactly${keep ? ' (the others kept)' : ''}' };
 let __src = '';
 for (const h of __order) { const b = __in.has(h) ? __in.get(h) : figma.root.getSharedPluginData(${Q}, 'part ' + h); if (!b) return { __cloud: 'missing', part: h }; if (__hash(b) !== h) return { __cloud: 'refused', why: 'kept part ' + h + ' does not hash to its name' }; __src += b; }
 if (__hash(__src) !== ${JSON.stringify(whole)}) return { __cloud: 'refused', why: 'the code joined does not hash to ${whole}' };
@@ -115,8 +117,9 @@ return { __cloud: 'kept', run: ${JSON.stringify(run)}, n: __n };` : `return { __
     while (inline.length && n + wire(inline[0]) + 60 <= cap) { n += wire(inline[0]) + 60; batch.push(inline.shift()); }
     if (!batch.length) throw new Error('a part does not fit a call');
     calls.push({ keeps: batch.map(codeHash), code: `${HASH}\n${OPEN}\nconst __in = [${batch.map(carried).join(',\n')}];
-for (const [h, f] of __in) { const b = __open(f); if (__hash(b) !== h) return { __cloud: 'refused', why: 'part ' + h + ' was not copied exactly (it hashes to ' + __hash(b) + ')' }; }
-for (const [h, f] of __in) figma.root.setSharedPluginData(${Q}, 'part ' + h, __open(f));
+const __bad = [];
+for (const [h, f] of __in) { const b = __open(f); if (__hash(b) !== h) { __bad.push(h + ' (it hashes to ' + __hash(b) + ')'); continue; } figma.root.setSharedPluginData(${Q}, 'part ' + h, b); }
+if (__bad.length) return { __cloud: 'refused', why: 'part ' + __bad.join(', part ') + ' was not copied exactly (the others kept)' };
 return { __cloud: 'kept parts', parts: __in.map((x) => x[0]) };` });
   }
   // (it keeps what it carried too, once it holds to its hash: a part shared with a later code is never copied twice)
@@ -400,6 +403,9 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
         why = e.message.replace(/^refused: /, '');
       }
       say(null, calls, `made again: ${why}`);
+      // (each part a call held to its hash is kept even when another was not: the file's own list, read again, so the
+      // next turn carries only what is still missing; a part is held to its hash again wherever it is used)
+      if (keep) { try { kept = (await read(fileKey, token)).parts; } catch { /* the list as it was */ } }
       if (attempt >= tries) throw Object.assign(new Error(`refused: ${why} (${tries} tries)`), { mistyped: true });
     }
   };
