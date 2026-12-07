@@ -2437,6 +2437,14 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // row handed on for eval.mjs to draw it again; never a bare plugin_timeout
   // (where the file stands read once after a timeout, bounded: unanswered too, or a drawing holding it, Figma busy; answered
   // with the file free, the read itself outran its time, said as that, a failure, never busy on every run)
+  { const { walkedWhole } = await import('./to-figma.mjs');
+    let n = 0; const whole = await walkedWhole(async () => (++n === 1 ? { unanswered: 3, unread: [{ id: '1:2', kind: 'main component' }] } : { components: [1] }));
+    ok('walkedWhole: a walk that gave up on a layer is read once more, and the whole one taken', n === 2 && whole && !whole.unanswered && whole.components.length === 1, n);
+    let m = 0, said = null; await walkedWhole(async () => { m++; return { unanswered: 2, unread: [{ id: '1:2', kind: 'main component' }] }; }).catch((e) => { said = e; });
+    ok('walkedWhole: given up on twice, it is refused as Figma busy, never measured', m === 2 && said && /Figma busy/.test(said.message) && said.unanswered && /main component 1:2/.test(said.message), said && said.message);
+    let k = 0; await walkedWhole(async () => { k++; return { components: [] }; });
+    ok('walkedWhole: a whole walk is read once', k === 1, k);
+  }
   { const { busyRead } = await import('./to-figma.mjs');
     { const { figmaFault, unansweredOf } = await import('./to-figma.mjs');
       const e = figmaFault(new Error('use_figma answered with no result: An unexpected error occurred. Figma Debug UUID: 0bf1fe60-49ea-431d-9f2d-023400085453'), 'the drawing');

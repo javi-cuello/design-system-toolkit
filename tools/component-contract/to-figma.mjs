@@ -3555,6 +3555,19 @@ export const figmaFault = (e, what) => {
   const id = ((e.message || '').match(/Debug UUID: ([0-9a-f-]+)/i) || [])[1];
   return Object.assign(e, { unanswered: [`${what} (no answer: Figma's own error, "An unexpected error occurred"${id ? `, debug id ${id}` : ''})`] });
 };
+/* The walk of a drawn set read whole: one that gave up on a layer (the walk's `unanswered`, a main or a layer Figma left
+   unanswered past its wait) recorded it as nothing there, and the readback scored those as differences: 111 instance rows
+   of carbon's Accordion item and 62 of atlassian's said "drawn: none" while the drawing held every one, read whole once
+   asked again (2026-12-07). It is read once more; given up on again, it is refused as Figma busy, never measured. */
+export const walkedWhole = async (once) => {
+  let live = await once();
+  if (live && live.unanswered) live = await once();
+  if (live && live.unanswered) {
+    const where = (live.unread || []).slice(0, 3).map((u) => `${u.kind} ${u.id}`).join(', ');
+    throw Object.assign(new Error(`refused: Figma busy: the walk of the drawn set left ${live.unanswered} read(s) unanswered twice (${where}); it was not measured`), { unanswered: [`the walk of the drawn set (no answer: ${live.unanswered} read(s) given up on, twice)`] });
+  }
+  return live;
+};
 export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
   try { return await exec(code, ms); } catch (first) {
     let e = first;
@@ -3992,7 +4005,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // each step timed: the reads in Figma, and the derive, compare and geometry in Node
     let tr = Date.now(), readMs = 0, geoMs = 0;
     // (each read bounded: one Figma leaves unanswered refused as Figma busy, its row printed for eval.mjs, busyRead)
-    const read = (what) => { const r = busyRead((code, ms) => exec(code, into, ms), what); return (code, ms) => r(code, ms).catch((e) => { figmaFault(e, what); if (!e.unanswered && !e.outran) throw e; return new Promise(() => process.stderr.write(`${e.message}\n`, () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1)))); }); };
+    const read = (what) => { const r = busyRead((code, ms) => exec(code, into, ms), what); return (code, ms) => r(code, ms).catch((e) => { figmaFault(e, what); if (!e.unanswered && !e.outran) throw e; return stop(e); }); };
+    const stop = (e) => new Promise(() => process.stderr.write(`${e.message}\n`, () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1))));
     const drawn = await read('the drawing read back')(`const DATA_NS = ${DQ}; return (${READBACK.toString()})(${JSON.stringify(p.name)}, ${JSON.stringify(target)}, ${JSON.stringify(pageName)});`, 60000);
     readMs += Date.now() - tr;
     if (drawn.missing) { console.error(drawn.missing); process.exit(1); }
@@ -4020,7 +4034,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const viaFigma = async () => {
         const id = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
-        return id && { id, live: await read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};\n${walk}\nreturn __headless();`, 120000) };
+        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};\n${walk}\nreturn __headless();`, 120000)).catch(stop) };
       };
       const { readDrawn, readOverRest } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
