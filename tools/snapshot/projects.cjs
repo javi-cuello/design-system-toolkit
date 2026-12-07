@@ -888,12 +888,15 @@ function codeProfile(house, fw) {
 
 // The WCAG level an accessibility target names (`WCAG 2.2 AA`, `wcag 2.1 aaa`), as a word of its own; null for none
 function a11yLevelOf(target) { const m = String(target || '').match(/(?<![\w])(a{1,3})(?![\w])/i); return m ? m[1].toUpperCase() : null; }
-function flatSettings(house, lib, naming = {}, a11yTarget = null) {
+function flatSettings(house, lib, naming = {}, a11yTarget = null, kinds = null) {
   const t = Object.assign({}, housePreferences(), naming);
   for (const sec of SECTIONS) Object.assign(t, house[sec] || {}, lib[sec] || {});
   // The project's WCAG target, stated once at the top of its audit-settings, over the house's; its level picks the row
   // of wcagLevels that sets the target size (unless the library states its own minTarget) and the text contrast minimums
   if (typeof a11yTarget === 'string' && a11yTarget.trim()) t.a11yTarget = a11yTarget.trim();
+  // the project's Component kinds table (tools/shared/kb-facts.mjs componentKinds), so the audit gives a set the kind
+  // figma-component-descriptions gives it
+  if (kinds && typeof kinds === 'object' && Object.keys(kinds).length) t.componentKinds = kinds;
   // which components keys the library states itself, so a minimum it states is held as its own, not as the house's reference
   t.stated = Object.keys(lib.components || {});
   if (typeof t.a11yTarget === 'string') {
@@ -984,6 +987,9 @@ function auditContext(contextDoc, settingsPath = SETTINGS) {
   const routed = libraryRoles(contextDoc);
   errors.push(...routed.errors);
   const own = (settings && settings.libraries) || {};
+  // the project's Component kinds rows (a set → its KB kind), read by kb-facts.mjs, the one reader
+  let kinds = null;
+  try { kinds = require('../shared/kb-facts.mjs').componentKinds(md); } catch (e) { errors.push(e.message); }
   // the project's WCAG target, one for the project (audit-keys project.a11yTarget); absent or empty, the house's
   const target = settings && settings.a11yTarget;
   if (target != null && typeof target !== 'string') errors.push('audit-settings a11yTarget is not text ("WCAG 2.2 AA")');
@@ -998,7 +1004,7 @@ function auditContext(contextDoc, settingsPath = SETTINGS) {
       name: lib.name || routed.names[key] || key,
       sourceLibrary: routed.tokens,
       optionOrder: Object.assign({}, house.optionOrder || {}, lib.optionOrder || {}),
-      tokens: flatSettings(house, lib, naming, target),
+      tokens: flatSettings(house, lib, naming, target, kinds),
       // what the house knows of the framework the library's code is built on (audit-defaults
       // `frameworks`, keyed by `framework`): a fact of the framework, stated once for every project on it
       frameworkProfile: (lib.framework && (house.frameworks || {})[lib.framework]) || {},
@@ -1032,7 +1038,7 @@ function auditContext(contextDoc, settingsPath = SETTINGS) {
   const files = Object.fromEntries(routed.all.filter((key) => !libraries[key]).map((key) => {
     const lib = own[key] || {};
     return [key, { name: lib.name || routed.names[key] || null, roles: routed.rolesOf[key],
-                   optionOrder: Object.assign({}, house.optionOrder || {}, lib.optionOrder || {}), tokens: flatSettings(house, lib, naming, target) }];
+                   optionOrder: Object.assign({}, house.optionOrder || {}, lib.optionOrder || {}), tokens: flatSettings(house, lib, naming, target, kinds) }];
   }));
   // (and the tokens library's own settings over the house's, routed with that role whether or not it holds components:
   // what the token build reads, tokenSettings)

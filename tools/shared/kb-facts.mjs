@@ -102,23 +102,25 @@ export function componentBlocks(root) {
 
 /* The kind a component is: its row in the project's Component kinds, where it has one (a row naming a kind the knowledge
    base has no page for is null: a KB gap, never the name's guess), else the page its name names, as a slug
-   (`Text input` → text-input). */
+   (`Text input` → text-input). The scanner (skills/figma-components-audit/scanner/audit.js) runs these three in Figma,
+   which imports nothing, as copies held to them character for character by its tests/test-audit.mjs: keep them to
+   what Figma's sandbox runs (hasOwnProperty, not Object.hasOwn). */
 export const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export function kindRow(name, kinds) {
   if (!kinds) return null;
-  if (Object.hasOwn(kinds, name)) return kinds[name];
+  if (Object.prototype.hasOwnProperty.call(kinds, name)) return kinds[name];
   const slug = slugOf(name), key = Object.keys(kinds).find((k) => slugOf(k) === slug);
   return key ? kinds[key] : null;
 }
 export function kindOf(name, blocks, kinds = null) {
   const row = kindRow(name, kinds);
-  if (row && row.kind) return Object.hasOwn(blocks, row.kind) ? row.kind : null;
+  if (row && row.kind) return Object.prototype.hasOwnProperty.call(blocks, row.kind) ? row.kind : null;
   const slug = slugOf(name);
-  return Object.hasOwn(blocks, slug) ? slug : null;
+  return Object.prototype.hasOwnProperty.call(blocks, slug) ? slug : null;
 }
 
 /* `Prop=Value → attr` entries, `;`-separated, as a Component kinds States cell writes them (backticks gone). */
-function statesOf(cell) {
+export function statesOf(cell) {
   return String(cell || '').split(';').map((e) => e.trim()).filter(Boolean).map((e) => {
     const m = e.match(/^(.+?)(?:\s*=\s*(.+?))?\s*(?:→|->)\s*(\S+)$/);
     if (!m) throw new Error('Component kinds: a States entry is `Prop=Value → attribute`, not `' + e + '`');

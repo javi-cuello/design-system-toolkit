@@ -396,7 +396,8 @@ Figma maps no collection's modes to another's, so name matching is the available
 - **A shape is seen by any paint that stands out**: an outlined radio by its stroke, a filled icon by its fill.
 - **Opacity counts.** A paint's own opacity, and the layer's and every ancestor's, fade it before it is measured. A fill under a translucent layer (an 8% state layer) is composited through, never an opaque surface.
 - **An icon beside its label is not asked.** In an interactive set whose variant shows text, its icons repeat the label. 1.4.11 covers only graphics needed to understand, so it skips them.
-- **Borders only where they are the boundary.** A border is judged only in an interactive set whose knowledge-base kind is a form control. That is a kind with a form role or element: checkbox, radio, switch, text box, combo box, slider. A button's text identifies it, so its border is not required. The kind is the Accessibility section's source (`KB checkbox`), else the set's name as a slug. Where the border's own control fill already stands apart from the surface, the edge is visible and the border passes.
+- **Borders only where they are the boundary.** A border is judged only in an interactive set whose knowledge-base kind is a form control. That is a kind with a form role or element: checkbox, radio, switch, text box, combo box, slider. A button's text identifies it, so its border is not required.
+- **The kind** is the Accessibility section's source (`KB checkbox`). Else it is the set's row in the project's `Component kinds`, else its name as a slug, as `figma-component-descriptions` gives it. Where the border's own control fill already stands apart from the surface, the edge is visible and the border passes.
 - **Exempt**: disabled variants, and an icon library's own sets, whose colour is the instance's. A variant is disabled by its disabled axis at True, or its state axis at that axis's word.
 
 ### 3.7e Colour alone (WCAG 1.4.1)

@@ -1,4 +1,4 @@
-# Eval cases — figma-components-audit (v2.63.0)
+# Eval cases — figma-components-audit (v2.64.0)
 
 **Walked: 2026-12-06 for 2.60.0** — A148 added and executed: `node tests/test-audit.mjs` 165 of 165 (163 of 164 on the scanner before the change), `test-from-snapshot.mjs` 28 of 28 (the store's `:spread` and `clips` now mapped), `test-probes.mjs` green; A146's `unseen` list unchanged by this family; no other case reads effects' spread.
 
@@ -2123,3 +2123,10 @@ Assert: both faded icons and the icon under the 8% layer are raised; the offset 
 Negative: on 53d0511cd's scanner the eleven scanner assertions fail (184 of 195); the router test fails on its projects.cjs, and test-routes on its server.mjs.
 Traced: the independent review of f7e6ed70f and 53d0511cd, its ten items and the minTarget open item.
 Runs: node tests/test-audit.mjs — "an icon at 38% layer opacity…", "a ring offset past its blue parent…", "State=Disabled is exempt…", "an interactive set's icon beside its text label is skipped", "a page surface the file lacks is named…", "a private part's text…", "a run without the knowledge base's pages says so", "a minTarget the library states itself…"; node --test tools/snapshot/test-router.mjs; node tools/figma-audit/test-routes.mjs; node plugins/audit-lite/tests/test-audit-lite.mjs.
+
+## A152 · A set's kind is the project's Component kinds row, as the descriptions give it — WALKED 2026-12-07
+Fixture: A150's hand-built sets, plus a `Toggle` set with a faint border, run with `componentKinds` { Toggle → checkbox }, then with none; a context document with a `Component kinds` table (Toggle | Checkbox); the same document read by Audit lite's `settingsFor`.
+Assert: Toggle as checkbox has its border raised, unnamed it has none; the scanner's slugOf, kindRow and kindOf are `tools/shared/kb-facts.mjs`'s, character for character, unconditionally; `auditContext` puts the rows in `componentKinds`; Audit lite's settings equal the full audit's, a11yTarget included.
+Negative: on 4d9cec458's scanner the two scanner assertions fail; on its projects.cjs the router test fails; on its Audit lite the settings test fails (the target and the rows never reached them).
+Traced: the coordinator's review item 3, once figma-component-descriptions 1.26.1 moved the kind rule to kb-facts.mjs.
+Runs: node tests/test-audit.mjs — "the scanner's slugOf, kindRow and kindOf…", "a Component kinds row gives a set its kind…"; node --test tools/snapshot/test-router.mjs; node plugins/audit-lite/tests/test-audit-lite.mjs.

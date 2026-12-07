@@ -254,9 +254,22 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // them: the stored scan always, a live one when `const KBLOCKS` is prepended. Without them the checks that need a kind skip.
   const KB=(file&&file.kb&&typeof file.kb==="object")?file.kb:{};
   const hasKind=k=>!!k&&Object.prototype.hasOwnProperty.call(KB,k)&&Array.isArray(KB[k].parts);
-  // the kind a component is: the page its name names as a slug (`Text input` → text-input), tools/shared/kb-facts.mjs
-  // slugOf (figma-component-descriptions' rule), a copy because Figma imports nothing, held to it by tests/test-audit.mjs
+  // the kind a component is: its row in the project's Component kinds (TOK.componentKinds), else the page its name names
+  // as a slug, as figma-component-descriptions gives it. tools/shared/kb-facts.mjs slugOf, kindRow and kindOf, copies
+  // because Figma imports nothing, held to them character for character by tests/test-audit.mjs
   const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  function kindRow(name, kinds) {
+    if (!kinds) return null;
+    if (Object.prototype.hasOwnProperty.call(kinds, name)) return kinds[name];
+    const slug = slugOf(name), key = Object.keys(kinds).find((k) => slugOf(k) === slug);
+    return key ? kinds[key] : null;
+  }
+  function kindOf(name, blocks, kinds = null) {
+    const row = kindRow(name, kinds);
+    if (row && row.kind) return Object.prototype.hasOwnProperty.call(blocks, row.kind) ? row.kind : null;
+    const slug = slugOf(name);
+    return Object.prototype.hasOwnProperty.call(blocks, slug) ? slug : null;
+  }
   // The description's Accessibility section (figma-component-descriptions writes it): its keyed lines, and the KB kind
   // and part its sources name (`(source: KB checkbox › checkbox; WCAG 4.1.2)`)
   const a11ySection=d=>{ const ls=String(d||"").split(/\r?\n/); const i=ls.findIndex(l=>/^\s*#{1,6}\s*accessibility\s*:?\s*$/i.test(l)); if(i<0) return null;
@@ -264,7 +277,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     for(const l of ls.slice(i+1)){ if(/^\s*#{1,6}\s/.test(l)) break; const m=l.match(/^\s*[-*]?\s*([A-Z][A-Za-z]*)\s*:\s*(.*)$/); if(!m) continue; lines[m[1]]=m[2];
       const k=m[2].match(/source:\s*KB ([a-z0-9-]+)(?:\s*›\s*([^;)]+))?/); if(k&&!kind){ kind=k[1]; part=k[2]?k[2].trim():null; } }
     return {lines,kind,part}; };
-  const A11Y_KIND=set=>{ const s=a11ySection(set.descriptionMarkdown||set.description||""); if(s&&hasKind(s.kind)) return s.kind; const g=slugOf(set.name); return hasKind(g)?g:null; };
+  const A11Y_KIND=set=>{ const s=a11ySection(set.descriptionMarkdown||set.description||""); if(s&&hasKind(s.kind)) return s.kind; const g=kindOf(set.name,KB,TOK.componentKinds&&typeof TOK.componentKinds==="object"?TOK.componentKinds:null); return hasKind(g)?g:null; };
   // WAI-ARIA's form-control roles and HTML's form elements: a kind whose part is one has a boundary 1.4.11 asks to see
   const FORM_ROLE=/^(checkbox|radio|switch|textbox|combobox|searchbox|slider|spinbutton)$/, FORM_ELEMENT=/^(input|select|textarea)\b/;
   // the states the KB's kind takes, by the word a States line and a variant say them in

@@ -38,7 +38,8 @@ delete tokens.componentPages;
 const scanner = read(`${SCANNER}/audit.js`);
 // the knowledge base's component pages, which the scanner's kind checks read as KBLOCKS (a form control's border, the
 // Accessibility section), as the dashboard's service sends them ahead of a live scan
-const { componentBlocks } = await import(path.join(ROOT, 'tools/shared/kb-facts.mjs'));
+const kbFacts = await import(path.join(ROOT, 'tools/shared/kb-facts.mjs'));
+const { componentBlocks } = kbFacts;
 const KBLOCKS = componentBlocks(ROOT);
 const foundations = read(`${FOUNDATIONS}/foundations.js`);
 // The settings the scanner reads that the house does not set: each one's check is skipped, and the report says which.
@@ -95,6 +96,8 @@ const readers = [
   own('esc', projects.esc),
   'const housePreferences = () => LITE.naming;',
   ...['fenced', 'cells', 'walkRulings', 'rulingKey', 'rulingsOf', 'a11yLevelOf', 'flatSettings'].map((n) => own(n, projects[n])),
+  // the Component kinds table's one reader (tools/shared/kb-facts.mjs), so the scan gives a set the kind the full audit does
+  ...['slugOf', 'statesOf', 'componentKinds'].map((n) => own(n, kbFacts[n])),
 ].join('\n');
 // The judge's conventions and rulings lines, as the dashboard derives them.
 const judgeRules = read('tools/figma-audit/judge-rules.mjs').replace(/^export /gm, '');

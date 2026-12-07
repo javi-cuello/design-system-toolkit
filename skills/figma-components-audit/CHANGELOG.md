@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.64.0 (2026-12-07): a set's KB kind is the project's Component kinds row, else its name's page, as figma-component-descriptions gives it: kb-facts.mjs slugOf, kindRow and kindOf copied, held to it always (case A152).
 - 2.63.0 (2026-12-07): review round 1 of the WCAG checks: opacity counted, a ring past its parent, State=Disabled exempt, labelled icons skipped, unfound page surfaces named, private text skipped, KB pages always sent; minTarget stated is an error (case A151).
 - 2.62.0 (2026-12-07): five WCAG checks, in every mode, live and stored: non-text contrast, the focus ring's contrast and thickness, colour alone, contrast over the page surfaces, the Accessibility section against its kind (case A150).
 - 2.61.0 (2026-12-07): target size and text contrast minimums follow the project's `a11yTarget` (WCAG 2.2 AA where unset; 44px, 7:1, 4.5:1 at AAA); `accessibility|contrast` reads `textContrast` and `largeTextContrast` (case A149).

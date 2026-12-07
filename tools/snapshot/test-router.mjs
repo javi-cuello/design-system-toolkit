@@ -2317,6 +2317,8 @@ test('the project\'s a11yTarget picks the target size and text contrast from the
     assert.deepStrictEqual(pick(ctx.libraries.C.tokens), ['WCAG 2.2 AAA', 'AAA', 44, 7, 4.5], 'the context document\'s top-level a11yTarget reaches every library\'s settings');
     assert.strictEqual(ctx.tokenLibrary.a11yLevel, 'AAA');
     write({ a11yTarget: 'wcag 2.2 aaa', libraries: {} });
+    fs.appendFileSync(doc, '\n## Component kinds\n\n| Set | Kind |\n| --- | --- |\n| Toggle | Checkbox |\n');
+    assert.deepStrictEqual(contract.auditContext(doc).libraries.C.tokens.componentKinds, { Toggle: { kind: 'checkbox', part: null, name: null, states: [] } }, 'the Component kinds rows reach the settings, read by kb-facts.mjs');
     assert.strictEqual(contract.auditContext(doc).libraries.C.tokens.a11yLevel, 'AAA', 'the level is read in any case');
     write({ a11yTarget: 'WCAG 2.2 gold', libraries: {} });
     assert.ok(contract.auditContext(doc).errors.some((e) => /names no WCAG level/.test(e)), 'a target naming no level is refused, in words');

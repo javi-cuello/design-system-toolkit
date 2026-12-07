@@ -611,11 +611,18 @@ expect("a layer that is the same in every variant still fires when some forget i
   { const fx = fresh(); const ts = find(fx, "Button - CTA"); ts.children[0].width = 20; ts.children[0].height = 20;
     const TK = Object.assign({}, fx.settings.tokens, { focusState: "Focus", minTarget: 24, stated: ["minTarget"] });
     expect("a minTarget the library states itself makes the target finding an error", keyed(await run(fx, { tokens: TK }), "Button - CTA", /^accessibility\|target$/).map((x) => x.split(" | ")[1]), ["error accessibility"]); }
+  // a set named as no page, given its kind by the project's Component kinds row, is checked as that kind
+  const toggle = (kinds) => mini([aSet("Toggle", [variant("State=Rest", [leaf("FRAME", "Box", Object.assign({ width: 16, height: 16, fills: paint(1, 1, 1) }, stroke(0.85, 0.85, 0.85, 1)))])], states("Rest"))],
+    { file: { kb: KBX }, tokens: kinds ? { componentKinds: kinds } : {} });
+  expect("a Component kinds row gives a set its kind, as figma-component-descriptions does: Toggle as checkbox has its faint border raised, unnamed it has none",
+    [keyed(await go(toggle({ Toggle: { kind: "checkbox", part: null, name: null, states: [] } })), "Toggle", /^accessibility\|non-text\|/).length, keyed(await go(toggle(null)), "Toggle", /^accessibility\|non-text\|/).length], [1, 0]);
 }
-// the kind rule is tools/shared/kb-facts.mjs slugOf, copied into the scanner; held to it once the shared one exports it
+// the kind rule is tools/shared/kb-facts.mjs slugOf, kindRow and kindOf, copied into the scanner (Figma imports nothing)
 {
-  const shared = readFileSync(join(here, "..", "..", "..", "tools", "shared", "kb-facts.mjs"), "utf8").match(/export const slugOf = (.*);/);
-  if (shared) expect("the scanner's slugOf is kb-facts.mjs's, character for character", src.includes("const slugOf = " + shared[1] + ";"), true);
+  const kb = readFileSync(join(here, "..", "..", "..", "tools", "shared", "kb-facts.mjs"), "utf8");
+  const owned = [kb.match(/^export (const slugOf = .*;)$/m), kb.match(/^export (function kindRow\([\s\S]*?^})$/m), kb.match(/^export (function kindOf\([\s\S]*?^})$/m)];
+  const flat = (x) => x.replace(/\s+/g, " ");
+  expect("the scanner's slugOf, kindRow and kindOf are kb-facts.mjs's, character for character", owned.map((m) => !!m && flat(src).includes(flat(m[1]))), [true, true, true]);
 }
 // ---- figma-standard rule 33: a frame that holds layers uses auto layout --
 {

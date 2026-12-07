@@ -361,7 +361,8 @@
     },
     "derived": {
       "stated": "the components keys a library states itself, over the house's: a WCAG minimum the project states (nonTextContrast) makes its findings errors, the house's reference reviews",
-      "a11yLevel": "from a11yTarget (the project's, else the house's): the level it names, A, AA or AAA; a target naming none is read as AA",
+      "a11yLevel": "from a11yTarget (the project's, else the house's): the level it names, A, AA or AAA, in any case; auditContext refuses a target naming none",
+      "componentKinds": "from the context document's Component kinds tables (tools/shared/kb-facts.mjs componentKinds): a set's KB kind, so the audit and figma-component-descriptions give a set the same kind",
       "textContrast": "from the a11yLevel's row of wcagLevels: the text contrast minimum",
       "largeTextContrast": "from the a11yLevel's row of wcagLevels: the large-text contrast minimum (24px, or 18.66px bold)",
       "componentPages": "from finishedMarker and statusMarker, where a library sets none",
