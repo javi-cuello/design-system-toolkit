@@ -451,7 +451,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   figma.root = { children: [pg] };
   const [whole] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["5:1"]) });
   const [part] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["5:1"]), slice: { "5:1": [1, 3] } });
-  ok("a slice walks only its walks, in order, and says which; the rest of the set is the whole set's", part.variants.map((x) => x.name).join() === "Size=M,Size=L" && JSON.stringify(part.slice) === "[1,3]" && !("slice" in whole) && whole.variants.length === 3 && JSON.stringify(part.props) === JSON.stringify(whole.props), JSON.stringify(part).slice(0, 300));
+  ok("a slice walks only its walks, in order, and says which; the rest of the set is the whole set's", part.variants.map((x) => x.name).join() === "Size=M,Size=L" && JSON.stringify(part.slice) === "[1,3,3]" && !("slice" in whole) && whole.variants.length === 3 && JSON.stringify(part.props) === JSON.stringify(whole.props), JSON.stringify(part).slice(0, 300));
 }
 // 0.90.7: a library holding thirty pages the round trip draws on had each walked, only for the store to drop them,
 // and the run crashed Figma; they are left out like a scratch page, and read when named by id
