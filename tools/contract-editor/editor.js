@@ -701,10 +701,19 @@ function said(d) {
 // a field whose label is said by what is around it: kept for screen readers, not shown
 const quiet = (f) => { f.firstElementChild.classList.add('visually-hidden'); return f; };
 
-function closeOnScroll(pop) {
-  const onScroll = (ev) => { if (!pop.contains(ev.target)) pop.hidePopover(); };
-  requestAnimationFrame(() => { if (pop.matches(':popover-open')) addEventListener('scroll', onScroll, { capture: true, passive: true }); });
-  pop.addEventListener('toggle', (t) => { if (t.newState === 'closed') removeEventListener('scroll', onScroll, { capture: true }); }, { once: true });
+function closeOnScroll(pop, anchor) {
+  // only a scroll that moves its button: the page or a pane holding the button. A pane beside it scrolled by a redraw
+  // (the JSON pane, its value replaced) leaves the menu where it belongs; a slow machine heard that scroll a frame
+  // after the menu opened, and the menu closed under the click (CI, 2026-12-07)
+  const onScroll = (ev) => { if (!pop.contains(ev.target) && (!(ev.target instanceof Element) || ev.target.contains(anchor))) pop.hidePopover(); };
+  // heard from the next frame, past the scroll the opening itself caused; the listener and what removes it are added
+  // together, so a menu closed before that frame leaves none behind
+  requestAnimationFrame(() => {
+    if (!pop.matches(':popover-open')) return;
+    addEventListener('scroll', onScroll, { capture: true, passive: true });
+    const off = (t) => { if (t.newState === 'closed') { removeEventListener('scroll', onScroll, { capture: true }); pop.removeEventListener('toggle', off); } };
+    pop.addEventListener('toggle', off);
+  });
 }
 
 /*
@@ -726,7 +735,7 @@ function menu(button, id, items, { align = 'end' } = {}) {
       pop.dataset.placed = '';
       const first = pop.querySelector('button:not(:disabled)');
       if (first) first.focus();
-      closeOnScroll(pop);
+      closeOnScroll(pop, button);
     } });
   button.setAttribute('popovertarget', id);
   return [button, pop];
@@ -967,7 +976,7 @@ function picker(label, list, value, set, { none = 'Choose a token', noun = 'toke
     const chosenAt = options().findIndex((o) => o.getAttribute('aria-selected') === 'true');
     keyed.focus({ preventScroll: true });
     if (chosenAt >= 0) activate(chosenAt);
-    closeOnScroll(pop);
+    closeOnScroll(pop, button);
   } }, search, listbox);
   // a chevron says it opens a menu, as a select's does; the × sits before it
   const chevron = withIcon(el('span', { class: 'ce-picker__chevron', 'aria-hidden': 'true' }), 'chevron');

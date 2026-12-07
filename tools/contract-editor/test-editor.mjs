@@ -302,7 +302,13 @@ try {
   // the row's menu: the drag's single-pointer twin (WCAG 2.5.7)
   await js(`document.querySelector('[data-more]').click()`);
   ok('the menu opens on Edit, with the moves after it', await js(`document.activeElement.matches('.ce-menu button') && document.activeElement.textContent === 'Edit'`));
-  await new Promise((r) => setTimeout(r, 50));
+  // two frames on, the menu hears scrolls (closeOnScroll waits one)
+  const frames = () => js(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);
+  await frames();
+  // a pane that does not hold its button, scrolled by a redraw (the JSON pane's value replaced), leaves it open: a slow
+  // machine heard that scroll a frame after the Figma menu opened, and the menu closed under the click (CI, 2026-12-07)
+  await js(`document.querySelector('[data-json]').dispatchEvent(new Event('scroll'))`);
+  ok('a row menu stays open when a pane beside it scrolls, the JSON pane redrawn', await js(`!!document.querySelector('.ce-menu:popover-open')`));
   await js(`document.dispatchEvent(new Event('scroll'))`);
   ok('a row menu closes when the page behind it scrolls', !(await js(`!!document.querySelector('.ce-menu:popover-open')`)));
   await js(`document.querySelector('[data-more]').click()`);
@@ -1209,10 +1215,10 @@ try {
         await js(`document.querySelector('[data-new]').click()`);
         if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
         await js(`(() => { const f = document.querySelector('[data-component]'); f.value = 'Badge'; f.dispatchEvent(new Event('input')); })()`);
-        // the menu is drawn once, as it opens, from what the page holds then: a slower machine (CI, 2026-11-12) opened it
-        // before the name was taken in, so it is opened again until the page has caught up, or 10 s have passed
+        // read as it opens: the name is taken in at once. It once closed again under a slow machine's late scroll of the
+        // JSON pane (CI, 2026-11-12 and 2026-12-07), which a pane beside the menu no longer does (closeOnScroll)
         const proposeMenu = `[...document.querySelectorAll('#figma-menu:popover-open button')].map(b => b.textContent).join('|')`;
-        await waitFor(tab, `(() => { const m = document.querySelector('#figma-menu'); if (m.matches(':popover-open')) m.hidePopover(); document.querySelector('[data-figma-menu]').click(); return ${proposeMenu} === 'Pull from Figma|Propose to Figma'; })()`, { timeout: 10000, every: 250 }).catch(() => {});
+        await js(`document.querySelector('[data-figma-menu]').click()`);
         ok('an unlinked draft of a component the library has offers Pull and Propose', await js(proposeMenu) === 'Pull from Figma|Propose to Figma');
         await js(`[...document.querySelectorAll('#figma-menu button')].find(b => b.firstChild.textContent === 'Propose to Figma').click()`);
         ok('proposing downloads the change for review', /Downloaded badge\.proposal\.json/.test(await js(`new Promise(r => requestAnimationFrame(() => r(document.querySelector('[data-status]').textContent)))`)));
