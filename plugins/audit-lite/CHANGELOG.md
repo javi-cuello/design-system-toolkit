@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.4] - 2026-12-07
+### Changed
+- The snapshot plugin's facts mode is its 0.117.0 (a call that walks for a time); nothing the audit reports changes.
+
 ## [0.25.3] - 2026-12-07
 ### Changed
 - The snapshot plugin's facts mode is its 0.116.1: the variables the components bind are read layer by layer, none held (a list of every layer ran Figma's cloud out of memory), the same ids; its 0.115.0 and 0.116.0 (a flipped tree's exposed instances, a large set walked in slices) change nothing the audit reports.

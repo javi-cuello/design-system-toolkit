@@ -14,7 +14,7 @@ const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVar
 const findById = async (id) => { const find = (x) => { if (!x) return null; if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of (figma.root || {}).children || []) { const f = find(pg); if (f) return f; } return null; };
 figma.getNodeByIdAsync = findById;
 const ctx = vm.createContext({ figma, console, setTimeout, clearTimeout });
-const { boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow } = vm.runInContext(src + "\n;({ boundOn, timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
+const { cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow } = vm.runInContext(src + "\n;({ cutShortNow: () => cutShort, boundOn, timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? name + "\n" + why : name); console.log("ok", name); };
@@ -441,6 +441,20 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
     await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["3:1"]) });
     ok("a run naming its components' ids finds them by id, walking no page's nodes (0.114.1: a large file's findAll ran Figma's cloud runtime out)", walked === 0, walked); }
   ok("a page rule does not reach a scratch page; a run naming a component's id reads it", byPage.map((c) => c.page).join() === "Chip" && byId.map((c) => c.page).join() === "🚧 scratch");
+}
+// 0.117.0: a call past its time stops before its next walk (never its first), says where, and leaves the later sets
+{
+  const v = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, x: 0, y: 0, children: [], componentPropertyDefinitions: {} });
+  const mk = (id, n) => { const set = { type: "COMPONENT_SET", name: "S" + id, id, width: 120, height: 20, children: [...Array(n)].map((_, i) => v("Size=" + i, id + "." + i)), componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "0", variantOptions: [...Array(n)].map((_, i) => String(i)) } } }; for (const c of set.children) c.parent = set; return set; };
+  const a = mk("6:1", 3), b = mk("6:2", 2);
+  const pg = { type: "PAGE", id: "page:T", name: "T", children: [a, b] }; a.parent = pg; b.parent = pg; pg.findAll = (f) => pg.children.filter(f);
+  figma.root = { children: [pg] };
+  const out = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), until: Date.now() - 1 });
+  ok("past its time a call walks one, stops, says where with the set's whole count, and leaves the later set", out.length === 1 && out[0].variants.length === 1 && JSON.stringify(out[0].slice) === "[0,1,3]" && JSON.stringify(cutShortNow()) === JSON.stringify({ id: "6:1", at: 1, of: 3 }), JSON.stringify(out.map((c) => [c.id, c.slice])) + JSON.stringify(cutShortNow()));
+  const rest = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), slice: { "6:1": [1, 3] } });
+  ok("…the rest taken up from that walk, the later set whole", rest.length === 2 && JSON.stringify(rest[0].slice) === "[1,3,3]" && rest[1].variants.length === 2 && !rest[1].slice && cutShortNow() === null);
+  const early = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), slice: { "6:1": [2, 3] }, until: Date.now() - 1 });
+  ok("…a call that stops at a set's first walk for it records nothing of that set", early.length === 1 && early[0].id === "6:1" && JSON.stringify(cutShortNow()) === JSON.stringify({ id: "6:2", at: 0, of: 2 }), JSON.stringify(early.map((c) => c.id)) + JSON.stringify(cutShortNow()));
 }
 // 0.116.1: the bound variables read layer by layer, none held (findAll() ran Figma's cloud out of memory): the same ids,
 // a variant's, a nested layer's fill and stroke, an instance's insides and a lone component's, a scratch-free page

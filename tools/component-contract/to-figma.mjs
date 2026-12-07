@@ -47,7 +47,7 @@ import { geometry, knownOf, mainsIn, releaseOf, openedAs, oldestRelease } from '
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
-import { NS as DATA_NS } from './cloud-draw.mjs';
+import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 
 import { realpathSync } from 'node:fs';
 const req = createRequire(import.meta.url);
@@ -2988,10 +2988,10 @@ export const UNRECORDED = `const __u = []; for (const pg of figma.root.children)
 export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   // one drawing at a time in the file, asked before any page is made or shown: a run the runner gave up on goes on in
   // Figma, and two at once tangled the record. A run is alive while it beats (each Figma call it makes); one silent
-  // for a minute is taken as stalled. The token is taken at once, so no run starts between the asking and the taking
+  // past LAPSE (cloud-draw.mjs) is taken as stalled. The token is taken at once, so no run starts between the asking and the taking
   const __beat = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIVATE('figma.root', 'to-figma-beat')} || 0);
   const __running = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0, +${PRIVATE('figma.root', 'to-figma-running')} || 0);
-  if (__running && Date.now() - Math.max(__beat, __running) < 60000) return { refused: 'another drawing is still running in this file (last heard ' + Math.round((Date.now() - Math.max(__beat, __running)) / 1000) + ' s ago); wait for it' };
+  if (__running && Date.now() - Math.max(__beat, __running) < ${LAPSE}) return { refused: 'another drawing is still running in this file (last heard ' + Math.round((Date.now() - Math.max(__beat, __running)) / 1000) + ' s ago); wait for it' };
   // this run's token: a stalled run that wakes after a newer one began finds the token changed and records nothing
   const __token = ${token === null ? 'Date.now()' : Number(token)}; figma.root.setSharedPluginData(${DQ}, 'to-figma-running', String(__token));
   // where it is, for the runner (the drawing's own steps follow, RUNTIME's step)
@@ -3154,7 +3154,7 @@ export const AFTER = (name) => `{
 export const PATCH_BEFORE = (target) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   const __beat = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIVATE('figma.root', 'to-figma-beat')} || 0);
   const __running = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0, +${PRIVATE('figma.root', 'to-figma-running')} || 0);
-  if (__running && Date.now() - Math.max(__beat, __running) < 60000) return { refused: 'another drawing is still running in this file; wait for it' };
+  if (__running && Date.now() - Math.max(__beat, __running) < ${LAPSE}) return { refused: 'another drawing is still running in this file; wait for it' };
   const __token = Date.now(); figma.root.setSharedPluginData(${DQ}, 'to-figma-running', String(__token));
   figma.root.setSharedPluginData(${DQ}, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the set to update, before the drawing'); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));
   const __release = () => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === String(__token)) figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); };

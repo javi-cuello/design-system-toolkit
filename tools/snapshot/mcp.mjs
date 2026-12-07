@@ -36,7 +36,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { NS as DRAW_NS } from '../component-contract/cloud-draw.mjs';
+import { NS as DRAW_NS, LAPSE } from '../component-contract/cloud-draw.mjs';
 
 const require = createRequire(import.meta.url);
 const { limited } = require('../shared/figma-rest.cjs');
@@ -323,6 +323,10 @@ __put('shared', [...sharedNames]); __put('read', Object.values(varCache).filter(
 ${LEAVE}
 %ICONS%
 ${written(`{ tokens, unanswered, unread, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, ...(Object.keys(iconGroups).length && { iconGroups }), ...(Object.keys(iconDescriptions).length && { iconDescriptions }) }`, ', sets: __payload.sets.length')}}`;
+/* A part's time for its walks: past it, the part stops before its next walk and says where, and bridged makes the rest
+   a part of its own. Figma's cloud ends a call at about 200 s (measured 2026-12-07); what is left covers writing the
+   holder (a part of 483 walks wrote ~0.6 MB) and the time a call takes to start. */
+export const BUDGET = 120000;
 const PART = `
 ${HANDOVER}
 ${TAG}
@@ -334,8 +338,11 @@ const __groups = [];
 unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); return Array.prototype.push.apply(this, xs); };
 const __names = new Set(__PAGES.map((i) => figma.root.children[i].name));
 const __sets = ${PLANNED}.filter((pg) => __PAGES.includes(pg.index)).flatMap((pg) => pg.sets.filter((s) => !__SCOPE || __SCOPE.includes(s.id)).map((s) => s.id));
-const __components = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: { test: (n) => __names.has(n) }, scope: new Set(__sets), slice: __SLICE });
-${written('{ components: __components, sets: __sets, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread }', ', components: __components.length', LEAVE)}`;
+const __components = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: { test: (n) => __names.has(n) }, scope: new Set(__sets), slice: __SLICE, until: __t0 + ${BUDGET} });
+// (stopped for its time: the sets it walked, the one it stopped in among them where it walked any of it)
+const __stopped = cutShort;
+const __walked = __stopped ? __sets.slice(0, __sets.indexOf(__stopped.id) + (__components.some((c) => c.id === __stopped.id) ? 1 : 0)) : __sets;
+${written('{ components: __components, sets: __walked, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, ...(__stopped && { stopped: __stopped }) }', ', components: __components.length, stopped: __stopped', LEAVE)}`;
 
 /* The tokens call: the plugin's collectTokens, the icon names by collectLibrary's own expressions, and the sets the
    parts must cover. */
@@ -436,14 +443,25 @@ if (!__src) throw new Error('no stored walk on the temporary page: make the stor
 return await (new Function('return ' + __src)())(${args(part)});`, 'part call');
 
 /* Every call to make, in order, given what the plan returned. */
+/* The part that takes up where `part` stopped for its time (`stopped`, as the part said it): its pages, the sets from
+   the one it stopped in on, that set from the walk it stopped at to where its own slice of it ends. */
+export function continued(plan, part, stopped) {
+  const sets = plan.filter((pg) => part.pages.includes(pg.index)).flatMap((pg) => pg.sets.map((s) => s.id)).filter((id) => !part.scope || part.scope.includes(id));
+  const at = sets.indexOf(stopped.id);
+  if (at < 0) throw new Error(`a part stopped in set ${stopped.id}, which it was not given`);
+  const own = part.slice && part.slice[stopped.id], end = own ? own[1] : stopped.of;
+  if (own && stopped.at <= own[0]) throw new Error(`a part stopped in set ${stopped.id} at walk ${stopped.at + 1}, where its slice begins: no walk was made`);
+  return { pages: part.pages, scope: sets.slice(at), walks: null, slice: { [stopped.id]: [stopped.at, end] }, of: stopped.of, from: stopped };
+}
+
 export function calls(plan, settings = {}) {
   const parts = sized(plan);
   if (!parts.length) throw new Error('the plan holds no component set');
   const say = (p, i) => `part ${i + 1} of ${parts.length}: ${p.slice ? `walks ${Object.values(p.slice)[0][0] + 1}–${Object.values(p.slice)[0][1]} of ${p.of} of one set` : `${p.walks} walks`} on page${p.pages.length > 1 ? 's' : ''} ${p.pages.join(', ')}`;
   return [
     { call: 'tokens', code: tokensCode(settings) },
-    { call: `${say(parts[0], 0)}, storing the walk`, code: storeCode(parts[0], settings) },
-    ...parts.slice(1).map((p, i) => ({ call: say(p, i + 1), code: partCode(p) })),
+    { call: `${say(parts[0], 0)}, storing the walk`, code: storeCode(parts[0], settings), part: parts[0] },
+    ...parts.slice(1).map((p, i) => ({ call: say(p, i + 1), code: partCode(p), part: p })),
   ];
 }
 
@@ -456,7 +474,7 @@ export function join(found) {
   const head = heads[0];
   const at = new Map(head.sets.map((id, i) => [id, i]));
   // (a set walked in slices: its parts ordered by where each slice starts, then joined into one, its walks in order)
-  const from = (p) => { const c = (p.components || []).find((x) => x.slice); return c ? c.slice[0] : 0; };
+  const from = (p) => { const c = (p.components || [])[0]; return c && c.slice && c.id === (p.sets || [])[0] ? c.slice[0] : 0; };
   const parts = joinSlices(found.filter((p) => !p.tokens).sort((x, y) => ((at.get(x.sets[0]) ?? Infinity) - (at.get(y.sets[0]) ?? Infinity)) || from(x) - from(y)));
   const walked = parts.flatMap((p) => p.sets);
   const seen = new Set(walked);
@@ -495,9 +513,10 @@ export function join(found) {
 export function joinSlices(parts) {
   const out = [];
   for (const p of parts) {
-    const c = p.components && p.components.length === 1 && p.components[0].slice ? p.components[0] : null;
+    // (a part's first set, where it is a slice: the rest of a set its part before walked part of, or a large set's slice)
+    const c = p.components && p.components.length && p.components[0].slice ? p.components[0] : null;
     const last = out[out.length - 1], lc = last && last.components && last.components[last.components.length - 1];
-    if (c && (c.slice.length !== 3 || c.variants.length !== c.slice[1] - c.slice[0])) throw new Error(`a slice of set ${c.id} walked ${c.variants.length} of its ${c.slice[1] - c.slice[0]} walks, or says no count of the set's (a walk before 0.116.0): run the plan and its calls again`);
+    for (const x of p.components || []) if (x.slice && (x.slice.length !== 3 || x.variants.length !== x.slice[1] - x.slice[0])) throw new Error(`a slice of set ${x.id} walked ${x.variants.length} of its ${x.slice[1] - x.slice[0]} walks, or says no count of the set's (a walk before 0.116.0): run the plan and its calls again`);
     // (slices of a set no slice could read: each part names the set and holds no component)
     const bare = (x) => x && x.sets && x.sets.length === 1 && !(x.components || []).length;
     if (!c && bare(p) && bare(last) && last.sets[0] === p.sets[0]) { for (const u of p.unreadable || []) if (!last.unreadable.some((y) => JSON.stringify(y) === JSON.stringify(u))) last.unreadable.push(u); continue; }
@@ -507,12 +526,15 @@ export function joinSlices(parts) {
       lc.variants = lc.variants.concat(c.variants);
       if (c.slice[2] !== lc.slice[2]) throw new Error(`set ${c.id} counted ${lc.slice[2]} walks in one slice and ${c.slice[2]} in another: it changed between the plan and its parts; run the plan and its calls again`);
       lc.slice = [lc.slice[0], c.slice[1], c.slice[2]];
+      // (the sets after it, where the part went on past it: a part that took up where another stopped for its time)
+      last.components.push(...p.components.slice(1).map((x) => ({ ...x })));
+      last.sets = [...last.sets, ...p.sets.filter((id) => !last.sets.includes(id))];
       for (const k of ['unrecorded', 'unreadable', 'unread']) last[k] = (last[k] || []).concat(p[k] || []);
       last.unanswered = (last.unanswered || 0) + (p.unanswered || 0);
       continue;
     }
     // (copies: the holders read are left as read, a join run again on them gives the same)
-    out.push(c ? { ...p, components: [{ ...c }] } : { ...p, unreadable: [...(p.unreadable || [])] });
+    out.push({ ...p, components: (p.components || []).map((x) => ({ ...x })), sets: [...(p.sets || [])], unreadable: [...(p.unreadable || [])] });
   }
   // a joined set from its first walk: the slice said no more (one that starts later is a slice that never ran)
   for (const p of out) for (const c of p.components || []) if (c.slice) {
@@ -583,10 +605,13 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
     }
   };
   try {
-    for (const c of calls(plan, settings)) {
+    // (a part that stopped for its time is followed by the part that takes up where it stopped, made at once)
+    const queue = calls(plan, settings);
+    for (let i = 0; i < queue.length; i++) {
+      const c = queue[i];
       const tag = `${run} ${c.call}`;
       let r;
-      try { r = await exec(`${guard}globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN; if (globalThis.__BEAT) { clearInterval(globalThis.__BEAT); delete globalThis.__BEAT; } }`, c.call); } catch (e) {
+      try { r = await exec(`${guard}globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN; }`, c.call); } catch (e) {
         if (!TIMED_OUT.test(e.message)) throw e;
         const id = await late(tag, c.call);
         if (!id) throw Object.assign(new Error(`${c.call} outlasted the bridge and left no holder in ${Math.round(within / 1000)} s; it may still be writing, so the temporary page is kept: once Figma is idle, pass \`node mcp.mjs cleanup\` to the file`), { kept: true });
@@ -594,6 +619,10 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
       }
       if (!r || !r.holder) throw new Error(`${c.call} left no holder (${JSON.stringify(r).slice(0, 200)})`);
       holders.push(r.holder);
+      if (r.stopped && c.part) {
+        const next = continued(plan, c.part, r.stopped), name = c.call.replace(/, storing the walk$/, '').replace(/,? (?:then|continued) .*$/, '');
+        queue.splice(i + 1, 0, { call: `${name}, continued at walk ${r.stopped.at + 1} of ${r.stopped.of} of a set`, code: partCode(next), part: next });
+      }
     }
   } catch (e) { if (!e.kept) await exec(CLEANUP, 'cleanup').catch(() => {}); throw e; }
   return holders;
@@ -703,23 +732,22 @@ async function main(argv) {
 /* One run at a time in a file: the snapshot takes the drawing's own marker (to-figma's root plugin data
    'to-figma-running', its beat in 'to-figma-beat'), so a drawing and a snapshot in one file wait for each other rather
    than one removing the page the other writes (2026-11-30: a draw begun mid-snapshot took its holder away). A run is
-   alive while it beats; one silent a minute is stalled, as to-figma reads it. exec(code, what) → the code's return.
+   alive while it beats; one silent past LAPSE is stalled, as to-figma reads it. exec(code, what) → the code's return.
    Resolves release(), or throws with the refusal; the beat every `every` ms until released. */
 // (a drawing by code from before the move to shared plugin data holds the file under the private keys: read too, where
 // private plugin data is not refused)
 const PRIV = (k) => `(() => { try { return figma.root.getPluginData('${k}'); } catch (e) { return ''; } })()`;
 export const CLAIM = (token) => `const b = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIV('to-figma-beat')} || 0), r = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0, +${PRIV('to-figma-running')} || 0);
-if (r && Date.now() - Math.max(b, r) < 60000) return { refused: 'another drawing or snapshot is still running in this file (last heard ' + Math.round((Date.now() - Math.max(b, r)) / 1000) + ' s ago); wait for it' };
+if (r && Date.now() - Math.max(b, r) < ${LAPSE}) return { refused: 'another drawing or snapshot is still running in this file (last heard ' + Math.round((Date.now() - Math.max(b, r)) / 1000) + ' s ago); wait for it' };
 figma.root.setSharedPluginData(${DQ}, 'to-figma-running', '${token}'); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); return { ok: true };`;
 // (the cloud's kept parts and answers, cleared at the end of a --cloud run)
 export const FORGET = `for (const k of figma.root.getSharedPluginDataKeys(${JSON.stringify(DRAW_NS)})) if (k.startsWith('part ') || k.startsWith('answer ')) figma.root.setSharedPluginData(${JSON.stringify(DRAW_NS)}, k, ''); return 1;`;
 export const BEAT = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); return 1;`;
 export const RELEASE = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); return 1;`;
-// each part, first: still this run's file (a drawing that took it after a minute's silence stops the snapshot), and a beat,
-// then one every 15 s from inside the part while it runs (bridged clears it after): in the cloud nothing else reaches the
-// file while a part runs, and a part has taken 132 s, past the minute a claim lapses in (a timer fires at each await,
-// the walk's many; probed live 2026-12-07), for 15 minutes at most: a part the Desktop Bridge never ends holds no file for good)
-export const HOLDS = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== '${token}') throw new Error('another drawing or snapshot took this file while this one was silent; run it again');\nfigma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));\nglobalThis.__BEAT = ((t0) => setInterval(() => { if (Date.now() - t0 > 900000) { clearInterval(globalThis.__BEAT); return; } if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); }, 15000))(Date.now());\n`;
+// each part, first: still this run's file (a drawing that took it after the claim lapsed stops the snapshot), and a
+// beat; between calls the runner beats (claimFile), and no call outlasts the lapse (LAPSE, cloud-draw.mjs). No beat from
+// inside a part: a timer there broke the cloud call it ran in (2026-12-07)
+export const HOLDS = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== '${token}') throw new Error('another drawing or snapshot took this file while this one was silent; run it again');\nfigma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));\n`;
 export async function claimFile(exec, { token = Date.now(), every = 15000, forget = null } = {}) {
   const r = await exec(CLAIM(token), 'the file', 30000);
   if (!r || !r.ok) throw new Error((r && r.refused) || 'the file could not be claimed');

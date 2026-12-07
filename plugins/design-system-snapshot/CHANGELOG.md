@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.117.0] - 2026-12-07
+### Added
+- **A call walks for a time, not a count** (`collectComponents({ until })`): past it, the call stops before its next walk (never before its first), says where (`cutShort`: the set, the walk, the set's whole count), records that set's walks so far as a slice and leaves the sets after it; the snapshot's runner makes the rest a part of its own at once (mcp.mjs `continued`). A part's time is its layers', not its walks': 483 walks of one library's date pickers ran past Figma's cloud deadline of about 200 s where 395 of another page took 58 s.
+
 ## [0.116.1] - 2026-12-07
 ### Fixed
 - **The bound variables are read layer by layer, none held** (`boundOn`): it listed every layer under every component at once (`findAll()`), which ran Figma's cloud out of memory on a library of 233 sets ("in findAll: InternalError: out of memory"; with the claim's beat running beside it, a thrown value nothing could read). The same layers, the same ids.

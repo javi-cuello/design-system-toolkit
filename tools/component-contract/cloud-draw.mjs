@@ -31,6 +31,11 @@ const { limited } = require('../shared/figma-rest.cjs');
 /* The namespace of every shared plugin data entry the round trip keeps in a file (Figma: ≥ 3 characters, letters,
    digits, `_` and `.`): its drawings' records, the run's token, and the parts and answers kept here. */
 export const NS = 'toolkit.roundtrip';
+/* How long a drawing's or a snapshot's claim on a file holds with no beat: past it, another run may take the file. Longer
+   than one call can run in Figma's cloud (about 200 s, measured 2026-12-07), since nothing reaches the file while a cloud
+   call runs: a beat from inside a call, on a timer, broke the call it ran in (a library's tokens call, 2 runs of 2,
+   "a value that cannot be said"; the same call with no timer, 107 s). One owner: to-figma's claims and the snapshot's. */
+export const LAPSE = 240000;
 /* A call's code at most (use_figma's cap is 50 000), what an answer may be inline in the tool's result, and the
    size of one entry of a kept answer (Figma's cap on an entry is 100 kB). */
 export const CAP = 40000;

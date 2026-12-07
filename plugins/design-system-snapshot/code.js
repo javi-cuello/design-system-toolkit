@@ -1,4 +1,4 @@
-// Design system snapshot — v0.116.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.117.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -784,6 +784,8 @@ const storedPages = () => figma.root.children.filter((p) => p.name !== SCRATCH &
 /* What the file's components bind, read once a run (collectTokens starts it afresh): the tokens read uses it to find
    another library's collections. */
 let boundIds = null;
+/* Where collectComponents stopped for its time (`until`), or null: { id, at, of }. */
+let cutShort = null;
 function boundVariableIds() { return boundIds || (boundIds = boundOn(storedPages())); }
 
 async function collectTokens() {
@@ -1078,7 +1080,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.116.1';
+const VERSION = '0.117.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2060,7 +2062,13 @@ async function preferredName(/** @type {any} */ x) {
   return name;
 }
 
-async function collectComponents({ withIcons, previews, darkModes, scope = null, pages = null, section = null, exclude = null, slice = null }) {
+async function collectComponents({ withIcons, previews, darkModes, scope = null, pages = null, section = null, exclude = null, slice = null, until = 0 }) {
+  // `until`, a time by the clock: past it, the call stops before its next walk (never before its first, so each call
+  // walks one at least) and says where (`cutShort`: the set, the walk it stopped at, the set's whole count); the sets
+  // after it are left for the next call. A part's time is its layers', not its walks' count: 483 walks of one library's
+  // date pickers ran past Figma's cloud deadline of about 200 s where 395 of another page took 58 s (2026-12-07).
+  cutShort = null;
+  let walkedHere = 0;
   // a run names from the file as it is now: a component renamed since the last run is read again
   localKeys = null; prefNames.clear(); unreadable = [];
   const components = [];
@@ -2092,6 +2100,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
   for (const [i, list] of sets.entries()) {
     const page = wanted[i];
     for (const s of list) {
+      if (cutShort) continue;
       // (its name too: a large one holds the count a while, and the window says which)
       say(`reading components: ${s.name}`, read++, count);
       lookingAt = `${page.name} / ${s.name}`;
@@ -2192,7 +2201,15 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // whole set's in each slice.
       const cut = slice && slice[s.id];
       let walkAt = -1;
-      const takes = () => { walkAt++; return !cut || (walkAt >= cut[0] && walkAt < cut[1]); };
+      let stopAt = -1;
+      const takes = () => {
+        walkAt++;
+        if (cut && (walkAt < cut[0] || walkAt >= cut[1])) return false;
+        if (stopAt >= 0) return false;
+        if (until && walkedHere && Date.now() > until) { stopAt = walkAt; return false; }
+        walkedHere++;
+        return true;
+      };
       // Each variant's place in its set, beside its tree (never its x and
       // y, which readers add up as a layer's place in its parent): the set's
       // arrangement is the library's, and a drawing that invents a grid of
@@ -2314,7 +2331,12 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // without slots is not mistaken for a snapshot that cannot see them.
       // (a slice says its walks and the set's whole count, so the join can tell a slice that never ran, or a set changed
       // between the plan and its parts, from a set walked whole)
-      const base = { name: display, id: s.id, page: page.name, description, props, variants, ...(cut && { slice: [cut[0], cut[1], walkAt + 1] }) };
+      // (stopped for its time: this set's walks so far a slice, none left out of the count; the next call takes the rest)
+      const from = cut ? cut[0] : 0;
+      if (stopAt >= 0) cutShort = { id: s.id, at: stopAt, of: walkAt + 1 };
+      if (stopAt === from) continue;
+      const to = stopAt >= 0 ? stopAt : cut ? cut[1] : walkAt + 1;
+      const base = { name: display, id: s.id, page: page.name, description, props, variants, ...((cut || stopAt >= 0) && { slice: [from, to, walkAt + 1] }) };
       // the set's size, with its variants' places above
       // and its own auto layout where it has one (0.102.0): a variant filling its set fills that layout's room, which a
       // drawing of the set laid out by hand cannot give it
