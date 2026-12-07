@@ -1462,7 +1462,8 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
         // (what went unanswered said: a run that keeps failing names the import to look at; a read of the file's own,
         // Figma busy, said as that, with the step the drawing was refused at)
         const busy = silent.every((x) => /\(no answer: Figma busy\)/.test(x)), at = (out.match(/Figma busy: refused at ([^\n]*)/) || [])[1];
-        console.log(`${folder}: ${busy ? "Figma busy (a read of the file's own went unanswered)" : 'an import went unanswered'}, ${last ? 'its last reading kept' : 'no reading yet'}${retry ? '; drawn again after the rest' : ''}: ${silent.join(', ')}`);
+        const own = silent.every((x) => /Figma's own error/.test(x));
+        console.log(`${folder}: ${busy ? "Figma busy (a read of the file's own went unanswered)" : own ? "Figma's own error (\"An unexpected error occurred\")" : 'an import went unanswered'}, ${last ? 'its last reading kept' : 'no reading yet'}${retry ? '; drawn again after the rest' : ''}: ${silent.join(', ')}`);
         if (at) console.log(`${folder}: refused at ${at}`);
         // (refused reading back: the new drawing is on its page, unread, and the reading measured is the last one, stale)
         if (verify) console.log(`${folder}: the new drawing stays on its page, unread; ${last ? 'its last reading kept, marked stale' : 'no reading yet'}`);

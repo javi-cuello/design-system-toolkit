@@ -1614,6 +1614,10 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     // (unanswered again when drawn again, the run fails: its exit code said, then put back for this file's own)
     ok('…and unanswered the second time too, the run exits failed', process.exitCode === 1); process.exitCode = 0;
     ok('…each time naming what went unanswered, so a run says which import to look at', said.filter((l) => /^tag: an import went unanswered.*: Space\/150 \(no answer\)$/.test(l)).length === 2, said);
+    // Figma's own "unexpected error": said as that, never as an import, and drawn again after the rest
+    const fault = (args) => (args.includes('--run') && args[args.indexOf('--folder') + 1] === 'tag' ? (calls.push(args), { ok: false, out: 'use_figma answered with no result: An unexpected error occurred.\nunanswered: ["the drawing (no answer: Figma\'s own error, \\"An unexpected error occurred\\", debug id 1)"]\n' }) : fake(args));
+    said = go({ run: fault }); process.exitCode = 0;
+    ok('…Figma\'s own error said as that, never as an import, and drawn again after the rest', said.some((l) => /^tag: Figma's own error \("An unexpected error occurred"\), its last reading kept; drawn again/.test(l)) && !said.some((l) => /^tag: an import went unanswered/.test(l)), said);
     // a read of the file's own Figma, busy, left unanswered: said as Figma busy, never as an import, with the step it was refused at
     const busy = (args) => (args.includes('--run') && args[args.indexOf('--folder') + 1] === 'tag' ? (calls.push(args), { ok: false, out: 'refused: Figma busy: refused at Size=Large › label › its text style\nunanswered: ["its text style (no answer: Figma busy)"]\n' }) : fake(args));
     said = go({ run: busy }); process.exitCode = 0;
