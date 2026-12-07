@@ -683,7 +683,7 @@ function componentFacts(sb = {}, sa = {}, known = recordedFields(sb)) {
     const marked = !deprecated(was) && deprecated(now);
     if (marked) push('component-deprecated', now.name);
     else if ((was.name || '') !== (now.name || '')) push('component-renamed', `${was.name} → ${now.name}`);
-    if ((was.description || '') !== (now.description || '') || (!marked && (was.page || '') !== (now.page || ''))) push('docs');
+    if (!sameText(was.description, now.description) || (!marked && (was.page || '') !== (now.page || ''))) push('docs');
     for (const p of propFacts(was.props, now.props)) push(p.rule, p.detail);
     let rv, nv;
     try { rv = resolve(was).variants || []; nv = resolve(now).variants || []; } catch { push('values-changed', 'the variants could not be compared'); continue; }
@@ -742,6 +742,11 @@ function gradeOf(changes) {
  *            spec's flipped trees, a nested instance's overrides the later spec's same instance no longer holds, and
  *            its layers where the later one has none, are taken out (flippedRecord). Never an unflipped variant, never
  *            an override the later side gained, and never across a pair both walked live;
+ *   0.108.0  a component set's own stroke, minimum and maximum (SET_OWN; the earlier walk recorded none on a set):
+ *            taken out of the later set where the earlier lacks them; and a plugin's data, no longer an override
+ *            (the earlier walk listed `pluginData` among an instance's overridden fields and went inside for it): in the
+ *            earlier spec, `pluginData` taken out of each instance's overrides, and where what is left is no override
+ *            the later same instance records (paired by name and place), the earlier takes the later's, layers too;
  *   0.114.0  a text's decoration face, paragraph indent, wrap style and hanging settings (FACE_KEYS: the earlier walk
  *            recorded none): taken out of the later spec's texts.
  * Gated on the earlier side's release (olderThan, never where both sides share one): per component the release of the
@@ -751,8 +756,9 @@ function gradeOf(changes) {
  * as `gated` the components whose flipped trees 0.111.0's step changed, which the change log says (diff). */
 // (the releases the list above names, one owner: alignReleases reads them, and eval.mjs's libraryBehind says a library
 // walked before any of them is no measure of a Figma leg drawn by the plugin that records them)
-const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0' };
-const ARRIVALS = Object.values(ARRIVAL);
+const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', setOwn: '0.108.0', noMark: '0.108.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0' };
+const ARRIVALS = [...new Set(Object.values(ARRIVAL))];
+const SET_OWN = ['strokes', 'strokeSides', 'strokeAlign', 'strokesInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
 const SET_SIZE = ['w', 'h'];
 const FACE_KEYS = ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'paragraphIndent', 'textWrapStyle', 'hangingPunctuation', 'hangingList'];
@@ -782,7 +788,8 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     const room = arrivedFor(before, after, k, ARRIVAL.room), exposing = arrivedFor(before, after, k, ARRIVAL.exposing);
     const live = arrivedFor(before, after, k, ARRIVAL.live), face = arrivedFor(before, after, k, ARRIVAL.face);
     const flipExposed = arrivedFor(before, after, k, ARRIVAL.flipExposed);
-    if (!ins && !turn && !room && !exposing && !live && !face && !flipExposed) continue;
+    const setOwn = arrivedFor(before, after, k, ARRIVAL.setOwn), noMark = arrivedFor(before, after, k, ARRIVAL.noMark);
+    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
     const later = (n) => {
@@ -801,10 +808,32 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     // (paired by name and place: one exposed in both was recorded before it, deep inside a nested instance, and stays)
     if (flipExposed) { const fl = flippedName(y), was = new Map((x.variants || []).map((v) => [v.name, v])); for (const v of y.variants || []) if (fl(v.name)) paired(v, was.get(v.name), (b, a) => { if (b.exposed && !(a && a.exposed)) delete b.exposed; }); }
     if (turn && y.set && x.set) y.set = Object.fromEntries(Object.entries(y.set).filter(([f]) => SET_SIZE.includes(f) || f in x.set));
+    if (setOwn && y.set && x.set) {
+      for (const f of SET_OWN) if (!(f in x.set)) delete y.set[f];
+      if (y.set.bindings && 'strokeWeight' in y.set.bindings && !(x.set.bindings && 'strokeWeight' in x.set.bindings)) { delete y.set.bindings.strokeWeight; if (!Object.keys(y.set.bindings).length) delete y.set.bindings; }
+    }
+    if (noMark) { const now = new Map((y.variants || []).map((v) => [v.name, v])); for (const v of x.variants || []) paired(v, now.get(v.name), unmarked); }
     if (live && flippedRecord(x, y)) gated.add(k);
     A[k] = x; B[k] = y;
   }
   return Object.assign([A, B], { gated });
+}
+/* 0.108.0's plugin-data step (alignReleases), on an earlier node `b` and its later namesake `a`: `pluginData` out of an
+   instance's overrides, an entry left empty dropped; where what is left is the later instance's overrides, or only its
+   own props, name or visibility and the later records none, the earlier takes the later's form, its layers included
+   (the later walk did not go inside for a plugin's data). Never where the later side holds an override the earlier
+   lacks. */
+function unmarked(b, a) {
+  if (b.type !== 'INSTANCE' || !Array.isArray(b.overrides) || !b.overrides.some((o) => String(o).split(',').includes('pluginData'))) return;
+  const left = b.overrides.map((o) => String(o).split(',').filter((f) => f !== 'pluginData').join(',')).filter(Boolean);
+  // (an entry that held the data beside only the instance's own props, name or visibility: the later walk drops it
+  // where it is the instance's own, which the record cannot tell from a layer's, so it goes only where the later agrees)
+  const own = (o) => o.split(',').every((f) => OWN_ONLY.includes(f));
+  const bare = b.overrides.filter((o) => { const f = String(o).split(','); return !(f.includes('pluginData') && own(f.filter((x) => x !== 'pluginData').join(','))); }).map((o) => String(o).split(',').filter((f) => f !== 'pluginData').join(',')).filter(Boolean);
+  const same = a && a.type === 'INSTANCE' && (a.overrides ? [left, bare].some((l) => JSON.stringify(l) === JSON.stringify(a.overrides)) : left.every(own));
+  if (!same) { if (left.length) b.overrides = left; else delete b.overrides; return; }
+  if (a.overrides) b.overrides = a.overrides; else delete b.overrides;
+  if (a.children === undefined) delete b.children;
 }
 /* 0.111.0's step (alignReleases), on two resolved specs: in each flipped tree of the earlier spec (a variant named
    `<variant>, <boolean>=True|False`), a nested instance takes the later same instance's overrides where those are a
@@ -885,7 +914,7 @@ function diff(before, after) {
       components.renamed.push({ from: x.name, to: y.name, id: x.id || x.key || null, folder: to, ...(fields.length && { fields, notes }) });
       continue;
     }
-    if (jsonOf(x) === jsonOf(y) || samePlaced(x, y, unrecordedIn(x))) continue;
+    if (jsonOf(x) === jsonOf(y) || jsonOf(asRead(x)) === jsonOf(asRead(y)) || samePlaced(x, y, unrecordedIn(x))) continue;
     components.changed.push(to);
     components.fields[to] = specFields(x, y);
     components.detail[to] = specNotes(x, y, known, names);
@@ -903,6 +932,16 @@ function diff(before, after) {
  * few lines per field, then "and N more"; a change too wide to list is
  * still counted.
  */
+/* Two descriptions the same for a reader. Figma writes one description's markdown differently in its desktop app and in
+   its cloud (measured 2026-12-07, one library, 47 components: a list's items "- " in one and "1. " in the other, a
+   trailing space, a doubled space or a closing blank line in one), so a list item's marker, a run of spaces and the
+   blank lines that end it are no change; any word is, and a line break. */
+const readText = (x) => String(x || '').split('\n').map((l) => l.replace(/^(\s*)(?:[-*•]|\d+[.)])\s+/, '$1• ').replace(/[ \t]+/g, ' ').replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
+const sameText = (a, b) => readText(a) === readText(b);
+// (an object's keys in order, for comparing what is keyed by name)
+const byKey = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]])) : o);
+// (a spec as a reader compares it, for whether it changed at all: its description read, each instance's props by name)
+const asRead = (x) => { if (!x) return x; const c = JSON.parse(JSON.stringify(x)); if ('description' in c) c.description = readText(c.description); const t = (n) => { if (n && n.type === 'INSTANCE' && n.props) n.props = byKey(n.props); for (const k of n ? n.children || [] : []) t(k); }; for (const v of [c.default, ...(c.variants || [])]) t(v); return c; };
 function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b && b.name]) {
   const out = [];
   const j = (x) => JSON.stringify(x === undefined ? null : x);
@@ -935,7 +974,7 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
   const marked = !deprecated(a) && deprecated(b);
   if ((a.name || '') !== (b.name || '')) note('Name', a.name, b.name, null, marked ? 'component-deprecated' : 'component-renamed');
   if ((a.page || '') !== (b.page || '')) note('Page', a.page, b.page, null, marked ? 'component-deprecated' : 'docs');
-  if ((a.description || '') !== (b.description || '')) note('Description', a.description || 'none', b.description || 'none', null, 'docs');
+  if (!sameText(a.description, b.description)) note('Description', a.description || 'none', b.description || 'none', null, 'docs');
   const pa = a.props || {}, pb = b.props || {};
   const propsMoved = j(pa) !== j(pb);
   // Added, removed and renamed properties are the detector's facts, so a
@@ -1007,6 +1046,9 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
       for (const k of new Set([...Object.keys(rx), ...Object.keys(ry)])) {
         // an instance reference both sides have is the detector's (re-pointed, or its set renamed); one that appears or goes is a value
         if (IDS.has(k) || (k === 'instanceOf' && rx[k] && ry[k]) || j(rx[k]) === j(ry[k])) continue;
+        // (an instance's props are values by name: Figma hands them in an order that differs between its desktop app and
+        // its cloud, measured on one library's carousel, so their order is no change)
+        if (k === 'props' && j(byKey(rx[k])) === j(byKey(ry[k]))) continue;
         if (k === 'effectLayers' && blurBoundNew && j(rx[k]) === j(unboundBlurs(rx[k], ry[k]))) continue;
         // a rebind said by its name: "Surface/Default: Brand A" → "… Brand B" (paired, so both sides hold each name)
         if (k === 'collections') { const moved = Object.keys(rx[k] || {}).filter((n) => j(rx[k][n]) !== j((ry[k] || {})[n])); values.push({ what: `${label}: ${word(k)}`, before: moved.map((n) => `${n}: ${show(rx[k][n])}`).join(', '), after: moved.map((n) => `${n}: ${show(ry[k][n])}`).join(', '), k }); continue; }
@@ -1066,7 +1108,7 @@ function specFields(a, b, ignore = [], known = null) {
   const j = (x) => JSON.stringify(x === undefined ? null : x);
   if ((a.name || '') !== (b.name || '')) out.push('name');
   if ((a.page || '') !== (b.page || '')) out.push('page');
-  if ((a.description || '') !== (b.description || '')) out.push('description');
+  if (!sameText(a.description, b.description)) out.push('description');
   if (j(a.props) !== j(b.props)) out.push('props');
   if (j(a.slots) !== j(b.slots)) out.push('slots');
   if (a.links && b.links && j(a.links) !== j(b.links)) out.push('links');

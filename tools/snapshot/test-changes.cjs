@@ -523,6 +523,39 @@ test('a walk release\'s arrival: a text\'s decoration face, indent, wrap and han
   assert.ok(!quiet(of('0.114.0', {}), of('0.114.0', face)), 'between two 0.114.0 snapshots it is one');
 });
 
+// 2026-12-07: 0.108.0 records a set's own stroke, minimum and maximum, and no longer reads a plugin's data as an override;
+// a 0.107 snapshot re-taken by 0.116.0 (one library's: 125 components said restyled) says neither as changed
+test('a walk release\'s arrival: a set\'s own stroke and a plugin\'s data (0.108.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const icon = (ov, kids) => ({ name: 'Icon', type: 'INSTANCE', w: 24, h: 24, instanceOf: 'Star', props: {}, ...(ov && { overrides: ov }), ...(kids && { children: [{ name: 'Glyph', type: 'VECTOR', w: 20, h: 20 }] }) });
+  const of = (plugin, set, ic) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { chip: { ...compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [ic] }] }), set } } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('chip'); };
+  const plain = { w: 120, h: 40 }, stroked = { ...plain, strokes: ['#9747ff'], strokeSides: 1, strokeAlign: 'INSIDE', strokesInLayout: false, minWidth: 10 };
+  assert.ok(quiet(of('0.107.0', plain, icon()), of('0.108.0', stroked, icon())), 'a set\'s stroke first recorded by 0.108.0 is no change from 0.107.0');
+  assert.ok(!quiet(of('0.108.0', plain, icon()), of('0.108.0', stroked, icon())), 'between two 0.108.0 snapshots it is one');
+  assert.ok(!quiet(of('0.107.0', { ...plain, strokes: ['#000000'] }, icon()), of('0.108.0', stroked, icon())), 'a stroke the earlier set recorded is still compared');
+  assert.ok(quiet(of('0.107.0', plain, icon(['fills,pluginData', 'fills'])), of('0.116.0', plain, icon(['fills', 'fills']))), 'pluginData out of an instance\'s overrides is no change');
+  assert.ok(quiet(of('0.107.0', plain, icon(['name,pluginData'], true)), of('0.116.0', plain, icon())), '…and an instance walked only for it, its layers too');
+  assert.ok(!quiet(of('0.108.0', plain, icon(['name,pluginData'], true)), of('0.116.0', plain, icon())), 'between two 0.108.0+ snapshots a change is said');
+  assert.ok(!quiet(of('0.107.0', plain, icon(['fills,pluginData'], true)), of('0.116.0', plain, icon(['fills,opacity'], true))), 'an override the later gained is still said');
+  assert.ok(quiet(of('0.107.0', plain, icon(['name,pluginData', 'fillStyleId,fills'], true)), of('0.116.0', plain, icon(['fillStyleId,fills'], true))), '…an own entry that held only the data beside its name is no change where the later dropped it');
+  assert.ok(!quiet(of('0.107.0', plain, icon(['name', 'fillStyleId,fills'], true)), of('0.116.0', plain, icon(['fillStyleId,fills'], true))), '…one that never held the data still is');
+});
+
+// 2026-12-07: Figma writes one description's markdown differently in its desktop app and its cloud, and hands an
+// instance's props in another order; one library's re-snapshot through the cloud said 47 descriptions and 2 carousels changed
+test('a description written differently by Figma, and an instance\'s props in another order, are no change', () => {
+  const { compact } = require('./spec.cjs');
+  const of = (description, props) => ({ tokens: TOKENS, specs: { chip: { ...compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [{ name: 'Item', type: 'INSTANCE', w: 8, h: 8, instanceOf: 'Item', props }] }] }), description } } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('chip'); };
+  const p = { Label: 'A', 'Show icon': false };
+  assert.ok(quiet(of('Use it.\n\n- One\n- Two  and more', p), of('Use it. \n\n1. One\n2. Two and more\n\n', p)), 'list markers, space runs and closing blank lines');
+  assert.ok(!quiet(of('Use it.\n\n- One', p), of('Use it.\n\n- Once', p)), 'a word is a change');
+  assert.ok(!quiet(of('Use it. One', p), of('Use it.\nOne', p)), 'a line break is a change');
+  assert.ok(quiet(of('x', p), of('x', { 'Show icon': false, Label: 'A' })), 'an instance\'s props in another order');
+  assert.ok(!quiet(of('x', p), of('x', { 'Show icon': true, Label: 'A' })), 'a prop\'s value is a change');
+});
+
 // 2026-12-07: 0.115.0 records, in a flipped tree, the nested instances its component exposes (Figma says so only on the
 // component's own layer); a 0.114 snapshot re-taken by 0.115.0 says none of them as changed, and an unflipped one still does
 test('a walk release\'s arrival: a flipped tree\'s exposed instances (0.115.0)', () => {
