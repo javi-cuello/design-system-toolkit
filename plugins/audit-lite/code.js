@@ -1404,7 +1404,7 @@ const isIconPage = (page) => ICON_PAGE_NAME.test(page.name);
 function snapshotFacts() {
 const __html__ = undefined;
 const FACTS = true;
-// Design system snapshot — v0.114.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.114.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -2481,7 +2481,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.114.0';
+const VERSION = '0.114.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -3478,7 +3478,12 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
     if (pages && !pages.test(p.name)) continue;
     wanted.push(p);
   }
-  const sets = wanted.map((page) => componentSets(page).filter((x) => !scope || scope.has(x.id)));
+  // a scope names its sets: each found by its id and filed under its page, never a walk of every node of every page
+  // (findAll's callback on each): carbon's 97 pages ran Figma's cloud runtime out in any call after a session's first,
+  // a host value thrown past every catch, where the scoped lookup reads the same set whole (2026-12-07)
+  const pageOf = (n) => { let x = n; while (x && x.type !== 'PAGE') x = x.parent; return x; };
+  const scoped = scope ? (await Promise.all([...scope].map((id) => figma.getNodeByIdAsync(id)))).filter((n) => n && (n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && n.parent !== null && n.parent.type !== 'COMPONENT_SET'))) : null;
+  const sets = wanted.map((page) => (scoped ? scoped.filter((n) => { const pg = pageOf(n); return !!pg && pg.id === page.id; }) : componentSets(page)));
   const count = sets.reduce((n, l) => n + l.length, 0);
   let read = 0;
   // each list is its page's: the page a component is filed under (0.65.0 dropped it, and every library snapshot

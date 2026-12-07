@@ -138,6 +138,8 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   globalThis.figma = { root: { name: 'Document', children: pages }, fileKey: 'K', skipInvisibleInstanceChildren: false,
     variables: { getVariableByIdAsync: (id) => (lookups++, id === 'Lib/v:gone' ? (asked++, new Promise(() => {})) : Promise.resolve(vars[id] || null)), getLocalVariablesAsync: async () => [vars['v:l']], getLocalVariableCollectionsAsync: async () => [colls['c:l']], getVariableCollectionByIdAsync: async (id) => colls[id] || null },
     getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getStyleByIdAsync: async () => null,
+    // (a node by its id, anywhere under the root, as Figma finds it)
+    getNodeByIdAsync: async (id) => { const find = (x) => { if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of pages) { const f = find(pg); if (f) return f; } return null; },
     loadAllPagesAsync: async () => { throw new Error('loadAllPagesAsync is refused here, as in the cloud'); }, base64Encode: () => 'AQ==', createFrame: () => frame('FRAME', ''), createPage() { const p = frame('PAGE', ''); pages.push(p); return p; } };
   const run = (code) => new (Object.getPrototypeOf(async () => {}).constructor)(code)();
   const planned = await run(planCode());

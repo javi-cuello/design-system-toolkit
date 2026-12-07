@@ -10,6 +10,9 @@ import { createRequire } from "node:module";
 
 const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), "utf8");
 const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null }, getStyleByIdAsync: async () => null };
+// (a node by its id, anywhere under the root, as Figma finds it)
+const findById = async (id) => { const find = (x) => { if (!x) return null; if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of (figma.root || {}).children || []) { const f = find(pg); if (f) return f; } return null; };
+figma.getNodeByIdAsync = findById;
 const ctx = vm.createContext({ figma, console, setTimeout, clearTimeout });
 const { walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow } = vm.runInContext(src + "\n;({ timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
 
@@ -88,7 +91,7 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   ok("the flipped variant walked live records what the detached frame did", JSON.stringify(tree) === JSON.stringify(expected), JSON.stringify(tree) + "\n" + JSON.stringify(expected));
   ok("…its root a frame, its slot a slot, the hidden layer counted in each place, the nested instance walked by its component's override",
     tree.type === "FRAME" && tree.children.map((c) => c.name).join() === "Drawer" && tree.children[0].index === 2 && tree.children[0].children[1].type === "SLOT" && tree.children[0].overrides[0] === "height,name,width", JSON.stringify(tree));
-  delete figma.getNodeByIdAsync; delete figma.createPage; delete figma.skipInvisibleInstanceChildren;
+  figma.getNodeByIdAsync = findById; delete figma.createPage; delete figma.skipInvisibleInstanceChildren;
 }
 // …and a detach makes every override on a nested instance its own: the component layer's, the root's on it or below
 // it, and its own, at any depth (I<root>;a;b is the component's Ia;b), listed in one pinned order (review, 0.111.0)
@@ -112,7 +115,7 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   ok("…an instance nested in a nested instance takes its component layer's (I<root>;a;b is Ia;b) and the root's on it",
     JSON.stringify(b.overrides) === JSON.stringify(["fills,strokes"]) && b.children.length === 1, JSON.stringify(b));
   ok("…and the root's override on another layer stays off both", !JSON.stringify(t).includes("visible,"));
-  delete figma.getNodeByIdAsync; delete figma.skipInvisibleInstanceChildren;
+  figma.getNodeByIdAsync = findById; delete figma.skipInvisibleInstanceChildren;
 }
 // 0.112.0: an instance the component placed in a nested instance's slot is the component's own layer, so Figma has no
 // layer at the nested address (I<root>;tabs;item → Itabs;item); its overrides were read as none and its layers dropped
@@ -137,7 +140,7 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
     cps.set("6:5", { id: "6:5", type: "INSTANCE", name: "Other", overrides: [{ id: "6:5", overriddenFields: ["width"] }] });
     const again = await flippedWalk(root); return !again.children[0].children[0].children[0].overrides.some((o) => o.includes("width"));
   })()));
-  delete figma.getNodeByIdAsync; delete figma.skipInvisibleInstanceChildren;
+  figma.getNodeByIdAsync = findById; delete figma.skipInvisibleInstanceChildren;
 }
 // review of report bf60b4b6: with the slot's host two levels down (A's component puts C in B's slot), the counterpart is
 // IA;C, kept before the bare C its own component holds
@@ -160,7 +163,7 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   const it = t.children[0].children[0].children[0].children[0];
   ok("an instance in a slot two hosts down takes the outer host's address (IA;C) before the bare one, with the root's overrides on it",
     JSON.stringify(it.overrides) === JSON.stringify(["height,name,width"]), JSON.stringify(it.overrides));
-  delete figma.getNodeByIdAsync; delete figma.skipInvisibleInstanceChildren;
+  figma.getNodeByIdAsync = findById; delete figma.skipInvisibleInstanceChildren;
 }
 // The line the window shows at a run's end says how long it took and nothing of which calls: kinds overlap, and their
 // sum read longer than the run (_meta.timing keeps them, 0.111.0)
@@ -342,7 +345,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // 0.65.1: 0.65.0's measured progress dropped the page each list belongs to, and every library snapshot stopped on
 // "page is not defined"; a component is filed under its own page
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); return p; };
   const chip = { type: "COMPONENT", name: "Chip", id: "1:1", width: 40, height: 20, children: [], componentPropertyDefinitions: {} };
   const tag = { type: "COMPONENT", name: "Tag", id: "1:2", width: 40, height: 20, children: [], componentPropertyDefinitions: {} };
   figma.root = { children: [pageOf("Cover"), pageOf("Chip", chip), pageOf("Tag", tag)] };
@@ -352,7 +355,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // 0.77.0: a property named with a `#` of its own (`# of lines`) kept nothing of its name: everything from the `#`
 // was taken for the id Figma appends (`Label#1:0`)
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", name, children: [comp] }; comp.parent = p; p.findAll = (f) => p.children.filter(f); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [comp] }; comp.parent = p; p.findAll = (f) => p.children.filter(f); return p; };
   const bar = { type: "COMPONENT", name: "Bar", id: "4:1", width: 40, height: 20, children: [], componentPropertyDefinitions: { "# of lines": { type: "VARIANT", defaultValue: "One", variantOptions: ["One", "Two"] }, "Label#1:0": { type: "TEXT", defaultValue: "x" } } };
   figma.root = { children: [pageOf("Bar", bar)] };
   const got = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
@@ -412,19 +415,22 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 }
 // 0.73.0: a scratch page's components are trials, not the library; a snapshot took two as components
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); return p; };
   const mk = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, children: [], componentPropertyDefinitions: {} });
   figma.root = { children: [pageOf("Chip", mk("Chip", "3:1")), pageOf("Scratch — agent trial 2026-11-04", mk("Template", "3:2")), pageOf("🚧 scratch", mk("Try", "3:3")), pageOf("Scratch card", mk("Card", "3:4")), pageOf("Scratchpad notes", mk("Note", "3:5")), pageOf("Scratch [old]", mk("Old", "3:6")), pageOf("Scratch-card", mk("Card2", "3:7"))] };
   const got = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
   ok("a page named Scratch is not read for components, after a marker or none; Scratch card, Scratch-card and Scratchpad are", got.map((c) => c.page).join() === "Chip,Scratch card,Scratchpad notes,Scratch-card");
   const byPage = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: /^[🚧C]/ });
   const byId = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["3:3"]) });
+  { let walked = 0; for (const pg of figma.root.children) { const f = pg.findAll; pg.findAll = (g) => { walked++; return f(g); }; }
+    await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["3:1"]) });
+    ok("a run naming its components' ids finds them by id, walking no page's nodes (0.114.1: a large file's findAll ran Figma's cloud runtime out)", walked === 0, walked); }
   ok("a page rule does not reach a scratch page; a run naming a component's id reads it", byPage.map((c) => c.page).join() === "Chip" && byId.map((c) => c.page).join() === "🚧 scratch");
 }
 // 0.90.7: a library holding thirty pages the round trip draws on had each walked, only for the store to drop them,
 // and the run crashed Figma; they are left out like a scratch page, and read when named by id
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); return p; };
   const mk = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, children: [], componentPropertyDefinitions: {} });
   figma.root = { children: [pageOf("Switch", mk("Switch", "4:1")), pageOf("Round trip · Switch", mk("Switch", "4:2"))] };
   const got = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
@@ -437,7 +443,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // this file's own are named from the file, importing nothing; another library's by import, a variant by its set;
 // one that cannot be named is null, and the names stay in the order of the keys
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", name, children: [comp] }; comp.parent = p; p.findAll = (f) => p.children.filter(f); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [comp] }; comp.parent = p; p.findAll = (f) => p.children.filter(f); return p; };
   const pref = [{ type: "COMPONENT", key: "local1" }, { type: "COMPONENT_SET", key: "set1" }, { type: "COMPONENT", key: "v1" }, "c1", { type: "COMPONENT", key: "gone" }];
   const card = { type: "COMPONENT", name: "Card", key: "local1", id: "2:1", width: 40, height: 20, children: [], componentPropertyDefinitions: { "Content slot#1:0": { type: "SLOT", description: "", preferredValues: pref } } };
   const imported = [];
@@ -1016,10 +1022,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     const button = { ...box("Button", "COMPONENT"), id: "1:1", parent: null, fills: [], effects: [], strokeWeight: 1,
       strokes: [{ type: "SOLID", visible: true, opacity: 1, color: { r: 1, g: 0, b: 0 }, boundVariables: { color: alias("Lib/v:r") } }],
       componentPropertyDefinitions: {}, findAll: () => [], findAllWithCriteria: () => [] };
-    const page = { type: "PAGE", name: "❖ Button", children: [button], loadAsync: async () => {}, findAll: (f) => [button].filter(f), findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [button] : []) };
+    const page = { type: "PAGE", id: "0:1", name: "❖ Button", children: [button], loadAsync: async () => {}, findAll: (f) => [button].filter(f), findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [button] : []) };
     button.parent = page;
     const root = { name: "Lib file", children: [page], getPluginData: () => "", findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [button] : []) };
-    const ff = { root, fileKey: "K", currentPage: page, loadAllPagesAsync: async () => {}, skipInvisibleInstanceChildren: false,
+    const ff = { root, fileKey: "K", currentPage: page, loadAllPagesAsync: async () => {}, skipInvisibleInstanceChildren: false, getNodeByIdAsync: async (id) => (id === button.id ? button : null),
       variables: { getLocalVariablesAsync: async () => [vars["v:l"]], getLocalVariableCollectionsAsync: async () => [colls["c:l"]], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => colls[id] || null },
       getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
     // (strict: a scoped run reads no style, so none is served)

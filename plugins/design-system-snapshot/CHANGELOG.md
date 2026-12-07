@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.114.1] - 2026-12-07
+### Fixed
+- **A scoped walk finds its sets by id**, filed under their pages, instead of running findAll's callback over every node of every page: on a large file (97 pages) that ran Figma's cloud runtime out in any call after a session's first, a value thrown past every catch, so the round trip's read back of a drawn set failed every try; the same set reads whole by id.
+
 ## [0.114.0] - 2026-12-05
 ### Added
 - **A text's decoration face, paragraph indent, wrap style and hanging settings are read** (`textDecorationStyle`, `textDecorationOffset`, `textDecorationThickness`, `textDecorationColor`, `textDecorationSkipInk`, `paragraphIndent`, `textWrapStyle`, `hangingPunctuation`, `hangingList`), each only where it differs from what Figma gives a fresh text node (probed on a new file: an underline is SOLID, AUTO offset and thickness, an AUTO colour, ink skipped; indent 0, wrap AUTO, no hanging). A length is `3px` or `8%`, a colour a hex; the face is recorded only on a text that is decorated. The four paragraph and wrap settings join the properties the walk reports as unrecorded. A text with several decorated ranges still reads mixed and records none: its per-range walk is the next piece.
