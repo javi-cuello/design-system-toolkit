@@ -13,7 +13,8 @@
  *              only met "Unable to establish connection to Figma" are Figma's servers out of reach: a failure
  *              of its own, never mode 5, fixed by reopening the Figma app)
  *   library    a font loads and a library component imports (both hang in a file whose library API stalled: mode 3,
- *              reopen the plugin in that file; an import that only met that connection error is the servers out of reach)
+ *              reopen the plugin in that file; an import that only met that connection error is asked again in the
+              other open files: one importing there puts it in this file's plugin, every one failing is an outage)
  *
  * A payload bug (mode 2) is what is left when every check passes and one script still fails. A check with nothing to
  * check on the file's current page (no instance, no library instance) is said as skipped, never as passed.
@@ -98,13 +99,13 @@ await step('library', async () => {
       catch (e) { const msg = String(e && e.message || e); if (OFFLINE.test(msg)) offlineOnly = offlineOnly || msg; else failed = failed || msg; }
     }
     if (failed) throw new Error("none of the library's own keys imported: " + failed);
-    return { unreachable: offlineOnly };
+    return { unreachable: offlineOnly, keys: KEYS.slice(0, 2) };
   }
   // (a lookup or an import that waited on Figma's servers counts toward the five, and the three waits shared with the
   // instance step end it: once they are spent, no call is made)
   if (waits >= 3) return { unreachable: waited };
   let tried = 0, first = null, unreached = false;
-  const seen = new Set();
+  const seen = new Set(), keys = [];
   // (at most 200 instances looked at, so a page of thousands never runs into the timeout read as a stall)
   for (const n of insts.slice(0, 200)) {
     if (tried >= 5 || waits >= 3) break;
@@ -112,16 +113,26 @@ await step('library', async () => {
     try {
       const m = await n.getMainComponentAsync();
       if (!m || !m.remote || seen.has(m.key)) continue;
-      seen.add(m.key); tried++; counted = true;
+      seen.add(m.key); keys.push([m.key, false]); tried++; counted = true;
       const t1 = Date.now();
       await figma.importComponentByKeyAsync(m.key); return Date.now() - t1;
     } catch (e) { const msg = String(e && e.message || e); if (offline(msg)) { unreached = true; if (!counted) tried++; } else first = first || msg; }
   }
   if (first) throw new Error(tried + ' tried, none imported: ' + first);
-  if (unreached) return { unreachable: waited };
+  if (unreached) return { unreachable: waited, keys };
   return 'no library instance on this page';
 });
 return out;`;
+
+/* In another open file: the keys whose import met only the connection error, imported there. 'imports' when one does;
+   { offline } when every one met that error too; any other answer said as it is, which proves neither way. */
+export const ELSEWHERE = `
+let offline = null, other = null;
+for (const [key, isSet] of KEYS) {
+  try { await (isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)); return 'imports'; }
+  catch (e) { const msg = String(e && e.message || e); if (/unable to establish connection to figma/i.test(msg)) offline = offline || msg; else other = other || msg; }
+}
+return other ? { error: other } : { offline };`;
 
 /* The checks, run in order until one fails; each { check, ok, said }. `io` is the world (the service, the port's
    listeners, the calls), which the test replaces. `through`: the last check to run ('answers' for a read that draws
@@ -149,8 +160,22 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // Figma") says nothing of the plugin, but no draw goes through it: every library import waits out its bound, and the
   // first component outran its nine minutes with every later one to follow (2026-12-04). So it fails, with its own cause
   // and fix, never as mode 5 or a stalled API (`unreachable`, for the caller); the file named by the name the bridge gives
-  const name = ((status.files || []).find((f) => f.fileKey === fileKey) || {}).fileName || fileKey;
-  const down = (check, msg) => { out.push({ check, ok: false, unreachable: true, said: `Figma can't reach its servers (${msg}): reopen the Figma app, then run the bridge in ${name}` }); return out; };
+  const nameOf = (k) => ((status.files || []).find((f) => f.fileKey === k) || {}).fileName || k;
+  const name = nameOf(fileKey);
+  // Only what was seen is said. The same imports are asked in the other open files (up to three, at once): one that
+  // imports there puts the fault in this file's plugin tab, never Figma's servers; only every file meeting the error
+  // is an outage. A probe once said "Figma can't reach its servers: reopen the Figma app" when one tab's imports had
+  // stopped answering and the network was fine (2026-12-07)
+  const down = async (check, msg, keys) => {
+    const others = keys && keys.length ? files.filter((k) => k !== fileKey).slice(0, 3) : [];
+    const seen = await Promise.all(others.map(async (k) => { try { return [k, await within(io.exec(svc, k, `const KEYS = ${JSON.stringify(keys)};\n` + ELSEWHERE, 25000), 27000, 'an import')]; } catch (e) { return [k, { error: e.message }]; } }));
+    const fine = seen.filter(([, r]) => r === 'imports').map(([k]) => nameOf(k));
+    const off = seen.filter(([, r]) => r && r.offline).map(([k]) => nameOf(k));
+    const said = fine.length ? `imports in ${name} are not answering (${msg}); ${fine.join(', ')} ${fine.length > 1 ? 'import' : 'imports'} fine: close and reopen the Desktop Bridge plugin in ${name}`
+      : off.length && off.length === seen.length ? `imports in every open file (${[name, ...off].join(', ')}) met "${msg}": Figma can't reach its servers; reopen the Figma app, then run the bridge in ${name}`
+      : `imports in ${name} are not answering (${msg}); ${seen.length ? `no other open file imported to compare (${seen.map(([k, r]) => `${nameOf(k)}: ${(r && (r.error || r.offline)) || String(r)}`).join('; ')})` : keys && keys.length ? 'no other open file to compare' : 'no import was asked here to repeat in another file'}: close and reopen the Desktop Bridge plugin in ${name}, and if they still do not answer, the Figma app`;
+    out.push({ check, ok: false, unreachable: true, said }); return out;
+  };
   // (a layer read on the page left open that met "Unable to establish connection" is no outage: Figma says the same of an
   // id it cannot find (figma-console issue #133), and that page is none the drawing reads. Blocking on it refused carbon's
   // and a project's drawing file, connected, whose fonts and imports answered at once (2026-12-07); the outage gate is the
@@ -164,7 +189,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   else if (io.own && r.instances === 'gone') say('instances', true, "mode 5?: a layer inside an instance on the page left open does not read back by its id; the library's own file draws from its components, not this page's instances, so the draw goes on and says any component that fails", true);
   else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
   if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`); return out; }
-  if (r.library && r.library.unreachable) return down('library', r.library.unreachable);
+  if (r.library && r.library.unreachable) return down('library', r.library.unreachable, r.library.keys);
   say('library', true, `font in ${r.font} ms; ${typeof r.library === 'number' ? `a library component imported in ${r.library} ms` : `import not checked: ${r.library}`}`, typeof r.library !== 'number');
   return out;
 }

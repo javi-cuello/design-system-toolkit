@@ -59,7 +59,7 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   assert.deepEqual(await runIn(false, [inst(false, 'throws'), inst(false, 'other')]), { error: errors.other }, 'a connection error and another throw: a failure');
   assert.deepEqual(await runIn(false, [inst(false, 'near')]), { error: errors.near }, 'only Figma\'s own connection error is excused');
   assert.equal(await runIn(false, [inst(false, [{ id: 'throws', type: 'INSTANCE' }, { id: 'ok', type: 'TEXT' }])]), 'ok', 'the first child that is not an instance is the one read');
-  assert.deepEqual((await run2(false, [inst(true, 'ok')], errors.throws)).library, { unreachable: errors.throws }, 'an import that cannot reach Figma\'s servers is unreachable');
+  assert.deepEqual((await run2(false, [inst(true, 'ok')], errors.throws)).library.unreachable, errors.throws, 'an import that cannot reach Figma\'s servers is unreachable');
   assert.equal(await runIn(false, [inst(false, 'gone'), inst(false, 'other')]), 'gone', 'a null read and another throw: mode 5');
   // in the own file, a main lookup Figma does not answer is an instance of a library this account cannot see (issue
   // #133's error), never Figma's servers down: passed over, as another library's instance is (carbon refused, 2026-12-07)
@@ -76,13 +76,13 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
     assert.equal(await runIn(true, [lookupFails, lookupFails, inst(false, 'gone')]), 'gone', 'two unanswered lookups, then an own instance\'s null read: mode 5');
     asked = 0;
     // (children that read back: the instance step waits on nothing, and does not look up mains outside the own file)
-    assert.deepEqual((await run2(false, Array.from({ length: 6 }, slowLookup('ok')))).library, { unreachable: errors.throws }, 'unanswered lookups in the library step: unreachable');
+    assert.deepEqual((await run2(false, Array.from({ length: 6 }, slowLookup('ok')))).library.unreachable, errors.throws, 'unanswered lookups in the library step: unreachable');
     assert.ok(asked <= 3, `unanswered lookups in the library step wait at most three times (waited ${asked})`);
     // one count of waits for both steps: three unanswered reads leave the library step none, so it calls nothing
     let calls = 0;
     const spent = await run2(false, [inst(false, 'throws'), inst(false, 'throws'), inst(false, 'throws'), ...[0, 1].map((i) => ({ ...inst(true, 'ok', 'r' + i), getMainComponentAsync: async () => { calls++; return { remote: true, key: 'r' + i }; } }))], () => { calls++; return null; });
     assert.equal(calls, 0, 'three waits spent by the instance step: the library step makes no call');
-    assert.deepEqual(spent.library, { unreachable: errors.throws }, 'and says unreachable');
+    assert.equal(spent.library.unreachable, errors.throws, 'and says unreachable');
     let imported = 0;
     const lib = await run2(false, Array.from({ length: 6 }, (_, i) => inst(true, 'ok', 'k' + i)), () => { imported++; return errors.throws; });
     assert.ok(imported <= 3 && lib.library.unreachable, `unanswered imports wait at most three times (waited ${imported})`);
@@ -106,7 +106,39 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   const after = (await probe('lib', 'F', { ...world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma' }, font: 1, library: 1 } }), ...down })).at(-1);
   assert.ok(after.ok && after.check === 'library', '…and the import step still runs and decides');
   const lib = (await probe('lib', 'F', world({ inFile: { instances: 'ok', font: 1, library: { unreachable: 'Unable to establish connection to Figma' } } }))).at(-1);
-  assert.ok(!lib.ok && lib.check === 'library' && lib.unreachable && /^Figma can't reach its servers/.test(lib.said), 'an unreachable import fails the probe');
+  assert.ok(!lib.ok && lib.check === 'library' && lib.unreachable, 'an unreachable import fails the probe');
+}
+// an unreachable import says only what was seen: the same keys are imported in the other open files. One that imports
+// there puts it in this file's plugin tab; only every file failing is Figma's servers (one tab's imports had stopped
+// answering with the network fine, and the probe said "Figma can't reach its servers", 2026-12-07)
+{
+  const OFF = 'Unable to establish connection to Figma';
+  const asked = [];
+  const across = (others, { keys = [['A', true]] } = {}) => ({
+    ...world({}),
+    status: async () => ({ files: [{ fileKey: 'F', fileName: 'Scratch' }, ...Object.keys(others).map((k) => ({ fileKey: k, fileName: 'File ' + k }))] }),
+    exec: async (svc, f, code) => { if (code === 'return 1') return 1; if (f === 'F') return { instances: 'ok', font: 1, library: { unreachable: OFF, keys } }; asked.push(f + ':' + code.split('\n')[0]); const a = others[f]; return a instanceof Error ? Promise.reject(a) : a; },
+  });
+  const said = async (others, o) => (await probe('lib', 'F', across(others, o))).at(-1);
+  const fine = await said({ G: 'imports', H: { offline: OFF } });
+  assert.ok(!fine.ok && fine.unreachable && fine.said === `imports in Scratch are not answering (${OFF}); File G imports fine: close and reopen the Desktop Bridge plugin in Scratch`, `another file importing: this file's imports, never the servers (${fine.said})`);
+  assert.ok(asked.includes('G:const KEYS = [["A",true]];'), 'the other file is asked the same keys');
+  const all = await said({ G: { offline: OFF }, H: { offline: OFF } });
+  assert.equal(all.said, `imports in every open file (Scratch, File G, File H) met "${OFF}": Figma can't reach its servers; reopen the Figma app, then run the bridge in Scratch`, 'every open file failing: the servers');
+  const alone = await said({});
+  assert.ok(alone.said.startsWith(`imports in Scratch are not answering (${OFF}); no other open file to compare:`) && !/can't reach its servers/.test(alone.said), 'no other file open: no outage claimed');
+  const mixed = await said({ G: { offline: OFF }, H: new Error('an import: no answer in 27 s') });
+  assert.ok(/no other open file imported to compare \(File G: Unable.*; File H: an import: no answer in 27 s\)/.test(mixed.said) && !/can't reach its servers/.test(mixed.said), `one file failing and one silent: no outage claimed (${mixed.said})`);
+  asked.length = 0;
+  const nokeys = await said({ G: 'imports' }, { keys: [] });
+  assert.ok(asked.length === 0 && /no import was asked here to repeat in another file/.test(nokeys.said), 'no key tried here: nothing asked elsewhere, said so');
+  // the code sent to the other file, run as Figma runs it
+  const { ELSEWHERE } = await import('./probe.mjs');
+  const runE = (answer) => new (async () => {}).constructor('figma', 'const KEYS = [["A", true], ["B", false]];\n' + ELSEWHERE)({ importComponentSetByKeyAsync: async (k) => { const a = answer(k); if (a) throw new Error(a); }, importComponentByKeyAsync: async (k) => { const a = answer(k); if (a) throw new Error(a); } });
+  assert.equal(await runE((k) => (k === 'A' ? OFF : null)), 'imports', 'a key that imports elsewhere: imports');
+  assert.deepEqual(await runE(() => OFF), { offline: OFF }, 'every key meeting the error elsewhere: offline');
+  assert.deepEqual(await runE((k) => (k === 'A' ? OFF : 'not published')), { error: 'not published' }, 'another refusal elsewhere: said as it is');
+  assert.ok(!/\bimport\s*\(/.test(ELSEWHERE), 'the code sent elsewhere holds no text Figma reads as an import');
 }
 // the code sent to the file parses as Figma reads it, an async function body (it is a template, so a quote escaped
 // in the source arrives unescaped)
@@ -133,7 +165,7 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   const second = await runK([['A', true], ['B', false]], (k) => (k === 'A' ? OFF : null));
   assert.equal(typeof second.r.library, 'number', 'the second key tried where the first met the connection error');
   assert.deepEqual(second.asked, ['s:A', 'c:B'], 'a component key is imported as a component');
-  assert.deepEqual((await runK([['A', true], ['B', false]], () => OFF)).r.library, { unreachable: OFF }, 'only connection errors on every key: unreachable');
+  assert.deepEqual((await runK([['A', true], ['B', false]], () => OFF)).r.library, { unreachable: OFF, keys: [['A', true], ['B', false]] }, 'only connection errors on every key: unreachable');
   assert.match((await runK([['A', true]], () => 'not published')).r.library.error, /none of the library's own keys imported: not published/, 'another refusal is said as it is');
   // the keys: a set's key or a component's, at most two, by folder name, none hidden from publishing nor lacking a key
   const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
@@ -144,4 +176,4 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   assert.deepEqual(keysOf(path.join(d, 'none')), [], 'no stored snapshot: no keys, the page instances as before');
   fs.rmSync(d, { recursive: true, force: true });
 }
-console.log('probe: 53 passed');
+console.log('probe: 65 passed');
