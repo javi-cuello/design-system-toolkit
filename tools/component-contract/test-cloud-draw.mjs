@@ -299,6 +299,13 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   ok('two turns asked for at once run one after the other, each with its own answer (2026-12-07: a beat\'s answer read as a part\'s)',
     /:twice$/.test(slow.results[0]) && /:q$/.test(quick.results[0]), { slow: slow.results, quick: quick.results });
   fs.rmSync(path.join(dir, 'reran'), { force: true });
+  // closed while a turn waits: that turn refused at once, never left to its timer, and a turn after it starts nothing
+  { const s5 = stream({ bin, server: { mcpServers: {} }, context: 1e9, toolsAt: path.join(dir, 'tools.json') });
+    const waiting = s5.turn([{ code: 'twice' }], 'K'); await new Promise((ok2) => setTimeout(ok2, 100)); const t0 = Date.now(); s5.close();
+    let why = null; try { await waiting; } catch (e) { why = e.message; }
+    let after = null; try { await s5.turn([{ code: 'x' }], 'K'); } catch (e) { after = e.message; }
+    ok('a stream closed while a turn waits refuses it at once, and any turn after (review 2026-12-07)', /closed before its turn answered/.test(why || '') && Date.now() - t0 < 2000 && /is closed/.test(after || ''), { why, after });
+    fs.rmSync(path.join(dir, 'reran'), { force: true }); }
   // another file starts a session whose hook is bound to it
   const before = fs.readFileSync(path.join(dir, 'starts'), 'utf8').length;
   await s3.turn([{ code: 'z' }], 'L'); const boundTo = JSON.parse(fs.readFileSync(path.join(dir, 'argv'), 'utf8')).fileKey; await s3.turn([{ code: 'z2' }], 'K');
