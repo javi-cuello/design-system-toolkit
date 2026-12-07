@@ -5,6 +5,7 @@
    value Figma gives instead. A row it excuses is counted apart, beside the count, never in it (eval.mjs LIBRARY). */
 import { createRequire } from 'node:module';
 import { seg } from './geometry.mjs';
+import { layerName } from './layers.mjs';
 const { resolve, layerPaths, variantKey } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 
 export const STORED_GAPS = {
@@ -77,7 +78,7 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
     }
     // (a text a property sets inside a slot, drawn with that property's default words: the link Figma would not keep)
     const prop = e && field === 'content' && typeof row.library === 'string' && (/^\{([^{}]+)\}$/.exec(row.library) || [])[1];
-    if (prop && inSlot(els, where) && ((contract.props || {})[prop] || {}).type === 'string' && row.drawn === String(contract.props[prop].default)) return 'stored-slot-link';
+    if (prop && inSlot(els, where, contract.props) && ((contract.props || {})[prop] || {}).type === 'string' && row.drawn === String(contract.props[prop].default)) return 'stored-slot-link';
     return null;
   };
 }
@@ -105,7 +106,14 @@ function staleTexts(node, up, textWidth) {
 }
 /* Whether any variant sets this element's layout or that size. */
 const setsOf = (contract, id, field) => (contract.variants || []).some((v) => Object.keys(v.set || {}).some((k) => k === `${id}.${field}` || k === `${id}.layout` || k.startsWith(`${id}.layout.`)));
-const inSlot = (els, id) => { for (let up = (els[id] || {}).parent; up; up = (els[up] || {}).parent) if ((els[up] || {}).kind === 'slot') return true; return false; };
+// (a native slot only: the drawing makes one where a slot property of the component names the layer (to-figma's
+// createSlot, by layerName), and any other slot a frame, whose texts it links as any; a link missing there is the
+// drawing's, never Figma's refusal. An independent review found the excuse covered those too, 2026-12-07)
+const inSlot = (els, id, props = {}) => {
+  const native = new Set(Object.values(props || {}).filter((p) => p && p.type === 'slot' && p.figma).map((p) => p.figma));
+  for (let up = (els[id] || {}).parent; up; up = (els[up] || {}).parent) if ((els[up] || {}).kind === 'slot' && native.has(layerName(up, els[up], props))) return true;
+  return false;
+};
 /* A frame laid out and hugging its height, including strokes in layout, whose every layer is an unturned centre-stroked
    line (the walk records a turn other than 0 or 180 as `rotation`; a line's own height is always 0). */
 const lineRoom = (n) => !!n.layout && String(n.sizing || '').split('/')[1] === 'HUG' && n.strokesInLayout === true && (n.children || []).length > 0

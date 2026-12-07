@@ -2155,8 +2155,11 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && storedGap(spec([{ ...line, rotation: 90 }], hug), { anatomy: {} })('State=A.h', { library: 1, drawn: 0 }) === null
     && storedGap(spec([line], { ...hug, sizing: 'FIXED/FIXED' }), { anatomy: {} })('State=A.h', { library: 1, drawn: 0 }) === null
     && ls('State=A.h', { library: 40, drawn: 0 }) === null && ls('State=A/Divider.y', { library: 24, drawn: 0 }) === null);
-  const slot = { props: { title: { type: 'string', default: 'Title' } }, anatomy: { root: { kind: 'container' }, s: { kind: 'slot', parent: 'root' }, 's/t': { kind: 'text', parent: 's', content: '{title}' }, u: { kind: 'text', parent: 'root', content: '{title}' } } };
+  const slot = { props: { title: { type: 'string', default: 'Title' }, content: { type: 'slot', figma: 'S' } }, anatomy: { root: { kind: 'container' }, s: { kind: 'slot', parent: 'root', content: '{content}' }, 's/t': { kind: 'text', parent: 's', content: '{title}' }, u: { kind: 'text', parent: 'root', content: '{title}' } } };
   const sg = storedGap(spec([]), slot);
+  // (a slot no slot property names is drawn as a frame, where a link is the drawing's to make: never excused)
+  ok('stored-slot-link: a slot drawn as a frame (no slot property names it) excuses nothing',
+    storedGap(spec([]), { ...slot, props: { title: slot.props.title } })('s/t.content', { library: '{title}', drawn: 'Title' }) === null);
   ok('stored-slot-link: a text a property sets, inside a slot, drawn with its default words, is the library\'s; outside a slot, or with other words, ours',
     sg('s/t.content', { library: '{title}', drawn: 'Title' }) === 'stored-slot-link' && sg('u.content', { library: '{title}', drawn: 'Title' }) === null && sg('s/t.content', { library: 'Title', drawn: 'Other' }) === null
     && sg('s/t.content', { library: '{title}', drawn: 'Other words' }) === null);
