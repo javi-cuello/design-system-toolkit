@@ -22,6 +22,8 @@ Walk it before step 9's report in [SKILL.md](../SKILL.md). Each line is a check 
 - [ ] Variant selection order stated for multi-axis components
 - [ ] Don't items each name the correct alternative
 - [ ] No interface defect documented as a feature
+- [ ] Every interactive component has its generated `## Accessibility` section, or a gap the report names
+- [ ] Each KB gap's lines cite primary sources or say `no source`, and the gap is filed with `bin/report`
 
 ## Format
 

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// sections.mjs - SKILL.md step 5: the Behaviour and Composition lists of a
-// full-tier description, generated from what the component's interface and
-// scripts/composition.js determine (toolkit-standard §D 23). The agent writes
+// sections.mjs - SKILL.md step 5: the Behaviour, Composition and Accessibility
+// lists of a full-tier description, generated from what the component's interface,
+// scripts/composition.js and the toolkit KB's component pages determine (toolkit-standard §D 23). The agent writes
 // the purpose paragraph, Usage, Don't and Code gen notes, plus only the lines
 // this script names in `gaps`; it never rewords a generated line.
 //
 //   node scripts/sections.mjs --composition <composition.js result>.json
 //        [--settings <settings>.json] [--file-key <key>] [--language en-GB|en-US]
+//        [--context <context document>.md]
 //   node scripts/sections.mjs ... --separator " / "     (virtual sets, step 2c)
 //   node scripts/sections.mjs ... --check <descriptions>.json
 //
@@ -15,7 +16,12 @@
 // --settings     what `node tools/snapshot/projects.cjs settings <project> <fileKey>`
 //                prints: `stateAxis` and `disabledAxis` from its TOKENS, and the
 //                resting state as the first option of SCALES[stateAxis]. Absent,
-//                no state line is generated and `gaps` says so.
+//                no state line is generated and `gaps` says so. Its `a11yTarget` (absent:
+//                WCAG 2.2 AA) decides which WCAG criteria the Accessibility lines cite.
+// --context      the project's context document: its `Component kinds` table (Set ·
+//                Kind, and optional Part · Name · States) maps a set whose name is no KB
+//                page to its kind, the text property that names it, and which value of
+//                which prop is which state (`Selected=True → aria-pressed`)
 // --language     `language` from the context document's audit-settings; absent
 //                means en-GB. Only the heading differs between the two.
 // --separator    the library's group separator: members of a virtual set (two or more
@@ -28,13 +34,19 @@
 //                generated line a written description lacks or reworded, and
 //                every subject the file has no description for.
 //
-// Prints JSON: [{ id, name, behaviour[], composition[], usage[], markdown, gaps[] }].
+// Prints JSON: [{ id, name, kind, behaviour[], composition[], accessibility[], usage[], markdown, gaps[] }].
 // Behaviour also says the size an axis decides, from composition.js's `sizes`.
-// Plain node; its one import is the toolkit's variant-name reader (tools/shared/names.js,
-// skill-standard §A clause H), which bin/get takes with it. tests/test-sections.mjs runs it on a fixture.
+// Accessibility: one `Key: value (source: …)` line per key, Element · Name · States · Keyboard ·
+// Focus, for an interactive component whose kind has a KB page (knowledge/ui/components/<kind>.md,
+// its kb-facts block); a key the native element covers is left out. A kind with no page is a gap
+// that names the KB gap, never a guess.
+// Plain node; its imports are the toolkit's variant-name reader (tools/shared/names.js) and KB
+// reader (tools/shared/kb-facts.mjs), skill-standard §A clause H, which bin/get takes with it.
+// tests/test-sections.mjs runs it on a fixture.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { variantValues } from '../../../tools/shared/names.js';
+import { componentBlocks, kindOf, slugOf, VOCAB, wcagCriteria } from '../../../tools/shared/kb-facts.mjs';
 
 export const GENERATED_BY = 'skills/figma-component-descriptions/scripts/sections.mjs';
 const HEADINGS = { 'en-GB': 'Behaviour', 'en-US': 'Behavior' };
@@ -110,10 +122,143 @@ function referenceScreens(subject, recipes, gaps) {
   return t && (t.names || []).length ? ['Start from the reference screen closest to the new one: ' + list(t.names, 'or')] : [];
 }
 
-export function sections(subject, { stateAxis = null, disabledAxis = null, restState = null, language = 'en-GB', recipes = null } = {}) {
+/*
+ * ── Accessibility ──
+ * The KB's blocks (tools/shared/kb-facts.mjs componentBlocks) from the toolkit this file is in, read once;
+ * null where the pages are not there.
+ */
+let KB;
+const kbBlocks = () => (KB !== undefined ? KB : (KB = (() => { try { return componentBlocks(fileURLToPath(new URL('../../../', import.meta.url))); } catch { return null; } })()));
+
+/* The project's target: `WCAG <version> <level>`, absent meaning WCAG 2.2 AA. A criterion is cited only where it is in
+   that version and at or under that level (tools/ui-check/vendor/wcag-sc.json, W3C's list). */
+const LEVELS = ['A', 'AA', 'AAA'];
+export function targetOf(a11yTarget, gaps = []) {
+  const said = String(a11yTarget || '').trim();
+  const m = said.match(/^WCAG\s+(2\.[0-2])\s+(AAA|AA|A)$/i);
+  if (said && !m) gaps.push('Accessibility: the a11yTarget `' + said + '` is no `WCAG <2.0|2.1|2.2> <A|AA|AAA>`: the lines cite WCAG 2.2 AA');
+  return m ? { version: m[1], level: m[2].toUpperCase() } : { version: '2.2', level: 'AA' };
+}
+/* Which criterion each key answers to: Name and States 4.1.2 Name, Role, Value; Keyboard 2.1.1 Keyboard; Focus 2.4.7
+   Focus Visible and, at AAA, 2.4.13 Focus Appearance. */
+const CRITERIA = { name: ['4.1.2'], states: ['4.1.2'], keyboard: ['2.1.1'], focus: ['2.4.7', '2.4.13'] };
+const cite = (key, target) => {
+  const w = wcagCriteria();
+  return CRITERIA[key].filter((sc) => { const c = w.criteria[sc]; return c && c.versions.includes(target.version) && LEVELS.indexOf(c.level) <= LEVELS.indexOf(target.level); });
+};
+/* Keys every native control answers to: on an element, a part whose keys are only these needs no Keyboard line. */
+const NATIVE_KEYS = ['Enter', 'Space', 'Tab', 'Shift+Tab'];
+const VISIBLE_NAME = ['content', 'label', 'legend'];
+
+/* `Prop=Value → attr` entries, `;`-separated, as the Component kinds table writes them (backticks already gone). */
+function statesOf(cell) {
+  return String(cell || '').split(';').map((e) => e.trim()).filter(Boolean).map((e) => {
+    const m = e.match(/^(.+?)(?:\s*=\s*(.+?))?\s*(?:→|->)\s*(\S+)$/);
+    if (!m) throw new Error('Component kinds: a States entry is `Prop=Value → attribute`, not `' + e + '`');
+    return { prop: m[1].trim(), value: m[2] ? m[2].trim() : null, attr: m[3] };
+  });
+}
+/*
+ * The context document's `Component kinds` table: { <set name>: { kind, part, name, states } }. Set and Kind are
+ * required columns; Part (which of the kind's parts the set is), Name (the text property that names it) and States
+ * (`Prop=Value → attribute; …`) are optional. No such heading: {}.
+ */
+export function componentKinds(markdown) {
+  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
+  const at = lines.findIndex((l) => /^#{2,6}\s+Component kinds\s*$/i.test(l));
+  if (at < 0) return {};
+  let i = at + 1;
+  while (i < lines.length && !lines[i].trim().startsWith('|')) { if (/^#{1,6}\s/.test(lines[i])) return {}; i++; }
+  if (i >= lines.length) return {};
+  const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim().replace(/`/g, ''));
+  const head = cells(lines[i]).map((h) => h.toLowerCase());
+  if (!head.includes('set') || !head.includes('kind')) throw new Error('Component kinds: the table needs a Set and a Kind column, it has ' + head.join(', '));
+  const out = {};
+  for (let j = i + 2; j < lines.length && lines[j].trim().startsWith('|'); j++) {
+    const c = cells(lines[j]);
+    const get = (n) => (head.indexOf(n) > -1 ? c[head.indexOf(n)] || '' : '');
+    if (!get('set')) continue;
+    out[get('set')] = { kind: get('kind') ? slugOf(get('kind')) : null, part: get('part') || null, name: get('name') || null, states: statesOf(get('states')) };
+  }
+  return out;
+}
+
+const attrOf = (a) => { const [k, v] = a.split('='); return k.startsWith('aria-') ? k + '="' + (v || 'true') + '"' : a; };
+
+function accessibility(subject, props, { stateAxis, disabledAxis, kinds, a11yTarget, blocks }, gaps) {
+  const row = (kinds || {})[subject.name] || null;
+  const hinted = props.some((p) => (p.name === stateAxis && p.type === 'VARIANT') || p.name === disabledAxis);
+  if (!blocks) { if (hinted || row) gaps.push('Accessibility: the KB\'s component pages (knowledge/ui/components) are not beside this script, so the section is not generated'); return { kind: null, lines: [] }; }
+  const kind = kindOf(subject.name, blocks) || (row && row.kind && Object.hasOwn(blocks, row.kind) ? row.kind : null);
+  if (!kind) {
+    if (row && row.kind) gaps.push('Accessibility: KB gap, no page for kind `' + row.kind + '`: write each line from primary sources (APG, HTML-AAM, WCAG 2.2) citing them, or "no source", and file a draft kb-facts block (SKILL.md step 5)');
+    else if (hinted) gaps.push('Accessibility: no KB kind for `' + subject.name + '`: record it in the context document\'s Component kinds table (Set → Kind); a kind the KB has no page for is a KB gap');
+    return { kind: null, lines: [] };
+  }
+  const block = blocks[kind];
+  const keyed = (p) => p.keys.length || p.pseudo.includes(':focus-visible');
+  const part = (row && row.part && block.parts.find((p) => p.part === row.part)) || block.parts.find((p) => p.part === kind) || block.parts.find(keyed) || block.parts[0];
+  if (row && row.part && part.part !== row.part) gaps.push('Accessibility: the KB\'s ' + kind + ' has no part `' + row.part + '` (it has ' + list(block.parts.map((p) => p.part)) + ')');
+  else if (!(row && row.part) && part.part !== kind && block.parts.length > 1) gaps.push('Accessibility: the KB\'s ' + kind + ' part taken is `' + part.part + '`, its first interactive one; record a Part in Component kinds if the set is another');
+  if (!keyed(part) && !hinted) return { kind, lines: [] };
+  const target = targetOf(a11yTarget, gaps);
+  const kb = 'KB ' + kind + (part.part !== kind ? ' › ' + part.part : '');
+  const src = (key, extra = []) => ' (source: ' + [kb, ...extra].concat(key ? cite(key, target).map((c) => 'WCAG ' + c) : []).join('; ') + ')';
+  const lines = [];
+
+  lines.push('Element: ' + (part.element ? q(part.element) + (part.role ? ', role ' + q(part.role) : '') : 'role ' + q(part.role)) + src(null));
+
+  const texts = props.filter((p) => p.type === 'TEXT').map((p) => p.name);
+  const via = part.name.find((n) => VISIBLE_NAME.includes(n));
+  const holding = (t) => (via === 'content' ? 'its content, the ' + q(t) + ' text property' : 'a ' + q(via || 'label') + ' holding the ' + q(t) + ' text property');
+  if (row && row.name) {
+    if (texts.includes(row.name)) lines.push('Name: ' + holding(row.name) + src('name', ['Component kinds']));
+    else gaps.push('Accessibility: Component kinds names `' + row.name + '` for the name, which is no text property of the set');
+  } else if (part.name.length) {
+    const rest = part.name.filter((n) => !VISIBLE_NAME.includes(n));
+    if (via && texts.length === 1) lines.push('Name: ' + holding(texts[0]) + src('name'));
+    else if (via && texts.length > 1) gaps.push('Accessibility: which text property names it, of ' + list(texts, 'or') + ' (a Name in Component kinds)');
+    else if (rest.length) lines.push('Name: ' + list(rest, 'or') + (via ? ', as it shows no text' : '') + src('name'));
+    else lines.push('Name: a ' + q(via) + ' outside the component' + src('name'));
+  }
+
+  // what the KB's part takes for a state: the native attribute where it has the pseudo-class, else the aria one
+  const takes = (s) => (part.pseudo.includes(':' + s) ? s : (part.aria.find((a) => a.split('=')[0] === 'aria-' + s) || null));
+  const states = [];
+  const mapped = (row && row.states) || [];
+  let fromRow = false;
+  for (const e of mapped) if (!props.some((p) => p.name === e.prop)) gaps.push('Accessibility: Component kinds maps `' + e.prop + '`, which is no prop of the set');
+  for (const p of props.filter((p) => p.type === 'VARIANT' || p.type === 'BOOLEAN')) {
+    const mine = mapped.filter((e) => e.prop === p.name);
+    if (mine.length) { fromRow = true; for (const e of mine) states.push(q(p.name) + '=' + q(e.value || (p.type === 'BOOLEAN' ? 'true' : '?')) + ' → ' + q(attrOf(e.attr))); continue; }
+    if (p.name === stateAxis) {
+      const off = p.options.find((o) => /^disabled$/i.test(o));
+      if (off && takes('disabled')) states.push(q(p.name) + '=' + q(off) + ' → ' + q(attrOf(takes('disabled'))));
+      continue;
+    }
+    const s = p.name === disabledAxis ? 'disabled' : p.name.toLowerCase();
+    if (!/^[a-z]+$/.test(s)) continue;
+    const attr = takes(s);
+    const aria = VOCAB.aria.includes('aria-' + s);
+    if (!attr) {
+      if (aria) gaps.push('Accessibility: which state `' + p.name + '` is: the KB\'s ' + kind + ' takes ' + (part.aria.length || part.pseudo.length ? list([...part.aria, ...part.pseudo], 'or') : 'none') + ' (a States entry in Component kinds)');
+      continue;
+    }
+    const on = p.type === 'BOOLEAN' ? 'true' : p.options.find((o) => /^(true|on|yes)$/i.test(o));
+    if (!on) { gaps.push('Accessibility: which value of `' + p.name + '` is ' + s + ' (a States entry in Component kinds)'); continue; }
+    states.push(q(p.name) + '=' + q(on) + ' → ' + q(attrOf(attr)));
+  }
+  if (states.length) lines.push('States: ' + states.join('; ') + src('states', fromRow ? ['Component kinds'] : []));
+
+  if (part.keys.length && !(part.element && part.keys.every((k) => NATIVE_KEYS.includes(k)))) lines.push('Keyboard: ' + part.keys.map(q).join(', ') + src('keyboard'));
+  if (cite('focus', target).length) lines.push('Focus: a visible focus indicator' + ' (source: ' + cite('focus', target).map((c) => 'WCAG ' + c).join('; ') + ')');
+  return { kind, lines };
+}
+
+export function sections(subject, { stateAxis = null, disabledAxis = null, restState = null, language = 'en-GB', recipes = null, kinds = null, a11yTarget = null, blocks = kbBlocks() } = {}) {
   if (!HEADINGS[language]) throw new Error('generated lists are English (en-GB or en-US); for ' + language + ' they are written by hand');
   const gaps = [];
-  if (subject.error) return { id: subject.id, name: subject.name || null, behaviour: [], composition: [], usage: [], markdown: '', gaps: [subject.error] };
+  if (subject.error) return { id: subject.id, name: subject.name || null, kind: null, behaviour: [], composition: [], accessibility: [], usage: [], markdown: '', gaps: [subject.error] };
   if (!Array.isArray(subject.properties)) gaps.push('the interface could not be read (Figma refused the set\'s definitions): both lists are written by hand');
   const props = subject.properties || [];
   const parts = (subject.parts || []).slice();
@@ -171,8 +316,9 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
   for (const b of subject.broken || [])
     gaps.push('a broken nested instance ' + q(b.instance) + ' in ' + q(b.variant) + ': reported, never documented');
 
+  const a11y = accessibility(subject, props, { stateAxis, disabledAxis, kinds, a11yTarget, blocks }, gaps);
   const usage = referenceScreens(subject, recipes, gaps);
-  return { id: subject.id, name: subject.name, behaviour, composition, usage, markdown: markdownOf(behaviour, composition, usage, language), gaps };
+  return { id: subject.id, name: subject.name, kind: a11y.kind, behaviour, composition, accessibility: a11y.lines, usage, markdown: markdownOf(behaviour, composition, a11y.lines, usage, language), gaps };
 }
 
 /*
@@ -191,19 +337,21 @@ export function union(results, separator, language = 'en-GB') {
     return [...seen].map(([l, who]) => who.length === results.length ? l
       : l + ' (in the ' + list(who) + (who.length > 1 ? ' subparts' : ' subpart') + ')');
   };
-  const behaviour = merge('behaviour'), composition = merge('composition'), usage = merge('usage');
+  const behaviour = merge('behaviour'), composition = merge('composition'), accessibility = merge('accessibility'), usage = merge('usage');
   const gaps = [];
   for (const r of results) for (const g of r.gaps) if (!gaps.includes(g) && results.every((x) => x.gaps.includes(g))) gaps.push(g);
   for (const r of results) for (const g of r.gaps) if (!results.every((x) => x.gaps.includes(g))) gaps.push(sub(r) + ': ' + g);
   gaps.push('the purpose paragraph opens with the group, not a member, and names each subpart and what it is for (guide, "Writing for a virtual set")');
-  return { id: results[0].id, ids: results.map((r) => r.id), name: stem, members: results.map((r) => r.name), behaviour, composition, usage, markdown: markdownOf(behaviour, composition, usage, language), gaps };
+  const kinds = [...new Set(results.map((r) => r.kind))];
+  return { id: results[0].id, ids: results.map((r) => r.id), name: stem, members: results.map((r) => r.name), kind: kinds.length === 1 ? kinds[0] : null, behaviour, composition, accessibility, usage, markdown: markdownOf(behaviour, composition, accessibility, usage, language), gaps };
 }
 
 // The generated sections in the description's order; the writer's Usage lines follow the generated one.
-function markdownOf(behaviour, composition, usage, language) {
+function markdownOf(behaviour, composition, accessibility, usage, language) {
   const md = [];
   if (behaviour.length) md.push('## ' + HEADINGS[language], ...behaviour.map((l) => '- ' + l), '');
   if (composition.length) md.push('## Composition', ...composition.map((l) => '- ' + l), '');
+  if (accessibility.length) md.push('## Accessibility', ...accessibility.map((l) => '- ' + l), '');
   if (usage.length) md.push('## Usage', ...usage.map((l) => '- ' + l), '');
   return md.join('\n').trim();
 }
@@ -228,7 +376,7 @@ export function check(markdown, generated, language = 'en-GB') {
       .flatMap((m) => m.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2).trim()));
   };
   const missing = [];
-  for (const [h, lines] of [[HEADINGS[language], generated.behaviour], ['Composition', generated.composition], ['Usage', generated.usage || []]]) {
+  for (const [h, lines] of [[HEADINGS[language], generated.behaviour], ['Composition', generated.composition], ['Accessibility', generated.accessibility || []], ['Usage', generated.usage || []]]) {
     const have = section(h);
     for (const l of lines) if (!have.includes(l)) missing.push(h + ': ' + l);
   }
@@ -241,8 +389,10 @@ export function settingsFrom(printed, fileKey) {
   const k = fileKey || (keys.length === 1 ? keys[0] : null);
   if (!k || !printed[k]) throw new Error('name the library with --file-key: ' + keys.join(', '));
   const t = printed[k].TOKENS || {}, scales = printed[k].SCALES || {};
+  // (the accessibility target: the library's own, else its tokens', absent meaning WCAG 2.2 AA, targetOf)
+  const target = printed[k].a11yTarget || t.a11yTarget;
   return { stateAxis: t.stateAxis || null, disabledAxis: t.disabledAxis || null,
-           restState: t.stateAxis && Array.isArray(scales[t.stateAxis]) ? scales[t.stateAxis][0] : null };
+           restState: t.stateAxis && Array.isArray(scales[t.stateAxis]) ? scales[t.stateAxis][0] : null, ...(target && { a11yTarget: target }) };
 }
 
 if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
@@ -250,8 +400,11 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
   const arg = (n) => { const i = args.indexOf(n); return i > -1 ? args[i + 1] : null; };
   // a missing or unreadable input is one line naming it, never a stack (as tools/figma-audit/scores.mjs)
   const json = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch (e) { console.error(`${f}: ${e.code === 'ENOENT' ? 'no such file' : e.code === 'EISDIR' ? 'a folder, not a file' : 'not JSON (' + e.message + ')'}`); process.exit(1); } };
-  if (!arg('--composition')) { console.error('usage: sections.mjs --composition <file> [--settings <file>] [--file-key <key>] [--language en-GB|en-US] [--recipes <file>] [--check <file>] [--separator <sep>]'); process.exit(2); }
-  const opts = Object.assign(arg('--settings') ? settingsFrom(json(arg('--settings')), arg('--file-key')) : {}, { language: arg('--language') || 'en-GB', recipes: arg('--recipes') ? json(arg('--recipes')) : null });
+  const text = (f) => { try { return readFileSync(f, 'utf8'); } catch (e) { console.error(`${f}: ${e.code === 'ENOENT' ? 'no such file' : e.code === 'EISDIR' ? 'a folder, not a file' : e.message}`); process.exit(1); } };
+  if (!arg('--composition')) { console.error('usage: sections.mjs --composition <file> [--settings <file>] [--file-key <key>] [--language en-GB|en-US] [--context <file>] [--recipes <file>] [--check <file>] [--separator <sep>]'); process.exit(2); }
+  let kinds = null;
+  try { kinds = arg('--context') ? componentKinds(text(arg('--context'))) : null; } catch (e) { console.error(`${arg('--context')}: ${e.message}`); process.exit(1); }
+  const opts = Object.assign(arg('--settings') ? settingsFrom(json(arg('--settings')), arg('--file-key')) : {}, { language: arg('--language') || 'en-GB', recipes: arg('--recipes') ? json(arg('--recipes')) : null, kinds });
   const subjects = [].concat(json(arg('--composition')));
   let out = subjects.map((s) => Object.assign({ generatedBy: GENERATED_BY }, sections(s, opts)));
   // --separator: each virtual set's members become one entry, their union (step 2c)

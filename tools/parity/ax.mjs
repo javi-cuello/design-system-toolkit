@@ -42,7 +42,7 @@
  * Not measured, and said so by the caller (§D 15): the kind's rules where the knowledge base has no page of the name;
  * a scope that rendered nothing. Keyboard behaviour past Tab (arrows, Escape) is not driven here.
  */
-import { componentBlocks, ariaRoles } from '../shared/kb-facts.mjs';
+import { componentBlocks, ariaRoles, slugOf, kindOf } from '../shared/kb-facts.mjs';
 import { AXE_SOURCE, AXE_VERSION, TAGS, axeScoped } from '../ui-check/axe.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -234,12 +234,8 @@ export async function a11yRead(tab, scope) {
 export const a11ySource = (tags = TAGS) => [`axe ${AXE_VERSION}`, JSON.stringify(tags), pathIn, readAx, activeIn, tabOrder, axeAt, axeScoped, a11yRead].map(String).join('\0');
 export const A11Y_SOURCE = a11ySource();
 
-/* The kind a component is: the knowledge base page its name names, as a slug (`Text input` → text-input). */
-export const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-export function kindOf(name, blocks) {
-  const slug = slugOf(name);
-  return Object.hasOwn(blocks, slug) ? slug : null;
-}
+/* The kind a component is: kb-facts.mjs owns it (slugOf, kindOf), read here and by the descriptions skill's sections.mjs. */
+export { slugOf, kindOf };
 let BLOCKS = null;
 /* The knowledge base's blocks from the toolkit this file is in, read once. */
 export const blocks = () => BLOCKS || (BLOCKS = componentBlocks(new URL('../..', import.meta.url).pathname));

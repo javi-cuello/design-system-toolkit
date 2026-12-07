@@ -300,4 +300,96 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   ok('sync-header: (planted) without the inComponent guard the component\'s own layer is written', decoy.children[0].characters !== 'inner');
 }
 
+// ── sections.mjs: the Accessibility section, from the KB's kind ──────────────
+{
+  const SECTIONS = join(HERE, '../scripts/sections.mjs');
+  const S = await import(SECTIONS);
+  // a copy of sections.mjs with one guard planted out, beside the original so its toolkit imports resolve
+  let planted = 0;
+  const plantedSections = async (from, to) => {
+    const f = join(HERE, '../scripts', `.planted-sections-${process.pid}-${planted++}.mjs`);
+    writeFileSync(f, plant(readFileSync(SECTIONS, 'utf8'), from, to));
+    try { return await import(f); } finally { rmSync(f, { force: true }); }
+  };
+  const settings = { stateAxis: 'State', disabledAxis: 'Disabled', restState: 'Rest' };
+  const subject = (id, name, properties) => ({ id, name, variantCount: 2, variantNames: [], broken: [], parts: [], properties });
+  const kindsDoc = [
+    '# A project', '', '## Component kinds', '',
+    '| Set | Kind | Name | States |', '|---|---|---|---|',
+    '| `Toggle` | switch | Label | |',
+    '| `Icon button` | button | | `Selected`=`True` → `aria-pressed` |',
+    '| `Tree` | tree-view | | |', '', '## Next', '| Set | Kind |', '|---|---|', '| `Ghost` | button |'].join('\n');
+  const kinds = S.componentKinds(kindsDoc);
+  ok('accessibility: the Component kinds table is read by its headings, backticks gone, and stops at its own section',
+    kinds.Toggle.kind === 'switch' && kinds.Toggle.name === 'Label' && JSON.stringify(kinds['Icon button'].states) === JSON.stringify([{ prop: 'Selected', value: 'True', attr: 'aria-pressed' }]) && !kinds.Ghost);
+
+  // a kind with a KB page, by the name's slug: each line cites the KB page, and WCAG at the target's level
+  const checkbox = S.sections(subject('1:1', 'Checkbox', [{ name: 'Checked', type: 'VARIANT', options: ['False', 'True'] }, { name: 'Disabled', type: 'BOOLEAN' }, { name: 'Label', type: 'TEXT' }]), settings);
+  ok('accessibility: a set named as a KB kind gets Element, Name and States lines, each citing the KB page and WCAG 4.1.2',
+    JSON.stringify(checkbox.accessibility) === JSON.stringify([
+      'Element: `input[type=checkbox]`, role `checkbox` (source: KB checkbox)',
+      'Name: a `label` holding the `Label` text property (source: KB checkbox; WCAG 4.1.2)',
+      'States: `Checked`=`True` → `checked`; `Disabled`=`true` → `disabled` (source: KB checkbox; WCAG 4.1.2)',
+      'Focus: a visible focus indicator (source: WCAG 2.4.7)'])
+    && checkbox.kind === 'checkbox' && /\n## Accessibility\n- Element: /.test('\n' + checkbox.markdown));
+  ok('accessibility: Keyboard is left out where the native element answers its keys (Space on a checkbox), listed where it does not (a slider\'s arrows)',
+    !checkbox.accessibility.some((l) => l.startsWith('Keyboard:'))
+    && S.sections(subject('1:2', 'Slider', [{ name: 'Label', type: 'TEXT' }]), settings).accessibility.some((l) => /^Keyboard: `ArrowRight`, `ArrowUp`.* \(source: KB slider; WCAG 2\.1\.1\)$/.test(l)));
+  const aaa = S.sections(subject('1:1', 'Checkbox', [{ name: 'Label', type: 'TEXT' }]), { ...settings, a11yTarget: 'WCAG 2.2 AAA' });
+  const levelA = S.sections(subject('1:1', 'Checkbox', [{ name: 'Label', type: 'TEXT' }]), { ...settings, a11yTarget: 'WCAG 2.2 A' });
+  ok('accessibility: the target decides the criteria cited: AAA adds 2.4.13, A drops the AA focus line',
+    aaa.accessibility.includes('Focus: a visible focus indicator (source: WCAG 2.4.7; WCAG 2.4.13)') && !levelA.accessibility.some((l) => l.startsWith('Focus:')));
+  ok('accessibility: settingsFrom carries a11yTarget only where the settings say one',
+    S.settingsFrom({ K: { TOKENS: { stateAxis: 'State' }, a11yTarget: 'WCAG 2.2 AAA' } }).a11yTarget === 'WCAG 2.2 AAA' && !('a11yTarget' in S.settingsFrom({ K: { TOKENS: {} } })));
+
+  // a set whose name is no KB page, mapped in the context document; a variant mapped to an aria state
+  const iconProps = [{ name: 'Selected', type: 'VARIANT', options: ['False', 'True'] }, { name: 'State', type: 'VARIANT', options: ['Rest', 'Hover', 'Disabled'] }];
+  const icon = S.sections(subject('2:1', 'Icon button', iconProps), { ...settings, kinds });
+  ok('accessibility: a set mapped in Component kinds takes that kind; a variant the table maps is that aria state; no text names it by aria',
+    JSON.stringify(icon.accessibility) === JSON.stringify([
+      'Element: `button`, role `button` (source: KB button)',
+      'Name: `aria-labelledby` or `aria-label`, as it shows no text (source: KB button; WCAG 4.1.2)',
+      'States: `Selected`=`True` → `aria-pressed="true"`; `State`=`Disabled` → `disabled` (source: KB button; Component kinds; WCAG 4.1.2)',
+      'Focus: a visible focus indicator (source: WCAG 2.4.7)']));
+  const unmapped = S.sections(subject('2:1', 'Icon button', iconProps), { ...settings, kinds: { 'Icon button': { kind: 'button', part: null, name: null, states: [] } } });
+  ok('accessibility: (negative) unmapped, a state name the KB\'s kind does not take is a gap naming what it takes, never a guess',
+    !unmapped.accessibility.some((l) => l.includes('Selected')) && unmapped.gaps.some((g) => /which state `Selected` is: the KB's button takes .*`aria-pressed`/.test(g)));
+  const noMap = await plantedSections('if (mine.length) {', 'if (false) {');
+  ok('accessibility: (planted) without the table\'s mapping the Selected state is lost',
+    !noMap.sections(subject('2:1', 'Icon button', iconProps), { ...settings, kinds }).accessibility.some((l) => l.includes('aria-pressed')));
+  const toggle = S.sections(subject('2:2', 'Toggle', [{ name: 'Label', type: 'TEXT' }, { name: 'Hint', type: 'TEXT' }]), { ...settings, kinds });
+  ok('accessibility: the table\'s Name picks the text property among several', toggle.accessibility.includes('Name: a `label` holding the `Label` text property (source: KB switch; Component kinds; WCAG 4.1.2)'));
+  const noKinds = await plantedSections("(row && row.kind && Object.hasOwn(blocks, row.kind) ? row.kind : null)", 'null');
+  ok('accessibility: (planted) without the table, a set named as no KB page gets no section', noKinds.sections(subject('2:2', 'Toggle', [{ name: 'Label', type: 'TEXT' }]), { ...settings, kinds }).accessibility.length === 0);
+
+  // an unknown kind: a gap, never lines
+  const stated = [{ name: 'State', type: 'VARIANT', options: ['Rest', 'Hover'] }];
+  const tree = S.sections(subject('3:1', 'Tree', stated), { ...settings, kinds });
+  const loose = S.sections(subject('3:2', 'Rating', stated), settings);
+  ok('accessibility: a kind the KB has no page for is a KB gap to research in primary sources and file, with no lines',
+    tree.accessibility.length === 0 && tree.kind === null && tree.gaps.some((g) => /KB gap, no page for kind `tree-view`.*APG, HTML-AAM, WCAG 2\.2.*"no source".*draft kb-facts block/.test(g)));
+  ok('accessibility: an interactive set with no kind at all asks for a Component kinds row; a static one says nothing',
+    loose.gaps.some((g) => g.startsWith('Accessibility: no KB kind for `Rating`')) && !S.sections(subject('3:3', 'Rating', []), settings).gaps.some((g) => g.startsWith('Accessibility')));
+  const silent = await plantedSections("if (row && row.kind) gaps.push(", "if (false) gaps.push(");
+  ok('accessibility: (planted) without the KB-gap line the unknown kind passes silently', !silent.sections(subject('3:1', 'Tree', stated), { ...settings, kinds }).gaps.some((g) => g.includes('KB gap, no page')));
+
+  // --check holds the Accessibility lines verbatim, on the CLI with --context
+  const dir = mkdtempSync(join(tmpdir(), 'sections-a11y-'));
+  writeFileSync(join(dir, 'c.json'), JSON.stringify([subject('2:1', 'Icon button', iconProps)]));
+  writeFileSync(join(dir, 'context.md'), kindsDoc);
+  const base = ['--composition', join(dir, 'c.json'), '--context', join(dir, 'context.md')];
+  const [gen] = JSON.parse(spawnSync('node', [SECTIONS, ...base], { encoding: 'utf8' }).stdout);
+  ok('accessibility: the CLI reads Component kinds from --context', JSON.stringify(gen.accessibility) === JSON.stringify(S.sections(subject('2:1', 'Icon button', iconProps), { kinds }).accessibility) && gen.accessibility.some((l) => l.includes('aria-pressed')));
+  const md = 'An icon button.\n\n' + gen.markdown;
+  writeFileSync(join(dir, 'good.json'), JSON.stringify({ '2:1': md }));
+  writeFileSync(join(dir, 'bad.json'), JSON.stringify({ '2:1': md.replace('→ `aria-pressed="true"`', '→ `aria-selected="true"`') }));
+  const good = spawnSync('node', [SECTIONS, ...base, '--check', join(dir, 'good.json')], { encoding: 'utf8' });
+  const bad = spawnSync('node', [SECTIONS, ...base, '--check', join(dir, 'bad.json')], { encoding: 'utf8' });
+  ok('accessibility: --check passes the lines as generated and names a reworded Accessibility line (exit 1)',
+    good.status === 0 && bad.status === 1 && /missing or reworded: Icon button — Accessibility: States: `Selected`=`True` → `aria-pressed="true"`/.test(bad.stdout));
+  const blind = await plantedSections("['Accessibility', generated.accessibility || []], ", '');
+  ok('accessibility: (planted) a check that skips the section passes the reworded line', blind.check(md.replace('aria-pressed', 'aria-selected'), gen).length === 0);
+  rmSync(dir, { recursive: true, force: true });
+}
+
 console.log(`${n}/${n} passed`);

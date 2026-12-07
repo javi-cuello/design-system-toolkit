@@ -35,6 +35,9 @@ Every description follows the same section order. Include a section only when it
 - [Nested sub-components, by name]
 - [Open content slots and swappable props]
 
+## Accessibility
+- [Element, Name, States, Keyboard, Focus: generated, one line each]
+
 ## Usage
 - [When and how to use it, variant selection order]
 
@@ -54,7 +57,7 @@ Every description follows the same section order. Include a section only when it
 - Headings render from `##`: always use `##`, never plain text labels.
 - List items use `-` and render as bullets: never type a manual `•`.
 - Leave one blank line between the purpose paragraph and each heading, and between sections.
-- Omit any of Behaviour, Composition, Usage, Don't and Code gen notes with nothing meaningful to say. A small static component may need only a purpose paragraph, Usage and Don't.
+- Omit any of Behaviour, Composition, Accessibility, Usage, Don't and Code gen notes with nothing meaningful to say. A small static component may need only a purpose paragraph, Usage and Don't.
 - Write Right to left only where the project's `audit-settings` name `rtlLanguages`, and then only for a component with something to say (below).
 
 ## What goes in each section
@@ -65,7 +68,7 @@ Every description follows the same section order. Include a section only when it
 - Name the key axes that define the component, and what they select, in plain terms.
 - Keep it to one to three sentences.
 
-The skill's generator writes Behaviour and Composition from the interface (SKILL.md step 5). Their rules stay here so a line that reads wrong can be judged against them, and fixed in the generator.
+The skill's generator writes Behaviour, Composition and Accessibility from the interface and the KB (SKILL.md step 5). Their rules stay here so a line that reads wrong can be judged against them, and fixed in the generator.
 
 ### Behaviour
 
@@ -82,6 +85,20 @@ The skill's generator writes Behaviour and Composition from the interface (SKILL
 - **Never infer nesting from one variant**. A part a boolean or variant axis reveals is absent where that axis is off. Scan the whole set, and mark a part that appears only under one axis value as conditional ("revealed by the `<Boolean>` prop").
 - A component that pairs with another, without nesting it, belongs in Usage as a pairing. Composition is for what the component contains.
 - Omit this section for a flat component with no sub-components, no slots and no swaps.
+
+### Accessibility
+
+What code needs to build the component accessibly and cannot read off the drawing. It is for an interactive component whose kind has a KB page (`knowledge/ui/components/<kind>.md`, its `kb-facts` block, which cites the WAI-ARIA APG and HTML-AAM). A code generator parses it, so its shape is fixed:
+
+- One line per key, in this order: `Element`, `Name`, `States`, `Keyboard`, `Focus`. Each reads `Key: value (source: …)`.
+- `Element`: the native element and its role, from the KB's part.
+- `Name`: where the accessible name comes from: the text property that holds it, or `aria-label` where the component shows no text.
+- `States`: which value of which prop is which state (`` `Selected`=`True` → `aria-pressed="true"` ``). The native attribute is used where the element has one (`disabled`, `checked`).
+- `Keyboard`: the keys the KB lists, left out where the native element answers them alone (Enter, Space, Tab).
+- `Focus`: a visible focus indicator, citing the WCAG criteria at the project's target.
+- Sources name the KB page (`KB button`), the project's `Component kinds` table where it decided a line, and WCAG criteria only at the project's `a11yTarget` level (WCAG 2.2 AA when unset).
+- A kind the KB lacks is researched in primary sources, each line citing its URL, or `no source` (SKILL.md step 5).
+- Keep it short: what the element already gives code goes unsaid.
 
 ### Usage
 
@@ -206,6 +223,12 @@ A button triggers an action or event. The Appearance axis defines visual hierarc
 
 ## Composition
 - The icon is swapped through the Icon swap prop; import the icon component rather than recreating it
+
+## Accessibility
+- Element: `button`, role `button` (source: KB button)
+- Name: its content, the `Label` text property (source: KB button; WCAG 4.1.2)
+- States: `Disabled`=`True` → `disabled` (source: KB button; WCAG 4.1.2)
+- Focus: a visible focus indicator (source: WCAG 2.4.7)
 
 ## Usage
 - Use Primary for the single most important action in a screen or dialog

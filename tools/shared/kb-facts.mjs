@@ -10,6 +10,8 @@
  *                          item of the two accessibility pages, each ending in
  *                          `<!-- id: <page>.<section>.<n> -->`
  *   validate(root)       → [error, …]; empty when every block and id is sound
+ *   slugOf(name), kindOf(name, blocks) → the kind a component is: the page its name names as a slug
+ *                          (`Text input` → text-input), or null (tools/parity/ax.mjs, the descriptions skill)
  *
  * A block:
  *   { "kind": "<the page's file name>",
@@ -70,7 +72,7 @@ export const KINDS = ['cite'];
 export const SPEC = /^(axe:[a-z0-9-]+|aria:[a-z]+\.(aria-[a-z]+|context-[a-z]+|owns-[a-z]+|childrenPresentational)|wcag:\d+\.\d+\.\d+)$/;
 const ROLES_FILE = new URL('../ui-check/vendor/aria-roles.json', import.meta.url);
 const WCAG_FILE = new URL('../ui-check/vendor/wcag-sc.json', import.meta.url);
-const VOCAB = JSON.parse(fs.readFileSync(new URL('./kb-facts-vocab.json', import.meta.url), 'utf8'));
+export const VOCAB = JSON.parse(fs.readFileSync(new URL('./kb-facts-vocab.json', import.meta.url), 'utf8'));
 const ROLES = new Set(VOCAB.roles), ARIA = new Set(VOCAB.aria), PSEUDO = new Set(VOCAB.pseudo);
 const NAMES = new Set(['content', 'label', 'aria-labelledby', 'aria-label', 'title', 'alt', 'legend', 'caption', 'figcaption']);
 const KEY = /^((Shift|Control|Alt|Meta)\+)?(Enter|Space|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|Delete|Backspace|Printable)$/;
@@ -90,6 +92,13 @@ export function componentBlocks(root) {
     if (body) out[f.replace(/\.md$/, '')] = JSON.parse(body);
   }
   return out;
+}
+
+/* The kind a component is: the knowledge base page its name names, as a slug (`Text input` → text-input). */
+export const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export function kindOf(name, blocks) {
+  const slug = slugOf(name);
+  return Object.hasOwn(blocks, slug) ? slug : null;
 }
 
 function idsOf(text, prefix, rel) {

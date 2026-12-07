@@ -1,5 +1,6 @@
 # Changelog — figma-component-descriptions
 
+- 1.26.0 (2026-12-07): a generated `## Accessibility` section (Element, Name, States, Keyboard, Focus, one `Key: value (source: …)` line each) from the KB page of the set's kind, the project's `Component kinds` table (`--context`) and its `a11yTarget`; a kind the KB lacks is a gap, researched from primary sources and filed with `bin/report`; `--check` holds the lines. Case D27.
 - 1.25.2 (2026-12-02): the use_figma route names the chat app's Figma connector again.
 - 1.25.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.25.0 (2026-11-27): a route without the bridge, the same scripts through `use_figma` (scripts.md, *Without the bridge*); `enumerate.js` and `verify.js` load pages one by one and read a plain-only description unescaped. Case D26.

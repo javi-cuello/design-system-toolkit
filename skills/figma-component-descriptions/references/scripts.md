@@ -31,7 +31,7 @@ scripts/                              — each a figma_execute or use_figma body
   sweep-diff.mjs                      — step 8, plain node: the re-run sweep against the targets
   consumer-usage.js                   — step 2f, run in the consumer file (read-only)
   composition.js                      — step 3, parts per variant across the whole set, and the interface (read-only)
-  sections.mjs                        — step 5, plain node: the Behaviour and Composition lists, generated
+  sections.mjs                        — step 5, plain node: the Behaviour, Composition and Accessibility lists, generated
   apply.js                            — step 6 batched write, clearing both fields on ""
   sync-header.js                      — step 7 header body write
   verify.js                           — deterministic verification, parameterized from the rulebook
@@ -99,19 +99,33 @@ A component that pairs with another without nesting it belongs in Usage as a pai
 
 ## sections.mjs
 
-Step 5. It prints the Behaviour and Composition lists per subject from the interface and step 3's result (toolkit-standard §D 23):
+Step 5. It prints the Behaviour, Composition and Accessibility lists per subject from the interface, step 3's result and the KB (toolkit-standard §D 23):
 
 ```sh
-node skills/figma-component-descriptions/scripts/sections.mjs --composition <step 3 result>.json --settings <settings>.json --language <language>
+node skills/figma-component-descriptions/scripts/sections.mjs --composition <step 3 result>.json --settings <settings>.json --context <context document>.md --language <language>
 ```
 
-The settings file is what `node tools/snapshot/projects.cjs settings <project> <fileKey>` prints. It holds the state and disabled axes, and the resting state as the first option of the state axis's recorded order.
+The settings file is what `node tools/snapshot/projects.cjs settings <project> <fileKey>` prints. It holds the state and disabled axes, the resting state as the first option of the state axis's recorded order, and `a11yTarget` (WCAG 2.2 AA when unset).
+
+Accessibility reads the KB's component pages, `knowledge/ui/components/`, through `tools/shared/kb-facts.mjs`. A set's kind is its name as a page's slug (`Text input` is `text-input`), else its row in the context document's `Component kinds` table:
+
+```markdown
+## Component kinds
+
+| Set | Kind | Part | Name | States |
+|---|---|---|---|---|
+| Icon button | button | | | `Selected`=`True` → `aria-pressed` |
+| Toggle | switch | | Label | |
+```
+
+Set and Kind are required. Part names which of the kind's parts the set is, where the page has several. Name is the text property that names it, where it has several. States are `Prop=Value → attribute` entries separated by `;`. The output's `kind` says which page each subject took.
 
 | Flag | When | Effect |
 |---|---|---|
 | `--recipes <file>` | The component is a screen template (a stored screen is built on it) | A generated Usage line names the reference screens, from `tools/snapshot/recipes.cjs`'s output for the project. Your Usage lines go below it. |
 | `--separator <separator>` | A virtual set (step 2c) | Its members come back as one entry (`ids`, `members`), the union of their lines. A line only some members have names the subpart ("in the `Default` subpart"). |
-| `--check <file>` | Step 8 | Checks the applied descriptions against the generated lines |
+| `--context <file>` | A set named as no KB page, or with a state or name to map | Reads the `Component kinds` table above |
+| `--check <file>` | Step 8 | Checks the applied descriptions against the generated lines, Accessibility included |
 
 An axis that switches a side between fixed and growing gets a generated line giving each option's size. With `--recipes`, the reference screens follow the snapshot rather than a hand copy.
 
@@ -119,7 +133,7 @@ An axis that switches a side between fixed and growing gets a generated line giv
 
 For a virtual set, paste the one entry into every member, and write the purpose paragraph for the group.
 
-The `gaps` list names what the source could not settle. Examples are what a boolean with no nested component shows, runtime behaviour the code owns, and which variants show a part no axis condition selects. Write one line for each. A gap that names a defect (a single-option axis, a broken instance) goes in the report, and stays out of the description.
+The `gaps` list names what the source could not settle. Examples are what a boolean with no nested component shows, runtime behaviour the code owns, and which variants show a part no axis condition selects. Write one line for each. An Accessibility gap asks for a `Component kinds` row, or names a KB gap (SKILL.md step 5). A gap that names a defect (a single-option axis, a broken instance) goes in the report, and stays out of the description.
 
 The generated lines are English. For another language, write both lists by hand.
 
