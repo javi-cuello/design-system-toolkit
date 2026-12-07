@@ -454,6 +454,13 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const rest = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), slice: { "6:1": [1, 3] } });
   ok("…the rest taken up from that walk, the later set whole", rest.length === 2 && JSON.stringify(rest[0].slice) === "[1,3,3]" && rest[1].variants.length === 2 && !rest[1].slice && cutShortNow() === null);
   const early = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), slice: { "6:1": [2, 3] }, until: Date.now() - 1 });
+  { // (review round 1) past its time before a set begins: stopped there with its count, before its links are read
+    let linked = 0; const m0 = b.children[0], was = Object.getOwnPropertyDescriptor(m0, "children"), kids = m0.children;
+    Object.defineProperty(m0, "children", { get() { linked++; return kids; }, configurable: true });
+    const before = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), slice: { "6:1": [2, 3] }, until: Date.now() - 1 });
+    const reads = linked; Object.defineProperty(m0, "children", was);
+    ok("…a set begun past the time is stopped at its first walk with its whole count, its layers never read", before.length === 1 && JSON.stringify(cutShortNow()) === JSON.stringify({ id: "6:2", at: 0, of: 2 }) && reads === 0, reads + JSON.stringify(cutShortNow()));
+  }
   ok("…a call that stops at a set's first walk for it records nothing of that set", early.length === 1 && early[0].id === "6:1" && JSON.stringify(cutShortNow()) === JSON.stringify({ id: "6:2", at: 0, of: 2 }), JSON.stringify(early.map((c) => c.id)) + JSON.stringify(cutShortNow()));
 }
 // 0.116.1: the bound variables read layer by layer, none held (findAll() ran Figma's cloud out of memory): the same ids,

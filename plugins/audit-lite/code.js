@@ -3513,6 +3513,9 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       /** @type {Record<string, unknown>} */ const props = {};
       let defs;
       try { defs = s.componentPropertyDefinitions; } catch (e) { unreadable.push({ name: s.name, page: page.name, reason: message(e) }); continue; }
+      // (past its time before a set begins: stopped at its first walk here, before its slots and links are read for nothing;
+      // its count as its walks count it, each variant and each boolean's flip of each)
+      if (until && walkedHere && Date.now() > until) { const at = slice && slice[s.id] ? slice[s.id][0] : 0; cutShort = { id: s.id, at, of: (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').length) }; continue; }
       for (const k of Object.keys(defs)) props[bare(k)] = defs[k].type === 'VARIANT' ? defs[k].variantOptions : defs[k].type;
       /*
        * A SLOT's settings, which live on the PROPERTY and not on the node.

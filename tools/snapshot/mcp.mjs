@@ -6,6 +6,7 @@
  *   node mcp.mjs parts                           # a large library: the read-only code that plans its parts
  *   node mcp.mjs parts <plan.json>               #   the calls to make, given what the plan returned, as JSON
  *       [--project <name> [--file <key>]]        #   each sent the file's settings, as the router sends the plugin
+ *   node mcp.mjs parts <plan.json> --part <json> --stopped <json>  # the call taking up where a part stopped for its time
  *   node mcp.mjs collect <project> <holder id>…  # read what the run (or every call of the parts) left, and deliver it
  *       [--file <key>]                           #   the library file it ran in, when the project routes several
  *       [--repo <dir>]                           #   into a copy of the project's repo instead: the equality proof
@@ -342,7 +343,7 @@ const __components = await collectComponents({ withIcons: false, previews: [], d
 // (stopped for its time: the sets it walked, the one it stopped in among them where it walked any of it)
 const __stopped = cutShort;
 const __walked = __stopped ? __sets.slice(0, __sets.indexOf(__stopped.id) + (__components.some((c) => c.id === __stopped.id) ? 1 : 0)) : __sets;
-${written('{ components: __components, sets: __walked, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, ...(__stopped && { stopped: __stopped }) }', ', components: __components.length, stopped: __stopped', LEAVE)}`;
+${written('{ components: __components, sets: __walked, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, ...(__stopped && { stopped: __stopped }) }', ', components: __components.length, stopped: __stopped', LEAVE + " if (__stopped) __holder.setSharedPluginData('" + NS + "', 'stopped', JSON.stringify(__stopped));")}`;
 
 /* The tokens call: the plugin's collectTokens, the icon names by collectLibrary's own expressions, and the sets the
    parts must cover. */
@@ -453,6 +454,9 @@ export function continued(plan, part, stopped) {
   if (own && stopped.at <= own[0]) throw new Error(`a part stopped in set ${stopped.id} at walk ${stopped.at + 1}, where its slice begins: no walk was made`);
   return { pages: part.pages, scope: sets.slice(at), walks: null, slice: { [stopped.id]: [stopped.at, end] }, of: stopped.of, from: stopped };
 }
+
+// (a continuation's name, which is also its tag: its set and a count, so no two of a run share one)
+export const continuedName = (call, stopped, n) => `${call.replace(/, storing the walk$/, '').replace(/, continued .*$/, '')}, continued (${n}) at walk ${stopped.at + 1} of ${stopped.of} of set ${stopped.id}`;
 
 export function calls(plan, settings = {}) {
   const parts = sized(plan);
@@ -593,7 +597,7 @@ const TIMED_OUT = /plugin_timeout|timed out/i;
    call (`globalThis.__RUN`). A call that timed out may still be running in Figma: its holder is waited for, the page read every
    `every` ms (each read given `poll` ms) until `within` ms have passed by the clock; none, and the page is kept (a
    cleanup would pull it from under a part still writing), the error saying so (`kept`). */
-export async function bridged(exec, settings = {}, { within = 600000, every = 15000, poll = 20000, sleep = wait, now = Date.now, run = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, guard = '' } = {}) {
+export async function bridged(exec, settings = {}, { within = 600000, every = 15000, poll = 20000, sleep = wait, now = Date.now, run = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, guard = '', after = '' } = {}) {
   const plan = await exec(planCode(settings), 'the plan');
   const holders = [];
   const late = async (tag, call) => {
@@ -607,21 +611,25 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
   try {
     // (a part that stopped for its time is followed by the part that takes up where it stopped, made at once)
     const queue = calls(plan, settings);
+    let more = 0;
     for (let i = 0; i < queue.length; i++) {
       const c = queue[i];
       const tag = `${run} ${c.call}`;
       let r;
-      try { r = await exec(`${guard}globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN; }`, c.call); } catch (e) {
+      try { r = await exec(`${guard}globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN;${after ? ` ${after}` : ''} }`, c.call); } catch (e) {
         if (!TIMED_OUT.test(e.message)) throw e;
         const id = await late(tag, c.call);
         if (!id) throw Object.assign(new Error(`${c.call} outlasted the bridge and left no holder in ${Math.round(within / 1000)} s; it may still be writing, so the temporary page is kept: once Figma is idle, pass \`node mcp.mjs cleanup\` to the file`), { kept: true });
-        r = { holder: id };
+        // (where it stopped for its time, kept on its holder: a part recovered so is taken up where it stopped too)
+        const st = await exec(`const h = await figma.getNodeByIdAsync(${JSON.stringify(id)}); return h ? h.getSharedPluginData('${NS}', 'stopped') : '';`, `${c.call}: where it stopped`, poll).catch(() => '');
+        let stopped = null; try { stopped = typeof st === 'string' && st ? JSON.parse(st) : null; } catch { /* a stamp nobody can read is none */ }
+        r = { holder: id, ...(stopped && { stopped }) };
       }
       if (!r || !r.holder) throw new Error(`${c.call} left no holder (${JSON.stringify(r).slice(0, 200)})`);
       holders.push(r.holder);
       if (r.stopped && c.part) {
-        const next = continued(plan, c.part, r.stopped), name = c.call.replace(/, storing the walk$/, '').replace(/,? (?:then|continued) .*$/, '');
-        queue.splice(i + 1, 0, { call: `${name}, continued at walk ${r.stopped.at + 1} of ${r.stopped.of} of a set`, code: partCode(next), part: next });
+        const next = continued(plan, c.part, r.stopped);
+        queue.splice(i + 1, 0, { call: continuedName(c.call, r.stopped, ++more), code: partCode(next), part: next });
       }
     }
   } catch (e) { if (!e.kept) await exec(CLEANUP, 'cleanup').catch(() => {}); throw e; }
@@ -704,9 +712,11 @@ async function main(argv) {
   };
   if (cmd === 'script') return process.stdout.write(JSON.stringify(scriptCalls(settingsOf()), null, 1) + '\n');
   if (cmd === 'cleanup') return process.stdout.write(CLEANUP + '\n');
+  // (a part that answered `stopped`: the call that takes up where it stopped, given the part's own `part` as listed)
+  if (cmd === 'parts' && flag('--stopped')) { const part = JSON.parse(flag('--part') || 'null'), st = JSON.parse(flag('--stopped')); if (!part) { console.error('parts <plan.json> --part <its part, as listed> --stopped <what it answered>'); process.exit(2); } const next = continued(JSON.parse(fs.readFileSync(name, 'utf8')), part, st); return process.stdout.write(JSON.stringify([{ call: continuedName('part', st, 1), code: partCode(next), part: next }], null, 1) + '\n'); }
   if (cmd === 'parts') return process.stdout.write(name ? JSON.stringify(calls(JSON.parse(fs.readFileSync(name, 'utf8')), settingsOf()), null, 1) + '\n' : planCode(settingsOf()) + '\n');
   if (cmd === 'bridge') return bridge(name, flag);
-  if (cmd !== 'collect' || !name || !ids.length) { console.error('usage: mcp.mjs script (a whole run, as JSON) | parts [<plan.json>] [--project <name> [--file <key>]] | collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>] | cleanup | bridge <project> [--file <key>] [--repo <dir>] [--save <file>]'); process.exit(2); }
+  if (cmd !== 'collect' || !name || !ids.length) { console.error('usage: mcp.mjs script (a whole run, as JSON) | parts [<plan.json>] [--project <name> [--file <key>]] | parts <plan.json> --part <json> --stopped <json> | collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>] | cleanup | bridge <project> [--file <key>] [--repo <dir>] [--save <file>]'); process.exit(2); }
   const contract = require('./projects.cjs');
   const { deliver } = require('./deliver.cjs');
   const { tokenFor } = require('./version.cjs');
@@ -742,6 +752,8 @@ if (r && Date.now() - Math.max(b, r) < ${LAPSE}) return { refused: 'another draw
 figma.root.setSharedPluginData(${DQ}, 'to-figma-running', '${token}'); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); return { ok: true };`;
 // (the cloud's kept parts and answers, cleared at the end of a --cloud run)
 export const FORGET = `for (const k of figma.root.getSharedPluginDataKeys(${JSON.stringify(DRAW_NS)})) if (k.startsWith('part ') || k.startsWith('answer ')) figma.root.setSharedPluginData(${JSON.stringify(DRAW_NS)}, k, ''); return 1;`;
+// (a beat as a statement, no return: the end of each part's call, in its finally)
+export const STAMP = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));`;
 export const BEAT = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); return 1;`;
 export const RELEASE = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); return 1;`;
 // each part, first: still this run's file (a drawing that took it after the claim lapsed stops the snapshot), and a
@@ -857,8 +869,8 @@ async function bridge(name, flag) {
   const cleanup = () => exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`)).then(release);
   const off = onInterrupt(cleanup);
   let holders;
-  // a part that may still be writing (e.kept) is not released at once: the unbeaten claim lapses a minute after exit
-  try { holders = await bridged(exec, contract.fileSettings([project], [fileKey]), { guard: HOLDS(release.token) }); } catch (e) { if (!e.kept) await release(); await stopStarted(); throw e; }
+  // a part that may still be writing (e.kept) is not released at once: the unbeaten claim lapses LAPSE after exit
+  try { holders = await bridged(exec, contract.fileSettings([project], [fileKey]), { guard: HOLDS(release.token), after: STAMP(release.token) }); } catch (e) { if (!e.kept) await release(); await stopStarted(); throw e; }
   let payload;
   const got = new Map();
   try { payload = await readSettled(() => read(fileKey, holders, token, { got })); } catch (e) {

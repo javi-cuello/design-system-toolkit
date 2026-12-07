@@ -76,9 +76,14 @@ returns as a file: each set's id and its walks, variants × (1 + booleans).
 `parts <plan.json>` then lists the calls; make them in that order. The tokens call reads the
 variables, styles and icon names. The next call stores the walk on the
 temporary page and runs the first part; each later call runs what is stored.
-A part holds about 500 walks, and a set over that goes alone (a part of 1,485
-walks ran Figma out of memory on a 117-page library, and one of 589 heavy
-table and picker walks on another). A part of several sets that still runs out
+A part holds about 500 walks, and a set over that is walked in slices, each a
+part (a part of 1,485 walks ran Figma out of memory on a 117-page library, and
+one of 589 heavy table and picker walks on another). A part walks for two
+minutes at most (`BUDGET`), under Figma's cloud deadline of about 200 s: past
+it, it answers `stopped` (the set, the walk, the set's count). Then make the
+call `parts <plan.json> --part '<that call's part, as listed>' --stopped
+'<what it answered>'` prints, before the next listed one; it may stop again,
+and is taken up the same way. `bridge` does this itself. A part of several sets that still runs out
 of memory is split by hand: its call ends `(pages, [set ids])`; make it twice,
 each with half of the ids in their order (where it says `null`, every set on
 those pages: take their ids from the plan). Collect every holder the calls

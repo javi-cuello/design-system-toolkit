@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
-import { NS as DATA_NS } from './cloud-draw.mjs';
+import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -786,12 +786,12 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     reset();
     const pre = await held(run(BEFORE('Chip') + `__rec.all.push('unsure:2:1', 'unsure:3:1'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); return 1;`));
     root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
-    let beaten = false, tick = null;
-    globalThis.setInterval = (f) => { tick = f; return 0; };
-    answers = false; fresh(); onAsk = () => { if (tick) { root.setSharedPluginData('toolkit.roundtrip', 'to-figma-beat', '0'); tick(); beaten = root.getSharedPluginData('toolkit.roundtrip', 'to-figma-beat') !== '0'; } };
+    let timers = 0;
+    globalThis.setInterval = () => { timers++; return 0; };
+    answers = false; fresh(); onAsk = () => {};
     const silentRun = await next();
     ok('…the first batch Figma leaves silent ends the asking for the run: one wait, the other unsure drawing never asked', pre === 1 && silentRun !== 'held' && asked.has('2:1') && !asked.has('3:1') && silentRun.all.includes('unsure:2:1') && silentRun.all.includes('unsure:3:1'), { silentRun, asked: [...asked] });
-    ok('…and while it waits, the beat is kept, so no other drawing takes the file for a stalled one', beaten);
+    ok('…and it waits with no timer beating inside the call (one broke a cloud call, 2026-12-07): its minute is inside the claim\'s lapse', timers === 0 && LAPSE > 60000, timers);
     // a newer drawing took the file while it waited: nothing changed, the record left as it was
     root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     answers = true; fresh(); onAsk = () => root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer');
@@ -2558,12 +2558,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // (each 10 s beat ticked once as it is set, and each one counted till it is cleared)
     const quietI = globalThis.setInterval, quietC = globalThis.clearInterval, beats = new Set();
     let beaten = 0;
-    globalThis.setInterval = (f, ms) => { const h = quietI(f, 1e9); h.unref(); if (ms === 10000) { beats.add(h); pd['to-figma-beat'] = '0'; f(); if (pd['to-figma-beat'] !== '0') beaten++; } return h; };
+    globalThis.setInterval = (f, ms) => { const h = quietI(f, 1e9); h.unref(); if (ms === 10000) { beats.add(h); beaten++; } return h; };
     globalThis.clearInterval = (h) => { beats.delete(h); quietC(h); };
     const busy = await draw('Hi').finally(() => { globalThis.setInterval = quietI; globalThis.clearInterval = quietC; });
     iconsSilent = false;
-    ok('…while a read of the file\'s own waits its minute, the beat is kept (so no other drawing takes the file for a stalled one), and cleared once it settles',
-      beaten > 0 && beats.size === 0, { beaten, left: beats.size });
+    ok('…while a read of the file\'s own waits its minute, no timer beats inside the call (the claim\'s lapse outlasts the wait)',
+      beaten === 0 && beats.size === 0, { beaten, left: beats.size });
     ok('…a read of the file\'s own Figma never answers (the main component of a placed instance) refuses the drawing, naming where, after one wait of a minute: the last good drawing stays',
       busy !== 'held' && /^Figma busy: refused at variant 1 of 1 .*› cell\/icon › the main component of Icon$/.test(busy.refused || '') && JSON.stringify(busy.unanswered) === '["the main component of Icon (no answer: Figma busy)"]', { busy, waits });
     ok('…the breaker: the next read, of the second icon, is never waited on a minute more', waited(/the main component of Icon$/) === '60000', waits);
@@ -2726,7 +2726,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     globalThis.figma = { root: { getSharedPluginData: (ns, k) => pd[k] || '', setSharedPluginData: (ns, k, v) => { pd[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh,
       loadFontAsync: (f) => { events.push(`load ${f.family}`); if (stepAt === null) stepAt = pd['to-figma-step'] || ''; onLoad(pd, tick); return new Promise(() => {}); } };
     globalThis.setTimeout = (f, ms) => quiet(ms === 30000 ? () => { events.push('gave up'); f(); } : f, ms === 30000 ? 0 : ms);
-    globalThis.setInterval = (f, ms) => { if (ms === 10000) { tick = f; pd['to-figma-beat'] = ''; f(); events.push(pd['to-figma-beat'] ? 'beat' : 'no beat'); } const h = quietI(f, 1e9); h.unref(); return h; };
+    globalThis.setInterval = (f, ms) => { events.push('timer'); const h = quietI(f, 1e9); h.unref(); return h; };
     try {
       const res = await Promise.race([after({ set: 'New', missing: [] }, target, token, () => {}), new Promise((r) => quiet(() => r('held'), 3000))]);
       return { res, events, target, fresh, step: stepAt };
@@ -2737,11 +2737,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('an update in place never hangs on a font Figma never answers: it refuses before anything changes, naming the fonts, each said once',
     res !== 'held' && res.refused === 'a font would not load (Slow Regular, Slower Regular, Never Regular); nothing was changed' && res.missing.includes('font of Slow Regular (no answer)')
     && label.characters === 'Old' && hint.characters === 'Old' && label.fontSize === 14 && label.opacity === 1 && target.children[2].opacity === 1, { res, events });
-  ok('…every font loaded at once before the copy, each once: two silent fonts cost one half minute, not two; the beat kept while they load',
-    JSON.stringify(events) === '["beat","load Slow","load Slower","load Never","gave up","gave up","gave up"]', events);
+  ok('…every font loaded at once before the copy, each once: two silent fonts cost one half minute, not two; no timer beats while they load',
+    JSON.stringify(events) === '["load Slow","load Slower","load Never","gave up","gave up","gave up"]', events);
   ok('…and it says where it is before the wait', /the library set, its fonts$/.test(stepSeen), stepSeen);
   let beatAfter = null;
-  const taken = await patchWith({ onLoad: (pd, tick) => { pd['to-figma-running'] = 'newer'; pd['to-figma-beat'] = 'newer'; tick(); beatAfter = pd['to-figma-beat']; } });
+  const taken = await patchWith({ onLoad: (pd) => { pd['to-figma-running'] = 'newer'; pd['to-figma-beat'] = 'newer'; beatAfter = pd['to-figma-beat']; } });
   ok('…a run taken over while its fonts loaded changes nothing, and beats no more over the newer one', /^a newer drawing began while its fonts loaded/.test(taken.res.refused || '') && taken.target.children[0].characters === 'Old' && taken.fresh.removed && beatAfter === 'newer', { res: taken.res, beatAfter });
   // a swap brings in the drawing's texts and a text prop rewrites them: their fonts loaded before, never refused midway
   {
