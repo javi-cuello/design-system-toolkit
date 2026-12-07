@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.116.1] - 2026-12-07
+### Fixed
+- **The bound variables are read layer by layer, none held** (`boundOn`): it listed every layer under every component at once (`findAll()`), which ran Figma's cloud out of memory on a library of 233 sets ("in findAll: InternalError: out of memory"; with the claim's beat running beside it, a thrown value nothing could read). The same layers, the same ids.
+
 ## [0.116.0] - 2026-12-07
 ### Added
 - **A set walked in slices**: `collectComponents`' `slice` (by set id, [from, to) of the set's walks in the order they run) walks only those, every other field the whole set's, so a set too large for one call is walked across several and joined in order (tools/snapshot/mcp.mjs). Figma's cloud ends a call at about 200 s, and one set of 2 170 walks ran past it.
