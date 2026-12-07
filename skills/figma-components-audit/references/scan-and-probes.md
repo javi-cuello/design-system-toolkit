@@ -22,7 +22,7 @@ node tools/snapshot/projects.cjs settings <project> <fileKey>
 
 It prints the library's settings merged over the house defaults, flat, with the derived values filled in.
 
-A fourth constant is optional: `const KBLOCKS`, the knowledge base's component pages, for the checks that read a component's kind (a form control's border, the Accessibility section). Without it they skip and the result's `settings` note says so; a stored run, the dashboard's service and Audit lite always send them. Print it with:
+A fourth constant is optional: `const KBLOCKS`, the knowledge base's component pages. The checks that read a component's kind need it: a form control's border, the Accessibility section. Without it they skip and the result's `settings` note says so; a stored run, the dashboard's service and Audit lite always send them. Print it with:
 
 ```sh
 node --input-type=module -e "import { componentBlocks } from './tools/shared/kb-facts.mjs'; console.log('const KBLOCKS = ' + JSON.stringify(componentBlocks('.')) + ';')"
@@ -33,7 +33,7 @@ node --input-type=module -e "import { componentBlocks } from './tools/shared/kb-
 - **With no `figma` in scope**, the body returns `checkFacts`, its pure half. That is how `tests/test-audit.mjs` drives the checks in node.
 - **From a stored snapshot**, `scripts/from-snapshot.mjs` builds the same facts from the store's specs and tokens. The audit service re-runs the checks with it after each delivery and files the candidates unjudged (`tools/figma-audit/stored-components.mjs`). A session's scan stays the live one.
 - **What a stored run cannot see.** The store keeps no hidden layer, switched-off paint, lock, variant description, collection key or note on a set. Those families (`UNSEEN`) are never raised or closed from it, nor a row on a layer the store does not hold. It creates no row: a new finding waits for a judged run.
-- **A `settings` list in the result** names a setting the scanner ignored as invalid. An example is a `spacing` or `radius` that is not a list of numbers. Say so in the report and fix the context document, since the check it feeds did not run. It also says how many layers draw on no surface of their own while the settings name no `pageSurfaces`: their contrast over the page is undetermined, reported as such, never as a pass.
+- **A `settings` list in the result** names a setting the scanner ignored as invalid. An example is a `spacing` or `radius` that is not a list of numbers. Say so in the report and fix the context document, since the check it feeds did not run. With no `pageSurfaces` set, it also counts the layers that draw on no surface of their own. Their contrast over the page is undetermined, never a pass.
 - **Collect candidates across every dimension**: tokens, naming, schema, states, accessibility, metadata, structure, detached instances, annotations, hidden and orphan layers, and reporting hygiene.
 - **Right to left** is checked too where the project names `rtlLanguages` ([scanner-checks.md](scanner-checks.md) §3.12).
 

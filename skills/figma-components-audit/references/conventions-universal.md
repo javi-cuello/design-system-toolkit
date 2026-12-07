@@ -89,11 +89,11 @@ These are structural checks only, never presented as a substitute for a speciali
 
 *Why:* these defects are structural rather than perceptual. They are present or absent in the file itself, so they are findable without judging anyone's visual design. Keeping to that boundary stops the audit implying it cleared a component for accessibility when it only checked that a focus ring exists.
 
-- **[scanner→agent]** Focus indication exists and visibly differs from rest on focusable components; the ring reaches 3:1 against its surface (WCAG 1.4.11), and 2px at an AAA target (WCAG 2.4.13).
-- **[scanner→agent]** Icons and form-control borders reach 3:1 against the surface beside them in every mode (WCAG 1.4.11); a component with no surface of its own is measured over the page surfaces the project names, and is undetermined, never passed, where it names none.
-- **[scanner→agent]** A state is never told by colour alone (WCAG 1.4.1): an Error or a Selected that differs from Rest only in colour is a question.
+- **[scanner→agent]** Focusable components show focus, visibly unlike rest. The ring reaches 3:1 against its surface (WCAG 1.4.11), and 2px at an AAA target (WCAG 2.4.13).
+- **[scanner→agent]** Icons and form-control borders reach 3:1 against the surface beside them in every mode (WCAG 1.4.11). A component with no surface of its own is measured over the project's page surfaces. Where it names none, the result is undetermined, never a pass.
+- **[scanner→agent]** A state is never told by colour alone (WCAG 1.4.1). An Error or a Selected that differs from Rest only in colour is a question.
 - **[scanner→agent]** A description's Accessibility section names every state its kind takes and the set draws, and a text property the set has (WCAG 4.1.2).
-- **[agent]** Text-on-surface contrast below the project's target (`a11yTarget`, WCAG 2.2 AA unless it says otherwise) is always a question, not a verdict; the fix usually belongs to the token. **Resolve it across every mode the collection defines, not just the default**. The canvas shows the designer's working mode. A pairing that fails in dark ships unnoticed because nobody opened dark.
+- **[agent]** Text contrast below the project's target (`a11yTarget`, WCAG 2.2 AA by default) is always a question, not a verdict. The fix usually belongs to the token. **Resolve it across every mode the collection defines, not just the default**. The canvas shows the designer's working mode. A pairing that fails in dark ships unnoticed because nobody opened dark.
 
 **[scanner→agent] Interactive targets meet a minimum size, and text meets a minimum size**. The minimum is the system's if the library states one; violations are then errors. Otherwise use the WCAG reference values for the project's `a11yTarget`, and violations are questions. For target size that is **24×24 CSS px, SC 2.5.8, AA**, the default.
 

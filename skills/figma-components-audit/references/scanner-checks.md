@@ -318,7 +318,9 @@ These take their values from discovery:
 | `minText` | The library's own; findings `error` | Reference 12; findings `review` |
 | Contrast | Always `review` | Always `review` |
 
-**The project's target sets the WCAG numbers.** A context document states `a11yTarget` once, at the top of its audit-settings (`"WCAG 2.2 AA"`); absent or empty, the house's, WCAG 2.2 AA. Its level picks the row of the house's `wcagLevels`, and `projects.cjs flatSettings` derives from it `a11yLevel`, `minTarget` (unless the library states its own), `textContrast` and `largeTextContrast`. A level with no row (A) runs none of those checks. No check holds a WCAG number of its own.
+**The project's target sets the WCAG numbers.** A context document states `a11yTarget` once, at the top of its audit-settings. Absent or empty, it is the house's WCAG 2.2 AA. Its level picks the row of the house's `wcagLevels`.
+
+`projects.cjs flatSettings` derives four keys from that row: `a11yLevel`, `minTarget` (unless the library states its own), `textContrast` and `largeTextContrast`. A level with no row (A) runs none of those checks. No check holds a WCAG number of its own.
 
 | Level | `minTarget` | `textContrast` | `largeTextContrast` |
 |---|---|---|---|
@@ -339,12 +341,12 @@ Each Focus variant is matched to the Rest sibling equal on every other axis. The
 
 ### 3.7a2 Focus ring contrast and thickness
 
-**Engine:** `scanner/audit.js`, beside the presence check above, so it runs live, from the dashboard and from a stored snapshot alike (the probe runs in a session only).
+**Engine:** `scanner/audit.js`, beside the presence check above. It runs live, from the dashboard and from a stored snapshot alike; the probe runs in a session only.
 
 - `accessibility|focus-ring-contrast`: the ring Focus adds over its Rest sibling is under `nonTextContrast` (3:1, WCAG 1.4.11) against the surface it sits on, in some mode. A `review`, or an `error` where the library states `nonTextContrast` itself.
 - `accessibility|focus-ring-width`: the ring is thinner than `focusWidth` (2px, WCAG 2.4.13, AAA). An `error` at an AAA `a11yTarget`, a `preference` below it.
 
-A ring is a layer whose strokes, or whose drop shadow with a spread, differ from the same layer path in Rest, or that Rest does not have. Its surface is the nearest one under it inside the component, or, for a ring drawn past its parent's bounds, the one outside the parent; a ring on the variant itself is measured over the page surfaces (§3.7f). A stored snapshot keeps neither a shadow's colour nor its spread, so a shadow ring is measured live only.
+A ring is a layer that Rest lacks, or whose strokes or spread drop shadow differ from Rest's. Its surface is the nearest one under it inside the component. A ring drawn past its parent's bounds sits on the surface outside the parent. A ring on the variant itself is measured over the page surfaces (§3.7f). A stored snapshot keeps neither a shadow's colour nor its spread, so a shadow ring is measured live only.
 
 ### 3.7b Target size and text size
 
@@ -361,7 +363,7 @@ A text of mixed sizes is read by its smallest run, and disabled variants are exe
 
 **Scanner, the mode on screen**. `audit.js` raises `accessibility|contrast` as an `error`. It judges each text layer over an opaque surface inside the same component, in the mode each variant resolves to.
 
-- **Thresholds**: the target level's `textContrast`, or `largeTextContrast` for large text (24px, or 18.66px at weight 700): 4.5:1 and 3:1 at AA, 7:1 and 4.5:1 at AAA. Without them the check does not run.
+- **Thresholds**: the target level's `textContrast`, or `largeTextContrast` for large text (24px, or 18.66px at weight 700). They are 4.5:1 and 3:1 at AA, 7:1 and 4.5:1 at AAA. Without them the check does not run.
 - **Alpha**: the text's alpha is blended over the surface.
 - **Exempt**: disabled variants.
 - **Opacity 0**: a layer at opacity 0 and its children are skipped. The exception is an opacity bound to a variable that is not 0 in every mode, which another mode may show. That test runs live only, so a headless run judges every bound 0.
@@ -388,31 +390,35 @@ Figma maps no collection's modes to another's, so name matching is the available
 
 ### 3.7d Non-text contrast (WCAG 1.4.11)
 
-`accessibility|non-text|<path>`: an icon-sized shape (a vector, boolean, star, polygon or ellipse, 64px or less), or the border of a form control, is under `nonTextContrast` against the surface beside it in some mode. A `review`, or an `error` where the library states `nonTextContrast` itself.
+`accessibility|non-text|<path>`: an icon or a form control's border is under `nonTextContrast` against the surface beside it in some mode. An icon is a vector, boolean, star, polygon or ellipse, 64px or less. A `review`, or an `error` where the library states `nonTextContrast` itself.
 
-- **Every mode.** Each bound colour is its variable's in every mode (`resolveVar`'s `colours`, aliases followed by mode name as `FCA.resolveInMode` follows them), a mode a layer pins taken alone; a raw paint is the colour on screen. The finding names the failing modes.
+- **Every mode.** Each bound colour is its variable's in every mode, from `resolveVar`'s `colours`. Aliases are followed by mode name, as `FCA.resolveInMode` does. A mode a layer pins is taken alone; a raw paint is the colour on screen. The finding names the failing modes.
 - **A shape is seen by any paint that stands out**: an outlined radio by its stroke, a filled icon by its fill.
-- **Opacity counts.** A paint's own opacity, and the layer's and every ancestor's, fade it before it is measured; a fill under a translucent layer (an 8% state layer) is composited through, never taken as an opaque surface.
-- **An icon beside its label is not asked.** In an interactive set whose variant shows text, its icons repeat the label, so 1.4.11 (graphics needed to understand) does not cover them.
-- **Borders only where they are the boundary.** A border is judged only in an interactive set whose knowledge-base kind is a form control (a part with a form role or element: checkbox, radio, switch, text box, combo box, slider). A button's text identifies it, so its border is not required. The kind is the Accessibility section's source (`KB checkbox`), else the set's name as a slug. Where the border's own control fill already stands apart from the surface, the edge is visible and the border passes.
-- **Exempt**: disabled variants (the disabled axis True, or the state axis at the disabled axis's word), and an icon library's own sets, whose colour is the instance's.
+- **Opacity counts.** A paint's own opacity, and the layer's and every ancestor's, fade it before it is measured. A fill under a translucent layer (an 8% state layer) is composited through, never an opaque surface.
+- **An icon beside its label is not asked.** In an interactive set whose variant shows text, its icons repeat the label. 1.4.11 covers only graphics needed to understand, so it skips them.
+- **Borders only where they are the boundary.** A border is judged only in an interactive set whose knowledge-base kind is a form control. That is a kind with a form role or element: checkbox, radio, switch, text box, combo box, slider. A button's text identifies it, so its border is not required. The kind is the Accessibility section's source (`KB checkbox`), else the set's name as a slug. Where the border's own control fill already stands apart from the surface, the edge is visible and the border passes.
+- **Exempt**: disabled variants, and an icon library's own sets, whose colour is the instance's. A variant is disabled by its disabled axis at True, or its state axis at that axis's word.
 
 ### 3.7e Colour alone (WCAG 1.4.1)
 
-`accessibility|colour-alone`, a `review`, once per set. A state other than Rest, the pointer states, focus and the disabled axis's word (an Error, a Selected) whose variant differs from its Rest sibling only in colour. "Only in colour" means the same layers, sizes, text, weights, radii, stroke widths, effects and nested components, with a fill, stroke or binding changed. It needs `pointerStates`, so it does not run without them.
+`accessibility|colour-alone`, a `review`, once per set. It names a state whose variant differs from its Rest sibling only in colour, such as an Error or a Selected. Rest, the pointer states, focus and disabled are not asked. "Only in colour" means the same layers, sizes, text, weights, radii, stroke widths, effects and nested components, with a fill, stroke or binding changed. It needs `pointerStates`, so it does not run without them.
 
 ### 3.7f No surface of its own: over the page
 
-Text, icons, borders and rings with nothing opaque under them inside the component are measured over each of the project's `pageSurfaces`, in every mode. A translucent root is composited over the surface first. `accessibility|on-page|<path>` is a `review` for text, at the target level's text minimums, and as §3.7d for the rest. A private part's text is skipped: its parent places it. With no `pageSurfaces` named, the run's `settings` note counts those layers as undetermined, never a pass; a named surface the file lacks is named in its own note, and the count then says "not found".
+Text, icons, borders and rings with nothing opaque under them inside the component are measured over each of the project's `pageSurfaces`, in every mode. A translucent root is composited over the surface first. `accessibility|on-page|<path>` is a `review` for text, at the level's text minimums. The rest follow §3.7d.
+
+A private part's text is skipped: its parent places it. With no `pageSurfaces` named, the run's `settings` note counts those layers as undetermined, never a pass. A named surface the file lacks gets its own note, and the count says "not found".
 
 ### 3.7g The Accessibility section against its kind (WCAG 4.1.2)
 
-Where a description carries the `## Accessibility` section `figma-component-descriptions` writes (`Element`, `Name`, `States`, `Keyboard`, `Focus`), and the knowledge base has a page for the set's kind:
+These run where two things hold. The description carries the `## Accessibility` section that `figma-component-descriptions` writes. The knowledge base has a page for the set's kind.
 
-- `accessibility|section-state|<state>`: the kind's `kb-facts` part takes a state (`:checked`, `aria-pressed`, `aria-invalid`…) that the set draws as a prop or an option, and the States line does not name it.
+- `accessibility|section-state|<state>`: the set draws a state as a prop or an option, and the States line does not name it. The state is one the kind's `kb-facts` part takes, such as `:checked` or `aria-invalid`.
 - `accessibility|section-name`: the Name line points at a text property the set does not have.
 
-Both `review`. No section, or no page for the kind, is skipped quietly. The pages reach the scanner as `file.kb`: from a stored snapshot, from the dashboard's service (which sends `const KBLOCKS` ahead of the scanner), from Audit lite (which carries them), and in a session when `const KBLOCKS` is prepended ([scan-and-probes.md](scan-and-probes.md)). Without them the run's `settings` note says so.
+Both `review`. No section, or no page for the kind, is skipped quietly.
+
+The pages reach the scanner as `file.kb`. A stored snapshot, the dashboard's service and Audit lite always send them. In a session, prepend `const KBLOCKS` ([scan-and-probes.md](scan-and-probes.md)). Without them the run's `settings` note says so.
 
 ## 3.8 Text property coverage, and the overflow question
 
