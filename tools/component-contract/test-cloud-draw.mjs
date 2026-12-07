@@ -14,6 +14,8 @@ const fakeFile = () => {
   return { d, root: { getSharedPluginData: (ns, k) => d[`${ns} ${k}`] || '', setSharedPluginData: (ns, k, v) => { if (v) d[`${ns} ${k}`] = v; else delete d[`${ns} ${k}`]; }, getSharedPluginDataKeys: (ns) => Object.keys(d).filter((k) => k.startsWith(`${ns} `)).map((k) => k.slice(ns.length + 1)) } };
 };
 const Async = Object.getPrototypeOf(async () => {}).constructor;
+// (TMPDIR put back as it was: unset where it was unset, as on CI, never the string 'undefined')
+const restoreTmp = (was) => { if (was === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = was; };
 const inFile = async (file, code) => { const saved = globalThis.figma; globalThis.figma = file; try { return JSON.stringify(await new Async(code)()); } finally { globalThis.figma = saved; } };
 
 // a code like a drawing's: a head of its own, then a long run every drawing shares
@@ -319,7 +321,7 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
     await new Promise((r) => setTimeout(r, 500));
     const after = await s4.turn([{ code: 'q2' }], 'K');
     const during = fs.readdirSync(tmp2);
-    s4.close(); process.env.TMPDIR = was2; fs.rmSync(path.join(dir, 'quit'), { force: true });
+    s4.close(); restoreTmp(was2); fs.rmSync(path.join(dir, 'quit'), { force: true });
     ok('a session that ended between turns has its folder removed when the next starts', first.length === 1 && during.length === 1 && during[0] !== first[0] && after.results[0] === 'R1:q2', { first, during, after: after.results });
     fs.rmSync(tmp2, { recursive: true, force: true }); }
   const { brokerWait } = await import('./cloud-draw.mjs');
@@ -331,7 +333,7 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   let failed = null; try { await session([{ code: 'x' }], 'K', { bin: path.join(dir, 'no-such-claude'), server: { mcpServers: {} }, toolsAt: path.join(dir, 'tools.json') }); } catch (e) { failed = e.message; }
   const s2 = stream({ bin: path.join(dir, 'no-such-claude'), server: { mcpServers: {} }, toolsAt: path.join(dir, 'tools.json') });
   let failed2 = null; try { await s2.turn([{ code: 'x' }], 'K'); } catch (e) { failed2 = e.message; }
-  process.env.TMPDIR = was;
+  restoreTmp(was);
   ok('…and removed when claude cannot start, for a session and a stream alike', /could not be started/.test(failed || '') && /could not be started/.test(failed2 || '') && fs.readdirSync(tmp).length === 0, { failed, failed2, left: fs.readdirSync(tmp) });
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.rmSync(dir, { recursive: true, force: true });
