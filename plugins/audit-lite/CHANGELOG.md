@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.25.5] - 2026-12-07
 ### Fixed
-- The snapshot plugin's facts mode is its 0.117.1: a run with no window waits on no timer of its own (a Figma window out of sight fires chained timers once a minute).
+- The snapshot plugin's facts mode is its 0.117.1: a run with no window waits on no timer of its own (a Figma window out of sight fires chained timers once a minute), and a font that hangs is waited for three times, not once a style.
 
 ## [0.25.4] - 2026-12-07
 ### Changed

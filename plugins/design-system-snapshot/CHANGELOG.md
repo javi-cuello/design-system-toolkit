@@ -4,6 +4,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 ## [0.117.1] - 2026-12-07
 ### Fixed
 - **A run with no window waits on no timer of its own.** The pause before another library's first variable, there for the window to show the notice, ran in the Bridge and the cloud too; with Figma's window out of sight, Chromium fires chained timers once a minute (intensive wake-up throttling), and a library binding variables of 75 others never finished its tokens read in the Bridge's ten minutes. The pause is the window's alone now.
+- **A font that hangs is waited for three times, not once a style.** A text style's line height is measured against a 4 s wait; out of sight each wait fires a minute late, so after three cut the rest are said cut without a try.
 
 ## [0.117.0] - 2026-12-07
 ### Added

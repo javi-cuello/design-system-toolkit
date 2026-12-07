@@ -291,7 +291,7 @@ const timed = (kind, p) => { const t = Date.now(), k = (timing[kind] ||= [0, 0])
 /** @type {Map<string, Promise<BaseStyle | null>>} */ const styles = new Map();
 // Each run (the window stays open between them) asks again what the last gave up on: its three tries are its own.
 function freshLookups() {
-  unanswered = 0; timedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null; styles.clear();
+  unanswered = 0; timedOut = 0; fontsTimedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null; styles.clear();
   for (const id of missed) { delete varCache[id]; delete colCache[id]; }
   missed.clear(); cols.clear(); sharedNames = null;
 }
@@ -711,9 +711,13 @@ async function paintNames(paints, all = false) {
 // never a table of fonts named here: one held Inter alone, and every other
 // family fell to 1.2. Where the file fixes none, it is recorded unmeasured.
 // (`font`: another library's style whose own font reads mixed gives the one its text uses)
+// (three measures cut short and the rest are not tried: a font load that hangs hangs for every style, and with Figma's
+// window out of sight each cut fires a minute late, not in 4 s: chained timers, Chromium's intensive wake-up throttling)
+let fontsTimedOut = 0;
 /** @param {TextStyle} s @param {FontName} font @returns {Promise<{ h: number | null, how: 'measured' | 'drawn' | 'timedOut' }>} */
 const measureStyle = (s, font) => new Promise((resolve) => {
-  const timer = setTimeout(() => resolve({ h: null, how: 'timedOut' }), 4000);
+  if (fontsTimedOut > 2) return resolve({ h: null, how: 'timedOut' });
+  const timer = setTimeout(() => { fontsTimedOut++; resolve({ h: null, how: 'timedOut' }); }, 4000);
   Promise.resolve().then(() => figma.loadFontAsync(font)).then(() => {
     const t = figma.createText();
     scratch().appendChild(t);

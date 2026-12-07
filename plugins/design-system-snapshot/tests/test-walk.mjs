@@ -859,6 +859,17 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…none cut, none counted", !("lineHeightsTimedOut" in offT._meta));
   // covers walk: line-height-auto
   ok("…a font that will not load takes the text drawn in the style, said drawn, and nothing was cut", off.lineHeightSource === "drawn" && off.lineHeight === +(22 / 16).toFixed(4) && !off.lineHeightTimedOut, JSON.stringify(off));
+  // 0.117.1: three measures cut and the rest are not tried, each said cut (a window out of sight fires each cut a minute
+  // late: five styles of a font that hangs cost five minutes)
+  {
+    let waits = 0;
+    const page = { type: "PAGE", name: "Page", children: [], findAll: () => [], findAllWithCriteria: () => [] };
+    const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K", loadFontAsync: () => new Promise(() => {}),
+      variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null },
+      getLocalTextStylesAsync: async () => ["S:1", "S:2", "S:3", "S:4", "S:5"].map(styleOf), getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    const five = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout: (f, ms) => (ms === 4000 ? (waits++, f(), 0) : setTimeout(f, ms)), clearTimeout }));
+    ok("…a font that hangs is waited for three times, not once a style, and every style says it was cut", waits === 3 && five.textStyles.length === 5 && five.textStyles.every((x) => x.lineHeightTimedOut === true), `${waits} waits; ${JSON.stringify(five.textStyles.map((x) => x.lineHeightTimedOut))}`);
+  }
 }
 
 // 0.89.4: a variable lookup Figma never answers is given up, and after three the rest are not asked
@@ -1261,12 +1272,40 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // awaited by itself stops the run. Every file whose code Figma runs is read, so no tool brings it back.
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const { execFileSync } = await import("node:child_process");
-  // (the plugins whole, the skills' scripts run in Figma, and the drawing's RUNTIME: to-figma's runner around it is
-  // Node's, whose timers no window holds; mcp.mjs sends the snapshot plugin with call bodies that hold no timer)
-  const files = execFileSync("git", ["ls-files", "plugins/*/code.js", "skills/*/scripts/*.js", "tools/component-contract/to-figma.mjs"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
-  const figmaSide = (f) => { const t = readFileSync(root + f, "utf8"); if (!f.endsWith("to-figma.mjs")) return t; const a = t.indexOf("\nconst RUNTIME = "); assert.ok(a > 0, "to-figma's RUNTIME"); return t.slice(a, t.indexOf("\n};", a)); };
+  // (read whole: the plugins, the scripts run in Figma; read for the code they send: every tool or script that builds
+  // Figma code in a string, its template literals that touch figma, and to-figma's RUNTIME, sent as its source. What is
+  // left is Node's, whose timers no window holds)
+  const ls = (...g) => execFileSync("git", ["ls-files", ...g], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => f && !/(^|\/)test-|\/tests?\/|fixtures/.test(f));
+  const whole = ls("plugins/*/code.js", "skills/*/scripts/*.js", "skills/*/scanner/*.js", "tools/skill-evals/*.js", "tools/tokens/*.js");
+  const senders = ls("tools/*.mjs", "tools/**/*.mjs", "skills/**/*.mjs").filter((f) => /figma\./.test(readFileSync(root + f, "utf8")));
+  const files = [...whole, ...senders];
+  // (each template literal's text, nested ones included: a scanner, since a call's body holds templates in its ${})
+  const templates = (t) => {
+    const out = [], stack = []; let i = 0, cur = null;
+    const code = () => stack[stack.length - 1] !== "`";
+    while (i < t.length) {
+      const c = t[i], d = t[i + 1];
+      if (code()) {
+        if (c === "/" && d === "/") { i = t.indexOf("\n", i); if (i < 0) break; continue; }
+        if (c === "/" && d === "*") { i = t.indexOf("*/", i + 2) + 2; if (i < 2) break; continue; }
+        if (c === "'" || c === '"') { i++; while (i < t.length && t[i] !== c && t[i] !== "\n") i += t[i] === "\\" ? 2 : 1; i++; continue; }
+        if (c === "`") { stack.push("`"); out.push(cur = []); i++; continue; }
+        if (stack.length && c === "{") { stack.push("{"); i++; continue; }
+        if (stack.length && c === "}") { stack.pop(); i++; continue; }
+        i++; continue;
+      }
+      if (c === "\\") { cur.push(c, d); i += 2; continue; }
+      if (c === "`") { stack.pop(); i++; continue; }
+      if (c === "$" && d === "{") { stack.push("${"); i += 2; continue; }
+      cur.push(c); i++;
+    }
+    return out.map((x) => x.join("")).filter((x) => /figma\./.test(x)).join("\n");
+  };
+  const figmaSide = (f) => { const t = readFileSync(root + f, "utf8"); if (whole.includes(f)) return t; const a = f.endsWith("to-figma.mjs") ? t.indexOf("\nconst RUNTIME = ") : -1; assert.ok(!f.endsWith("to-figma.mjs") || a > 0, "to-figma's RUNTIME"); return (a > 0 ? t.slice(a, t.indexOf("\n};", a)) + "\n" : "") + templates(t); };
+  // (a sleep however spelled: a promise around a timer, a helper named for waiting, a frame)
+  const SLEEP = /await\s+new\s+Promise\s*\(\s*(?:\(?\s*\w*\s*\)?\s*=>|function)[^;]*?setTimeout|await\s+(?:sleep|nap|delay|wait|pause)\s*\(|await\s+new\s+Promise\s*\(\s*requestAnimationFrame/;
   const bare = files.flatMap((f) => figmaSide(f).split("\n").map((l, i) => [f + ":" + (i + 1), l])
-    .filter(([, l]) => /await new Promise\(\(?\w*\)? => setTimeout\(/.test(l) && !/if \(!HEADLESS\) await new Promise/.test(l)));
+    .filter(([, l]) => SLEEP.test(l) && !/!HEADLESS\)/.test(l)));
   ok("code Figma runs headless awaits no timer by itself (" + files.length + " files read)", files.length > 5 && !bare.length, bare.map(([w]) => w).join(", "));
 }
 console.log(n + "/" + n + " passed");
