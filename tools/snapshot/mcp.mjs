@@ -825,10 +825,11 @@ export async function claimFile(exec, { token = Date.now(), every = 15000, forge
 }
 
 /* The service a bridge run uses: the library's docs service (find), else one started for this run alone (start: as
-   eval.mjs --draw starts one, the bridge only, on a free port of the plugin's range), the file then waited for, a minute,
-   to connect to it (files(svc) → the file keys connected). Resolves { svc, stop } (stop ends a started one, a no-op
+   eval.mjs --draw starts one, the bridge only, on a free port of the plugin's range), the file then waited for, three
+   minutes, to connect to it (the plugin looks for a new service every 10 s, but in a file not in front Chromium runs
+   its timers about once a minute: an open plugin missed a minute's wait, 2026-12-07) (files(svc) → the file keys connected). Resolves { svc, stop } (stop ends a started one, a no-op
    otherwise); throws with what to do, having stopped what it started. */
-export async function serviceForRun({ find, connected = async () => null, start, files, fileKey, say = () => {}, wait = 60000, poll = 1000, now = () => Date.now(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+export async function serviceForRun({ find, connected = async () => null, start, files, fileKey, say = () => {}, wait = 180000, poll = 1000, now = () => Date.now(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   const found = find();
   if (found) return { svc: found, stop: async () => {} };
   // else a running one the file is already connected to (connectedService), before one the plugin would not dial
