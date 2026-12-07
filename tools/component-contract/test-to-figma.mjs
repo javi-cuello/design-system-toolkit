@@ -617,6 +617,8 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
   const hid = { collections: { '5. Responsive type': { modes: ['Desktop', 'Mobile'], hidden: ['Heading/size', 'Body/size'], keys: { 'Heading/size': 'k5', 'Body/size': 'k3' } } } };
   ok('…a collection all hidden from publishing has no key another file could import; in the library\'s own file it has one, with its name',
     modeSets(hid)['5-responsive-type'][0].key === undefined && modeSets(hid, { ownFile: true })['5-responsive-type'][0].key === 'k5' && modeSets(hid, { ownFile: true })['5-responsive-type'][0].name === 'Heading/size');
+  const remote = { collections: { 'Icon helper': { remote: true, modes: ['Default', 'Link'], hidden: ['color/icon'], keys: { 'color/icon': 'k9' } } } };
+  ok('…another library\'s collection, all hidden, has none even in the library\'s own file: the desktop app never answers its import', modeSets(remote, { ownFile: true })['icon-helper'][0].key === undefined, JSON.stringify(modeSets(remote, { ownFile: true })));
 }
 
 // a part turned a quarter is sized on the parent's axes in Figma: its own width by the vertical sizing, as derive reads it
@@ -1093,6 +1095,14 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     ok('…the stall bound is on each answer, never the scan as a whole: a slow Figma with a big component still binds by name',
       !(slowRun && /no answer|busy/.test(slowRun.message || slowRun.refused)) && !calls.includes('import k-snapshot') && calls.includes('collection C:tone'));
   } finally { globalThis.setTimeout = quiet; }
+}
+{ // (2026-12-07: in Figma's desktop app the import of a component hidden from publishing never answered, and every import the
+  // plugin asked after it waited behind it for good: a project's _Dialog modal held the bridge until the plugin was reopened)
+  const part = (component) => bare({ p: { kind: 'instance', parent: 'root', component, key: 'k-p' } });
+  const known = { 'k-p': { name: 'Part', key: 'k-p' } };
+  const hid = await drawnOffline(part('_Part'), { variants: { _Part: { _Part: 'k-p' } } }, { known: { 'k-p': { ...known['k-p'], name: '_Part' } } });
+  const pub = await drawnOffline(part('Part'), { variants: { Part: { Part: 'k-p' } } }, { known });
+  ok('a component hidden from publishing is never imported in another file, said; a published one is', hid.missing.some((m) => /^_Part .*hidden from publishing/.test(m)) && !pub.missing.some((m) => /hidden from publishing/.test(m)), JSON.stringify([hid.missing, pub.missing]));
 }
 delete globalThis.figma;
 { // a placed instance whose fill the walk bound from another collection holding the same name, drawn in the library's

@@ -1107,7 +1107,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // a key is a set's or a component's: both asked at once, the first that answers taken (asked one after the other, a
   // set import given a component's key was seen never to answer, neither resolving nor failing, and held the drawing)
   const either = (key) => own(key, () => new Promise((ok, no) => { let failed = 0; for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, () => { if (++failed === 2) no(new Error('neither a set nor a component by that key')); }); }));
-  const importMain = (what, key) => { if (!mains.has(key)) mains.set(key, tried(what, () => either(key))); return mains.get(key); };
+  // (a component hidden from publishing, `comp` named _ or ., is never imported outside its own file: no other file can,
+  // and in Figma's desktop app that import never answers, and every import the plugin asks after it waits behind it for
+  // good: a project's _Dialog modal held the bridge so until the plugin was reopened, while the cloud refused it in 14 ms,
+  // 2026-12-07)
+  const importMain = (what, key, comp) => {
+    if (!mains.has(key)) mains.set(key, !K.ownFile && comp && hiddenFromPublishing(comp) ? (missing.add(`${what} (hidden from publishing: another file cannot import it)`), Promise.resolve(null)) : tried(what, () => either(key)));
+    return mains.get(key);
+  };
   // every call to Figma is made up front, side by side, then the layers are built without waiting on it:
   // with Figma in the background each call waits its turn for a slow tick, and a drawing that made its
   // hundreds of calls one after another took minutes
@@ -1596,7 +1603,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const first = byKey || Object.values(K.variants[cname])[0];
         // (imported once per key, importMain: each instance asking again made a key Figma never answers cost every instance
         // its two waits, and one variant of three dozen nested icon buttons outran the drawing's nine minutes, 74eb0ecf)
-        const got = await importMain(cname, first);
+        const got = await importMain(cname, first, cname);
         const same = (c) => cur && cur.variantProperties && c.variantProperties && Object.entries(cur.variantProperties).every(([pk, pv]) => c.variantProperties[pk] === pv);
         const to = got && got.type === 'COMPONENT_SET' ? got.children.find(same) || got.defaultVariant : got;
         if (to) { step(`setProperties on ${n.name}`); try { n.setProperties({ [key]: to.id }); } catch (err) { missing.add(`${e.component} ${k}=${v} (${err.message})`); } } else missing.add(`${k}=${v} (its key would not import)`);
@@ -1642,7 +1649,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const fit = (name) => Object.entries(variantValues(name)).filter(([k, v]) => String((e.with || {})[k]) === v).length;
     const name = Object.keys(vs).reduce((a, b) => (fit(b) > fit(a) ? b : a));
     // the key is the component set's when the main is a variant, the component's when it stands alone
-    const got = await importMain(`${e.component} ${name}`, vs[name]);
+    const got = await importMain(`${e.component} ${name}`, vs[name], e.component);
     const comp = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || got.defaultVariant : got;
     if (comp) { step(`swapComponent on ${n.name}`); try { n.swapComponent(comp); } catch (err) { missing.add(`${e.component} ${name} (the swap was refused: ${String(err && err.message || err).split('\n')[0]})`); } } else missing.add(`${e.component} (its key would not import)`);
   };
@@ -2051,7 +2058,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           const name = px(e.width) && sized.length ? sized.reduce((a, b) => (Math.abs(sizeOf(b) - e.width) < Math.abs(sizeOf(a) - e.width) ? b : a)) : Object.keys(vs)[0];
           // the key is the component set's when the main is a variant, the component's when it stands alone
           const before = new Set(missing);
-          const got = await importMain(`${e.component} ${name}`, vs[name]);
+          const got = await importMain(`${e.component} ${name}`, vs[name], e.component);
           const main = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || got.defaultVariant : got;
           if (main) n = unplaced(main.createInstance());
           // its own props as the contract sets them (a feedback message's Danger, a label's words), by Figma's names
@@ -2878,12 +2885,13 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
 
 /** Each mode axis's collections, as the drawing sets a layer's mode on them: { axis: [{ collection, key, name, names }] },
  *  `key` (and `name`) one variable of the collection, imported to reach it (one hidden from publishing cannot be, but
- *  in the library's own file, `ownFile`, it is taken from the file), `names` its modes by the contract's spelling. */
+ *  in the library's own file, `ownFile`, it is taken from the file; never one of another library's collection, whose
+ *  hidden variable the desktop app never answers for, holding every import after it: atlassian's Icon color helper), `names` its modes by the contract's spelling. */
 export function modeSets(tokenFile, { ownFile = false } = {}) {
   const MODES = createRequire(import.meta.url)('../tokens/modes.cjs');
   const cols = Object.entries((tokenFile && tokenFile.collections) || {});
   return Object.fromEntries(MODES.axesOfTokens(tokenFile).map((a) => [a.key, cols.filter(([n]) => (a.names || []).includes(n) || a.members.includes(MODES.slug(n)))
-    .map(([n, col]) => { const ks = Object.entries(col.keys || {}), [name, key] = ks.find(([v]) => !(col.hidden || []).includes(v)) || (ownFile && ks[0]) || []; return { collection: n, key, ...(name && { name }), names: Object.fromEntries((col.modes || []).map((m) => [MODES.slug(m), m])) }; })
+    .map(([n, col]) => { const ks = Object.entries(col.keys || {}), [name, key] = ks.find(([v]) => !(col.hidden || []).includes(v)) || (ownFile && !col.remote && ks[0]) || []; return { collection: n, key, ...(name && { name }), names: Object.fromEntries((col.modes || []).map((m) => [MODES.slug(m), m])) }; })
     ]));
 }
 
