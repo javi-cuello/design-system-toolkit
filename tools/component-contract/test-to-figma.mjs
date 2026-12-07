@@ -3476,6 +3476,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
         ok('…in the library\'s own file, one no key nor binding reaches is set on the collection of its name the library\'s own component sets modes of', modesSet.includes('C:o C:o:Link'), [modesSet, out.missing]);
         out = await drawn(moded({ 'colour-helper': 'link' }));
         ok('…in another file, never: said', !modesSet.length && out.missing.some((x) => /colour-helper/.test(x)), [modesSet, out.missing]);
+        // (2026-12-07: atlassian's Button: its glyph's binding still reached an older copy of the helper, of the same name and
+        // holding the mode; the library sets it on the copy its own component sets use)
+        binds = ['C:a']; collections = { ...collections, 'C:a': col('C:a', 'Colour helper', 'Default', 'Link') };
+        out = await drawn(moded({ 'colour-helper': 'link' }), { ownFile: true });
+        ok('…and where the layer binds an older copy of that name, the one the library\'s own component sets use is set', modesSet.includes('C:o C:o:Link') && !modesSet.some((x) => /^C:a /.test(x)), [modesSet, out.missing]);
       } finally { figma.root.findAllWithCriteria = keep; binds = binds0; collections = cols0; for (const k of Object.keys(lists)) if (!had.includes(k)) delete figma[k]; figma.variables.getLocalVariablesAsync = vkeep; }
     }
     // (2026-12-01: a mode the instance cleared on a layer its component sets one on, said none per collection: cleared there,

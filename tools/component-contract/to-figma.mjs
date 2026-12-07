@@ -1375,6 +1375,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (the key's collection only where it is of the name the tokens give: one of another name is said, never set)
       const keyed = hint && named(hint) ? hint : null;
       let cs = own.length ? own : main;
+      // (in the library's own file, two copies of a collection of one name, an older one its layers' bindings still reach:
+      // the one its own component sets modes of is the one to set, as the library sets it; atlassian's Button set its
+      // icon's mode on an old copy of its colour helper, read back as another mode or none, 2026-12-07)
+      const used = ownModeCols.filter(named).filter((x) => modesOf(x).length);
+      if (cs.length && used.length && !cs.some((x) => used.some((u) => u.id === x.id))) cs = used;
       // (none under the layer: in the library's own file, the collection of that name its own component sets modes of)
       if (!cs.length) cs = ownModeCols.filter(named);
       if (!cs.length) { if (!keyed) { if (hint) fail(`the tokens' key reaches ${hint.name}, not ${m.collection}`); else missing.add(said); continue; } cs = [keyed]; }
