@@ -3508,6 +3508,9 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const clear = Object.entries(r.shape || {}).find(([k]) => k.endsWith('/Menu'));
   ok('…a layer saying no colour takes a style that paints only clear, nothing said (a read-only tag under Transparent, 2026-12-07)',
     !r.error && clear && clear[1].fillStyleId === 'S:k-clear' && !(clear[1].missing || r.missing || []).some((x) => /colour style/.test(x)), JSON.stringify(r).slice(0, 600));
+  const r2 = await runOffline(pluginCode(bare, { variants: { Menu: { Menu: 'k-menu' } }, fillStyles: { 'Clear/Clear': 'k-clear' }, fillStyleColours: { 'Clear/Clear': ['#ffffff'] } }), fakeFigma({ known: { 'k-menu': { name: 'Menu', own: { fills: white } } }, names: { 'k-clear': 'Clear/Clear' } }));
+  const painted = Object.entries(r2.shape || {}).find(([k]) => k.endsWith('/Menu'));
+  ok('…one under a style that paints a colour is not styled, the difference said (review round 2)', !r2.error && painted && painted[1].fillStyleId !== 'S:k-clear' && (r2.missing || []).some((x) => /colour style Clear\/Clear \(it no longer matches/.test(x)), JSON.stringify(r2).slice(0, 600));
 }
 { // a placed instance's first-on-top refused is said, never thrown (the stand-in refuses it where a case says Figma would)
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');

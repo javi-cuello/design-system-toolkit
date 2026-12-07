@@ -1673,7 +1673,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (an image by its kind alone, as the style records it; a part that holds no colour of its own takes the style alone,
     // derive's: a paint its layer shows at no opacity)
     const said = saidOf(paint);
-    if (rec && said.length && JSON.stringify(rec) !== JSON.stringify(said)) { missing.add(`colour style ${e.fillStyle} (it no longer matches its colour: ${kept ? 'the style kept, as its component has it' : 'the colour drawn'})`); return; }
+    if (rec && (said.length || [].concat(paint ?? []).includes('none')) && JSON.stringify(rec) !== JSON.stringify(said)) { missing.add(`colour style ${e.fillStyle} (it no longer matches its colour: ${kept ? 'the style kept, as its component has it' : 'the colour drawn'})`); return; }
     if (kept) return;
     const key = K.fillStyles && K.fillStyles[e.fillStyle], st = key && fillStyles[key]; if (!st) missing.add(`colour style ${e.fillStyle}`); else if (n.fillStyleId !== st.id) toFill.push([n, st, e.fillStyle]); };
   // (a paint an instance clears, `none` (P.cleared): emptied; an image, the library's picture of the layer's name, as a
