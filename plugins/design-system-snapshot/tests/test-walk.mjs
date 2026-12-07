@@ -869,6 +869,12 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
       getLocalTextStylesAsync: async () => ["S:1", "S:2", "S:3", "S:4", "S:5"].map(styleOf), getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
     const five = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout: (f, ms) => (ms === 4000 ? (waits++, f(), 0) : setTimeout(f, ms)), clearTimeout }));
     ok("…a font that hangs is waited for three times, not once a style, and every style says it was cut", waits === 3 && five.textStyles.length === 5 && five.textStyles.every((x) => x.lineHeightTimedOut === true), `${waits} waits; ${JSON.stringify(five.textStyles.map((x) => x.lineHeightTimedOut))}`);
+    // (the next run in the same window waits again: freshLookups clears the count)
+    waits = 0;
+    const ctx = vm.createContext({ figma: ff, console, setTimeout: (f, ms) => (ms === 4000 ? (waits++, f(), 0) : setTimeout(f, ms)), clearTimeout });
+    await vm.runInContext(src + "\n;collectTokens()", ctx); waits = 0;
+    await vm.runInContext("collectTokens()", ctx);
+    ok("…and the next run in the same window waits for it again", waits === 3, `${waits} waits`);
   }
 }
 
@@ -1273,39 +1279,51 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const { execFileSync } = await import("node:child_process");
   // (read whole: the plugins, the scripts run in Figma; read for the code they send: every tool or script that builds
-  // Figma code in a string, its template literals that touch figma, and to-figma's RUNTIME, sent as its source. What is
-  // left is Node's, whose timers no window holds)
+  // Figma code in a string, all its template literals (a fragment joined into a body need not name figma), and
+  // to-figma's RUNTIME, sent as its source. What is left is Node's, whose timers no window holds; code sent in a plain
+  // quoted string is not read, and none sends any)
   const ls = (...g) => execFileSync("git", ["ls-files", ...g], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => f && !/(^|\/)test-|\/tests?\/|fixtures/.test(f));
   const whole = ls("plugins/*/code.js", "skills/*/scripts/*.js", "skills/*/scanner/*.js", "tools/skill-evals/*.js", "tools/tokens/*.js");
   const senders = ls("tools/*.mjs", "tools/**/*.mjs", "skills/**/*.mjs").filter((f) => /figma\./.test(readFileSync(root + f, "utf8")));
   const files = [...whole, ...senders];
   // (each template literal's text, nested ones included: a scanner, since a call's body holds templates in its ${})
+  let scanning = "";
   const templates = (t) => {
-    const out = [], stack = []; let i = 0, cur = null;
+    const out = [], stack = [], open = []; let i = 0, cur = null;
     const code = () => stack[stack.length - 1] !== "`";
     while (i < t.length) {
       const c = t[i], d = t[i + 1];
       if (code()) {
         if (c === "/" && d === "/") { i = t.indexOf("\n", i); if (i < 0) break; continue; }
         if (c === "/" && d === "*") { i = t.indexOf("*/", i + 2) + 2; if (i < 2) break; continue; }
+        // (a regex literal, where a slash follows an operator or a bracket, skipped whole: one holding a backtick)
+        if (c === "/" && /(^|[(,=:[!&|?{};]|\breturn)\s*$/.test(t.slice(Math.max(0, i - 12), i))) {
+          let cls = false; i++;
+          while (i < t.length && t[i] !== "\n" && (cls || t[i] !== "/")) { if (t[i] === "\\") i++; else if (t[i] === "[") cls = true; else if (t[i] === "]") cls = false; i++; }
+          i++; continue;
+        }
         if (c === "'" || c === '"') { i++; while (i < t.length && t[i] !== c && t[i] !== "\n") i += t[i] === "\\" ? 2 : 1; i++; continue; }
-        if (c === "`") { stack.push("`"); out.push(cur = []); i++; continue; }
+        if (c === "`") { stack.push("`"); out.push(cur = []); open.push(cur); i++; continue; }
         if (stack.length && c === "{") { stack.push("{"); i++; continue; }
         if (stack.length && c === "}") { stack.pop(); i++; continue; }
         i++; continue;
       }
       if (c === "\\") { cur.push(c, d); i += 2; continue; }
-      if (c === "`") { stack.pop(); i++; continue; }
+      // (a nested template closed: the one around it takes up its own text again)
+      if (c === "`") { stack.pop(); open.pop(); cur = open[open.length - 1] || null; i++; continue; }
       if (c === "$" && d === "{") { stack.push("${"); i += 2; continue; }
       cur.push(c); i++;
     }
-    return out.map((x) => x.join("")).filter((x) => /figma\./.test(x)).join("\n");
+    // (every template closed and every brace: a backtick the scanner misread, in a regex literal, would swallow the rest)
+    assert.ok(!stack.length, "the template scanner read a sender to its end: " + stack.join("") + " " + scanning);
+    return out.map((x) => x.join("")).join("\n");
   };
-  const figmaSide = (f) => { const t = readFileSync(root + f, "utf8"); if (whole.includes(f)) return t; const a = f.endsWith("to-figma.mjs") ? t.indexOf("\nconst RUNTIME = ") : -1; assert.ok(!f.endsWith("to-figma.mjs") || a > 0, "to-figma's RUNTIME"); return (a > 0 ? t.slice(a, t.indexOf("\n};", a)) + "\n" : "") + templates(t); };
+  const figmaSide = (f) => { scanning = f; const t = readFileSync(root + f, "utf8"); if (whole.includes(f)) return t; const a = f.endsWith("to-figma.mjs") ? t.indexOf("\nconst RUNTIME = ") : -1; assert.ok(!f.endsWith("to-figma.mjs") || a > 0, "to-figma's RUNTIME"); return (a > 0 ? t.slice(a, t.indexOf("\n};", a)) + "\n" : "") + templates(t); };
   // (a sleep however spelled: a promise around a timer, a helper named for waiting, a frame)
   const SLEEP = /await\s+new\s+Promise\s*\(\s*(?:\(?\s*\w*\s*\)?\s*=>|function)[^;]*?setTimeout|await\s+(?:sleep|nap|delay|wait|pause)\s*\(|await\s+new\s+Promise\s*\(\s*requestAnimationFrame/;
-  const bare = files.flatMap((f) => figmaSide(f).split("\n").map((l, i) => [f + ":" + (i + 1), l])
-    .filter(([, l]) => SLEEP.test(l) && !/!HEADLESS\)/.test(l)));
-  ok("code Figma runs headless awaits no timer by itself (" + files.length + " files read)", files.length > 5 && !bare.length, bare.map(([w]) => w).join(", "));
+  // (over the whole text, a sleep split over lines included; one where a window shows it, under !HEADLESS, is the window's)
+  const bare = files.flatMap((f) => { const t = figmaSide(f); return [...t.matchAll(new RegExp(SLEEP.source, "g"))]
+    .filter((m) => !/!HEADLESS\)\s*$/.test(t.slice(Math.max(0, m.index - 20), m.index))).map((m) => f + ":" + t.slice(0, m.index).split("\n").length); });
+  ok("code Figma runs headless awaits no timer by itself (" + files.length + " files read)", files.length > 5 && !bare.length, bare.join(", "));
 }
 console.log(n + "/" + n + " passed");
