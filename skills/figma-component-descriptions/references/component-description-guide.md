@@ -91,11 +91,12 @@ The skill's generator writes Behaviour, Composition and Accessibility from the i
 What code needs to build the component accessibly and cannot read off the drawing. It is for an interactive component whose kind has a KB page (`knowledge/ui/components/<kind>.md`, its `kb-facts` block, which cites the WAI-ARIA APG and HTML-AAM). A code generator parses it, so its shape is fixed:
 
 - One line per key, in this order: `Element`, `Name`, `States`, `Keyboard`, `Focus`. Each reads `Key: value (source: …)`.
-- `Element`: the native element and its role, from the KB's part.
+- `Element`: the native element, from the KB's part, and its role only where the element does not already have it (HTML-AAM).
 - `Name`: where the accessible name comes from: the text property that holds it, or `aria-label` where the component shows no text.
-- `States`: which value of which prop is which state (`` `Selected`=`True` → `aria-pressed="true"` ``). The native attribute is used where the element has one (`disabled`, `checked`).
+- `States`: which value of which prop is which state (`` `Selected`=`True` → `aria-pressed="true"` ``). The native attribute is used where the element has one (`disabled`, `checked`). One entry per attribute: two values that set it are joined with `or`.
 - `Keyboard`: the keys the KB lists, left out where the native element answers them alone (Enter, Space, Tab).
 - `Focus`: a visible focus indicator, citing the WCAG criteria at the project's target.
+- A part that takes no focus (a badge, a tooltip) gets no `States`, `Keyboard` or `Focus` line.
 - Sources name the KB page (`KB button`), the project's `Component kinds` table where it decided a line, and WCAG criteria only at the project's `a11yTarget` level (WCAG 2.2 AA when unset).
 - A kind the KB lacks is researched in primary sources, each line citing its URL, or `no source` (SKILL.md step 5).
 - Keep it short: what the element already gives code goes unsaid.
@@ -225,7 +226,7 @@ A button triggers an action or event. The Appearance axis defines visual hierarc
 - The icon is swapped through the Icon swap prop; import the icon component rather than recreating it
 
 ## Accessibility
-- Element: `button`, role `button` (source: KB button)
+- Element: `button` (source: KB button)
 - Name: its content, the `Label` text property (source: KB button; WCAG 4.1.2)
 - States: `Disabled`=`True` → `disabled` (source: KB button; WCAG 4.1.2)
 - Focus: a visible focus indicator (source: WCAG 2.4.7)

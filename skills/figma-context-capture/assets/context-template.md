@@ -87,6 +87,14 @@ Shell config: {path in the project's code repo of the shell and navigation confi
 ### {Library name} — `{fileKey}`
 {Only durable, per-file rules: state model and size vocabulary · scope rules (what is not a subject) · legitimate local collections · slot-published families · queued fixes with their blast radius. NO counts and NO coverage lists — those are read live, never recorded. The one exception is audit output too expensive to recompute, such as a full deep walk's variant grids: keep it here beside the fix queue it explains, headed with its date and the words "re-run to refresh", and say plainly whether that queue has been executed.}
 
+#### Component kinds
+
+Which KB component page (`knowledge/ui/components/<kind>.md`) each interactive set is, where its name is not that page's (`Icon button` is a `button`). The descriptions' Accessibility section and parity's accessibility leg read it, and a row outranks the name. Part, Name and States are optional: which of the kind's parts the set is, the text property that names it, and `Prop=Value → attribute` entries separated by `;` (`Selected=True → aria-pressed`; a false value names its own, `aria-pressed=false`). A kind the KB has no page for is a KB gap: write it anyway, and the descriptions run files it.
+
+| Set | Kind | Part | Name | States |
+|---|---|---|---|---|
+| `{Set name}` | {kind} | | | |
+
 ### {Source / foundations file} — `{fileKey}`
 {Collections with modes and publish visibility (and the mechanism when hidden) · primitive ramp grammar (steps, anchors, alphas) · text-style groups and grammar (groups drive doc-generator units) · effect-style taxonomy · documentation state (contract match ⇒ refills; doc furniture provenance).}
 

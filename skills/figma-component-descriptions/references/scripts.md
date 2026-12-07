@@ -105,9 +105,9 @@ Step 5. It prints the Behaviour, Composition and Accessibility lists per subject
 node skills/figma-component-descriptions/scripts/sections.mjs --composition <step 3 result>.json --settings <settings>.json --context <context document>.md --language <language>
 ```
 
-The settings file is what `node tools/snapshot/projects.cjs settings <project> <fileKey>` prints. It holds the state and disabled axes, the resting state as the first option of the state axis's recorded order, and `a11yTarget` (WCAG 2.2 AA when unset).
+The settings file is what `node tools/snapshot/projects.cjs settings <project> <fileKey>` prints. It holds the state and disabled axes, the resting state as the first option of the state axis's recorded order, and in its `TOKENS` the pointer states (`pointerStates`) and `a11yTarget`. The target is the context document's `audit-settings` `a11yTarget`, which `projects.cjs` folds into each library's `TOKENS`; unset, the lines cite WCAG 2.2 AA.
 
-Accessibility reads the KB's component pages, `knowledge/ui/components/`, through `tools/shared/kb-facts.mjs`. A set's kind is its name as a page's slug (`Text input` is `text-input`), else its row in the context document's `Component kinds` table:
+Accessibility reads the KB's component pages, `knowledge/ui/components/`, through `tools/shared/kb-facts.mjs`. A set's kind is its row in the context document's `Component kinds` table, where it has one, since the project outranks a name; else its name as a page's slug (`Text input` is `text-input`). Parity's accessibility leg reads the same table, so a set has one kind everywhere:
 
 ```markdown
 ## Component kinds
@@ -118,7 +118,7 @@ Accessibility reads the KB's component pages, `knowledge/ui/components/`, throug
 | Toggle | switch | | Label | |
 ```
 
-Set and Kind are required. Part names which of the kind's parts the set is, where the page has several. Name is the text property that names it, where it has several. States are `Prop=Value → attribute` entries separated by `;`. The output's `kind` says which page each subject took.
+Set and Kind are required. Part names which of the kind's parts the set is, where the page has several. Name is the text property that names it, where it has several. States are `Prop=Value → attribute` entries separated by `;`. A bare attribute is its true state; a false value names its own (`Selected=False → aria-pressed=false`). Every value other than the rest and off ones must map to a state, a pointer state or a gap. The output's `kind` says which page each subject took.
 
 | Flag | When | Effect |
 |---|---|---|

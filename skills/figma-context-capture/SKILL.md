@@ -5,7 +5,7 @@ description: "Reverse-engineer a Figma library's conventions and fill (or update
 
 # Figma Context Capture
 
-**Version 3.0.0** — history in CHANGELOG.md.
+**Version 3.2.0** — history in CHANGELOG.md.
 
 This skill reads one or more Figma files and writes the project's **context document**. Every other figma-* skill reads its conventions instead of running discovery again. Use it to capture a new project, add a library to a project, or refresh a library that changed. It also keeps the project's other documents: the product file, the decisions file (`decisions.md`) and guidance pages.
 
@@ -69,6 +69,7 @@ Read [discovery-passes.md](references/discovery-passes.md) before the first `fig
 
    - Ask **pass M's questions** in the same message, as a separate block headed as things the file cannot answer. There are four, and a fifth (screens) where the project registers a screens file. Keep them apart: they are the only items where silence yields a document that looks finished and is not.
    - Pass M's items have no house default. Where a discovered value has one (axis order from pass D, slot names from pass C), *offer* it, never apply it quietly. For example: "canon default is Size-first — apply here?"
+   - Propose a `Component kinds` row for each interactive set whose name is no KB component page (`knowledge/ui/components/`), as `[inferred]`; the template says the shape.
    - If the user says "just give me the draft", assemble without the pause. Then say prominently which values are `[inferred]`, and that the document needs review before it is committed.
 
 6. **Assemble the document** by filling the template, following [assembly.md](references/assembly.md). It records rules and identity, never state. It cites evidence rather than enumerating it, writes §1 last for humans, and tags only the exceptions. Step 5's corrections become dated rulings in `decisions.md`; fields no pass reached stay `[TBD]`. Keep the template's routing preamble verbatim.

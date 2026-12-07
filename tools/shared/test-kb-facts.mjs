@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validate, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES } from './kb-facts.mjs';
+import { validate, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole } from './kb-facts.mjs';
 import { axeStandards } from '../ui-check/axe-standards.mjs';
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -100,5 +100,19 @@ const realSpec = unresolved(TK, sources);
 ok(`every pointer in the toolkit's own knowledge base resolves${realSpec.length ? `: ${realSpec.slice(0, 3).join('; ')}` : ''}`, realSpec.length === 0);
 const real = validate(TK);
 ok(`the toolkit's own knowledge base is sound${real.length ? `: ${real.slice(0, 3).join('; ')}` : ''}`, real.length === 0);
+
+// a set's kind, one rule for every reader (parity's run, the descriptions skill): the project's Component kinds row first
+const blocksK = { button: {}, switch: {}, checkbox: {} };
+const kindsK = componentKinds('## A library\n\n#### Component kinds\n\n| Set | Kind | Part |\n|---|---|---|\n| `{Set name}` | {kind} | |\n| Toggle | Switch | |\n| Checkbox | switch | |\n\n#### Component kinds\n\n| Set | Kind | States |\n|---|---|---|\n| Tree | tree-view | `Open`=`True` → `aria-expanded` |\n');
+ok('componentKinds: every Component kinds table is read and merged, a template placeholder row skipped, a kind slugged',
+  JSON.stringify(Object.keys(kindsK)) === '["Toggle","Checkbox","Tree"]' && kindsK.Toggle.kind === 'switch' && kindsK.Tree.states[0].attr === 'aria-expanded');
+assert.throws(() => componentKinds('## Component kinds\n\n| Name | Thing |\n|---|---|\n| a | b |\n'), /Set and a Kind column/);
+ok('componentKinds: (negative) a table without Set and Kind is refused, not read as empty', true);
+ok('kindOf: the row outranks the name; a row naming a kind with no page is null, never the name\'s slug; no row, the slug',
+  kindOf('Checkbox', blocksK, kindsK) === 'switch' && kindOf('Tree', blocksK, kindsK) === null && kindOf('Button', blocksK, kindsK) === 'button' && kindOf('Checkbox', blocksK) === 'checkbox');
+ok('kindRow: a set is found by its name or its name\'s slug (a parity target\'s folder)', kindRow('toggle', kindsK) === kindsK.Toggle && kindRow('Nothing', kindsK) === null);
+ok('implicitRole: HTML-AAM\'s role for a kb-facts element, the most specific entry first (aria-query elementRoles)',
+  implicitRole('button') === 'button' && implicitRole('a[href]') === 'link' && implicitRole('a') === 'generic' && implicitRole('input[type=checkbox]') === 'checkbox'
+  && implicitRole('input') === 'textbox' && implicitRole('select') === 'combobox' && implicitRole('h2, h3') === 'heading' && implicitRole(':is(input, select)') === null);
 for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 console.log(`${n} passed`);

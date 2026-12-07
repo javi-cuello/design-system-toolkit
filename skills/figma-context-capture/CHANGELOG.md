@@ -1,5 +1,6 @@
 # Changelog — figma-context-capture
 
+- 3.2.0 (2026-12-07): the context template's per-library section gains a `Component kinds` table (Set · Kind · Part · Name · States), which the descriptions' Accessibility section and parity's accessibility leg read through `tools/shared/kb-facts.mjs`; step 5 proposes a row for each interactive set whose name is no KB page. Case C24.
 - 3.0.0 (2026-12-04): decisions (the rulings log, open items, working notes) move from the context document's §6–§8 to `decisions.md` beside it, from the new `assets/decisions-template.md`; the context template keeps §1–§5; guidance lines cite `[decision <date>]`; case C22 (report 76a11917).
 - 2.19.4 (2026-12-02): the context template names the agent and a chat app's project, not one host (skill-standard §A clause L); item 5 defers to the running tool; [L] reads assets/.
 - 2.19.3 (2026-12-02): step 7 puts new project, add and refresh under the coding agent, and the chat app apart.

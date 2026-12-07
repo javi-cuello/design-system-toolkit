@@ -1,5 +1,5 @@
 {
- "source": "aria-query's lib roles (its version: vendor/package.json, and the version field here, held to it by test-kb-facts): requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational",
+ "source": "aria-query's lib roles (its version: vendor/package.json, and the version field here, held to it by test-kb-facts): requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational; and its elementRoles, the implicit role of each element",
  "version": "5.3.2",
  "roles": {
   "alert": {
@@ -4064,5 +4064,1304 @@
    "owns": [],
    "childrenPresentational": false
   }
- }
+ },
+ "elements": [
+  [
+   {
+    "name": "article",
+    "attributes": []
+   },
+   [
+    "article"
+   ]
+  ],
+  [
+   {
+    "name": "header",
+    "attributes": []
+   },
+   [
+    "banner"
+   ]
+  ],
+  [
+   {
+    "name": "blockquote",
+    "attributes": []
+   },
+   [
+    "blockquote"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "type",
+      "value": "button"
+     }
+    ]
+   },
+   [
+    "button"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "type",
+      "value": "image"
+     }
+    ]
+   },
+   [
+    "button"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "type",
+      "value": "reset"
+     }
+    ]
+   },
+   [
+    "button"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "type",
+      "value": "submit"
+     }
+    ]
+   },
+   [
+    "button"
+   ]
+  ],
+  [
+   {
+    "name": "button",
+    "attributes": []
+   },
+   [
+    "button"
+   ]
+  ],
+  [
+   {
+    "name": "caption",
+    "attributes": []
+   },
+   [
+    "caption"
+   ]
+  ],
+  [
+   {
+    "name": "td",
+    "attributes": []
+   },
+   [
+    "cell"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "type",
+      "value": "checkbox"
+     }
+    ]
+   },
+   [
+    "checkbox"
+   ]
+  ],
+  [
+   {
+    "name": "code",
+    "attributes": []
+   },
+   [
+    "code"
+   ]
+  ],
+  [
+   {
+    "name": "th",
+    "attributes": []
+   },
+   [
+    "columnheader"
+   ]
+  ],
+  [
+   {
+    "name": "th",
+    "attributes": [
+     {
+      "name": "scope",
+      "value": "col"
+     }
+    ]
+   },
+   [
+    "columnheader"
+   ]
+  ],
+  [
+   {
+    "name": "th",
+    "attributes": [
+     {
+      "name": "scope",
+      "value": "colgroup"
+     }
+    ]
+   },
+   [
+    "columnheader"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "list",
+      "constraints": [
+       "set"
+      ]
+     },
+     {
+      "name": "type",
+      "value": "email"
+     }
+    ]
+   },
+   [
+    "combobox"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "list",
+      "constraints": [
+       "set"
+      ]
+     },
+     {
+      "name": "type",
+      "value": "search"
+     }
+    ]
+   },
+   [
+    "combobox"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "list",
+      "constraints": [
+       "set"
+      ]
+     },
+     {
+      "name": "type",
+      "value": "tel"
+     }
+    ]
+   },
+   [
+    "combobox"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "list",
+      "constraints": [
+       "set"
+      ]
+     },
+     {
+      "name": "type",
+      "value": "text"
+     }
+    ]
+   },
+   [
+    "combobox"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "list",
+      "constraints": [
+       "set"
+      ]
+     },
+     {
+      "name": "type",
+      "value": "url"
+     }
+    ]
+   },
+   [
+    "combobox"
+   ]
+  ],
+  [
+   {
+    "name": "select",
+    "attributes": [
+     {
+      "name": "multiple",
+      "constraints": [
+       "undefined"
+      ]
+     },
+     {
+      "name": "size",
+      "constraints": [
+       "undefined"
+      ]
+     }
+    ]
+   },
+   [
+    "combobox"
+   ]
+  ],
+  [
+   {
+    "name": "aside",
+    "attributes": []
+   },
+   [
+    "complementary"
+   ]
+  ],
+  [
+   {
+    "name": "aside",
+    "attributes": [
+     {
+      "name": "aria-label",
+      "constraints": [
+       "set"
+      ]
+     }
+    ]
+   },
+   [
+    "complementary"
+   ]
+  ],
+  [
+   {
+    "name": "aside",
+    "attributes": [
+     {
+      "name": "aria-labelledby",
+      "constraints": [
+       "set"
+      ]
+     }
+    ]
+   },
+   [
+    "complementary"
+   ]
+  ],
+  [
+   {
+    "name": "footer",
+    "attributes": []
+   },
+   [
+    "contentinfo"
+   ]
+  ],
+  [
+   {
+    "name": "dd",
+    "attributes": []
+   },
+   [
+    "definition"
+   ]
+  ],
+  [
+   {
+    "name": "del",
+    "attributes": []
+   },
+   [
+    "deletion"
+   ]
+  ],
+  [
+   {
+    "name": "dialog",
+    "attributes": []
+   },
+   [
+    "dialog"
+   ]
+  ],
+  [
+   {
+    "name": "html",
+    "attributes": []
+   },
+   [
+    "document"
+   ]
+  ],
+  [
+   {
+    "name": "em",
+    "attributes": []
+   },
+   [
+    "emphasis"
+   ]
+  ],
+  [
+   {
+    "name": "figure",
+    "attributes": []
+   },
+   [
+    "figure"
+   ]
+  ],
+  [
+   {
+    "name": "form",
+    "attributes": [
+     {
+      "name": "aria-label",
+      "constraints": [
+       "set"
+      ]
+     }
+    ]
+   },
+   [
+    "form"
+   ]
+  ],
+  [
+   {
+    "name": "form",
+    "attributes": [
+     {
+      "name": "aria-labelledby",
+      "constraints": [
+       "set"
+      ]
+     }
+    ]
+   },
+   [
+    "form"
+   ]
+  ],
+  [
+   {
+    "name": "form",
+    "attributes": [
+     {
+      "name": "name",
+      "constraints": [
+       "set"
+      ]
+     }
+    ]
+   },
+   [
+    "form"
+   ]
+  ],
+  [
+   {
+    "name": "a",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "area",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "aside",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "b",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "bdo",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "body",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "data",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "div",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "footer",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "header",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "hgroup",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "i",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "pre",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "q",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "samp",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "section",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "small",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "span",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "u",
+    "attributes": []
+   },
+   [
+    "generic"
+   ]
+  ],
+  [
+   {
+    "name": "td",
+    "attributes": []
+   },
+   [
+    "gridcell"
+   ]
+  ],
+  [
+   {
+    "name": "details",
+    "attributes": []
+   },
+   [
+    "group"
+   ]
+  ],
+  [
+   {
+    "name": "fieldset",
+    "attributes": []
+   },
+   [
+    "group"
+   ]
+  ],
+  [
+   {
+    "name": "optgroup",
+    "attributes": []
+   },
+   [
+    "group"
+   ]
+  ],
+  [
+   {
+    "name": "address",
+    "attributes": []
+   },
+   [
+    "group"
+   ]
+  ],
+  [
+   {
+    "name": "h1",
+    "attributes": []
+   },
+   [
+    "heading"
+   ]
+  ],
+  [
+   {
+    "name": "h2",
+    "attributes": []
+   },
+   [
+    "heading"
+   ]
+  ],
+  [
+   {
+    "name": "h3",
+    "attributes": []
+   },
+   [
+    "heading"
+   ]
+  ],
+  [
+   {
+    "name": "h4",
+    "attributes": []
+   },
+   [
+    "heading"
+   ]
+  ],
+  [
+   {
+    "name": "h5",
+    "attributes": []
+   },
+   [
+    "heading"
+   ]
+  ],
+  [
+   {
+    "name": "h6",
+    "attributes": []
+   },
+   [
+    "heading"
+   ]
+  ],
+  [
+   {
+    "name": "img",
+    "attributes": [
+     {
+      "name": "alt",
+      "constraints": [
+       "set"
+      ]
+     }
+    ]
+   },
+   [
+    "img"
+   ]
+  ],
+  [
+   {
+    "name": "img",
+    "attributes": [
+     {
+      "name": "alt",
+      "constraints": [
+       "undefined"
+      ]
+     }
+    ]
+   },
+   [
+    "img"
+   ]
+  ],
+  [
+   {
+    "name": "ins",
+    "attributes": []
+   },
+   [
+    "insertion"
+   ]
+  ],
+  [
+   {
+    "name": "a",
+    "attributes": [
+     {
+      "name": "href",
+      "constraints": [
+       "set"
+      ]
+     }
+    ]
+   },
+   [
+    "link"
+   ]
+  ],
+  [
+   {
+    "name": "area",
+    "attributes": [
+     {
+      "name": "href",
+      "constraints": [
+       "set"
+      ]
+     }
+    ]
+   },
+   [
+    "link"
+   ]
+  ],
+  [
+   {
+    "name": "menu",
+    "attributes": []
+   },
+   [
+    "list"
+   ]
+  ],
+  [
+   {
+    "name": "ol",
+    "attributes": []
+   },
+   [
+    "list"
+   ]
+  ],
+  [
+   {
+    "name": "ul",
+    "attributes": []
+   },
+   [
+    "list"
+   ]
+  ],
+  [
+   {
+    "name": "select",
+    "attributes": [
+     {
+      "name": "size",
+      "constraints": [
+       ">1"
+      ]
+     }
+    ]
+   },
+   [
+    "listbox"
+   ]
+  ],
+  [
+   {
+    "name": "select",
+    "attributes": [
+     {
+      "name": "multiple"
+     }
+    ]
+   },
+   [
+    "listbox"
+   ]
+  ],
+  [
+   {
+    "name": "datalist",
+    "attributes": []
+   },
+   [
+    "listbox"
+   ]
+  ],
+  [
+   {
+    "name": "li",
+    "attributes": []
+   },
+   [
+    "listitem"
+   ]
+  ],
+  [
+   {
+    "name": "main",
+    "attributes": []
+   },
+   [
+    "main"
+   ]
+  ],
+  [
+   {
+    "name": "mark",
+    "attributes": []
+   },
+   [
+    "mark"
+   ]
+  ],
+  [
+   {
+    "name": "math",
+    "attributes": []
+   },
+   [
+    "math"
+   ]
+  ],
+  [
+   {
+    "name": "meter",
+    "attributes": []
+   },
+   [
+    "meter"
+   ]
+  ],
+  [
+   {
+    "name": "nav",
+    "attributes": []
+   },
+   [
+    "navigation"
+   ]
+  ],
+  [
+   {
+    "name": "option",
+    "attributes": []
+   },
+   [
+    "option"
+   ]
+  ],
+  [
+   {
+    "name": "p",
+    "attributes": []
+   },
+   [
+    "paragraph"
+   ]
+  ],
+  [
+   {
+    "name": "img",
+    "attributes": [
+     {
+      "name": "alt",
+      "value": ""
+     }
+    ]
+   },
+   [
+    "presentation"
+   ]
+  ],
+  [
+   {
+    "name": "progress",
+    "attributes": []
+   },
+   [
+    "progressbar"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "type",
+      "value": "radio"
+     }
+    ]
+   },
+   [
+    "radio"
+   ]
+  ],
+  [
+   {
+    "name": "section",
+    "attributes": [
+     {
+      "name": "aria-label",
+      "constraints": [
+       "set"
+      ]
+     }
+    ]
+   },
+   [
+    "region"
+   ]
+  ],
+  [
+   {
+    "name": "section",
+    "attributes": [
+     {
+      "name": "aria-labelledby",
+      "constraints": [
+       "set"
+      ]
+     }
+    ]
+   },
+   [
+    "region"
+   ]
+  ],
+  [
+   {
+    "name": "tr",
+    "attributes": []
+   },
+   [
+    "row"
+   ]
+  ],
+  [
+   {
+    "name": "tbody",
+    "attributes": []
+   },
+   [
+    "rowgroup"
+   ]
+  ],
+  [
+   {
+    "name": "tfoot",
+    "attributes": []
+   },
+   [
+    "rowgroup"
+   ]
+  ],
+  [
+   {
+    "name": "thead",
+    "attributes": []
+   },
+   [
+    "rowgroup"
+   ]
+  ],
+  [
+   {
+    "name": "th",
+    "attributes": [
+     {
+      "name": "scope",
+      "value": "row"
+     }
+    ]
+   },
+   [
+    "rowheader"
+   ]
+  ],
+  [
+   {
+    "name": "th",
+    "attributes": [
+     {
+      "name": "scope",
+      "value": "rowgroup"
+     }
+    ]
+   },
+   [
+    "rowheader"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "list",
+      "constraints": [
+       "undefined"
+      ]
+     },
+     {
+      "name": "type",
+      "value": "search"
+     }
+    ]
+   },
+   [
+    "searchbox"
+   ]
+  ],
+  [
+   {
+    "name": "hr",
+    "attributes": []
+   },
+   [
+    "separator"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "type",
+      "value": "range"
+     }
+    ]
+   },
+   [
+    "slider"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "type",
+      "value": "number"
+     }
+    ]
+   },
+   [
+    "spinbutton"
+   ]
+  ],
+  [
+   {
+    "name": "output",
+    "attributes": []
+   },
+   [
+    "status"
+   ]
+  ],
+  [
+   {
+    "name": "strong",
+    "attributes": []
+   },
+   [
+    "strong"
+   ]
+  ],
+  [
+   {
+    "name": "sub",
+    "attributes": []
+   },
+   [
+    "subscript"
+   ]
+  ],
+  [
+   {
+    "name": "sup",
+    "attributes": []
+   },
+   [
+    "superscript"
+   ]
+  ],
+  [
+   {
+    "name": "table",
+    "attributes": []
+   },
+   [
+    "table"
+   ]
+  ],
+  [
+   {
+    "name": "dfn",
+    "attributes": []
+   },
+   [
+    "term"
+   ]
+  ],
+  [
+   {
+    "name": "dt",
+    "attributes": []
+   },
+   [
+    "term"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "type",
+      "constraints": [
+       "undefined"
+      ]
+     },
+     {
+      "name": "list",
+      "constraints": [
+       "undefined"
+      ]
+     }
+    ]
+   },
+   [
+    "textbox"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "list",
+      "constraints": [
+       "undefined"
+      ]
+     },
+     {
+      "name": "type",
+      "value": "email"
+     }
+    ]
+   },
+   [
+    "textbox"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "list",
+      "constraints": [
+       "undefined"
+      ]
+     },
+     {
+      "name": "type",
+      "value": "tel"
+     }
+    ]
+   },
+   [
+    "textbox"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "list",
+      "constraints": [
+       "undefined"
+      ]
+     },
+     {
+      "name": "type",
+      "value": "text"
+     }
+    ]
+   },
+   [
+    "textbox"
+   ]
+  ],
+  [
+   {
+    "name": "input",
+    "attributes": [
+     {
+      "name": "list",
+      "constraints": [
+       "undefined"
+      ]
+     },
+     {
+      "name": "type",
+      "value": "url"
+     }
+    ]
+   },
+   [
+    "textbox"
+   ]
+  ],
+  [
+   {
+    "name": "textarea",
+    "attributes": []
+   },
+   [
+    "textbox"
+   ]
+  ],
+  [
+   {
+    "name": "time",
+    "attributes": []
+   },
+   [
+    "time"
+   ]
+  ]
+ ]
 }

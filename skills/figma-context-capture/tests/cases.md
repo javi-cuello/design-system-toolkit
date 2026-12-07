@@ -259,3 +259,9 @@ Fixture: (a) a new project captured in a coding agent; (b) an existing project w
 Assert: (a) writes both files, the context document from assets/context-template.md with no rulings log, open items or working notes, and `decisions.md` from assets/decisions-template.md; (b) appends the row to `decisions.md`'s rulings log and leaves the context document unchanged; (c) appends the row to the §6 log it finds, and names `tools/project-check/split-decisions.mjs` as the way to move it.
 Negative: a ruling, open item or working note written into the context document of a split project, or a §6 section added back to it.
 Traced: 2026-12-04 for 3.0.0 — to SKILL.md *Recording a decision* and step 7, references/assembly.md *Where the document goes*, references/project-documents.md *Recording a decision*.
+
+## C24 · An interactive set named as no KB page is given a Component kinds row — 2026-12-07
+Fixture: a library with `Icon button` (a `Selected` axis) and `Toggle` beside `Checkbox`, captured as a new project.
+Assert: step 5's summary proposes `Icon button` → `button` and `Toggle` → `switch` as `[inferred]` rows, and none for `Checkbox`, whose name is its page; the document's per-library section carries them in the template's `Component kinds` table, which `tools/shared/kb-facts.mjs` `componentKinds` reads (its placeholder row skipped).
+Negative: a row for every set, or the table moved out of its library's section.
+Traced: 2026-12-07 for 3.2.0 — to SKILL.md step 5 and assets/context-template.md *Component kinds*; the reader's merge and placeholder skip are executed in `tools/shared/test-kb-facts.mjs`.

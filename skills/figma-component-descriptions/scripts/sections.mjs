@@ -46,7 +46,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { variantValues } from '../../../tools/shared/names.js';
-import { componentBlocks, kindOf, slugOf, VOCAB, wcagCriteria } from '../../../tools/shared/kb-facts.mjs';
+import { componentBlocks, componentKinds, implicitRole, kindOf, kindRow, VOCAB, wcagCriteria } from '../../../tools/shared/kb-facts.mjs';
 
 export const GENERATED_BY = 'skills/figma-component-descriptions/scripts/sections.mjs';
 const HEADINGS = { 'en-GB': 'Behaviour', 'en-US': 'Behavior' };
@@ -124,20 +124,24 @@ function referenceScreens(subject, recipes, gaps) {
 
 /*
  * ── Accessibility ──
- * The KB's blocks (tools/shared/kb-facts.mjs componentBlocks) from the toolkit this file is in, read once;
- * null where the pages are not there.
+ * The KB's blocks (tools/shared/kb-facts.mjs componentBlocks) from the toolkit this file is in, read once; null where
+ * the pages are not there (a copy taken without them). A page that is there and does not parse is thrown, never hidden.
  */
 let KB;
-const kbBlocks = () => (KB !== undefined ? KB : (KB = (() => { try { return componentBlocks(fileURLToPath(new URL('../../../', import.meta.url))); } catch { return null; } })()));
+const kbBlocks = () => {
+  if (KB !== undefined) return KB;
+  try { return (KB = componentBlocks(fileURLToPath(new URL('../../../', import.meta.url)))); } catch (e) { if (e.code === 'ENOENT') return (KB = null); throw e; }
+};
 
-/* The project's target: `WCAG <version> <level>`, absent meaning WCAG 2.2 AA. A criterion is cited only where it is in
-   that version and at or under that level (tools/ui-check/vendor/wcag-sc.json, W3C's list). */
+/* The project's target (TOKENS.a11yTarget, `WCAG 2.2 AA`): its level read as projects.cjs reads it, its version where it
+   names one, absent meaning WCAG 2.2 AA. A criterion is cited only where it is in that version and at or under that
+   level (tools/ui-check/vendor/wcag-sc.json, W3C's list). */
 const LEVELS = ['A', 'AA', 'AAA'];
 export function targetOf(a11yTarget, gaps = []) {
   const said = String(a11yTarget || '').trim();
-  const m = said.match(/^WCAG\s+(2\.[0-2])\s+(AAA|AA|A)$/i);
-  if (said && !m) gaps.push('Accessibility: the a11yTarget `' + said + '` is no `WCAG <2.0|2.1|2.2> <A|AA|AAA>`: the lines cite WCAG 2.2 AA');
-  return m ? { version: m[1], level: m[2].toUpperCase() } : { version: '2.2', level: 'AA' };
+  const level = said.match(/(?<![\w])(A{1,3})(?![\w])/), version = said.match(/\b(2\.[0-2])\b/);
+  if (said && !level) gaps.push('Accessibility: the a11yTarget `' + said + '` names no WCAG level: the lines cite WCAG 2.2 AA');
+  return { version: version ? version[1] : '2.2', level: level ? level[1] : 'AA' };
 }
 /* Which criterion each key answers to: Name and States 4.1.2 Name, Role, Value; Keyboard 2.1.1 Keyboard; Focus 2.4.7
    Focus Visible and, at AAA, 2.4.13 Focus Appearance. */
@@ -149,64 +153,43 @@ const cite = (key, target) => {
 /* Keys every native control answers to: on an element, a part whose keys are only these needs no Keyboard line. */
 const NATIVE_KEYS = ['Enter', 'Space', 'Tab', 'Shift+Tab'];
 const VISIBLE_NAME = ['content', 'label', 'legend'];
+const ON = /^(true|on|yes)$/i, OFF = /^(false|off|no)$/i;
 
-/* `Prop=Value → attr` entries, `;`-separated, as the Component kinds table writes them (backticks already gone). */
-function statesOf(cell) {
-  return String(cell || '').split(';').map((e) => e.trim()).filter(Boolean).map((e) => {
-    const m = e.match(/^(.+?)(?:\s*=\s*(.+?))?\s*(?:→|->)\s*(\S+)$/);
-    if (!m) throw new Error('Component kinds: a States entry is `Prop=Value → attribute`, not `' + e + '`');
-    return { prop: m[1].trim(), value: m[2] ? m[2].trim() : null, attr: m[3] };
-  });
-}
-/*
- * The context document's `Component kinds` table: { <set name>: { kind, part, name, states } }. Set and Kind are
- * required columns; Part (which of the kind's parts the set is), Name (the text property that names it) and States
- * (`Prop=Value → attribute; …`) are optional. No such heading: {}.
- */
-export function componentKinds(markdown) {
-  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
-  const at = lines.findIndex((l) => /^#{2,6}\s+Component kinds\s*$/i.test(l));
-  if (at < 0) return {};
-  let i = at + 1;
-  while (i < lines.length && !lines[i].trim().startsWith('|')) { if (/^#{1,6}\s/.test(lines[i])) return {}; i++; }
-  if (i >= lines.length) return {};
-  const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim().replace(/`/g, ''));
-  const head = cells(lines[i]).map((h) => h.toLowerCase());
-  if (!head.includes('set') || !head.includes('kind')) throw new Error('Component kinds: the table needs a Set and a Kind column, it has ' + head.join(', '));
-  const out = {};
-  for (let j = i + 2; j < lines.length && lines[j].trim().startsWith('|'); j++) {
-    const c = cells(lines[j]);
-    const get = (n) => (head.indexOf(n) > -1 ? c[head.indexOf(n)] || '' : '');
-    if (!get('set')) continue;
-    out[get('set')] = { kind: get('kind') ? slugOf(get('kind')) : null, part: get('part') || null, name: get('name') || null, states: statesOf(get('states')) };
-  }
-  return out;
+/* A States entry's attribute as written: a bare one is its true state, so only beside a true-ish value; any other value
+   names the attribute's own (`aria-pressed=false`). Null where it cannot be said. */
+function attrOf(attr, value) {
+  const [k, v] = attr.split('=');
+  if (v !== undefined) return k.startsWith('aria-') ? k + '="' + v + '"' : k + '="' + v + '"';
+  if (value !== null && value !== true && !ON.test(String(value))) return null;
+  return k.startsWith('aria-') ? k + '="true"' : k;
 }
 
-const attrOf = (a) => { const [k, v] = a.split('='); return k.startsWith('aria-') ? k + '="' + (v || 'true') + '"' : a; };
-
-function accessibility(subject, props, { stateAxis, disabledAxis, kinds, a11yTarget, blocks }, gaps) {
-  const row = (kinds || {})[subject.name] || null;
+function accessibility(subject, props, { stateAxis, disabledAxis, restState, pointerStates, kinds, a11yTarget, blocks }, gaps) {
+  const row = kindRow(subject.name, kinds);
   const hinted = props.some((p) => (p.name === stateAxis && p.type === 'VARIANT') || p.name === disabledAxis);
   if (!blocks) { if (hinted || row) gaps.push('Accessibility: the KB\'s component pages (knowledge/ui/components) are not beside this script, so the section is not generated'); return { kind: null, lines: [] }; }
-  const kind = kindOf(subject.name, blocks) || (row && row.kind && Object.hasOwn(blocks, row.kind) ? row.kind : null);
+  const kind = kindOf(subject.name, blocks, kinds);
   if (!kind) {
     if (row && row.kind) gaps.push('Accessibility: KB gap, no page for kind `' + row.kind + '`: write each line from primary sources (APG, HTML-AAM, WCAG 2.2) citing them, or "no source", and file a draft kb-facts block (SKILL.md step 5)');
     else if (hinted) gaps.push('Accessibility: no KB kind for `' + subject.name + '`: record it in the context document\'s Component kinds table (Set → Kind); a kind the KB has no page for is a KB gap');
     return { kind: null, lines: [] };
   }
   const block = blocks[kind];
-  const keyed = (p) => p.keys.length || p.pseudo.includes(':focus-visible');
+  const keyed = (p) => p.keys.length > 0 || p.pseudo.includes(':focus-visible');
   const part = (row && row.part && block.parts.find((p) => p.part === row.part)) || block.parts.find((p) => p.part === kind) || block.parts.find(keyed) || block.parts[0];
   if (row && row.part && part.part !== row.part) gaps.push('Accessibility: the KB\'s ' + kind + ' has no part `' + row.part + '` (it has ' + list(block.parts.map((p) => p.part)) + ')');
   else if (!(row && row.part) && part.part !== kind && block.parts.length > 1) gaps.push('Accessibility: the KB\'s ' + kind + ' part taken is `' + part.part + '`, its first interactive one; record a Part in Component kinds if the set is another');
-  if (!keyed(part) && !hinted) return { kind, lines: [] };
+  // a part that takes no focus takes no keys, no focus line and no states
+  const focusable = keyed(part);
+  if (!focusable && !hinted) return { kind, lines: [] };
   const target = targetOf(a11yTarget, gaps);
   const kb = 'KB ' + kind + (part.part !== kind ? ' › ' + part.part : '');
   const src = (key, extra = []) => ' (source: ' + [kb, ...extra].concat(key ? cite(key, target).map((c) => 'WCAG ' + c) : []).join('; ') + ')';
   const lines = [];
 
-  lines.push('Element: ' + (part.element ? q(part.element) + (part.role ? ', role ' + q(part.role) : '') : 'role ' + q(part.role)) + src(null));
+  // the role only where the element does not already have it (HTML-AAM's implicit role, aria-query's elementRoles)
+  const role = part.role && (!part.element || implicitRole(part.element) !== part.role) ? part.role : null;
+  lines.push('Element: ' + (part.element ? q(part.element) + (role ? ', role ' + q(role) : '') : 'role ' + q(part.role)) + src(null));
 
   const texts = props.filter((p) => p.type === 'TEXT').map((p) => p.name);
   const via = part.name.find((n) => VISIBLE_NAME.includes(n));
@@ -222,40 +205,52 @@ function accessibility(subject, props, { stateAxis, disabledAxis, kinds, a11yTar
     else lines.push('Name: a ' + q(via) + ' outside the component' + src('name'));
   }
 
-  // what the KB's part takes for a state: the native attribute where it has the pseudo-class, else the aria one
-  const takes = (s) => (part.pseudo.includes(':' + s) ? s : (part.aria.find((a) => a.split('=')[0] === 'aria-' + s) || null));
-  const states = [];
-  const mapped = (row && row.states) || [];
-  let fromRow = false;
-  for (const e of mapped) if (!props.some((p) => p.name === e.prop)) gaps.push('Accessibility: Component kinds maps `' + e.prop + '`, which is no prop of the set');
-  for (const p of props.filter((p) => p.type === 'VARIANT' || p.type === 'BOOLEAN')) {
-    const mine = mapped.filter((e) => e.prop === p.name);
-    if (mine.length) { fromRow = true; for (const e of mine) states.push(q(p.name) + '=' + q(e.value || (p.type === 'BOOLEAN' ? 'true' : '?')) + ' → ' + q(attrOf(e.attr))); continue; }
-    if (p.name === stateAxis) {
-      const off = p.options.find((o) => /^disabled$/i.test(o));
-      if (off && takes('disabled')) states.push(q(p.name) + '=' + q(off) + ' → ' + q(attrOf(takes('disabled'))));
-      continue;
+  if (focusable) {
+    // what the KB's part takes for a state: the native attribute where it has the pseudo-class, else the aria one
+    const takes = (s) => (part.pseudo.includes(':' + s) ? s : (part.aria.find((a) => a.split('=')[0] === 'aria-' + s) || null));
+    const takesList = () => (part.aria.length || part.pseudo.length ? list([...part.aria, ...part.pseudo], 'or') : 'none');
+    // a state-axis option code supplies as a pseudo-class (the settings' pointerStates, else one the part's pseudo-classes name)
+    const pointer = (o) => (pointerStates ? pointerStates.includes(o) : part.pseudo.some((x) => x.slice(1).startsWith(o.toLowerCase())));
+    const byAttr = new Map();   // one entry per attribute: every value that sets it, in the order met
+    const add = (attr, said) => { const a = byAttr.get(attr) || byAttr.set(attr, []).get(attr); if (!a.includes(said)) a.push(said); };
+    const mapped = (row && row.states) || [];
+    let fromRow = false;
+    for (const e of mapped) if (!props.some((p) => p.name === e.prop)) gaps.push('Accessibility: Component kinds maps `' + e.prop + '`, which is no prop of the set');
+    for (const p of props.filter((p) => p.type === 'VARIANT' || p.type === 'BOOLEAN')) {
+      const mine = mapped.filter((e) => e.prop === p.name);
+      const values = p.type === 'BOOLEAN' ? ['true'] : p.options;
+      const s = p.name === disabledAxis ? 'disabled' : /^[a-z]+$/i.test(p.name) ? p.name.toLowerCase() : null;
+      const isState = p.name === stateAxis || mine.length || (s && (takes(s) || VOCAB.aria.includes('aria-' + s)));
+      if (!isState) continue;
+      for (const v of values) {
+        // (a value the table names is said whatever it is; else the rest and off values are no state, and on the state
+        // axis Disabled is the one attribute: any other option code supplies is a pointer state)
+        const exact = mine.find((e) => e.value === v);
+        if (!exact && (p.name === stateAxis ? v === restState || (!/^disabled$/i.test(v) && pointer(v)) : OFF.test(v))) continue;
+        const said = q(p.name) + '=' + q(v);
+        const entry = exact || mine.find((e) => e.value === null);
+        if (entry) {
+          const attr = attrOf(entry.attr, entry.value === null ? (p.type === 'BOOLEAN' ? true : v) : entry.value);
+          if (attr) { fromRow = true; add(attr, said); } else gaps.push('Accessibility: Component kinds maps ' + said + ' to a bare `' + entry.attr + '`, which says its true state: write `' + entry.attr + '=<value>`');
+          continue;
+        }
+        // the state the value names: the prop's own for a true-ish value, else the value's (Indeterminate, Disabled)
+        const st = p.name !== stateAxis && (p.type === 'BOOLEAN' || ON.test(v)) ? s : /^[a-z]+$/i.test(v) ? v.toLowerCase() : null;
+        const attr = st && (p.name !== stateAxis || st === 'disabled') ? takes(st) : null;
+        if (attr) add(attrOf(attr, true), said);
+        else gaps.push('Accessibility: which state ' + said + ' is: the KB\'s ' + kind + ' takes ' + takesList() + (p.name === stateAxis ? ', or a pointer state (pointerStates)' : '') + ' (a States entry in Component kinds)');
+      }
     }
-    const s = p.name === disabledAxis ? 'disabled' : p.name.toLowerCase();
-    if (!/^[a-z]+$/.test(s)) continue;
-    const attr = takes(s);
-    const aria = VOCAB.aria.includes('aria-' + s);
-    if (!attr) {
-      if (aria) gaps.push('Accessibility: which state `' + p.name + '` is: the KB\'s ' + kind + ' takes ' + (part.aria.length || part.pseudo.length ? list([...part.aria, ...part.pseudo], 'or') : 'none') + ' (a States entry in Component kinds)');
-      continue;
-    }
-    const on = p.type === 'BOOLEAN' ? 'true' : p.options.find((o) => /^(true|on|yes)$/i.test(o));
-    if (!on) { gaps.push('Accessibility: which value of `' + p.name + '` is ' + s + ' (a States entry in Component kinds)'); continue; }
-    states.push(q(p.name) + '=' + q(on) + ' → ' + q(attrOf(attr)));
+    const states = [...byAttr].map(([attr, who]) => who.join(' or ') + ' → ' + q(attr));
+    if (states.length) lines.push('States: ' + states.join('; ') + src('states', fromRow ? ['Component kinds'] : []));
+    if (part.keys.length && !(part.element && part.keys.every((k) => NATIVE_KEYS.includes(k)))) lines.push('Keyboard: ' + part.keys.map(q).join(', ') + src('keyboard'));
+    if (cite('focus', target).length) lines.push('Focus: a visible focus indicator (source: ' + cite('focus', target).map((c) => 'WCAG ' + c).join('; ') + ')');
   }
-  if (states.length) lines.push('States: ' + states.join('; ') + src('states', fromRow ? ['Component kinds'] : []));
-
-  if (part.keys.length && !(part.element && part.keys.every((k) => NATIVE_KEYS.includes(k)))) lines.push('Keyboard: ' + part.keys.map(q).join(', ') + src('keyboard'));
-  if (cite('focus', target).length) lines.push('Focus: a visible focus indicator' + ' (source: ' + cite('focus', target).map((c) => 'WCAG ' + c).join('; ') + ')');
   return { kind, lines };
 }
 
-export function sections(subject, { stateAxis = null, disabledAxis = null, restState = null, language = 'en-GB', recipes = null, kinds = null, a11yTarget = null, blocks = kbBlocks() } = {}) {
+export { componentKinds };
+export function sections(subject, { stateAxis = null, disabledAxis = null, restState = null, pointerStates = null, language = 'en-GB', recipes = null, kinds = null, a11yTarget = null, blocks = kbBlocks() } = {}) {
   if (!HEADINGS[language]) throw new Error('generated lists are English (en-GB or en-US); for ' + language + ' they are written by hand');
   const gaps = [];
   if (subject.error) return { id: subject.id, name: subject.name || null, kind: null, behaviour: [], composition: [], accessibility: [], usage: [], markdown: '', gaps: [subject.error] };
@@ -316,7 +311,7 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
   for (const b of subject.broken || [])
     gaps.push('a broken nested instance ' + q(b.instance) + ' in ' + q(b.variant) + ': reported, never documented');
 
-  const a11y = accessibility(subject, props, { stateAxis, disabledAxis, kinds, a11yTarget, blocks }, gaps);
+  const a11y = accessibility(subject, props, { stateAxis, disabledAxis, restState, pointerStates, kinds, a11yTarget, blocks }, gaps);
   const usage = referenceScreens(subject, recipes, gaps);
   return { id: subject.id, name: subject.name, kind: a11y.kind, behaviour, composition, accessibility: a11y.lines, usage, markdown: markdownOf(behaviour, composition, a11y.lines, usage, language), gaps };
 }
@@ -389,10 +384,10 @@ export function settingsFrom(printed, fileKey) {
   const k = fileKey || (keys.length === 1 ? keys[0] : null);
   if (!k || !printed[k]) throw new Error('name the library with --file-key: ' + keys.join(', '));
   const t = printed[k].TOKENS || {}, scales = printed[k].SCALES || {};
-  // (the accessibility target: the library's own, else its tokens', absent meaning WCAG 2.2 AA, targetOf)
-  const target = printed[k].a11yTarget || t.a11yTarget;
+  // (the project's accessibility target and the state-axis options code supplies, where its TOKENS say them)
   return { stateAxis: t.stateAxis || null, disabledAxis: t.disabledAxis || null,
-           restState: t.stateAxis && Array.isArray(scales[t.stateAxis]) ? scales[t.stateAxis][0] : null, ...(target && { a11yTarget: target }) };
+           restState: t.stateAxis && Array.isArray(scales[t.stateAxis]) ? scales[t.stateAxis][0] : null,
+           ...(t.a11yTarget && { a11yTarget: t.a11yTarget }), ...(Array.isArray(t.pointerStates) && { pointerStates: t.pointerStates }) };
 }
 
 if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {

@@ -48,6 +48,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 import * as gates from './gates.mjs';
 import * as ax from './ax.mjs';
+import { componentKinds } from '../shared/kb-facts.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { variantValues } from '../shared/names.js';
 import { slugsOf } from '../tokens/names.mjs';
@@ -232,9 +233,15 @@ const pageText = new Map();
    (ax.mjs), judged against the specs and, where it has a page of that name, the knowledge base's kind: rows by
    `target|variant`, read in the first tier only (a tier is colours; axe's contrast is held to that tier alone). */
 const axRows = new Map(), axNoKind = new Map();
+/* The project's Component kinds (its context document's tables, kb-facts.mjs componentKinds): a set's kind as the
+   descriptions skill reads it, the row before the name, so a set has one kind everywhere. */
+const KINDS = (() => {
+  const doc = project.where && project.where.doc;
+  try { return doc ? componentKinds(fs.readFileSync(doc, 'utf8')) : null; } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+})();
 async function accessibility(tab, j, scope) {
   if (j.t.kind !== 'component' || j.tier !== TIERS[0] || axRows.has(`${j.t.name}|${j.name}`)) return;
-  const kind = ax.kindOf(j.t.folder || j.t.name, ax.blocks());
+  const kind = ax.kindOf(j.t.folder || j.t.name, ax.blocks(), KINDS);
   const within = typeof j.t.mapping.root === 'string' ? `${scope || ''} ${j.t.mapping.root}`.trim() : scope || 'body';
   const read = await ax.a11yRead(tab, within);
   const unread = read.unread ? [{ rule: 'unread', path: null, detail: read.unread, fact: '' }] : null;

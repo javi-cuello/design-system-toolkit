@@ -10,8 +10,13 @@
  *                          item of the two accessibility pages, each ending in
  *                          `<!-- id: <page>.<section>.<n> -->`
  *   validate(root)       → [error, …]; empty when every block and id is sound
- *   slugOf(name), kindOf(name, blocks) → the kind a component is: the page its name names as a slug
- *                          (`Text input` → text-input), or null (tools/parity/ax.mjs, the descriptions skill)
+ *   componentKinds(md)   → { <set name>: { kind, part, name, states } } from a context document's
+ *                          `Component kinds` tables (Set · Kind, optional Part · Name · States)
+ *   kindRow(name, kinds) → a set's row in them, by its name or its name's slug, or null
+ *   slugOf(name), kindOf(name, blocks, kinds) → the kind a component is: its Component kinds row's,
+ *                          where it has one (the project outranks a name), else the page its name names
+ *                          as a slug (`Text input` → text-input), or null (tools/parity, the descriptions skill)
+ *   implicitRole(selector) → the role HTML-AAM gives a kb-facts `element` (aria-query's elementRoles), or null
  *
  * A block:
  *   { "kind": "<the page's file name>",
@@ -94,11 +99,64 @@ export function componentBlocks(root) {
   return out;
 }
 
-/* The kind a component is: the knowledge base page its name names, as a slug (`Text input` → text-input). */
+/* The kind a component is: its row in the project's Component kinds, where it has one (a row naming a kind the knowledge
+   base has no page for is null: a KB gap, never the name's guess), else the page its name names, as a slug
+   (`Text input` → text-input). */
 export const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-export function kindOf(name, blocks) {
+export function kindRow(name, kinds) {
+  if (!kinds) return null;
+  if (Object.hasOwn(kinds, name)) return kinds[name];
+  const slug = slugOf(name), key = Object.keys(kinds).find((k) => slugOf(k) === slug);
+  return key ? kinds[key] : null;
+}
+export function kindOf(name, blocks, kinds = null) {
+  const row = kindRow(name, kinds);
+  if (row && row.kind) return Object.hasOwn(blocks, row.kind) ? row.kind : null;
   const slug = slugOf(name);
   return Object.hasOwn(blocks, slug) ? slug : null;
+}
+
+/* `Prop=Value → attr` entries, `;`-separated, as a Component kinds States cell writes them (backticks gone). */
+function statesOf(cell) {
+  return String(cell || '').split(';').map((e) => e.trim()).filter(Boolean).map((e) => {
+    const m = e.match(/^(.+?)(?:\s*=\s*(.+?))?\s*(?:→|->)\s*(\S+)$/);
+    if (!m) throw new Error('Component kinds: a States entry is `Prop=Value → attribute`, not `' + e + '`');
+    return { prop: m[1].trim(), value: m[2] ? m[2].trim() : null, attr: m[3] };
+  });
+}
+/* Every `Component kinds` table of a context document (one per library section, or one for the project), merged. */
+export function componentKinds(markdown) {
+  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
+  const out = {};
+  lines.forEach((l, at) => {
+    if (!/^#{2,6}\s+Component kinds\s*$/i.test(l)) return;
+    let i = at + 1;
+    while (i < lines.length && !lines[i].trim().startsWith('|')) { if (/^#{1,6}\s/.test(lines[i])) return; i++; }
+    if (i >= lines.length) return;
+    const cells = (x) => x.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim().replace(/`/g, ''));
+    const head = cells(lines[i]).map((h) => h.toLowerCase());
+    if (!head.includes('set') || !head.includes('kind')) throw new Error('Component kinds: the table needs a Set and a Kind column, it has ' + head.join(', '));
+    for (let j = i + 2; j < lines.length && lines[j].trim().startsWith('|'); j++) {
+      const c = cells(lines[j]);
+      const get = (n) => (head.indexOf(n) > -1 ? c[head.indexOf(n)] || '' : '');
+      if (!get('set') || /^\{.*\}$/.test(get('set'))) continue;
+      out[get('set')] = { kind: get('kind') ? slugOf(get('kind')) : null, part: get('part') || null, name: get('name') || null, states: statesOf(get('states')) };
+    }
+  });
+  return out;
+}
+
+/* The implicit role of a kb-facts element selector (`button`, `a[href]`, `input[type=checkbox]`; a list's first), from
+   aria-query's elementRoles: the entry of that tag whose attribute conditions the selector meets, the most specific
+   first. Null for a selector of no plain tag. */
+export function implicitRole(selector, roles = ariaRoles()) {
+  const m = String(selector || '').split(',')[0].trim().match(/^([a-z][a-z0-9]*)((?:\[[^\]]+\])*)$/);
+  if (!m) return null;
+  const attrs = Object.fromEntries([...m[2].matchAll(/\[([a-z-]+)(?:=([^\]]+))?\]/g)].map(([, k, v]) => [k, v === undefined ? true : v.replace(/^["']|["']$/g, '')]));
+  const meets = (a) => (a.constraints || []).includes('undefined') ? !(a.name in attrs)
+    : a.value !== undefined ? attrs[a.name] === a.value : a.name in attrs;
+  const hits = (roles.elements || []).filter(([e]) => e.name === m[1] && e.attributes.every(meets)).sort((a, b) => b[0].attributes.length - a[0].attributes.length);
+  return hits.length ? hits[0][1][0] : null;
 }
 
 function idsOf(text, prefix, rel) {
@@ -235,10 +293,12 @@ if (self) {
     if (!dir) { console.error('--aria-from <aria-query package folder>'); process.exit(2); }
     const { createRequire } = await import('node:module');
     const aq = createRequire(path.join(path.resolve(dir), 'package.json'));
-    const { roles } = aq('./lib/index.js'), version = aq('./package.json').version;
+    const { roles, elementRoles } = aq('./lib/index.js'), version = aq('./package.json').version;
     const flat = (x) => [...new Set((x || []).flat(Infinity))].sort();
     const out = Object.fromEntries(roles.keys().sort().map((k) => { const r = roles.get(k); return [k, { requiredProps: Object.keys(r.requiredProps || {}).sort(), props: Object.keys(r.props || {}).sort(), context: flat(r.requiredContextRole), owns: flat(r.requiredOwnedElements), childrenPresentational: r.childrenPresentational === true }]; }));
-    fs.writeFileSync(ROLES_FILE, JSON.stringify({ source: `aria-query's lib roles (its version: vendor/package.json, and the version field here, held to it by test-kb-facts): requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational`, version, roles: out }, null, 1) + '\n');
+    // (and its elementRoles, HTML-AAM's implicit roles: [{ name, attributes }, roles], read by implicitRole)
+    const elements = [...elementRoles.entries()].map(([k, v]) => [{ name: k.name, attributes: (k.attributes || []).map((a) => ({ name: a.name, ...(a.value !== undefined && { value: a.value }), ...(a.constraints && { constraints: a.constraints }) })) }, [...v].sort()]);
+    fs.writeFileSync(ROLES_FILE, JSON.stringify({ source: `aria-query's lib roles (its version: vendor/package.json, and the version field here, held to it by test-kb-facts): requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational; and its elementRoles, the implicit role of each element`, version, roles: out, elements }, null, 1) + '\n');
     console.log(`aria-roles.json: ${Object.keys(out).length} roles from aria-query ${version}`);
     process.exit(0);
   }
