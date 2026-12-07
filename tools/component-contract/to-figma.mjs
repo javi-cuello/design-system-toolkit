@@ -3539,7 +3539,17 @@ export function ownerSilent(heard, now = Date.now()) {
    cloud's guard says it so; Figma's own answer was "[unsupported type]") is read once more: it came and went on the
    same read of the same set, 2026-12-07 (failed in a run, the same by hand), and a read changes nothing. Any other
    failure is thrown as it was. */
-export const HOST_THREW = /a value that cannot be said|\[unsupported type\]/;
+export const HOST_THREW = /a value that cannot be said|\[unsupported type\]|An unexpected error occurred/;
+/* Figma's own failure of a call, "An unexpected error occurred" (with its debug id): not the drawing's. Run 5,
+   2026-12-07: a drawing and a read back each failed so once, and drew and read whole by hand twice after. Marked as
+   gone unanswered, it takes the path a silent import takes: eval.mjs keeps the last reading and draws it again after
+   the rest. → the error, marked, or as it was. */
+export const FIGMA_FAULT = /An unexpected error occurred/;
+export const figmaFault = (e, what) => {
+  if (!e || e.unanswered || !FIGMA_FAULT.test(e.message || '')) return e;
+  const id = ((e.message || '').match(/Debug UUID: ([0-9a-f-]+)/i) || [])[1];
+  return Object.assign(e, { unanswered: [`${what} (no answer: Figma's own error, "An unexpected error occurred"${id ? `, debug id ${id}` : ''})`] });
+};
 export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
   try { return await exec(code, ms); } catch (first) {
     let e = first;
@@ -3977,7 +3987,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // each step timed: the reads in Figma, and the derive, compare and geometry in Node
     let tr = Date.now(), readMs = 0, geoMs = 0;
     // (each read bounded: one Figma leaves unanswered refused as Figma busy, its row printed for eval.mjs, busyRead)
-    const read = (what) => { const r = busyRead((code, ms) => exec(code, into, ms), what); return (code, ms) => r(code, ms).catch((e) => { if (!e.unanswered && !e.outran) throw e; return new Promise(() => process.stderr.write(`${e.message}\n`, () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1)))); }); };
+    const read = (what) => { const r = busyRead((code, ms) => exec(code, into, ms), what); return (code, ms) => r(code, ms).catch((e) => { figmaFault(e, what); if (!e.unanswered && !e.outran) throw e; return new Promise(() => process.stderr.write(`${e.message}\n`, () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1)))); }); };
     const drawn = await read('the drawing read back')(`const DATA_NS = ${DQ}; return (${READBACK.toString()})(${JSON.stringify(p.name)}, ${JSON.stringify(target)}, ${JSON.stringify(pageName)});`, 60000);
     readMs += Date.now() - tr;
     if (drawn.missing) { console.error(drawn.missing); process.exit(1); }
@@ -4109,6 +4119,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: restore the version named Before the contract editor updated ${p.name} from the version history`}`);
     else console.error(e.message);
     // (both written, then the exit: a pipe on macOS is written later, and an exit at once can cut the line)
+    // (Figma's own failure of a new drawing: drawn again after the rest; an update in place is left to its own refusal)
+    if (!target) figmaFault(e, 'the drawing');
     return new Promise(() => process.stderr.write('', () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1))));
   });
   for (const x of notes) console.log(`note: ${x}`);

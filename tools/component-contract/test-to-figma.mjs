@@ -2438,6 +2438,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // (where the file stands read once after a timeout, bounded: unanswered too, or a drawing holding it, Figma busy; answered
   // with the file free, the read itself outran its time, said as that, a failure, never busy on every run)
   { const { busyRead } = await import('./to-figma.mjs');
+    { const { figmaFault, unansweredOf } = await import('./to-figma.mjs');
+      const e = figmaFault(new Error('use_figma answered with no result: An unexpected error occurred. Figma Debug UUID: 0bf1fe60-49ea-431d-9f2d-023400085453'), 'the drawing');
+      ok("Figma's own \"unexpected error\" is marked gone unanswered, its debug id said, so eval draws it again after the rest", JSON.stringify(e.unanswered) === JSON.stringify(['the drawing (no answer: Figma\'s own error, "An unexpected error occurred", debug id 0bf1fe60-49ea-431d-9f2d-023400085453)']) && unansweredOf(e.unanswered).length === 1, e.unanswered);
+      ok('…and no other failure is', figmaFault(new Error('refused: other'), 'x').unanswered === undefined);
+      let n4 = 0; const got = await busyRead(async () => { n4++; if (n4 === 1) throw new Error('An unexpected error occurred. Figma Debug UUID: 1'); return 'w'; }, 'the walk')('walk', 1000);
+      ok('…a read so failed is read once more', got === 'w' && n4 === 2); }
     { let tries = 0; const host = async () => { tries++; if (tries === 1) throw new Error('a value that cannot be said (unknown)'); return 'read'; };
       ok('busyRead: a value Figma\'s host threw is read once more, and the second answer taken', await busyRead(host, 'the walk')('walk', 1000) === 'read' && tries === 2, tries);
       let n2 = 0, got = null; try { await busyRead(async () => { n2++; throw new Error('[unsupported type]'); }, 'the walk')('walk', 1000); } catch (x) { got = x.message; }
