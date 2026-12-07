@@ -60,7 +60,7 @@ Only rules genuinely true across every library — durable content, not observat
 
 **Canvas documentation furniture** — {page wrapper anatomy, header component and its text layers, sections, which frame each skill targets}
 
-**Quality** — {accessibility floor · annotations stance}
+**Quality** — {accessibility target, as written in the audit-settings block's `a11yTarget` below, and where it was stated · annotations stance}
 
 The five items below are **maintainer-only facts**: no Figma read can reach them. They stay `[TBD]` until someone answers, and a plausible-looking guess is worse here than a visible gap, because every one of them changes what a skill is allowed to conclude.
 
@@ -163,8 +163,11 @@ string, or `[]` is a wrong scale, and the audit ignores one that is not numbers.
 
 `pages.componentPages` is set where pages marked like component pages (❖) hold icons or documentation: without it they are audited as components. A regex that keeps the marked pages and drops those two is `^(?:❖|🚧)(?! (?:Icons|Documentation)$)`. Seen 2026-11-26: a library's 52 icon sets and 2 doc components raised about 225 of 345 candidates until its document set `componentPages`.
 
+`a11yTarget` is the project's accessibility target, one for the project (`"WCAG 2.2 AA"`, `"WCAG 2.2 AAA"`): the audit takes its target size and contrast minimums from its level, and the descriptions write the Accessibility section to it. Write the target the project states; where it states none, write `"WCAG 2.2 AA"`, the house's, and mark it `[TBD — confirm with maintainer]` in the Quality line above.
+
 ```json audit-settings
 {
+  "a11yTarget": "WCAG 2.2 AA",
   "libraries": {
     "{file key}": {
       "name": "{library name}",

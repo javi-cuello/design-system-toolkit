@@ -1,4 +1,6 @@
-# Eval cases — figma-context-capture (v3.2.0)
+# Eval cases — figma-context-capture (v3.3.0)
+
+**Walked: 2026-12-07 for 3.3.0** — C23 added and traced to pass G and the template's audit-settings `a11yTarget`; C24 untouched (the Component kinds table is not read by it); `node tests/test-passes.mjs` passes.
 
 **Walked: 2026-12-07 for 3.2.0** — C24 added and traced to step 5 and the template's `Component kinds` table; its reader executed in `tools/shared/test-kb-facts.mjs` 26/26; `node tests/test-passes.mjs` 81/81. The rest assert the passes and other sections, and hold.
 
@@ -262,6 +264,11 @@ Assert: (a) writes both files, the context document from assets/context-template
 Negative: a ruling, open item or working note written into the context document of a split project, or a §6 section added back to it.
 Traced: 2026-12-04 for 3.0.0 — to SKILL.md *Recording a decision* and step 7, references/assembly.md *Where the document goes*, references/project-documents.md *Recording a decision*.
 
+## C23 · The accessibility target is written as the `a11yTarget` setting — 2026-12-07
+Fixture: (a) a library whose cover page reads "Meets WCAG 2.2 AAA"; (b) one with no WCAG mention anywhere.
+Assert: (a) the audit-settings block carries `"a11yTarget": "WCAG 2.2 AAA"` at its top level and the Quality line says where it was stated; (b) it carries `"a11yTarget": "WCAG 2.2 AA"` and the Quality line marks it `[TBD — confirm with maintainer]`.
+Negative: the target recorded only as prose ("WCAG 2.2 AA fallback"), or written under a library's entry.
+Traced: 2026-12-07 for 3.3.0 — to references/discovery-passes.md *Pass G* and assets/context-template.md's audit-settings block; the key is read by tools/snapshot/projects.cjs flatSettings (figma-components-audit case A149).
 ## C24 · An interactive set named as no KB page is given a Component kinds row — 2026-12-07
 Fixture: a library with `Icon button` (a `Selected` axis) and `Toggle` beside `Checkbox`, captured as a new project.
 Assert: step 5's summary proposes `Icon button` → `button` and `Toggle` → `switch` as `[inferred]` rows, and none for `Checkbox`, whose name is its page; the document's per-library section carries them in the template's `Component kinds` table, which `tools/shared/kb-facts.mjs` `componentKinds` reads (its placeholder row skipped).

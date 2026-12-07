@@ -366,12 +366,12 @@
      "who": "scanner",
      "text": "Text-on-surface contrast against the project's floor, resolved in every mode — a pairing that passes in light and fails in dark is the finding",
      "status": "scanner",
-     "note": "audit.js accessibility|contrast: opaque surfaces in the mode each variant resolves to; other modes and translucent surfaces stay reviewed (figma-standard rule 32)."
+     "note": "audit.js accessibility|contrast: opaque surfaces in the mode each variant resolves to, against textContrast and largeTextContrast, the a11yTarget level's; other modes and translucent surfaces stay reviewed (figma-standard rule 32)."
     },
     {
      "tier": "review",
      "who": "scanner",
-     "text": "Interactive target size against the project's minimum, or WCAG 2.2 AA's 24×24 where none is stated",
+     "text": "Interactive target size against the project's minimum, or its a11yTarget level's (24×24 at WCAG 2.2 AA, 44×44 at AAA) where none is stated",
      "status": "scanner",
      "note": "audit.js accessibility|target raises variants under minTarget as a review (figma-standard rule 26)."
     },

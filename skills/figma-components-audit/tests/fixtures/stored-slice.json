@@ -4,6 +4,8 @@
   "tokens": {
    "semantic": "Semantic",
    "stateAxis": "State",
+   "textContrast": 4.5,
+   "largeTextContrast": 3,
    "textRole": "Text",
    "overlayComponents": [
     "State layer"

@@ -483,6 +483,13 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("figma-standard rule 32: text under 4.5:1 on its opaque surface is raised; dark text and large text over 3:1 are not",
     keyed(r, "Chip", /^accessibility\|contrast\|/), ['Chip | error accessibility | Text "Pale" has 1.3:1 contrast against its surface, below the 4.5:1 minimum, so many people cannot read it, in 1 variant']);
   expect("and the measure counts every text layer judged and every pass", [r.measures.contrastTotal, r.measures.contrastPass], [3, 2]);
+  // the minimums are the project's WCAG level's (a11yTarget AAA: 1.4.6, 7:1 and 4.5:1), never the scanner's own
+  const aaa = await run(fx, { tokens: Object.assign({}, fx.settings.tokens, { textContrast: 7, largeTextContrast: 4.5 }) });
+  expect("at an AAA target the large grey text under 4.5:1 is raised too, against the AAA minimum",
+    keyed(aaa, "Chip", /^accessibility\|contrast\|/).map((x) => x.replace(/ has .* below the /, " below the ").replace(/, so .*/, "")),
+    ['Chip | error accessibility | Text "Pale" below the 7:1 minimum', 'Chip | error accessibility | Text "Big grey" below the 4.5:1 minimum']);
+  const none = Object.assign({}, fx.settings.tokens); delete none.textContrast; delete none.largeTextContrast;
+  expect("and with no contrast minimum in the settings the check does not run", keyed(await run(fx, { tokens: none }), "Chip", /^accessibility\|contrast\|/), []);
   const d = fresh(); const ds = find(d, "Chip"); ds.children[0].name = "Feedback=Neutral, Disabled=True";
   ds.children[0].children.push(leaf("TEXT", "Pale", { fills: paint(0.8, 0.8, 0.8), fontSize: 14 }));
   expect("disabled text is exempt (WCAG 1.4.3)", rows(await run(d, { tokens: Object.assign({}, d.settings.tokens, { disabledAxis: "Disabled" }) }), "Chip").filter((x) => / accessibility \| Text .* contrast/.test(x)), []);

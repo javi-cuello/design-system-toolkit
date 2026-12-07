@@ -886,9 +886,22 @@ function codeProfile(house, fw) {
   };
 }
 
-function flatSettings(house, lib, naming = {}) {
+function flatSettings(house, lib, naming = {}, a11yTarget = null) {
   const t = Object.assign({}, housePreferences(), naming);
   for (const sec of SECTIONS) Object.assign(t, house[sec] || {}, lib[sec] || {});
+  // The project's WCAG target, stated once at the top of its audit-settings, over the house's; its level picks the row
+  // of wcagLevels that sets the target size (unless the library states its own minTarget) and the text contrast minimums
+  if (typeof a11yTarget === 'string' && a11yTarget.trim()) t.a11yTarget = a11yTarget.trim();
+  if (typeof t.a11yTarget === 'string') {
+    const m = t.a11yTarget.match(/(?<![\w])(A{1,3})(?![\w])/);
+    t.a11yLevel = m ? m[1] : 'AA';
+    const row = (t.wcagLevels || {})[t.a11yLevel];
+    if (row) {
+      if (t.minTarget == null && row.minTarget != null) t.minTarget = row.minTarget;
+      if (row.textContrast != null) t.textContrast = row.textContrast;
+      if (row.largeTextContrast != null) t.largeTextContrast = row.largeTextContrast;
+    }
+  }
   // pseudoClasses is the one owner of the pointer states: unset, pointerStates are its keys and focusState the key drawn by :focus-visible
   const ps = t.pseudoClasses && Object.entries(t.pseudoClasses);
   if (ps && !t.pointerStates) t.pointerStates = ps.map(([k]) => k);
@@ -968,6 +981,9 @@ function auditContext(contextDoc, settingsPath = SETTINGS) {
   const routed = libraryRoles(contextDoc);
   errors.push(...routed.errors);
   const own = (settings && settings.libraries) || {};
+  // the project's WCAG target, one for the project (audit-keys project.a11yTarget); absent or empty, the house's
+  const target = settings && settings.a11yTarget;
+  if (target != null && typeof target !== 'string') errors.push('audit-settings a11yTarget is not text ("WCAG 2.2 AA")');
   for (const key of Object.keys(own)) {
     if (!routed.all.includes(key)) errors.push(`audit-settings names ${key}, which the snapshot-routing block routes with no role`);
   }
@@ -978,7 +994,7 @@ function auditContext(contextDoc, settingsPath = SETTINGS) {
       name: lib.name || routed.names[key] || key,
       sourceLibrary: routed.tokens,
       optionOrder: Object.assign({}, house.optionOrder || {}, lib.optionOrder || {}),
-      tokens: flatSettings(house, lib, naming),
+      tokens: flatSettings(house, lib, naming, target),
       // what the house knows of the framework the library's code is built on (audit-defaults
       // `frameworks`, keyed by `framework`): a fact of the framework, stated once for every project on it
       frameworkProfile: (lib.framework && (house.frameworks || {})[lib.framework]) || {},
@@ -1012,11 +1028,11 @@ function auditContext(contextDoc, settingsPath = SETTINGS) {
   const files = Object.fromEntries(routed.all.filter((key) => !libraries[key]).map((key) => {
     const lib = own[key] || {};
     return [key, { name: lib.name || routed.names[key] || null, roles: routed.rolesOf[key],
-                   optionOrder: Object.assign({}, house.optionOrder || {}, lib.optionOrder || {}), tokens: flatSettings(house, lib, naming) }];
+                   optionOrder: Object.assign({}, house.optionOrder || {}, lib.optionOrder || {}), tokens: flatSettings(house, lib, naming, target) }];
   }));
   // (and the tokens library's own settings over the house's, routed with that role whether or not it holds components:
   // what the token build reads, tokenSettings)
-  const tokenLibrary = routed.tokens ? flatSettings(house, own[routed.tokens] || {}, naming) : null;
+  const tokenLibrary = routed.tokens ? flatSettings(house, own[routed.tokens] || {}, naming, target) : null;
   // (and the block as the project wrote it, `ownSettings` by library key, for what is sent only where the project says it)
   return { ok: errors.length === 0, file: contextDoc, errors, libraries, files, icons, rulings: rulingsOf(decisionsText(contextDoc, md)), language, tokenLibrary, tokensKey: routed.tokens || null, ownSettings: own };
 }

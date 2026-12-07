@@ -245,7 +245,7 @@ Optional per file. Run it only when the registry says the file plays a doc role,
 
 A light touch.
 
-- **Stated minima:** search page and section names, and any style-guide text nodes, for WCAG mentions. Found: record them. Not found: record "WCAG 2.2 AA fallback `[TBD — confirm with maintainer]`".
+- **Accessibility target:** search page and section names, and any style-guide text nodes, for WCAG mentions. Found: write the target into the audit-settings block's `a11yTarget` as stated (`"WCAG 2.2 AAA"`), and any stated minimum target size into the library's `components.minTarget`. Not found: write `"a11yTarget": "WCAG 2.2 AA"`, the house's, and mark it `[TBD — confirm with maintainer]` in the Quality line. The audit's target size and contrast minimums follow its level.
 - **Annotations:** run `figma_get_annotations` on one or two state-bearing sets. Record only whether the library uses Dev Mode annotations at all: yes, no or sparse.
 
 ## Pass M — Maintainer-only facts

@@ -490,19 +490,21 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       // same component, in the mode the variant resolves to, INSIDE nested
       // instances too (a label usually lives in one). A text with no opaque
       // surface under it inside the component is not judged: its surface is
-      // wherever the consumer places it. A mixed size or fill is skipped.
+      // wherever the consumer places it. A mixed size or fill is skipped. The
+      // minimums are the project's WCAG level's (textContrast, largeTextContrast,
+      // derived from a11yTarget); without them the check does not run.
       let hidden=new Set();
       const shade=(n,path,bg)=>{
         // opacity 0 draws nothing, children included: a label kept for width under a spinner is not read.
         // An opacity bound to a variable may be 1 in another mode, so that layer is still judged,
         // unless the variable is 0 in every mode (`hidden`, resolved before the walk)
         if(n.type==="SLOT"||n.visible===false||(n.opacity===0&&(!b(n,"opacity")||hidden.has(n)))) return;
-        if(n.type==="TEXT"&&!curDisabled&&bg&&typeof n.fontSize==="number"){
+        if(n.type==="TEXT"&&!curDisabled&&bg&&typeof n.fontSize==="number"&&TOK.textContrast&&TOK.largeTextContrast){
           const f=solid(n);
           if(f&&f.color){ const a=def(f.opacity,1)*(n.opacity===0&&b(n,"opacity")?1:def(n.opacity,1)); // a bound 0 is judged as shown
             const c={r:f.color.r*a+bg.r*(1-a), g:f.color.g*a+bg.g*(1-a), b:f.color.b*a+bg.b*(1-a)};
             const large=n.fontSize>=24||(n.fontSize>=18.66&&typeof n.fontWeight==="number"&&n.fontWeight>=700);
-            const need=large?3:4.5, got=contrastRatio(c,bg);
+            const need=large?TOK.largeTextContrast:TOK.textContrast, got=contrastRatio(c,bg);
             M.contrastTotal++;
             if(got>=need) M.contrastPass++;
             else{ const at=path||"/"; const e=(contrast[at]=contrast[at]||{name:n.name,need,min:got,variants:[]}); e.min=Math.min(e.min,got); e.variants.push(curV); }

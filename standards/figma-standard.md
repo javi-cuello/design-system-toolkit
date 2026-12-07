@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.35.1** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.36.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -90,7 +90,7 @@ Cite a rule as `figma-standard rule N`.
 
    *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — whether the text is still true of the component, which no script can read.
 
-26. **An interactive component is at least 24px on each side, and text is at least 12px.** The target is WCAG 2.2 SC 2.5.8 (AA) without its spacing exception, since spacing is the product's. A larger transparent hit area around a smaller shape meets it. A component that is not interactive (a divider) and disabled text are exempt.
+26. **An interactive component is at least the project's target size on each side, and text is at least 12px.** The target size follows the project's accessibility target (`a11yTarget`, WCAG 2.2 AA where it states none): 24px at AA, WCAG 2.2 SC 2.5.8, and 44px at AAA, SC 2.5.5, without 2.5.8's spacing exception, since spacing is the product's. A larger transparent hit area around a smaller shape meets it. A component that is not interactive (a divider) and disabled text are exempt.
 
     *Why:* a smaller target is missed by people with limited dexterity and on touch, and smaller text stops being readable; both are cheapest fixed in the library.
 
@@ -148,7 +148,7 @@ Cite a rule as `figma-standard rule N`.
 
    *Checked:* `skills/figma-components-audit/tests/test-audit.mjs` "rtlVerdicts: a row, uneven padding and a boolean-shown row need the variant; holding one, at any depth, is covered; rtlStays and rtlByHand are kept apart; the rest needs none".
 
-32. **Text meets the project's contrast floor against its surface, in every mode.** Where the project names no floor, WCAG 2.2 SC 1.4.3 (Contrast Minimum, AA) applies: 4.5:1, and 3:1 for large text (24px, or 18.66px bold). Each pair is resolved per mode with its alpha; a translucent pair is checked by eye, and disabled text is exempt.
+32. **Text meets the project's contrast floor against its surface, in every mode.** The floor follows the project's accessibility target (`a11yTarget`, WCAG 2.2 AA where it states none): at AA, SC 1.4.3, 4.5:1 and 3:1 for large text (24px, or 18.66px bold); at AAA, SC 1.4.6, 7:1 and 4.5:1. Each pair is resolved per mode with its alpha; a translucent pair is checked by eye, and disabled text is exempt.
 
     *Why:* a contrast failure hides in the mode nobody has open: a pair failing in Dark looks right to whoever designs in Light. The fix belongs to the token pair, never to unbinding.
 

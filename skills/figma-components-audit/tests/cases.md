@@ -1,4 +1,4 @@
-# Eval cases — figma-components-audit (v2.60.0)
+# Eval cases — figma-components-audit (v2.61.0)
 
 **Walked: 2026-12-06 for 2.60.0** — A148 added and executed: `node tests/test-audit.mjs` 165 of 165 (163 of 164 on the scanner before the change), `test-from-snapshot.mjs` 28 of 28 (the store's `:spread` and `clips` now mapped), `test-probes.mjs` green; A146's `unseen` list unchanged by this family; no other case reads effects' spread.
 
@@ -2102,3 +2102,10 @@ Assert: the unfilled, unclipped, under-1% frames, the text layer and the unfille
 Negative: on the scanner before the change the test fails (163 of 164).
 Traced: report e717fa49 (a ring style on a fill-less wrapper around a glass layer drew no ring); the rule is knowledge/ui/design/visual.md's, from the Plugin API's Effect page and Figma's help. Review round 1 found the store keeps spread and clip (it had been listed unseen), the wording and advice by case, the instance limit unnamed, and fixture gaps; all built.
 Runs: node tests/test-audit.mjs — "a spread on a frame with no fill, no clip, or a fill under 1% draws nothing…", "…a text layer and an inner shadow…"; node tests/test-from-snapshot.mjs — "a stored spread on a frame with no fill is raised…".
+
+## A149 · The target size and text contrast follow the project's accessibility target — WALKED 2026-12-07
+Fixture: the eight-set slice, Chip's first variant given a pale 14px text, a dark 14px text and a mid-grey 28px text; the house settings flattened with no target, an empty one, `WCAG 2.2 AAA`, `WCAG 2.1 A`, and AAA with a library `minTarget` of 32; a context document whose audit-settings carry `"a11yTarget": "WCAG 2.2 AAA"`, then `3`.
+Assert: flatSettings gives `WCAG 2.2 AA`, AA, 24, 4.5 and 3 with none or an empty target; AAA, 44, 7 and 4.5 for AAA; the library's 32 over the level's 44; none of the three for level A; auditContext carries the document's AAA into every library's and the tokens library's settings, and refuses a target that is not text. At AAA's 7:1 and 4.5:1 the scanner raises the pale text and the large grey one; at AA only the pale one; with no minimums in the settings, none.
+Negative: with the level fixed at AA the flatSettings test fails; with the scanner's own 4.5 and 3 the AAA test fails (166 of 167).
+Traced: the plan's S1 (a project's accessibility target, empty meaning WCAG 2.2 AA); context-capture case C23 writes the field.
+Runs: node tests/test-audit.mjs — "at an AAA target the large grey text under 4.5:1 is raised too…", "and with no contrast minimum in the settings the check does not run"; node --test tools/snapshot/test-router.mjs — "the project's a11yTarget picks the target size and text contrast…".

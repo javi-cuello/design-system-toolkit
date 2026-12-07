@@ -314,13 +314,20 @@ These take their values from discovery:
 
 | Value | Library states one | Library states none |
 |---|---|---|
-| `minTarget` | The library's own; findings `error` | WCAG reference 24; findings `review` |
+| `minTarget` | The library's own; findings `error` | The `a11yTarget` level's: 24 at AA, 44 at AAA; findings `review` |
 | `minText` | The library's own; findings `error` | Reference 12; findings `review` |
 | Contrast | Always `review` | Always `review` |
 
+**The project's target sets the WCAG numbers.** A context document states `a11yTarget` once, at the top of its audit-settings (`"WCAG 2.2 AA"`); absent or empty, the house's, WCAG 2.2 AA. Its level picks the row of the house's `wcagLevels`, and `projects.cjs flatSettings` derives from it `a11yLevel`, `minTarget` (unless the library states its own), `textContrast` and `largeTextContrast`. A level with no row (A) runs none of those checks. No check holds a WCAG number of its own.
+
+| Level | `minTarget` | `textContrast` | `largeTextContrast` |
+|---|---|---|---|
+| AA | 24 (SC 2.5.8) | 4.5 (SC 1.4.3) | 3 |
+| AAA | 44 (SC 2.5.5) | 7 (SC 1.4.6) | 4.5 |
+
 **`minTarget`'s WCAG reference is 24, not 44: a real near-miss**. WCAG 2.2 SC 2.5.8 (Target Size Minimum, **AA**) sets 24×24 CSS px. 44×44 is SC 2.5.5 (Target Size Enhanced, **AAA**), also the common mobile-touch figure. It is a stricter, different criterion this skill has never claimed to enforce.
 
-On a desktop-pointer web library, checking 44 flagged nearly every interactive component: buttons, icon buttons, checkboxes, switches. That wall of findings is the universal-finding signature, to investigate rather than report. Checking 24, the project's WCAG 2.2 AA floor, found none, because they all clear it. The house settings' `minTarget` is 24.
+On a desktop-pointer web library, checking 44 flagged nearly every interactive component: buttons, icon buttons, checkboxes, switches. That wall of findings is the universal-finding signature, to investigate rather than report. Checking 24, the project's WCAG 2.2 AA floor, found none, because they all clear it. So 44 applies only to a project whose `a11yTarget` is AAA.
 
 ### 3.7a Focus renders (ring diff, not overlay diff)
 
@@ -345,7 +352,7 @@ A text of mixed sizes is read by its smallest run, and disabled variants are exe
 
 **Scanner, the mode on screen**. `audit.js` raises `accessibility|contrast` as an `error`. It judges each text layer over an opaque surface inside the same component, in the mode each variant resolves to.
 
-- **Thresholds**: 4.5:1, or 3:1 for large text (24px, or 18.66px at weight 700).
+- **Thresholds**: the target level's `textContrast`, or `largeTextContrast` for large text (24px, or 18.66px at weight 700): 4.5:1 and 3:1 at AA, 7:1 and 4.5:1 at AAA. Without them the check does not run.
 - **Alpha**: the text's alpha is blended over the surface.
 - **Exempt**: disabled variants.
 - **Opacity 0**: a layer at opacity 0 and its children are skipped. The exception is an opacity bound to a variable that is not 0 in every mode, which another mode may show. That test runs live only, so a headless run judges every bound 0.

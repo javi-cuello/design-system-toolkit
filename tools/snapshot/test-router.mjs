@@ -2299,6 +2299,28 @@ test('pointer states and the focus state derive from pseudoClasses, the one owne
   assert.strictEqual(own.focusState, 'Kept', "the project's own :focus-visible state is its focus state");
 });
 
+test('the project\'s a11yTarget picks the target size and text contrast from the house\'s WCAG levels; a library\'s own minTarget wins', () => {
+  const house = JSON.parse(fs.readFileSync(path.join(HERE, '..', '..', 'standards', 'audit-settings.json'), 'utf8'))['audit-defaults'];
+  const pick = (t) => [t.a11yTarget, t.a11yLevel, t.minTarget, t.textContrast, t.largeTextContrast];
+  assert.deepStrictEqual(pick(contract.flatSettings(house, {})), ['WCAG 2.2 AA', 'AA', 24, 4.5, 3], 'none stated: the house\'s, WCAG 2.2 AA');
+  assert.deepStrictEqual(pick(contract.flatSettings(house, {}, {}, '  ')), ['WCAG 2.2 AA', 'AA', 24, 4.5, 3], 'an empty target is none');
+  assert.deepStrictEqual(pick(contract.flatSettings(house, {}, {}, 'WCAG 2.2 AAA')), ['WCAG 2.2 AAA', 'AAA', 44, 7, 4.5], 'AAA: 2.5.5 and 1.4.6');
+  assert.strictEqual(contract.flatSettings(house, { components: { minTarget: 32 } }, {}, 'WCAG 2.2 AAA').minTarget, 32, 'a library that states minTarget keeps it');
+  const a = contract.flatSettings(house, {}, {}, 'WCAG 2.1 A');
+  assert.deepStrictEqual(pick(a), ['WCAG 2.1 A', 'A', undefined, undefined, undefined], 'a level the house has no row for runs none of those checks');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'a11y-'));
+  const doc = path.join(dir, 'design-system-context.md');
+  const write = (settings) => fs.writeFileSync(doc, '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'C', roles: ['tokens', 'components'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify(settings) + '\n```\n');
+  try {
+    write({ a11yTarget: 'WCAG 2.2 AAA', libraries: {} });
+    const ctx = contract.auditContext(doc);
+    assert.deepStrictEqual(pick(ctx.libraries.C.tokens), ['WCAG 2.2 AAA', 'AAA', 44, 7, 4.5], 'the context document\'s top-level a11yTarget reaches every library\'s settings');
+    assert.strictEqual(ctx.tokenLibrary.a11yLevel, 'AAA');
+    write({ a11yTarget: 3, libraries: {} });
+    assert.ok(contract.auditContext(doc).errors.some((e) => /a11yTarget is not text/.test(e)), 'a target that is not text is refused');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('a project whose pseudo-classes draw none by :focus-visible keeps the house focus state', () => {
   const house = { variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } };
   const t = contract.flatSettings(house, { variants: { pseudoClasses: { Hovered: ':hover' } } });

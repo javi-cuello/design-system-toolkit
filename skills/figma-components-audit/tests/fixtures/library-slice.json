@@ -6,7 +6,9 @@
 "componentPages": "^[❖🚧]",
 "sectionHeader": "^🔷 [A-Z][A-Z &]*$",
 "pageMarker": "^[^A-Za-z0-9_]+",
-"stateAxis": "State"
+"stateAxis": "State",
+"textContrast": 4.5,
+"largeTextContrast": 3
 },
 "optionOrder": {
 "State": [

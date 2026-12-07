@@ -83,7 +83,13 @@
     "components": {
       "descriptionPlaceholder": "^(todo|tbd|wip|lorem)",
       "minDescription": 12,
-      "minTarget": 24,
+      "a11yTarget": "WCAG 2.2 AA",
+      "wcagLevels": {
+        "AA": { "minTarget": 24, "textContrast": 4.5, "largeTextContrast": 3 },
+        "AAA": { "minTarget": 44, "textContrast": 7, "largeTextContrast": 4.5 }
+      },
+      "nonTextContrast": 3,
+      "focusWidth": 2,
       "minText": 12,
       "mechanismPadding": 80
     },
@@ -258,6 +264,7 @@
   "audit-keys": {
     "project": {
       "libraries": "overrides for a components library the snapshot-routing block routes, keyed by its Figma file key; which libraries exist, and their roles, is the routing block's to say",
+      "a11yTarget": "the WCAG conformance target the project's components are held to (\"WCAG 2.2 AA\", \"WCAG 2.2 AAA\"), stated once for the project; absent or empty, the house's components.a11yTarget. Its level (AA or AAA) picks the row of wcagLevels the target size and text contrast minimums come from (tools/snapshot/projects.cjs flatSettings)",
       "language": "the dialect of the words the toolkit writes for this project (en-US, en-GB); absent means en-GB, the toolkit's own, and by the maintainer's ruling it is never a house default (toolkit-standard §D 20)",
       "interface": "a project's own interface limits, over the house's (design-standard; read by tools/snapshot/projects.cjs interfaceLimits for ui-check, the parity engine and the docs site's structure check)"
     },
@@ -338,7 +345,11 @@
       "elements": "the native element each component is drawn in, by component name: `{ \"Icon button\": \"button\", \"Split button\": null }` (null for a box); absent, one whose own name has the word Button is a <button> by its name, said as a guess (to-code controlOf)",
       "descriptionPlaceholder": "regular expression for a description that is a placeholder (figma-standard rule 25)",
       "minDescription": "fewest characters a real description has (figma-standard rule 25)",
-      "minTarget": "smallest interactive target in px; 24 is WCAG 2.2 SC 2.5.8, level AA (figma-standard rule 26)",
+      "a11yTarget": "the house's WCAG conformance target, taken where the project states no a11yTarget of its own at the top level of its audit-settings (figma-standard rule 26)",
+      "wcagLevels": "per WCAG level, the minimums the level sets: minTarget (px, SC 2.5.8 at AA, 2.5.5 at AAA), textContrast and largeTextContrast (SC 1.4.3 at AA, 1.4.6 at AAA); the a11yTarget's level picks the row, and a level with no row runs none of those checks (figma-standard rule 26, figma-standard rule 32)",
+      "nonTextContrast": "the contrast an icon, a control's border or a focus ring needs against the surface beside it; 3 is WCAG SC 1.4.11, level AA, and AAA sets no higher (figma-standard rule 32)",
+      "focusWidth": "the thinnest focus ring, in px, WCAG SC 2.4.13 (Focus Appearance, level AAA) accepts; a thinner ring is an error at an AAA target and a note below it (figma-standard rule 39)",
+      "minTarget": "smallest interactive target in px, where the library states its own; absent, the a11yTarget level's row of wcagLevels gives it (figma-standard rule 26)",
       "minText": "smallest text size in px (figma-standard rule 26)",
       "mechanismPadding": "the smallest off-scale padding, in px, read as a mechanism (a progress or slider fill driven by padding) and raised as a question rather than a defect; absent, every off-scale padding is a defect (figma-standard rule 29)",
       "rtlLanguages": "languages written right to left that the product ships, as language codes (ar); present, the right-to-left checks run, figma-standard rule 50 (project)",
@@ -348,6 +359,9 @@
       "overlayComponents": "components whose instances cover the layer they sit in, such as a state layer: each is locked, stretched both ways, at 0,0 and its parent's size (a project's own rule, stated in its context document); absent, not checked"
     },
     "derived": {
+      "a11yLevel": "from a11yTarget (the project's, else the house's): the level it names, A, AA or AAA; a target naming none is read as AA",
+      "textContrast": "from the a11yLevel's row of wcagLevels: the text contrast minimum",
+      "largeTextContrast": "from the a11yLevel's row of wcagLevels: the large-text contrast minimum (24px, or 18.66px bold)",
       "componentPages": "from finishedMarker and statusMarker, where a library sets none",
       "sectionHeader": "from categoryMarker: the header page of a category",
       "pinnedLast": "from categoryMarker, pinnedCategories and deprecatedCategory: the header pages kept last",

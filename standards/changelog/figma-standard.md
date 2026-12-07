@@ -1,5 +1,6 @@
 # History — figma-standard
 
+- 2.36.0 (2026-12-07): rules 26 and 32 take their numbers from the project's accessibility target, `a11yTarget` (WCAG 2.2 AA where it states none): 24px and 4.5:1/3:1 at AA, 44px and 7:1/4.5:1 at AAA.
 - 2.35.1 (2026-12-04): a ruling is recorded in the project's rulings log, `decisions.md` beside the context document, no longer its §6 (toolkit-standard §D 12, report 76a11917).
 - 2.35.0 (2026-12-04): rule 9 names a part for its family and its own whole name (`Text input success message`), no longer its last word; the layer inside the parent keeps the last word.
 - 2.34.0 (2026-11-25): rule 55's house words add `sunken` (surface layer) and `ghost` (level, a control with no fill), both already named by the KB.

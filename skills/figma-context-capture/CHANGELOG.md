@@ -1,5 +1,6 @@
 # Changelog — figma-context-capture
 
+- 3.3.0 (2026-12-07): pass G and the template write the project's accessibility target into the audit-settings block's `a11yTarget`, `"WCAG 2.2 AA"` with a `[TBD]` where the project states none, no longer as prose (case C23).
 - 3.2.0 (2026-12-07): the context template gains a per-library `Component kinds` table; step 5 proposes a row for each interactive set named as no KB page. Case C24.
 - 3.0.0 (2026-12-04): decisions (the rulings log, open items, working notes) move from the context document's §6–§8 to `decisions.md` beside it, from the new `assets/decisions-template.md`; the context template keeps §1–§5; guidance lines cite `[decision <date>]`; case C22 (report 76a11917).
 - 2.19.4 (2026-12-02): the context template names the agent and a chat app's project, not one host (skill-standard §A clause L); item 5 defers to the running tool; [L] reads assets/.
