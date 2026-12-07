@@ -2299,7 +2299,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // a running service every scratch file is already connected to is used as it is (connectedService): the plugin never
     // dials one started after it
     const { connectedService } = await import('../figma-audit/services.mjs');
-    // (the bridge's service only where the bridge is asked for, TOOLKIT_DRAW_ROUTE=bridge: the cloud needs none)
+    // (the bridge's service only on the bridge route, the default: the cloud, TOOLKIT_DRAW_ROUTE=cloud, needs none)
     const cloudRoute = (() => { try { return drawRoute() === 'cloud'; } catch (e) { console.error(e.message); process.exit(2); } })();
     process.exit(await drawAll(t.targets, { start: cloudRoute ? async () => ({ cloud: true, stop: async () => {} }) : () => serviceForDraw(t.targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`== the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
   }
@@ -2396,7 +2396,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
     const { libraryOf } = await import('../parity/project.mjs');
     if (route === 'bridge') {
-      // the bridge, asked for (TOOLKIT_DRAW_ROUTE=bridge), proved fit once the lock is held (figma-audit/probe.mjs), so no
+      // the bridge, the default route, proved fit once the lock is held (figma-audit/probe.mjs), so no
       // other draw is using it and a draw that would fail an hour in is refused in seconds; what it could not check is said
       const { probe, world } = await import('../figma-audit/probe.mjs');
       // the library's own file draws its components from itself, so no import is asked of the bridge there
@@ -2405,7 +2405,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const bad = health.find((h) => !h.ok);
       // (Figma's servers out of reach, or a bridge unfit: its own one line, the cause and the fix; nothing drawn, nothing
       // written, and the lock let go with the process)
-      if (bad) { console.log(bad.unreachable ? bad.said : `the bridge is not fit to draw (${bad.check}): ${bad.said}; leave TOOLKIT_DRAW_ROUTE unset to draw through Figma's cloud`); process.exit(1); }
+      if (bad) { console.log(bad.unreachable ? bad.said : `the bridge is not fit to draw (${bad.check}): ${bad.said}; TOOLKIT_DRAW_ROUTE=cloud draws through Figma's cloud`); process.exit(1); }
       for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
     } else {
       // Figma's cloud, the default: one session for the run's drawings (the broker), its sign-in asked once before any

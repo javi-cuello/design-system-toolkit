@@ -3894,9 +3894,9 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('…where the drawing holds none and the design some, compared beside the child', ats(box(kept, true), box({}, false)) === 'slot.minWidth,slot.minHeight,slot.whileEmpty,item', ats(box(kept, true), box({}, false)));
   ok('…and on one empty on both sides, compared', ats(box(kept, false), box({}, false)) === 'slot.minWidth,slot.minHeight,slot.whileEmpty');
   ok('…a minimum the code keeps whatever the part holds is still a row', ats(box(kept, true), box({ minWidth: 91 }, true)) === 'slot.minWidth'); }
-{ // (2026-12-04) the route: Figma's cloud by default, the bridge opt-in, anything else refused
+{ // (2026-12-07) the route: the Desktop Bridge by default, the cloud where asked, anything else refused
   let bad = null; try { drawRoute({ TOOLKIT_DRAW_ROUTE: 'desktop' }); } catch (e) { bad = e.message; }
-  ok('the drawing route is the cloud by default, the bridge where asked, and nothing else', drawRoute({}) === 'cloud' && drawRoute({ TOOLKIT_DRAW_ROUTE: 'bridge' }) === 'bridge' && /^refused: TOOLKIT_DRAW_ROUTE is cloud \(the default\) or bridge, not desktop/.test(bad || ''));
+  ok('the drawing route is the bridge by default, the cloud where asked, and nothing else', drawRoute({}) === 'bridge' && drawRoute({ TOOLKIT_DRAW_ROUTE: 'cloud' }) === 'cloud' && /^refused: TOOLKIT_DRAW_ROUTE is bridge \(the default\) or cloud, not desktop/.test(bad || ''));
   // a lookup in a library's own file, where nothing is kept: its answer read in pages each inline, joined to the one answer
   const code = `return { styles: { 'Body/"quoted"': 'k"'.repeat(9000) }, at: ${JSON.stringify([...Array(900).keys()])} };`;
   const pages = []; let n = 1;

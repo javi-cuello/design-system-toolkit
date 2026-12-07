@@ -3513,11 +3513,12 @@ export function runCode(contract, keys, { own = false, patch = null, token = 0, 
 export const cloudFontsAbsent = (missing = []) => [...new Set(missing.map((m) => /^font of (.+?) \((?:[^)]*?)could not be loaded/.exec(m)).filter(Boolean).map((x) => x[1]))];
 /* What a drawing that cannot be measured prints, its reason after it: eval.mjs keeps the reason as the reading. */
 export const UNMEASURED = 'unmeasured: ';
-/* The route a drawing goes by: Figma's cloud by default, with no Figma app open; the Desktop Bridge where
-   TOOLKIT_DRAW_ROUTE=bridge asks for it. A reading drawn on another route than today's is stale (eval.mjs figmaInputs). */
+/* The route a drawing goes by: the Desktop Bridge by default (the person's ruling, 2026-12-07: "bridge for drawings and
+   cloud for imports only"); Figma's cloud where TOOLKIT_DRAW_ROUTE=cloud asks for it. A reading drawn on another route
+   than today's is stale (eval.mjs figmaInputs). */
 export const drawRoute = (env = process.env) => {
-  const r = env.TOOLKIT_DRAW_ROUTE || 'cloud';
-  if (r !== 'cloud' && r !== 'bridge') throw new Error(`refused: TOOLKIT_DRAW_ROUTE is cloud (the default) or bridge, not ${r}`);
+  const r = env.TOOLKIT_DRAW_ROUTE || 'bridge';
+  if (r !== 'cloud' && r !== 'bridge') throw new Error(`refused: TOOLKIT_DRAW_ROUTE is bridge (the default) or cloud, not ${r}`);
   return r;
 };
 /* A lookup's code answering one page of its answer, { page, n }: each page's JSON at most 7 000 characters, so the
@@ -3976,11 +3977,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (or the one a run started for every library it draws, TOOLKIT_BRIDGE_PORT: drawServiceFor)
   const { drawServiceFor, figmaExec } = await import('../figma-audit/services.mjs');
   // or, by default, Figma's cloud, with no Figma app open: the same code, carried by cloud-draw.mjs, each scratch file's
-  // parts kept once (drawRoute; the bridge is the opt-in, TOOLKIT_DRAW_ROUTE=bridge)
+  // parts kept once (drawRoute; the bridge is the default, TOOLKIT_DRAW_ROUTE=cloud the opt-in)
   const route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
   const cloud = route === 'cloud';
   const svc = cloud ? null : drawServiceFor(where.audit);
-  if (!cloud && !svc) { console.error(`refused: TOOLKIT_DRAW_ROUTE=bridge, and no Desktop Bridge service runs for ${label}: draw through node tools/component-contract/eval.mjs --projects ${label} --draw, or leave TOOLKIT_DRAW_ROUTE unset to draw through Figma's cloud`); process.exit(2); }
+  if (!cloud && !svc) { console.error(`refused: the bridge route, and no Desktop Bridge service runs for ${label}: draw through node tools/component-contract/eval.mjs --projects ${label} --draw, or leave TOOLKIT_DRAW_ROUTE unset to draw through Figma's cloud`); process.exit(2); }
   const clouds = new Map();
   const cloudFor = async (fileKey) => {
     if (!clouds.has(fileKey)) {
