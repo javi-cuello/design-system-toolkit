@@ -763,13 +763,13 @@ const autoLineAt = (size, range) => {
   return a === b ? a : null;
 };
 
-/* Every variable the components on `pages` bind, by id: on the component, its layers, and their fills, strokes and effects. */
 /* The variables one layer binds, by id, added to `ids`: on the layer, and its fills, strokes and effects. */
 const aliasesOn = (/** @type {any} */ n, /** @type {Set<string>} */ ids) => {
   const take = (/** @type {any} */ b) => { if (Array.isArray(b)) b.forEach(take); else if (b && b.type === 'VARIABLE_ALIAS') ids.add(b.id); else if (b && typeof b === 'object') Object.values(b).forEach(take); };
   for (const x of [n, ...[n.fills, n.strokes, n.effects].flatMap((l) => (Array.isArray(l) ? l : []))]) take(x && x.boundVariables);
   return ids;
 };
+/* Every variable the components on `pages` bind, by id: on the component, its layers, and their fills, strokes and effects. */
 // (each layer read as it is reached, none held: a list of every layer under every component, as findAll() gives, ran
 // Figma's cloud out of memory on a library of 233 sets, "in findAll: InternalError: out of memory", 2026-12-07)
 const boundOn = (/** @type {readonly PageNode[]} */ pages) => {
