@@ -383,7 +383,18 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     ok('…and beats again from inside the part while it runs, its timer kept for the part\'s end to clear (a cloud part ran past the minute a claim lapses in, 2026-12-07)', ticks.length === 1 && +pd['to-figma-beat'] > 1 && globalThis.__BEAT === 7);
     pd['to-figma-running'] = '999'; pd['to-figma-beat'] = '1'; ticks[0](); pd['to-figma-running'] = '111';
     ok('…never once another run holds the file', pd['to-figma-beat'] === '1');
+    { const now = Date.now; let cleared = null; const wasClear = globalThis.clearInterval; Date.now = () => now() + 901000; globalThis.clearInterval = (t) => { cleared = t; };
+      try { pd['to-figma-beat'] = '1'; ticks[0](); } finally { Date.now = now; globalThis.clearInterval = wasClear; }
+      ok('…and stops itself after 15 minutes, so a part the bridge never ends holds no file for good (review round 2)', cleared === 7 && pd['to-figma-beat'] === '1'); }
     delete globalThis.__BEAT;
+  }
+  { // a run's own clearing (`forget`) runs as it lets the file go, while it still holds it; a claim refused clears nothing
+    const order = []; const ex2 = async (code, what) => { order.push(what); return run(code); };
+    pd['to-figma-running'] = ''; const r6 = await claimFile(ex2, { token: 666, every: 1e9, forget: 'return 1;' }); await r6();
+    ok('claimFile: forget runs at release, before the file is let go (review round 2)', order.join() === 'the file,forget,release', order);
+    pd['to-figma-running'] = String(Date.now()); pd['to-figma-beat'] = String(Date.now()); order.length = 0;
+    try { await claimFile(ex2, { token: 667, every: 1e9, forget: 'return 1;' }); } catch { /* refused */ }
+    ok('…and a claim refused runs no forget', order.join() === 'the file', order); pd['to-figma-running'] = '';
   }
   { // one beat at a time: behind a slow call the ticks are skipped, never queued
     let beats = 0, free; const slow = async (code) => { if (code === BEAT(555)) { beats++; await new Promise((ok2) => { free = ok2; }); return 1; } return run(code); };

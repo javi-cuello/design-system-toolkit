@@ -670,9 +670,9 @@ export const RELEASE = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to
 // each part, first: still this run's file (a drawing that took it after a minute's silence stops the snapshot), and a beat,
 // then one every 15 s from inside the part while it runs (bridged clears it after): in the cloud nothing else reaches the
 // file while a part runs, and a part has taken 132 s, past the minute a claim lapses in (a timer fires at each await,
-// the walk's many; probed live 2026-12-07)
-export const HOLDS = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== '${token}') throw new Error('another drawing or snapshot took this file while this one was silent; run it again');\nfigma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));\nglobalThis.__BEAT = setInterval(() => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); }, 15000);\n`;
-export async function claimFile(exec, { token = Date.now(), every = 15000 } = {}) {
+// the walk's many; probed live 2026-12-07), for 15 minutes at most: a part the Desktop Bridge never ends holds no file for good)
+export const HOLDS = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== '${token}') throw new Error('another drawing or snapshot took this file while this one was silent; run it again');\nfigma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));\nglobalThis.__BEAT = ((t0) => setInterval(() => { if (Date.now() - t0 > 900000) { clearInterval(globalThis.__BEAT); return; } if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); }, 15000))(Date.now());\n`;
+export async function claimFile(exec, { token = Date.now(), every = 15000, forget = null } = {}) {
   const r = await exec(CLAIM(token), 'the file', 30000);
   if (!r || !r.ok) throw new Error((r && r.refused) || 'the file could not be claimed');
   let on = true;
@@ -681,7 +681,8 @@ export async function claimFile(exec, { token = Date.now(), every = 15000 } = {}
   let busy = false;
   const timer = setInterval(() => { if (on && !busy) { busy = true; exec(BEAT(token), 'beat', 10000).catch(() => {}).finally(() => { busy = false; }); } }, every);
   timer.unref?.();
-  const release = async () => { on = false; clearInterval(timer); await exec(RELEASE(token), 'release', 10000).catch(() => {}); };
+  // (`forget`, code run while the file is still held, before it is let go: a run that claims it next keeps what it writes)
+  const release = async () => { on = false; clearInterval(timer); if (forget) await exec(forget, 'forget', 30000).catch((e) => console.error(`the kept parts were not cleared (${e.message})`)); await exec(RELEASE(token), 'release', 10000).catch(() => {}); };
   return Object.assign(release, { token });
 }
 
@@ -753,9 +754,10 @@ async function bridge(name, flag) {
     const { cloudExec, stream } = await import('../component-contract/cloud-draw.mjs');
     const st = stream(), ex = cloudExec(fileKey, token, { run: st.turn });
     run = (code, timeout) => ex(code, timeout);
-    // (its parts kept in the file as the calls ran, the code a call needs past one call's cap: cleared when it ends, so a
-    // library it does not draw in keeps none of them, cloud-draw's keepsIn)
-    stopStarted = async () => { await ex(FORGET, 30000).catch((e) => console.error(`the kept parts were not cleared (${e.message})`)); st.close(); };
+    // (its parts kept in the file as the calls ran, the code a call needs past one call's cap: cleared as it lets the
+    // file go, under its claim, so a library it does not draw in keeps none of them, cloud-draw's keepsIn; a claim
+    // refused clears nothing of the run holding the file)
+    stopStarted = async () => st.close();
   } else {
     let svc;
     const { serviceFor, figmaExec, statusOf, running, connectedService } = await import('../figma-audit/services.mjs');
@@ -775,7 +777,7 @@ async function bridge(name, flag) {
   const exec = async (code, what, timeout = 600000) => { const t = Date.now(); const r = await run(code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
   let release = async () => {};
   // (quiet: the claim, its beat and its release are not logged)
-  try { release = await claimFile((code, what, t = 600000) => run(code, t)); } catch (e) { await stopStarted(); console.error(`${name}: ${e.message}`); process.exit(2); }
+  try { release = await claimFile((code, what, t = 600000) => run(code, t), { forget: process.argv.includes('--cloud') ? FORGET : null }); } catch (e) { await stopStarted(); console.error(`${name}: ${e.message}`); process.exit(2); }
   const cleanup = () => exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`)).then(release);
   const off = onInterrupt(cleanup);
   let holders;
