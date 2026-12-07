@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry } from './mcp.mjs';
+import { FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry , continued, continuedName, STAMP, BUDGET} from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -97,6 +98,31 @@ ok(`parts are sized at the limit given (1500 here), a set over the limit walked 
 const made = calls(plan);
 ok('the calls are the tokens call, the store call with the first part, then one call a part', made.length === 15 && made[0].call === 'tokens' && /storing the walk/.test(made[1].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[14].call), made.map((c) => c.call));
 ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, each call saying which walks of the set it takes (2026-12-07: the cloud ends a call at about 200 s)`, LIMIT === 500 && made.filter((c) => /of one set/.test(c.call)).length === 10 && /^part 3 of 14: walks 1–500 of 4000 of one set on page 2$/.test(made[3].call) && !made.some((c) => /cannot be split/.test(c.call)), made.map((c) => c.call));
+{ // a part that stopped for its time: the part that takes up there, made at once after it, its own slice's end kept
+  const pl = [{ index: 3, name: 'P', sets: [{ id: 'a', walks: 100 }, { id: 'b', walks: 40 }, { id: 'c', walks: 5 }] }];
+  const n1 = continued(pl, { pages: [3], scope: null }, { id: 'b', at: 7, of: 40 });
+  ok('continued: the sets from the one it stopped in, that set from the walk it stopped at', JSON.stringify(n1.scope) === '["b","c"]' && JSON.stringify(n1.slice) === '{"b":[7,40]}');
+  const n2 = continued([{ index: 5, name: 'Q', sets: [{ id: 'z', walks: 2000 }] }], { pages: [5], scope: ['z'], slice: { z: [500, 1000] } }, { id: 'z', at: 640, of: 2000 });
+  ok('…a slice stopped short keeps its own end', JSON.stringify(n2.slice) === '{"z":[640,1000]}');
+  let none = null; try { continued(pl, { pages: [3], scope: ['b'], slice: { b: [7, 40] } }, { id: 'b', at: 7, of: 40 }); } catch (e) { none = e.message; }
+  ok('…one that made no walk is refused, never run again forever', /no walk was made/.test(none || ''), none);
+  const said = []; await bridged(async (code, what) => { said.push(what); if (what === 'the plan') return pl; if (/^part 1 of 1:.*storing/.test(what)) return { holder: 'H1', stopped: { id: 'b', at: 7, of: 40 } }; if (/continued \(1\) at walk 8 of 40 of set b/.test(what) && !said.some((w, i) => i < said.length - 1 && /continued/.test(w))) return { holder: 'H2', stopped: { id: 'c', at: 2, of: 5 } }; return { holder: 'H' }; }, {}, { run: 'R2' });
+  ok('bridged: each part that stops is followed at once by the part taking up there, until one finishes', said.filter((w) => /^part 1 of 1/.test(w)).map((w) => w.replace(/^part 1 of 1: \d+ walks on page 3/, '')).join('|') === ', storing the walk|, continued (1) at walk 8 of 40 of set b|, continued (2) at walk 3 of 5 of set c', said.join(' | '));
+  ok(`a part's time is ${BUDGET / 1000} s of the cloud's ~200 s`, BUDGET === 120000);
+  { // (review round 1) each call ends with a beat, no timer; a late holder's stop is read off it and taken up too
+    const sent2 = [], said2 = [];
+    await bridged(async (code, what) => { sent2.push(code); said2.push(what); if (what === 'the plan') return pl; if (/waiting for its holder/.test(what)) return ['HL']; if (/where it stopped/.test(what)) return JSON.stringify({ id: 'c', at: 1, of: 5 }); if (/storing the walk$/.test(what)) throw new Error('plugin_timeout'); return { holder: 'H' }; }, {}, { run: 'R3', after: STAMP(9), sleep: async () => {}, every: 1, within: 10 });
+    ok('…each call ends with the claim\'s beat, in its finally, never a timer', sent2.slice(1).filter((c) => /globalThis.__RUN/.test(c)).every((c) => c.includes("finally { delete globalThis.__RUN; if (figma.root.getSharedPluginData(") && !/setInterval/.test(c.slice(0, 600))));
+    ok('…a part recovered by its holder is taken up where the holder says it stopped', said2.some((w) => /continued \(1\) at walk 2 of 5 of set c/.test(w)), said2.join(' | '));
+    ok('…a continuation\'s name, its tag, carries its set and a count', continuedName('part 2 of 9: 4 walks on page 1, continued (1) at walk 3 of 5 of set x', { id: 'y', at: 2, of: 5 }, 2) === 'part 2 of 9: 4 walks on page 1, continued (2) at walk 3 of 5 of set y');
+  }
+  { // (review round 1) the agent path: the call that takes up where a part stopped, from the part as listed
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'parts-')), planFile = path.join(dir, 'plan.json'); fs.writeFileSync(planFile, JSON.stringify(pl));
+    const out = execFileSync(process.execPath, [fileURLToPath(new URL('./mcp.mjs', import.meta.url)), 'parts', planFile, '--part', JSON.stringify({ pages: [3], scope: null }), '--stopped', JSON.stringify({ id: 'b', at: 7, of: 40 })], { encoding: 'utf8' });
+    const next = JSON.parse(out)[0]; fs.rmSync(dir, { recursive: true, force: true });
+    ok('parts --part --stopped: the call taking up where the part stopped, its part listed for the next', /continued \(1\) at walk 8 of 40 of set b/.test(next.call) && JSON.stringify(next.part.slice) === '{"b":[7,40]}' && /\["b","c"\], \{"b":\[7,40\]\}\)/.test(next.code), out.slice(0, 400));
+  }
+}
 { // a set's slices joined in order into one set, its walks concatenated; a gap or a missing first slice refused
   const head = { tokens: { _meta: {} }, sets: ['2:1', '4:1'], unanswered: 0, iconSets: [] };
   const sl = (from, to, names, of = 4) => ({ sets: ['2:1'], unrecorded: [], unreadable: [], unanswered: 1, components: [{ id: '2:1', name: 'Table', props: {}, variants: names.map((name) => ({ name })), slice: [from, to, of] }] });
@@ -107,6 +133,13 @@ ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, ea
   ok('…slices that leave walks unwalked are refused, naming them', /leave walks 3–3 unwalked/.test(gap || ''), gap);
   let first = null; try { join([head, other, sl(2, 4, ['c', 'd'])]); } catch (e) { first = e.message; }
   ok('…and a set whose first slice never ran is refused', /walks 1–2 were never walked/.test(first || ''), first);
+  // (a part stopped for its time in set 2:1 at walk 2, then the part that took up there and went on to set 4:1)
+  const stop = { sets: ['2:1'], unrecorded: [], unreadable: [], unanswered: 1, stopped: { id: '2:1', at: 2, of: 4 }, components: [{ id: '2:1', name: 'Table', props: {}, variants: [{ name: 'a' }, { name: 'b' }], slice: [0, 2, 4] }] };
+  const goes = { sets: ['2:1', '4:1'], unrecorded: [], unreadable: [], unanswered: 0, components: [{ id: '2:1', name: 'Table', props: {}, variants: [{ name: 'c' }, { name: 'd' }], slice: [2, 4, 4] }, { id: '4:1', name: 'Chip', variants: [{ name: 'A' }] }] };
+  const jt = join([goes, head, stop]);
+  ok('join: a part stopped for its time and the part that took up there become one: the set whole, the later set after it', jt.components.map((c) => `${c.id}:${c.variants.map((v) => v.name).join('')}`).join() === '2:1:abcd,4:1:A' && jt.components.every((c) => !('slice' in c)), JSON.stringify(jt.components));
+  let lost = null; try { join([head, stop, { ...other }]); } catch (e) { lost = e.message; }
+  ok('…and the continuation never made is refused', /walks 3–4 were never walked/.test(lost || ''), lost);
   let tail = null; try { join([head, other, sl(0, 2, ['a', 'b'])]); } catch (e) { tail = e.message; }
   ok('…and one whose last slice never ran (review: a missing tail passed as a set short of walks)', /walks 3–4 were never walked/.test(tail || ''), tail);
   let short = null; try { join([head, other, sl(0, 2, ['a']), sl(2, 4, ['c', 'd'])]); } catch (e) { short = e.message; }
@@ -295,7 +328,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   // each call says its run and its name to the holder it writes (on the global: a part runs the stored walk as a new
   // Function), and the holder the walk writes takes it
   { const sent = []; await bridged(async (code, what) => { sent.push(code); return what === 'the plan' ? plan : { holder: 'H' }; }, {}, { run: 'R1' });
-    ok('…each call is told its run and name, and the holder code stamps them', sent[1].startsWith('globalThis.__RUN = "R1 tokens";') && sent.slice(1).every((c) => c.startsWith('globalThis.__RUN = "R1 ')) && /setSharedPluginData\('toolkit\.snapshot', 'run', __tag\)/.test(sent[1]) && /\} finally \{ delete globalThis\.__RUN; if \(globalThis\.__BEAT\) \{ clearInterval\(globalThis\.__BEAT\); delete globalThis\.__BEAT; \} \}$/.test(sent[1])
+    ok('…each call is told its run and name, and the holder code stamps them', sent[1].startsWith('globalThis.__RUN = "R1 tokens";') && sent.slice(1).every((c) => c.startsWith('globalThis.__RUN = "R1 ')) && /setSharedPluginData\('toolkit\.snapshot', 'run', __tag\)/.test(sent[1]) && /\} finally \{ delete globalThis\.__RUN; \}$/.test(sent[1])
       // (the tag taken as the call begins, before the walk, wherever a holder is written (a later part runs the stored
       // walk): a straggler from a run given up on stamps its own)
       && sent.slice(1).filter((c) => c.includes('__holder')).length === 2 && sent.slice(1).filter((c) => c.includes('__holder')).every((c) => { const at = c.indexOf("const __tag = typeof globalThis.__RUN"); return at > 0 && at < c.indexOf('figma.skipInvisibleInstanceChildren') && !/setSharedPluginData\([^)]*globalThis\.__RUN/.test(c); })
@@ -397,18 +430,19 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   run(BEAT(111)); ok('…the holder\'s beat counts', +pd['to-figma-beat'] > 1);
   let threw = null; try { run(HOLDS(222)); } catch (e) { threw = e.message; }
   ok('…a part of a run that lost the file stops before writing', /took this file/.test(threw || ''));
-  { // (the in-part beat on a timer the test holds: one tick is one beat)
-    const ticks = []; const was = globalThis.setInterval; globalThis.setInterval = (f) => { ticks.push(f); return 7; };
+  { // a part beats as it starts, and sets no timer: a timer inside a cloud call broke it (2026-12-07)
+    let timers = 0; const was = globalThis.setInterval; globalThis.setInterval = () => { timers++; return 7; };
     try { pd['to-figma-beat'] = '1'; run(HOLDS(111)); } finally { globalThis.setInterval = was; }
-    ok('…a part of the holder beats as it starts', +pd['to-figma-beat'] > 1);
-    pd['to-figma-beat'] = '1'; ticks[0]();
-    ok('…and beats again from inside the part while it runs, its timer kept for the part\'s end to clear (a cloud part ran past the minute a claim lapses in, 2026-12-07)', ticks.length === 1 && +pd['to-figma-beat'] > 1 && globalThis.__BEAT === 7);
-    pd['to-figma-running'] = '999'; pd['to-figma-beat'] = '1'; ticks[0](); pd['to-figma-running'] = '111';
-    ok('…never once another run holds the file', pd['to-figma-beat'] === '1');
-    { const now = Date.now; let cleared = null; const wasClear = globalThis.clearInterval; Date.now = () => now() + 901000; globalThis.clearInterval = (t) => { cleared = t; };
-      try { pd['to-figma-beat'] = '1'; ticks[0](); } finally { Date.now = now; globalThis.clearInterval = wasClear; }
-      ok('…and stops itself after 15 minutes, so a part the bridge never ends holds no file for good (review round 2)', cleared === 7 && pd['to-figma-beat'] === '1'); }
-    delete globalThis.__BEAT;
+    ok('…a part of the holder beats as it starts, and sets no timer inside the call', +pd['to-figma-beat'] > 1 && timers === 0 && !('__BEAT' in globalThis));
+  }
+  { // the claim lapses after LAPSE, longer than a cloud call can run (about 200 s): a run silent through one call keeps the file
+    const { LAPSE } = await import('../component-contract/cloud-draw.mjs');
+    pd['to-figma-running'] = '111'; pd['to-figma-beat'] = String(Date.now() - 210000);
+    let kept = null; try { await claimFile(exec, { token: 333, every: 1e9 }); } catch (e) { kept = e.message; }
+    ok('…a run silent through a call of 210 s still holds the file', LAPSE > 200000 && /still running/.test(kept || '') && pd['to-figma-running'] === '111');
+    pd['to-figma-beat'] = String(Date.now() - LAPSE - 1000); const r3 = await claimFile(exec, { token: 333, every: 1e9 }); await r3();
+    ok('…and past the lapse the file is taken', pd['to-figma-running'] === '' || pd['to-figma-running'] === '333');
+    pd['to-figma-running'] = '111'; pd['to-figma-beat'] = String(Date.now());
   }
   { // a run's own clearing (`forget`) runs as it lets the file go, while it still holds it; a claim refused clears nothing
     const order = []; const ex2 = async (code, what) => { order.push(what); return run(code); };
@@ -428,9 +462,9 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   }
   await release();
   ok('…released, the file is free again', pd['to-figma-running'] === '');
-  pd['to-figma-running'] = String(Date.now() - 120000); pd['to-figma-beat'] = String(Date.now() - 120000);
+  pd['to-figma-running'] = String(Date.now() - 300000); pd['to-figma-beat'] = String(Date.now() - 300000);
   const r2 = await claimFile(exec, { token: 333, every: 1e9 });
-  ok('…a run silent past a minute is taken as stalled and the file claimed', pd['to-figma-running'] === '333');
+  ok('…a run silent past the lapse is taken as stalled and the file claimed', pd['to-figma-running'] === '333');
   pd['to-figma-running'] = '999'; await r2();
   ok('…a release never clears a newer run\'s claim', pd['to-figma-running'] === '999');
   pd['to-figma-running'] = String(Date.now()); pd['to-figma-beat'] = String(Date.now());
@@ -444,10 +478,10 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     ok('…and where private plugin data is refused (the cloud), the claim is taken on the shared keys', (new Function('figma', CLAIM(556))(cloud) || {}).ok === true && pd['to-figma-running'] === '556');
     pd['to-figma-running'] = String(Date.now()); pd['to-figma-beat'] = String(Date.now());
   }
-  // the drawing reads the same keys and the same minute (to-figma's BEFORE): a rename there fails here
+  // the drawing reads the same keys and the same lapse (to-figma's BEFORE): a rename there fails here
   const { BEFORE } = await import('../component-contract/to-figma.mjs');
   const before = BEFORE('X');
-  ok('…to-figma\'s own claim reads the same marker, beat and minute', before.includes("getSharedPluginData(\"toolkit.roundtrip\", 'to-figma-running')") && before.includes("getSharedPluginData(\"toolkit.roundtrip\", 'to-figma-beat')") && before.includes('< 60000') && CLAIM(1).includes('< 60000'));
+  ok('…to-figma\'s own claim reads the same marker, beat and lapse', before.includes("getSharedPluginData(\"toolkit.roundtrip\", 'to-figma-running')") && before.includes("getSharedPluginData(\"toolkit.roundtrip\", 'to-figma-beat')") && before.includes('< 240000') && CLAIM(1).includes('< 240000'));
   // the beat fires while held and never after release
   pd['to-figma-running'] = ''; const calls = [];
   const rel = await claimFile(async (code) => { calls.push(code); return run(code); }, { token: 555, every: 10 });

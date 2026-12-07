@@ -47,7 +47,7 @@ import { geometry, knownOf, mainsIn, releaseOf, openedAs, oldestRelease } from '
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
-import { NS as DATA_NS } from './cloud-draw.mjs';
+import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 
 import { realpathSync } from 'node:fs';
 const req = createRequire(import.meta.url);
@@ -1071,10 +1071,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     try {
       for (let i = 0; i < w.tries; i++) {
         step(what, true);
-        // (a read of the file's own keeps the beat while it waits its minute, so no other drawing takes the file for a
-        // stalled one; a drawing given up on beats no more)
-        const beat = kind === 'local' ? setInterval(() => { if (!gone()) figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now())); }, 10000) : null;
-        let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), new Promise((res) => { t = setTimeout(() => res(null), w.ms); })]); clearTimeout(t); clearInterval(beat);
+        // (no beat on a timer while it waits: the claim's lapse (cloud-draw.mjs) outlasts a call, and a timer inside a cloud call broke
+        // it, 2026-12-07)
+        let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), new Promise((res) => { t = setTimeout(() => res(null), w.ms); })]); clearTimeout(t);
         if (r && 'v' in r) { if (kind === 'import') importSilence = 0; return r.v; } if (r) { if (kind === 'import') importSilence = 0; throw r.e; }
       }
     } finally { if (kind === 'import') importsOut--; }
@@ -2988,22 +2987,21 @@ export const UNRECORDED = `const __u = []; for (const pg of figma.root.children)
 export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   // one drawing at a time in the file, asked before any page is made or shown: a run the runner gave up on goes on in
   // Figma, and two at once tangled the record. A run is alive while it beats (each Figma call it makes); one silent
-  // for a minute is taken as stalled. The token is taken at once, so no run starts between the asking and the taking
+  // past the claim's lapse (cloud-draw.mjs) is taken as stalled. The token is taken at once, so no run starts between the asking and the taking
   const __beat = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIVATE('figma.root', 'to-figma-beat')} || 0);
   const __running = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0, +${PRIVATE('figma.root', 'to-figma-running')} || 0);
-  if (__running && Date.now() - Math.max(__beat, __running) < 60000) return { refused: 'another drawing is still running in this file (last heard ' + Math.round((Date.now() - Math.max(__beat, __running)) / 1000) + ' s ago); wait for it' };
+  if (__running && Date.now() - Math.max(__beat, __running) < ${LAPSE}) return { refused: 'another drawing is still running in this file (last heard ' + Math.round((Date.now() - Math.max(__beat, __running)) / 1000) + ' s ago); wait for it' };
   // this run's token: a stalled run that wakes after a newer one began finds the token changed and records nothing
   const __token = ${token === null ? 'Date.now()' : Number(token)}; figma.root.setSharedPluginData(${DQ}, 'to-figma-running', String(__token));
   // where it is, for the runner (the drawing's own steps follow, RUNTIME's step)
   const __step = (what) => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== String(__token)) return; figma.root.setSharedPluginData(${DQ}, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' ' + what); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); };
   __step('its page and its record, before the drawing');
-  // a read of the file's own before the drawing, a minute at most, the beat kept while it waits (so no other drawing
+  // a read of the file's own before the drawing, a minute at most, inside the claim's lapse (so no other drawing
   // takes the file for a stalled one): its answer, __SILENT, or __FAIL where Figma refused it (never taken for a node
   // that is gone: a drawing whose read failed stays recorded, neither removed nor forgotten)
   const __SILENT = {}, __FAIL = {};
   const __within = async (p) => {
-    const beat = setInterval(() => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === String(__token)) figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); }, 10000);
-    let t; const r = await Promise.race([Promise.resolve(p).catch(() => __FAIL), new Promise((res) => { t = setTimeout(() => res(__SILENT), 60000); })]); clearTimeout(t); clearInterval(beat);
+    let t; const r = await Promise.race([Promise.resolve(p).catch(() => __FAIL), new Promise((res) => { t = setTimeout(() => res(__SILENT), 60000); })]); clearTimeout(t);
     return r;
   };
   // each node of a list, asked at once and bounded as one (one refused is __FAIL, never its siblings' failure)
@@ -3154,7 +3152,7 @@ export const AFTER = (name) => `{
 export const PATCH_BEFORE = (target) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   const __beat = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIVATE('figma.root', 'to-figma-beat')} || 0);
   const __running = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0, +${PRIVATE('figma.root', 'to-figma-running')} || 0);
-  if (__running && Date.now() - Math.max(__beat, __running) < 60000) return { refused: 'another drawing is still running in this file; wait for it' };
+  if (__running && Date.now() - Math.max(__beat, __running) < ${LAPSE}) return { refused: 'another drawing is still running in this file; wait for it' };
   const __token = Date.now(); figma.root.setSharedPluginData(${DQ}, 'to-figma-running', String(__token));
   figma.root.setSharedPluginData(${DQ}, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the set to update, before the drawing'); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));
   const __release = () => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === String(__token)) figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); };
@@ -3212,9 +3210,8 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
   const wanted = [fresh, target].flatMap(textsOf).flatMap(fontsOfText);
   if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
   figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, its fonts'); figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now()));
-  const beat = setInterval(() => { if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') === String(token)) figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now())); }, 10000);
-  let answered;
-  try { answered = await Promise.all(wanted.map(loadFont)); } finally { clearInterval(beat); }
+  // (no beat on a timer while the fonts load: the claim's lapse outlasts a call, and a timer inside a cloud call broke it)
+  const answered = await Promise.all(wanted.map(loadFont));
   if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while its fonts loaded; nothing was changed' }; }
   if (Date.now() - token > 300000) { fresh.remove(); return { refused: 'the drawing took too long while its fonts loaded, and its caller may have stopped waiting; nothing was changed' }; }
   // a font that did not load refuses the update before anything changes: a swap, a prop or a text written over it is

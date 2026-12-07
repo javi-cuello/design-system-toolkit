@@ -1,4 +1,4 @@
-// Design system snapshot — v0.116.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.117.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -763,16 +763,19 @@ const autoLineAt = (size, range) => {
   return a === b ? a : null;
 };
 
-/* Every variable the components on `pages` bind, by id: on the component, its layers, and their fills, strokes and effects. */
 /* The variables one layer binds, by id, added to `ids`: on the layer, and its fills, strokes and effects. */
 const aliasesOn = (/** @type {any} */ n, /** @type {Set<string>} */ ids) => {
   const take = (/** @type {any} */ b) => { if (Array.isArray(b)) b.forEach(take); else if (b && b.type === 'VARIABLE_ALIAS') ids.add(b.id); else if (b && typeof b === 'object') Object.values(b).forEach(take); };
   for (const x of [n, ...[n.fills, n.strokes, n.effects].flatMap((l) => (Array.isArray(l) ? l : []))]) take(x && x.boundVariables);
   return ids;
 };
+/* Every variable the components on `pages` bind, by id: on the component, its layers, and their fills, strokes and effects. */
+// (each layer read as it is reached, none held: a list of every layer under every component, as findAll() gives, ran
+// Figma's cloud out of memory on a library of 233 sets, "in findAll: InternalError: out of memory", 2026-12-07)
 const boundOn = (/** @type {readonly PageNode[]} */ pages) => {
   const ids = new Set();
-  for (const p of pages) for (const c of p.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] })) for (const n of [c, ...c.findAll()]) aliasesOn(n, ids);
+  const under = (/** @type {any} */ n) => { aliasesOn(n, ids); if ('children' in n) for (const c of n.children) under(c); };
+  for (const p of pages) for (const c of p.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] })) if (c.type === 'COMPONENT_SET' || !c.parent || c.parent.type !== 'COMPONENT_SET') under(c);
   return ids;
 };
 /* The pages whose components a snapshot stores: never this plugin's scratch page or one a person marks Scratch, which
@@ -781,6 +784,8 @@ const storedPages = () => figma.root.children.filter((p) => p.name !== SCRATCH &
 /* What the file's components bind, read once a run (collectTokens starts it afresh): the tokens read uses it to find
    another library's collections. */
 let boundIds = null;
+/* Where collectComponents stopped for its time (`until`), or null: { id, at, of }. */
+let cutShort = null;
 function boundVariableIds() { return boundIds || (boundIds = boundOn(storedPages())); }
 
 async function collectTokens() {
@@ -1075,7 +1080,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.116.0';
+const VERSION = '0.117.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2057,7 +2062,13 @@ async function preferredName(/** @type {any} */ x) {
   return name;
 }
 
-async function collectComponents({ withIcons, previews, darkModes, scope = null, pages = null, section = null, exclude = null, slice = null }) {
+async function collectComponents({ withIcons, previews, darkModes, scope = null, pages = null, section = null, exclude = null, slice = null, until = 0 }) {
+  // `until`, a time by the clock: past it, the call stops before its next walk (never before its first, so each call
+  // walks one at least) and says where (`cutShort`: the set, the walk it stopped at, the set's whole count); the sets
+  // after it are left for the next call. A part's time is its layers', not its walks' count: 483 walks of one library's
+  // date pickers ran past Figma's cloud deadline of about 200 s where 395 of another page took 58 s (2026-12-07).
+  cutShort = null;
+  let walkedHere = 0;
   // a run names from the file as it is now: a component renamed since the last run is read again
   localKeys = null; prefNames.clear(); unreadable = [];
   const components = [];
@@ -2089,12 +2100,16 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
   for (const [i, list] of sets.entries()) {
     const page = wanted[i];
     for (const s of list) {
+      if (cutShort) continue;
       // (its name too: a large one holds the count a while, and the window says which)
       say(`reading components: ${s.name}`, read++, count);
       lookingAt = `${page.name} / ${s.name}`;
       /** @type {Record<string, unknown>} */ const props = {};
       let defs;
       try { defs = s.componentPropertyDefinitions; } catch (e) { unreadable.push({ name: s.name, page: page.name, reason: message(e) }); continue; }
+      // (past its time before a set begins: stopped at its first walk here, before its slots and links are read for nothing;
+      // its count as its walks count it, each variant and each boolean's flip of each)
+      if (until && walkedHere && Date.now() > until) { const at = slice && slice[s.id] ? slice[s.id][0] : 0; cutShort = { id: s.id, at, of: (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').length) }; continue; }
       for (const k of Object.keys(defs)) props[bare(k)] = defs[k].type === 'VARIANT' ? defs[k].variantOptions : defs[k].type;
       /*
        * A SLOT's settings, which live on the PROPERTY and not on the node.
@@ -2189,7 +2204,15 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // whole set's in each slice.
       const cut = slice && slice[s.id];
       let walkAt = -1;
-      const takes = () => { walkAt++; return !cut || (walkAt >= cut[0] && walkAt < cut[1]); };
+      let stopAt = -1;
+      const takes = () => {
+        walkAt++;
+        if (cut && (walkAt < cut[0] || walkAt >= cut[1])) return false;
+        if (stopAt >= 0) return false;
+        if (until && walkedHere && Date.now() > until) { stopAt = walkAt; return false; }
+        walkedHere++;
+        return true;
+      };
       // Each variant's place in its set, beside its tree (never its x and
       // y, which readers add up as a layer's place in its parent): the set's
       // arrangement is the library's, and a drawing that invents a grid of
@@ -2311,7 +2334,12 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // without slots is not mistaken for a snapshot that cannot see them.
       // (a slice says its walks and the set's whole count, so the join can tell a slice that never ran, or a set changed
       // between the plan and its parts, from a set walked whole)
-      const base = { name: display, id: s.id, page: page.name, description, props, variants, ...(cut && { slice: [cut[0], cut[1], walkAt + 1] }) };
+      // (stopped for its time: this set's walks so far a slice, none left out of the count; the next call takes the rest)
+      const from = cut ? cut[0] : 0;
+      if (stopAt >= 0) cutShort = { id: s.id, at: stopAt, of: walkAt + 1 };
+      if (stopAt === from) continue;
+      const to = stopAt >= 0 ? stopAt : cut ? cut[1] : walkAt + 1;
+      const base = { name: display, id: s.id, page: page.name, description, props, variants, ...((cut || stopAt >= 0) && { slice: [from, to, walkAt + 1] }) };
       // the set's size, with its variants' places above
       // and its own auto layout where it has one (0.102.0): a variant filling its set fills that layout's room, which a
       // drawing of the set laid out by hand cannot give it

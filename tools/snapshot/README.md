@@ -31,6 +31,7 @@ node tools/snapshot/unpack.mjs <file>.json <out-dir>          # a file the plugi
 node tools/snapshot/unpack.mjs --zip <out.zip>                # package the unpacker to run on its own
 node tools/snapshot/mcp.mjs script                            # snapshot through the Figma MCP, with no Figma app open
 node tools/snapshot/mcp.mjs parts [<plan.json>]               # a large library: the plan, then the calls it sizes
+node tools/snapshot/mcp.mjs parts <plan.json> --part <json> --stopped <json>   # the call taking up where a part stopped for its time
 node tools/snapshot/mcp.mjs collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>]
 node tools/snapshot/mcp.mjs cleanup
 node tools/snapshot/mcp.mjs bridge <project> [--file <key>] [--repo <dir>] [--save <file>]   # the run in parts through the Desktop Bridge, delivered: one command; with no docs service of its own, it uses a running one the file is connected to, else starts one for the run; it holds the file as a drawing does (one run at a time in a file: a drawing and a snapshot wait for each other)
