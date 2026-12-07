@@ -67,7 +67,10 @@ await step('instances', async () => {
     if (own) { let m; try { m = await n.getMainComponentAsync(); } catch (e) { if (!offline(String(e && e.message || e))) throw e; tried++; continue; } if (!m || m.remote) continue; }
     tried++; reads++;
     const c = n.children.find((k) => k.type !== 'INSTANCE') || n.children[0];
-    try { if (await figma.getNodeByIdAsync(c.id)) return 'ok'; gone = true; } catch (e) { const msg = String(e && e.message || e); if (offline(msg)) unreached = true; else threw = threw || msg; }
+    // (in the library's own file an own instance's insides are the file's: none is fetched from Figma's servers, so a read
+    // that meets "Unable to establish connection" is Figma's answer for an id it cannot find (issue #133), the degraded
+    // plugin, mode 5: carbon's tab loaded fonts and remote mains at once while its own insides failed so, 2026-12-07)
+    try { if (await figma.getNodeByIdAsync(c.id)) return 'ok'; gone = true; } catch (e) { const msg = String(e && e.message || e); if (offline(msg)) { if (own) gone = true; else unreached = true; } else threw = threw || msg; }
   }
   if (gone) return 'gone';
   if (threw) return { error: threw };

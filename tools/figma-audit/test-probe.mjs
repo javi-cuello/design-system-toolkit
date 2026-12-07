@@ -47,6 +47,9 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   };
   const runIn = async (own, insts) => (await run2(own, insts)).instances;
   assert.equal(await runIn(true, [inst(true, 'throws'), inst(false, 'throws'), inst(false, 'ok')]), 'ok', 'a later own instance that reads back passes');
+  // an own instance's insides that Figma answers "Unable to establish connection" for: an id it cannot find (issue #133),
+  // mode 5, never Figma's servers down; outside the own file the same is still unreachable (carbon's tab, 2026-12-07)
+  assert.equal(await runIn(true, [inst(false, 'throws')]), 'gone', "an own instance's insides unread with the connection error: mode 5");
   assert.equal(await runIn(true, [inst(true, 'ok')]), "none of this file's own on this page", 'another library\'s instance is not read in the own file');
   assert.deepEqual(await runIn(false, [inst(false, 'other'), inst(false, 'other'), inst(false, 'other'), inst(false, 'ok')]), { error: 'node does not exist' }, 'three that fail are a failure, the fourth not tried');
   assert.equal(await runIn(false, [inst(false, 'gone')]), 'gone', 'an instance whose insides are gone by id is still mode 5');
