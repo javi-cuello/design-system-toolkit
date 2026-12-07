@@ -3715,7 +3715,9 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // component, which has no key.
       // `slots` only where the set has one, so its absence on a component
       // without slots is not mistaken for a snapshot that cannot see them.
-      const base = { name: display, id: s.id, page: page.name, description, props, variants, ...(cut && { slice: cut }) };
+      // (a slice says its walks and the set's whole count, so the join can tell a slice that never ran, or a set changed
+      // between the plan and its parts, from a set walked whole)
+      const base = { name: display, id: s.id, page: page.name, description, props, variants, ...(cut && { slice: [cut[0], cut[1], walkAt + 1] }) };
       // the set's size, with its variants' places above
       // and its own auto layout where it has one (0.102.0): a variant filling its set fills that layout's room, which a
       // drawing of the set laid out by hand cannot give it

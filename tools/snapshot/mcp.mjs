@@ -488,17 +488,24 @@ export function join(found) {
 }
 
 /* Parts in order, each run of parts holding slices of one set joined into one part: the set's walks concatenated in
-   order, every other field the first slice's (each slice records the whole set's). Refused where the slices leave a gap
-   or overlap, so a slice that never ran is said, never a set short of walks. */
+   order, every other field the first slice's (each slice records the whole set's, and the set's whole count). Refused
+   where a slice walked other than its count, where the slices leave a gap, or where they end short of the set: a slice
+   that never ran, or a set changed between the plan and its parts, is said, never a set short of walks. A set no slice
+   could read (its properties unreadable) is one part, its unreadable entry said once. */
 export function joinSlices(parts) {
   const out = [];
   for (const p of parts) {
     const c = p.components && p.components.length === 1 && p.components[0].slice ? p.components[0] : null;
     const last = out[out.length - 1], lc = last && last.components && last.components[last.components.length - 1];
+    if (c && (c.slice.length !== 3 || c.variants.length !== c.slice[1] - c.slice[0])) throw new Error(`a slice of set ${c.id} walked ${c.variants.length} of its ${c.slice[1] - c.slice[0]} walks, or says no count of the set's (a walk before 0.116.0): run the plan and its calls again`);
+    // (slices of a set no slice could read: each part names the set and holds no component)
+    const bare = (x) => x && x.sets && x.sets.length === 1 && !(x.components || []).length;
+    if (!c && bare(p) && bare(last) && last.sets[0] === p.sets[0]) { for (const u of p.unreadable || []) if (!(last.unreadable || []).some((y) => JSON.stringify(y) === JSON.stringify(u))) (last.unreadable ||= []).push(u); continue; }
     if (c && lc && lc.id === c.id && lc.slice) {
       if (lc.slice[1] !== c.slice[0]) throw new Error(`the slices of set ${c.id} leave walks ${lc.slice[1] + 1}–${c.slice[0]} unwalked or walked twice: run every part, then collect each holder once`);
       lc.variants = lc.variants.concat(c.variants);
-      lc.slice = [lc.slice[0], c.slice[1]];
+      if (c.slice[2] !== lc.slice[2]) throw new Error(`set ${c.id} counted ${lc.slice[2]} walks in one slice and ${c.slice[2]} in another: it changed between the plan and its parts; run the plan and its calls again`);
+      lc.slice = [lc.slice[0], c.slice[1], c.slice[2]];
       for (const k of ['unrecorded', 'unreadable', 'unread']) last[k] = (last[k] || []).concat(p[k] || []);
       last.unanswered = (last.unanswered || 0) + (p.unanswered || 0);
       continue;
@@ -506,7 +513,11 @@ export function joinSlices(parts) {
     out.push(c ? { ...p, components: [{ ...c }] } : p);
   }
   // a joined set from its first walk: the slice said no more (one that starts later is a slice that never ran)
-  for (const p of out) for (const c of p.components || []) if (c.slice) { if (c.slice[0] !== 0) throw new Error(`set ${c.id}'s walks 1–${c.slice[0]} were never walked: run every part, then collect each holder once`); delete c.slice; }
+  for (const p of out) for (const c of p.components || []) if (c.slice) {
+    if (c.slice[0] !== 0) throw new Error(`set ${c.id}'s walks 1–${c.slice[0]} were never walked: run every part, then collect each holder once`);
+    if (c.slice[1] !== c.slice[2]) throw new Error(`set ${c.id}'s walks ${c.slice[1] + 1}–${c.slice[2]} were never walked: run every part, then collect each holder once`);
+    delete c.slice;
+  }
   return out;
 }
 
