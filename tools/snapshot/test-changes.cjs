@@ -534,6 +534,7 @@ test('a walk release\'s arrival: a flipped tree\'s exposed instances (0.115.0)',
   assert.ok(quiet(of('0.114.1', true, false), of('0.115.0', true, true)), 'a flipped tree\'s exposure first recorded by 0.115.0 is no change from 0.114.1');
   assert.ok(!quiet(of('0.115.0', true, false), of('0.115.0', true, true)), 'between two 0.115.0 snapshots it is one');
   assert.ok(!quiet(of('0.114.1', false, false), of('0.115.0', true, true)), 'an unflipped variant\'s exposure is still one');
+  assert.ok(quiet(of('0.114.1', true, true), of('0.115.0', true, true)), 'one the earlier already recorded (deep in a nested instance, before 0.115.0) stays, no change (review round 1)');
 });
 
 // 2026-12-04 (report bf60b4b6): 0.111.0 walks a flipped tree live, no longer through a detach, which gave its nested

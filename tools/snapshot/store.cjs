@@ -798,7 +798,8 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     for (const v of x.variants || []) tree(v, earlier);
     for (const v of y.variants || []) tree(v, later);
     // (0.115.0 began recording, in a flipped tree, the nested instances its component exposes: the earlier recorded none)
-    if (flipExposed) for (const v of y.variants || []) if (flippedName(y)(v.name)) tree(v, (n) => { delete n.exposed; });
+    // (paired by name and place: one exposed in both was recorded before it, deep inside a nested instance, and stays)
+    if (flipExposed) { const fl = flippedName(y), was = new Map((x.variants || []).map((v) => [v.name, v])); for (const v of y.variants || []) if (fl(v.name)) paired(v, was.get(v.name), (b, a) => { if (b.exposed && !(a && a.exposed)) delete b.exposed; }); }
     if (turn && y.set && x.set) y.set = Object.fromEntries(Object.entries(y.set).filter(([f]) => SET_SIZE.includes(f) || f in x.set));
     if (live && flippedRecord(x, y)) gated.add(k);
     A[k] = x; B[k] = y;
@@ -810,6 +811,8 @@ function alignReleases(before, after, known = knownFor(before, after)) {
    part of its own, and loses its layers where the later one records none; layers pair by name and place among their
    namesakes. Whether anything was taken out. Across such a pair an override reset on a nested instance in a flipped
    tree is hidden too, since only field names are compared and a detach's fields are a superset of any reset's. */
+// (`f(b, a)` on each node of `b` and its namesake at the same place among its namesakes in `a`, or none)
+const paired = (b, a, f) => { f(b, a); if (!b.children) return; const seen = new Map(), place = (n) => { const i = seen.get(n.name) || 0; seen.set(n.name, i + 1); return `${n.name}\u0000${i}`; }; const theirs = new Map(); for (const c of (a && a.children) || []) theirs.set(place(c), c); seen.clear(); for (const c of b.children) paired(c, theirs.get(place(c)), f); };
 // (whether a variant's name is a flipped tree's, `<variant>, <boolean>=True|False`, among `y`'s booleans)
 const flippedName = (y) => { const bools = Object.keys(y.props || {}).filter((p) => y.props[p] === 'BOOLEAN'); return (name) => bools.some((p) => String(name).endsWith(`, ${p}=True`) || String(name).endsWith(`, ${p}=False`)); };
 function flippedRecord(x, y) {

@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.115.0] - 2026-12-07
 ### Fixed
-- **A flipped tree records the nested instances its component exposes**, read from each one's counterpart in the component: Figma says an instance is exposed only on the component's own layer, so every tree walked with a boolean flipped recorded none exposed where its unflipped variant recorded it, and a drawing exposing it as the library does read back as a difference (material3's navigation rail and four more). Stores walked before it differ by this alone, which the round trip's compare sets aside (store.cjs ARRIVAL.flipExposed).
+- **A flipped tree records the nested instances its component exposes**, read from each one's counterpart in the component (the one the overrides already look up): inside a live instance Figma says none of the root's own nested instances is exposed, only the component's layer does, so every tree walked with a boolean flipped recorded none exposed at that level where its unflipped variant recorded it, and a drawing exposing it as the library does read back as a difference (material3's navigation rail and four more). Stores walked before it differ by this alone, which the compare sets aside (store.cjs ARRIVAL.flipExposed), pairing the trees so an exposure recorded before, deeper down, stays.
 
 ## [0.114.1] - 2026-12-07
 ### Fixed

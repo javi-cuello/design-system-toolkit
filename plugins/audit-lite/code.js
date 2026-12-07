@@ -2522,29 +2522,16 @@ async function flippedWalk(inst) {
   figma[k] = false; liveRoot = inst;
   try { return await walk(inst, 0, undefined, false, true); } finally { figma[k] = was; liveRoot = null; }
 }
-/* Whether a nested instance inside a flipped variant (liveRoot) is one its component exposes: Figma says so on the
-   component's own layer, never on the same layer inside an instance, so a flipped tree recorded none exposed where its
-   unflipped variant recorded the same instance exposed, and a drawing exposing it read as a difference (a navigation
-   rail's FAB in each tree with Show Menu off, 0.115.0). Its counterpart is the layer at its address with the root's
-   left out (`I<root>;5:6` → `5:6`, `I<root>;5:6;7:8` → `I5:6;7:8`); anywhere else, or none there, false. */
-/** @param {any} n */
-async function exposedInComponent(n) {
-  const pre = liveRoot && 'I' + liveRoot.id + ';';
-  if (!pre || typeof n.id !== 'string' || !n.id.startsWith(pre)) return false;
-  const rest = n.id.slice(pre.length).split(';');
-  const cp = await timed('node', figma.getNodeByIdAsync(rest.length === 1 ? rest[0] : 'I' + rest.join(';')));
-  return !!cp && cp.type === 'INSTANCE' && cp.isExposedInstance === true;
-}
 /* An instance's overrides, by the ids its counterparts have in the component. Inside a flipped variant (liveRoot),
    what a detach would make its own: its counterpart's (the component's layer, `I<root>;5:6;7:8` → `I5:6;7:8`,
    `I<root>;5:6` → `5:6`, or the nearest shorter address below), those the root holds on it or below it, and its own,
    each layer's fields merged; listed
    in one pinned order, its own id first, then the rest by id, each layer's fields sorted (Figma's order for a
    detached copy cannot be read without detaching). Anywhere else its own, as Figma lists them. */
-/** @param {any} n @returns {Promise<{ id: string, list: { id: string, overriddenFields: string[] }[] }>} */
+/** @param {any} n @returns {Promise<{ id: string, list: { id: string, overriddenFields: string[] }[], cp: any }>} */
 async function overridesOf(n) {
   const pre = liveRoot && 'I' + liveRoot.id + ';';
-  if (!pre || typeof n.id !== 'string' || !n.id.startsWith(pre)) return { id: n.id, list: n.overrides };
+  if (!pre || typeof n.id !== 'string' || !n.id.startsWith(pre)) return { id: n.id, list: n.overrides, cp: null };
   const back = (/** @type {string} */ id) => {
     if (!id.startsWith(pre)) return id;
     const rest = id.slice(pre.length).split(';');
@@ -2581,7 +2568,7 @@ async function overridesOf(n) {
     for (const f of ov.overriddenFields) /** @type {Set<string>} */ (by.get(id)).add(f);
   }
   const ids = [...by.keys()].sort((a, b) => (a === self ? -1 : b === self ? 1 : a < b ? -1 : a > b ? 1 : 0));
-  return { id: self, list: ids.map((id) => ({ id, overriddenFields: [.../** @type {Set<string>} */ (by.get(id))].sort() })) };
+  return { id: self, list: ids.map((id) => ({ id, overriddenFields: [.../** @type {Set<string>} */ (by.get(id))].sort() })), cp };
 }
 
 /* Annotation categories by id, read once a run: a note names its category
@@ -2972,8 +2959,13 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
       props[bare(k)] = cp.type === 'INSTANCE_SWAP' && typeof cp.value === 'string' ? await swapName(cp.value) : cp.value;
     }
     o.props = props;
-    // a nested instance the component exposes (Figma's exposed instances): its props are the component's to pass on
-    try { if (n.isExposedInstance || (await exposedInComponent(n))) o.exposed = true; } catch (e) { /* an API without it records nothing */ }
+    // (its overrides, and inside a flipped variant its counterpart in the component, below)
+    const ovs = await overridesOf(n);
+    // a nested instance the component exposes (Figma's exposed instances): its props are the component's to pass on.
+    // Inside a flipped variant Figma says none of the root's own nested instances is exposed, only the component's
+    // layer does, so a flipped tree recorded none where its unflipped variant recorded one, and a drawing exposing it
+    // read as a difference (a navigation rail's FAB in each tree with Show Menu off, 0.115.0): there its counterpart's
+    try { if (n.isExposedInstance || (ovs.cp && ovs.cp.isExposedInstance === true)) o.exposed = true; } catch (e) { /* an API without it records nothing */ }
     // an instance is its component's spec — unless something inside it was
     // overridden, in which case the overridden layers are walked so the
     // override is in the snapshot rather than hidden behind the name. The
@@ -2985,7 +2977,6 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // (a plugin's data is no override of how anything looks, wherever it is set: Figma lists it among an instance's
     // overridden fields, even once cleared, so a drawing's own mark on what it placed walked every icon it drew, each
     // read with its component's glyph and colour where the library's instance walked nothing (2026-12-02))
-    const ovs = await overridesOf(n);
     const overrides = ovs.list.map((ov) => ({ id: ov.id, overriddenFields: ov.overriddenFields.filter((f) => f !== 'pluginData') }))
       .filter((ov) => ov.overriddenFields.some((f) => ov.id !== ovs.id || !own.includes(f)));
     // An instance whose component exposes nested instances is walked too,
