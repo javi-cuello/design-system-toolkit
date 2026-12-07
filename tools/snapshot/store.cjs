@@ -827,10 +827,12 @@ function unmarked(b, a) {
   if (b.type !== 'INSTANCE' || !Array.isArray(b.overrides) || !b.overrides.some((o) => String(o).split(',').includes('pluginData'))) return;
   const left = b.overrides.map((o) => String(o).split(',').filter((f) => f !== 'pluginData').join(',')).filter(Boolean);
   // (an entry that held the data beside only the instance's own props, name or visibility: the later walk drops it
-  // where it is the instance's own, which the record cannot tell from a layer's, so it goes only where the later agrees)
+  // where it is the instance's own, which the record cannot tell from a layer's, so it goes only where the later agrees.
+  // Left: such an entry on a layer inside, where the later records no override, reads as the instance's own and is
+  // hidden; and an earlier list cut at eight, or own entries of both kinds mixed, say a change that is not one)
   const own = (o) => o.split(',').every((f) => OWN_ONLY.includes(f));
   const bare = b.overrides.filter((o) => { const f = String(o).split(','); return !(f.includes('pluginData') && own(f.filter((x) => x !== 'pluginData').join(','))); }).map((o) => String(o).split(',').filter((f) => f !== 'pluginData').join(',')).filter(Boolean);
-  const same = a && a.type === 'INSTANCE' && (a.overrides ? [left, bare].some((l) => JSON.stringify(l) === JSON.stringify(a.overrides)) : left.every(own));
+  const same = a && a.type === 'INSTANCE' && (a.overrides ? [left, bare].some((l) => JSON.stringify(l) === JSON.stringify(a.overrides)) : !bare.length);
   if (!same) { if (left.length) b.overrides = left; else delete b.overrides; return; }
   if (a.overrides) b.overrides = a.overrides; else delete b.overrides;
   if (a.children === undefined) delete b.children;
@@ -914,7 +916,7 @@ function diff(before, after) {
       components.renamed.push({ from: x.name, to: y.name, id: x.id || x.key || null, folder: to, ...(fields.length && { fields, notes }) });
       continue;
     }
-    if (jsonOf(x) === jsonOf(y) || jsonOf(asRead(x)) === jsonOf(asRead(y)) || samePlaced(x, y, unrecordedIn(x))) continue;
+    if (sameRead(x, y, unrecordedIn(x))) continue;
     components.changed.push(to);
     components.fields[to] = specFields(x, y);
     components.detail[to] = specNotes(x, y, known, names);
@@ -936,12 +938,15 @@ function diff(before, after) {
    its cloud (measured 2026-12-07, one library, 47 components: a list's items "- " in one and "1. " in the other, a
    trailing space, a doubled space or a closing blank line in one), so a list item's marker, a run of spaces and the
    blank lines that end it are no change; any word is, and a line break. */
-const readText = (x) => String(x || '').split('\n').map((l) => l.replace(/^(\s*)(?:[-*•]|\d+[.)])\s+/, '$1• ').replace(/[ \t]+/g, ' ').replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
+const readText = (x) => String(x || '').split('\n').map((l) => l.replace(/^(\s*)(?:[-*•]|\d{1,2}[.)])\s+/, '$1• ').replace(/(\S)[ \t]+/g, '$1 ').replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
 const sameText = (a, b) => readText(a) === readText(b);
 // (an object's keys in order, for comparing what is keyed by name)
 const byKey = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]])) : o);
+// (whether two specs are one as read: placed the same, their descriptions and instances' props compared as read; one
+// owner for diff and the write's count)
+const sameRead = (x, y, drop) => jsonOf(x) === jsonOf(y) || samePlaced(asRead(x), asRead(y), drop);
 // (a spec as a reader compares it, for whether it changed at all: its description read, each instance's props by name)
-const asRead = (x) => { if (!x) return x; const c = JSON.parse(JSON.stringify(x)); if ('description' in c) c.description = readText(c.description); const t = (n) => { if (n && n.type === 'INSTANCE' && n.props) n.props = byKey(n.props); for (const k of n ? n.children || [] : []) t(k); }; for (const v of [c.default, ...(c.variants || [])]) t(v); return c; };
+const asRead = (x) => { if (!x) return x; let c; try { c = JSON.parse(JSON.stringify(resolve(x))); } catch { c = JSON.parse(JSON.stringify(x)); } if ('description' in c) c.description = readText(c.description); const t = (n) => { if (n && n.type === 'INSTANCE' && n.props) n.props = byKey(n.props); for (const k of n ? n.children || [] : []) t(k); }; for (const v of [c.default, ...(c.variants || [])]) t(v); return c; };
 function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b && b.name]) {
   const out = [];
   const j = (x) => JSON.stringify(x === undefined ? null : x);
@@ -1131,7 +1136,7 @@ function specFields(a, b, ignore = [], known = null) {
     const [va, vb] = pairCollections(v0, v1);
     // `known` (the grade's): a field the old snapshot never recorded is left out on both sides
     const drop = (o) => { const c = { ...o }; delete c.index; for (const k of ignore) delete c[k]; if (known) for (const k of Object.keys(c)) if (k !== 'children' && k !== 'bindings' && !known.has(k)) delete c[k]; if (known && c.bindings) c.bindings = Object.fromEntries(Object.entries(c.bindings).filter(([k]) => known.has(`bindings.${k}`))); return c; };
-    const walk = (tree) => { const paths = [], binds = {}, rest = {}; layerPaths(tree, (n, p) => { paths.push(p); const { children, bindings, ...other } = drop(n); binds[p] = j(bindings); rest[p] = j(other); }); return { paths: paths.sort(), binds, rest }; };
+    const walk = (tree) => { const paths = [], binds = {}, rest = {}; layerPaths(tree, (n, p) => { paths.push(p); const { children, bindings, ...other } = drop(n); if (n.type === 'INSTANCE' && other.props) other.props = byKey(other.props); binds[p] = j(bindings); rest[p] = j(other); }); return { paths: paths.sort(), binds, rest }; };
     const wa = walk(va), wb = walk(vb);
     if (j(wa.paths) !== j(wb.paths)) layers = true;
     for (const p of wa.paths) if (p in wb.binds && wa.binds[p] !== wb.binds[p]) bindings = true;
@@ -1390,7 +1395,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     // (still written, but not counted changed where only each layer's place among its parent's children moved, or a
     // field of SINCE the stored one never recorded arrived)
     const drop = was ? unrecordedIn(was) : [];
-    if (writeIfChanged(file, text(spec)) && (!was || !samePlaced(was, spec, drop))) changed.push(was ? s : `${s} (new)`);
+    if (writeIfChanged(file, text(spec)) && (!was || !sameRead(was, spec, drop))) changed.push(was ? s : `${s} (new)`);
     // the contract, derived beside it on every snapshot (tools/component-contract); one
     // that cannot be derived is named and never costs the snapshot
     // one that cannot be derived leaves no old contract behind to be read as current

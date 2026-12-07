@@ -540,6 +540,7 @@ test('a walk release\'s arrival: a set\'s own stroke and a plugin\'s data (0.108
   assert.ok(!quiet(of('0.107.0', plain, icon(['fills,pluginData'], true)), of('0.116.0', plain, icon(['fills,opacity'], true))), 'an override the later gained is still said');
   assert.ok(quiet(of('0.107.0', plain, icon(['name,pluginData', 'fillStyleId,fills'], true)), of('0.116.0', plain, icon(['fillStyleId,fills'], true))), '…an own entry that held only the data beside its name is no change where the later dropped it');
   assert.ok(!quiet(of('0.107.0', plain, icon(['name', 'fillStyleId,fills'], true)), of('0.116.0', plain, icon(['fillStyleId,fills'], true))), '…one that never held the data still is');
+  assert.ok(!quiet(of('0.107.0', plain, icon(['pluginData', 'visible'], true)), of('0.116.0', plain, icon())), '…and a layer\'s own entry beside one that held only the data is said, the later recording none (review round 1)');
 });
 
 // 2026-12-07: Figma writes one description's markdown differently in its desktop app and its cloud, and hands an
@@ -554,6 +555,12 @@ test('a description written differently by Figma, and an instance\'s props in an
   assert.ok(!quiet(of('Use it. One', p), of('Use it.\nOne', p)), 'a line break is a change');
   assert.ok(quiet(of('x', p), of('x', { 'Show icon': false, Label: 'A' })), 'an instance\'s props in another order');
   assert.ok(!quiet(of('x', p), of('x', { 'Show icon': true, Label: 'A' })), 'a prop\'s value is a change');
+  assert.ok(!quiet(of('2026. was a year', p), of('2027. was a year', p)), 'a year opening a line is a word (review round 1)');
+  assert.ok(!quiet(of('- a\n  - b', p), of('- a\n    - b', p)), 'a nested item\'s depth is a change');
+  // (review round 1: a second variant stored as a delta, and a description said otherwise beside a layer moved in place)
+  const two = (description, props, at) => ({ tokens: TOKENS, specs: { chip: { ...compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [{ name: 'Dot', type: 'FRAME', w: 2, h: 2, index: 0 }, { name: 'Item', type: 'INSTANCE', w: 8, h: 8, instanceOf: 'Item', props: { Label: 'B', 'Show icon': true } }] }, { name: 'Type=B', type: 'COMPONENT', w: 40, h: 20, children: [{ name: 'Dot', type: 'FRAME', w: 2, h: 2, index: at }, { name: 'Item', type: 'INSTANCE', w: 8, h: 8, instanceOf: 'Item', props }] }] }), description } } });
+  assert.ok(quiet(two('x', p, 0), two('x', { 'Show icon': false, Label: 'A' }, 0)), 'props in another order in a variant stored as a delta');
+  assert.ok(quiet(two('- a', p, 0), two('1. a', p, 1)), 'a description said otherwise beside a layer\'s place moved');
 });
 
 // 2026-12-07: 0.115.0 records, in a flipped tree, the nested instances its component exposes (Figma says so only on the
