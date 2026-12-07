@@ -229,6 +229,12 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     ok('a part stores its unanswered count only once its holder is written, so a part that fails writing it leaves the count as it was', failed && tmp.getSharedPluginData(NS, 'unanswered') === '0');
     await run(partCode(steps.at(-1)));
     ok('…and one that writes it leaves its own', tmp.getSharedPluginData(NS, 'unanswered') === '1');
+    // the imports' strikes are carried from part to part as the lookups' are: a part takes three and leaves three, so an
+    // import no one here may see is waited for three times a run, not three times a part (review, 2026-12-07)
+    tmp.setSharedPluginData(NS, 'importsTimedOut', '3');
+    await run(partCode(steps.at(-1)));
+    ok('…and the imports\' strikes are taken from the part before and left for the next', tmp.getSharedPluginData(NS, 'importsTimedOut') === '3');
+    tmp.setSharedPluginData(NS, 'importsTimedOut', '0');
     tmp.setSharedPluginData(NS, 'unanswered', was);
   }
   const head = top;
@@ -533,7 +539,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const heldU = (i) => (i === 0 ? { tokens: { _meta: {} }, sets: ['s1'], unanswered: 0, iconSets: [] } : { sets: ['s1'], components: [{ name: 'c1', slots: { A: { preferred: ['kx'], preferredNames: [null] } } }], unrecorded: [], unanswered: 1, unread: [{ id: 'kx', kind: 'component' }], unreadable: [] });
   const asks = [];
   const withRest = async (url) => {
-    if (!url.includes('/nodes?')) { asks.push(url); return { status: 403, ok: false, json: async () => null, text: async () => '', headers: { get: () => null } }; }
+    if (!url.includes('/nodes?')) { asks.push(url); return { status: 403, ok: false, json: async () => ({ status: 403, message: "You don't have permission to view this component set." }), text: async () => '', headers: { get: () => null } }; }
     const a = decodeURIComponent(new URL(url).searchParams.get('ids')).split(',');
     return { status: 200, ok: true, json: async () => ({ name: 'Lib', nodes: Object.fromEntries(a.map((id) => [id, { document: { id, sharedPluginData: { [NS]: { n: '1', c0: JSON.stringify(heldU(two.indexOf(id))) } }, children: [] } }])) }) };
   };
@@ -600,14 +606,16 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
 { // an import Figma's app never answered is asked of the REST API (2026-12-07: a slot's preferred sets from a library this
   // account cannot see hung every import in the desktop app; the cloud says "not found" at once)
   const urls = [];
-  const answers = { 'component_sets/k1': [403], 'component_sets/k2': [404], 'components/k2': [200, { meta: { name: 'Size=Small', containing_frame: { containingComponentSet: { name: 'Pictogram' } } } }], 'component_sets/k3': [500] };
+  const seen = { status: 403, message: "You don't have permission to view this component set." };
+  const answers = { 'component_sets/k1': [403, seen], 'component_sets/k4': [403, { status: 403, message: 'Invalid token' }], 'component_sets/k5': [429], 'component_sets/k2': [404], 'components/k2': [200, { meta: { name: 'Size=Small', containing_frame: { containingComponentSet: { name: 'Pictogram' } } } }], 'component_sets/k3': [500] };
   const send = async (url) => { const k = url.replace('https://api.figma.com/v1/', ''); urls.push(k); const [status, body] = answers[k] || [404]; return { status, ok: status === 200, json: async () => body, text: async () => '', headers: { get: () => null } }; };
+  const sleep = async () => {};
   const make = (lookups) => {
     const p = { tokens: { _meta: { variablesUnanswered: lookups.length, unansweredLookups: lookups.slice(0, 40) } }, components: [{ name: 'Empty state', slots: { Art: { preferred: ['k1', 'k2', 'k3'], preferredNames: [null, null, null] } } }] };
     return Object.defineProperty(p, 'lookups', { value: lookups, enumerable: false, configurable: true });
   };
   const p = make([{ id: 'k1', kind: 'component' }, { id: 'k2', kind: 'component', notAsked: true }, { id: 'k1', kind: 'component' }, { id: 'v1', kind: 'variable' }, { id: 'k3', kind: 'component' }]);
-  const r = await settleUnseen(p, { token: 't', send });
+  const r = await settleUnseen(p, { token: 't', send, sleep });
   ok('a component no one here may see (403), or that names nothing, is settled: its name stays null, its lookups leave the count', r.settled === 3 && p.tokens._meta.variablesUnanswered === 2, JSON.stringify(r) + JSON.stringify(p.tokens._meta));
   ok('…one the API names takes the name an import gives (a variant by its set), the never-asked one too', JSON.stringify(p.components[0].slots.Art.preferredNames) === '[null,"Pictogram",null]' && r.named === 1);
   ok('…one the API answers otherwise (500), and a variable, stay unanswered and listed', JSON.stringify(p.tokens._meta.unansweredLookups.map((x) => x.id)) === '["v1","k3"]');
@@ -615,6 +623,15 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const all = make([{ id: 'k1', kind: 'component' }]);
   await settleUnseen(all, { token: 't', send });
   ok('…and with every lookup settled the payload says none went unanswered', !('variablesUnanswered' in all.tokens._meta) && !('unansweredLookups' in all.tokens._meta));
+  // a 403 Figma gives a bad token, or one short of a scope, settles nothing: no name hidden as none
+  const bad = make([{ id: 'k4', kind: 'component' }]);
+  ok('…a 403 that is not "no permission to view" (a bad token) stays unanswered', (await settleUnseen(bad, { token: 't', send, sleep })).settled === 0 && bad.tokens._meta.variablesUnanswered === 1);
+  // a 429 that outlasts its tries is raised, never passed over
+  const limitedOut = await settleUnseen(make([{ id: 'k5', kind: 'component' }, { id: 'k1', kind: 'component' }]), { token: 't', send, sleep }).then(() => 'passed over', (e) => e.status);
+  ok('…a 429 that outlasts the shared rule\'s tries is raised', limitedOut === 429);
+  // a one-holder run's own list, `unread`, is read whole, past the 40 its tokens say
+  const one = { tokens: { _meta: { variablesUnanswered: 41, unansweredLookups: Array.from({ length: 40 }, () => ({ id: 'k1', kind: 'component' })) } }, components: [], unread: Array.from({ length: 41 }, () => ({ id: 'k1', kind: 'component' })) };
+  ok('…and a one-holder run settles its whole list, past the 40 it says', (await settleUnseen(one, { token: 't', send, sleep })).settled === 41 && !('variablesUnanswered' in one.tokens._meta));
   const none = { tokens: { _meta: {} }, components: [] }; urls.length = 0;
   ok('…and a run with none unanswered asks nothing', (await settleUnseen(none, { token: 't', send })).settled === 0 && !urls.length);
 }

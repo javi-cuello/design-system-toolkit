@@ -903,6 +903,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   fw.importComponentByKeyAsync = () => new Promise(() => {});
   const named = await vm.runInContext("preferredName", vctx)({ type: "COMPONENT", key: "far" });
   ok("a component import Figma never answers names nothing and is counted unanswered, never stored as a plain null", named === null && vm.runInContext("unanswered", vctx) === 1);
+  ok("…a strike on the imports' own count, none on the lookups'", vm.runInContext("importsTimedOut", vctx) === 1 && vm.runInContext("timedOut", vctx) === 0);
   delete fw.importComponentByKeyAsync;
   // 0.118.0: imports strike on their own count: three hung imports (a key no one here may see, which Figma's app leaves
   // unanswered) stopped every variable lookup after them; lookups that hung stop no import

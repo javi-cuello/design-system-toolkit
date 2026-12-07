@@ -304,8 +304,8 @@ export function sized(plan, limit = LIMIT) {
 const HANDOVER = `
 const __put = (k, v) => { const s = scratch(); for (const f of s.children.filter((x) => x.name === 'handover ' + k)) f.remove(); const t = JSON.stringify(v), f = figma.createFrame(); f.name = 'handover ' + k; s.appendChild(f); let i = 0; do { f.setSharedPluginData('${NS}', 'c' + i, t.slice(i * ${CHUNK}, (i + 1) * ${CHUNK})); i++; } while (i * ${CHUNK} < t.length); f.setSharedPluginData('${NS}', 'n', String(i)); };
 const __get = (k, d) => { const f = scratch().children.find((x) => x.name === 'handover ' + k), n = f ? Number(f.getSharedPluginData('${NS}', 'n')) || 0 : 0; if (!n) return d; let t = ''; for (let i = 0; i < n; i++) t += f.getSharedPluginData('${NS}', 'c' + i); return JSON.parse(t); };`;
-const LEAVE = `scratch().setSharedPluginData('${NS}', 'unanswered', String(unanswered)); scratch().setSharedPluginData('${NS}', 'timedOut', String(timedOut)); __put('missed', [...missed]);`;
-const TAKE = `const __from = unanswered = Number(scratch().getSharedPluginData('${NS}', 'unanswered')) || 0; timedOut = Number(scratch().getSharedPluginData('${NS}', 'timedOut')) || 0;
+const LEAVE = `scratch().setSharedPluginData('${NS}', 'unanswered', String(unanswered)); scratch().setSharedPluginData('${NS}', 'timedOut', String(timedOut)); scratch().setSharedPluginData('${NS}', 'importsTimedOut', String(importsTimedOut)); __put('missed', [...missed]);`;
+const TAKE = `const __from = unanswered = Number(scratch().getSharedPluginData('${NS}', 'unanswered')) || 0; timedOut = Number(scratch().getSharedPluginData('${NS}', 'timedOut')) || 0; importsTimedOut = Number(scratch().getSharedPluginData('${NS}', 'importsTimedOut')) || 0;
 for (const id of __get('missed', [])) { missed.add(id); varCache[id] = null; colCache[id] = null; }
 const __shared = __get('shared', null); if (__shared) sharedNames = new Set(__shared);`;
 /* The run and call bridged says to a call (globalThis.__RUN, a global since a part runs the stored walk as a new
@@ -559,21 +559,27 @@ const withLookups = (lookups, payload) => Object.defineProperty(payload, 'lookup
    see, hung every import, and the breaker left 290 more lookups unasked). Each such lookup is settled: its name stays
    null, as an answered import's would be, and it leaves the count the store refuses on. One the API names takes that
    name, as the import names it (a variant by its set). Any other answer leaves it unanswered. */
-export async function settleUnseen(payload, { token, send = globalThis.fetch } = {}) {
+export async function settleUnseen(payload, { token, send = globalThis.fetch, sleep } = {}) {
   const meta = payload.tokens && payload.tokens._meta;
   if (!meta || !meta.variablesUnanswered) return { settled: 0, named: 0 };
-  const lookups = payload.lookups || meta.unansweredLookups || [];
+  // (a run in parts lists every lookup; one holder lists what the plugin kept, `unread`, else the 40 it says)
+  const lookups = payload.lookups || payload.unread || meta.unansweredLookups || [];
   const keys = [...new Set(lookups.filter((x) => x.kind === 'component').map((x) => x.id))];
   const answer = new Map();
   const ask = async (kind, key) => {
-    const r = await limited(() => send(`https://api.figma.com/v1/${kind}/${key}`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(30000) }), { what: `${kind} ${key}` });
-    return { status: r.status, body: r.ok ? await r.json() : null };
+    const r = await limited(() => send(`https://api.figma.com/v1/${kind}/${key}`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(30000) }), { what: `${kind} ${key}`, ...(sleep && { sleep }) });
+    return { status: r.status, body: await r.json().catch(() => null) };
   };
+  // (a 429 that outlasts the shared rule's tries is raised, never passed over at full speed; any other failure leaves
+  // the key unanswered)
+  const tried = (p) => p.catch((e) => { if (e && e.status === 429) throw e; return null; });
   for (const key of keys) {
-    let r = await ask('component_sets', key).catch(() => null);
-    if (r && r.status === 404) r = await ask('components', key).catch(() => null);
+    let r = await tried(ask('component_sets', key));
+    if (r && r.status === 404) r = await tried(ask('components', key));
     if (!r) continue;
-    if (r.status === 403 || r.status === 404) answer.set(key, null);
+    // (a 403 settles only as Figma says it of a key this account may not view: one for a token short of a scope, or a
+    // bad token, says otherwise and stays unanswered, never a name hidden as none)
+    if (r.status === 404 || (r.status === 403 && /permission to view/i.test(String(r.body && r.body.message)))) answer.set(key, null);
     else if (r.status === 200 && r.body && r.body.meta) { const m = r.body.meta, f = m.containing_frame || {}; answer.set(key, (f.containingComponentSet && f.containingComponentSet.name) || m.name || null); }
   }
   if (!answer.size) return { settled: 0, named: 0 };
@@ -737,7 +743,7 @@ export async function read(fileKey, ids, token, { got = new Map(), per = PER_REA
   // the file read is the one the payload names, whether or not the cloud gave the run its key
   if (payload.tokens && payload.tokens._meta) payload.tokens._meta.fileKey ||= fileKey;
   // (each component import Figma's app left unanswered, asked of the REST API: settleUnseen)
-  await settleUnseen(payload, { token, send });
+  await settleUnseen(payload, { token, send, sleep });
   return payload;
 }
 

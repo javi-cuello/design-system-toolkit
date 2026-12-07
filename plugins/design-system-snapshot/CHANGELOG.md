@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.118.0] - 2026-12-07
 ### Changed
-- **A component's import strikes on its own count.** Figma's desktop app leaves unanswered an import of a key no one here may see (a slot's preferred component from a library this account cannot open; the cloud says "not found" at once), and three such imports stopped every variable lookup after them: 305 lookups unasked in one library's run. Imports now give up after three of their own, lookups after three of theirs. The run's Node side asks the REST API about each import left unanswered (`settleUnseen`, tools/snapshot/mcp.mjs) and settles a 403 or 404 as no name.
+- **A component's import strikes on its own count.** Figma's desktop app leaves unanswered an import of a key no one here may see (a slot's preferred component from a library this account cannot open; the cloud says "not found" at once), and three such imports stopped every variable lookup after them: 305 lookups unasked in one library's run. Imports now give up after three of their own, lookups after three of theirs. The run's Node side asks the REST API about each import left unanswered (`settleUnseen`, tools/snapshot/mcp.mjs) and settles a 404, or a 403 Figma gives as no permission to view, as no name (a 403 for a bad token or a missing scope stays unanswered). The imports' strikes are carried from part to part, as the lookups' are, so an unseen key is waited for three times a run.
 
 ## [0.117.1] - 2026-12-07
 ### Fixed
