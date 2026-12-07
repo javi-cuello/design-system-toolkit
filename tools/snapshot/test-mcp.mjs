@@ -92,11 +92,33 @@ const plan = [
   { index: 4, name: 'Chip', sets: [{ id: '4:1', walks: 100 }, { id: '4:2', walks: 1000 }, { id: '4:3', walks: 450 }] },
 ];
 const parts = sized(plan, 1500);
-ok(`parts are sized at the limit given (1500 here), a set over the limit alone, the plan's order kept; a part names its sets only where it takes part of a page`,
-  JSON.stringify(parts.map((p) => [p.pages, p.scope])) === JSON.stringify([[[1], null], [[2], null], [[4], ['4:1', '4:2']], [[4], ['4:3']]]) && parts.map((p) => p.walks).join() === '1000,4000,1100,450');
+ok(`parts are sized at the limit given (1500 here), a set over the limit walked in even slices of its walks, each a part, the plan's order kept; a part names its sets only where it takes part of a page`,
+  JSON.stringify(parts.map((p) => [p.pages, p.scope, p.slice || null])) === JSON.stringify([[[1], null, null], [[2], ['2:1'], { '2:1': [0, 1334] }], [[2], ['2:1'], { '2:1': [1334, 2668] }], [[2], ['2:1'], { '2:1': [2668, 4000] }], [[4], ['4:1', '4:2'], null], [[4], ['4:3'], null]]) && parts.map((p) => p.walks).join() === '1000,1334,1334,1332,1100,450', JSON.stringify(parts));
 const made = calls(plan);
-ok('the calls are the tokens call, the store call with the first part, then one call a part', made.length === 7 && made[0].call === 'tokens' && /storing the walk/.test(made[1].call) && /^part 6 of 6: 450 walks on page 4$/.test(made[6].call));
-ok(`parts default to ${LIMIT} walks, and a set over that, which no part size splits, is named in its call as one that may run Figma out of memory`, LIMIT === 500 && made.filter((c) => /cannot be split/.test(c.call)).map((c) => c.call.split(':')[0]).join() === 'part 3 of 6,part 5 of 6');
+ok('the calls are the tokens call, the store call with the first part, then one call a part', made.length === 15 && made[0].call === 'tokens' && /storing the walk/.test(made[1].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[14].call), made.map((c) => c.call));
+ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, each call saying which walks of the set it takes (2026-12-07: the cloud ends a call at about 200 s)`, LIMIT === 500 && made.filter((c) => /of one set/.test(c.call)).length === 10 && /^part 3 of 14: walks 1–500 of 4000 of one set on page 2$/.test(made[3].call) && !made.some((c) => /cannot be split/.test(c.call)), made.map((c) => c.call));
+{ // a set's slices joined in order into one set, its walks concatenated; a gap or a missing first slice refused
+  const head = { tokens: { _meta: {} }, sets: ['2:1', '4:1'], unanswered: 0, iconSets: [] };
+  const sl = (from, to, names, of = 4) => ({ sets: ['2:1'], unrecorded: [], unreadable: [], unanswered: 1, components: [{ id: '2:1', name: 'Table', props: {}, variants: names.map((name) => ({ name })), slice: [from, to, of] }] });
+  const other = { sets: ['4:1'], unrecorded: [], unreadable: [], unanswered: 0, components: [{ id: '4:1', name: 'Chip', variants: [{ name: 'A' }] }] };
+  const j = join([sl(2, 4, ['c', 'd']), head, other, sl(0, 2, ['a', 'b'])]);
+  ok('join: a set\'s slices, collected in any order, become one set with its walks in order, no slice left on it', j.components.length === 2 && j.components[0].variants.map((v) => v.name).join() === 'a,b,c,d' && !('slice' in j.components[0]) && j.tokens._meta.variablesUnanswered === 2, JSON.stringify(j.components));
+  let gap = null; try { join([head, other, sl(0, 2, ['a', 'b']), sl(3, 4, ['d'])]); } catch (e) { gap = e.message; }
+  ok('…slices that leave walks unwalked are refused, naming them', /leave walks 3–3 unwalked/.test(gap || ''), gap);
+  let first = null; try { join([head, other, sl(2, 4, ['c', 'd'])]); } catch (e) { first = e.message; }
+  ok('…and a set whose first slice never ran is refused', /walks 1–2 were never walked/.test(first || ''), first);
+  let tail = null; try { join([head, other, sl(0, 2, ['a', 'b'])]); } catch (e) { tail = e.message; }
+  ok('…and one whose last slice never ran (review: a missing tail passed as a set short of walks)', /walks 3–4 were never walked/.test(tail || ''), tail);
+  let short = null; try { join([head, other, sl(0, 2, ['a']), sl(2, 4, ['c', 'd'])]); } catch (e) { short = e.message; }
+  ok('…and a slice that walked fewer than its count', /walked 1 of its 2 walks/.test(short || ''), short);
+  let dup = null; try { join([head, other, sl(0, 2, ['a', 'b']), sl(0, 2, ['a', 'b']), sl(2, 4, ['c', 'd'])]); } catch (e) { dup = e.message; }
+  ok('…and a slice collected twice is said walked twice, its walks in order (review round 2)', /walks 1–2 were walked twice/.test(dup || ''), dup);
+  let moved = null; try { join([head, other, sl(0, 2, ['a', 'b'], 4), sl(2, 4, ['c', 'd'], 5)]); } catch (e) { moved = e.message; }
+  ok('…and a set whose count changed between its slices', /changed between the plan and its parts/.test(moved || ''), moved);
+  const unread = (u) => ({ sets: ['2:1'], unrecorded: [], unreadable: [u], unanswered: 0, components: [] });
+  const ju = join([head, other, unread({ name: 'Table', page: 'T' }), unread({ name: 'Table', page: 'T' })]);
+  ok('…and a set no slice could read is one part, its unreadable entry said once (review: refused as walked twice)', ju.components.length === 1 && ju.unreadable.length === 1, JSON.stringify(ju.unreadable));
+}
 const every = [planCode(), ...made.map((c) => c.code)];
 ok(`every call fits use_figma's ${CAP} characters, and holds no \\u or \\\\ escape`, every.every((c) => c.length <= CAP && !/\\u|\\\\/.test(c)));
 // the file's settings, as the router sends the plugin them, are put in every call where the plugin declares them
