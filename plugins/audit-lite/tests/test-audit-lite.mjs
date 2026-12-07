@@ -29,6 +29,8 @@ const r = await checkFacts({ pages: FX.pages }, LITE.tokens, LITE.scales, [], as
 const found = r.audited.reduce((n, s) => n + s.candidates.length, 0);
 ok('the fixture raises candidates under the house settings', found > 0, 'found ' + found);
 ok('no page filter, so every page is walked', !('componentPages' in LITE.tokens));
+{ const src = fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8'), m = src.match(/^const KBLOCKS = (\{.*\});$/m);
+  ok("the scanner's kind checks have the knowledge base's component pages (KBLOCKS), as a dashboard scan does", !!(m && JSON.parse(m[1]).checkbox)); }
 const DOC = path.join(HERE, 'fixtures/design-system-context.md');
 const MD = fs.readFileSync(DOC, 'utf8');
 const unsetIn = (md) => (md.split('- Not set, so their checks did not run:')[1] || '').split('\n- ')[0];

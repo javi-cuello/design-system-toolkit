@@ -36,6 +36,10 @@ const tokens = flatSettings(house, {});
 delete tokens.componentPages;
 
 const scanner = read(`${SCANNER}/audit.js`);
+// the knowledge base's component pages, which the scanner's kind checks read as KBLOCKS (a form control's border, the
+// Accessibility section), as the dashboard's service sends them ahead of a live scan
+const { componentBlocks } = await import(path.join(ROOT, 'tools/shared/kb-facts.mjs'));
+const KBLOCKS = componentBlocks(ROOT);
 const foundations = read(`${FOUNDATIONS}/foundations.js`);
 // The settings the scanner reads that the house does not set: each one's check is skipped, and the report says which.
 // A derived key (the page filter, the excluded sections) is not a check, so it is not listed.
@@ -90,7 +94,7 @@ const readers = [
   `const SECTIONS = ${JSON.stringify(projects.SECTIONS)};`,
   own('esc', projects.esc),
   'const housePreferences = () => LITE.naming;',
-  ...['fenced', 'cells', 'walkRulings', 'rulingKey', 'rulingsOf', 'flatSettings'].map((n) => own(n, projects[n])),
+  ...['fenced', 'cells', 'walkRulings', 'rulingKey', 'rulingsOf', 'a11yLevelOf', 'flatSettings'].map((n) => own(n, projects[n])),
 ].join('\n');
 // The judge's conventions and rulings lines, as the dashboard derives them.
 const judgeRules = read('tools/figma-audit/judge-rules.mjs').replace(/^export /gm, '');
@@ -154,6 +158,7 @@ ${screensSrc}
 
 const block = `/* audit-lite generated start — written by plugins/audit-lite/sync.mjs from ${SCANNER}, ${FOUNDATIONS}/foundations.js, ${REGISTRY_FILE}, tools/figma-audit/stages.mjs, ${LIBRARY_FILE}, ${OWNS_FILE}, ${live[0].gather.script}, skills/figma-components-audit/scripts/probes.js, ${screensStage.gather.script}, ${SCREENS_SKILL}, ${REFERENCES}/conventions-universal.md, tools/snapshot/projects.cjs, tools/figma-audit/judge-rules.mjs, skills/figma-context-capture/assets/context-template.md, standards/audit-settings.json, standards/naming-preferences.json, instructions.md, report.html, and the audit dashboard's words and tokens (tools/docs-site/src/dashboard, stock-ui); never edit by hand */
 const LITE = ${JSON.stringify(LITE)};
+const KBLOCKS = ${JSON.stringify(KBLOCKS)};
 ${readers}
 ${judgeRules}
 ${probes}

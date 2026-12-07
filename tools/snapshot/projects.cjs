@@ -886,6 +886,8 @@ function codeProfile(house, fw) {
   };
 }
 
+// The WCAG level an accessibility target names (`WCAG 2.2 AA`, `wcag 2.1 aaa`), as a word of its own; null for none
+function a11yLevelOf(target) { const m = String(target || '').match(/(?<![\w])(a{1,3})(?![\w])/i); return m ? m[1].toUpperCase() : null; }
 function flatSettings(house, lib, naming = {}, a11yTarget = null) {
   const t = Object.assign({}, housePreferences(), naming);
   for (const sec of SECTIONS) Object.assign(t, house[sec] || {}, lib[sec] || {});
@@ -895,8 +897,7 @@ function flatSettings(house, lib, naming = {}, a11yTarget = null) {
   // which components keys the library states itself, so a minimum it states is held as its own, not as the house's reference
   t.stated = Object.keys(lib.components || {});
   if (typeof t.a11yTarget === 'string') {
-    const m = t.a11yTarget.match(/(?<![\w])(A{1,3})(?![\w])/);
-    t.a11yLevel = m ? m[1] : 'AA';
+    t.a11yLevel = a11yLevelOf(t.a11yTarget) || 'AA';
     const row = (t.wcagLevels || {})[t.a11yLevel];
     if (row) {
       if (t.minTarget == null && row.minTarget != null) t.minTarget = row.minTarget;
@@ -986,6 +987,7 @@ function auditContext(contextDoc, settingsPath = SETTINGS) {
   // the project's WCAG target, one for the project (audit-keys project.a11yTarget); absent or empty, the house's
   const target = settings && settings.a11yTarget;
   if (target != null && typeof target !== 'string') errors.push('audit-settings a11yTarget is not text ("WCAG 2.2 AA")');
+  else if (typeof target === 'string' && target.trim() && !a11yLevelOf(target)) errors.push(`audit-settings a11yTarget "${target}" names no WCAG level (A, AA or AAA), so its minimums cannot be read`);
   for (const key of Object.keys(own)) {
     if (!routed.all.includes(key)) errors.push(`audit-settings names ${key}, which the snapshot-routing block routes with no role`);
   }
@@ -1382,7 +1384,7 @@ function privateRoots() {
   return all.filter((r, i) => all.indexOf(r) === i);
 }
 
-module.exports = { DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>

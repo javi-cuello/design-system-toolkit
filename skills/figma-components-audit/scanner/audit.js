@@ -209,6 +209,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   const A11Y_UNDETERMINED=[];
   const pick=(map,m)=>map[m]||map[""]||map[Object.keys(map)[0]];
   const modesOf=(...maps)=>{ const s=new Set(); for(const x of maps) if(x) for(const k of Object.keys(x)) if(k) s.add(k); return s.size?[...s]:[""]; };
+  // a map with every colour's alpha times k: a layer's opacity, and its ancestors', over its paints
+  const fade=(map,k)=>map&&(k>=1?map:Object.fromEntries(Object.entries(map).map(([m,c])=>[m,Object.assign({},c,{a:def(c.a,1)*k})])));
   const over=(c,g)=>{ const a=def(c.a,1); return {r:c.r*a+g.r*(1-a),g:c.g*a+g.g*(1-a),b:c.b*a+g.b*(1-a)}; };
   const paintModes=async(n,field,pins)=>{
     const ps=Array.isArray(n[field])?n[field]:[]; let i=-1;
@@ -217,7 +219,10 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     const p=ps[i], bv=n.boundVariables&&n.boundVariables[field], al=bv&&[].concat(bv)[i];
     if(al&&al.id){ const t=await resolveVar(al.id);
       if(t&&t.colours){ const out={};
-        for(const [m,c] of Object.entries(t.colours)) if(c&&typeof c.r==="number") out[m]={r:c.r,g:c.g,b:c.b,a:def(c.a,1)};
+        // the paint's own opacity on top of the variable's alpha; a paint whose opacity is only the variable's alpha
+        // carried over (a stored snapshot writes it so) is not counted twice
+        const po=def(p.opacity,1), carried=Object.values(t.colours).some(c=>c&&Math.abs(def(c.a,1)-po)<0.01);
+        for(const [m,c] of Object.entries(t.colours)) if(c&&typeof c.r==="number") out[m]={r:c.r,g:c.g,b:c.b,a:def(c.a,1)*(carried?1:po)};
         const pin=pins&&(pins[t.collectionId]||pins[t.collection]), pm=pin&&((t.modeNames&&t.modeNames[pin])||pin);
         if(pm&&out[pm]) return {"":out[pm]};
         if(Object.keys(out).length) return out; } }
@@ -826,6 +831,10 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       const interactive=!!(SAXIS&&defs[SAXIS]);
       const glyphSet=isIcon(set);
       const nonText={}, onPage={}, ringLow={}, ringThin=[], alone=[]; let unsurfaced=0;
+      // disabled: its disabled axis True, or the state axis at the disabled axis's word (State=Disabled)
+      const disabledVariant=v=>{ if(!TOK.disabledAxis) return false; const q=variantValues(v.name), d=String(TOK.disabledAxis).toLowerCase();
+        return Object.entries(q).some(([k,x])=>(k.toLowerCase()===d&&String(x).toLowerCase()==="true")||(k===SAXIS&&String(x).toLowerCase()===d)); };
+      const privateSet=!!(TOK.internalPrefix&&set.name.replace(/^[^\p{L}\p{N}_]+/u,"").startsWith(TOK.internalPrefix));
       const restOf=v=>{const q=variantValues(v.name);return vs.find(o=>{const r=variantValues(o.name);return r[SAXIS]===SREST&&Object.keys(q).every(k=>k===SAXIS||r[k]===q[k]);});};
       // Focus variant -> its ring layers by path ({colour map, width}), a layer that strokes or rings where its Rest sibling does not
       const rings=new Map();
@@ -839,33 +848,39 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           look(v,""); if(found.size) rings.set(v,found); }
       }
       for(const v of vs){
-        const disabled=!!(TOK.disabledAxis&&(v.name||"").split(",").some(x=>x.trim().toLowerCase()===(TOK.disabledAxis+"=true").toLowerCase()));
-        if(disabled||glyphSet) continue;
+        if(disabledVariant(v)||glyphSet) continue;
+        // an icon beside a text label in an interactive component repeats the label, so 1.4.11 does not ask it to be seen
+        const labelled=interactive&&(function t(n){ return n.visible!==false&&(n.type==="TEXT"||(n.children||[]).some(t)); })(v);
         const hid=new Set();
         for(const h of (v.findAll?v.findAll(x=>x.opacity===0&&b(x,"opacity")):[])){ const t=await resolveVar(h.boundVariables.opacity.id); if(t&&t.zero) hid.add(h); }
         const myRings=rings.get(v)||new Map();
         // what each layer is judged as, and against which surface: `bg` a {mode: colour} map, or null where nothing
         // opaque lies under it inside the component
         const subjects=[];
-        const walkA=async(n,path,bg,pins,into)=>{
+        // `op` is the opacity of the layer and every ancestor, multiplied; `outer` the surface outside the parent
+        const walkA=async(n,path,bg,pins,into,op0=1,outer=null,par=null)=>{
           if(n.type==="SLOT"||n.visible===false||(n.opacity===0&&(!b(n,"opacity")||hid.has(n)))) return;
           const at=path||"/";
+          const op=op0*(n.opacity===0&&b(n,"opacity")?1:def(n.opacity,1)); // a bound 0 is judged as shown
           const pn=n.explicitVariableModes&&Object.keys(n.explicitVariableModes).length?Object.assign({},pins,n.explicitVariableModes):pins;
-          if(n.type==="TEXT"){ const f=await paintModes(n,"fills",pn); if(f&&typeof n.fontSize==="number") into.push({kind:"text",at,name:n.name,fg:[f],bg,large:n.fontSize>=24||(n.fontSize>=18.66&&typeof n.fontWeight==="number"&&n.fontWeight>=700)}); return; }
+          if(n.type==="TEXT"){ const f=fade(await paintModes(n,"fills",pn),op); if(f&&typeof n.fontSize==="number") into.push({kind:"text",at,name:n.name,fg:[f],bg,large:n.fontSize>=24||(n.fontSize>=18.66&&typeof n.fontWeight==="number"&&n.fontWeight>=700)}); return; }
           const ring=myRings.get(at);
-          if(ring) into.push({kind:"ring",at,name:n.name,fg:[ring.stroke?await paintModes(n,"strokes",pn):ring.colour],bg});
+          // a ring drawn past its parent's bounds sits on what is outside the parent, not on the parent's own fill
+          const num=x=>typeof x==="number";
+          const past=!!(par&&[n.x,n.y,n.width,n.height,par.width,par.height].every(num)&&(n.x<0||n.y<0||n.x+n.width>par.width||n.y+n.height>par.height));
+          if(ring) into.push({kind:"ring",at,name:n.name,fg:[fade(ring.stroke?await paintModes(n,"strokes",pn):ring.colour,op)],bg:past?outer:bg});
           if(GLYPH.has(n.type)&&Math.max(n.width||0,n.height||0)<=64){
-            const fg=[await paintModes(n,"fills",pn), strokeWeightOf(n)>0?await paintModes(n,"strokes",pn):null].filter(Boolean);
+            const fg=labelled?[]:[await paintModes(n,"fills",pn), strokeWeightOf(n)>0?await paintModes(n,"strokes",pn):null].filter(Boolean).map(f=>fade(f,op));
             if(fg.length) into.push({kind:"glyph",at,name:n.name,fg,bg});
             return; }
-          const own=await paintModes(n,"fills",pn), op=def(n.opacity,1);
-          if(formKind&&interactive&&!ring&&strokeWeightOf(n)>0&&BOX.has(n.type)){ const s=await paintModes(n,"strokes",pn); if(s) into.push({kind:"border",at,name:n.name,fg:[s],fill:own,op,bg}); }
+          const own=await paintModes(n,"fills",pn);
+          if(formKind&&interactive&&!ring&&strokeWeightOf(n)>0&&BOX.has(n.type)){ const s=fade(await paintModes(n,"strokes",pn),op); if(s) into.push({kind:"border",at,name:n.name,fg:[s],fill:own,op,bg}); }
           let surf=bg;
           if(own){ const out={}; let ok=true;
             for(const m of modesOf(own,bg)){ const f=pick(own,m), a=f.a*op; if(a>=1){ out[m]={r:f.r,g:f.g,b:f.b}; continue; }
               const g=bg&&pick(bg,m); if(!g){ ok=false; break; } out[m]=over(Object.assign({},f,{a}),g); }
             surf=ok?out:null; }
-          for(const c of n.children||[]) await walkA(c,path+"/"+c.name,surf,pn,into);
+          for(const c of n.children||[]) await walkA(c,path+"/"+c.name,surf,pn,into,op,bg,n);
         };
         await walkA(v,"",null,{},subjects);
         // a subject is measured where its surface is known; where it is not, over each page surface the settings name
@@ -882,9 +897,9 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         for(const s of subjects.filter(s=>s.bg&&s.kind!=="text")){ const w=judge(s,s.bg); if(!w) continue;
           const bag=s.kind==="ring"?ringLow:nonText; const e=(bag[s.at]=bag[s.at]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),variants:[]}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); e.variants.push(v.name); }
         if(late.length){
-          if(!SURFACES.length) unsurfaced+=late.length;
+          if(!SURFACES.length) unsurfaced+=late.filter(s=>!(s.kind==="text"&&privateSet)).length;
           else for(const S of SURFACES){ const over_=[]; await walkA(v,"",S.colours,{},over_); const again=new Map(over_.map(x=>[x.kind+x.at,x]));
-            for(const s of late){ const s2=again.get(s.kind+s.at); if(!s2||!s2.bg) continue; const w=judge(s2,s2.bg); if(!w) continue;
+            for(const s of late){ if(s.kind==="text"&&privateSet) continue; const s2=again.get(s.kind+s.at); if(!s2||!s2.bg) continue; const w=judge(s2,s2.bg); if(!w) continue;
               const bag=s.kind==="ring"?ringLow:onPage, k=s.at;
               const e=(bag[k]=bag[k]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),surfaces:new Set(),variants:[]}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); (e.surfaces=e.surfaces||new Set()).add(S.name); e.variants.push(v.name); } }
         }
@@ -905,7 +920,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           text:(e.kind==="border"?'The border of "'+e.name+'"':'Icon "'+e.name+'"')+" has "+(Math.floor(e.min*10)/10)+":1 contrast against its surface"+inModes(e)+", below the "+e.need+":1 non-text minimum (WCAG 1.4.11), so people with low vision may not see "+(e.kind==="border"?"where the control is":"it")+", in "+nV(e.variants.length)+" — e.g. "+e.variants.slice(0,3).join("; "),
           advice:e.kind==="border"?"Darken the border, or give the control a fill that stands apart from its surface, until one reaches "+e.need+":1 in every mode.":"Darken the icon or lighten its surface, with a colour pair the library already passes, until it reaches "+e.need+":1 in every mode."});
       for(const [at,e] of Object.entries(onPage))
-        F.push({sev:e.kind==="text"?"error":nonTextSev,rule:"accessibility",key:"accessibility|on-page|"+at,
+        F.push({sev:e.kind==="text"?"review":nonTextSev,rule:"accessibility",key:"accessibility|on-page|"+at,
           text:(e.kind==="text"?'Text "':e.kind==="border"?'The border of "':'Icon "')+e.name+'"'+" draws on no surface of its own, and over "+[...e.surfaces].join(", ")+" it has "+(Math.floor(e.min*10)/10)+":1 contrast"+inModes(e)+", below the "+e.need+":1 minimum (WCAG "+(e.kind==="text"?(TOK.a11yLevel==="AAA"?"1.4.6":"1.4.3"):"1.4.11")+"), in "+nV(e.variants.length)+" — e.g. "+e.variants.slice(0,3).join("; "),
           advice:"Give the component a surface of its own, or change the colour until it reaches "+e.need+":1 over every page surface, in every mode."});
       if(unsurfaced) A11Y_UNDETERMINED.push({set:set.name,layers:unsurfaced});
@@ -1035,7 +1050,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         if(TOK.minTarget){
           const small=vs.filter(v=>typeof v.width==="number"&&typeof v.height==="number"&&(v.width<TOK.minTarget||v.height<TOK.minTarget));
           if(small.length){ const v=small.reduce((m,x)=>Math.min(x.width,x.height)<Math.min(m.width,m.height)?x:m,small[0]);
-            F.push({sev:"review",rule:"accessibility",key:"accessibility|target",text:small.length+" variant"+(small.length===1?" is":"s are")+" under the "+TOK.minTarget+"px target, smallest "+Math.round(v.width)+"\u00d7"+Math.round(v.height)+" ("+v.name+"), so people with a finger or an unsteady hand miss it",
+            F.push({sev:STATED.has("minTarget")?"error":"review",rule:"accessibility",key:"accessibility|target",text:small.length+" variant"+(small.length===1?" is":"s are")+" under the "+TOK.minTarget+"px target, smallest "+Math.round(v.width)+"\u00d7"+Math.round(v.height)+" ("+v.name+"), so people with a finger or an unsteady hand miss it",
               advice:"Give each variant a hit area of at least "+TOK.minTarget+"\u00d7"+TOK.minTarget+": grow the frame, or record that a transparent area around the shape meets it."}); }
         }
         // figma-standard rule 40 (WCAG 4.1.2): an interactive component with no
@@ -1436,7 +1451,10 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     };
   }
   // contrast over the page, where a component draws no surface of its own and the settings name none: undetermined, never a pass
-  if(A11Y_UNDETERMINED.length) settingsNotes.push("pageSurfaces unset: "+A11Y_UNDETERMINED.reduce((a,x)=>a+x.layers,0)+" layers in "+A11Y_UNDETERMINED.length+" component"+(A11Y_UNDETERMINED.length===1?"":"s")+" draw on no surface of their own, so their contrast over the page is undetermined (e.g. "+A11Y_UNDETERMINED.slice(0,3).map(x=>x.set).join(", ")+")");
+  const named=Array.isArray(TOK.pageSurfaces)?TOK.pageSurfaces:[], unfound=named.filter(x=>!SURFACES.some(s=>s.name===x));
+  for(const x of unfound) settingsNotes.push("pageSurfaces: "+x+" is no colour variable this file can read, so nothing is measured over it");
+  if(!Object.keys(KB).length) settingsNotes.push("KBLOCKS not given: the knowledge base's component pages did not reach the scan, so form-control borders and the Accessibility section were not checked");
+  if(A11Y_UNDETERMINED.length) settingsNotes.push((named.length?"pageSurfaces not found":"pageSurfaces unset")+": "+A11Y_UNDETERMINED.reduce((a,x)=>a+x.layers,0)+" layers in "+A11Y_UNDETERMINED.length+" component"+(A11Y_UNDETERMINED.length===1?"":"s")+" draw on no surface of their own, so their contrast over the page is undetermined (e.g. "+A11Y_UNDETERMINED.slice(0,3).map(x=>x.set).join(", ")+")");
   return {audited:out, measures:measures, ran:ran, ...(settingsNotes.length?{settings:settingsNotes}:{}), at:new Date().toISOString()};
 }
 if (typeof figma === "undefined") return checkFacts;

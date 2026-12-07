@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.63.0 (2026-12-07): review round 1 of the WCAG checks: opacity counted, a ring past its parent, State=Disabled exempt, labelled icons skipped, unfound page surfaces named, private text skipped, KB pages always sent; minTarget stated is an error (case A151).
 - 2.62.0 (2026-12-07): five WCAG checks, in every mode, live and stored: non-text contrast, the focus ring's contrast and thickness, colour alone, contrast over the page surfaces, the Accessibility section against its kind (case A150).
 - 2.61.0 (2026-12-07): target size and text contrast minimums follow the project's `a11yTarget` (WCAG 2.2 AA where unset; 44px, 7:1, 4.5:1 at AAA); `accessibility|contrast` reads `textContrast` and `largeTextContrast` (case A149).
 - 2.60.0 (2026-12-06): a shadow spread where Figma draws none (a frame with no fill, no clip, or a fill under 1%; a non-shape layer) is a visible structure finding, `structure|dead-spread|`, live and from a stored snapshot (report e717fa49, case A148).

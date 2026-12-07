@@ -22,7 +22,7 @@ node tools/snapshot/projects.cjs settings <project> <fileKey>
 
 It prints the library's settings merged over the house defaults, flat, with the derived values filled in.
 
-A fourth constant is optional: `const KBLOCKS`, the knowledge base's component pages, for the checks that read a component's kind (a form control's border, the Accessibility section). Without it they skip; a stored run always has them. Print it with:
+A fourth constant is optional: `const KBLOCKS`, the knowledge base's component pages, for the checks that read a component's kind (a form control's border, the Accessibility section). Without it they skip and the result's `settings` note says so; a stored run, the dashboard's service and Audit lite always send them. Print it with:
 
 ```sh
 node --input-type=module -e "import { componentBlocks } from './tools/shared/kb-facts.mjs'; console.log('const KBLOCKS = ' + JSON.stringify(componentBlocks('.')) + ';')"

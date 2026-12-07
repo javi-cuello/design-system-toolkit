@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.37.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.37.1** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -220,7 +220,7 @@ Cite a rule as `figma-standard rule N`.
 
    *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|focus"; `skills/figma-components-audit/scanner/audit.js` "accessibility|focus-ring-contrast"; `skills/figma-components-audit/scanner/audit.js` "accessibility|focus-ring-width" — a state axis without the `focusState` option; a ring (a stroke, or a spread shadow live) added in Focus under 3:1 against its surface, or thinner than `focusWidth`.
 
-   *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — a ring drawn some other way (an outline layer the scanner cannot tell from a border), and a shadow ring in a stored snapshot, which keeps neither its colour nor its size.
+   *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — a ring drawn some other way (an outline layer the scanner cannot tell from a border); a shadow ring in a stored snapshot, which keeps neither its colour nor its size; and SC 2.4.13's other half, the 3:1 change between the focused and unfocused pixels, which no check measures.
 
 40. **An interactive component with no text of its own carries its accessible name.** An icon-only component exposes a text property for its label, or a Dev Mode annotation saying what its accessible name is.
 

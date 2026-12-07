@@ -4,6 +4,8 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
+**Walked: 2026-12-07, for figma-standard 2.37.1** — rule 39's Reviewed line edited, no check changed: `node tools/toolkit-check/check-standards.mjs` clean.
+
 **Walked: 2026-12-07, for figma-standard 2.37.0** — rules 32 and 39 extended, 61 and 62 added: figma-components-audit case A150 walked (`node skills/figma-components-audit/tests/test-audit.mjs` 185 pass, each check broken in turn failing its assertions; `node skills/figma-components-audit/tests/test-from-snapshot.mjs` 31 pass); `node tools/toolkit-check/check-standards.mjs` resolves the new *Checked:* strings.
 
 **Walked: 2026-12-07, for figma-standard 2.36.0** — rules 26 and 32 take their numbers from the project's `a11yTarget`: figma-components-audit case A149 walked (`node skills/figma-components-audit/tests/test-audit.mjs` 167 pass, the AAA assertion failing with the scanner's own 4.5 and 3; `node --test tools/snapshot/test-router.mjs` the a11yTarget test passing, failing with the level fixed at AA); `node tools/toolkit-check/check-standards.mjs` clean; the rules' citations in `knowledge/` read true at the AA default.

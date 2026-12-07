@@ -373,7 +373,7 @@
      "who": "scanner",
      "text": "Interactive target size against the project's minimum, or its a11yTarget level's (24×24 at WCAG 2.2 AA, 44×44 at AAA) where none is stated",
      "status": "scanner",
-     "note": "audit.js accessibility|target raises variants under minTarget as a review (figma-standard rule 26)."
+     "note": "audit.js accessibility|target raises variants under minTarget: an error where the library states minTarget itself, else a review (figma-standard rule 26)."
     },
     {
      "tier": "review",
@@ -415,7 +415,7 @@
      "who": "scanner",
      "text": "Text, icons, borders and rings with no surface of their own are measured over the page surfaces, in every mode; undetermined, never a pass, where none are named",
      "status": "scanner",
-     "note": "audit.js accessibility|on-page| over pageSurfaces, a translucent root composited; without them the run's settings note says how many layers are undetermined (figma-standard rule 32)."
+     "note": "audit.js accessibility|on-page| over pageSurfaces, a translucent root composited, text a review, a private part's text skipped; without them the run's settings note says how many layers are undetermined, and names each surface the file lacks (figma-standard rule 32)."
     },
     {
      "tier": "review",

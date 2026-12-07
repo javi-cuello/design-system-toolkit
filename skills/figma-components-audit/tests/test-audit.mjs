@@ -53,7 +53,7 @@ expect("a full scan's measures count the walk, and the file facts pass through",
     autoNamed: 0, layers: 574, named: 574, frames: 514, staticFrames: 0, framesAuto: 514, guidable: 0, guided: 0, contrastTotal: 0, contrastPass: 0, coverage: 100,
     collections: 1, variables: 1, modes: "Expanded/Collapsed", pages: 12, textStyles: 0, effectStyles: 0 });
 expect("the return shape is the scanner's", Object.keys(r), ["audited", "measures", "ran", "settings", "at"]);
-const own = (notes) => (notes || []).filter((x) => !/^pageSurfaces unset/.test(x));
+const own = (notes) => (notes || []).filter((x) => !/^(pageSurfaces (unset|not found)|KBLOCKS not given)/.test(x));
 expect("a run says which rule families it could exercise", r.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility", "states", "schema", "annotations"]);
 r = await run(fresh(), { tokens: { componentPages: FX.settings.tokens.componentPages }, scales: {} });
 expect("without a state axis or a recorded scale, the state and order checks are not claimed", r.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility", "annotations"]);
@@ -566,7 +566,7 @@ expect("a layer that is the same in every variant still fires when some forget i
     [keyed(r, "Inline link", /^accessibility\|on-page\|/), (r.settings || []).filter((x) => /^pageSurfaces unset/.test(x) && /Inline link/.test(x)).length], [[], 1]);
   r = await go(link({ fills: paint(0.6, 0.6, 0.6) }, page));
   expect("over the page surface it is measured, the translucent root composited, and fails in Light",
-    keyed(r, "Inline link", /^accessibility\|on-page\|/).map((x) => x.replace(/ it has .* contrast/, " it has … contrast")), ['Inline link | error accessibility | Text "Label" draws on no surface of its own, and over Background/Primary it has … contrast in Light, below the 4.5:1 minimum (WCAG 1.4.3), in 1 variant']);
+    keyed(r, "Inline link", /^accessibility\|on-page\|/).map((x) => x.replace(/ it has .* contrast/, " it has … contrast")), ['Inline link | review accessibility | Text "Label" draws on no surface of its own, and over Background/Primary it has … contrast in Light, below the 4.5:1 minimum (WCAG 1.4.3), in 1 variant']);
   r = await go(link({ fills: paint(0.1, 0.2, 0.6), boundVariables: { fills: [{ id: "V:tx" }] } }, page));
   expect("and a link colour bound to a variable that holds in both modes passes", [keyed(r, "Inline link", /^accessibility\|on-page\|/), (r.settings || []).filter((x) => /Inline link/.test(x))], [[], []]);
 
@@ -580,6 +580,37 @@ expect("a layer that is the same in every variant still fires when some forget i
   r = await go(cb(doc(["Element: `input[type=checkbox]`, role `checkbox` (source: KB checkbox)", "Name: a `label` holding the `Label` text property (source: KB checkbox; WCAG 4.1.2)", "States: `Checked`=`True` → `checked` (source: KB checkbox; WCAG 4.1.2)"])));
   expect("and a section that covers them is not", keyed(r, "Checkbox", /^accessibility\|section-/), []);
   expect("a description with no Accessibility section is skipped quietly", keyed(await go(cb("A box to tick.")), "Checkbox", /^accessibility\|section-/), []);
+  // ---- review round 1 (each failed on the scanner before its fix)
+  // opacity: a paint's own and every layer's above it count, never an icon at 38% read as opaque
+  const faded = (glyphExtra) => mini([aSet("Tag", [variant("Size=Small", [leaf("VECTOR", "Glyph", Object.assign({ width: 16, height: 16, fills: paint(0.2, 0.2, 0.2), boundVariables: bound("V:ic2") }, glyphExtra)), leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })], { boundVariables: bound("V:bg") })], { Size: { type: "VARIANT", variantOptions: ["Small"] } })], { vars });
+  expect("an icon at 38% layer opacity is measured faded, and raised", keyed(await go(faded({ opacity: 0.38 })), "Tag", /^accessibility\|non-text\|/).length, 1);
+  expect("…and one whose bound paint is at 38% too", keyed(await go(faded({ fills: paint(0.2, 0.2, 0.2).map((p) => Object.assign(p, { opacity: 0.38 })) })), "Tag", /^accessibility\|non-text\|/).length, 1);
+  const layer = mini([aSet("Tag", [variant("Size=Small", [leaf("FRAME", "State layer", { opacity: 0.08, children: [leaf("FRAME", "Tint", { fills: paint(0, 0, 0), children: [leaf("VECTOR", "Glyph", { width: 16, height: 16, fills: paint(1, 1, 1) })] })] }), leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })])], { Size: { type: "VARIANT", variantOptions: ["Small"] } })]);
+  expect("a fill under an 8% layer is no opaque surface: what sits on it is composited through", keyed(await go(layer), "Tag", /^accessibility\|non-text\|/).length, 1);
+  // a ring drawn past its parent sits on what is outside the parent
+  const blue = (extra) => Object.assign({ fills: paint(0, 0.3, 0.8) }, extra);
+  const offset = mini([aSet("Chip toggle", [variant("State=Rest", [leaf("FRAME", "Body", blue({ x: 5, y: 5, width: 30, height: 30 }))]),
+    variant("State=Focus", [leaf("FRAME", "Body", blue({ x: 5, y: 5, width: 30, height: 30, children: [leaf("FRAME", "Ring", Object.assign({ x: -3, y: -3, width: 36, height: 36 }, stroke(0, 0.3, 0.8, 2)))] }))])], states("Rest", "Focus"))]);
+  expect("a ring offset past its blue parent is measured against the white outside it, and passes", keyed(await go(offset), "Chip toggle", /^accessibility\|focus-ring-contrast/), []);
+  // disabled by the state axis is exempt as Disabled=True is
+  const dis = mini([aSet("Chip toggle", [variant("State=Rest", [leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })]), variant("State=Disabled", [leaf("VECTOR", "Glyph", { width: 16, height: 16, fills: paint(0.9, 0.9, 0.9) })])], states("Rest", "Disabled"))], { tokens: { disabledAxis: "Disabled" } });
+  expect("State=Disabled is exempt from non-text contrast", keyed(await go(dis), "Chip toggle", /^accessibility\|non-text\|/), []);
+  // an icon beside a text label in an interactive set repeats the label (1.4.11 asks only what is needed to understand)
+  const beside = mini([aSet("Chip toggle", [variant("State=Rest", [leaf("VECTOR", "Glyph", { width: 16, height: 16, fills: paint(0.9, 0.9, 0.9) }), leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })])], states("Rest"))]);
+  expect("an interactive set's icon beside its text label is skipped", keyed(await go(beside), "Chip toggle", /^accessibility\|non-text\|/), []);
+  // page surfaces the file lacks are each named; all unfound is not "unset"
+  { const f = link({ fills: paint(0.6, 0.6, 0.6) }, []); f.settings.tokens.pageSurfaces = ["Background/Nope"]; r = await go(f); }
+  expect("a page surface the file lacks is named, and the rest said not found, not unset",
+    [(r.settings || []).some((x) => /^pageSurfaces: Background\/Nope is no colour variable/.test(x)), (r.settings || []).some((x) => /^pageSurfaces not found: /.test(x)), (r.settings || []).some((x) => /^pageSurfaces unset/.test(x))], [true, true, false]);
+  // a private part's text is placed by its parent, so it is not measured over the page
+  const priv = link({ fills: paint(0.6, 0.6, 0.6) }, page); priv.pages[0].sets[0].name = "_Inline link"; priv.settings.tokens.internalPrefix = "_";
+  expect("a private part's text with no surface of its own is not measured over the page", keyed(await go(priv), "_Inline link", /^accessibility\|on-page\|/), []);
+  // the knowledge base missing is said
+  expect("a run without the knowledge base's pages says so", ((await go(glyph("V:ic2"))).settings || []).some((x) => /^KBLOCKS not given/.test(x)), true);
+  // a target size the library states is its own, an error
+  { const fx = fresh(); const ts = find(fx, "Button - CTA"); ts.children[0].width = 20; ts.children[0].height = 20;
+    const TK = Object.assign({}, fx.settings.tokens, { focusState: "Focus", minTarget: 24, stated: ["minTarget"] });
+    expect("a minTarget the library states itself makes the target finding an error", keyed(await run(fx, { tokens: TK }), "Button - CTA", /^accessibility\|target$/).map((x) => x.split(" | ")[1]), ["error accessibility"]); }
 }
 // the kind rule is tools/shared/kb-facts.mjs slugOf, copied into the scanner; held to it once the shared one exports it
 {

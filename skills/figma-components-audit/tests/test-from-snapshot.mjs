@@ -43,6 +43,7 @@ expect("resolveVar says a variable that is 0 in every mode is zero", await F.res
 { const fx = fresh();
   fx.tokens.collections.Semantic.values.Light["Colour/Icon/faint"] = "#333333"; fx.tokens.collections.Semantic.values.Dark["Colour/Icon/faint"] = "#111111";
   fx.specs[0].variants[0].children[0].children.push({ name: "Glyph", type: "VECTOR", w: 16, h: 16, x: 0, y: 0, fills: ["Colour/Icon/faint"] });
+  delete fx.specs[0].props.State;   // not interactive, so its icon is not a label's repeat (an interactive set's icon beside its label is skipped)
   const T = Object.assign({}, fx.settings.tokens, { nonTextContrast: 3, pageSurfaces: ["Colour/Bg/default"] });
   const r = await auditStored(input(fx), T, fx.settings.optionOrder);
   expect("a stored icon token that passes in Light and fails in Dark is raised, naming the mode",

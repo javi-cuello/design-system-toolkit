@@ -1,5 +1,6 @@
 # History — figma-standard
 
+- 2.37.1 (2026-12-07): rule 39's Reviewed line names SC 2.4.13's unmeasured focused-against-unfocused 3:1 change.
 - 2.37.0 (2026-12-07): rule 32 adds non-text contrast (SC 1.4.11) and the page surfaces; rule 39 the ring's contrast and thickness (SC 2.4.13); rules 61 (colour alone, SC 1.4.1) and 62 (the Accessibility section against its kind) added.
 - 2.36.0 (2026-12-07): rules 26 and 32 take their numbers from the project's accessibility target, `a11yTarget` (WCAG 2.2 AA where it states none): 24px and 4.5:1/3:1 at AA, 44px and 7:1/4.5:1 at AAA.
 - 2.35.1 (2026-12-04): a ruling is recorded in the project's rulings log, `decisions.md` beside the context document, no longer its §6 (toolkit-standard §D 12, report 76a11917).

@@ -344,7 +344,7 @@ Each Focus variant is matched to the Rest sibling equal on every other axis. The
 - `accessibility|focus-ring-contrast`: the ring Focus adds over its Rest sibling is under `nonTextContrast` (3:1, WCAG 1.4.11) against the surface it sits on, in some mode. A `review`, or an `error` where the library states `nonTextContrast` itself.
 - `accessibility|focus-ring-width`: the ring is thinner than `focusWidth` (2px, WCAG 2.4.13, AAA). An `error` at an AAA `a11yTarget`, a `preference` below it.
 
-A ring is a layer whose strokes, or whose drop shadow with a spread, differ from the same layer path in Rest, or that Rest does not have. Its surface is the nearest one under it inside the component; a ring on the variant itself is measured over the page surfaces (§3.7f). A stored snapshot keeps neither a shadow's colour nor its spread, so a shadow ring is measured live only.
+A ring is a layer whose strokes, or whose drop shadow with a spread, differ from the same layer path in Rest, or that Rest does not have. Its surface is the nearest one under it inside the component, or, for a ring drawn past its parent's bounds, the one outside the parent; a ring on the variant itself is measured over the page surfaces (§3.7f). A stored snapshot keeps neither a shadow's colour nor its spread, so a shadow ring is measured live only.
 
 ### 3.7b Target size and text size
 
@@ -392,8 +392,10 @@ Figma maps no collection's modes to another's, so name matching is the available
 
 - **Every mode.** Each bound colour is its variable's in every mode (`resolveVar`'s `colours`, aliases followed by mode name as `FCA.resolveInMode` follows them), a mode a layer pins taken alone; a raw paint is the colour on screen. The finding names the failing modes.
 - **A shape is seen by any paint that stands out**: an outlined radio by its stroke, a filled icon by its fill.
+- **Opacity counts.** A paint's own opacity, and the layer's and every ancestor's, fade it before it is measured; a fill under a translucent layer (an 8% state layer) is composited through, never taken as an opaque surface.
+- **An icon beside its label is not asked.** In an interactive set whose variant shows text, its icons repeat the label, so 1.4.11 (graphics needed to understand) does not cover them.
 - **Borders only where they are the boundary.** A border is judged only in an interactive set whose knowledge-base kind is a form control (a part with a form role or element: checkbox, radio, switch, text box, combo box, slider). A button's text identifies it, so its border is not required. The kind is the Accessibility section's source (`KB checkbox`), else the set's name as a slug. Where the border's own control fill already stands apart from the surface, the edge is visible and the border passes.
-- **Exempt**: disabled variants, and an icon library's own sets, whose colour is the instance's.
+- **Exempt**: disabled variants (the disabled axis True, or the state axis at the disabled axis's word), and an icon library's own sets, whose colour is the instance's.
 
 ### 3.7e Colour alone (WCAG 1.4.1)
 
@@ -401,7 +403,7 @@ Figma maps no collection's modes to another's, so name matching is the available
 
 ### 3.7f No surface of its own: over the page
 
-Text, icons, borders and rings with nothing opaque under them inside the component are measured over each of the project's `pageSurfaces`, in every mode. A translucent root is composited over the surface first. `accessibility|on-page|<path>` is an `error` for text, at the target level's text minimums, and as §3.7d for the rest. With no `pageSurfaces` named, the run's `settings` note counts those layers as undetermined, never a pass.
+Text, icons, borders and rings with nothing opaque under them inside the component are measured over each of the project's `pageSurfaces`, in every mode. A translucent root is composited over the surface first. `accessibility|on-page|<path>` is a `review` for text, at the target level's text minimums, and as §3.7d for the rest. A private part's text is skipped: its parent places it. With no `pageSurfaces` named, the run's `settings` note counts those layers as undetermined, never a pass; a named surface the file lacks is named in its own note, and the count then says "not found".
 
 ### 3.7g The Accessibility section against its kind (WCAG 4.1.2)
 
@@ -410,7 +412,7 @@ Where a description carries the `## Accessibility` section `figma-component-desc
 - `accessibility|section-state|<state>`: the kind's `kb-facts` part takes a state (`:checked`, `aria-pressed`, `aria-invalid`…) that the set draws as a prop or an option, and the States line does not name it.
 - `accessibility|section-name`: the Name line points at a text property the set does not have.
 
-Both `review`. No section, or no page for the kind, is skipped quietly. The pages reach the scanner as `file.kb`: always from a stored snapshot, live when `const KBLOCKS` is prepended ([scan-and-probes.md](scan-and-probes.md)).
+Both `review`. No section, or no page for the kind, is skipped quietly. The pages reach the scanner as `file.kb`: from a stored snapshot, from the dashboard's service (which sends `const KBLOCKS` ahead of the scanner), from Audit lite (which carries them), and in a session when `const KBLOCKS` is prepended ([scan-and-probes.md](scan-and-probes.md)). Without them the run's `settings` note says so.
 
 ## 3.8 Text property coverage, and the overflow question
 
