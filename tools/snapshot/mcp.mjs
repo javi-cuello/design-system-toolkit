@@ -13,6 +13,7 @@
  *   node mcp.mjs cleanup                         # the code that removes the temporary page afterwards
  *   node mcp.mjs bridge <project>                # the run in parts made through the project's Desktop Bridge (its docs
  *       [--file <key>] [--repo <dir>] [--save <file>]  #   service), collected, delivered and cleaned up: one command
+ *       [--cloud]                                #   the same run through Figma's cloud (cloud-draw.mjs), no app
  *   node mcp.mjs bridge <project> --file <screens file key>  # a screens snapshot through the Desktop Bridge: one call,
  *       [--repo <dir>] [--save <file>]           #   its payload delivered as the router delivers the plugin's /screens post
  *
@@ -572,7 +573,7 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
     for (const c of calls(plan, settings)) {
       const tag = `${run} ${c.call}`;
       let r;
-      try { r = await exec(`${guard}globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN; }`, c.call); } catch (e) {
+      try { r = await exec(`${guard}globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN; if (globalThis.__BEAT) { clearInterval(globalThis.__BEAT); delete globalThis.__BEAT; } }`, c.call); } catch (e) {
         if (!TIMED_OUT.test(e.message)) throw e;
         const id = await late(tag, c.call);
         if (!id) throw Object.assign(new Error(`${c.call} outlasted the bridge and left no holder in ${Math.round(within / 1000)} s; it may still be writing, so the temporary page is kept: once Figma is idle, pass \`node mcp.mjs cleanup\` to the file`), { kept: true });
@@ -697,17 +698,26 @@ const PRIV = (k) => `(() => { try { return figma.root.getPluginData('${k}'); } c
 export const CLAIM = (token) => `const b = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIV('to-figma-beat')} || 0), r = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0, +${PRIV('to-figma-running')} || 0);
 if (r && Date.now() - Math.max(b, r) < 60000) return { refused: 'another drawing or snapshot is still running in this file (last heard ' + Math.round((Date.now() - Math.max(b, r)) / 1000) + ' s ago); wait for it' };
 figma.root.setSharedPluginData(${DQ}, 'to-figma-running', '${token}'); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); return { ok: true };`;
+// (the cloud's kept parts and answers, cleared at the end of a --cloud run)
+export const FORGET = `for (const k of figma.root.getSharedPluginDataKeys(${JSON.stringify(DRAW_NS)})) if (k.startsWith('part ') || k.startsWith('answer ')) figma.root.setSharedPluginData(${JSON.stringify(DRAW_NS)}, k, ''); return 1;`;
 export const BEAT = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); return 1;`;
 export const RELEASE = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); return 1;`;
-// each part, first: still this run's file (a drawing that took it after a minute's silence stops the snapshot), and a beat
-export const HOLDS = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== '${token}') throw new Error('another drawing or snapshot took this file while this one was silent; run it again');\nfigma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));\n`;
-export async function claimFile(exec, { token = Date.now(), every = 15000 } = {}) {
+// each part, first: still this run's file (a drawing that took it after a minute's silence stops the snapshot), and a beat,
+// then one every 15 s from inside the part while it runs (bridged clears it after): in the cloud nothing else reaches the
+// file while a part runs, and a part has taken 132 s, past the minute a claim lapses in (a timer fires at each await,
+// the walk's many; probed live 2026-12-07), for 15 minutes at most: a part the Desktop Bridge never ends holds no file for good)
+export const HOLDS = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== '${token}') throw new Error('another drawing or snapshot took this file while this one was silent; run it again');\nfigma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));\nglobalThis.__BEAT = ((t0) => setInterval(() => { if (Date.now() - t0 > 900000) { clearInterval(globalThis.__BEAT); return; } if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); }, 15000))(Date.now());\n`;
+export async function claimFile(exec, { token = Date.now(), every = 15000, forget = null } = {}) {
   const r = await exec(CLAIM(token), 'the file', 30000);
   if (!r || !r.ok) throw new Error((r && r.refused) || 'the file could not be claimed');
   let on = true;
-  const timer = setInterval(() => { if (on) exec(BEAT(token), 'beat', 10000).catch(() => {}); }, every);
+  // (one beat at a time: behind a long call, as in the cloud where calls run one after another, ticks are skipped,
+  // never queued forty deep)
+  let busy = false;
+  const timer = setInterval(() => { if (on && !busy) { busy = true; exec(BEAT(token), 'beat', 10000).catch(() => {}).finally(() => { busy = false; }); } }, every);
   timer.unref?.();
-  const release = async () => { on = false; clearInterval(timer); await exec(RELEASE(token), 'release', 10000).catch(() => {}); };
+  // (`forget`, code run while the file is still held, before it is let go: a run that claims it next keeps what it writes)
+  const release = async () => { on = false; clearInterval(timer); if (forget) await exec(forget, 'forget', 30000).catch((e) => console.error(`the kept parts were not cleared (${e.message})`)); await exec(RELEASE(token), 'release', 10000).catch(() => {}); };
   return Object.assign(release, { token });
 }
 
@@ -757,10 +767,11 @@ async function bridge(name, flag) {
   const { deliver } = require('./deliver.cjs');
   const { tokenFor } = require('./version.cjs');
   const project = name && contract.projects().list.find((p) => p.name === name);
-  if (!project) { console.error(name ? `no project called ${name}` : 'usage: mcp.mjs bridge <project> [--file <key>] [--repo <dir>] [--save <file>]'); process.exit(2); }
+  if (!project) { console.error(name ? `no project called ${name}` : 'usage: mcp.mjs bridge <project> [--file <key>] [--repo <dir>] [--save <file>] [--cloud]'); process.exit(2); }
   // a screens file named, by its key or its stamped id: its own route (screensBridge), the library's left as it is
   const screens = screensEntry(contract.entries(project.files.screens), flag('--file'));
   if (screens && screens.error) { console.error(`${name}: ${screens.error}`); process.exit(2); }
+  if (screens && process.argv.includes('--cloud')) { console.error(`${name}: a screens snapshot runs through the Desktop Bridge alone, never --cloud`); process.exit(2); }
   if (screens) return screensBridge(project, flag, screens.key);
   const { key: fileKey, error } = libraryKey(contract.entries(project.files.library), flag('--file'));
   if (error) { console.error(`${name}: ${error}`); process.exit(2); }
@@ -771,23 +782,37 @@ async function bridge(name, flag) {
   // (asked before the bridge draws or reads anything: shared/trial.cjs, deliver.cjs's answer)
   const target = flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project;
   { const no = require('./deliver.cjs').refusalOf(target); if (no) { console.error(no); process.exit(2); } }
-  const { serviceFor, figmaExec, statusOf, running, connectedService } = await import('../figma-audit/services.mjs');
-  // no docs service for the library: one started for this run alone (serviceForRun)
-  const log = path.join((await import('node:os')).tmpdir(), `bridge-service-${process.pid}.log`);
-  let svc, stopStarted;
-  try {
-    ({ svc, stop: stopStarted } = await serviceForRun({
-      find: () => serviceFor(where.audit), connected: () => connectedService([fileKey]), fileKey,
-      start: async () => { const { startService, claimedPorts } = await import('../component-contract/eval.mjs'); return startService({ log, claimed: claimedPorts(contract, running), sweepList: running }); },
-      files: async (s) => ((await statusOf(s, { timeout: 3000 })).files || []).map((f) => f.fileKey),
-      say: (port) => console.error(`${name}: no docs service for ${where.audit}: one started for this run on port ${port}, waiting for the file to connect (run the Desktop Bridge plugin in it; its log: ${log})`),
-    }));
-  } catch (e) { console.error(`${name}: ${e.message}`); process.exit(2); }
-  // (a part took up to 132 s in the cloud, 2026-11-25: ten minutes a call)
-  const exec = async (code, what, timeout = 600000) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
+  // (--cloud: each call through Figma's cloud, cloud-draw's hook transport, with no Desktop Bridge and no Figma app;
+  // else the project's docs service, or one started for the run)
+  let run, stopStarted;
+  if (process.argv.includes('--cloud')) {
+    const { cloudExec, stream } = await import('../component-contract/cloud-draw.mjs');
+    const st = stream(), ex = cloudExec(fileKey, token, { run: st.turn });
+    run = (code, timeout) => ex(code, timeout);
+    // (its parts kept in the file as the calls ran, the code a call needs past one call's cap: cleared as it lets the
+    // file go, under its claim, so a library it does not draw in keeps none of them, cloud-draw's keepsIn; a claim
+    // refused clears nothing of the run holding the file)
+    stopStarted = async () => st.close();
+  } else {
+    let svc;
+    const { serviceFor, figmaExec, statusOf, running, connectedService } = await import('../figma-audit/services.mjs');
+    // no docs service for the library: one started for this run alone (serviceForRun)
+    const log = path.join((await import('node:os')).tmpdir(), `bridge-service-${process.pid}.log`);
+    try {
+      ({ svc, stop: stopStarted } = await serviceForRun({
+        find: () => serviceFor(where.audit), connected: () => connectedService([fileKey]), fileKey,
+        start: async () => { const { startService, claimedPorts } = await import('../component-contract/eval.mjs'); return startService({ log, claimed: claimedPorts(contract, running), sweepList: running }); },
+        files: async (s) => ((await statusOf(s, { timeout: 3000 })).files || []).map((f) => f.fileKey),
+        say: (port) => console.error(`${name}: no docs service for ${where.audit}: one started for this run on port ${port}, waiting for the file to connect (run the Desktop Bridge plugin in it; its log: ${log})`),
+      }));
+    } catch (e) { console.error(`${name}: ${e.message}`); process.exit(2); }
+    // (a part took up to 132 s in the cloud, 2026-11-25: ten minutes a call)
+    run = (code, timeout) => figmaExec(svc, fileKey, code, timeout);
+  }
+  const exec = async (code, what, timeout = 600000) => { const t = Date.now(); const r = await run(code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
   let release = async () => {};
   // (quiet: the claim, its beat and its release are not logged)
-  try { release = await claimFile((code, what, t = 600000) => figmaExec(svc, fileKey, code, t)); } catch (e) { await stopStarted(); console.error(`${name}: ${e.message}`); process.exit(2); }
+  try { release = await claimFile((code, what, t = 600000) => run(code, t), { forget: process.argv.includes('--cloud') ? FORGET : null }); } catch (e) { await stopStarted(); console.error(`${name}: ${e.message}`); process.exit(2); }
   const cleanup = () => exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`)).then(release);
   const off = onInterrupt(cleanup);
   let holders;
