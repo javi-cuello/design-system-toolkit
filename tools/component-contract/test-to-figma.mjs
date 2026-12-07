@@ -20,6 +20,8 @@ const inOrder = (src, a, b) => { const i = src.indexOf(a); return i >= 0 && src.
 const toFigmaSource = () => fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
 // the drawing run against the stand-in for Figma (offline-figma.mjs): what each node it makes is, and what the drawing set on it
 // (`at(name)`: the node a part of that name made); a drawing the stand-in refuses throws, said
+// (every name any Figma node type has, from the typings: a read of one no type has, Figma refuses, so the stand-ins here do)
+const ANY_NODE = new Set(Object.values(JSON.parse(fs.readFileSync(new URL('./figma-nodes.json', import.meta.url), 'utf8')).types).flatMap((x) => [...x.props, ...x.methods]));
 const drawnOffline = async (contract, keys = {}, fakeOpts = {}) => { const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
   const r = await runOffline(pluginCode(contract, keys), fakeFigma(fakeOpts)); if (r.error) throw new Error(r.error);
   return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
@@ -3151,7 +3153,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       if ((q.width !== was[0] || q.height !== was[1]) && q.layoutPositioning !== 'ABSOLUTE') rehug(q.parent);
     };
     // (a node rebuilt away throws on any read but removed, as Figma's does)
-    const proxy = new Proxy(t, { get: (o, k) => (o.removed === true && k !== 'removed' && typeof k === 'string' ? (() => { throw new Error(`The node (${o.name}) has been removed`); })() : k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined),
+    const proxy = new Proxy(t, { get: (o, k) => (o.removed === true && k !== 'removed' && typeof k === 'string' ? (() => { throw new Error(`The node (${o.name}) has been removed`); })() : k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : typeof k === 'string' && k !== 'then' && !ANY_NODE.has(k) ? (() => { throw new Error(`node.${k}: no such property '${k}' on ${o.type} node`); })() : undefined),
       set: (o, k, v) => { if (/^layoutSizing/.test(k) && ((v === 'FILL' && !flows(o.parent)) || (v === 'HUG' && !flows(o) && o.type !== 'TEXT'))) throw new Error(`${k} ${v} refused on ${o.name}`); o[k] = v;
         if ((/^layoutSizing/.test(k) && v === 'HUG') || k === 'layoutMode') rehug(proxy); if (k === 'visible') rehug(o.parent);
         return true; } });

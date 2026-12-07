@@ -71,6 +71,8 @@ export function nodeSetsFrom(dts) {
 export const nodeSetsJson = (dts, version) => `{\n"typings": ${JSON.stringify(version)},\n"types": {\n${Object.entries(nodeSetsFrom(dts)).map(([t, x]) => `${JSON.stringify(t)}: ${JSON.stringify(x)}`).join(',\n')}\n}\n}\n`;
 const SETS = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'figma-nodes.json'), 'utf8')).types; } catch { return {}; } })();
 const SET_OF = Object.fromEntries(Object.entries(SETS).map(([t, x]) => [t, { props: new Set(x.props), methods: new Set(x.methods), readonly: new Set(x.readonly || []) }]));
+// (every name any node type has: one no type has, Figma refuses on read; one another type has, it answers undefined)
+const ANY_NODE = new Set(Object.values(SETS).flatMap((x) => [...x.props, ...x.methods]));
 
 /* What a new node holds before the drawing writes it, as Figma makes one (createFrame, createLine and the rest), for the
    properties its type has. An auto layout takes its strokes' room (strokesIncludedInLayout true): drawings left at the
@@ -547,6 +549,10 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {} } 
           if (STUBBED.has(k)) return (...args) => { written.add('calls'); data.calls.push(`${k}(${args.map((a) => JSON.stringify(plain(a, varNames))).join(', ')})`); return undefined; };
           return () => { throw new Error(`the stand-in for Figma does not act out ${type}.${k}: act it out, or list it in STUBBED (offline-figma.mjs)`); };
         }
+        // (Figma throws on a name no node type has, as the stand-in does: run 5, 2026-12-07, "node.place: no such
+        // property 'place' on RECTANGLE node" drew nothing where the stand-in had answered undefined; `then`, which an
+        // await asks of any value, and a name another type has, answer undefined there as here)
+        if (k !== 'then' && SETS && Object.keys(SETS).length && !ANY_NODE.has(k)) throw new Error(`node.${k}: no such property '${k}' on ${type} node`);
         return undefined;
       },
       // (a removed node, and each it held, takes no change: Figma refuses any write to one)

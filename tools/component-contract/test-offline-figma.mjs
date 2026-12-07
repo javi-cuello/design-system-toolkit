@@ -74,6 +74,13 @@ try {
 }
 
 // the stand-in on its own: a Figma line is made with Figma's default stroke, kept in the shape unless the drawing clears it
+{ // a name no Figma node type has is refused on read, as Figma refuses it; one another type has, and `then`, answer undefined
+  const { fakeFigma } = await import('./offline-figma.mjs');
+  const r = fakeFigma().figma.createRectangle();
+  let said = null; try { r.place; } catch (e) { said = e.message; }
+  ok('the stand-in refuses a read of a name no node type has, in Figma\'s words', said === "node.place: no such property 'place' on RECTANGLE node", said);
+  ok('…and answers undefined for a name another type has, and for then', r.children === undefined && r.then === undefined);
+}
 {
   const fake = fakeFigma();
   const r = await runOffline('const s = figma.combineAsVariants([figma.createComponent()], figma.currentPage); s.children[0].appendChild(figma.createLine()); return { set: s.id, missing: [] };', fake);

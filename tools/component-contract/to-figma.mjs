@@ -1408,7 +1408,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       return out;
     })();
     // (a node placed in its variant, or the place the contract gives a layer the drawing has not placed yet)
-    const list = await images, at = n.place || imagePlace(n);
+    // (Figma's own node has no `place`, and refuses the read: "node.place: no such property", run 5, 2026-12-07)
+    const list = await images, at = n.type ? imagePlace(n) : n.place || imagePlace(n);
     const same = list.find((x) => x.variant === at.variant && x.path === at.path) || list.find((x) => x.path === at.path);
     if (same) return same.fill;
     const named = list.filter((x) => x.name === at.name);
