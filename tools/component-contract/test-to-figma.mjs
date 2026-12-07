@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
+import { DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 
@@ -3921,5 +3921,21 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const block = code.slice(code.indexOf('if (K.ownFile) {'), code.indexOf('const lib = K.vars'));
   ok('DELIBERATE (ownFile is off in the stand-in, the own-file block runs only in the library\'s file): a listing of the file that stalls or fails is never a token unbound (it is not under tried, so no patch is refused): it stops the drawing, naming itself, its silence the breaker\'s (a read of the file\'s own)', block.length > 0 && !block.includes('tried(') && block.includes("answer(what, f, 'local')"));
   ok('DELIBERATE (ownFile is off in the stand-in, the own-file block runs only in the library\'s file): every import by key is asked of the open file first, and the file is listed only when it is the library', at.length > 0 && !unowned.length && /if \(K\.ownFile\) \{/.test(code) && code.includes('getLocalVariablesAsync'));
+}
+{ // 2026-12-07: Figma minimised stalled the drawing's timers: a font given 30 s waited 543 s. A deadline the timer never
+  // keeps is ended by the runner's HEARD beat once it is due, and not before
+  const vm = await import('node:vm');
+  let now = 1000;
+  const ctx = vm.createContext({ setTimeout: () => 0, Date: { now: () => now }, Promise, figma: { root: { getSharedPluginData: () => '' } } });
+  ctx.globalThis = ctx;
+  vm.runInContext(DEADLINES, ctx);
+  let ended = false;
+  vm.runInContext('__after(30000)', ctx).then(() => { ended = true; });
+  const beat = () => vm.runInContext(`(() => { ${HEARD} })()`, ctx);
+  now += 29000; beat(); await new Promise((r) => setImmediate(r));
+  const early = ended;
+  now += 2000; beat(); await new Promise((r) => setImmediate(r));
+  ok('a deadline whose timer never fires is ended by the next HEARD past it, never before', !early && ended && vm.runInContext('globalThis.__due.length', ctx) === 0);
+  ok('…and every race inside the drawing waits on __after, none on a timer of its own', !/setTimeout\(\(\) => res?\(/.test((await import('node:fs')).readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
 }
 console.log(`${n}/${n} passed`);

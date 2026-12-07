@@ -1073,7 +1073,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         step(what, true);
         // (no beat on a timer while it waits: the claim's lapse (cloud-draw.mjs) outlasts a call, and a timer inside a cloud call broke
         // it, 2026-12-07)
-        let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), new Promise((res) => { t = setTimeout(() => res(null), w.ms); })]); clearTimeout(t);
+        let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), __after(w.ms).then(() => null)]); clearTimeout(t);
         if (r && 'v' in r) { if (kind === 'import') importSilence = 0; return r.v; } if (r) { if (kind === 'import') importSilence = 0; throw r.e; }
       }
     } finally { if (kind === 'import') importsOut--; }
@@ -1217,7 +1217,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const vars = {};
   // side by side, then once more one at a time for any that went unanswered side by side
   const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : own(lib[n], () => figma.variables.importVariableByKeyAsync(lib[n])));
-  await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), new Promise((r) => setTimeout(() => r(null), 8000))]) : null; }));
+  await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), __after(8000).then(() => null)]) : null; }));
   // three in a row with no answer: the library is not answering this file, and each more would cost 16 s (a drawing of
   // thirty variables outran its nine minutes); the rest are said as not bound
   let silent = 0;
@@ -1240,7 +1240,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (the file's, by its collection's name), else imported by its key; one not reached falls back to the name's, said
   const heldVars = {};
   const ofHolding = async (c, n) => { for (const v of (boundAll.get(n) || new Map()).values()) { const col = await collectionOf(n, v); if (col && col.name === c) return v; } return null; };
-  await Promise.all(Object.entries(K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || await Promise.race([own(key, () => figma.variables.importVariableByKeyAsync(key)).catch(() => null), new Promise((r) => setTimeout(() => r(null), 8000))]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
+  await Promise.all(Object.entries(K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || await Promise.race([own(key, () => figma.variables.importVariableByKeyAsync(key)).catch(() => null), __after(8000).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
   let held = null;
   // (a part that binds the name from several collections (a list) cannot say which field took which: bound by its name, said)
   const V = async (n) => { if (typeof n !== 'string' || !(n.includes('/') || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); return vars[n] || null; };
@@ -1396,7 +1396,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (asked apart from the library's imports, 15 s at most: a picture the library refuses to give is that image's row
       // and the drawing is kept; one Figma leaves unanswered is an import's silence, `(no answer)`, so the drawing is
       // refused and drawn again, never measured with its pictures missing by machine speed)
-      const SILENT = {}, m = await Promise.race([either(K.image).catch(() => null), new Promise((res) => setTimeout(() => res(SILENT), 15000))]);
+      const SILENT = {}, m = await Promise.race([either(K.image).catch(() => null), __after(15000).then(() => SILENT)]);
       if (m === SILENT) { missing.add(`the library's images (no answer)`); return out; }
       // every variant, the default first: an image layer one variant alone draws takes its picture too
       const mains = !m ? [] : m.type === 'COMPONENT_SET' ? [m.defaultVariant, ...m.children].filter(Boolean) : [m];
@@ -2698,7 +2698,7 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...wholeOf(v), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])) })) };
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin
   // before (the update's live read, the audit), leaves Figma skipping them
-  return `figma.skipInvisibleInstanceChildren = false;\nconst DATA_NS = ${DQ};\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
+  return `figma.skipInvisibleInstanceChildren = false;\n${DEADLINES}\nconst DATA_NS = ${DQ};\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
 const variantValues = ${variantValues.toString()};
 const imageOptionOf = ${imageOptionOf.toString()};
 const bareProp = ${bareProp.toString()};
@@ -3001,7 +3001,7 @@ export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsy
   // that is gone: a drawing whose read failed stays recorded, neither removed nor forgotten)
   const __SILENT = {}, __FAIL = {};
   const __within = async (p) => {
-    let t; const r = await Promise.race([Promise.resolve(p).catch(() => __FAIL), new Promise((res) => { t = setTimeout(() => res(__SILENT), 60000); })]); clearTimeout(t);
+    let t; const r = await Promise.race([Promise.resolve(p).catch(() => __FAIL), __after(60000).then(() => __SILENT)]); clearTimeout(t);
     return r;
   };
   // each node of a list, asked at once and bounded as one (one refused is __FAIL, never its siblings' failure)
@@ -3192,7 +3192,7 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
   const loadFont = (f) => {
     const k = JSON.stringify(f);
     if (!fontLoads.has(k)) fontLoads.set(k, (async () => {
-      let t; const r = await Promise.race([Promise.resolve().then(() => figma.loadFontAsync(f)).then(() => true, (e) => { missing.push(`font of ${f.family} ${f.style} (${String(e && e.message || e)})`); return false; }), new Promise((res) => { t = setTimeout(() => res(null), 30000); })]); clearTimeout(t);
+      let t; const r = await Promise.race([Promise.resolve().then(() => figma.loadFontAsync(f)).then(() => true, (e) => { missing.push(`font of ${f.family} ${f.style} (${String(e && e.message || e)})`); return false; }), __after(30000).then(() => null)]); clearTimeout(t);
       if (r === null) missing.push(`font of ${f.family} ${f.style} (no answer)`);
       return !!r;
     })());
@@ -3499,7 +3499,12 @@ for (let at = 0; at < __t.length;) { let n = 7000; while (JSON.stringify(__t.sli
 return { page: __p[${Number(i)}] || '', n: Math.max(1, __p.length) };`;
 /* What the runner reads while a drawing runs: where it says it is (RUNTIME's step, BEFORE's, AFTER's), when it said so,
    and whose token the file holds. */
-export const HEARD = `return [figma.root.getSharedPluginData(${DQ}, 'to-figma-step'), +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, figma.root.getSharedPluginData(${DQ}, 'to-figma-running')];`;
+/* A deadline inside Figma that a minimised Figma still keeps. Its timer alone stalls there: a font load given 30 s
+   waited 543 s and lost its component, Figma minimised (2026-12-07). Each wait is also kept in globalThis.__due, and
+   the runner's HEARD beat, a message every few seconds that a minimised Figma still delivers, ends every one overdue
+   (globalThis.__wake). Defined once a file, so each call's code and HEARD share it. */
+export const DEADLINES = `if (!globalThis.__after) { globalThis.__due = []; globalThis.__wake = () => { const now = Date.now(); globalThis.__due = globalThis.__due.filter((d) => (d.at <= now ? (d.end(), false) : true)); }; globalThis.__after = (ms) => new Promise((end) => { const d = { at: Date.now() + ms, end }; globalThis.__due.push(d); setTimeout(() => { globalThis.__due = globalThis.__due.filter((x) => x !== d); end(); }, ms); }); }\nconst __after = globalThis.__after;`;
+export const HEARD = `if (globalThis.__wake) globalThis.__wake(); return [figma.root.getSharedPluginData(${DQ}, 'to-figma-step'), +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, figma.root.getSharedPluginData(${DQ}, 'to-figma-running')];`;
 /* Where a drawing that outran its time stopped, in words: the step it last said (`heard`, HEARD's answer), how long before
    the end, and whether Figma was answering at all (`silentMs` since it last did): silent, the drawing was busy in calls
    that do not wait (a loop of changes); answering, it waited on a call that never came back. A step said before the run
