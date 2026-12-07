@@ -1094,6 +1094,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // the scratch file is the library file): a key the file holds is taken from the file, as an import by key answers
   // only a published one. Filled below, one kind at a time and each under `tried`, before any import is asked
   const ownKeys = new Map();
+  // the variable collections the library's own component sets explicit modes of, on any of its layers (an instance's
+  // too), in its own file: a mode whose collection the tokens do not hold (one another library publishes, its variables
+  // hidden) is found there by its name, as the library itself sets it. atlassian's Link set its icon's "Icon color
+  // helper" mode and the drawing found no collection under the icon to set it on, 2026-12-07
+  let ownModeCols = [];
   // a lent text style's copy can withhold its font (a symbol where the font is) until its library answers: the font
   // of a text that uses it, by the style's key, else the font the snapshot recorded for it by its name (K.styleFonts, styleFontsOf);
   // neither, none, which the loading below says
@@ -1195,6 +1200,17 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const ids = [...new Set(cols.flatMap((c) => (c && c.variableIds) || []))].filter((id) => !varIds.has(id));
         await settle("the variables of the collections its component reaches", ids, (id) => figma.variables.getVariableByIdAsync(id), varsDone);
       }
+      return [];
+    }, false);
+    await listing('the collections its own component sets modes of', async () => {
+      const ids = new Set();
+      const roots = figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n));
+      let walked = 0;
+      for (const r of roots) for (const n of [r, ...r.findAll(() => true)]) {
+        if (++walked > 100000) throw new Error(`${P.name}: its own component has over 100000 layers, the own-file scan's bound; the drawing stopped rather than set modes from part of it`);
+        try { for (const id of Object.keys(n.explicitVariableModes || {})) ids.add(id); } catch { /* a layer Figma cannot read now: passed by */ }
+      }
+      ownModeCols = (await answered('the collections its own component sets modes of', () => Promise.all([...ids].map((id) => figma.variables.getVariableCollectionByIdAsync(id).catch(() => null))))).filter(Boolean);
       return [];
     }, false);
   }
@@ -1342,6 +1358,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (the key's collection only where it is of the name the tokens give: one of another name is said, never set)
       const keyed = hint && named(hint) ? hint : null;
       let cs = own.length ? own : main;
+      // (none under the layer: in the library's own file, the collection of that name its own component sets modes of)
+      if (!cs.length) cs = ownModeCols.filter(named);
       if (!cs.length) { if (!keyed) { if (hint) fail(`the tokens' key reaches ${hint.name}, not ${m.collection}`); else missing.add(said); continue; } cs = [keyed]; }
       const shared = cs.length > 1 || (keyed && cs[0].id !== keyed.id);
       if (cs.length > 1) {

@@ -3409,6 +3409,23 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     out = await drawn(moded({ 'colour-helper': 'link' }));
     hostModes = {};
     ok('…one the layer already has is not set again', !modesSet.length && !out.missing.some((x) => /mode/.test(x)), [modesSet, out.missing]);
+    // (2026-12-07: atlassian's Link set its icon's mode of a collection another library publishes, hidden, so no key reaches it
+    // and its main binds none of it: in the library's own file the collection is the one its own component sets modes of)
+    { const binds0 = binds, cols0 = collections; binds = []; collections = { 'C:o': col('C:o', 'Colour helper', 'Default', 'Link') };
+      const own = { type: 'COMPONENT_SET', name: 'Row', parent: { type: 'PAGE', name: 'Row', getSharedPluginData: () => '' }, explicitVariableModes: {}, findAll: () => [{ explicitVariableModes: { 'C:o': 'C:o:Link' } }] };
+      const keep = figma.root.findAllWithCriteria; figma.root.findAllWithCriteria = () => [own];
+      // (the own file's lists, empty: what the drawing reads of it before it draws)
+      const lists = { getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [] }, had = Object.keys(lists).filter((k) => k in figma);
+      Object.assign(figma, Object.fromEntries(Object.entries(lists).filter(([k]) => !had.includes(k))));
+      const vkeep = figma.variables.getLocalVariablesAsync; figma.variables.getLocalVariablesAsync ||= async () => [];
+      try {
+        out = await drawn(moded({ 'colour-helper': 'link' }), { ownFile: true });
+        // covers to-figma: explicit-mode
+        ok('…in the library\'s own file, one no key nor binding reaches is set on the collection of its name the library\'s own component sets modes of', modesSet.includes('C:o C:o:Link'), [modesSet, out.missing]);
+        out = await drawn(moded({ 'colour-helper': 'link' }));
+        ok('…in another file, never: said', !modesSet.length && out.missing.some((x) => /colour-helper/.test(x)), [modesSet, out.missing]);
+      } finally { figma.root.findAllWithCriteria = keep; binds = binds0; collections = cols0; for (const k of Object.keys(lists)) if (!had.includes(k)) delete figma[k]; figma.variables.getLocalVariablesAsync = vkeep; }
+    }
     // (2026-12-01: a mode the instance cleared on a layer its component sets one on, said none per collection: cleared there,
     // the collection found among the layer's own explicit modes by name; none set there, nothing to clear and nothing said)
     hostModes = { 'C:h': 'C:h:Link' };
