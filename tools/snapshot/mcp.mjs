@@ -500,9 +500,10 @@ export function joinSlices(parts) {
     if (c && (c.slice.length !== 3 || c.variants.length !== c.slice[1] - c.slice[0])) throw new Error(`a slice of set ${c.id} walked ${c.variants.length} of its ${c.slice[1] - c.slice[0]} walks, or says no count of the set's (a walk before 0.116.0): run the plan and its calls again`);
     // (slices of a set no slice could read: each part names the set and holds no component)
     const bare = (x) => x && x.sets && x.sets.length === 1 && !(x.components || []).length;
-    if (!c && bare(p) && bare(last) && last.sets[0] === p.sets[0]) { for (const u of p.unreadable || []) if (!(last.unreadable || []).some((y) => JSON.stringify(y) === JSON.stringify(u))) (last.unreadable ||= []).push(u); continue; }
+    if (!c && bare(p) && bare(last) && last.sets[0] === p.sets[0]) { for (const u of p.unreadable || []) if (!last.unreadable.some((y) => JSON.stringify(y) === JSON.stringify(u))) last.unreadable.push(u); continue; }
     if (c && lc && lc.id === c.id && lc.slice) {
-      if (lc.slice[1] !== c.slice[0]) throw new Error(`the slices of set ${c.id} leave walks ${lc.slice[1] + 1}–${c.slice[0]} unwalked or walked twice: run every part, then collect each holder once`);
+      if (c.slice[0] < lc.slice[1]) throw new Error(`set ${c.id}'s walks ${c.slice[0] + 1}–${Math.min(lc.slice[1], c.slice[1])} were walked twice: collect each part's holder once`);
+      if (c.slice[0] > lc.slice[1]) throw new Error(`the slices of set ${c.id} leave walks ${lc.slice[1] + 1}–${c.slice[0]} unwalked: run every part, then collect each holder once`);
       lc.variants = lc.variants.concat(c.variants);
       if (c.slice[2] !== lc.slice[2]) throw new Error(`set ${c.id} counted ${lc.slice[2]} walks in one slice and ${c.slice[2]} in another: it changed between the plan and its parts; run the plan and its calls again`);
       lc.slice = [lc.slice[0], c.slice[1], c.slice[2]];
@@ -510,7 +511,8 @@ export function joinSlices(parts) {
       last.unanswered = (last.unanswered || 0) + (p.unanswered || 0);
       continue;
     }
-    out.push(c ? { ...p, components: [{ ...c }] } : p);
+    // (copies: the holders read are left as read, a join run again on them gives the same)
+    out.push(c ? { ...p, components: [{ ...c }] } : { ...p, unreadable: [...(p.unreadable || [])] });
   }
   // a joined set from its first walk: the slice said no more (one that starts later is a slice that never ran)
   for (const p of out) for (const c of p.components || []) if (c.slice) {

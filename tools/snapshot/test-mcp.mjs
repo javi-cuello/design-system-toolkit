@@ -111,6 +111,8 @@ ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, ea
   ok('…and one whose last slice never ran (review: a missing tail passed as a set short of walks)', /walks 3–4 were never walked/.test(tail || ''), tail);
   let short = null; try { join([head, other, sl(0, 2, ['a']), sl(2, 4, ['c', 'd'])]); } catch (e) { short = e.message; }
   ok('…and a slice that walked fewer than its count', /walked 1 of its 2 walks/.test(short || ''), short);
+  let dup = null; try { join([head, other, sl(0, 2, ['a', 'b']), sl(0, 2, ['a', 'b']), sl(2, 4, ['c', 'd'])]); } catch (e) { dup = e.message; }
+  ok('…and a slice collected twice is said walked twice, its walks in order (review round 2)', /walks 1–2 were walked twice/.test(dup || ''), dup);
   let moved = null; try { join([head, other, sl(0, 2, ['a', 'b'], 4), sl(2, 4, ['c', 'd'], 5)]); } catch (e) { moved = e.message; }
   ok('…and a set whose count changed between its slices', /changed between the plan and its parts/.test(moved || ''), moved);
   const unread = (u) => ({ sets: ['2:1'], unrecorded: [], unreadable: [u], unanswered: 0, components: [] });
