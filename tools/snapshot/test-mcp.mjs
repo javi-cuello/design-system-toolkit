@@ -629,9 +629,6 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   // a 429 that outlasts its tries is raised, never passed over
   const limitedOut = await settleUnseen(make([{ id: 'k5', kind: 'component' }, { id: 'k1', kind: 'component' }]), { token: 't', send, sleep }).then(() => 'passed over', (e) => e.status);
   ok('…a 429 that outlasts the shared rule\'s tries is raised', limitedOut === 429);
-  // a one-holder run's own list, `unread`, is read whole, past the 40 its tokens say
-  const one = { tokens: { _meta: { variablesUnanswered: 41, unansweredLookups: Array.from({ length: 40 }, () => ({ id: 'k1', kind: 'component' })) } }, components: [], unread: Array.from({ length: 41 }, () => ({ id: 'k1', kind: 'component' })) };
-  ok('…and a one-holder run settles its whole list, past the 40 it says', (await settleUnseen(one, { token: 't', send, sleep })).settled === 41 && !('variablesUnanswered' in one.tokens._meta));
   const none = { tokens: { _meta: {} }, components: [] }; urls.length = 0;
   ok('…and a run with none unanswered asks nothing', (await settleUnseen(none, { token: 't', send })).settled === 0 && !urls.length);
 }

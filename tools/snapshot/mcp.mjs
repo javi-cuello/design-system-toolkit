@@ -562,8 +562,9 @@ const withLookups = (lookups, payload) => Object.defineProperty(payload, 'lookup
 export async function settleUnseen(payload, { token, send = globalThis.fetch, sleep } = {}) {
   const meta = payload.tokens && payload.tokens._meta;
   if (!meta || !meta.variablesUnanswered) return { settled: 0, named: 0 };
-  // (a run in parts lists every lookup; one holder lists what the plugin kept, `unread`, else the 40 it says)
-  const lookups = payload.lookups || payload.unread || meta.unansweredLookups || [];
+  // (every run mcp.mjs makes is two holders or more, joined with every lookup listed; a lone holder, an older release's
+  // whole run, lists the 40 its tokens say, and what is past them stays unanswered)
+  const lookups = payload.lookups || meta.unansweredLookups || [];
   const keys = [...new Set(lookups.filter((x) => x.kind === 'component').map((x) => x.id))];
   const answer = new Map();
   const ask = async (kind, key) => {
