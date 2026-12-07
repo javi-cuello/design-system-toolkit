@@ -54,14 +54,17 @@ await step('instances', async () => {
   // Verdict: any null read is mode 5 ('gone'); any other throw is { error } (mode 5?); only when every failed read was
   // that connection error is it { unreachable }: Figma's servers did not answer, which says nothing of the plugin
   const own = typeof OWN !== 'undefined' && OWN;
-  // (every try counts toward the three, a lookup that waited on Figma's servers too; at most two such lookups, so one
-  // try is always left for a read: after two, the next instance is read without asking whether it is the file's own)
-  let tried = 0, reads = 0, lookupWaits = 0, gone = false, threw = null, unreached = false;
+  // (every try counts toward the three, a lookup that waited on Figma's servers too. In the library's own file such a
+  // lookup is an instance of a library this account cannot see, never Figma's servers down: Figma answers a main it
+  // cannot fetch with the same "Unable to establish connection" (figma-console issue #133), and the drawing, taking its
+  // components from the file itself, needs none of it. Read as an outage, it refused carbon's connected, answering file
+  // and asked the person to reopen it (2026-12-07): skipped, as an instance of another library is)
+  let tried = 0, reads = 0, gone = false, threw = null, unreached = false;
   for (const n of insts.slice(0, 200)) {
     if (tried >= 3) break;
     if (!n.children || !n.children.length) continue;
     // (a lookup Figma's servers do not answer is met like a read that met them: noted, and the next instance tried)
-    if (own && lookupWaits < 2) { let m; try { m = await n.getMainComponentAsync(); } catch (e) { if (!offline(String(e && e.message || e))) throw e; unreached = true; lookupWaits++; tried++; continue; } if (!m || m.remote) continue; }
+    if (own) { let m; try { m = await n.getMainComponentAsync(); } catch (e) { if (!offline(String(e && e.message || e))) throw e; tried++; continue; } if (!m || m.remote) continue; }
     tried++; reads++;
     const c = n.children.find((k) => k.type !== 'INSTANCE') || n.children[0];
     try { if (await figma.getNodeByIdAsync(c.id)) return 'ok'; gone = true; } catch (e) { const msg = String(e && e.message || e); if (offline(msg)) unreached = true; else threw = threw || msg; }

@@ -58,18 +58,19 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   assert.equal(await runIn(false, [inst(false, [{ id: 'throws', type: 'INSTANCE' }, { id: 'ok', type: 'TEXT' }])]), 'ok', 'the first child that is not an instance is the one read');
   assert.deepEqual((await run2(false, [inst(true, 'ok')], errors.throws)).library, { unreachable: errors.throws }, 'an import that cannot reach Figma\'s servers is unreachable');
   assert.equal(await runIn(false, [inst(false, 'gone'), inst(false, 'other')]), 'gone', 'a null read and another throw: mode 5');
-  // in the own file, a main lookup Figma's servers do not answer is met like a read that met them
+  // in the own file, a main lookup Figma does not answer is an instance of a library this account cannot see (issue
+  // #133's error), never Figma's servers down: passed over, as another library's instance is (carbon refused, 2026-12-07)
   const lookupFails = { children: [{ id: 'ok' }], getMainComponentAsync: async () => { throw new Error(errors.throws); } };
   assert.equal(await runIn(true, [lookupFails, inst(false, 'ok')]), 'ok', 'an unanswered lookup is passed over, a later own instance read');
-  assert.deepEqual(await runIn(true, [lookupFails]), { unreachable: errors.throws, unread: true }, 'only unanswered lookups: unreachable, no layer read');
+  assert.equal(await runIn(true, [lookupFails]), "none of this file's own on this page", 'only unanswered lookups in the own file: none of its own, never unreachable');
   // every unanswered lookup waits Figma's 10 s, so each counts toward the three tries: never 200 waits
   {
     let asked = 0;
     const slowLookup = (kid = 'throws') => () => ({ children: [{ id: kid }], getMainComponentAsync: async () => { asked++; throw new Error(errors.throws); } });
-    assert.deepEqual(await runIn(true, Array.from({ length: 6 }, slowLookup())), { unreachable: errors.throws }, 'six unanswered lookups in the own file: unreachable');
-    assert.ok(asked <= 2, `unanswered lookups in the own file wait at most twice, one try left for a read (waited ${asked})`);
-    // two unanswered lookups leave the third try to a read, which a degraded plugin fails
-    assert.equal(await runIn(true, [lookupFails, lookupFails, inst(false, 'gone')]), 'gone', 'two unanswered lookups, then a null read: mode 5');
+    assert.equal(await runIn(true, Array.from({ length: 6 }, slowLookup())), "none of this file's own on this page", 'six unanswered lookups in the own file: none of its own');
+    assert.ok(asked <= 3, `unanswered lookups in the own file wait at most three times (waited ${asked})`);
+    // two unanswered lookups leave the third try to a read of an own instance, which a degraded plugin fails
+    assert.equal(await runIn(true, [lookupFails, lookupFails, inst(false, 'gone')]), 'gone', 'two unanswered lookups, then an own instance\'s null read: mode 5');
     asked = 0;
     // (children that read back: the instance step waits on nothing, and does not look up mains outside the own file)
     assert.deepEqual((await run2(false, Array.from({ length: 6 }, slowLookup('ok')))).library, { unreachable: errors.throws }, 'unanswered lookups in the library step: unreachable');
