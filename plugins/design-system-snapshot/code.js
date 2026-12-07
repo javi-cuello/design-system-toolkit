@@ -1,4 +1,4 @@
-// Design system snapshot — v0.117.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.117.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -870,9 +870,12 @@ async function collectTokens() {
     // counted: a large library binds thousands, each fetched on its own, and a still window reads as hung
     // (each one: a lookup Figma is slow to answer waits a few seconds, and the count says which)
     // (the first of another library's makes Figma load that library, and Figma, this window with it, stops until it
-    // has: said before asking, and a moment given for the window to show it, since nothing can be said during)
+    // has: said before asking, and a moment given for the window to show it, since nothing can be said during. Only
+    // where a window shows it: a run with none (HEADLESS: the Bridge, the cloud) waits on no timer of its own, since a
+    // Figma window out of sight fires chained timers once a minute (Chromium's intensive wake-up throttling): 75 such
+    // pauses held a library's tokens read past the Bridge's ten minutes, 2026-12-07)
     const lib = i.includes('/') && i.split('/')[0];
-    if (lib && !libs.has(lib)) { libs.add(lib); say('Figma pauses to load a library it uses', n++, ids.size); await new Promise((r) => setTimeout(r, 50)); }
+    if (lib && !libs.has(lib)) { libs.add(lib); say('Figma pauses to load a library it uses', n++, ids.size); if (!HEADLESS) await new Promise((r) => setTimeout(r, 50)); }
     else say('reading the variables the components use', n++, ids.size);
     const v = await variable(i).catch(() => null);
     // (each collection asked once, and one never answered counted once)
@@ -1080,7 +1083,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.117.0';
+const VERSION = '0.117.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

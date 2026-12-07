@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.117.1] - 2026-12-07
+### Fixed
+- **A run with no window waits on no timer of its own.** The pause before another library's first variable, there for the window to show the notice, ran in the Bridge and the cloud too; with Figma's window out of sight, Chromium fires chained timers once a minute (intensive wake-up throttling), and a library binding variables of 75 others never finished its tokens read in the Bridge's ten minutes. The pause is the window's alone now.
+
 ## [0.117.0] - 2026-12-07
 ### Added
 - **A call walks for a time, not a count** (`collectComponents({ until })`): past it, the call stops before its next walk (never before its first), says where (`cutShort`: the set, the walk, the set's whole count), records that set's walks so far as a slice and leaves the sets after it; the snapshot's runner makes the rest a part of its own at once (mcp.mjs `continued`). A part's time is its layers', not its walks': 483 walks of one library's date pickers ran past Figma's cloud deadline of about 200 s where 395 of another page took 58 s.

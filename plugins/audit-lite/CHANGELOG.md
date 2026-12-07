@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.5] - 2026-12-07
+### Fixed
+- The snapshot plugin's facts mode is its 0.117.1: a run with no window waits on no timer of its own (a Figma window out of sight fires chained timers once a minute).
+
 ## [0.25.4] - 2026-12-07
 ### Changed
 - The snapshot plugin's facts mode is its 0.117.0 (a call that walks for a time); nothing the audit reports changes.

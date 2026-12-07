@@ -1255,4 +1255,18 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…and a pretty wrap", (await walk(txt({ textWrapStyle: "PRETTY" }), 1)).textWrapStyle === "PRETTY");
   ok("…none of them left unrecorded", unrecorded(txt({ paragraphIndent: 12, textWrapStyle: "BALANCE", hangingPunctuation: true, hangingList: true }), set).length === 0);
 }
+{ // code run inside Figma with no window of its own (the Bridge, the cloud) waits on no timer alone: a Figma window out
+  // of sight fires chained timers once a minute (Chromium's intensive wake-up throttling), and 75 pauses of 50 ms held a
+  // library's tokens read past ten minutes (2026-12-07). A timer racing an answer (a deadline) only fires late; one
+  // awaited by itself stops the run. Every file whose code Figma runs is read, so no tool brings it back.
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const { execFileSync } = await import("node:child_process");
+  // (the plugins whole, the skills' scripts run in Figma, and the drawing's RUNTIME: to-figma's runner around it is
+  // Node's, whose timers no window holds; mcp.mjs sends the snapshot plugin with call bodies that hold no timer)
+  const files = execFileSync("git", ["ls-files", "plugins/*/code.js", "skills/*/scripts/*.js", "tools/component-contract/to-figma.mjs"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  const figmaSide = (f) => { const t = readFileSync(root + f, "utf8"); if (!f.endsWith("to-figma.mjs")) return t; const a = t.indexOf("\nconst RUNTIME = "); assert.ok(a > 0, "to-figma's RUNTIME"); return t.slice(a, t.indexOf("\n};", a)); };
+  const bare = files.flatMap((f) => figmaSide(f).split("\n").map((l, i) => [f + ":" + (i + 1), l])
+    .filter(([, l]) => /await new Promise\(\(?\w*\)? => setTimeout\(/.test(l) && !/if \(!HEADLESS\) await new Promise/.test(l)));
+  ok("code Figma runs headless awaits no timer by itself (" + files.length + " files read)", files.length > 5 && !bare.length, bare.map(([w]) => w).join(", "));
+}
 console.log(n + "/" + n + " passed");
