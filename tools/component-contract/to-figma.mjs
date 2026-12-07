@@ -1639,7 +1639,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // a variable-bound transparent), kept only where its own paints, read as the walk reads them, say the contract's colours:
   // a hidden or clear paint none, 8-bit channels and alpha, a bound paint by its variable alone (no opacity), no blend
   // mode; a lookup refused reads as none, and the colour is drawn)
-  const saidOf = (paint) => [].concat(paint ?? []).map((q) => (typeof q === 'string' && /^IMAGE/.test(q) ? 'IMAGE' : q));
+  // (`none`, a layer whose only paint shows nothing, is no colour: the style's recorded colours leave out a clear paint
+  // (styleColours), so a style painting only clear matched none of a layer that says none, and was refused, 2026-12-07:
+  // a dropdown's read-only tag left unstyled where the library's Transparent style sits)
+  const saidOf = (paint) => [].concat(paint ?? []).filter((q) => q !== 'none').map((q) => (typeof q === 'string' && /^IMAGE/.test(q) ? 'IMAGE' : q));
   const paintsSay = async (paints, said) => {
     if (!Array.isArray(paints)) return false;
     // (as the walk records them, not exactly as Figma paints them: a hidden paint, or one at no opacity, is none; a

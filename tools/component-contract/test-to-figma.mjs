@@ -3502,6 +3502,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // covers to-figma: fill-solid
   ok('…one whose paints are another colour is painted the design\'s, as before, and its style held to it', JSON.stringify(other.menu.fills) === '[{"color":{"b":1,"g":1,"r":1},"opacity":1,"type":"SOLID"}]'
     && other.missing.includes('colour style Clear/Clear (it no longer matches its colour: the colour drawn)'), JSON.stringify(other));
+  // a layer that says no colour (`none`) under a style painting only clear (its recorded colours none): styled, nothing said
+  const bare = { ...row, anatomy: { ...row.anatomy, menu: { ...row.anatomy.menu, background: 'none' } } };
+  const r = await runOffline(pluginCode(bare, { variants: { Menu: { Menu: 'k-menu' } }, fillStyles: { 'Clear/Clear': 'k-clear' }, fillStyleColours: { 'Clear/Clear': [] } }), fakeFigma({ known: { 'k-menu': { name: 'Menu', own: { fills: white } } }, names: { 'k-clear': 'Clear/Clear' } }));
+  const clear = Object.entries(r.shape || {}).find(([k]) => k.endsWith('/Menu'));
+  ok('…a layer saying no colour takes a style that paints only clear, nothing said (a read-only tag under Transparent, 2026-12-07)',
+    !r.error && clear && clear[1].fillStyleId === 'S:k-clear' && !(clear[1].missing || r.missing || []).some((x) => /colour style/.test(x)), JSON.stringify(r).slice(0, 600));
 }
 { // a placed instance's first-on-top refused is said, never thrown (the stand-in refuses it where a case says Figma would)
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
