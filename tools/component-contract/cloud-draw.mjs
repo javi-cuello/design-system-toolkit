@@ -345,7 +345,11 @@ export function stream({ model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', ser
       return s;
     }, (e) => { stop(); throw e; });
   };
-  const turn = async (calls, fileKey, { ms = 600000 } = {}) => {
+  // (one turn at a time: a session holds one pending call, so a turn asked for while another runs waits for it; a
+  // snapshot's claim beat, every 15 s beside its parts, took a part's place and the part read the beat's answer, 2026-12-07)
+  let queue = Promise.resolve();
+  const turn = (calls, fileKey, opts) => { const t = queue.then(() => turnNow(calls, fileKey, opts)); queue = t.catch(() => {}); return t; };
+  const turnNow = async (calls, fileKey, { ms = 600000 } = {}) => {
     const all = { server: null, tools: [], uses: [], sent: [], results: [], said: '', cost: 0, total: null, usage: null, ms: 0, error: null };
     for (const c of calls) {
       const s = await one(c, fileKey, ms);

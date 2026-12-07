@@ -294,6 +294,11 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   const argv3 = JSON.parse(fs.readFileSync(path.join(dir, 'argv'), 'utf8'));
   ok('a batch is one Read a call, in order, each answer the file\'s text exactly as written', b.sent.join('|') === 'a<b>"\\n|c' && b.results.join('|') === 'R1:a<b>"\\n|R2:c', b);
   ok('…the model given Read alone, use_figma refused to it, the hook bound to the call\'s file', argv3.argv[argv3.argv.indexOf('--tools') + 1] === 'Read' && argv3.argv[argv3.argv.indexOf('--disallowedTools') + 1] === 'mcp__plugin_figma_figma__use_figma' && argv3.argv.includes('--include-hook-events') && argv3.fileKey === 'K' && argv3.argv[argv3.argv.indexOf('--allowedTools') + 1] === `Read(/${argv3.cwd}/**)` && path.basename(argv3.cwd) === 'calls', argv3);
+  // two turns asked for at once (a snapshot's claim beat beside a part): each waits its turn and reads its own answer
+  const [slow, quick] = await Promise.all([s3.turn([{ code: 'twice' }], 'K'), s3.turn([{ code: 'q' }], 'K')]);
+  ok('two turns asked for at once run one after the other, each with its own answer (2026-12-07: a beat\'s answer read as a part\'s)',
+    /:twice$/.test(slow.results[0]) && /:q$/.test(quick.results[0]), { slow: slow.results, quick: quick.results });
+  fs.rmSync(path.join(dir, 'reran'), { force: true });
   // another file starts a session whose hook is bound to it
   const before = fs.readFileSync(path.join(dir, 'starts'), 'utf8').length;
   await s3.turn([{ code: 'z' }], 'L'); const boundTo = JSON.parse(fs.readFileSync(path.join(dir, 'argv'), 'utf8')).fileKey; await s3.turn([{ code: 'z2' }], 'K');
