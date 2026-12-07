@@ -136,7 +136,11 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // and fix, never as mode 5 or a stalled API (`unreachable`, for the caller); the file named by the name the bridge gives
   const name = ((status.files || []).find((f) => f.fileKey === fileKey) || {}).fileName || fileKey;
   const down = (check, msg) => { out.push({ check, ok: false, unreachable: true, said: `Figma can't reach its servers (${msg}): reopen the Figma app, then run the bridge in ${name}` }); return out; };
-  if (r.instances && r.instances.unreachable) return down('instances', r.instances.unreachable);
+  // (a layer read on the page left open that met "Unable to establish connection" is no outage: Figma says the same of an
+  // id it cannot find (figma-console issue #133), and that page is none the drawing reads. Blocking on it refused carbon's
+  // and a project's drawing file, connected, whose fonts and imports answered at once (2026-12-07); the outage gate is the
+  // library step's import of a real key, below)
+  if (r.instances && r.instances.unreachable) say('instances', true, `not checked: a layer on the page left open did not read back (${r.instances.unreachable}); Figma says that of an id it cannot find as well, so the import below decides`, true);
   else if (err(r.instances)) { say('instances', false, `mode 5?: reading a layer inside an instance threw (${r.instances.error}): if it says the node does not exist, restart the plugin`); return out; }
   // (in the library's own file the check reads the page the person last left open, whose instances the drawing never
   // reads: it draws from the file's components on pages of its own. A layer there unread is said and the draw goes on,

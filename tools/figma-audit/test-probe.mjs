@@ -99,11 +99,12 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   const down = { status: async () => ({ files: [{ fileKey: 'F', fileName: 'Scratch' }] }) };
   { const ownGone = (await probe('lib', 'F', { ...world({ inFile: { instances: 'gone', font: 1, library: 'not needed' } }), own: true })).find((o) => o.check === 'instances');
     assert.ok(ownGone.ok && ownGone.skipped && /draw goes on/.test(ownGone.said), "in the library's own file, mode 5 on the page left open is said and does not block the draw"); }
-  const said = (await probe('lib', 'F', { ...world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma after 10 seconds' }, font: 1, library: 1 } }), ...down })).at(-1);
-  assert.ok(!said.ok && said.check === 'instances' && said.unreachable && !/mode 5/.test(said.said), 'unreachable insides fail the probe, not as mode 5');
-  assert.match(said.said, /^Figma can't reach its servers \(Unable to establish connection to Figma after 10 seconds\): reopen the Figma app, then run the bridge in Scratch$/, 'one line: the cause and the fix, the file by its name');
-  const unread = (await probe('lib', 'F', world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma', unread: true }, font: 1, library: 1 } }))).at(-1);
-  assert.ok(!unread.ok && unread.unreachable && /then run the bridge in F$/.test(unread.said), 'no layer read, the same; the file by its key where the bridge gives no name');
+  // a layer on the page left open that met the connection error is no outage (#133: Figma says it of an id it cannot
+  // find): said, never blocking; the import decides (carbon's and a project's connected files were refused, 2026-12-07)
+  const said = (await probe('lib', 'F', { ...world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma after 10 seconds' }, font: 1, library: 1 } }), ...down })).find((o) => o.check === 'instances');
+  assert.ok(said.ok && said.skipped && /the import below decides/.test(said.said), 'unreadable insides on the page left open: said, the draw not blocked');
+  const after = (await probe('lib', 'F', { ...world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma' }, font: 1, library: 1 } }), ...down })).at(-1);
+  assert.ok(after.ok && after.check === 'library', '…and the import step still runs and decides');
   const lib = (await probe('lib', 'F', world({ inFile: { instances: 'ok', font: 1, library: { unreachable: 'Unable to establish connection to Figma' } } }))).at(-1);
   assert.ok(!lib.ok && lib.check === 'library' && lib.unreachable && /^Figma can't reach its servers/.test(lib.said), 'an unreachable import fails the probe');
 }
