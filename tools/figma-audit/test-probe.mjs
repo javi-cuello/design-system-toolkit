@@ -97,6 +97,8 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
 // naming the cause and the one fix, never as mode 5 or a stalled API; the file named by its name where the bridge gives it
 {
   const down = { status: async () => ({ files: [{ fileKey: 'F', fileName: 'Scratch' }] }) };
+  { const ownGone = (await probe('lib', 'F', { ...world({ inFile: { instances: 'gone', font: 1, library: 'not needed' } }), own: true })).find((o) => o.check === 'instances');
+    assert.ok(ownGone.ok && ownGone.skipped && /draw goes on/.test(ownGone.said), "in the library's own file, mode 5 on the page left open is said and does not block the draw"); }
   const said = (await probe('lib', 'F', { ...world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma after 10 seconds' }, font: 1, library: 1 } }), ...down })).at(-1);
   assert.ok(!said.ok && said.check === 'instances' && said.unreachable && !/mode 5/.test(said.said), 'unreachable insides fail the probe, not as mode 5');
   assert.match(said.said, /^Figma can't reach its servers \(Unable to establish connection to Figma after 10 seconds\): reopen the Figma app, then run the bridge in Scratch$/, 'one line: the cause and the fix, the file by its name');

@@ -138,6 +138,11 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   const down = (check, msg) => { out.push({ check, ok: false, unreachable: true, said: `Figma can't reach its servers (${msg}): reopen the Figma app, then run the bridge in ${name}` }); return out; };
   if (r.instances && r.instances.unreachable) return down('instances', r.instances.unreachable);
   else if (err(r.instances)) { say('instances', false, `mode 5?: reading a layer inside an instance threw (${r.instances.error}): if it says the node does not exist, restart the plugin`); return out; }
+  // (in the library's own file the check reads the page the person last left open, whose instances the drawing never
+  // reads: it draws from the file's components on pages of its own. A layer there unread is said and the draw goes on,
+  // each component's own failure said by the draw; blocking on it asked the person to restart carbon's plugin over an
+  // About page's samples while material3 drew 27 of 27, 2026-12-07)
+  else if (io.own && r.instances === 'gone') say('instances', true, "mode 5?: a layer inside an instance on the page left open does not read back by its id; the library's own file draws from its components, not this page's instances, so the draw goes on and says any component that fails", true);
   else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
   if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`); return out; }
   if (r.library && r.library.unreachable) return down('library', r.library.unreachable);
