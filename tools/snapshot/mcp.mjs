@@ -266,18 +266,28 @@ return ${PLANNED}.filter((pg) => pg.sets.length).map((pg) => ({ index: pg.index,
   return capped(`${shaped(body, settings).join('\n')}\n${body}`, 'plan code');
 }
 
-/* Parts of at most `limit` walks, the plan's order kept; a set over the limit goes alone. A part names its pages,
-   and its sets only where it takes part of a page (null: its pages whole). */
+/* Parts of at most `limit` walks, the plan's order kept. A set over the limit is walked in slices of its walks, each
+   a part of its own (`slice`, by set id, [from, to)), never alone in one call: Figma's cloud ends a call at about 200 s
+   (measured 2026-12-07), and a set of 2 170 walks ran past it where one of 1 970 took 148 s; the slices split it as
+   evenly as the limit allows. A part names its pages, and its sets only where it takes part of a page (null: its pages
+   whole). */
 export function sized(plan, limit = LIMIT) {
   const parts = [];
   let cur = null;
   for (const pg of plan) for (const s of pg.sets) {
+    if (s.walks > limit) {
+      cur = null;
+      const n = Math.ceil(s.walks / limit), each = Math.ceil(s.walks / n);
+      for (let from = 0; from < s.walks; from += each) parts.push({ walks: Math.min(each, s.walks - from), sets: [s.id], pages: [pg.index], slice: { [s.id]: [from, Math.min(from + each, s.walks)] }, of: s.walks });
+      continue;
+    }
     if (!cur || (cur.walks + s.walks > limit && cur.sets.length)) parts.push(cur = { walks: 0, sets: [], pages: [] });
     cur.walks += s.walks;
     cur.sets.push(s.id);
     if (!cur.pages.includes(pg.index)) cur.pages.push(pg.index);
   }
   return parts.map((p) => {
+    if (p.slice) return { pages: p.pages, scope: p.sets, walks: p.walks, slice: p.slice, of: p.of };
     const whole = p.pages.every((i) => plan.find((pg) => pg.index === i).sets.every((s) => p.sets.includes(s.id)));
     return { pages: p.pages, scope: whole ? null : p.sets, walks: p.walks };
   });
@@ -323,7 +333,7 @@ const __groups = [];
 unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); return Array.prototype.push.apply(this, xs); };
 const __names = new Set(__PAGES.map((i) => figma.root.children[i].name));
 const __sets = ${PLANNED}.filter((pg) => __PAGES.includes(pg.index)).flatMap((pg) => pg.sets.filter((s) => !__SCOPE || __SCOPE.includes(s.id)).map((s) => s.id));
-const __components = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: { test: (n) => __names.has(n) }, scope: new Set(__sets) });
+const __components = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: { test: (n) => __names.has(n) }, scope: new Set(__sets), slice: __SLICE });
 ${written('{ components: __components, sets: __sets, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread }', ', components: __components.length', LEAVE)}`;
 
 /* The tokens call: the plugin's collectTokens, the icon names by collectLibrary's own expressions, and the sets the
@@ -410,10 +420,10 @@ export function scriptCalls(settings = {}) {
   return [{ call: 'tokens', code: tokensCode(settings) }, ...parts.map((code, i) => ({ call: i < parts.length - 1 ? `components: its code, part ${i + 1} of ${parts.length}, kept for the last` : 'components, icons, graphics and previews', code }))];
 }
 
-const args = (part) => `${JSON.stringify(part.pages)}, ${JSON.stringify(part.scope)}`;
+const args = (part) => `${JSON.stringify(part.pages)}, ${JSON.stringify(part.scope)}, ${JSON.stringify(part.slice || null)}`;
 /* The store call: the walk as one function, kept as shared plugin data on the temporary page, and its first part. */
 export function storeCode(first, settings = {}) {
-  const fn = `async function __snap(__PAGES, __SCOPE) {\n${shaped(PART, settings).join('\n')}\n${PART}}`;
+  const fn = `async function __snap(__PAGES, __SCOPE, __SLICE) {\n${shaped(PART, settings).join('\n')}\n${PART}}`;
   return capped(`${fn}
 const __page = figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)}) || Object.assign(figma.createPage(), { name: ${JSON.stringify(SCRATCH)} });
 __page.setSharedPluginData('${NS}', 'code', __snap.toString());
@@ -428,7 +438,7 @@ return await (new Function('return ' + __src)())(${args(part)});`, 'part call');
 export function calls(plan, settings = {}) {
   const parts = sized(plan);
   if (!parts.length) throw new Error('the plan holds no component set');
-  const say = (p, i) => `part ${i + 1} of ${parts.length}: ${p.walks} walks on page${p.pages.length > 1 ? 's' : ''} ${p.pages.join(', ')}${p.walks > LIMIT ? `, one set over ${LIMIT} walks that cannot be split: it may run Figma out of memory` : ''}`;
+  const say = (p, i) => `part ${i + 1} of ${parts.length}: ${p.slice ? `walks ${Object.values(p.slice)[0][0] + 1}–${Object.values(p.slice)[0][1]} of ${p.of} of one set` : `${p.walks} walks`} on page${p.pages.length > 1 ? 's' : ''} ${p.pages.join(', ')}`;
   return [
     { call: 'tokens', code: tokensCode(settings) },
     { call: `${say(parts[0], 0)}, storing the walk`, code: storeCode(parts[0], settings) },
@@ -444,7 +454,9 @@ export function join(found) {
   if (heads.length !== 1) throw new Error(`${heads.length} of the holders hold the tokens: collect the tokens call's holder, once, with every part's`);
   const head = heads[0];
   const at = new Map(head.sets.map((id, i) => [id, i]));
-  const parts = found.filter((p) => !p.tokens).sort((x, y) => (at.get(x.sets[0]) ?? Infinity) - (at.get(y.sets[0]) ?? Infinity));
+  // (a set walked in slices: its parts ordered by where each slice starts, then joined into one, its walks in order)
+  const from = (p) => { const c = (p.components || []).find((x) => x.slice); return c ? c.slice[0] : 0; };
+  const parts = joinSlices(found.filter((p) => !p.tokens).sort((x, y) => ((at.get(x.sets[0]) ?? Infinity) - (at.get(y.sets[0]) ?? Infinity)) || from(x) - from(y)));
   const walked = parts.flatMap((p) => p.sets);
   const seen = new Set(walked);
   const list = (ids) => ids.slice(0, 5).join(', ') + (ids.length > 5 ? ` and ${ids.length - 5} more` : '');
@@ -472,6 +484,29 @@ export function join(found) {
   // (a whole run's components call brings the icons, graphics and previews; parts bring none)
   const all = (k) => parts.flatMap((p) => p[k] || []);
   return { tokens, components: all('components'), icons: all('icons'), iconSets: head.iconSets, iconPage: head.iconPage, ...(head.iconGroups && { iconGroups: head.iconGroups }), ...(head.iconDescriptions && { iconDescriptions: head.iconDescriptions }), graphics: all('graphics'), previews: all('previews'), ...(unreadable.length && { unreadable }) };
+}
+
+/* Parts in order, each run of parts holding slices of one set joined into one part: the set's walks concatenated in
+   order, every other field the first slice's (each slice records the whole set's). Refused where the slices leave a gap
+   or overlap, so a slice that never ran is said, never a set short of walks. */
+export function joinSlices(parts) {
+  const out = [];
+  for (const p of parts) {
+    const c = p.components && p.components.length === 1 && p.components[0].slice ? p.components[0] : null;
+    const last = out[out.length - 1], lc = last && last.components && last.components[last.components.length - 1];
+    if (c && lc && lc.id === c.id && lc.slice) {
+      if (lc.slice[1] !== c.slice[0]) throw new Error(`the slices of set ${c.id} leave walks ${lc.slice[1] + 1}–${c.slice[0]} unwalked or walked twice: run every part, then collect each holder once`);
+      lc.variants = lc.variants.concat(c.variants);
+      lc.slice = [lc.slice[0], c.slice[1]];
+      for (const k of ['unrecorded', 'unreadable', 'unread']) last[k] = (last[k] || []).concat(p[k] || []);
+      last.unanswered = (last.unanswered || 0) + (p.unanswered || 0);
+      continue;
+    }
+    out.push(c ? { ...p, components: [{ ...c }] } : p);
+  }
+  // a joined set from its first walk: the slice said no more (one that starts later is a slice that never ran)
+  for (const p of out) for (const c of p.components || []) if (c.slice) { if (c.slice[0] !== 0) throw new Error(`set ${c.id}'s walks 1–${c.slice[0]} were never walked: run every part, then collect each holder once`); delete c.slice; }
+  return out;
 }
 
 /* One whole run's holder as it is; a run in parts' holders (one alone too) joined, which refuses what is missing. */

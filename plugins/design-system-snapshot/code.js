@@ -1,4 +1,4 @@
-// Design system snapshot — v0.115.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.116.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1075,7 +1075,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.115.0';
+const VERSION = '0.116.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2057,7 +2057,7 @@ async function preferredName(/** @type {any} */ x) {
   return name;
 }
 
-async function collectComponents({ withIcons, previews, darkModes, scope = null, pages = null, section = null, exclude = null }) {
+async function collectComponents({ withIcons, previews, darkModes, scope = null, pages = null, section = null, exclude = null, slice = null }) {
   // a run names from the file as it is now: a component renamed since the last run is read again
   localKeys = null; prefNames.clear(); unreadable = [];
   const components = [];
@@ -2183,11 +2183,19 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       const members = s.type === 'COMPONENT_SET' ? s.children : [s];
       const links = propLinks(members, new Set(Object.keys(s.componentPropertyDefinitions || {})));
       const variants = [];
+      // A slice of the set's walks, `slice[id]` = [from, to), in the order they run (each variant, then each boolean's flip
+      // of each variant): a set too large for one call is walked in several, its slices joined in order (mcp.mjs join;
+      // the cloud ends a call at about 200 s, 2 170 walks of one set ran past it, 2026-12-07). Every other field is the
+      // whole set's in each slice.
+      const cut = slice && slice[s.id];
+      let walkAt = -1;
+      const takes = () => { walkAt++; return !cut || (walkAt >= cut[0] && walkAt < cut[1]); };
       // Each variant's place in its set, beside its tree (never its x and
       // y, which readers add up as a layer's place in its parent): the set's
       // arrangement is the library's, and a drawing that invents a grid of
       // boxes overlaps what paints outside them (a tooltip's bubbles).
       for (const v of members) {
+        if (!takes()) continue;
         const t = await walk(v, 0);
         if (s.type === 'COMPONENT_SET') t.place = { x: round(v.x), y: round(v.y) };
         variants.push(t);
@@ -2205,6 +2213,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       for (const k of booleans) {
         const flipped = !defs[k].defaultValue;
         for (const v of members) {
+          if (!takes()) continue;
           const inst = /** @type {ComponentNode} */ (v).createInstance();
           // where it could not move to the temporary page it sits on a real one, so it goes whatever is thrown
           try {
@@ -2300,7 +2309,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // component, which has no key.
       // `slots` only where the set has one, so its absence on a component
       // without slots is not mistaken for a snapshot that cannot see them.
-      const base = { name: display, id: s.id, page: page.name, description, props, variants };
+      const base = { name: display, id: s.id, page: page.name, description, props, variants, ...(cut && { slice: cut }) };
       // the set's size, with its variants' places above
       // and its own auto layout where it has one (0.102.0): a variant filling its set fills that layout's room, which a
       // drawing of the set laid out by hand cannot give it

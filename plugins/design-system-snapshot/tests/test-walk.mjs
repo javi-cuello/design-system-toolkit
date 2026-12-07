@@ -442,6 +442,17 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
     ok("a run naming its components' ids finds them by id, walking no page's nodes (0.114.1: a large file's findAll ran Figma's cloud runtime out)", walked === 0, walked); }
   ok("a page rule does not reach a scratch page; a run naming a component's id reads it", byPage.map((c) => c.page).join() === "Chip" && byId.map((c) => c.page).join() === "🚧 scratch");
 }
+// 0.116.0: a set too large for one call is walked in slices of its walks, every other field the whole set's
+{
+  const v = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, x: 0, y: 0, children: [], componentPropertyDefinitions: {} });
+  const set = { type: "COMPONENT_SET", name: "Table", id: "5:1", width: 120, height: 20, children: [v("Size=S", "5:2"), v("Size=M", "5:3"), v("Size=L", "5:4")], componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "S", variantOptions: ["S", "M", "L"] } } };
+  for (const c of set.children) c.parent = set;
+  const pg = { type: "PAGE", id: "page:Table", name: "Table", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f);
+  figma.root = { children: [pg] };
+  const [whole] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["5:1"]) });
+  const [part] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["5:1"]), slice: { "5:1": [1, 3] } });
+  ok("a slice walks only its walks, in order, and says which; the rest of the set is the whole set's", part.variants.map((x) => x.name).join() === "Size=M,Size=L" && JSON.stringify(part.slice) === "[1,3]" && !("slice" in whole) && whole.variants.length === 3 && JSON.stringify(part.props) === JSON.stringify(whole.props), JSON.stringify(part).slice(0, 300));
+}
 // 0.90.7: a library holding thirty pages the round trip draws on had each walked, only for the store to drop them,
 // and the run crashed Figma; they are left out like a scratch page, and read when named by id
 {

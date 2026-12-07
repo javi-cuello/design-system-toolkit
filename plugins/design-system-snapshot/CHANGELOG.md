@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.116.0] - 2026-12-07
+### Added
+- **A set walked in slices**: `collectComponents`' `slice` (by set id, [from, to) of the set's walks in the order they run) walks only those, every other field the whole set's, so a set too large for one call is walked across several and joined in order (tools/snapshot/mcp.mjs). Figma's cloud ends a call at about 200 s, and one set of 2 170 walks ran past it.
+
 ## [0.115.0] - 2026-12-07
 ### Fixed
 - **A flipped tree records the nested instances its component exposes**, read from each one's counterpart in the component (the one the overrides already look up): inside a live instance Figma says none of the root's own nested instances is exposed, only the component's layer does, so every tree walked with a boolean flipped recorded none exposed at that level where its unflipped variant recorded it, and a drawing exposing it as the library does read back as a difference (material3's navigation rail and four more). Stores walked before it differ by this alone, which the compare sets aside (store.cjs ARRIVAL.flipExposed), pairing the trees so an exposure recorded before, deeper down, stays.
