@@ -34,6 +34,7 @@ node tools/snapshot/mcp.mjs parts [<plan.json>]               # a large library:
 node tools/snapshot/mcp.mjs collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>]
 node tools/snapshot/mcp.mjs cleanup
 node tools/snapshot/mcp.mjs bridge <project> [--file <key>] [--repo <dir>] [--save <file>]   # the run in parts through the Desktop Bridge, delivered: one command; with no docs service of its own, it uses a running one the file is connected to, else starts one for the run; it holds the file as a drawing does (one run at a time in a file: a drawing and a snapshot wait for each other)
+node tools/snapshot/mcp.mjs bridge <project> --cloud [--file <key>] [--repo <dir>] [--save <file>]   # the same run in parts through Figma's cloud (cloud-draw.mjs's hook transport): no Desktop Bridge, no Figma app open
 node tools/snapshot/mcp.mjs bridge <project> --file <screens file key> [--repo <dir>] [--save <file>]   # a screens snapshot through the Desktop Bridge, frame PNGs included: one call, delivered as the router delivers the plugin's post, so the bridge stays open in that file
 node tools/snapshot/deliver.cjs <project> library <payload.json>   # re-run a failed write from its kept payload
 node tools/snapshot/deliver.cjs <project> --pin                    # re-read the release stamps
