@@ -40,3 +40,9 @@ test("a Don't item's alternative is matched to a known component", () => {
   assert.equal(alternative('Use to open a menu: use a Button', names, 'Button'), null);
   assert.equal(alternative('Use for an icon-only control: use `Compact button`', names, 'Button'), 'Compact button');
 });
+
+test('the Accessibility section keeps its keyed, cited lines whole, in both forms', () => {
+  const lines = ['Element: `input[type=checkbox]` (source: KB checkbox)', 'Keyboard: Space toggles (source: KB checkbox)', 'Focus: a visible focus indicator (source: WCAG 2.4.7)'];
+  assert.deepEqual(parse(`Pick one or more.\n\n## Accessibility\n${lines.map((l) => `- ${l}`).join('\n')}\n\n## Usage\n- a`).accessibility, lines);
+  assert.deepEqual(parse(`Pick one or more.\nAccessibility\n${lines.join('\n')}\nUsage\na`).accessibility, lines);
+});

@@ -2,8 +2,9 @@
  * A component description, read as guidance.
  *
  * The descriptions skill writes a fixed structure: an unheaded purpose
- * paragraph, then `## Behaviour`, `## Composition`, `## Usage`, `## Don't` and
- * `## Code gen notes`, each a short list and each omitted when empty. Figma
+ * paragraph, then `## Behaviour`, `## Composition`, `## Accessibility`, `## Usage`,
+ * `## Don't` and `## Code gen notes`, each a short list and each omitted when
+ * empty. Accessibility's lines are `Key: value (source: …)`, kept whole. Figma
  * keeps it as markdown (`descriptionMarkdown`) and as plain text with the
  * headings as bare lines, and a snapshot may carry either, so both parse here.
  *
