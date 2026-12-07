@@ -113,4 +113,35 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
 { const { IN_FILE } = await import('./probe.mjs'); const AsyncFunction = (async () => {}).constructor; assert.doesNotThrow(() => new AsyncFunction('const OWN = true;\n' + IN_FILE), 'the in-file code parses'); }
 // bin/audit probes through the trivial call only: it draws nothing and imports nothing, so the in-file checks are not run
 assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked') }), { through: 'answers' })).map((x) => x.check), ['service', 'port', 'connected', 'answers'], 'through answers stops after the trivial call');
-console.log('probe: 45 passed');
+// the library step imports the library's own keys from its stored snapshot, with a budget of its own: the page left open
+// decides nothing (a project's drawing file was refused as Figma's servers down after the page's reads spent the three
+// waits, no import ever asked, 2026-12-07)
+{
+  const { IN_FILE, keysOf } = await import('./probe.mjs');
+  const OFF = 'Unable to establish connection to Figma after 10 seconds';
+  const page = Array.from({ length: 4 }, () => ({ children: [{ id: 'x' }], getMainComponentAsync: async () => { throw new Error(OFF); } }));
+  const runK = async (keys, answer) => {
+    const asked = [];
+    const imp = (kind) => async (key) => { asked.push(kind + ':' + key); const a = answer(key); if (a) throw new Error(a); return {}; };
+    const figma = { currentPage: { findAllWithCriteria: () => page }, getNodeByIdAsync: async () => { throw new Error(OFF); }, loadFontAsync: async () => {}, importComponentByKeyAsync: imp('c'), importComponentSetByKeyAsync: imp('s') };
+    const r = await new (async () => {}).constructor('figma', `const KEYS = ${JSON.stringify(keys)};\n` + IN_FILE)(figma);
+    return { r, asked };
+  };
+  const ok = await runK([['A', true], ['B', false]], () => null);
+  assert.equal(typeof ok.r.library, 'number', "a key that imports passes, though the page's reads spent every wait");
+  assert.deepEqual(ok.asked, ['s:A'], 'a set key is imported as a set, and the first that imports ends the step');
+  const second = await runK([['A', true], ['B', false]], (k) => (k === 'A' ? OFF : null));
+  assert.equal(typeof second.r.library, 'number', 'the second key tried where the first met the connection error');
+  assert.deepEqual(second.asked, ['s:A', 'c:B'], 'a component key is imported as a component');
+  assert.deepEqual((await runK([['A', true], ['B', false]], () => OFF)).r.library, { unreachable: OFF }, 'only connection errors on every key: unreachable');
+  assert.match((await runK([['A', true]], () => 'not published')).r.library.error, /none of the library's own keys imported: not published/, 'another refusal is said as it is');
+  // the keys: a set's key or a component's, at most two, by folder name, none hidden from publishing nor lacking a key
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-keys-'));
+  const put = (f, j) => { fs.mkdirSync(path.join(d, f)); fs.writeFileSync(path.join(d, f, 'figma.json'), JSON.stringify(j)); };
+  put('a', { name: '_Hidden', key: 'h' }); put('b', { name: 'Avatar', key: 'k1', set: { w: 1 } }); put('c', { name: 'Badge' }); put('d', { name: 'Card', key: 'k2' }); put('e', { name: 'Chip', key: 'k3' });
+  assert.deepEqual(keysOf(d), [['k1', true], ['k2', false]]);
+  assert.deepEqual(keysOf(path.join(d, 'none')), [], 'no stored snapshot: no keys, the page instances as before');
+  fs.rmSync(d, { recursive: true, force: true });
+}
+console.log('probe: 53 passed');

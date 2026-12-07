@@ -22,7 +22,8 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { realpathSync } from 'node:fs';
+import fs, { realpathSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { drawServiceFor, running, call, figmaExec } from './services.mjs';
 import { samePath } from '../shared/real-path.mjs';
@@ -55,8 +56,7 @@ await step('instances', async () => {
   // that connection error is it { unreachable }: Figma's servers did not answer, which says nothing of the plugin
   const own = typeof OWN !== 'undefined' && OWN;
   // (every try counts toward the three, a lookup that waited on Figma's servers too. In the library's own file such a
-  // lookup is an instance of a library this account cannot see, never Figma's servers down: Figma answers a main it
-  // cannot fetch with the same "Unable to establish connection" (figma-console issue #133), and the drawing, taking its
+  // lookup that met it is no proof of Figma's servers down: Figma answers a main it cannot give (why, unproven) with the same "Unable to establish connection" (figma-console issue #133), and the drawing, taking its
   // components from the file itself, needs none of it. Read as an outage, it refused carbon's connected, answering file
   // and asked the person to reopen it (2026-12-07): skipped, as an instance of another library is)
   let tried = 0, reads = 0, gone = false, threw = null, unreached = false;
@@ -85,6 +85,21 @@ await step('library', async () => {
   // the first library component that imports passes: an old library's instance refusing is not the bridge's fault,
   // so up to five are tried, and it fails only when every one did
   // (an import that cannot reach Figma's servers says nothing of the bridge, but stops the draw: said apart as unreachable)
+  // The library's own keys, from its stored snapshot (KEYS, [key, isSet]), are imported first, with a budget of their
+  // own: the page the person left open decides nothing. Its instances spent the three waits on reads Figma answers
+  // "Unable to establish connection" for an id it cannot find (issue #133), and a project's drawing file was refused
+  // as Figma's servers down with no import ever asked (2026-12-07). Any key that imports passes; only keys whose every
+  // import met that error are unreachable; one refused otherwise is said as it is
+  if (typeof KEYS !== 'undefined' && KEYS.length) {
+    let failed = null, offlineOnly = null;
+    for (const [key, isSet] of KEYS.slice(0, 2)) {
+      const t1 = Date.now();
+      try { await (isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)); return Date.now() - t1; }
+      catch (e) { const msg = String(e && e.message || e); if (OFFLINE.test(msg)) offlineOnly = offlineOnly || msg; else failed = failed || msg; }
+    }
+    if (failed) throw new Error("none of the library's own keys imported: " + failed);
+    return { unreachable: offlineOnly };
+  }
   // (a lookup or an import that waited on Figma's servers counts toward the five, and the three waits shared with the
   // instance step end it: once they are spent, no call is made)
   if (waits >= 3) return { unreachable: waited };
@@ -128,7 +143,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   if (through === 'answers') return out;
   let r;
   // a timeout here is the stalled library API (mode 3); any other error is the script's or the file's, said as it is
-  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + IN_FILE, 40000), 45000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
+  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + IN_FILE, 65000), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
   const err = (x) => x && typeof x === 'object' && x.error;
   // Figma's servers out of reach (an instance's insides or an import met only "Unable to establish connection to
   // Figma") says nothing of the plugin, but no draw goes through it: every library import waits out its bound, and the
@@ -157,8 +172,22 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
 /* The real world for a project: its service (or the run's, drawServiceFor), every process of it (a --watch parent and
    its child alike), the port's listeners, its /status, and code run in the file. `fix`: the one step that starts a
    service, as the caller would have it taken (eval.mjs --draw names its own); by default the service started by hand. */
+/* Up to two of the library's own published keys, from its stored snapshot (each component's figma.json: its set's key,
+   else its own), by folder name: none hidden from publishing (a name starting _ or .), never one the snapshot lacks. */
+export const keysOf = (dir) => {
+  let names = []; try { names = fs.readdirSync(dir).sort(); } catch { return []; }
+  const out = [];
+  for (const f of names) {
+    if (out.length >= 2) break;
+    let j; try { j = JSON.parse(fs.readFileSync(path.join(dir, f, 'figma.json'), 'utf8')); } catch { continue; }
+    if (!j || typeof j.key !== 'string' || /^[_.]/.test(String(j.name || ''))) continue;
+    out.push([j.key, !!j.set]);
+  }
+  return out;
+};
 export const world = (where, own = false, fix = null) => ({
   own,
+  keys: own ? [] : keysOf((where.paths || {}).components),
   serviceFix: process.env.TOOLKIT_BRIDGE_PORT ? `nothing serves port ${process.env.TOOLKIT_BRIDGE_PORT}, which TOOLKIT_BRIDGE_PORT names: the run that set it has ended; unset it` : fix || `start it: node tools/figma-audit/server.mjs --data ${where.audit} --port <a port in 9223–9232 nothing listens on>`,
   service: () => drawServiceFor(where.audit), listeners,
   servicePids: (svc) => { try { return running().filter((x) => x.data && samePath(x.data, svc.data)).map((x) => x.pid); } catch { return []; } },
