@@ -37,7 +37,21 @@ expect("rule 2: each variant answers findAll", setOf(F.facts, "Button").children
   const r = await checkFacts(f.facts, FX.settings.tokens, FX.settings.optionOrder, [], f.resolveVar, f.file);
   expect("…without it the label hidden under the spinner is judged as text on its surface",
     r.audited.flatMap((e) => e.candidates.map((c) => c.key)).filter((k) => k.startsWith("accessibility|contrast")), ["accessibility|contrast|/Content/Label"]); }
-expect("resolveVar says a variable that is 0 in every mode is zero", await F.resolveVar("Opacity/loading"), { name: "Opacity/loading", collection: "Primitives", key: null, zero: true });
+expect("resolveVar says a variable that is 0 in every mode is zero", await F.resolveVar("Opacity/loading"), { name: "Opacity/loading", collection: "Primitives", collectionId: "Primitives", key: null, zero: true });
+
+// The WCAG checks from a stored snapshot: each colour token's every mode, the page surfaces, the KB's component pages
+{ const fx = fresh();
+  fx.tokens.collections.Semantic.values.Light["Colour/Icon/faint"] = "#333333"; fx.tokens.collections.Semantic.values.Dark["Colour/Icon/faint"] = "#111111";
+  fx.specs[0].variants[0].children[0].children.push({ name: "Glyph", type: "VECTOR", w: 16, h: 16, x: 0, y: 0, fills: ["Colour/Icon/faint"] });
+  const T = Object.assign({}, fx.settings.tokens, { nonTextContrast: 3, pageSurfaces: ["Colour/Bg/default"] });
+  const r = await auditStored(input(fx), T, fx.settings.optionOrder);
+  expect("a stored icon token that passes in Light and fails in Dark is raised, naming the mode",
+    r.audited.flatMap((e) => e.candidates.filter((c) => /^accessibility\|non-text\|/.test(c.key)).map((c) => e.set + " | " + c.text.replace(/, so .*/, ""))),
+    ['Button | Icon "Glyph" has 1.1:1 contrast against its surface in Dark, below the 3:1 non-text minimum (WCAG 1.4.11)']);
+  const f = factsFromSnapshot(input(fx), T);
+  expect("resolveVar gives a colour token's every mode", Object.keys((await f.resolveVar("Colour/Icon/faint")).colours), ["Light", "Dark"]);
+  expect("the page surfaces the settings name, in every mode, and the KB's component pages reach the scan",
+    [f.file.surfaces.map((x) => x.name + ":" + Object.keys(x.colours).join("/")), "checkbox" in (f.file.kb || {})], [["Colour/Bg/default:Light/Dark"], true]); }
 
 // Rule 3: a property the links name counts as used
 expect("rule 3: the set carries the properties its links name", setOf(F.facts, "Button").linked, ["Show icon", "Label"]);

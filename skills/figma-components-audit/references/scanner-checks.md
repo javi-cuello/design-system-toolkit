@@ -337,6 +337,15 @@ Each Focus variant is matched to the Rest sibling equal on every other axis. The
 
 > Some libraries draw focus as a dedicated `Stroke` or ring *layer* visible only on the Focus variant. The signature diff catches that too: the layer's strokes appear in one signature and not the other. If the diff fires on every Focus variant in the *library*, suspect the check (a house pattern).
 
+### 3.7a2 Focus ring contrast and thickness
+
+**Engine:** `scanner/audit.js`, beside the presence check above, so it runs live, from the dashboard and from a stored snapshot alike (the probe runs in a session only).
+
+- `accessibility|focus-ring-contrast`: the ring Focus adds over its Rest sibling is under `nonTextContrast` (3:1, WCAG 1.4.11) against the surface it sits on, in some mode. A `review`, or an `error` where the library states `nonTextContrast` itself.
+- `accessibility|focus-ring-width`: the ring is thinner than `focusWidth` (2px, WCAG 2.4.13, AAA). An `error` at an AAA `a11yTarget`, a `preference` below it.
+
+A ring is a layer whose strokes, or whose drop shadow with a spread, differ from the same layer path in Rest, or that Rest does not have. Its surface is the nearest one under it inside the component; a ring on the variant itself is measured over the page surfaces (§3.7f). A stored snapshot keeps neither a shadow's colour nor its spread, so a shadow ring is measured live only.
+
 ### 3.7b Target size and text size
 
 | Rule id | Raised when | Tier | Without the setting |
@@ -376,6 +385,32 @@ return cols.map(c => ({ collection: c.name, key: c.key, modes: c.modes.map(m => 
 **The resolved value is rgba: never drop `a`**. A soft-surface token at low alpha, compared as opaque near-black, returned 1.0 for a pair rendering at about 15:1. Composite a translucent token over its real backdrop before computing luminance. Where the backdrop is unknown, report the pair as verify-by-eye rather than a confident wrong number.
 
 Figma maps no collection's modes to another's, so name matching is the available heuristic. Where a target has no mode of that name (a single-mode primitive collection, say), the first mode is correct: that is why the fallback stays. Report a failure as *token pair + mode*. A pairing passing in one mode and failing in another is the finding. Naming only the pairing sends the maintainer to a component that looks correct on screen.
+
+### 3.7d Non-text contrast (WCAG 1.4.11)
+
+`accessibility|non-text|<path>`: an icon-sized shape (a vector, boolean, star, polygon or ellipse, 64px or less), or the border of a form control, is under `nonTextContrast` against the surface beside it in some mode. A `review`, or an `error` where the library states `nonTextContrast` itself.
+
+- **Every mode.** Each bound colour is its variable's in every mode (`resolveVar`'s `colours`, aliases followed by mode name as `FCA.resolveInMode` follows them), a mode a layer pins taken alone; a raw paint is the colour on screen. The finding names the failing modes.
+- **A shape is seen by any paint that stands out**: an outlined radio by its stroke, a filled icon by its fill.
+- **Borders only where they are the boundary.** A border is judged only in an interactive set whose knowledge-base kind is a form control (a part with a form role or element: checkbox, radio, switch, text box, combo box, slider). A button's text identifies it, so its border is not required. The kind is the Accessibility section's source (`KB checkbox`), else the set's name as a slug. Where the border's own control fill already stands apart from the surface, the edge is visible and the border passes.
+- **Exempt**: disabled variants, and an icon library's own sets, whose colour is the instance's.
+
+### 3.7e Colour alone (WCAG 1.4.1)
+
+`accessibility|colour-alone`, a `review`, once per set. A state other than Rest, the pointer states, focus and the disabled axis's word (an Error, a Selected) whose variant differs from its Rest sibling only in colour. "Only in colour" means the same layers, sizes, text, weights, radii, stroke widths, effects and nested components, with a fill, stroke or binding changed. It needs `pointerStates`, so it does not run without them.
+
+### 3.7f No surface of its own: over the page
+
+Text, icons, borders and rings with nothing opaque under them inside the component are measured over each of the project's `pageSurfaces`, in every mode. A translucent root is composited over the surface first. `accessibility|on-page|<path>` is an `error` for text, at the target level's text minimums, and as §3.7d for the rest. With no `pageSurfaces` named, the run's `settings` note counts those layers as undetermined, never a pass.
+
+### 3.7g The Accessibility section against its kind (WCAG 4.1.2)
+
+Where a description carries the `## Accessibility` section `figma-component-descriptions` writes (`Element`, `Name`, `States`, `Keyboard`, `Focus`), and the knowledge base has a page for the set's kind:
+
+- `accessibility|section-state|<state>`: the kind's `kb-facts` part takes a state (`:checked`, `aria-pressed`, `aria-invalid`…) that the set draws as a prop or an option, and the States line does not name it.
+- `accessibility|section-name`: the Name line points at a text property the set does not have.
+
+Both `review`. No section, or no page for the kind, is skipped quietly. The pages reach the scanner as `file.kb`: always from a stored snapshot, live when `const KBLOCKS` is prepended ([scan-and-probes.md](scan-and-probes.md)).
 
 ## 3.8 Text property coverage, and the overflow question
 

@@ -246,6 +246,7 @@ Optional per file. Run it only when the registry says the file plays a doc role,
 A light touch.
 
 - **Accessibility target:** search page and section names, and any style-guide text nodes, for WCAG mentions. Found: write the target into the audit-settings block's `a11yTarget` as stated (`"WCAG 2.2 AAA"`), and any stated minimum target size into the library's `components.minTarget`. Not found: write `"a11yTarget": "WCAG 2.2 AA"`, the house's, and mark it `[TBD — confirm with maintainer]` in the Quality line. The audit's target size and contrast minimums follow its level.
+- **Page surfaces:** the semantic colour variables a page's background is drawn in, usually a primary and a secondary background. Propose them by name at step 5 and, once confirmed, write them into each components library's `components.pageSurfaces` (`["Background/Primary", "Background/Secondary"]`, the library's own names). The audit measures a component that draws no surface of its own over each; without them its contrast stays undetermined.
 - **Annotations:** run `figma_get_annotations` on one or two state-bearing sets. Record only whether the library uses Dev Mode annotations at all: yes, no or sparse.
 
 ## Pass M — Maintainer-only facts

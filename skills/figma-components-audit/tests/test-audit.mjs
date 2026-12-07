@@ -52,7 +52,8 @@ expect("a full scan's measures count the walk, and the file facts pass through",
   { sets: 8, variants: 183, described: 8, nodes: 1124, groups: 0, hidden: 0, bound: 6479, unbound: 0,
     autoNamed: 0, layers: 574, named: 574, frames: 514, staticFrames: 0, framesAuto: 514, guidable: 0, guided: 0, contrastTotal: 0, contrastPass: 0, coverage: 100,
     collections: 1, variables: 1, modes: "Expanded/Collapsed", pages: 12, textStyles: 0, effectStyles: 0 });
-expect("the return shape is the scanner's", Object.keys(r), ["audited", "measures", "ran", "at"]);
+expect("the return shape is the scanner's", Object.keys(r), ["audited", "measures", "ran", "settings", "at"]);
+const own = (notes) => (notes || []).filter((x) => !/^pageSurfaces unset/.test(x));
 expect("a run says which rule families it could exercise", r.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility", "states", "schema", "annotations"]);
 r = await run(fresh(), { tokens: { componentPages: FX.settings.tokens.componentPages }, scales: {} });
 expect("without a state axis or a recorded scale, the state and order checks are not claimed", r.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility", "annotations"]);
@@ -163,9 +164,9 @@ for (const empty of [[], "4, 8", ["{px, from pass-c-scales.mjs}"], [4, NaN]]) {
   const e = await run(fx, { tokens: { componentPages: tokens.componentPages, spacing: empty, radius: empty }, scales: {} });
   expect("an empty or malformed scale is no scale: the verdict is skipped, never a throw — " + JSON.stringify(empty), keyed(e, "Chip  x ", /^tokens\|padding/).map((x) => x.split("| ")[2]),
     [v0.name + " has a raw right padding of 8, so a change to the spacing tokens never reaches it", v0.name + " has a raw left padding of 13, so a change to the spacing tokens never reaches it"]);
-  expect("an invalid scale is said in settings, each key by name — " + JSON.stringify(empty), e.settings, ["tokens.spacing ignored (not a list of numbers)", "tokens.radius ignored (not a list of numbers)"]);
+  expect("an invalid scale is said in settings, each key by name — " + JSON.stringify(empty), own(e.settings), ["tokens.spacing ignored (not a list of numbers)", "tokens.radius ignored (not a list of numbers)"]);
 }
-expect("an absent scale is a rule not stated, never an invalid one", (await run(fx, { tokens: { componentPages: tokens.componentPages }, scales: {} })).settings, undefined);
+expect("an absent scale is a rule not stated, never an invalid one", own((await run(fx, { tokens: { componentPages: tokens.componentPages }, scales: {} })).settings), []);
 expect("no semantic collection, no text role, no state axis, no scale: those checks stay silent",
   keyed(r, "Chip  x ", /^(tokens\|(fill-collection|text-role)|states\||schema\|order\|)/).concat(keyed(r, "Button - CTA", /^(tokens\|(fill-collection|text-role)|states\||schema\|order\|)/)), []);
 
@@ -503,6 +504,87 @@ expect("a layer that is the same in every variant still fires when some forget i
   fz.vars.z0 = Object.assign({}, fz.vars.z0, { zero: false });
   expect("and one that shows in some mode keeps its text judged",
     keyed(await run(fz), "Chip", /^accessibility\|contrast\|/).length, 1);
+}
+// ---- The WCAG checks measured in every mode (figma-standard rules 32, 39, 61, 62) --
+{
+  const rgb = (r, g, b, a = 1) => ({ r, g, b, a });
+  const WHITE = rgb(1, 1, 1), BLACK = rgb(0, 0, 0);
+  const mini = (sets, extra = {}) => ({ pages: [{ name: "❖ A11y", id: "p:1", sets }], vars: extra.vars || {},
+    file: Object.assign({ collections: [], variables: 0, pages: 1, textStyles: 0, effectStyles: 0 }, extra.file || {}),
+    settings: { tokens: Object.assign({}, FX.settings.tokens, { textContrast: 4.5, largeTextContrast: 3, nonTextContrast: 3, focusWidth: 2, focusState: "Focus",
+      pointerStates: ["Focus", "Hover", "Press"], a11yTarget: "WCAG 2.2 AA", a11yLevel: "AA" }, extra.tokens || {}), optionOrder: FX.settings.optionOrder } });
+  const variant = (name, children, extra) => leaf("COMPONENT", name, Object.assign({ width: 40, height: 40, layoutMode: "HORIZONTAL", fills: paint(1, 1, 1), children }, extra));
+  const aSet = (name, variants, defs = {}, extra = {}) => leaf("COMPONENT_SET", name, Object.assign({ description: "A component drawn for the accessibility tests.", componentPropertyDefinitions: defs, children: variants }, extra));
+  const states = (...o) => ({ State: { type: "VARIANT", variantOptions: o } });
+  const stroke = (r, g, b, w) => ({ strokes: paint(r, g, b), strokeWeight: w });
+  const KBX = { checkbox: { kind: "checkbox", parts: [{ part: "checkbox", element: "input[type=checkbox]", role: "checkbox", name: ["label"], aria: ["aria-describedby"], pseudo: [":checked", ":disabled", ":focus-visible"], keys: ["Space"] }] } };
+  const go = async (fx) => run(fx, { tokens: fx.settings.tokens });
+
+  // 1. Non-text contrast (1.4.11): an icon, in every mode; a form control's border
+  const bound = (id) => ({ fills: [{ id }] });
+  const vars = { "V:bg": { name: "Surface/Default", collection: "Semantic", key: "k", colours: { Light: WHITE, Dark: rgb(0.08, 0.08, 0.08) } },
+    "V:ic": { name: "Icon/Default", collection: "Semantic", key: "k", colours: { Light: rgb(0.2, 0.2, 0.2), Dark: rgb(0.25, 0.25, 0.25) } },
+    "V:ic2": { name: "Icon/Strong", collection: "Semantic", key: "k", colours: { Light: rgb(0.2, 0.2, 0.2), Dark: rgb(0.9, 0.9, 0.9) } } };
+  const glyph = (icon) => mini([aSet("Tag", [variant("Size=Small", [leaf("VECTOR", "Glyph", { width: 16, height: 16, fills: paint(0.2, 0.2, 0.2), boundVariables: bound(icon) }), leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })], { boundVariables: bound("V:bg") })], { Size: { type: "VARIANT", variantOptions: ["Small"] } })], { vars });
+  let r = await go(glyph("V:ic"));
+  expect("WCAG 1.4.11: an icon that passes in Light and fails in Dark is raised, naming the mode",
+    keyed(r, "Tag", /^accessibility\|non-text\|/), ['Tag | review accessibility | Icon "Glyph" has 1.7:1 contrast against its surface in Dark, below the 3:1 non-text minimum (WCAG 1.4.11), so people with low vision may not see it, in 1 variant']);
+  expect("and one that passes in both modes is not", keyed(await go(glyph("V:ic2")), "Tag", /^accessibility\|non-text\|/), []);
+  const stated = glyph("V:ic"); stated.settings.tokens.stated = ["nonTextContrast"];
+  expect("a minimum the project states itself makes it an error", keyed(await go(stated), "Tag", /^accessibility\|non-text\|/).map((x) => x.split(" | ")[1]), ["error accessibility"]);
+  const box = (s) => mini([aSet("Checkbox", [variant("State=Rest", [leaf("FRAME", "Box", Object.assign({ width: 16, height: 16, fills: paint(1, 1, 1) }, s))])], states("Rest"))], { file: { kb: KBX } });
+  expect("WCAG 1.4.11: a checkbox's pale border on a white box and surface is raised",
+    keyed(await go(box(stroke(0.85, 0.85, 0.85, 1))), "Checkbox", /^accessibility\|non-text\|/).map((x) => x.replace(/ has .*/, "")), ['Checkbox | review accessibility | The border of "Box"']);
+  expect("and a dark one is not", keyed(await go(box(stroke(0.4, 0.4, 0.4, 1))), "Checkbox", /^accessibility\|non-text\|/), []);
+  const noKb = box(stroke(0.85, 0.85, 0.85, 1)); noKb.file.kb = null;
+  expect("without the KB's kind a border is not judged: a button's border is not its boundary", keyed(await go(noKb), "Checkbox", /^accessibility\|non-text\|/), []);
+
+  // 2. The focus ring: its contrast (1.4.11) and thickness (2.4.13, AAA)
+  const ring = (s, tokens) => mini([aSet("Chip toggle", [variant("State=Rest", [leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })]),
+    variant("State=Focus", [leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 }), leaf("FRAME", "Ring", Object.assign({ width: 40, height: 40 }, s))])], states("Rest", "Focus"))], { tokens });
+  r = await go(ring(stroke(0.7, 0.8, 1, 1)));
+  expect("a pale 1px focus ring is raised for its contrast (WCAG 1.4.11), and its thickness is a note at AA",
+    keyed(r, "Chip toggle", /^accessibility\|focus-ring/).map((x) => x.split(" | ")[1] + " " + (x.includes("1.4.11") ? "1.4.11" : "2.4.13")), ["review accessibility 1.4.11", "preference accessibility 2.4.13"]);
+  expect("at an AAA target the thin ring is an error", keyed(await go(ring(stroke(0.7, 0.8, 1, 1), { a11yLevel: "AAA", a11yTarget: "WCAG 2.2 AAA" })), "Chip toggle", /^accessibility\|focus-ring-width/).map((x) => x.split(" | ")[1]), ["error accessibility"]);
+  expect("and a dark 2px ring is neither", keyed(await go(ring(stroke(0, 0.2, 0.6, 2))), "Chip toggle", /^accessibility\|focus-ring/), []);
+
+  // 3. Colour alone (1.4.1)
+  const sel = (extra) => mini([aSet("Filter chip", [variant("State=Rest", [leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14, characters: "Filter" })]),
+    variant("State=Selected", [leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14, characters: "Filter" }), ...extra], { fills: paint(0.8, 0.9, 1) })], states("Rest", "Selected"))]);
+  expect("WCAG 1.4.1: a Selected state that differs from Rest only in its fill is raised",
+    keyed(await go(sel([])), "Filter chip", /^accessibility\|colour-alone$/).map((x) => x.replace(/ only in colour.*/, "")), ["Filter chip | review accessibility | 1 variant differs from Rest"]);
+  expect("and one that adds a check mark is not", keyed(await go(sel([leaf("VECTOR", "Check", { width: 12, height: 12, fills: paint(0, 0, 0) })])), "Filter chip", /^accessibility\|colour-alone$/), []);
+  const noPointer = sel([]); delete noPointer.settings.tokens.pointerStates;
+  expect("without pointerStates the check does not run: a hover is not information", keyed(await go(noPointer), "Filter chip", /^accessibility\|colour-alone$/), []);
+
+  // 4. No surface of its own: measured over the page surfaces the settings name, in every mode, else undetermined
+  const link = (text, surfaces) => mini([aSet("Inline link", [variant("Size=Small", [leaf("TEXT", "Label", Object.assign({ fontSize: 14 }, text))], { fills: paint(0, 0, 0).map((p) => Object.assign(p, { opacity: 0.04 })) })], { Size: { type: "VARIANT", variantOptions: ["Small"] } })],
+    { vars: { "V:tx": { name: "Text/Link", collection: "Semantic", key: "k", colours: { Light: rgb(0.1, 0.2, 0.6), Dark: rgb(0.6, 0.75, 1) } } }, file: { surfaces } });
+  const page = [{ name: "Background/Primary", colours: { Light: WHITE, Dark: BLACK } }];
+  r = await go(link({ fills: paint(0.6, 0.6, 0.6) }, []));
+  expect("with no page surface named, text on a translucent root is undetermined, said in settings, never a pass",
+    [keyed(r, "Inline link", /^accessibility\|on-page\|/), (r.settings || []).filter((x) => /^pageSurfaces unset/.test(x) && /Inline link/.test(x)).length], [[], 1]);
+  r = await go(link({ fills: paint(0.6, 0.6, 0.6) }, page));
+  expect("over the page surface it is measured, the translucent root composited, and fails in Light",
+    keyed(r, "Inline link", /^accessibility\|on-page\|/).map((x) => x.replace(/ it has .* contrast/, " it has … contrast")), ['Inline link | error accessibility | Text "Label" draws on no surface of its own, and over Background/Primary it has … contrast in Light, below the 4.5:1 minimum (WCAG 1.4.3), in 1 variant']);
+  r = await go(link({ fills: paint(0.1, 0.2, 0.6), boundVariables: { fills: [{ id: "V:tx" }] } }, page));
+  expect("and a link colour bound to a variable that holds in both modes passes", [keyed(r, "Inline link", /^accessibility\|on-page\|/), (r.settings || []).filter((x) => /Inline link/.test(x))], [[], []]);
+
+  // 5. The Accessibility section against its kind (4.1.2)
+  const doc = (lines) => "A box to tick.\n\n## Accessibility\n" + lines.map((l) => "- " + l).join("\n") + "\n\n## Usage\n- In forms.";
+  const cb = (description) => mini([aSet("Checkbox", [variant("Checked=False", []), variant("Checked=True", [leaf("VECTOR", "Tick", { width: 12, height: 12, fills: paint(0, 0, 0) })])],
+    { Checked: { type: "VARIANT", variantOptions: ["False", "True"] }, "Label#1:0": { type: "TEXT" } }, { description })], { file: { kb: KBX } });
+  r = await go(cb(doc(["Element: `input[type=checkbox]`, role `checkbox` (source: KB checkbox)", "Name: a `label` holding the `Text` text property (source: KB checkbox; WCAG 4.1.2)"])));
+  expect("a section with no States line for the checked state the set draws, and a Name line naming a text property the set lacks, are raised",
+    keyed(r, "Checkbox", /^accessibility\|section-/).map((x) => x.split(" | ")[2].slice(0, 50)), ["The Accessibility section has no States line for c", "The Accessibility section's Name line points at th"]);
+  r = await go(cb(doc(["Element: `input[type=checkbox]`, role `checkbox` (source: KB checkbox)", "Name: a `label` holding the `Label` text property (source: KB checkbox; WCAG 4.1.2)", "States: `Checked`=`True` → `checked` (source: KB checkbox; WCAG 4.1.2)"])));
+  expect("and a section that covers them is not", keyed(r, "Checkbox", /^accessibility\|section-/), []);
+  expect("a description with no Accessibility section is skipped quietly", keyed(await go(cb("A box to tick.")), "Checkbox", /^accessibility\|section-/), []);
+}
+// the kind rule is tools/shared/kb-facts.mjs slugOf, copied into the scanner; held to it once the shared one exports it
+{
+  const shared = readFileSync(join(here, "..", "..", "..", "tools", "shared", "kb-facts.mjs"), "utf8").match(/export const slugOf = (.*);/);
+  if (shared) expect("the scanner's slugOf is kb-facts.mjs's, character for character", src.includes("const slugOf = " + shared[1] + ";"), true);
 }
 // ---- figma-standard rule 33: a frame that holds layers uses auto layout --
 {

@@ -388,6 +388,41 @@
      "text": "An interactive component with no text of its own carries its accessible name, as a text property or a Dev Mode annotation",
      "status": "scanner",
      "note": "audit.js accessibility|name (figma-standard rule 40, WCAG 4.1.2)."
+    },
+    {
+     "tier": "review",
+     "who": "scanner",
+     "text": "Icons and the borders of form controls reach 3:1 against the surface beside them, in every mode (WCAG 1.4.11)",
+     "status": "scanner",
+     "note": "audit.js accessibility|non-text| against nonTextContrast, each bound colour in every mode; a border only where the KB's kind is a form control (a checkbox, a switch, a text input), since a button's text identifies it. An error where the library states nonTextContrast itself (figma-standard rule 32)."
+    },
+    {
+     "tier": "review",
+     "who": "scanner",
+     "text": "The focus ring reaches 3:1 against its surface (WCAG 1.4.11), and focusWidth thick at an AAA target (WCAG 2.4.13)",
+     "status": "scanner",
+     "note": "audit.js accessibility|focus-ring-contrast and accessibility|focus-ring-width: the stroke or spread shadow Focus adds over its Rest sibling; the thickness an error at AAA, a preference below it (figma-standard rule 39)."
+    },
+    {
+     "tier": "review",
+     "who": "scanner",
+     "text": "A state is not told by colour alone (WCAG 1.4.1)",
+     "status": "scanner",
+     "note": "audit.js accessibility|colour-alone: a state other than Rest, the pointer states and focus whose variant differs from Rest only in colour; needs pointerStates (figma-standard rule 61)."
+    },
+    {
+     "tier": "review",
+     "who": "scanner",
+     "text": "Text, icons, borders and rings with no surface of their own are measured over the page surfaces, in every mode; undetermined, never a pass, where none are named",
+     "status": "scanner",
+     "note": "audit.js accessibility|on-page| over pageSurfaces, a translucent root composited; without them the run's settings note says how many layers are undetermined (figma-standard rule 32)."
+    },
+    {
+     "tier": "review",
+     "who": "scanner",
+     "text": "A description's Accessibility section names every state its kind takes and the set draws, and a text property the set has (WCAG 4.1.2)",
+     "status": "scanner",
+     "note": "audit.js accessibility|section-state| and accessibility|section-name, against the KB kind's kb-facts block (file.kb: the stored scan always, a live one with KBLOCKS prepended); no section, or no KB page for the kind, is skipped (figma-standard rule 62)."
     }
    ]
   },

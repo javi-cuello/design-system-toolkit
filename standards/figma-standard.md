@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.36.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.37.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -148,13 +148,13 @@ Cite a rule as `figma-standard rule N`.
 
    *Checked:* `skills/figma-components-audit/tests/test-audit.mjs` "rtlVerdicts: a row, uneven padding and a boolean-shown row need the variant; holding one, at any depth, is covered; rtlStays and rtlByHand are kept apart; the rest needs none".
 
-32. **Text meets the project's contrast floor against its surface, in every mode.** The floor follows the project's accessibility target (`a11yTarget`, WCAG 2.2 AA where it states none): at AA, SC 1.4.3, 4.5:1 and 3:1 for large text (24px, or 18.66px bold); at AAA, SC 1.4.6, 7:1 and 4.5:1. Each pair is resolved per mode with its alpha; a translucent pair is checked by eye, and disabled text is exempt.
+32. **Text meets the project's contrast floor against its surface, in every mode.** The floor follows the project's accessibility target (`a11yTarget`, WCAG 2.2 AA where it states none): at AA, SC 1.4.3, 4.5:1 and 3:1 for large text (24px, or 18.66px bold); at AAA, SC 1.4.6, 7:1 and 4.5:1. Each pair is resolved per mode with its alpha; a translucent pair is checked by eye, and disabled text is exempt. An icon, a form control's border and a focus ring reach SC 1.4.11's 3:1 (non-text contrast) against the surface beside them, in every mode, disabled variants exempt. A component that draws no surface of its own is measured over the page surfaces the project names (`pageSurfaces`); where it names none, its contrast is undetermined and said so, never a pass.
 
     *Why:* a contrast failure hides in the mode nobody has open: a pair failing in Dark looks right to whoever designs in Light. The fix belongs to the token pair, never to unbinding.
 
     *Evidence:* (Mechanism, not an incident.) A paint caches the colour of the mode on screen, so one reading checks one mode; following aliases into their target's first mode once gave Light and Dark identical ratios, so an alias is followed by mode name.
 
-   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|contrast|" — text over an opaque surface inside its component, in the mode each variant resolves to, disabled variants exempt.
+   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|contrast|"; `skills/figma-components-audit/scanner/audit.js` "accessibility|non-text|"; `skills/figma-components-audit/scanner/audit.js` "accessibility|on-page|" — text over an opaque surface inside its component, in the mode each variant resolves to; icons and form-control borders in every mode; layers with no surface of their own over the page surfaces; disabled variants exempt.
 
    *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — every other mode, and translucent surfaces, which one reading cannot see; the reader names the failing token pair and its mode.
 
@@ -212,15 +212,15 @@ Cite a rule as `figma-standard rule N`.
 
    *Checked:* `skills/figma-components-audit/scanner/audit.js` "overrides|nested-text|" — a nested instance whose main has variants and whose text is set by override, filed as a question: a parent that sets the same text on purpose in every variant (a dialog's `Cancel`) is the reader's to clear.
 
-39. **An interactive component has a focus state, visibly indicated.** A component with the state axis carries its `focusState` option (Focus), so keyboard users can see where they are, and Focus differs from Rest by a ring a keyboard user can see; that it renders differently at all is rule 31's states check.
+39. **An interactive component has a focus state, visibly indicated.** A component with the state axis carries its `focusState` option (Focus), so keyboard users can see where they are, and Focus differs from Rest by a ring a keyboard user can see: 3:1 against the surface it sits on in every mode (SC 1.4.11), and at least `focusWidth` (2px) thick where the project's target is AAA (SC 2.4.13, Focus Appearance), a note below it. That it renders differently at all is rule 31's states check.
 
     *Why:* WCAG 2.2 SC 2.4.7 (AA) needs a visible focus indicator, and a library without one leaves every product to invent its own.
 
     *Evidence:* (Mechanism, not an incident.) The state axis's options are the variant set's own `variantOptions`; a missing option is read directly, before anything is built.
 
-   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|focus" — a state axis without the `focusState` option.
+   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|focus"; `skills/figma-components-audit/scanner/audit.js` "accessibility|focus-ring-contrast"; `skills/figma-components-audit/scanner/audit.js` "accessibility|focus-ring-width" — a state axis without the `focusState` option; a ring (a stroke, or a spread shadow live) added in Focus under 3:1 against its surface, or thinner than `focusWidth`.
 
-   *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — whether each Focus variant shows a visible ring, which no scanner rule compares yet.
+   *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — a ring drawn some other way (an outline layer the scanner cannot tell from a border), and a shadow ring in a stored snapshot, which keeps neither its colour nor its size.
 
 40. **An interactive component with no text of its own carries its accessible name.** An icon-only component exposes a text property for its label, or a Dev Mode annotation saying what its accessible name is.
 
@@ -229,6 +229,22 @@ Cite a rule as `figma-standard rule N`.
     *Evidence:* (Mechanism, not an incident.) A set's text layers, text properties and annotations are all readable from the file; a set with none of the three has no name anywhere.
 
    *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|name" — an interactive set with no text layer, no text property and no annotation, a review.
+
+61. **A state is never told by colour alone.** A state variant other than Rest, the pointer states and focus (an Error, a Selected, a Checked) that differs from its Rest sibling only in its fill and stroke colours carries a second cue: an icon, a change of text, a heavier weight, a shape or a thicker border.
+
+    *Why:* WCAG 2.2 SC 1.4.1 (Use of Color, A): someone who cannot tell the two colours apart cannot tell the state, and the library is where the second cue is cheapest to draw.
+
+    *Evidence:* Maintainer-decreed 2026-12-07, in the plan that sources accessibility facts from Figma. (Mechanism, not an incident.) A variant and its Rest sibling are both in the file, so whether anything but colour changes is read directly.
+
+   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|colour-alone" — each such state compared with its Rest sibling, a review; needs the settings' `pointerStates`.
+
+62. **A component's Accessibility section matches its kind.** Where a description carries an Accessibility section (`figma-component-descriptions` writes it), each state the knowledge base's page for its kind takes (its `kb-facts` block) and the set draws has its States line, and the Name line names a text property the set has.
+
+    *Why:* WCAG 2.2 SC 4.1.2 (Name, Role, Value, A): code generated from the section sets only the states it names, so a missing one is a state a screen reader is never told; a Name line pointing at no property names the control from nothing.
+
+    *Evidence:* Maintainer-decreed 2026-12-07, with the section's fixed keys (Element, Name, States, Keyboard, Focus). (Mechanism, not an incident.) The section, the set's properties and the kind's block are all readable, so a gap between them is found before code is built.
+
+   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|section-state|"; `skills/figma-components-audit/scanner/audit.js` "accessibility|section-name" — a review each; a description with no section, or a kind the knowledge base has no page for, is skipped.
 
 45. **An icon library draws every set at its sizes, in bound paint, under its source's name.** Each icon set offers the sizes most sets do; every glyph's fill or stroke binds a variable or a style; and where the icons come from a published set (Lucide, say) each keeps that set's name, a drawn-here icon recorded as a ruling.
 

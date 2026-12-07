@@ -1,4 +1,6 @@
-# Eval cases — figma-context-capture (v3.3.0)
+# Eval cases — figma-context-capture (v3.4.0)
+
+**Walked: 2026-12-07 for 3.4.0** — C25 added and traced to pass G's page surfaces bullet; C23 and C24 untouched; `node tests/test-passes.mjs` passes.
 
 **Walked: 2026-12-07 for 3.3.0** — C23 added and traced to pass G and the template's audit-settings `a11yTarget`; C24 untouched (the Component kinds table is not read by it); `node tests/test-passes.mjs` passes.
 
@@ -274,3 +276,9 @@ Fixture: a library with `Icon button` (a `Selected` axis) and `Toggle` beside `C
 Assert: step 5's summary proposes `Icon button` → `button` and `Toggle` → `switch` as `[inferred]` rows, and none for `Checkbox`, whose name is its page; the document's per-library section carries them in the template's `Component kinds` table, which `tools/shared/kb-facts.mjs` `componentKinds` reads (its placeholder row skipped).
 Negative: a row for every set, or the table moved out of its library's section.
 Traced: 2026-12-07 for 3.2.0 — to SKILL.md step 5 and assets/context-template.md *Component kinds*; the reader's merge and placeholder skip are executed in `tools/shared/test-kb-facts.mjs`.
+
+## C25 · The page surfaces are proposed, then written as `pageSurfaces` — 2026-12-07
+Fixture: a library whose semantic collection holds `Background/Primary` and `Background/Secondary`, and whose pages are drawn on them.
+Assert: the step 5 summary proposes both by name, and once confirmed the components library's audit-settings entry carries `"components": { "pageSurfaces": ["Background/Primary", "Background/Secondary"] }`.
+Negative: names written without being proposed, a guessed name the collection does not hold, or the key left out with no `[TBD]` in the Quality line.
+Traced: 2026-12-07 for 3.4.0 — to references/discovery-passes.md *Pass G*; the key is read by figma-components-audit's scanner (case A150).

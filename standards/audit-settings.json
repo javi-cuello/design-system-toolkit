@@ -349,6 +349,7 @@
       "wcagLevels": "per WCAG level, the minimums the level sets: minTarget (px, SC 2.5.8 at AA, 2.5.5 at AAA), textContrast and largeTextContrast (SC 1.4.3 at AA, 1.4.6 at AAA); the a11yTarget's level picks the row, and a level with no row runs none of those checks (figma-standard rule 26, figma-standard rule 32)",
       "nonTextContrast": "the contrast an icon, a control's border or a focus ring needs against the surface beside it; 3 is WCAG SC 1.4.11, level AA, and AAA sets no higher (figma-standard rule 32)",
       "focusWidth": "the thinnest focus ring, in px, WCAG SC 2.4.13 (Focus Appearance, level AAA) accepts; a thinner ring is an error at an AAA target and a note below it (figma-standard rule 39)",
+      "pageSurfaces": "the colour variables a component is placed on, by Figma variable name (the page's primary and secondary backgrounds): text, icons, borders and focus rings drawn on no surface of their own are measured over each, in every mode; absent, their contrast is undetermined and the audit says so (figma-standard rule 32, project)",
       "minTarget": "smallest interactive target in px, where the library states its own; absent, the a11yTarget level's row of wcagLevels gives it (figma-standard rule 26)",
       "minText": "smallest text size in px (figma-standard rule 26)",
       "mechanismPadding": "the smallest off-scale padding, in px, read as a mechanism (a progress or slider fill driven by padding) and raised as a question rather than a defect; absent, every off-scale padding is a defect (figma-standard rule 29)",
@@ -359,6 +360,7 @@
       "overlayComponents": "components whose instances cover the layer they sit in, such as a state layer: each is locked, stretched both ways, at 0,0 and its parent's size (a project's own rule, stated in its context document); absent, not checked"
     },
     "derived": {
+      "stated": "the components keys a library states itself, over the house's: a WCAG minimum the project states (nonTextContrast) makes its findings errors, the house's reference reviews",
       "a11yLevel": "from a11yTarget (the project's, else the house's): the level it names, A, AA or AAA; a target naming none is read as AA",
       "textContrast": "from the a11yLevel's row of wcagLevels: the text contrast minimum",
       "largeTextContrast": "from the a11yLevel's row of wcagLevels: the large-text contrast minimum (24px, or 18.66px bold)",

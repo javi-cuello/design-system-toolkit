@@ -39,6 +39,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseColour as readColour } from '../../../tools/parity/values.mjs';
+import { componentBlocks } from '../../../tools/shared/kb-facts.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -82,7 +83,7 @@ const CORNERS = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottom
  * `{ facts, resolveVar, file, unseen }`, the arguments checkFacts takes after
  * the settings: `checkFacts(facts, T, SCALES, [], resolveVar, file)`.
  */
-export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, fileKey = null } = {}) {
+export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, fileKey = null } = {}, T = {}) {
   const C = tokens.collections || {};
   // every variable by name: [{ collection, values: { mode: resolved }, defaultMode }]
   const vars = new Map();
@@ -95,7 +96,11 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   const entryOf = (id) => { const [name, coll] = String(id).split(SEP); const l = vars.get(name);
     return l ? { name, e: (coll && l.find((x) => x.collection === coll)) || l[0] } : null; };
   const resolveVar = async (id) => { const x = entryOf(id); if (!x) return null;
-    return { name: x.name, collection: x.e.collection, key: null, zero: Object.values(x.e.values).every((v) => v === 0) }; };
+    // (its colour in every mode, the store's values being resolved already, for the scanner's WCAG checks)
+    const colours = {};
+    for (const [m, v] of Object.entries(x.e.values)) { const c = parseColour(v); if (c) colours[m] = c; }
+    return { name: x.name, collection: x.e.collection, collectionId: x.e.collection, key: null, zero: Object.values(x.e.values).every((v) => v === 0),
+      ...(Object.keys(colours).length ? { colours } : {}) }; };
   // a bound paint's colour, in the mode the layer sets for that collection, else the collection's default
   const colourOf = (id, modes) => { const x = entryOf(id); if (!x) return null;
     const m = modes && modes[x.e.collection]; return parseColour(x.e.values[m] !== undefined ? x.e.values[m] : x.e.values[x.e.defaultMode]); };
@@ -180,6 +185,8 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     // a shadow with a spread is stored as `<type>:spread`, a bound spread included; its size is not, so 1 stands for any
     o.effects = (n.effects || []).map((t) => Object.assign({ type: String(t).split(':')[0], visible: true }, /:spread$/.test(String(t)) ? { spread: 1 } : {}));
     o.clipsContent = !!n.clips;
+    // a mode the layer pins, by collection name, as the scanner's per-mode colours take it
+    if (n.modes && Object.keys(n.modes).length) o.explicitVariableModes = n.modes;
     if (n.notes) o.annotations = n.notes.map((x) => ({ label: plainNote(x.text) }));
     if (n.type === 'TEXT') {
       o.characters = n.text;
@@ -269,8 +276,17 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   const local = (list, k) => (owns ? (list || []).filter((x) => (owns[k] || []).includes(x.name)) : (list || []).filter((x) => !x.remote));
   const colours = [];
   for (const [vn, l] of vars) for (const e of l) { const c = parseColour(e.values[e.defaultMode]); if (c) colours.push({ name: vn, collection: e.collection, r: c.r, g: c.g, b: c.b, a: c.a }); }
+  // the page surfaces the settings name (pageSurfaces), each in every mode; and the KB's component pages, for the kind
+  const surfaces = [];
+  for (const nm of Array.isArray(T.pageSurfaces) ? T.pageSurfaces : []) {
+    const e = (vars.get(nm) || [])[0]; if (!e) continue;
+    const c = {}; for (const [m, v] of Object.entries(e.values)) { const x = parseColour(v); if (x) c[m] = x; }
+    if (Object.keys(c).length) surfaces.push({ name: nm, colours: c });
+  }
+  let kb = null;
+  try { kb = componentBlocks(join(HERE, '..', '..', '..')); } catch { kb = null; }
   const file = {
-    colours,
+    colours, surfaces, kb,
     collections: ownC.map(([, c]) => ({ modes: (c.modes || []).map((name) => ({ name })) })),
     variables: ownC.reduce((a, [, c]) => a + new Set(Object.values(c.values || {}).flatMap((m) => Object.keys(m || {}))).size, 0),
     pages: names.length,
@@ -292,7 +308,7 @@ export async function loadCheckFacts() {
  * guess: an overlay read as unlocked because the store keeps no lock).
  */
 export async function auditStored(input, T = {}, SCALES = {}) {
-  const { facts, resolveVar, file, unseen, held, unplaced } = factsFromSnapshot(input);
+  const { facts, resolveVar, file, unseen, held, unplaced } = factsFromSnapshot(input, T);
   const checkFacts = await loadCheckFacts();
   const out = await checkFacts(facts, T, SCALES, [], resolveVar, file);
   const blind = (k) => unseen.some((p) => k === p || String(k).startsWith(p + '|'));

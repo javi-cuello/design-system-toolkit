@@ -1,6 +1,7 @@
 # Changelog — figma-components-audit
 
-- 2.61.0 (2026-12-07): the target size and text contrast minimums come from the project's `a11yTarget` (WCAG 2.2 AA where it states none): 24px, 4.5:1 and 3:1 at AA, 44px, 7:1 and 4.5:1 at AAA; `accessibility|contrast` reads `textContrast` and `largeTextContrast`, and does not run without them (case A149).
+- 2.62.0 (2026-12-07): five WCAG checks, in every mode, live and stored: non-text contrast, the focus ring's contrast and thickness, colour alone, contrast over the page surfaces, the Accessibility section against its kind (case A150).
+- 2.61.0 (2026-12-07): target size and text contrast minimums follow the project's `a11yTarget` (WCAG 2.2 AA where unset; 44px, 7:1, 4.5:1 at AAA); `accessibility|contrast` reads `textContrast` and `largeTextContrast` (case A149).
 - 2.60.0 (2026-12-06): a shadow spread where Figma draws none (a frame with no fill, no clip, or a fill under 1%; a non-shape layer) is a visible structure finding, `structure|dead-spread|`, live and from a stored snapshot (report e717fa49, case A148).
 - 2.59.2 (2026-12-05): component case read past a status marker (report 1fe5e25c); a grid set pairs Disabled with Rest by place or child order (report b0d24a57); cases.md's A145/A146 merge markers removed (A147).
 - 2.59.1 (2026-12-05): unnamed layers are read by node type (names.js hasDefaultName, copied here, as the parity gates read it); a bare `Vector` now counts, a `Line 3` on a rectangle no longer (F7).

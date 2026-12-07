@@ -199,6 +199,74 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // for the same reason, held to it by tools/shared/test-names.mjs.
   const variantValues = (name) => Object.fromEntries(String(name ?? '').split(/,\s*/).filter((p) => p.includes('=')).map((p) => { const i = p.indexOf('='); return [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
   const solid=n=>Array.isArray(n.fills)?n.fills.filter(f=>f.visible!==false&&f.type==="SOLID").pop()||null:null;
+  // ---- Colour in every mode, for the WCAG checks below (figma-standard rules 32, 39). A bound paint is its variable's
+  // colour in each mode, as resolveVar answers it (`colours`, aliases followed by mode NAME, scripts/probes.js
+  // FCA.resolveInMode's rule), with the variable's own alpha; a mode the layer or an ancestor pins is taken alone. A raw
+  // paint, or a variable with no colours, is the colour on screen, keyed "". A map is { mode: {r,g,b,a} }.
+  const NONTEXT=typeof TOK.nonTextContrast==="number"?TOK.nonTextContrast:null;
+  const STATED=new Set(Array.isArray(TOK.stated)?TOK.stated:[]);
+  const SURFACES=(file&&Array.isArray(file.surfaces)?file.surfaces:[]).filter(s=>s&&s.colours&&Object.keys(s.colours).length);
+  const A11Y_UNDETERMINED=[];
+  const pick=(map,m)=>map[m]||map[""]||map[Object.keys(map)[0]];
+  const modesOf=(...maps)=>{ const s=new Set(); for(const x of maps) if(x) for(const k of Object.keys(x)) if(k) s.add(k); return s.size?[...s]:[""]; };
+  const over=(c,g)=>{ const a=def(c.a,1); return {r:c.r*a+g.r*(1-a),g:c.g*a+g.g*(1-a),b:c.b*a+g.b*(1-a)}; };
+  const paintModes=async(n,field,pins)=>{
+    const ps=Array.isArray(n[field])?n[field]:[]; let i=-1;
+    for(let j=ps.length-1;j>=0;j--) if(ps[j].visible!==false&&ps[j].type==="SOLID"&&ps[j].color){ i=j; break; }
+    if(i<0) return null;
+    const p=ps[i], bv=n.boundVariables&&n.boundVariables[field], al=bv&&[].concat(bv)[i];
+    if(al&&al.id){ const t=await resolveVar(al.id);
+      if(t&&t.colours){ const out={};
+        for(const [m,c] of Object.entries(t.colours)) if(c&&typeof c.r==="number") out[m]={r:c.r,g:c.g,b:c.b,a:def(c.a,1)};
+        const pin=pins&&(pins[t.collectionId]||pins[t.collection]), pm=pin&&((t.modeNames&&t.modeNames[pin])||pin);
+        if(pm&&out[pm]) return {"":out[pm]};
+        if(Object.keys(out).length) return out; } }
+    return {"":{r:p.color.r,g:p.color.g,b:p.color.b,a:def(p.opacity,1)}};
+  };
+  const strokeWeightOf=n=>{ if(!(Array.isArray(n.strokes)&&n.strokes.some(p=>p.visible!==false&&p.type==="SOLID"))) return 0;
+    const ws=[n.strokeWeight,n.strokeTopWeight,n.strokeRightWeight,n.strokeBottomWeight,n.strokeLeftWeight].filter(x=>typeof x==="number"); return ws.length?Math.max(...ws):0; };
+  // A focus ring: a stroke, or a drop shadow with a spread whose colour is known (a stored snapshot keeps neither the
+  // shadow's colour nor its size, so a shadow ring is measured live only)
+  const ringOf=n=>{ const w=strokeWeightOf(n); if(w>0) return {width:w,stroke:true};
+    const sh=(n.effects||[]).find(e=>e.visible!==false&&e.type==="DROP_SHADOW"&&e.spread>0&&e.color);
+    return sh?{width:sh.spread,colour:{"":{r:sh.color.r,g:sh.color.g,b:sh.color.b,a:def(sh.color.a,1)}}}:null; };
+  const ringSig=n=>JSON.stringify([(n.strokes||[]).filter(p=>p.visible!==false),strokeWeightOf(n),(n.effects||[]).filter(e=>e.visible!==false&&e.type==="DROP_SHADOW"&&e.spread>0)]);
+  const plain=x=>typeof x==="symbol"?"mixed":x;
+  // Everything a person sees in a variant but its colours (colour alone, 1.4.1), and its colours
+  const shapeSig=async v=>{ const a=[]; const g=async(n,p)=>{ if(n.visible===false){ a.push(p+" hidden"); return; }
+      const m=n.type==="INSTANCE"?await mainOf(n):null;
+      a.push([p,n.type,Math.round(def(n.width,0)),Math.round(def(n.height,0)),...(n.type==="TEXT"?[n.characters,n.fontSize,n.fontWeight,n.fontName&&n.fontName.style,n.textDecoration]:[]),
+        strokeWeightOf(n),n.topLeftRadius,n.topRightRadius,n.bottomLeftRadius,n.bottomRightRadius,m?m.name+"/"+(m.parent&&m.parent.name):"",
+        (n.effects||[]).filter(e=>e.visible!==false).map(e=>e.type+(e.spread||0)).join("+")].map(plain).join("|"));
+      for(const c of n.children||[]) await g(c,p+"/"+c.name); };
+    await g(v,""); return a.join("\n"); };
+  const colourSig=v=>{ const a=[]; const pt=x=>Array.isArray(x)?x.filter(y=>y.visible!==false).map(y=>y.type==="SOLID"&&y.color?[y.color.r,y.color.g,y.color.b,def(y.opacity,1)].map(z=>Math.round(z*255)).join(","):y.type).join("/"):"";
+    const g=(n,p)=>{ if(n.visible===false) return; const bv=n.boundVariables||{};
+      a.push(p+" f["+pt(n.fills)+"] s["+pt(n.strokes)+"] o"+plain(def(n.opacity,1))+" "+JSON.stringify([bv.fills||null,bv.strokes||null]));
+      for(const c of n.children||[]) g(c,p+"/"+c.name); };
+    g(v,""); return a.join("\n"); };
+  // The knowledge base's component pages (tools/shared/kb-facts.mjs componentBlocks) as file.kb, where the caller passes
+  // them: the stored scan always, a live one when `const KBLOCKS` is prepended. Without them the checks that need a kind skip.
+  const KB=(file&&file.kb&&typeof file.kb==="object")?file.kb:{};
+  const hasKind=k=>!!k&&Object.prototype.hasOwnProperty.call(KB,k)&&Array.isArray(KB[k].parts);
+  // the kind a component is: the page its name names as a slug (`Text input` → text-input), tools/shared/kb-facts.mjs
+  // slugOf (figma-component-descriptions' rule), a copy because Figma imports nothing, held to it by tests/test-audit.mjs
+  const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  // The description's Accessibility section (figma-component-descriptions writes it): its keyed lines, and the KB kind
+  // and part its sources name (`(source: KB checkbox › checkbox; WCAG 4.1.2)`)
+  const a11ySection=d=>{ const ls=String(d||"").split(/\r?\n/); const i=ls.findIndex(l=>/^\s*#{1,6}\s*accessibility\s*:?\s*$/i.test(l)); if(i<0) return null;
+    const lines={}; let kind=null, part=null;
+    for(const l of ls.slice(i+1)){ if(/^\s*#{1,6}\s/.test(l)) break; const m=l.match(/^\s*[-*]?\s*([A-Z][A-Za-z]*)\s*:\s*(.*)$/); if(!m) continue; lines[m[1]]=m[2];
+      const k=m[2].match(/source:\s*KB ([a-z0-9-]+)(?:\s*›\s*([^;)]+))?/); if(k&&!kind){ kind=k[1]; part=k[2]?k[2].trim():null; } }
+    return {lines,kind,part}; };
+  const A11Y_KIND=set=>{ const s=a11ySection(set.descriptionMarkdown||set.description||""); if(s&&hasKind(s.kind)) return s.kind; const g=slugOf(set.name); return hasKind(g)?g:null; };
+  // WAI-ARIA's form-control roles and HTML's form elements: a kind whose part is one has a boundary 1.4.11 asks to see
+  const FORM_ROLE=/^(checkbox|radio|switch|textbox|combobox|searchbox|slider|spinbutton)$/, FORM_ELEMENT=/^(input|select|textarea)\b/;
+  // the states the KB's kind takes, by the word a States line and a variant say them in
+  const PSEUDO_STATE={":checked":"checked",":indeterminate":"indeterminate",":disabled":"disabled",":user-invalid":"invalid",":invalid":"invalid"};
+  const ARIA_STATE=/^aria-(checked|pressed|expanded|selected|invalid|disabled|current|busy)$/;
+  const STATE_WORDS={invalid:["invalid","error"],expanded:["expanded","open"]};
+  const GLYPH=new Set(["VECTOR","BOOLEAN_OPERATION","STAR","POLYGON","ELLIPSE"]), BOX=new Set(["FRAME","COMPONENT","RECTANGLE","INSTANCE"]);
   // A layer Figma names itself, by its type (tools/shared/names.js hasDefaultName, of which this is a copy).
   // figma-standard rule 18: a word after the first that starts with a capital breaks sentence
   // case unless it is all capitals, an acronym (`Show AM-PM`). Each part between the marks figma-standard rule 20
@@ -749,6 +817,128 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         F.push({sev:"error",rule:"accessibility",key:"accessibility|contrast|"+at,
           text:'Text "'+e.name+'" has '+(Math.floor(e.min*10)/10)+":1 contrast against its surface, below the "+e.need+":1 minimum, so many people cannot read it, in "+e.variants.length+" variant"+(e.variants.length===1?"":"s")+" \u2014 e.g. "+e.variants.slice(0,3).join("; "),
           advice:"Darken the text or lighten its surface, with a colour pair the library already passes, until it reaches "+e.need+":1."});
+      // ---- WCAG checks measured in every mode: non-text contrast (1.4.11), the focus ring's contrast (1.4.11) and
+      // thickness (2.4.13), colour alone (1.4.1), contrast over the page where the component draws no surface of its
+      // own, and the Accessibility section against its kind (4.1.2). figma-standard rules 32, 39, 61 and 62.
+      // Each colour is its variable's in every mode (resolveVar's `colours`), the scanner's colour.js copy measuring it.
+      const kindOfSet=A11Y_KIND(set);
+      const formKind=!!(kindOfSet&&KB[kindOfSet].parts.some(p=>FORM_ROLE.test(p.role||"")||FORM_ELEMENT.test(p.element||"")));
+      const interactive=!!(SAXIS&&defs[SAXIS]);
+      const glyphSet=isIcon(set);
+      const nonText={}, onPage={}, ringLow={}, ringThin=[], alone=[]; let unsurfaced=0;
+      const restOf=v=>{const q=variantValues(v.name);return vs.find(o=>{const r=variantValues(o.name);return r[SAXIS]===SREST&&Object.keys(q).every(k=>k===SAXIS||r[k]===q[k]);});};
+      // Focus variant -> its ring layers by path ({colour map, width}), a layer that strokes or rings where its Rest sibling does not
+      const rings=new Map();
+      if(interactive&&SREST&&TOK.focusState){
+        for(const v of vs){ if(variantValues(v.name)[SAXIS]!==TOK.focusState) continue; const r=restOf(v); if(!r) continue;
+          const rest=new Map(); const mapAt=(n,p)=>{ if(n.visible===false) return; rest.set(p||"/",n); for(const c of n.children||[]) mapAt(c,p+"/"+c.name); }; mapAt(r,"");
+          const found=new Map();
+          const look=(n,p)=>{ if(n.visible===false) return; const at=p||"/", o=rest.get(at), ring=ringOf(n);
+            if(ring&&(!o||ringSig(o)!==ringSig(n))) found.set(at,ring);
+            for(const c of n.children||[]) look(c,p+"/"+c.name); };
+          look(v,""); if(found.size) rings.set(v,found); }
+      }
+      for(const v of vs){
+        const disabled=!!(TOK.disabledAxis&&(v.name||"").split(",").some(x=>x.trim().toLowerCase()===(TOK.disabledAxis+"=true").toLowerCase()));
+        if(disabled||glyphSet) continue;
+        const hid=new Set();
+        for(const h of (v.findAll?v.findAll(x=>x.opacity===0&&b(x,"opacity")):[])){ const t=await resolveVar(h.boundVariables.opacity.id); if(t&&t.zero) hid.add(h); }
+        const myRings=rings.get(v)||new Map();
+        // what each layer is judged as, and against which surface: `bg` a {mode: colour} map, or null where nothing
+        // opaque lies under it inside the component
+        const subjects=[];
+        const walkA=async(n,path,bg,pins,into)=>{
+          if(n.type==="SLOT"||n.visible===false||(n.opacity===0&&(!b(n,"opacity")||hid.has(n)))) return;
+          const at=path||"/";
+          const pn=n.explicitVariableModes&&Object.keys(n.explicitVariableModes).length?Object.assign({},pins,n.explicitVariableModes):pins;
+          if(n.type==="TEXT"){ const f=await paintModes(n,"fills",pn); if(f&&typeof n.fontSize==="number") into.push({kind:"text",at,name:n.name,fg:[f],bg,large:n.fontSize>=24||(n.fontSize>=18.66&&typeof n.fontWeight==="number"&&n.fontWeight>=700)}); return; }
+          const ring=myRings.get(at);
+          if(ring) into.push({kind:"ring",at,name:n.name,fg:[ring.stroke?await paintModes(n,"strokes",pn):ring.colour],bg});
+          if(GLYPH.has(n.type)&&Math.max(n.width||0,n.height||0)<=64){
+            const fg=[await paintModes(n,"fills",pn), strokeWeightOf(n)>0?await paintModes(n,"strokes",pn):null].filter(Boolean);
+            if(fg.length) into.push({kind:"glyph",at,name:n.name,fg,bg});
+            return; }
+          const own=await paintModes(n,"fills",pn), op=def(n.opacity,1);
+          if(formKind&&interactive&&!ring&&strokeWeightOf(n)>0&&BOX.has(n.type)){ const s=await paintModes(n,"strokes",pn); if(s) into.push({kind:"border",at,name:n.name,fg:[s],fill:own,op,bg}); }
+          let surf=bg;
+          if(own){ const out={}; let ok=true;
+            for(const m of modesOf(own,bg)){ const f=pick(own,m), a=f.a*op; if(a>=1){ out[m]={r:f.r,g:f.g,b:f.b}; continue; }
+              const g=bg&&pick(bg,m); if(!g){ ok=false; break; } out[m]=over(Object.assign({},f,{a}),g); }
+            surf=ok?out:null; }
+          for(const c of n.children||[]) await walkA(c,path+"/"+c.name,surf,pn,into);
+        };
+        await walkA(v,"",null,{},subjects);
+        // a subject is measured where its surface is known; where it is not, over each page surface the settings name
+        const judge=(s,bg)=>{ const need=s.kind==="text"?(s.large?TOK.largeTextContrast:TOK.textContrast):NONTEXT; if(!need) return null;
+          let worst=null;
+          for(const m of modesOf(...s.fg,bg,s.fill||null)){ const g=pick(bg,m);
+            // a shape is seen by whichever of its paints stands out (an outlined radio by its stroke, a filled icon by its fill)
+            let got=Math.max(...s.fg.map(f=>{ const c=pick(f,m); return contrastRatio(over(c,g),g); }));
+            // a border shows the control's edge where the fill does that already
+            if(s.kind==="border"&&s.fill){ const f=pick(s.fill,m); got=Math.max(got,contrastRatio(over(Object.assign({},f,{a:f.a*s.op}),g),g)); }
+            if(got<need&&(!worst||got<worst.got)) worst={got,m}; }
+          return worst&&{got:worst.got,mode:worst.m,need}; };
+        const late=subjects.filter(s=>!s.bg);
+        for(const s of subjects.filter(s=>s.bg&&s.kind!=="text")){ const w=judge(s,s.bg); if(!w) continue;
+          const bag=s.kind==="ring"?ringLow:nonText; const e=(bag[s.at]=bag[s.at]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),variants:[]}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); e.variants.push(v.name); }
+        if(late.length){
+          if(!SURFACES.length) unsurfaced+=late.length;
+          else for(const S of SURFACES){ const over_=[]; await walkA(v,"",S.colours,{},over_); const again=new Map(over_.map(x=>[x.kind+x.at,x]));
+            for(const s of late){ const s2=again.get(s.kind+s.at); if(!s2||!s2.bg) continue; const w=judge(s2,s2.bg); if(!w) continue;
+              const bag=s.kind==="ring"?ringLow:onPage, k=s.at;
+              const e=(bag[k]=bag[k]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),surfaces:new Set(),variants:[]}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); (e.surfaces=e.surfaces||new Set()).add(S.name); e.variants.push(v.name); } }
+        }
+        if(TOK.focusWidth&&myRings.size){ const thin=Math.min(...[...myRings.values()].map(r=>r.width)); if(thin<TOK.focusWidth) ringThin.push({v:v.name,w:thin}); }
+      }
+      // colour alone (1.4.1): a state that differs from its Rest sibling in colour and in nothing else. A pointer state
+      // (hover, press) and focus are not information, so the check needs the settings' pointerStates to run.
+      if(interactive&&SREST&&Array.isArray(TOK.pointerStates)){
+        const POINTER=new Set([].concat(TOK.pointerStates||[],TOK.focusState||[]).map(x=>String(x).toLowerCase()));
+        for(const v of vs){ const st=variantValues(v.name)[SAXIS]; if(!st||st===SREST||POINTER.has(st.toLowerCase())||(TOK.disabledAxis&&st.toLowerCase()===String(TOK.disabledAxis).toLowerCase())) continue;
+          const r=restOf(v); if(!r) continue;
+          if(await shapeSig(v)===await shapeSig(r)&&colourSig(v)!==colourSig(r)) alone.push(v.name); }
+      }
+      const inModes=e=>e.modes.size&&!e.modes.has("")?" in "+[...e.modes].join(", "):"";
+      const nonTextSev=STATED.has("nonTextContrast")?"error":"review";
+      for(const [at,e] of Object.entries(nonText))
+        F.push({sev:nonTextSev,rule:"accessibility",key:"accessibility|non-text|"+at,
+          text:(e.kind==="border"?'The border of "'+e.name+'"':'Icon "'+e.name+'"')+" has "+(Math.floor(e.min*10)/10)+":1 contrast against its surface"+inModes(e)+", below the "+e.need+":1 non-text minimum (WCAG 1.4.11), so people with low vision may not see "+(e.kind==="border"?"where the control is":"it")+", in "+nV(e.variants.length)+" — e.g. "+e.variants.slice(0,3).join("; "),
+          advice:e.kind==="border"?"Darken the border, or give the control a fill that stands apart from its surface, until one reaches "+e.need+":1 in every mode.":"Darken the icon or lighten its surface, with a colour pair the library already passes, until it reaches "+e.need+":1 in every mode."});
+      for(const [at,e] of Object.entries(onPage))
+        F.push({sev:e.kind==="text"?"error":nonTextSev,rule:"accessibility",key:"accessibility|on-page|"+at,
+          text:(e.kind==="text"?'Text "':e.kind==="border"?'The border of "':'Icon "')+e.name+'"'+" draws on no surface of its own, and over "+[...e.surfaces].join(", ")+" it has "+(Math.floor(e.min*10)/10)+":1 contrast"+inModes(e)+", below the "+e.need+":1 minimum (WCAG "+(e.kind==="text"?(TOK.a11yLevel==="AAA"?"1.4.6":"1.4.3"):"1.4.11")+"), in "+nV(e.variants.length)+" — e.g. "+e.variants.slice(0,3).join("; "),
+          advice:"Give the component a surface of its own, or change the colour until it reaches "+e.need+":1 over every page surface, in every mode."});
+      if(unsurfaced) A11Y_UNDETERMINED.push({set:set.name,layers:unsurfaced});
+      const rl=Object.entries(ringLow);
+      if(rl.length){ const [,e]=rl.reduce((m,x)=>x[1].min<m[1].min?x:m,rl[0]);
+        F.push({sev:nonTextSev,rule:"accessibility",key:"accessibility|focus-ring-contrast",
+          text:"The focus ring has "+(Math.floor(e.min*10)/10)+":1 contrast against the surface it sits on"+(e.surfaces?" ("+[...e.surfaces].join(", ")+")":"")+inModes(e)+", below the "+e.need+":1 minimum (WCAG 1.4.11), so a keyboard user can lose where focus is, in "+nV(new Set(rl.flatMap(([,x])=>x.variants)).size)+" — e.g. "+e.variants.slice(0,3).join("; "),
+          advice:"Draw the ring in a colour that reaches "+e.need+":1 against every surface it sits on, in every mode."}); }
+      if(ringThin.length){ const w=Math.min(...ringThin.map(x=>x.w)), aaa=TOK.a11yLevel==="AAA";
+        F.push({sev:aaa?"error":"preference",rule:"accessibility",key:"accessibility|focus-ring-width",
+          text:"The focus ring is "+w+"px thick in "+nV(ringThin.length)+", under the "+TOK.focusWidth+"px WCAG 2.4.13 (Focus Appearance, AAA) asks"+(aaa?", the project's target":"; the project's target is "+(TOK.a11yTarget||"AA")+", so this is a note")+" — e.g. "+ringThin.slice(0,3).map(x=>x.v).join("; "),
+          advice:"Draw the ring at least "+TOK.focusWidth+"px thick."}); }
+      if(alone.length) F.push({sev:"review",rule:"accessibility",key:"accessibility|colour-alone",
+        text:nV(alone.length)+" differ"+(alone.length===1?"s":"")+" from "+SREST+" only in colour, with no icon, text, weight, shape or border width of their own, so people who cannot tell the colours apart cannot tell the state (WCAG 1.4.1) — e.g. "+alone.slice(0,3).join("; "),
+        advice:"Add a second cue to each: an icon, a text change, a heavier weight or a thicker border, or record that code adds one."});
+      // the Accessibility section against its kind (figma-standard rule 62): each state the KB's kind takes and the set draws has a States line, and a Name line names a text property the set has
+      const sec=a11ySection(set.descriptionMarkdown||set.description||"");
+      if(sec&&kindOfSet){
+        const part=(sec.part&&KB[kindOfSet].parts.find(p=>p.part===sec.part))||null;
+        const parts=part?[part]:KB[kindOfSet].parts;
+        const want=new Set(); for(const p of parts){ for(const x of p.pseudo||[]) if(PSEUDO_STATE[x]) want.add(PSEUDO_STATE[x]); for(const x of p.aria||[]){ const s=String(x).split("=")[0]; if(ARIA_STATE.test(s)) want.add(s.slice(5)); } }
+        const drawn=new Set(); for(const [k,d] of Object.entries(defs)){ const nm=k.split("#")[0].toLowerCase(); drawn.add(nm); for(const o of d.variantOptions||[]) drawn.add(String(o).toLowerCase()); }
+        const states=(sec.lines.States||"").toLowerCase();
+        for(const s of want){ if(!(STATE_WORDS[s]||[s]).some(w=>drawn.has(w))) continue; if(states.includes(s)) continue;
+          F.push({sev:"review",rule:"accessibility",key:"accessibility|section-state|"+s,
+            text:"The Accessibility section has no States line for "+s+", though the set draws it and the KB's "+kindOfSet+" takes it, so code built from the description never sets it and a screen reader is not told (WCAG 4.1.2)",
+            advice:"Add the "+s+" state to the States line: which prop and value it is, and the attribute it sets."}); }
+        const nm=(sec.lines.Name||"").match(/`([^`]+)` text property/);
+        const texts=Object.entries(defs).filter(([,d])=>d.type==="TEXT").map(([k])=>k.split("#")[0]);
+        if(nm&&!texts.includes(nm[1])) F.push({sev:"review",rule:"accessibility",key:"accessibility|section-name",
+          text:"The Accessibility section's Name line points at the `"+nm[1]+"` text property, which the set does not have, so code built from it names the component from nothing (WCAG 4.1.2)",
+          advice:"Point the Name line at the text property that holds the label"+(texts.length?" ("+texts.join(", ")+")":"")+", or add that property."});
+      }
       // states that render nothing
       if(set.type==="COMPONENT_SET"&&SAXIS&&SREST&&defs[SAXIS]){
         const parse=n=>variantValues(n.name);
@@ -1245,6 +1435,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       ...(RV.length?{rtlVerdicts:RV.map(r=>({set:r.set,page:r.page,variants:r.variants,verdict:r.verdict,why:r.why,...(r.by?{by:r.by}:{})}))}:{})
     };
   }
+  // contrast over the page, where a component draws no surface of its own and the settings name none: undetermined, never a pass
+  if(A11Y_UNDETERMINED.length) settingsNotes.push("pageSurfaces unset: "+A11Y_UNDETERMINED.reduce((a,x)=>a+x.layers,0)+" layers in "+A11Y_UNDETERMINED.length+" component"+(A11Y_UNDETERMINED.length===1?"":"s")+" draw on no surface of their own, so their contrast over the page is undetermined (e.g. "+A11Y_UNDETERMINED.slice(0,3).map(x=>x.set).join(", ")+")");
   return {audited:out, measures:measures, ran:ran, ...(settingsNotes.length?{settings:settingsNotes}:{}), at:new Date().toISOString()};
 }
 if (typeof figma === "undefined") return checkFacts;
@@ -1254,7 +1446,9 @@ const idc={};
 async function tn(id,depth=0){if(idc[id])return idc[id];const v=await figma.variables.getVariableByIdAsync(id);const c=v?await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId):null;if(!v)return idc[id]=null;
   // zero: every mode resolves to 0, an alias only when every mode of its target does (any mode may be active), so a layer bound to it never shows
   let zero=true;for(const x of Object.values(v.valuesByMode)){const z=x&&x.type==="VARIABLE_ALIAS"?(depth<4&&(await tn(x.id,depth+1))?.zero===true):x===0;if(!z){zero=false;break;}}
-  return idc[id]={name:v.name,collection:c&&c.name,key:c&&c.key,zero};}
+  // a colour variable's value in each mode of its collection, by mode name (colourOf, below, follows aliases by name)
+  let colours=null;if(v.resolvedType==="COLOR"&&c){colours={};for(const m of c.modes){const x=await colourOf(v,m.name).catch(()=>null);if(x)colours[m.name]=x;}}
+  return idc[id]={name:v.name,collection:c&&c.name,key:c&&c.key,zero,collectionId:c&&c.id,modeNames:c?Object.fromEntries(c.modes.map(m=>[m.modeId,m.name])):null,colours};}
 const pages=[];
 for(const p of figma.root.children){
   await p.loadAsync();
@@ -1304,8 +1498,14 @@ const seen=new Set();
 const colours=(await Promise.all([...fromLibrary,...localColour,...used].filter(v=>!seen.has(v.id)&&seen.add(v.id)).map(async v=>{ const x=await colourOf(v).catch(()=>null);
   const c=collById[v.variableCollectionId]||await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId).catch(()=>null);
   return x?{name:v.name,collection:c&&c.name,r:x.r,g:x.g,b:x.b,a:x.a===undefined?1:x.a}:null; }))).filter(Boolean);
+// The page surfaces the settings name (pageSurfaces), each in every mode, for a component that draws no surface of its own
+const surfaceVars=[...fromLibrary,...localColour,...used];
+const surfaces=[];
+for(const nm of (typeof TOKENS!=="undefined"&&TOKENS&&Array.isArray(TOKENS.pageSurfaces)?TOKENS.pageSurfaces:[])){
+  const v=surfaceVars.find(x=>x.name===nm); if(!v) continue; const t=await tn(v.id).catch(()=>null);
+  if(t&&t.colours&&Object.keys(t.colours).length) surfaces.push({name:nm,colours:t.colours}); }
 const file={
-  colours,
+  colours, surfaces, kb:typeof KBLOCKS!=="undefined"?KBLOCKS:null,
   collections:colls.map(c=>({modes:c.modes.map(m=>({name:m.name}))})),
   variables:(await figma.variables.getLocalVariablesAsync()).length,
   pages:figma.root.children.length,

@@ -892,6 +892,8 @@ function flatSettings(house, lib, naming = {}, a11yTarget = null) {
   // The project's WCAG target, stated once at the top of its audit-settings, over the house's; its level picks the row
   // of wcagLevels that sets the target size (unless the library states its own minTarget) and the text contrast minimums
   if (typeof a11yTarget === 'string' && a11yTarget.trim()) t.a11yTarget = a11yTarget.trim();
+  // which components keys the library states itself, so a minimum it states is held as its own, not as the house's reference
+  t.stated = Object.keys(lib.components || {});
   if (typeof t.a11yTarget === 'string') {
     const m = t.a11yTarget.match(/(?<![\w])(A{1,3})(?![\w])/);
     t.a11yLevel = m ? m[1] : 'AA';
