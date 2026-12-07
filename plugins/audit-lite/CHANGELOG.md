@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.9] - 2026-12-07
+### Changed
+- The bundled context template carries the `Component kinds` table (figma-context-capture 3.2.0).
+
 ## [0.25.7] - 2026-12-07
 ### Fixed
 - The snapshot plugin's facts mode is its 0.118.1: a layer asked by its id is waited for as a variable is, never for good.

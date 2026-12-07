@@ -184,5 +184,11 @@
       "literal": "COMPONENT: 'Component', SECTION: 'Section', SLOT: 'Slot', TEXT: 'Text'",
       "reason": "Figma's default layer names by node type (hasDefaultName), not house values: not the page template's Component section, not a text style"
     }
+  ],
+  "tools/shared/kb-facts.mjs": [
+    {
+      "literal": "/^#{2,6}\\s+Component kinds\\s*$/i",
+      "reason": "the context document's Component kinds heading, which the reader finds by name: not the page template's Component section"
+    }
   ]
 }

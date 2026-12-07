@@ -1,4 +1,6 @@
-# Eval cases — figma-context-capture (v3.0.0)
+# Eval cases — figma-context-capture (v3.2.0)
+
+**Walked: 2026-12-07 for 3.2.0** — C24 added and traced to step 5 and the template's `Component kinds` table; its reader executed in `tools/shared/test-kb-facts.mjs` 26/26; `node tests/test-passes.mjs` 81/81. The rest assert the passes and other sections, and hold.
 
 **Walked: 2026-12-04 for 3.0.0** — decisions move to `decisions.md` beside the context document (report 76a11917): C22 added and walked against SKILL.md (*Recording a decision*, step 7), references/assembly.md (*Where the document goes*) and both templates; C5, C8, C10, C11 and C20 read against the reworded lines (no counts in either file, the repo not demoted to working notes, the overrides and their ruling, the open items now in decisions.md) and updated where they named §6 or §8; the rest assert the passes and §1–§5, and hold. `node tools/snapshot/test-rulings-log.mjs` 30/30 reads the decisions template's placeholder as no ruling and the split context template as holding none.
 

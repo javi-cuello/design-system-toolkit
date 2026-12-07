@@ -304,12 +304,14 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
 {
   const SECTIONS = join(HERE, '../scripts/sections.mjs');
   const S = await import(SECTIONS);
-  // a copy of sections.mjs with one guard planted out, beside the original so its toolkit imports resolve
+  // a copy of sections.mjs with one guard planted out, in a temp folder (never the tree), its toolkit paths made absolute
+  const plantDir = mkdtempSync(join(tmpdir(), 'sections-planted-'));
+  const TOOLKIT_URL = new URL('../../../', import.meta.url).href;
   let planted = 0;
   const plantedSections = async (from, to) => {
-    const f = join(HERE, '../scripts', `.planted-sections-${process.pid}-${planted++}.mjs`);
-    writeFileSync(f, plant(readFileSync(SECTIONS, 'utf8'), from, to));
-    try { return await import(f); } finally { rmSync(f, { force: true }); }
+    const f = join(plantDir, `sections-${planted++}.mjs`);
+    writeFileSync(f, plant(readFileSync(SECTIONS, 'utf8'), from, to).replaceAll("'../../../", "'" + TOOLKIT_URL));
+    return import(f);
   };
   const settings = { stateAxis: 'State', disabledAxis: 'Disabled', restState: 'Rest' };
   const subject = (id, name, properties) => ({ id, name, variantCount: 2, variantNames: [], broken: [], parts: [], properties });
@@ -431,6 +433,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const blind = await plantedSections("['Accessibility', generated.accessibility || []], ", '');
   ok('accessibility: (planted) a check that skips the section passes the reworded line', blind.check(md.replace('aria-pressed', 'aria-selected'), gen).length === 0);
   rmSync(dir, { recursive: true, force: true });
+  rmSync(plantDir, { recursive: true, force: true });
 }
 
 console.log(`${n}/${n} passed`);

@@ -1,4 +1,6 @@
-# Eval cases — figma-component-descriptions (v1.24.0)
+# Eval cases — figma-component-descriptions (v1.26.1)
+
+**Walked: 2026-12-07 for 1.26.1** — D27 added and walked: `node tests/test-engines.mjs` 86/86, `node tests/test-sections.mjs` 33/33 (the golden Button now carries its Accessibility section), `node tools/shared/test-kb-facts.mjs` 26/26. Every review-fix assertion failed on 1.26.0's script; the planted guards fail theirs. D1–D26 read against the new section and the 1.25.x wording: none asserts on the generated markdown beyond D18's golden file, which moved with it.
 
 **Walked: 2026-12-02 for 1.25.2** — skill-standard §A clause L, review round 2: every case read against the reworded lines; each still holds.
 
