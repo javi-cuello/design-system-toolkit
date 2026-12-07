@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveBases, expand, unrenderedOf, scopeTargets, checkFacts, loadParity, pinnedBuild } from './project.mjs';
+import { resolveBases, expand, unrenderedOf, scopeTargets, checkFacts, loadParity, pinnedBuild, componentKindsOf } from './project.mjs';
+import * as ax from './ax.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -156,6 +157,20 @@ ok('a project whose every page is a route may name the app host, and then owes t
     ok('the self leg of a library whose code is compared loads as the self leg, its tier from the context document, nothing of the code read',
       s.mode === 'self' && s.parity.tiers[0] === 'Light' && !('targets' in s) && !('repo' in s));
   } finally { if (before === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = before; fs.rmSync(root, { recursive: true, force: true }); }
+}
+
+// the accessibility leg's kind (run.mjs: ax.kindOf(target, ax.blocks(), componentKindsOf(project))): the context
+// document's Component kinds row before the target's name; a row naming a kind the knowledge base lacks is null
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-kinds-'));
+  const doc = path.join(dir, 'design-system-context.md');
+  fs.writeFileSync(doc, '# P\n\n#### Component kinds\n\n| Set | Kind |\n|---|---|\n| Icon button | button |\n| Checkbox | switch |\n| Tabs | tree-view |\n');
+  const kinds = componentKindsOf({ where: { doc } });
+  ok('accessibility kind: a target named as no page takes its Component kinds row (by its folder\'s slug)', ax.kindOf('icon-button', ax.blocks(), kinds) === 'button');
+  ok('accessibility kind: the row outranks a name that is a page', ax.kindOf('checkbox', ax.blocks(), kinds) === 'switch');
+  ok('accessibility kind: a row naming a kind the knowledge base lacks is null, never the name\'s own page (tabs)', ax.kindOf('tabs', ax.blocks(), kinds) === null);
+  ok('accessibility kind: no context document, no rows: the name alone', componentKindsOf({ where: { doc: path.join(dir, 'none.md') } }) === null && componentKindsOf({}) === null && ax.kindOf('checkbox', ax.blocks(), null) === 'checkbox');
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 
 console.log(`${n}/${n} passed`);

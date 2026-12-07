@@ -30,7 +30,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadProject, scopeTargets } from './project.mjs';
+import { loadProject, scopeTargets, componentKindsOf } from './project.mjs';
 import { adapt, plan as planFor, carriers } from './adapt.mjs';
 import { diff, BAD } from './diff.mjs';
 import { measure } from './probe.mjs';
@@ -48,7 +48,6 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 import * as gates from './gates.mjs';
 import * as ax from './ax.mjs';
-import { componentKinds } from '../shared/kb-facts.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { variantValues } from '../shared/names.js';
 import { slugsOf } from '../tokens/names.mjs';
@@ -235,10 +234,7 @@ const pageText = new Map();
 const axRows = new Map(), axNoKind = new Map();
 /* The project's Component kinds (its context document's tables, kb-facts.mjs componentKinds): a set's kind as the
    descriptions skill reads it, the row before the name, so a set has one kind everywhere. */
-const KINDS = (() => {
-  const doc = project.where && project.where.doc;
-  try { return doc ? componentKinds(fs.readFileSync(doc, 'utf8')) : null; } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
-})();
+const KINDS = componentKindsOf(project);
 async function accessibility(tab, j, scope) {
   if (j.t.kind !== 'component' || j.tier !== TIERS[0] || axRows.has(`${j.t.name}|${j.name}`)) return;
   const kind = ax.kindOf(j.t.folder || j.t.name, ax.blocks(), KINDS);

@@ -46,6 +46,7 @@ import { OWNERS } from './waivers.mjs';
    command that loads a project prints its message and exits 2 (from-code, run, gates, pages). */
 const said = (message) => Object.assign(new Error(message), { usage: true });
 import { variantValues } from '../shared/names.js';
+import { componentKinds } from '../shared/kb-facts.mjs';
 
 const require = createRequire(import.meta.url);
 const spec = require('../snapshot/spec.cjs');
@@ -404,6 +405,12 @@ export function libraryOf(label) {
    project says it was built from (`host.tag`), the tag its own stamp says (`.parity-tag` in the folder, written by whoever
    built it), and a hash of its index.json, the stories it holds. A reading records `{ tag, index }`; one of another
    build is stale (eval.mjs), and the session refuses a folder whose stamp is not the tag. Tested by test-project.mjs. */
+/* The project's Component kinds (its context document's tables, kb-facts.mjs componentKinds): the accessibility leg's
+   kind for a set, the row before the name, as the descriptions skill reads it. Null with no document. */
+export function componentKindsOf(project) {
+  const doc = project && project.where && project.where.doc;
+  try { return doc ? componentKinds(fs.readFileSync(doc, 'utf8')) : null; } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+}
 export const pinnedDir = (host, doc) => path.resolve(path.dirname(doc), require('../snapshot/projects.cjs').expand(host.dir));
 export function pinnedBuild(host, doc) {
   const dir = pinnedDir(host, doc), read = (f) => { try { return fs.readFileSync(path.join(dir, f)); } catch { return null; } };
