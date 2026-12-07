@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.118.1] - 2026-12-07
+### Fixed
+- **A layer asked by its id is waited for as a variable is, never for good.** Figma's app, its connection lost, left one lookup unanswered for over twenty minutes inside a boolean's walk, and the part with it; asked alone it failed after 16 s ("Unable to establish connection to Figma"). Each by-id layer lookup (a swap's name, a nested instance's override address, an override's source) now gives up after the lookups' wait and is counted, so the store refuses the run, naming the layer. A layer's main component and a style asked by its id, the walk's other calls of Figma's, are waited for the same way.
+
 ## [0.118.0] - 2026-12-07
 ### Changed
 - **A component's import strikes on its own count.** Figma's desktop app leaves unanswered an import of a key no one here may see (a slot's preferred component from a library this account cannot open; the cloud says "not found" at once), and three such imports stopped every variable lookup after them: 305 lookups unasked in one library's run. Imports now give up after three of their own, lookups after three of theirs. The run's Node side asks the REST API about each import left unanswered (`settleUnseen`, tools/snapshot/mcp.mjs) and settles a 404, or a 403 Figma gives as no permission to view, as no name (a 403 for a bad token or a missing scope stays unanswered). The imports' strikes are carried from part to part, as the lookups' are, so an unseen key is waited for three times a run.

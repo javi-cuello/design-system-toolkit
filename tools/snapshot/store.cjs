@@ -1300,7 +1300,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   const unanswered = p.tokens._meta.variablesUnanswered;
   const listed = Array.isArray(p.tokens._meta.unansweredLookups) ? p.tokens._meta.unansweredLookups : [];
   const named = listed.slice(0, 5).map((x) => `${x.kind} ${x.id}${x.notAsked ? ' (not asked)' : ''}${x.at ? ` in ${x.at}` : ''}`).join('; ') + (unanswered > 5 && listed.length ? `; and ${unanswered - Math.min(5, listed.length)} more` : '');
-  if (unanswered) return { lines: [], refused: `${unanswered} lookup(s) of a variable, collection, list or component went unanswered in Figma${named ? ` (${named})` : ''}, so nothing was written: the snapshot would store what they hold as missing. Snapshot again once Figma answers: the libraries the file uses loaded, and nothing else running in Figma.` };
+  if (unanswered) return { lines: [], refused: `${unanswered} lookup(s) of a variable, collection, list, component, layer or style went unanswered in Figma${named ? ` (${named})` : ''}, so nothing was written: the snapshot would store what they hold as missing. Snapshot again once Figma answers: the libraries the file uses loaded, and nothing else running in Figma.` };
   // and an Auto line height whose font measure was cut (the plugin's lineHeightsTimedOut): its value is a fallback another
   // run that measures in time would not give
   const cut = p.tokens._meta.lineHeightsTimedOut;

@@ -1,4 +1,4 @@
-// Design system snapshot — v0.118.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.118.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -313,6 +313,18 @@ async function answered(ask, wait = VARIABLE_WAIT, imports = false) {
   if (got === L) { if (imports) importsTimedOut++; else timedOut++; return MISSED; }
   return /** @type {T} */ (got);
 }
+/* A layer asked by its id, given the wait a variable's lookup is: Figma's app, its connection lost, left one unanswered
+   for over twenty minutes inside a walk, and the part with it (2026-12-07; asked alone, it failed after 16 s, "Unable to
+   establish connection to Figma"). One never answered is given up on and counted, as a variable's, so the store refuses
+   the run, naming it, rather than walk on as if the layer were not there. A lookup Figma refuses still throws. */
+/** @param {string} kind @param {string} id @param {() => Promise<any>} ask */
+async function bounded(kind, id, ask) {
+  const skip = timedOut > 2, got = await answered(ask);
+  if (got === MISSED) { gaveUp(id, kind, skip); return null; }
+  return /** @type {any} */ (got);
+}
+// (and every other call the walk awaits of Figma's, a layer's main component and a style by its id, the same way)
+const nodeById = (/** @type {string} */ id) => bounded('layer', id, () => timed('node', figma.getNodeByIdAsync(id)));
 async function variable(id) {
   if (id in varCache) return varCache[id];
   const mine = (await ownVariables().catch(() => new Map())).get(id);
@@ -326,7 +338,7 @@ async function variable(id) {
 async function styleName(id) {
   if (!id || typeof id !== 'string') return null;
   // a failed ask is not kept: the next layer asks again, as before the memo
-  if (!styles.has(id)) styles.set(id, timed('style', figma.getStyleByIdAsync(id)).catch((e) => { styles.delete(id); throw e; }));
+  if (!styles.has(id)) styles.set(id, bounded('style', id, () => timed('style', figma.getStyleByIdAsync(id))).catch((e) => { styles.delete(id); throw e; }));
   const s = await styles.get(id);
   return s ? s.name : null;
 }
@@ -467,7 +479,7 @@ async function anatomyOf(set, shown) {
         if (!isPart) { await walk(c, opt); continue; }
         let component;
         if (c.type === 'INSTANCE') {
-          const main = await c.getMainComponentAsync();
+          const main = await bounded('main component', c.id, () => c.getMainComponentAsync());
           component = main ? (main.parent && main.parent.type === 'COMPONENT_SET' ? main.parent.name : main.name) : undefined;
         }
         const kind = `${c.type}|${c.name}|${component || ''}`;
@@ -581,7 +593,7 @@ const swapCache = {};
 /** @param {string} id */
 async function swapName(id) {
   if (!(id in swapCache)) {
-    const node = await timed('node', figma.getNodeByIdAsync(id));
+    const node = await nodeById(id);
     // a variant is named by its set: "sun / Size=20" reads as sun
     swapCache[id] = node ? (node.parent && node.parent.type === 'COMPONENT_SET' ? node.parent.name : node.name) : id;
   }
@@ -958,7 +970,7 @@ async function collectTokens() {
   const at = new Map();
   for (const t of storedPages().flatMap((pg) => pg.findAllWithCriteria({ types: ['TEXT'] }))) if (typeof t.textStyleId === 'string' && t.textStyleId && inside(t) && (!at.has(t.textStyleId) || (!at.get(t.textStyleId).characters.length && t.characters.length))) at.set(t.textStyleId, t);
   const textOf = new Map();
-  const remote = /** @type {TextStyle[]} */ ((await Promise.all([...at.keys()].map(async (i) => { const s = await figma.getStyleByIdAsync(i); if (s) textOf.set(s, at.get(i)); return s; }))).filter((s) => s && s.remote && !names.has(s.name) && names.add(s.name)));
+  const remote = /** @type {TextStyle[]} */ ((await Promise.all([...at.keys()].map(async (i) => { const s = await bounded('style', i, () => figma.getStyleByIdAsync(i)); if (s) textOf.set(s, at.get(i)); return s; }))).filter((s) => s && s.remote && !names.has(s.name) && names.add(s.name)));
   // (each family's metric read once a run, where a style needs it)
   /** @type {Map<string | undefined, [number, number] | null>} */
   const metrics = new Map();
@@ -1038,7 +1050,7 @@ async function collectTokens() {
   // every layer, the round trip's drawing pages with it, crashed Figma on a large library, 2026-11-26)
   const fxIds = new Set();
   for (const p of storedPages()) for (const c of p.findAllWithCriteria({ types: ['COMPONENT'] })) for (const n of [c, ...c.findAll((x) => 'effectStyleId' in x && !!x.effectStyleId)]) if (typeof n.effectStyleId === 'string' && n.effectStyleId) fxIds.add(n.effectStyleId);
-  const remoteFx = /** @type {EffectStyle[]} */ ((await Promise.all([...fxIds].map((i) => figma.getStyleByIdAsync(i).catch(() => null)))).filter((e) => e && e.type === 'EFFECT' && e.remote && !fxNames.has(e.name) && fxNames.add(e.name)));
+  const remoteFx = /** @type {EffectStyle[]} */ ((await Promise.all([...fxIds].map((i) => bounded('style', i, () => figma.getStyleByIdAsync(i)).catch(() => null)))).filter((e) => e && e.type === 'EFFECT' && e.remote && !fxNames.has(e.name) && fxNames.add(e.name)));
   for (const e of [...localFx, ...remoteFx]) {
     const layers = [];
     // (a blur layer has a radius and nothing else; it is sent so the style is documented whole, and a token build skips
@@ -1090,7 +1102,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.118.0';
+const VERSION = '0.118.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1163,7 +1175,7 @@ async function overridesOf(n) {
   for (const pick of picks) {
     const rest = pick.map((i) => segs[i]), at = rest.length === 1 ? rest[0] : 'I' + rest.join(';');
     /** @type {any} */ let hit = null;
-    try { hit = await timed('node', figma.getNodeByIdAsync(at)); } catch (e) { /* none there: the next address */ }
+    try { hit = await nodeById(at); } catch (e) { /* none there: the next address */ }
     if (hit && hit.type === 'INSTANCE' && (pick.length === segs.length || hit.name === n.name)) { cp = hit; self = at; break; }
   }
   const fromRoot = (liveRoot.overrides || []).filter((/** @type {any} */ ov) => ov.id === n.id || ov.id.startsWith(n.id + ';'));
@@ -1219,7 +1231,7 @@ async function componentNotesOf(n) {
     if (!sourceSeen.has(id)) {
       /** @type {any} */
       let src = null;
-      try { src = await timed('node', figma.getNodeByIdAsync(id)); } catch (e) { /* not in this file */ }
+      try { src = await nodeById(id); } catch (e) { /* not in this file */ }
       let notes = null;
       let c = src && src.parent;
       while (c && c.type !== 'COMPONENT') c = c.parent;
@@ -1532,7 +1544,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     }
   }
   if (n.type === 'INSTANCE' && !asFrame) {
-    const mc = await timed('main', n.getMainComponentAsync());
+    const mc = await bounded('main component', n.id, () => timed('main', n.getMainComponentAsync()));
     // named as the library names the component (page namespace included),
     // so an instance of Graphic/Switch is not read as the Switch control
     const owner = mc && mc.parent && mc.parent.type === 'COMPONENT_SET' ? mc.parent : mc;
@@ -2101,7 +2113,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
   // (findAll's callback on each): carbon's 97 pages ran Figma's cloud runtime out in any call after a session's first,
   // a host value thrown past every catch, where the scoped lookup reads the same set whole (2026-12-07)
   const pageOf = (n) => { let x = n; while (x && x.type !== 'PAGE') x = x.parent; return x; };
-  const scoped = scope ? (await Promise.all([...scope].map((id) => figma.getNodeByIdAsync(id)))).filter((n) => n && (n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && n.parent !== null && n.parent.type !== 'COMPONENT_SET'))) : null;
+  const scoped = scope ? (await Promise.all([...scope].map((id) => nodeById(id)))).filter((n) => n && (n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && n.parent !== null && n.parent.type !== 'COMPONENT_SET'))) : null;
   const sets = wanted.map((page) => (scoped ? scoped.filter((n) => { const pg = pageOf(n); return !!pg && pg.id === page.id; }) : componentSets(page)));
   const count = sets.reduce((n, l) => n + l.length, 0);
   let read = 0;

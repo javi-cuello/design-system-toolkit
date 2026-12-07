@@ -905,6 +905,21 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a component import Figma never answers names nothing and is counted unanswered, never stored as a plain null", named === null && vm.runInContext("unanswered", vctx) === 1);
   ok("…a strike on the imports' own count, none on the lookups'", vm.runInContext("importsTimedOut", vctx) === 1 && vm.runInContext("timedOut", vctx) === 0);
   delete fw.importComponentByKeyAsync;
+  // 0.118.1: a layer asked by its id that Figma never answers (its connection lost) is given up on and counted, never
+  // waited for for good: a part hung twenty minutes on one inside a boolean's walk
+  {
+    vm.runInContext("freshLookups()", vctx);
+    const was = fw.getNodeByIdAsync; fw.getNodeByIdAsync = () => new Promise(() => {});
+    const name = await vm.runInContext("swapName", vctx)("I1:2;3:4");
+    ok("a layer Figma never answers is given up on and counted unanswered, said a layer", vm.runInContext("unanswered", vctx) === 1 && vm.runInContext("unread", vctx)[0].kind === "layer" && name === "I1:2;3:4", JSON.stringify(vm.runInContext("unread", vctx)));
+    fw.getNodeByIdAsync = was;
+    // …and a style asked by its id, the same way (review: a main component, a style, the scope's sets, each bounded)
+    vm.runInContext("freshLookups()", vctx);
+    const wasS = fw.getStyleByIdAsync; fw.getStyleByIdAsync = () => new Promise(() => {});
+    await vm.runInContext("styleName", vctx)("S:hung");
+    ok("…and a style Figma never answers is given up on and counted, said a style", vm.runInContext("unread", vctx).some((x) => x.kind === "style" && x.id === "S:hung"), JSON.stringify(vm.runInContext("unread", vctx)));
+    fw.getStyleByIdAsync = wasS;
+  }
   // 0.118.0: imports strike on their own count: three hung imports (a key no one here may see, which Figma's app leaves
   // unanswered) stopped every variable lookup after them; lookups that hung stop no import
   {

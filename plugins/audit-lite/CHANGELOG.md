@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.7] - 2026-12-07
+### Fixed
+- The snapshot plugin's facts mode is its 0.118.1: a layer asked by its id is waited for as a variable is, never for good.
+
 ## [0.25.6] - 2026-12-07
 ### Changed
 - The snapshot plugin's facts mode is its 0.118.0: a component's import gives up on its own count, so imports Figma never answers no longer stop the variable lookups after them.
