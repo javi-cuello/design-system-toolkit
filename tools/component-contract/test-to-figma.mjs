@@ -3480,7 +3480,10 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
         // holding the mode; the library sets it on the copy its own component sets use)
         binds = ['C:a']; collections = { ...collections, 'C:a': col('C:a', 'Colour helper', 'Default', 'Link') };
         out = await drawn(moded({ 'colour-helper': 'link' }), { ownFile: true });
-        ok('…and where the layer binds an older copy of that name, the one the library\'s own component sets use is set', modesSet.includes('C:o C:o:Link') && !modesSet.some((x) => /^C:a /.test(x)), [modesSet, out.missing]);
+        ok('…and where the layer binds an older copy of that name, the one the library\'s own component sets use is set, said', modesSet.includes('C:o C:o:Link') && !modesSet.some((x) => /^C:a /.test(x)) && out.missing.some((x) => /own component sets use/.test(x)), [modesSet, out.missing]);
+        binds = ['C:o'];
+        out = await drawn(moded({ 'colour-helper': 'link' }), { ownFile: true });
+        ok('…one that binds the copy they use is set there, nothing said', modesSet.includes('C:o C:o:Link') && !out.missing.some((x) => /colour|Colour/.test(x)), [modesSet, out.missing]);
       } finally { figma.root.findAllWithCriteria = keep; binds = binds0; collections = cols0; for (const k of Object.keys(lists)) if (!had.includes(k)) delete figma[k]; figma.variables.getLocalVariablesAsync = vkeep; }
     }
     // (2026-12-01: a mode the instance cleared on a layer its component sets one on, said none per collection: cleared there,

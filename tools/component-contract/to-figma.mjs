@@ -1379,11 +1379,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // the one its own component sets modes of is the one to set, as the library sets it; atlassian's Button set its
       // icon's mode on an old copy of its colour helper, read back as another mode or none, 2026-12-07)
       const used = ownModeCols.filter(named).filter((x) => modesOf(x).length);
-      if (cs.length && used.length && !cs.some((x) => used.some((u) => u.id === x.id))) cs = used;
+      const moved = cs.length > 0 && used.length > 0 && !cs.some((x) => used.some((u) => u.id === x.id));
+      if (moved) cs = used;
       // (none under the layer: in the library's own file, the collection of that name its own component sets modes of)
       if (!cs.length) cs = ownModeCols.filter(named);
       if (!cs.length) { if (!keyed) { if (hint) fail(`the tokens' key reaches ${hint.name}, not ${m.collection}`); else missing.add(said); continue; } cs = [keyed]; }
-      const shared = cs.length > 1 || (keyed && cs[0].id !== keyed.id);
+      const shared = moved || cs.length > 1 || (keyed && cs[0].id !== keyed.id);
       if (cs.length > 1) {
         const holding = cs.filter((c) => modesOf(c).length);
         if (!holding.length) { fail(`no collection named ${cs[0].name} its layers bind holds mode ${m ? want : val}; they hold ${[...new Set(cs.flatMap((c) => c.modes.map((x) => x.name)))].join(', ') || 'none'}`); continue; }
@@ -1396,7 +1397,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (a failure another variant said in the same words stays: nothing set here takes one back)
       try { if (!hasMode(n, c, modes[0])) n.setExplicitVariableModeForCollection(c, modes[0].modeId); } catch (x) { fail(x?.message ?? x); continue; }
       // (two of that name: which one was set is said, as a reader of the layer's modes by name cannot tell them apart)
-      if (shared) fail(`two collections share the name ${c.name}: set on ${c === keyed ? 'the one the tokens\' key reaches' : 'the one its layers bind'}`);
+      if (shared) fail(`two collections share the name ${c.name}: set on ${c === keyed ? 'the one the tokens\' key reaches' : moved ? 'the one the library\'s own component sets use' : 'the one its layers bind'}`);
     }
   };
   // unbound, a value is drawn as the token's own value from the snapshot (K.values), never grey or square:
