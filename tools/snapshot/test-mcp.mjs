@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry } from './mcp.mjs';
+import { FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -273,7 +273,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   // each call says its run and its name to the holder it writes (on the global: a part runs the stored walk as a new
   // Function), and the holder the walk writes takes it
   { const sent = []; await bridged(async (code, what) => { sent.push(code); return what === 'the plan' ? plan : { holder: 'H' }; }, {}, { run: 'R1' });
-    ok('…each call is told its run and name, and the holder code stamps them', sent[1].startsWith('globalThis.__RUN = "R1 tokens";') && sent.slice(1).every((c) => c.startsWith('globalThis.__RUN = "R1 ')) && /setSharedPluginData\('toolkit\.snapshot', 'run', __tag\)/.test(sent[1]) && /\} finally \{ delete globalThis\.__RUN; \}$/.test(sent[1])
+    ok('…each call is told its run and name, and the holder code stamps them', sent[1].startsWith('globalThis.__RUN = "R1 tokens";') && sent.slice(1).every((c) => c.startsWith('globalThis.__RUN = "R1 ')) && /setSharedPluginData\('toolkit\.snapshot', 'run', __tag\)/.test(sent[1]) && /\} finally \{ delete globalThis\.__RUN; if \(globalThis\.__BEAT\) \{ clearInterval\(globalThis\.__BEAT\); delete globalThis\.__BEAT; \} \}$/.test(sent[1])
       // (the tag taken as the call begins, before the walk, wherever a holder is written (a later part runs the stored
       // walk): a straggler from a run given up on stamps its own)
       && sent.slice(1).filter((c) => c.includes('__holder')).length === 2 && sent.slice(1).filter((c) => c.includes('__holder')).every((c) => { const at = c.indexOf("const __tag = typeof globalThis.__RUN"); return at > 0 && at < c.indexOf('figma.skipInvisibleInstanceChildren') && !/setSharedPluginData\([^)]*globalThis\.__RUN/.test(c); })
@@ -357,6 +357,11 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   mute.close();
   ok('statusOf with a timeout gives up on a service that takes the connection and never answers', /no answer/.test(said || '') && Date.now() - t0 < 2000);
 }
+{ // a --cloud run's kept parts and answers are cleared at its end, nothing else of the namespace
+  const pd = { 'part abc': 'code', 'answer r1 0': 'x', 'to-figma-running': '1' };
+  new Function('figma', FORGET)({ root: { getSharedPluginDataKeys: () => Object.keys(pd), setSharedPluginData: (ns, k, v) => { pd[k] = v; } } });
+  ok('FORGET clears the cloud\'s kept parts and answers in the run\'s file, and nothing else (review 2026-12-07)', pd['part abc'] === '' && pd['answer r1 0'] === '' && pd['to-figma-running'] === '1');
+}
 { // claimFile: one run at a time in a file, on the drawing's own marker
   const pd = {}; const figma = { root: { getSharedPluginData: (ns, k) => pd[k] || '', setSharedPluginData: (ns, k, v) => { pd[k] = v; } } };
   const run = (code) => new Function('figma', code)(figma);
@@ -370,7 +375,24 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   run(BEAT(111)); ok('…the holder\'s beat counts', +pd['to-figma-beat'] > 1);
   let threw = null; try { run(HOLDS(222)); } catch (e) { threw = e.message; }
   ok('…a part of a run that lost the file stops before writing', /took this file/.test(threw || ''));
-  pd['to-figma-beat'] = '1'; run(HOLDS(111)); ok('…a part of the holder beats as it starts', +pd['to-figma-beat'] > 1);
+  { // (the in-part beat on a timer the test holds: one tick is one beat)
+    const ticks = []; const was = globalThis.setInterval; globalThis.setInterval = (f) => { ticks.push(f); return 7; };
+    try { pd['to-figma-beat'] = '1'; run(HOLDS(111)); } finally { globalThis.setInterval = was; }
+    ok('…a part of the holder beats as it starts', +pd['to-figma-beat'] > 1);
+    pd['to-figma-beat'] = '1'; ticks[0]();
+    ok('…and beats again from inside the part while it runs, its timer kept for the part\'s end to clear (a cloud part ran past the minute a claim lapses in, 2026-12-07)', ticks.length === 1 && +pd['to-figma-beat'] > 1 && globalThis.__BEAT === 7);
+    pd['to-figma-running'] = '999'; pd['to-figma-beat'] = '1'; ticks[0](); pd['to-figma-running'] = '111';
+    ok('…never once another run holds the file', pd['to-figma-beat'] === '1');
+    delete globalThis.__BEAT;
+  }
+  { // one beat at a time: behind a slow call the ticks are skipped, never queued
+    let beats = 0, free; const slow = async (code) => { if (code === BEAT(555)) { beats++; await new Promise((ok2) => { free = ok2; }); return 1; } return run(code); };
+    pd['to-figma-running'] = ''; const r5 = await claimFile(slow, { token: 555, every: 20 });
+    await new Promise((ok2) => setTimeout(ok2, 150));
+    ok('claimFile: behind a beat that has not answered, the ticks are skipped, never queued (40 deep behind a cloud part, review 2026-12-07)', beats === 1, beats);
+    free(); await new Promise((ok2) => setTimeout(ok2, 60)); const after = beats; free && free(); await r5();
+    ok('…and beats again once it answers', after >= 2, after);
+  }
   await release();
   ok('…released, the file is free again', pd['to-figma-running'] === '');
   pd['to-figma-running'] = String(Date.now() - 120000); pd['to-figma-beat'] = String(Date.now() - 120000);
