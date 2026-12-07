@@ -2436,6 +2436,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // (where the file stands read once after a timeout, bounded: unanswered too, or a drawing holding it, Figma busy; answered
   // with the file free, the read itself outran its time, said as that, a failure, never busy on every run)
   { const { busyRead } = await import('./to-figma.mjs');
+    { let tries = 0; const host = async () => { tries++; if (tries === 1) throw new Error('a value that cannot be said (unknown)'); return 'read'; };
+      ok('busyRead: a value Figma\'s host threw is read once more, and the second answer taken', await busyRead(host, 'the walk')('walk', 1000) === 'read' && tries === 2, tries);
+      let n2 = 0, got = null; try { await busyRead(async () => { n2++; throw new Error('[unsupported type]'); }, 'the walk')('walk', 1000); } catch (x) { got = x.message; }
+      ok('…once only, then thrown as it was', n2 === 2 && got === '[unsupported type]', { n2, got });
+      let n3 = 0; try { await busyRead(async () => { n3++; throw new Error('refused: other'); }, 'the walk')('walk', 1000); } catch { /* thrown */ }
+      ok('…and no other failure is read again', n3 === 1, n3); }
     const asked = [], timeout = () => { throw new Error('plugin_timeout: The code may still be running in Figma'); };
     const silent = await busyRead(async (code, ms) => { asked.push([code, ms]); timeout(); }, "the snapshot's walk of the drawn set")('walk', 120000).then(() => null, (x) => x);
     ok("busyRead: a --verify read left unanswered, and where the file stands too, is refused as Figma busy, not answering, naming the read, its row handed on",

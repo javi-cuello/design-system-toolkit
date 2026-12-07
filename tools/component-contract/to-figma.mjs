@@ -3534,9 +3534,15 @@ export function ownerSilent(heard, now = Date.now()) {
    holding the file, it was Figma busy: refused with the row eval.mjs keeps the last reading for and draws again after
    the rest, which read stopped said (the silence after a large drawing's readback, 2026-12-01). Answered with the file
    free, the read itself outran its time: thrown as that (`outran`), a failure read back, so a read too slow for its
-   bound is named, never taken for a busy Figma on every run. Any other failure is thrown as it was. */
+   bound is named, never taken for a busy Figma on every run. A value Figma's host threw that no text can hold (the
+   cloud's guard says it so; Figma's own answer was "[unsupported type]") is read once more: it came and went on the
+   same read of the same set, 2026-12-07 (failed in a run, the same by hand), and a read changes nothing. Any other
+   failure is thrown as it was. */
+export const HOST_THREW = /a value that cannot be said|\[unsupported type\]/;
 export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
-  try { return await exec(code, ms); } catch (e) {
+  try { return await exec(code, ms); } catch (first) {
+    let e = first;
+    if (HOST_THREW.test(e.message)) { try { return await exec(code, ms); } catch (again) { e = again; } }
     if (!/timed out|plugin_timeout/i.test(e.message)) throw e;
     const heard = await exec(HEARD, 10000).catch(() => null), s = Math.round(ms / 1000);
     if (Array.isArray(heard) && !heard[2]) throw Object.assign(new Error(`${what} outran its ${s} s: Figma answered a read at once after it, with no drawing holding the file, so the read is too slow for its time, not Figma busy`), { outran: true });
