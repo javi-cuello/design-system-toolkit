@@ -1124,6 +1124,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (and every candidate of each name, for a mode's collection, which its collection's name decides)
   const bound = new Map(), boundAll = new Map();
   if (K.ownFile) {
+    // (the most layers a walk of the library's own component reads before it stops, said)
+    const LAYERS = 100000;
     // each kind on its own, so one listing that stalls or fails (listing a library's variables has hung) costs only
     // its own keys, which are then imported as before
     const keep = (xs) => { for (const x of xs || []) if (x && x.key) ownKeys.set(x.key, x); };
@@ -1154,7 +1156,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const wantNames = new Set([...names, ...Object.values(K.modes || {}).flat().map((m) => m.name), ...Object.keys(K.textVars || {})].filter(Boolean));
       // (a name the component does not bind is never found: it keeps the walk going, not the key lookups' waits)
       // (the walk's one bound is its layers: past it the drawing fails, naming it, never binds from the part it reached)
-      const LAYERS = 100000, keysDone = () => !want.size, done = () => keysDone() && !wantNames.size;
+      const keysDone = () => !want.size, done = () => keysDone() && !wantNames.size;
       const take = (x) => { if (x && want.has(x.key)) { ownKeys.set(x.key, x); want.delete(x.key); } };
       // (each name's candidates among the component's own layers, never a placed instance or its insides, which can bind
       // another library's variable of that name; two of one name is one the snapshot's key decides, else left to it)
@@ -1204,10 +1206,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     }, false);
     await listing('the collections its own component sets modes of', async () => {
       const ids = new Set();
-      const roots = figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n));
+      // (only for a drawing that sets a mode: the walk is a second pass over the component)
+      const wantsModes = (P.variants || []).some((v) => Object.values(v.anatomy || {}).some((e) => e && e.modes));
+      const roots = wantsModes ? figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n)) : [];
       let walked = 0;
       for (const r of roots) for (const n of [r, ...r.findAll(() => true)]) {
-        if (++walked > 100000) throw new Error(`${P.name}: its own component has over 100000 layers, the own-file scan's bound; the drawing stopped rather than set modes from part of it`);
+        if (++walked > LAYERS) throw new Error(`${P.name}: its own component has over ${LAYERS} layers, the own-file scan's bound; the drawing stopped rather than set modes from part of it`);
         try { for (const id of Object.keys(n.explicitVariableModes || {})) ids.add(id); } catch { /* a layer Figma cannot read now: passed by */ }
       }
       ownModeCols = (await answered('the collections its own component sets modes of', () => Promise.all([...ids].map((id) => figma.variables.getVariableCollectionByIdAsync(id).catch(() => null))))).filter(Boolean);
