@@ -146,6 +146,8 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     rmSync(join(snap, 'badge'), { recursive: true });
     ok('a component deleted in Figma is said gone, and dropping its official contract removes the file', (await sync({ action: 'pull-figma' })).facts.behind.some((d) => d.kind === 'gone' && d.component === 'Badge')
       && (await sync({ action: 'drop-official', component: 'Badge', key: KEYD })).ok && !existsSync(join(home, 'contracts', `${KEYD}.json`)));
+    const intoLib = await sync({ action: 'push-figma', contract: { ...chip('md'), component: 'Draft', figma: undefined }, into: 'KEYA' });
+    ok('Push as new is refused into the library file itself, saying so, and nothing is drawn', intoLib.status === 400 && /library itself/.test(intoLib.output) && !asked().some((a) => a.tool === 'to-figma'));
     // Push as new: the draft reaches the drawing tool whole, into the scratch file named, and what the tool says comes back
     const draft = { ...chip('md'), component: 'Draft', figma: undefined };
     const pushed = await sync({ action: 'push-figma', contract: draft, into: 'abcdefghij12' });

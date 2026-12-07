@@ -296,7 +296,10 @@ async function sync(body) {
   }
   if (action === 'push-figma') {
     if (!contract || !contract.component) return { status: 400, ok: false, output: 'No contract to draw.' };
-    const into = body.into || libraryOf(label).lib.draw?.scratch;
+    const lib = libraryOf(label), into = body.into || lib.lib.draw?.scratch;
+    // (a new component goes into a scratch file, never the library: a project whose round trip draws in its library
+    // file, draw.scratch the library's key, names another file here)
+    if (into && into === lib.libKey) return { status: 400, ok: false, output: 'That file is the library itself (the round trip draws there); Push as new draws only into a scratch file: name one, its key from its address (figma.com/design/<key>/…).' };
     if (!/^[A-Za-z0-9]{10,64}$/.test(into || '')) return { status: 400, ok: false, output: 'Name a scratch file: its key, from its address (figma.com/design/<key>/…).' };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contract-push-'));
     const file = path.join(dir, 'contract.json');
