@@ -513,7 +513,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const got = new Map(), sleep = async (ms) => { naps.push(ms); };
   const late = await read('K', ids, 't', { got, fetch, sleep }).catch((e) => e.message);
   ok('read: a holder not yet there refused by name, the others kept', /9:30 is not in the file/.test(late) && got.size === 30);
-  ok('…31 holders in ceil(31 / PER_READ) calls, after the one 429 waited out by the shared rule', PER_READ === 4 && urls.length === 1 + 8 && naps.join() === '2500');
+  ok('…31 holders in ceil(31 / PER_READ) calls, after the one 429 waited out by the shared rule', PER_READ === 4 && urls.length === 1 + 8 && naps.length === 1 && naps[0] >= 2500 && naps[0] < 5500); // (spread by up to 3 s: figma-rest's limited)
   ok('…each call names its holders as ids=a,b,c,d', decodeURIComponent(new URL(urls[1]).searchParams.get('ids')) === '9:0,9:1,9:2,9:3');
   absent = new Set(); urls.length = 0;
   const p = await read('K', ids, 't', { got, fetch, sleep });

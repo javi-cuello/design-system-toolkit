@@ -26,7 +26,7 @@ const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n$
   const px = figmaPixels('K', 'tok', { fetch, sleep: async (ms) => { naps.push(ms); } });
   ok('figmaPixels: children read after a 429 waited out', JSON.stringify(await px.children('1:1')) === '[{"id":"1:2","name":"Size=S"}]');
   ok('…images too', (await px.images(['1:2']))['1:2'] === 'https://img/1');
-  ok('…each 429 waited by its Retry-After, its body cancelled, the token in the header', naps.join() === '3500,3500' && cancelled.length === 2 && sent.every(([, t]) => t === 'tok'));
+  ok('…each 429 waited by its Retry-After, its body cancelled, the token in the header', naps.length === 2 && naps.every((x) => x >= 3500 && x < 6500) && /* (spread by up to 3 s: figma-rest's limited) */ cancelled.length === 2 && sent.every(([, t]) => t === 'tok'));
   const days = figmaPixels('K', 'tok', { fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '9000' : null) } }), sleep: async () => {} });
   ok('…one asking hours is said, naming what it read', await days.images(['1:2', '1:3']).catch((e) => /429 reading the images of 1:2, 1:3: rate limited; Figma asks for 3 h/.test(e.message)));
 }
