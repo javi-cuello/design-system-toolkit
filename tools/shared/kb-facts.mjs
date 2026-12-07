@@ -65,6 +65,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 export const COMPONENTS = 'knowledge/ui/components';
 export const A11Y_PAGES = { 'code-a11y': 'knowledge/code/accessibility.md', 'design-a11y': 'knowledge/ui/design/accessibility.md' };
@@ -285,13 +286,14 @@ export function validate(root, prior = priorPages(root)) {
 }
 
 const self = (() => { try { return fs.realpathSync(process.argv[1] || '') === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
-if (self) {
+// The CLI's body runs in an async function, never a top-level await: parity's project.mjs imports this module, and
+// derive.cjs require()s to-code.mjs, whose graph reaches it; require() refuses an ESM graph holding a top-level await.
+if (self) (async () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   if (process.argv[2] === '--aria-from') {
     // aria-roles.json made again, by hand, from an aria-query package folder at the version vendor/package.json pins
     const dir = process.argv[3];
     if (!dir) { console.error('--aria-from <aria-query package folder>'); process.exit(2); }
-    const { createRequire } = await import('node:module');
     const aq = createRequire(path.join(path.resolve(dir), 'package.json'));
     const { roles, elementRoles } = aq('./lib/index.js'), version = aq('./package.json').version;
     const flat = (x) => [...new Set((x || []).flat(Infinity))].sort();
@@ -314,4 +316,4 @@ if (self) {
   for (const e of errors) console.log(e);
   console.log(errors.length ? `kb-facts: ${errors.length} error(s)` : 'kb-facts: every block and id is sound');
   process.exit(errors.length ? 1 : 0);
-}
+})().catch((e) => { console.error(e); process.exit(1); });

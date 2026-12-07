@@ -114,5 +114,11 @@ ok('kindRow: a set is found by its name or its name\'s slug (a parity target\'s 
 ok('implicitRole: HTML-AAM\'s role for a kb-facts element, the most specific entry first (aria-query elementRoles)',
   implicitRole('button') === 'button' && implicitRole('a[href]') === 'link' && implicitRole('a') === 'generic' && implicitRole('input[type=checkbox]') === 'checkbox'
   && implicitRole('input') === 'textbox' && implicitRole('select') === 'combobox' && implicitRole('h2, h3') === 'heading' && implicitRole(':is(input, select)') === null);
+{ // derive.cjs require()s to-code.mjs, whose graph reaches this module through parity's project.mjs: require() refuses
+  // an ESM graph holding a top-level await, which turned every project's stored specs red (2026-12-07)
+  const { createRequire } = await import('node:module');
+  let err = null; try { createRequire(import.meta.url)('./kb-facts.mjs'); } catch (e) { err = e; }
+  ok('kb-facts.mjs loads under require(): no top-level await in its graph', !err || (console.error(err.code), false));
+}
 for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 console.log(`${n} passed`);
