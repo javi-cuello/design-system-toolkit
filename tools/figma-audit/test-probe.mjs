@@ -16,6 +16,13 @@ assert.deepEqual(await run({}), ['ok service', 'ok port', 'ok connected', 'ok an
 assert.match(await last({ svc: null }), /FAIL service: no docs service running for lib/);
 assert.match(await last({ listeners: ['7', '99'] }), /FAIL port: mode 4: another process \(99\)/, 'a second listener on the port is the clash');
 assert.match(await last({ file: 'G' }), /FAIL connected: mode 1: F is not connected to the service on port 9300 \(connected: G\): open the file in Figma and run the Desktop Bridge plugin in it/);
+// the keys the caller lends through the cloud reach the in-file check as LENT, never in the library's own file
+{ const sent = [];
+  const w = (own) => ({ ...world({ own }), own, keys: own ? [] : [['A', true]], lend: async (f, keys) => ({ [keys[0][0]]: { id: '1:175' } }), exec: async (svc, f, code) => { sent.push(code); return code === 'return 1' ? 1 : { instances: 'ok', font: 1, library: 5 }; } });
+  await probe('lib', 'F', w(false));
+  assert.ok(sent.some((c) => c.startsWith('const KEYS = [["A",true]];\nconst LENT = {"A":{"id":"1:175"}};')), 'the lent keys go in with the keys');
+  sent.length = 0; await probe('lib', 'F', w(true));
+  assert.ok(!sent.some((c) => c.includes('const LENT')), 'nothing lent in the library\'s own file'); }
 // no service: the one fix its caller names (eval.mjs --draw: the run that starts one), else where the README says
 assert.match((await probe('lib', 'F', { ...world({ svc: null }), serviceFix: 'draw through eval.mjs --projects lib --draw' })).at(-1).said, /^no docs service running for lib: draw through eval\.mjs --projects lib --draw$/, 'the caller\'s one fix is said');
 assert.match(await last({ inFile: { instances: 'gone', font: 1, library: 1 } }), /FAIL instances: mode 5/, 'a layer inside an instance gone by id is the degraded plugin');
@@ -167,6 +174,14 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   assert.deepEqual(second.asked, ['s:A', 'c:B'], 'a component key is imported as a component');
   assert.deepEqual((await runK([['A', true], ['B', false]], () => OFF)).r.library, { unreachable: OFF, keys: [['A', true], ['B', false]] }, 'only connection errors on every key: unreachable');
   assert.match((await runK([['A', true]], () => 'not published')).r.library.error, /none of the library's own keys imported: not published/, 'another refusal is said as it is');
+  // a key the cloud lent (LENT) is read by its id, never imported here: the desktop app's imports can all stall while a
+  // lookup by id answers (2026-12-07)
+  { const asked = [];
+    const hang = (kind) => (key) => { asked.push(kind + ':' + key); return new Promise(() => {}); };
+    const figma = { currentPage: { findAllWithCriteria: () => [] }, getNodeByIdAsync: async (id) => (id === '1:175' ? { key: 'A' } : null), loadFontAsync: async () => {}, importComponentByKeyAsync: hang('c'), importComponentSetByKeyAsync: hang('s') };
+    const r = await new (async () => {}).constructor('figma', 'const KEYS = [["A", true]];\nconst LENT = {"A":{"id":"1:175"}};\n' + IN_FILE)(figma);
+    assert.equal(typeof r.library, 'number', 'a lent key read by its id passes the library step');
+    assert.deepEqual(asked, [], 'and no import is asked of the bridge'); }
   // the keys: a set's key or a component's, at most two, by folder name, none hidden from publishing nor lacking a key
   const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-keys-'));

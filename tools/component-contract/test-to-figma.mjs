@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
+import { lendable, lendCode, nameCode, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 
@@ -1103,6 +1103,48 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   const hid = await drawnOffline(part('_Part'), { variants: { _Part: { _Part: 'k-p' } } }, { known: { 'k-p': { ...known['k-p'], name: '_Part' } } });
   const pub = await drawnOffline(part('Part'), { variants: { Part: { Part: 'k-p' } } }, { known });
   ok('a component hidden from publishing is never imported in another file, said; a published one is', hid.missing.some((m) => /^_Part .*hidden from publishing/.test(m)) && !pub.missing.some((m) => /hidden from publishing/.test(m)), JSON.stringify([hid.missing, pub.missing]));
+}
+{ // (2026-12-07: Figma's desktop app stopped answering every component and style import of the Desktop Bridge's plugin, a
+  // key that does not exist too, while it answered a lookup by id, and the cloud imported the same keys in under a second)
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const part = bare({ p: { kind: 'instance', parent: 'root', component: 'Part', key: 'k-p' } });
+  const known = { 'k-p': { name: 'Part', key: 'k-p' } };
+  const run = async (lent) => {
+    const f = fakeFigma({ known });
+    const pre = await f.figma.importComponentByKeyAsync('k-p');
+    const asked = [];
+    f.figma.importComponentByKeyAsync = async (k) => { asked.push(k); return pre; };
+    f.figma.importComponentSetByKeyAsync = async (k) => { asked.push(k); throw new Error('not a set'); };
+    const r = await runOffline(pluginCode(part, { variants: { Part: { Part: 'k-p' } }, ...(lent && { lent: { 'k-p': { id: pre.id } } }) }), f);
+    if (r.error) throw new Error(r.error);
+    return { asked, placed: Object.values(r.shape).some((n) => n && n.type === 'INSTANCE') };
+  };
+  const withLent = await run(true), without = await run(false);
+  ok('a key the cloud lent is taken in the file by its id, never imported here; one it did not is imported as before',
+    withLent.asked.length === 0 && withLent.placed && without.asked.includes('k-p') && without.placed, JSON.stringify([withLent, without]));
+  const c = { props: { s: { type: 'slot', preferred: ['k-s', 'k-t'], preferredTypes: { 'k-t': 'COMPONENT' } } } };
+  const want = lendable(c, { styles: { Body: 'k-st' }, effects: { Shadow: 'k-fx' }, iconContainer: 'k-ic', icons: { add: 'k-i' }, sets: { Part: 'k-set', _Hidden: 'k-h' }, variants: { Part: { a: 'k-v1', b: 'k-v2' }, '.Private': { a: 'k-h2' } }, swapKeys: { p: { icon: { add: 'k-sw' } } }, vars: { Space: 'k-var', Hid: 'k-hid' }, held: { 'C\0Tone': 'k-held' }, textVars: { Size: { key: 'k-tv' } }, modes: { tone: [{ collection: 'C', key: 'k-mode' }] } }, new Set(['Hid']));
+  const keysOf = (f) => want.filter(f).map((x) => x.key).sort().join();
+  ok('lendable: every component, set, style and variable key the drawing may import, each once; none hidden from publishing, nor a preferred instance whose type is recorded',
+    keysOf((x) => !x.style && !x.variable) === 'k-i,k-ic,k-s,k-set,k-sw,k-v1,k-v2' && keysOf((x) => x.style) === 'k-fx,k-st' && keysOf((x) => x.variable) === 'k-held,k-mode,k-tv,k-var', JSON.stringify(want));
+  const f = fakeFigma({ known: { 'k-set': { name: 'Set', key: 'k-set', variants: { 'a=1': 'k-v1' } } } });
+  const was = globalThis.figma; globalThis.figma = f.figma;
+  const lentNow = await new (Object.getPrototypeOf(async () => {}).constructor)(lendCode([{ key: 'k-set' }, { key: 'k-v1' }, { key: 'k-st', style: true }, { key: 'k-var', variable: true }]))().finally(() => { globalThis.figma = was; });
+  ok('lendCode answers key → id for each it imported, a style and a variable marked so', lentNow['k-set'] && lentNow['k-v1'] && lentNow['k-st'] && lentNow['k-st'].style === true && !lentNow['k-set'].style && lentNow['k-var'] && lentNow['k-var'].variable === true, JSON.stringify(lentNow));
+}
+{ // (2026-12-07: three slots named deleted components; the cloud said "not found" at once, the desktop app never answered
+  // and the walk of three drawn sets was given up on): the names are asked of the cloud and given to the walk
+  const k = (c) => c.repeat(40);
+  ok('preferredKeys: every key a property prefers, each once, a key only', preferredKeys({ props: { s: { type: 'slot', preferred: [k('a'), k('b')] }, i: { type: 'instance', preferred: [k('a'), 'Button'] }, t: { type: 'text' } } }).join() === [k('a'), k('b')].join());
+  const was = globalThis.figma;
+  const set = { type: 'COMPONENT_SET', name: 'Card' };
+  globalThis.figma = {
+    importComponentSetByKeyAsync: async (key) => { if (key === k('a')) return set; if (key === k('c')) return new Promise(() => {}); throw new Error(`Component set with key "${key}" not found`); },
+    importComponentByKeyAsync: async (key) => { if (key === k('b')) return { type: 'COMPONENT', name: 'size=sm', parent: set }; if (key === k('c')) return new Promise(() => {}); if (key === k('e')) throw new Error('Internal error'); throw new Error(`Component with key "${key}" not found`); },
+  };
+  const named = await new (Object.getPrototypeOf(async () => {}).constructor)(nameCode([k('a'), k('b'), k('d'), k('c'), k('e')], 50))().finally(() => { globalThis.figma = was; });
+  ok('nameCode: a set by its name, a variant by its set\'s, a key Figma says not found null; one unanswered or refused otherwise left for the walk',
+    named[k('a')] === 'Card' && named[k('b')] === 'Card' && named[k('d')] === null && !(k('c') in named) && !(k('e') in named), JSON.stringify(named));
 }
 delete globalThis.figma;
 { // a placed instance whose fill the walk bound from another collection holding the same name, drawn in the library's
@@ -2530,8 +2572,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const CALL = /\.(getMainComponentAsync|getNodeByIdAsync|loadAsync|getVariableCollectionByIdAsync|getStyleByIdAsync|loadFontAsync|import\w*ByKeyAsync|getInstancesAsync|set\w*StyleIdAsync|listAvailableFontsAsync|getVariableByIdAsync|getLocal\w*Async)\(|\b(either|imp)\(/;
   const BOUND = /\b(answer|tried|read|answered|settle|listing)\(|Promise\.race\(/;
   const body = pluginCode({ contract: 1, component: 'C', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
-  const loose = body.slice(body.indexOf('const missing = new Set()')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp) = /.test(l)).map((l) => l.trim().slice(0, 100));
-  ok("every call the drawing waits on Figma for is bounded (answer, tried, read, quiet, a race), and the two helpers that wrap an import are only ever called under one", !loose.length, loose);
+  const loose = body.slice(body.indexOf('const missing = new Set()')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp|lent) = /.test(l)).map((l) => l.trim().slice(0, 100));
+  ok("every call the drawing waits on Figma for is bounded (answer, tried, read, quiet, a race), and the helpers that wrap an import (either, imp, lent) are only ever called under one", !loose.length, loose);
   const pd = { 'to-figma-running': '1' }, sets = [], texts = [];
   let ids = 0, stepWrites = 0, onFrame = () => {};
   const mk = (type, extra = {}) => {

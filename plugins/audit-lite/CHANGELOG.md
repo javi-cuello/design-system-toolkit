@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.14] - 2026-12-07
+### Changed
+- The walk it shares with the snapshot plugin (0.119.0) takes a preferred value's name given before the walk; this plugin gives none, so nothing it reads changes.
+
 ## [0.25.13] - 2026-12-07
 ### Fixed
 - A context document's `a11yTarget` reaches the settings again (lost in a rebase), and its `Component kinds` rows reach them too, read by the toolkit's one reader, so a set gets the kind the full audit gives it.

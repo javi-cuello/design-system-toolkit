@@ -34,6 +34,7 @@
  * README's account (held to it on 2026-10-20 over one library's 63 components).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -1103,7 +1104,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // of a text that uses it, by the style's key, else the font the snapshot recorded for it by its name (K.styleFonts, styleFontsOf);
   // neither, none, which the loading below says
   const lentFont = new Map(), fontOf = (st) => (typeof st.fontName === 'symbol' ? lentFont.get(st.key) || (K.styleFonts || {})[st.name] || null : st.fontName);
-  const own = (key, f) => (ownKeys.has(key) ? Promise.resolve(ownKeys.get(key)) : f());
+  // (in another file on the Desktop Bridge, a component's, style's or variable's key the cloud imported for the drawing,
+  // K.lent: key → what it made in this file, taken by its id; Figma's desktop app can stop answering every import of a
+  // plugin, even of a key that does not exist, while it still answers a lookup by id and the cloud answers the import in
+  // under a second, 2026-12-07. A key the cloud did not answer is imported here, as before)
+  const lent = (key, f) => { const x = K.lent && K.lent[key]; return x ? (x.variable ? figma.variables.getVariableByIdAsync(x.id) : x.style ? figma.getStyleByIdAsync(x.id) : figma.getNodeByIdAsync(x.id)).then((n) => n || f()) : f(); };
+  const own = (key, f) => (ownKeys.has(key) ? Promise.resolve(ownKeys.get(key)) : lent(key, f));
   // a key is a set's or a component's: both asked at once, the first that answers taken (asked one after the other, a
   // set import given a component's key was seen never to answer, neither resolving nor failing, and held the drawing)
   const either = (key) => own(key, () => new Promise((ok, no) => { let failed = 0; for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, () => { if (++failed === 2) no(new Error('neither a set nor a component by that key')); }); }));
@@ -3841,6 +3847,62 @@ export const unpackWalked = (s) => JSON.parse(gunzipSync(Buffer.from(s, 'base64'
    the instances its spec keeps whole, by `folder`). `settings` drawSettings, `into` the file drawn into, `mains` the
    library's components by name; `specsOf` (the store's compact specs) and `deriveOptions` (the library's derive
    settings) given where many drawings share them, read here where not. */
+/* The component, component-set, style and variable keys a drawing may import, each once, for a file not its library's:
+   Figma's desktop app can stop answering every import a plugin asks (even of a key that does not exist; variables too,
+   once its component imports had stalled for a while, 2026-12-07) while the cloud answers them in under a second, so on
+   the Desktop Bridge they are imported through the cloud first (lendCode) and the drawing takes each by its id
+   (RUNTIME's lent). A component hidden from publishing is left out: no other file can import it, and the drawing never
+   asks (importMain); a variable hidden from publishing (`hidden`, the tokens' names) alike. */
+export function lendable(c, keys, hidden = new Set()) {
+  const comps = new Set(), styles = new Set(), vars = new Set();
+  const add = (set, k) => { if (typeof k === 'string' && k) set.add(k); };
+  for (const m of [keys.styles, keys.effects, keys.fillStyles]) for (const k of Object.values(m || {})) add(styles, k);
+  add(comps, keys.iconContainer); add(comps, keys.image);
+  for (const k of Object.values(keys.icons || {})) add(comps, k);
+  for (const [n, k] of Object.entries(keys.sets || {})) if (!hiddenFromPublishing(n)) add(comps, k);
+  for (const [n, vs] of Object.entries(keys.variants || {})) if (!hiddenFromPublishing(n)) for (const k of Object.values(vs || {})) add(comps, k);
+  for (const props of Object.values(keys.swapKeys || {})) for (const vals of Object.values(props || {})) for (const k of Object.values(vals || {})) add(comps, k);
+  // (a slot's preferred instance whose type the walk recorded is never imported: RUNTIME writes it as given)
+  for (const p of Object.values(c.props || {})) if (p && p.type === 'slot') for (const k of p.preferred || []) if (!/^COMPONENT(_SET)?$/.test((p.preferredTypes || {})[k] || '')) add(comps, k);
+  for (const [n, k] of Object.entries(keys.vars || {})) if (!hidden.has(n)) add(vars, k);
+  for (const [h, k] of Object.entries(keys.held || {})) if (!hidden.has(String(h).split('\0')[1])) add(vars, k);
+  for (const [n, t] of Object.entries(keys.textVars || {})) if (!hidden.has(n)) add(vars, t && t.key);
+  for (const m of Object.values(keys.modes || {}).flat()) add(vars, m && m.key);
+  return [...[...comps].map((key) => ({ key })), ...[...styles].filter((k) => !comps.has(k)).map((key) => ({ key, style: true })),
+    ...[...vars].filter((k) => !comps.has(k) && !styles.has(k)).map((key) => ({ key, variable: true }))];
+}
+/* The plugin code that imports `list` (lendable's) in the file it runs in and answers key → { id, style?, variable? } for each it
+   got, each import bound to `ms`: a key it could not import is left out, and the drawing asks for it itself. A key is a
+   set's or a component's, both asked at once and the first that answers taken, as RUNTIME's either. */
+/* The keys a contract's properties prefer (an instance swap's or a slot's preferred values), each once: the walk of a
+   drawn set names each, by an import where the file does not hold it. */
+export const preferredKeys = (c) => [...new Set(Object.values((c && c.props) || {}).flatMap((p) => (p && Array.isArray(p.preferred) ? p.preferred : [])).filter((k) => typeof k === 'string' && /^[0-9a-f]{40}$/.test(k)))];
+/* The plugin code that names each of `keys` as the snapshot's walk does (a variant by its set's name): key → name, or
+   null where Figma says no component has the key (deleted, or never published); a key it could not settle (no answer,
+   another refusal) is left out, and the walk asks for it itself. */
+export const nameCode = (keys, ms = 20000) => `const K = ${JSON.stringify(keys)}; const out = {};
+const bound = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ${ms}))]);
+const GONE = /not found|could not find|does not exist|no (published )?component/i;
+await Promise.all(K.map(async (key) => { const why = [];
+  const n = await bound(new Promise((ok, no) => { for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, (e) => { why.push(String(e && e.message || e)); if (why.length === 2) no(new Error(why.join('; '))); }); })).catch((e) => e);
+  // (null only where both imports said no such key: one refused otherwise is left for the walk)
+  if (n instanceof Error) { if (why.length === 2 && why.every((w) => GONE.test(w))) out[key] = null; return; }
+  out[key] = n.type === 'COMPONENT' && n.parent && n.parent.type === 'COMPONENT_SET' ? n.parent.name : n.name; }));
+return out;`;
+/* `list` (lendable's) imported in `fileKey` through Figma's cloud (cloud-draw.mjs, the machine's Figma token for its
+   answers over REST): key → { id, style? } for each the cloud imported. Refused, thrown, where the machine has no token. */
+export async function lendIn(fileKey, list, { repo, libKey = null, into = fileKey, ms = 180000 } = {}) {
+  const token = req('../snapshot/version.cjs').tokenFor(repo, {});
+  if (!token) throw new Error('refused: the cloud reads its answers over REST, and this machine has no Figma token: bin/set-key figma');
+  const { cloudExec, keepsIn } = await import('./cloud-draw.mjs');
+  const exec = cloudExec(fileKey, token, { keep: keepsIn(fileKey, { libKey, into }) });
+  return (await exec((await import('../snapshot/mcp.mjs')).stripped(lendCode(list)), ms)) || {};
+}
+export const lendCode = (list, ms = 20000) => `const L = ${JSON.stringify(list)}; const out = {};
+const bound = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ${ms}))]);
+const either = (key) => new Promise((ok, no) => { let failed = 0; for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, () => { if (++failed === 2) no(new Error('neither')); }); });
+await Promise.all(L.map(async (x) => { try { const n = await bound(x.variable ? figma.variables.importVariableByKeyAsync(x.key) : x.style ? figma.importStyleByKeyAsync(x.key) : either(x.key)); if (n && n.id) out[x.key] = x.variable ? { id: n.id, variable: true } : x.style ? { id: n.id, style: true } : { id: n.id }; } catch (e) { /* asked again by the drawing */ } }));
+return out;`;
 /* derive's groups (the variant's `when` as JSON → its ids) by the variant's name as the plan gives it, as `whole` is. */
 export const groupsByName = (groups) => Object.fromEntries([...groups].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), [...ids].sort()]));
 export function drawingOf(c, where, { settings, into, folder = null, mains, tokenFile, index = {}, specsOf = undefined, deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components) }) {
@@ -4062,10 +4124,27 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // on the cloud route the set is read over REST where it gives all of it (rest-read.mjs: the same walk, run in Node
       // on Figma's saved copy once it names the set just drawn); a set it cannot give all of, or a copy that does not catch
       // up, is read through use_figma as before: one reading of each set, from the walk's code
+      // on the Desktop Bridge, the names of the keys the contract prefers, asked of the cloud first and given to the walk
+      // (PREF_NAMES), kept on this machine: a deleted component's key is answered "not found" there at once, where the
+      // desktop app left its import unanswered and the walk of the drawn set was given up on (2026-12-07)
+      let prefNames = {};
+      if (!cloud) {
+        const pk = preferredKeys(c), at = path.join(os.homedir(), '.toolkit', 'lent', 'names.json');
+        try { prefNames = JSON.parse(fs.readFileSync(at, 'utf8')); } catch { prefNames = {}; }
+        const ask = pk.filter((k) => !(k in prefNames));
+        if (ask.length) {
+          try {
+            Object.assign(prefNames, (await (await cloudFor(into))((await import('../snapshot/mcp.mjs')).stripped(nameCode(ask)), 120000)) || {});
+            fs.mkdirSync(path.dirname(at), { recursive: true });
+            fs.writeFileSync(at, JSON.stringify(prefNames));
+          } catch { /* the walk names them itself, as before */ }
+        }
+        prefNames = Object.fromEntries(pk.filter((k) => k in prefNames).map((k) => [k, prefNames[k]]));
+      }
       const viaFigma = async () => {
         const id = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
-        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};\n${walk}\nreturn __headless();`, 120000)).catch(stop) };
+        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}\n${walk}\nreturn __headless();`, 120000)).catch(stop) };
       };
       const { readDrawn, readOverRest } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
@@ -4165,6 +4244,35 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the instances the library's own spec keeps whole, and a new drawing takes the library's arrangement of the set
   // (drawingOf; an update in place keeps the set's own)
   const { whole: wholeFrom, cut: cutFrom, arrangement: arranged } = prepared.opts, arrangement = target ? null : arranged;
+  // on the Desktop Bridge, in a file not the library's: the components and styles imported through the cloud first, each
+  // taken by its id in the drawing (lendable), kept per file so a key the cloud lent once is not asked again
+  let lentSaid = '';
+  if (!cloud && !(libKey && into === libKey)) {
+    const want = lendable(c, keys, new Set(Object.values(tokenFile.collections || {}).flatMap((col) => col.hidden || [])));
+    const kept = path.join(os.homedir(), '.toolkit', 'lent', `${into}.json`);
+    let have = {};
+    try { have = JSON.parse(fs.readFileSync(kept, 'utf8')); } catch { /* none lent into this file yet */ }
+    // (one kept from an earlier run is taken only where the file still holds it, read here by id: a node gone, or a key
+    // whose node now answers nothing, is lent again)
+    const earlier = want.filter((x) => have[x.key]);
+    if (earlier.length) {
+      const pairs = earlier.map((x) => [x.key, have[x.key]]);
+      const alive = await exec(`const P = ${JSON.stringify(pairs)}; const out = []; for (const [k, x] of P) { const n = await (x.variable ? figma.variables.getVariableByIdAsync(x.id) : x.style ? figma.getStyleByIdAsync(x.id) : figma.getNodeByIdAsync(x.id)).catch(() => null); if (n && n.key === k) out.push(k); } return out;`, into, 60000).catch(() => []);
+      const live = new Set(Array.isArray(alive) ? alive : []);
+      for (const x of earlier) if (!live.has(x.key)) delete have[x.key];
+    }
+    const ask = want.filter((x) => !have[x.key]);
+    if (ask.length) {
+      try {
+        const got = await (await cloudFor(into))((await import('../snapshot/mcp.mjs')).stripped(lendCode(ask)), 180000);
+        Object.assign(have, got || {});
+        fs.mkdirSync(path.dirname(kept), { recursive: true });
+        fs.writeFileSync(kept, JSON.stringify(have));
+      } catch (e) { lentSaid = ` (the cloud did not answer: ${String(e.message).split('\n')[0]}; the rest imported here)`; }
+    }
+    keys.lent = Object.fromEntries(want.filter((x) => have[x.key]).map((x) => [x.key, have[x.key]]));
+    if (want.length) lentSaid = `${Object.keys(keys.lent).length} of ${want.length} import(s) through the cloud (${ask.length} asked now), taken here by id${lentSaid}`;
+  }
   const { res, ms, notes } = await drawRun((code, timeout) => exec(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, cut: cutFrom, arrangement, cloud }).catch((e) => {
     if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: restore the version named Before the contract editor updated ${p.name} from the version history`}`);
     else console.error(e.message);
@@ -4187,5 +4295,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // a font Figma's cloud does not hold leaves words unwritten: never measured, its reason said for eval.mjs (UNMEASURED)
   const absent = cloud ? cloudFontsAbsent(res.missing) : [];
   if (absent.length) { console.log(`${UNMEASURED}font not in the cloud: ${absent.join(', ')}; upload it to the Figma account`); process.exit(1); }
-  console.log(`${p.name}: ${res.variants} variants into ${into}, laid out ${res.layout}, props ${res.props.join(', ')}; ${res.missing.length ? `not bound: ${res.missing.map((n) => (hidden.has(n) ? `${n} (hidden from publishing in the library: choose a published token)` : n)).join(', ')}` : 'every value bound'}; keys looked up: ${Object.keys(keys.vars || {}).length} variable(s), ${Object.keys(keys.styles).length} style(s), ${Object.keys(keys.icons).length} icon(s)${keys.iconContainer ? ', the icon container' : ''} in ${looked}s${once ? ' (once for the run)' : ''}; drawn in ${(ms / 1000).toFixed(1)}s`);
+  console.log(`${p.name}: ${res.variants} variants into ${into}, laid out ${res.layout}, props ${res.props.join(', ')}; ${res.missing.length ? `not bound: ${res.missing.map((n) => (hidden.has(n) ? `${n} (hidden from publishing in the library: choose a published token)` : n)).join(', ')}` : 'every value bound'}; keys looked up: ${Object.keys(keys.vars || {}).length} variable(s), ${Object.keys(keys.styles).length} style(s), ${Object.keys(keys.icons).length} icon(s)${keys.iconContainer ? ', the icon container' : ''} in ${looked}s${once ? ' (once for the run)' : ''}${lentSaid ? `; ${lentSaid}` : ''}; drawn in ${(ms / 1000).toFixed(1)}s`);
 }

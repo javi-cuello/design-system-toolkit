@@ -524,6 +524,11 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
     && !imported.includes("local1"));
   // 0.105.0: and each with the type Figma gives it, so a drawing writes it without importing (null for a bare key)
   ok("…and each preferred value keeps the type Figma gives it, in the same order", JSON.stringify(slot.preferredTypes) === '["COMPONENT","COMPONENT_SET","COMPONENT",null,"COMPONENT"]', JSON.stringify(slot));
+  // 0.119.0: a name the caller gives (PREF_NAMES; null for a key that names nothing) is taken, never imported
+  imported.length = 0; ctx.PREF_NAMES = { set1: "Given", gone: null };
+  const [given] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }).finally(() => { delete ctx.PREF_NAMES; });
+  ok("…a name given before the walk is taken as given, its key never imported; the rest as before",
+    JSON.stringify(given.slots["Content slot"].preferredNames) === '["Card","Given","Tag","List item",null]' && !imported.includes("set1") && !imported.includes("gone") && imported.includes("v1"), JSON.stringify([given.slots["Content slot"].preferredNames, imported]));
   delete figma.importComponentSetByKeyAsync; delete figma.importComponentByKeyAsync; delete figma.root.findAllWithCriteria;
 }
 // 0.66.0: where the Figma MCP runs this file (in Figma's cloud) a node whose font the cloud lacks cannot be moved, and

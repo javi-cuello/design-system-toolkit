@@ -95,6 +95,10 @@ await step('library', async () => {
     let failed = null, offlineOnly = null;
     for (const [key, isSet] of KEYS.slice(0, 2)) {
       const t1 = Date.now();
+      // (a key the cloud imported in this file for the drawing, LENT, is read here by its id, as the drawing takes it:
+      // Figma's desktop app can stop answering a plugin's component imports while it answers a lookup by id, 2026-12-07)
+      const lent = typeof LENT !== 'undefined' && LENT[key];
+      if (lent) { const n = await figma.getNodeByIdAsync(lent.id); if (n && n.key === key) return Date.now() - t1; }
       try { await (isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)); return Date.now() - t1; }
       catch (e) { const msg = String(e && e.message || e); if (OFFLINE.test(msg)) offlineOnly = offlineOnly || msg; else failed = failed || msg; }
     }
@@ -154,7 +158,11 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   if (through === 'answers') return out;
   let r;
   // a timeout here is the stalled library API (mode 3); any other error is the script's or the file's, said as it is
-  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + IN_FILE, 65000), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
+  // (the library's keys imported through the cloud first where the caller lends them, as the drawing's are: one the
+  // cloud could not lend is imported here, as before)
+  let lentKeys = {};
+  if (!io.own && io.lend && io.keys && io.keys.length) { try { lentKeys = await io.lend(fileKey, io.keys) || {}; } catch { lentKeys = {}; } }
+  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + (Object.keys(lentKeys).length ? `const LENT = ${JSON.stringify(lentKeys)};\n` : '') + IN_FILE, 65000), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
   const err = (x) => x && typeof x === 'object' && x.error;
   // Figma's servers out of reach (an instance's insides or an import met only "Unable to establish connection to
   // Figma") says nothing of the plugin, but no draw goes through it: every library import waits out its bound, and the

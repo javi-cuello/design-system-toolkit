@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.119.0] - 2026-12-07
+### Added
+- **A preferred value's name can be given before the walk** (`PREF_NAMES`, key → name, null for a key that names nothing): the walk takes it as given and imports nothing for it. Figma's desktop app left the import of a deleted component's key unanswered twice, and three components' walks were given up on, while Figma's cloud answers "not found" at once; the round trip asks the cloud first.
+
 ## [0.118.1] - 2026-12-07
 ### Fixed
 - **A layer asked by its id is waited for as a variable is, never for good.** Figma's app, its connection lost, left one lookup unanswered for over twenty minutes inside a boolean's walk, and the part with it; asked alone it failed after 16 s ("Unable to establish connection to Figma"). Each by-id layer lookup (a swap's name, a nested instance's override address, an override's source) now gives up after the lookups' wait and is counted, so the store refuses the run, naming the layer. A layer's main component and a style asked by its id, the walk's other calls of Figma's, are waited for the same way.
