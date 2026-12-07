@@ -117,6 +117,21 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   ok("…and the root's override on another layer stays off both", !JSON.stringify(t).includes("visible,"));
   figma.getNodeByIdAsync = findById; delete figma.skipInvisibleInstanceChildren;
 }
+// 0.115.0: Figma says an instance is exposed only on the component's own layer, so a flipped tree recorded a nested
+// instance its component exposes as not exposed (a navigation rail's FAB with Show Menu off); its counterpart says
+{
+  const node = (id, name, type, children = [], extra = {}) => ({ ...box(name, type, children), id, componentProperties: {}, overrides: [],
+    getMainComponentAsync: async () => ({ id: "7:" + name, key: "k" + name, name, parent: { type: "PAGE", name } }), ...extra });
+  const cps = new Map([["2:2", { type: "INSTANCE", isExposedInstance: true, overrides: [] }], ["2:3", { type: "INSTANCE", isExposedInstance: false, overrides: [] }]]);
+  figma.getNodeByIdAsync = async (id) => cps.get(id) || null;
+  const root = node("9:1", "Rail", "INSTANCE", [node("I9:1;2:2", "FAB", "INSTANCE", [], { isExposedInstance: false }), node("I9:1;2:3", "Menu", "INSTANCE", [], { isExposedInstance: false })]);
+  const t = await flippedWalk(root);
+  ok("a flipped tree records a nested instance exposed where its component's own layer is, and none where it is not",
+    t.children[0].exposed === true && t.children[1].exposed === undefined, JSON.stringify(t.children.map((c) => [c.name, c.exposed])));
+  const plain = await walk(node("I9:1;2:2", "FAB", "INSTANCE", [], { isExposedInstance: false }), 1);
+  ok("…outside a flipped tree, Figma's own answer alone", plain.exposed === undefined, JSON.stringify(plain));
+  figma.getNodeByIdAsync = findById;
+}
 // 0.112.0: an instance the component placed in a nested instance's slot is the component's own layer, so Figma has no
 // layer at the nested address (I<root>;tabs;item → Itabs;item); its overrides were read as none and its layers dropped
 // from every flipped tree, where the unflipped variant recorded them (a header's tab bar items, report bf60b4b6)

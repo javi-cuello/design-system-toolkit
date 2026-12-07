@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.115.0] - 2026-12-07
+### Fixed
+- **A flipped tree records the nested instances its component exposes**, read from each one's counterpart in the component: Figma says an instance is exposed only on the component's own layer, so every tree walked with a boolean flipped recorded none exposed where its unflipped variant recorded it, and a drawing exposing it as the library does read back as a difference (material3's navigation rail and four more). Stores walked before it differ by this alone, which the round trip's compare sets aside (store.cjs ARRIVAL.flipExposed).
+
 ## [0.114.1] - 2026-12-07
 ### Fixed
 - **A scoped walk finds its sets by id**, filed under their pages, instead of running findAll's callback over every node of every page: on a large file (97 pages) that ran Figma's cloud runtime out in any call after a session's first, a value thrown past every catch, so the round trip's read back of a drawn set failed every try; the same set reads whole by id.

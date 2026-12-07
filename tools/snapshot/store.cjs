@@ -751,7 +751,7 @@ function gradeOf(changes) {
  * as `gated` the components whose flipped trees 0.111.0's step changed, which the change log says (diff). */
 // (the releases the list above names, one owner: alignReleases reads them, and eval.mjs's libraryBehind says a library
 // walked before any of them is no measure of a Figma leg drawn by the plugin that records them)
-const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', live: '0.111.0', face: '0.114.0' };
+const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0' };
 const ARRIVALS = Object.values(ARRIVAL);
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
 const SET_SIZE = ['w', 'h'];
@@ -781,7 +781,8 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     const ins = arrivedFor(before, after, k, ARRIVAL.ins), turn = arrivedFor(before, after, k, ARRIVAL.turn);
     const room = arrivedFor(before, after, k, ARRIVAL.room), exposing = arrivedFor(before, after, k, ARRIVAL.exposing);
     const live = arrivedFor(before, after, k, ARRIVAL.live), face = arrivedFor(before, after, k, ARRIVAL.face);
-    if (!ins && !turn && !room && !exposing && !live && !face) continue;
+    const flipExposed = arrivedFor(before, after, k, ARRIVAL.flipExposed);
+    if (!ins && !turn && !room && !exposing && !live && !face && !flipExposed) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
     const later = (n) => {
@@ -796,6 +797,8 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     const earlier = (n) => { if (turn && n.rotation === 0) { delete n.rotation; delete n.visual; } };
     for (const v of x.variants || []) tree(v, earlier);
     for (const v of y.variants || []) tree(v, later);
+    // (0.115.0 began recording, in a flipped tree, the nested instances its component exposes: the earlier recorded none)
+    if (flipExposed) for (const v of y.variants || []) if (flippedName(y)(v.name)) tree(v, (n) => { delete n.exposed; });
     if (turn && y.set && x.set) y.set = Object.fromEntries(Object.entries(y.set).filter(([f]) => SET_SIZE.includes(f) || f in x.set));
     if (live && flippedRecord(x, y)) gated.add(k);
     A[k] = x; B[k] = y;
@@ -807,9 +810,10 @@ function alignReleases(before, after, known = knownFor(before, after)) {
    part of its own, and loses its layers where the later one records none; layers pair by name and place among their
    namesakes. Whether anything was taken out. Across such a pair an override reset on a nested instance in a flipped
    tree is hidden too, since only field names are compared and a detach's fields are a superset of any reset's. */
+// (whether a variant's name is a flipped tree's, `<variant>, <boolean>=True|False`, among `y`'s booleans)
+const flippedName = (y) => { const bools = Object.keys(y.props || {}).filter((p) => y.props[p] === 'BOOLEAN'); return (name) => bools.some((p) => String(name).endsWith(`, ${p}=True`) || String(name).endsWith(`, ${p}=False`)); };
 function flippedRecord(x, y) {
-  const bools = Object.keys(y.props || {}).filter((p) => y.props[p] === 'BOOLEAN');
-  const flipped = (name) => bools.some((p) => String(name).endsWith(`, ${p}=True`) || String(name).endsWith(`, ${p}=False`));
+  const flipped = flippedName(y);
   const later = new Map((y.variants || []).map((v) => [v.name, v]));
   const fields = (o) => new Set((o || []).flatMap((e) => String(e).split(/[,/ ]+/)).filter(Boolean));
   let took = false;

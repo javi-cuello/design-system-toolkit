@@ -523,6 +523,19 @@ test('a walk release\'s arrival: a text\'s decoration face, indent, wrap and han
   assert.ok(!quiet(of('0.114.0', {}), of('0.114.0', face)), 'between two 0.114.0 snapshots it is one');
 });
 
+// 2026-12-07: 0.115.0 records, in a flipped tree, the nested instances its component exposes (Figma says so only on the
+// component's own layer); a 0.114 snapshot re-taken by 0.115.0 says none of them as changed, and an unflipped one still does
+test('a walk release\'s arrival: a flipped tree\'s exposed instances (0.115.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const fab = (exposed) => ({ name: 'FAB', type: 'INSTANCE', w: 56, h: 56, instanceOf: 'FAB', props: {}, ...(exposed && { exposed: true }) });
+  const of = (plugin, base, flip) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { rail: compact({ name: 'Rail', id: '1:1', props: { 'Show Menu': 'BOOLEAN' },
+    variants: [{ name: 'Items=3', type: 'COMPONENT', w: 80, h: 400, children: [fab(base)] }, { name: 'Items=3, Show Menu=False', type: 'FRAME', w: 80, h: 400, children: [fab(flip)] }] }) } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('rail'); };
+  assert.ok(quiet(of('0.114.1', true, false), of('0.115.0', true, true)), 'a flipped tree\'s exposure first recorded by 0.115.0 is no change from 0.114.1');
+  assert.ok(!quiet(of('0.115.0', true, false), of('0.115.0', true, true)), 'between two 0.115.0 snapshots it is one');
+  assert.ok(!quiet(of('0.114.1', false, false), of('0.115.0', true, true)), 'an unflipped variant\'s exposure is still one');
+});
+
 // 2026-12-04 (report bf60b4b6): 0.111.0 walks a flipped tree live, no longer through a detach, which gave its nested
 // instances size and name overrides their component's layers do not hold, and the walk went inside for them; one
 // library's first 0.111.0 snapshot graded nine components breaking for layers removed that Figma never changed. Across

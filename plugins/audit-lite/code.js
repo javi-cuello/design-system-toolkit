@@ -1404,7 +1404,7 @@ const isIconPage = (page) => ICON_PAGE_NAME.test(page.name);
 function snapshotFacts() {
 const __html__ = undefined;
 const FACTS = true;
-// Design system snapshot — v0.114.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.115.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -2481,7 +2481,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.114.1';
+const VERSION = '0.115.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2521,6 +2521,19 @@ async function flippedWalk(inst) {
   const k = 'skipInvisibleInstanceChildren', was = figma[k];
   figma[k] = false; liveRoot = inst;
   try { return await walk(inst, 0, undefined, false, true); } finally { figma[k] = was; liveRoot = null; }
+}
+/* Whether a nested instance inside a flipped variant (liveRoot) is one its component exposes: Figma says so on the
+   component's own layer, never on the same layer inside an instance, so a flipped tree recorded none exposed where its
+   unflipped variant recorded the same instance exposed, and a drawing exposing it read as a difference (a navigation
+   rail's FAB in each tree with Show Menu off, 0.115.0). Its counterpart is the layer at its address with the root's
+   left out (`I<root>;5:6` → `5:6`, `I<root>;5:6;7:8` → `I5:6;7:8`); anywhere else, or none there, false. */
+/** @param {any} n */
+async function exposedInComponent(n) {
+  const pre = liveRoot && 'I' + liveRoot.id + ';';
+  if (!pre || typeof n.id !== 'string' || !n.id.startsWith(pre)) return false;
+  const rest = n.id.slice(pre.length).split(';');
+  const cp = await timed('node', figma.getNodeByIdAsync(rest.length === 1 ? rest[0] : 'I' + rest.join(';')));
+  return !!cp && cp.type === 'INSTANCE' && cp.isExposedInstance === true;
 }
 /* An instance's overrides, by the ids its counterparts have in the component. Inside a flipped variant (liveRoot),
    what a detach would make its own: its counterpart's (the component's layer, `I<root>;5:6;7:8` → `I5:6;7:8`,
@@ -2960,7 +2973,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     }
     o.props = props;
     // a nested instance the component exposes (Figma's exposed instances): its props are the component's to pass on
-    try { if (n.isExposedInstance) o.exposed = true; } catch (e) { /* an API without it records nothing */ }
+    try { if (n.isExposedInstance || (await exposedInComponent(n))) o.exposed = true; } catch (e) { /* an API without it records nothing */ }
     // an instance is its component's spec — unless something inside it was
     // overridden, in which case the overridden layers are walked so the
     // override is in the snapshot rather than hidden behind the name. The
