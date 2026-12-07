@@ -65,7 +65,7 @@ test('a call Figma rate-limits is sent again once after a Retry-After of a minut
   assert.equal(r.status, 200);
   // (the wait spread by up to 3 s past its Retry-After: figma-rest's limited, so runs refused together do not ask again together)
   assert.ok(naps.length === 1 && naps[0] >= 2500 && naps[0] < 5500, String(naps));
-  assert.deepEqual(said, ['figma-feedback: Figma rate-limited files/K/comments; waiting 3 s'], 'the wait said before it is taken');
+  assert.ok(said.length === 1 && /^figma-feedback: Figma rate-limited files\/K\/comments; waiting [3-6] s$/.test(said[0]), 'the wait said before it is taken: ' + said);
   assert.deepEqual(sent, [['https://api.figma.com/v1/files/K/comments', 'POST', 'tok'], ['https://api.figma.com/v1/files/K/comments', 'POST', 'tok']]);
   const quiet = { sleep: async () => {}, say: () => {} };
   await assert.rejects(send('files/K/comments', 'tok', {}, { fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '61' : null) } }), ...quiet }), /429 reading files\/K\/comments: rate limited; Figma asks for 2 min/);
