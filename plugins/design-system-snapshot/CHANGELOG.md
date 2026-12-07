@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.118.0] - 2026-12-07
+### Changed
+- **A component's import strikes on its own count.** Figma's desktop app leaves unanswered an import of a key no one here may see (a slot's preferred component from a library this account cannot open; the cloud says "not found" at once), and three such imports stopped every variable lookup after them: 305 lookups unasked in one library's run. Imports now give up after three of their own, lookups after three of theirs. The run's Node side asks the REST API about each import left unanswered (`settleUnseen`, tools/snapshot/mcp.mjs) and settles a 403 or 404 as no name.
+
 ## [0.117.1] - 2026-12-07
 ### Fixed
 - **A run with no window waits on no timer of its own.** The pause before another library's first variable, there for the window to show the notice, ran in the Bridge and the cloud too; with Figma's window out of sight, Chromium fires chained timers once a minute (intensive wake-up throttling), and a library binding variables of 75 others never finished its tokens read in the Bridge's ten minutes. The pause is the window's alone now.

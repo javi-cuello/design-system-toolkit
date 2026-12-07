@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry , continued, continuedName, STAMP, BUDGET} from './mcp.mjs';
+import { settleUnseen, FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry , continued, continuedName, STAMP, BUDGET} from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -528,6 +528,17 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('…and the next try asks for it alone', urls.length === 1 && decodeURIComponent(new URL(urls[0]).searchParams.get('ids')) === '9:2' && whole.components.length === 30);
   const many = await read('K', ['1:1', '1:2'], 't', { fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '1' : null) } }), sleep }).catch((e) => e.message);
   ok('…a 429 that outlasts its tries names the holders it was reading', /^Figma answered 429 reading 1:1, 1:2: rate limited/.test(many));
+  // read settles each import a part left unanswered through the REST API before the store counts them (settleUnseen)
+  const two = ['8:0', '8:1'];
+  const heldU = (i) => (i === 0 ? { tokens: { _meta: {} }, sets: ['s1'], unanswered: 0, iconSets: [] } : { sets: ['s1'], components: [{ name: 'c1', slots: { A: { preferred: ['kx'], preferredNames: [null] } } }], unrecorded: [], unanswered: 1, unread: [{ id: 'kx', kind: 'component' }], unreadable: [] });
+  const asks = [];
+  const withRest = async (url) => {
+    if (!url.includes('/nodes?')) { asks.push(url); return { status: 403, ok: false, json: async () => null, text: async () => '', headers: { get: () => null } }; }
+    const a = decodeURIComponent(new URL(url).searchParams.get('ids')).split(',');
+    return { status: 200, ok: true, json: async () => ({ name: 'Lib', nodes: Object.fromEntries(a.map((id) => [id, { document: { id, sharedPluginData: { [NS]: { n: '1', c0: JSON.stringify(heldU(two.indexOf(id))) } }, children: [] } }])) }) };
+  };
+  const settledRead = await read('K', two, 't', { fetch: withRest, sleep });
+  ok('…and settles an import Figma never answered, a key no one here may see, before the store counts it', asks.length === 1 && /component_sets\/kx$/.test(asks[0]) && !('variablesUnanswered' in settledRead.tokens._meta), JSON.stringify(settledRead.tokens._meta));
 }
 
 // A screens snapshot through the Desktop Bridge is the plugin's own: the same fixture screens file read once as the
@@ -585,5 +596,26 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const entries = [{ key: 'SK', id: 'fID' }, { id: 'fNOKEY' }];
   ok('screensEntry: a screens file named by its key or its id, run on its key; another file is none', screensEntry(entries, 'SK').key === 'SK' && screensEntry(entries, 'fID').key === 'SK' && screensEntry(entries, 'LIB') === null && !screensEntry(entries, null));
   ok('…and one with no key says so, as the bridge needs it', /no key/.test(screensEntry(entries, 'fNOKEY').error || ''));
+}
+{ // an import Figma's app never answered is asked of the REST API (2026-12-07: a slot's preferred sets from a library this
+  // account cannot see hung every import in the desktop app; the cloud says "not found" at once)
+  const urls = [];
+  const answers = { 'component_sets/k1': [403], 'component_sets/k2': [404], 'components/k2': [200, { meta: { name: 'Size=Small', containing_frame: { containingComponentSet: { name: 'Pictogram' } } } }], 'component_sets/k3': [500] };
+  const send = async (url) => { const k = url.replace('https://api.figma.com/v1/', ''); urls.push(k); const [status, body] = answers[k] || [404]; return { status, ok: status === 200, json: async () => body, text: async () => '', headers: { get: () => null } }; };
+  const make = (lookups) => {
+    const p = { tokens: { _meta: { variablesUnanswered: lookups.length, unansweredLookups: lookups.slice(0, 40) } }, components: [{ name: 'Empty state', slots: { Art: { preferred: ['k1', 'k2', 'k3'], preferredNames: [null, null, null] } } }] };
+    return Object.defineProperty(p, 'lookups', { value: lookups, enumerable: false, configurable: true });
+  };
+  const p = make([{ id: 'k1', kind: 'component' }, { id: 'k2', kind: 'component', notAsked: true }, { id: 'k1', kind: 'component' }, { id: 'v1', kind: 'variable' }, { id: 'k3', kind: 'component' }]);
+  const r = await settleUnseen(p, { token: 't', send });
+  ok('a component no one here may see (403), or that names nothing, is settled: its name stays null, its lookups leave the count', r.settled === 3 && p.tokens._meta.variablesUnanswered === 2, JSON.stringify(r) + JSON.stringify(p.tokens._meta));
+  ok('…one the API names takes the name an import gives (a variant by its set), the never-asked one too', JSON.stringify(p.components[0].slots.Art.preferredNames) === '[null,"Pictogram",null]' && r.named === 1);
+  ok('…one the API answers otherwise (500), and a variable, stay unanswered and listed', JSON.stringify(p.tokens._meta.unansweredLookups.map((x) => x.id)) === '["v1","k3"]');
+  ok('…each key asked once, a set first and then a component', JSON.stringify(urls) === '["component_sets/k1","component_sets/k2","components/k2","component_sets/k3"]', JSON.stringify(urls));
+  const all = make([{ id: 'k1', kind: 'component' }]);
+  await settleUnseen(all, { token: 't', send });
+  ok('…and with every lookup settled the payload says none went unanswered', !('variablesUnanswered' in all.tokens._meta) && !('unansweredLookups' in all.tokens._meta));
+  const none = { tokens: { _meta: {} }, components: [] }; urls.length = 0;
+  ok('…and a run with none unanswered asks nothing', (await settleUnseen(none, { token: 't', send })).settled === 0 && !urls.length);
 }
 console.log(`${n} passed`);

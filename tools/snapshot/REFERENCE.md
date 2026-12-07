@@ -58,7 +58,7 @@ held it all in 49,507 of use_figma's 50,000 characters (2026-11-28); the
 components call alone reached 50,084 (2026-12-03). The tokens call and the last
 components call each leave their payload as shared plugin data
 on the plugin's temporary page, which `collect` reads back over the REST API
-with the machine's Figma token; collect both holders, the tokens one first or not. A token is looked for in this order (`version.cjs`
+with the machine's Figma token; collect both holders, the tokens one first or not. A component import Figma's app never answered (a slot's preferred component from a library this account cannot see: the cloud says "not found" at once, the desktop app never answers) is asked of the REST API in the same read (`settleUnseen`): a 403 or 404 settles it, its name null as an answered import's would be; a name the API gives is taken; any other answer leaves it unanswered, and the store refuses the run. A token is looked for in this order (`version.cjs`
 `tokenFor`, the one reader): `FIGMA_TOKEN` in the environment; for release
 pinning in a repo, the `figmaToken` command its `snapshot.config.json` names
 (`collect` does not run it); then `~/.config/figma/token` (`FIGMA_TOKEN_FILE`

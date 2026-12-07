@@ -1,4 +1,4 @@
-// Design system snapshot — v0.117.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.118.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -291,14 +291,17 @@ const timed = (kind, p) => { const t = Date.now(), k = (timing[kind] ||= [0, 0])
 /** @type {Map<string, Promise<BaseStyle | null>>} */ const styles = new Map();
 // Each run (the window stays open between them) asks again what the last gave up on: its three tries are its own.
 function freshLookups() {
-  unanswered = 0; timedOut = 0; fontsTimedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null; styles.clear();
+  unanswered = 0; timedOut = 0; importsTimedOut = 0; fontsTimedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null; styles.clear();
   for (const id of missed) { delete varCache[id]; delete colCache[id]; }
   missed.clear(); cols.clear(); sharedNames = null;
 }
 const MISSED = Symbol('missed');
-/** @template T @param {() => Promise<T>} ask @param {number} [wait] @returns {Promise<T | typeof MISSED>} */
-async function answered(ask, wait = VARIABLE_WAIT) {
-  if (timedOut > 2) return MISSED;
+// (a component's import strikes on its own count: Figma's app leaves unanswered an import of a key no one here may
+// see, and three of those stopped every variable lookup after them, 2026-12-07)
+let importsTimedOut = 0;
+/** @template T @param {() => Promise<T>} ask @param {number} [wait] @param {boolean} [imports] @returns {Promise<T | typeof MISSED>} */
+async function answered(ask, wait = VARIABLE_WAIT, imports = false) {
+  if ((imports ? importsTimedOut : timedOut) > 2) return MISSED;
   const p = ask();
   // (past a second, the window says so with a bar that runs without a count: the run is waiting, not hung; once it is
   // answered, the step it interrupted is said again)
@@ -307,7 +310,7 @@ async function answered(ask, wait = VARIABLE_WAIT) {
     slow = setTimeout(() => { waited = true; if (!HEADLESS) figma.ui.postMessage({ type: 'progress', text: 'Figma is slow' }); }, 1000);
   })]).finally(() => { clearTimeout(t); clearTimeout(slow); });
   if (waited && lastSaid && !HEADLESS && !cancelled) figma.ui.postMessage(lastSaid);
-  if (got === L) { timedOut++; return MISSED; }
+  if (got === L) { if (imports) importsTimedOut++; else timedOut++; return MISSED; }
   return /** @type {T} */ (got);
 }
 async function variable(id) {
@@ -1087,7 +1090,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.117.1';
+const VERSION = '0.118.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2061,7 +2064,7 @@ async function preferredName(/** @type {any} */ x) {
   try {
     // (an import Figma leaves unanswered is a lookup given up on, as a variable's: counted in `unanswered`, so the
     // store refuses the snapshot rather than keep a null it cannot tell from a key that names nothing)
-    const skip = timedOut > 2, node = /** @type {any} */ (await answered(() => x && x.type === 'COMPONENT_SET' ? timed('import', figma.importComponentSetByKeyAsync(key)) : timed('import', figma.importComponentByKeyAsync(key))));
+    const skip = importsTimedOut > 2, node = /** @type {any} */ (await answered(() => x && x.type === 'COMPONENT_SET' ? timed('import', figma.importComponentSetByKeyAsync(key)) : timed('import', figma.importComponentByKeyAsync(key)), VARIABLE_WAIT, true));
     if (node === MISSED) gaveUp(key, 'component', skip);
     else name = node ? (node.type === 'COMPONENT' && node.parent && node.parent.type === 'COMPONENT_SET' ? node.parent.name : node.name) : null;
   } catch (e) { name = null; }

@@ -904,9 +904,25 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const named = await vm.runInContext("preferredName", vctx)({ type: "COMPONENT", key: "far" });
   ok("a component import Figma never answers names nothing and is counted unanswered, never stored as a plain null", named === null && vm.runInContext("unanswered", vctx) === 1);
   delete fw.importComponentByKeyAsync;
+  // 0.118.0: imports strike on their own count: three hung imports (a key no one here may see, which Figma's app leaves
+  // unanswered) stopped every variable lookup after them; lookups that hung stop no import
+  {
+    vm.runInContext("freshLookups(); importsTimedOut = 3", vctx);
+    const was = fw.variables.getVariableByIdAsync;
+    let looked = 0; fw.variables.getVariableByIdAsync = async (id) => { looked++; return { id, name: "v", remote: false, variableCollectionId: "c" }; };
+    await vm.runInContext("variable", vctx)("after-imports");
+    // (this context's timers fire at once, so a lookup asked is cut: what counts is that it was asked, not skipped)
+    ok("three hung imports leave the variable lookups after them asked", looked === 1 && !vm.runInContext("unread", vctx).some((x) => x.notAsked), `${looked} asked, ${vm.runInContext("JSON.stringify(unread)", vctx)}`);
+    fw.variables.getVariableByIdAsync = was;
+    vm.runInContext("freshLookups(); timedOut = 3", vctx);
+    let imported = 0; fw.importComponentByKeyAsync = async () => { imported++; return { type: "COMPONENT", name: "Card", parent: { type: "PAGE" } }; };
+    await vm.runInContext("preferredName", vctx)({ type: "COMPONENT", key: "after-lookups" });
+    ok("…and three hung lookups leave the imports after them asked", imported === 1 && !vm.runInContext("unread", vctx).some((x) => x.notAsked), JSON.stringify(vm.runInContext("unread", vctx)));
+    delete fw.importComponentByKeyAsync;
+  }
   {
     // a collection, a scoped run's collection and a component met after the third strike are marked never asked too
-    vm.runInContext("freshLookups(); timedOut = 3", vctx);
+    vm.runInContext("freshLookups(); timedOut = 3; importsTimedOut = 3", vctx);
     fw.variables.getVariableCollectionByIdAsync = () => new Promise(() => {}); fw.importComponentByKeyAsync = () => new Promise(() => {});
     await vm.runInContext("collectionOf", vctx)("c:x");
     await vm.runInContext("preferredName", vctx)({ type: "COMPONENT", key: "far-later" });

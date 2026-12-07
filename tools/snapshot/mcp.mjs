@@ -506,7 +506,7 @@ export function join(found) {
   for (const x of parts.flatMap((p) => p.unreadable)) if (x.page !== undefined || !unreadable.some((y) => y.name === x.name)) unreadable.push(x);
   // (a whole run's components call brings the icons, graphics and previews; parts bring none)
   const all = (k) => parts.flatMap((p) => p[k] || []);
-  return { tokens, components: all('components'), icons: all('icons'), iconSets: head.iconSets, iconPage: head.iconPage, ...(head.iconGroups && { iconGroups: head.iconGroups }), ...(head.iconDescriptions && { iconDescriptions: head.iconDescriptions }), graphics: all('graphics'), previews: all('previews'), ...(unreadable.length && { unreadable }) };
+  return withLookups(lookups, { tokens, components: all('components'), icons: all('icons'), iconSets: head.iconSets, iconPage: head.iconPage, ...(head.iconGroups && { iconGroups: head.iconGroups }), ...(head.iconDescriptions && { iconDescriptions: head.iconDescriptions }), graphics: all('graphics'), previews: all('previews'), ...(unreadable.length && { unreadable }) });
 }
 
 /* Parts in order, each run of parts holding slices of one set joined into one part: the set's walks concatenated in
@@ -550,6 +550,47 @@ export function joinSlices(parts) {
 }
 
 /* One whole run's holder as it is; a run in parts' holders (one alone too) joined, which refuses what is missing. */
+/* The whole list of lookups a run gave up on, beside the payload and never stored (the payload's own keeps 40, to say). */
+const withLookups = (lookups, payload) => Object.defineProperty(payload, 'lookups', { value: lookups, enumerable: false, configurable: true });
+
+/* A component Figma's app never answered an import of is asked of Figma's REST API: a key the API says no one here may
+   see (403) or that names nothing (404) is a key no import could name, which Figma's cloud says at once ("not found")
+   and its desktop app leaves unanswered (2026-12-07: a slot's 15 preferred sets, from a library this account cannot
+   see, hung every import, and the breaker left 290 more lookups unasked). Each such lookup is settled: its name stays
+   null, as an answered import's would be, and it leaves the count the store refuses on. One the API names takes that
+   name, as the import names it (a variant by its set). Any other answer leaves it unanswered. */
+export async function settleUnseen(payload, { token, send = globalThis.fetch } = {}) {
+  const meta = payload.tokens && payload.tokens._meta;
+  if (!meta || !meta.variablesUnanswered) return { settled: 0, named: 0 };
+  const lookups = payload.lookups || meta.unansweredLookups || [];
+  const keys = [...new Set(lookups.filter((x) => x.kind === 'component').map((x) => x.id))];
+  const answer = new Map();
+  const ask = async (kind, key) => {
+    const r = await limited(() => send(`https://api.figma.com/v1/${kind}/${key}`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(30000) }), { what: `${kind} ${key}` });
+    return { status: r.status, body: r.ok ? await r.json() : null };
+  };
+  for (const key of keys) {
+    let r = await ask('component_sets', key).catch(() => null);
+    if (r && r.status === 404) r = await ask('components', key).catch(() => null);
+    if (!r) continue;
+    if (r.status === 403 || r.status === 404) answer.set(key, null);
+    else if (r.status === 200 && r.body && r.body.meta) { const m = r.body.meta, f = m.containing_frame || {}; answer.set(key, (f.containingComponentSet && f.containingComponentSet.name) || m.name || null); }
+  }
+  if (!answer.size) return { settled: 0, named: 0 };
+  let named = 0;
+  (function fill(o) {
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o.preferred) && Array.isArray(o.preferredNames)) o.preferred.forEach((k, i) => { if (o.preferredNames[i] == null && answer.get(k)) { o.preferredNames[i] = answer.get(k); named++; } });
+    for (const v of Array.isArray(o) ? o : Object.values(o)) fill(v);
+  })(payload.components);
+  const left = lookups.filter((x) => !(x.kind === 'component' && answer.has(x.id)));
+  const settled = lookups.length - left.length;
+  meta.variablesUnanswered -= settled;
+  if (meta.variablesUnanswered > 0) meta.unansweredLookups = left.slice(0, 40); else { delete meta.variablesUnanswered; delete meta.unansweredLookups; }
+  withLookups(left, payload);
+  return { settled, named };
+}
+
 export const payloadOf = (found) => (found.length === 1 && !found[0].sets ? found[0] : join(found));
 
 /* The payload from a holder as REST gives it: its count, and each entry wherever under it it sits. */
@@ -695,6 +736,8 @@ export async function read(fileKey, ids, token, { got = new Map(), per = PER_REA
   const payload = named(payloadOf(found.map((f) => f.payload)), found[0].name);
   // the file read is the one the payload names, whether or not the cloud gave the run its key
   if (payload.tokens && payload.tokens._meta) payload.tokens._meta.fileKey ||= fileKey;
+  // (each component import Figma's app left unanswered, asked of the REST API: settleUnseen)
+  await settleUnseen(payload, { token, send });
   return payload;
 }
 
