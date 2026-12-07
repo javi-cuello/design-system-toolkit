@@ -723,7 +723,7 @@ async function bridge(name, flag) {
   const { deliver } = require('./deliver.cjs');
   const { tokenFor } = require('./version.cjs');
   const project = name && contract.projects().list.find((p) => p.name === name);
-  if (!project) { console.error(name ? `no project called ${name}` : 'usage: mcp.mjs bridge <project> [--file <key>] [--repo <dir>] [--save <file>]'); process.exit(2); }
+  if (!project) { console.error(name ? `no project called ${name}` : 'usage: mcp.mjs bridge <project> [--file <key>] [--repo <dir>] [--save <file>] [--cloud]'); process.exit(2); }
   // a screens file named, by its key or its stamped id: its own route (screensBridge), the library's left as it is
   const screens = screensEntry(contract.entries(project.files.screens), flag('--file'));
   if (screens && screens.error) { console.error(`${name}: ${screens.error}`); process.exit(2); }
