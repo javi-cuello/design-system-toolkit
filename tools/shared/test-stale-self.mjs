@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert';
 import { EventEmitter } from 'node:events';
-const { restartWhenStale, hold, held, askIdle } = await import('./stale-self.mjs');
+const { launchedAs, restartWhenStale, hold, held, askIdle } = await import('./stale-self.mjs');
 let n = 0;
 const ok = (name, cond) => { assert.ok(cond, name); n++; console.log(`ok ${name}`); };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stale-self-'));
@@ -23,15 +23,19 @@ const server = (opts = {}) => {
     close(cb) { s.closed = true; if (!opts.stuck) setTimeout(cb, 5); }, closeIdleConnections() { s.idle = true; }, closeAllConnections() { s.all = true; } });
   return s;
 };
-const run = ({ act, entries = [entry], supervised = true, busy, servers = [server()], wait = 300, onStale, give = 2000 } = {}) => new Promise((done) => {
+const run = ({ act, entries = [entry], supervised = true, busy, servers = [server()], wait = 300, onStale, give = 2000, runtime = () => ({ ran: 'node-a', now: 'node-a' }) } = {}) => new Promise((done) => {
   const said = [];
   let t;
   const end = (code) => { clearTimeout(t && t.timer); done({ code, servers, said }); };
-  t = restartWhenStale(entries, { servers, busy, onStale, supervised, start, every: 10, idleEvery: 10, giveUp: give, log: (m) => said.push(m), exit: end });
+  t = restartWhenStale(entries, { servers, busy, onStale, supervised, runtime, start, every: 10, idleEvery: 10, giveUp: give, log: (m) => said.push(m), exit: end });
   if (act) setTimeout(act, 20);
   setTimeout(() => end(null), wait);
 });
 ok('nothing bound has changed: it keeps serving', (await run()).code === null);
+// 2026-12-07: the supervisor ran three days on a node Homebrew had replaced, its docs service dying in dyld each minute
+let rr = await run({ runtime: () => ({ ran: '/c/node/26.14.0_1/bin/node', now: '/c/node/26.14.0_2/bin/node' }) });
+ok('the node it runs replaced (its launch binary resolves to another): it restarts, as for a changed file', rr.code === 0 && rr.servers[0].closed && rr.said.some((m) => /^node changed/.test(m)));
+ok('…and launchedAs resolves a bare name through PATH and a path to its real file', launchedAs('node') === fs.realpathSync(process.execPath) && launchedAs(process.execPath) === fs.realpathSync(process.execPath) && launchedAs('no-such-binary-here', { PATH: dir }) === null);
 let r = await run({ act: () => touch(dep) });
 ok('a file it imports changed: its servers close, idle connections first, and it exits 0 saying which file', r.code === 0 && r.servers[0].closed && r.servers[0].idle && /rules\.mjs/.test(r.said.join()));
 for (const f of [entry, dep]) touch(f, past);

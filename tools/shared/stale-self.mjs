@@ -7,11 +7,25 @@
  * held() count), however long that takes; a busy service keeps serving the old code rather than cut its work.
  * Only when supervised: launchd under the caller's own label, or a parent over an IPC channel, brings it back
  * with the files on disk; a copy run by hand says it is stale and keeps serving. Tested by test-stale-self.mjs.
+ *
+ * The runtime is bound the same way: a node replaced under it (a Homebrew upgrade) leaves the process on the old one,
+ * and every child it forks from there dies loading a library the upgrade removed: the supervisor started on 4 December
+ * restarted its docs service 68 times in dyld, no project's port served (2026-12-07). The binary it was launched as
+ * (argv0, through PATH when bare) resolving to another node than the one it runs counts as a file changed.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { importClosure } from './import-closure.mjs';
+
+// the node the binary this process was launched as resolves to now, or null where it cannot be read
+export function launchedAs(argv0 = process.argv0, env = process.env) {
+  try {
+    if (argv0.includes('/')) return fs.realpathSync(path.resolve(argv0));
+    for (const d of (env.PATH || '').split(path.delimiter)) { const f = path.join(d, argv0); if (d && fs.existsSync(f)) return fs.realpathSync(f); }
+  } catch { /* unreadable: no claim */ }
+  return null;
+}
 
 let open = 0;
 // a piece of work the service must not be cut out of: call what it returns when the work ends
@@ -31,6 +45,7 @@ const supervisedBy = (label) => () => (typeof process.send === 'function' && pro
 
 export function restartWhenStale(entries, { servers = [], busy = () => false, onStale = null, label = null,
   supervised = supervisedBy(label), start = performance.timeOrigin, every = 60000, idleEvery = 1000, giveUp = 30000,
+  runtime = () => ({ ran: fs.realpathSync(process.execPath), now: launchedAs() }),
   log = console.log, exit = (c) => process.exit(c) } = {}) {
   // the sockets a server hands over on upgrade are not its connections any more: close() would wait on them forever
   const sockets = new Set();
@@ -55,6 +70,8 @@ export function restartWhenStale(entries, { servers = [], busy = () => false, on
     if (changed) return changed;
     const now = Date.now();
     // (newer than the process and not dated ahead of the clock: a file from the future would restart it forever)
+    // (the node it runs, replaced: the one its launch binary resolves to now)
+    try { const r = runtime(); if (r && r.now && r.ran && r.now !== r.ran) return (changed = r.now); } catch { /* unread: files only */ }
     return (changed = importClosure(entries).find((f) => { try { const m = fs.statSync(f).mtimeMs; return m > start && m <= now; } catch { return false; } }) || null);
   };
   let said = false, stopping = false;
