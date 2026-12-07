@@ -29,7 +29,10 @@ function pause(r, { longest = 120, what = '' } = {}) {
 /* `send()` (a fetch) sent again after each 429's Retry-After, at most `tries`
    times more; the 429's unread body is cancelled first, so its connection is let
    go. Any other answer is returned as it is. */
-async function limited(send, { tries = 3, longest = 120, sleep = wait, what = '' } = {}) {
+// (each wait up to three seconds longer, spread: runs refused together, sharing one person's limit, would otherwise
+// all ask again in the same second and be refused again, 2026-12-07)
+const spreadMs = () => Math.floor(Math.random() * 3000);
+async function limited(send, { tries = 3, longest = 120, sleep = wait, what = '', spread = spreadMs } = {}) {
   for (let i = 0; ; i++) {
     const r = await send();
     if (r.status !== 429) return r;
@@ -37,7 +40,7 @@ async function limited(send, { tries = 3, longest = 120, sleep = wait, what = ''
     const ms = pause(r, { longest, what });
     if (ms instanceof Error) throw ms;
     if (i >= tries) throw refused(what, `still after ${tries} wait${tries === 1 ? '' : 's'}`);
-    await sleep(ms);
+    await sleep(ms + spread());
   }
 }
 

@@ -217,10 +217,14 @@ export async function readRoot(fileKey, token, { fetch: send = globalThis.fetch,
   return { parts: new Set(Object.keys(mine).filter((k) => k.startsWith('part ') && mine[k]).map((k) => k.slice(5))), entries: mine };
 }
 
-/* A kept answer read back, waited for while Figma's copy of the file has not caught up (`within` ms). */
-export async function readAnswer(fileKey, token, { run, n }, { within = 120000, every = 5000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), read = readRoot } = {}) {
-  for (const end = Date.now() + within; ;) {
-    const { entries } = await read(fileKey, token);
+/* A kept answer read back, waited for while Figma's copy of the file has not caught up (`within` ms). Each look is a
+   whole-file read, which Figma limits per person across every run: the looks space out (`every`, doubling to `most`),
+   and a look Figma refused for the limit is waited and looked again, inside the window. Four drawings at once, each
+   looking every 5 s, lost components to "429 … still after 3 waits" (2026-12-07). */
+export async function readAnswer(fileKey, token, { run, n }, { within = 300000, every = 5000, most = 30000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), read = readRoot } = {}) {
+  for (const end = Date.now() + within; ; every = Math.min(every * 2, most)) {
+    let entries = null;
+    try { ({ entries } = await read(fileKey, token)); } catch (e) { if (e.status !== 429 || Date.now() >= end) throw e; await sleep(every); continue; }
     const got = Array.from({ length: n }, (_, i) => entries[`answer ${run} ${i}`]);
     if (got.every(Boolean)) return JSON.parse(got.join(''));
     if (Date.now() >= end) throw new Error(`the answer of ${run} was not readable over REST in ${Math.round(within / 1000)} s`);

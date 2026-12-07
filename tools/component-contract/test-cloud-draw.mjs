@@ -355,4 +355,14 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   const said = cloudFontsAbsent(['font of Brand Sans Semi Bold (The font "Brand Sans Semi Bold" could not be loaded. The font family "Brand Sans" does not exist.\n\nSome available fonts:\n- ABeeZee (Italic, Regular))', 'font of Brand Sans Semi Bold (The font "Brand Sans Semi Bold" could not be loaded.)', 'font of Inter Regular (no answer)', 'Label (a font of its words did not load: not set)']);
   ok('a font the cloud lacks is named once, from the drawing\'s refused loads; one left unanswered is not that', JSON.stringify(said) === '["Brand Sans Semi Bold"]', said);
 }
+{ // 2026-12-07: four drawings at once, each looking every 5 s, lost components to the limit: the looks space out, and a
+  // look refused for the limit is waited inside the window
+  const { readAnswer } = await import('./cloud-draw.mjs');
+  const naps = []; let looks = 0;
+  const read = async () => { looks++; if (looks === 2) throw Object.assign(new Error('Figma answered 429'), { status: 429 }); return { entries: looks < 5 ? {} : { 'answer r 0': '{"a":1}' } }; };
+  const got = await readAnswer('F', 't', { run: 'r', n: 1 }, { sleep: async (ms) => naps.push(ms), read });
+  ok('readAnswer: looks spaced 5, 10, 20, 30 s, a 429 waited and looked again', got && got.a === 1 && naps.join() === '5000,10000,20000,30000', naps);
+  let other = null; try { await readAnswer('F', 't', { run: 'r', n: 1 }, { sleep: async () => {}, read: async () => { throw Object.assign(new Error('Figma answered 403'), { status: 403 }); } }); } catch (e) { other = e.message; }
+  ok('…any other failure thrown at once', other === 'Figma answered 403', other);
+}
 console.log(`${passed}/${passed} passed`);
