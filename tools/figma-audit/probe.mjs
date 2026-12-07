@@ -161,7 +161,9 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // (the library's keys imported through the cloud first where the caller lends them, as the drawing's are: one the
   // cloud could not lend is imported here, as before)
   let lentKeys = {};
-  if (!io.own && io.lend && io.keys && io.keys.length) { try { lentKeys = await io.lend(fileKey, io.keys) || {}; } catch { lentKeys = {}; } }
+  // (only the keys the check imports, the first two: IN_FILE's KEYS.slice(0, 2); io.lend checks each alive in this file
+  // before it is given, lend.mjs, so a lent id the desktop app's copy does not hold falls to the import, bounded here)
+  if (!io.own && io.lend && io.keys && io.keys.length) { try { lentKeys = (await io.lend(fileKey, io.keys.slice(0, 2).map(([key]) => ({ key })), (code, ms) => io.exec(svc, fileKey, code, ms))).lent || {}; } catch { lentKeys = {}; } }
   try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + (Object.keys(lentKeys).length ? `const LENT = ${JSON.stringify(lentKeys)};\n` : '') + IN_FILE, 65000), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
   const err = (x) => x && typeof x === 'object' && x.error;
   // Figma's servers out of reach (an instance's insides or an import met only "Unable to establish connection to

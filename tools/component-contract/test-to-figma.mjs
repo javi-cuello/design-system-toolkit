@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lendable, lendCode, nameCode, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
+import { lendable, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
+import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 
@@ -1119,12 +1120,28 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     if (r.error) throw new Error(r.error);
     return { asked, placed: Object.values(r.shape).some((n) => n && n.type === 'INSTANCE') };
   };
+  // (a style and a variable lent are taken by their ids too; an id whose node is another key's is imported as before)
+  const styled = bare({ t: { kind: 'text', parent: 'root', name: 'T', typography: 'Body', content: 'x' }, b: { kind: 'container', parent: 'root', name: 'B', background: 'layer' } });
+  const runSV = async (lent) => {
+    const f = fakeFigma({ names: { 'k-layer': 'layer' } }), asked = [];
+    const st = f.figma.importStyleByKeyAsync, vr = f.figma.variables.importVariableByKeyAsync;
+    f.figma.importStyleByKeyAsync = (k) => (asked.push(`style ${k}`), st(k)); f.figma.variables.importVariableByKeyAsync = (k) => (asked.push(`var ${k}`), vr(k));
+    const r = await runOffline(pluginCode(styled, { styles: { Body: 'k-body' }, vars: { layer: 'k-layer' }, lent }), f);
+    if (r.error) throw new Error(r.error);
+    return asked.sort().join();
+  };
+  const svLent = await runSV({ 'k-body': { id: 'S:k-body', style: true }, 'k-layer': { id: 'V:k-layer', variable: true } });
+  const svWrong = await runSV({ 'k-body': { id: 'S:other', style: true }, 'k-layer': { id: 'V:other', variable: true } });
+  ok('a lent style and variable are taken by their ids, never imported here; an id that is another key\'s is imported as before',
+    svLent === '' && svWrong === 'style k-body,var k-layer', JSON.stringify([svLent, svWrong]));
   const withLent = await run(true), without = await run(false);
   ok('a key the cloud lent is taken in the file by its id, never imported here; one it did not is imported as before',
     withLent.asked.length === 0 && withLent.placed && without.asked.includes('k-p') && without.placed, JSON.stringify([withLent, without]));
   const c = { props: { s: { type: 'slot', preferred: ['k-s', 'k-t'], preferredTypes: { 'k-t': 'COMPONENT' } } } };
   const want = lendable(c, { styles: { Body: 'k-st' }, effects: { Shadow: 'k-fx' }, iconContainer: 'k-ic', icons: { add: 'k-i' }, sets: { Part: 'k-set', _Hidden: 'k-h' }, variants: { Part: { a: 'k-v1', b: 'k-v2' }, '.Private': { a: 'k-h2' } }, swapKeys: { p: { icon: { add: 'k-sw' } } }, vars: { Space: 'k-var', Hid: 'k-hid' }, held: { 'C\0Tone': 'k-held' }, textVars: { Size: { key: 'k-tv' } }, modes: { tone: [{ collection: 'C', key: 'k-mode' }] } }, new Set(['Hid']));
   const keysOf = (f) => want.filter(f).map((x) => x.key).sort().join();
+  const hidOut = lendable({}, { styles: { _Body: 'k-hs' }, effects: { '.Fx': 'k-hf' }, icons: { _x: 'k-hi' }, swapKeys: { p: { icon: { _Glyph: 'k-hw', Glyph: 'k-w' } } }, modes: { Theme: [{ collection: '_Helper', key: 'k-hm' }, { collection: 'Theme', key: 'k-m' }] } }).map((x) => x.key).sort().join();
+  ok('lendable: a style, icon, swap or mode collection hidden from publishing by its name is left out', hidOut === 'k-m,k-w', hidOut);
   ok('lendable: every component, set, style and variable key the drawing may import, each once; none hidden from publishing, nor a preferred instance whose type is recorded',
     keysOf((x) => !x.style && !x.variable) === 'k-i,k-ic,k-s,k-set,k-sw,k-v1,k-v2' && keysOf((x) => x.style) === 'k-fx,k-st' && keysOf((x) => x.variable) === 'k-held,k-mode,k-tv,k-var', JSON.stringify(want));
   const f = fakeFigma({ known: { 'k-set': { name: 'Set', key: 'k-set', variants: { 'a=1': 'k-v1' } } } });

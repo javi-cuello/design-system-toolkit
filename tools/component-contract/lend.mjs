@@ -1,0 +1,120 @@
+// The cloud's imports for a Desktop Bridge drawing, in one place: which keys it lent into a file, kept per file, checked
+// alive in the desktop app's copy before they are taken, and the names of the keys a contract prefers. Figma's desktop
+// app can stop answering every import a plugin asks (a key that does not exist too) while it answers a lookup by id, and
+// the cloud imports the same keys in under a second (2026-12-07). to-figma.mjs (the drawing and its readback) and
+// figma-audit/probe.mjs (the bridge's fitness check, through eval.mjs) both lend through here.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const req = createRequire(import.meta.url);
+const DAY = 24 * 3600 * 1000;
+/* A lent id unused this long is dropped from its file's cache and lent again when next wanted: the cache of a file drawn
+   into once does not grow for good. */
+export const LENT_DAYS = 30;
+/* A name the cloud gave for a preferred key is asked again after this long: a component renamed in its library is named
+   anew by the next run an hour on. A key it found no component for is never kept: asked again each run. */
+export const NAMES_MS = 3600 * 1000;
+const home = () => process.env.TOOLKIT_LENT_DIR || path.join(os.homedir(), '.toolkit', 'lent');
+export const lentFile = (into) => path.join(home(), `${into}.json`);
+export const namesFile = (libKey) => path.join(home(), `names-${libKey || 'none'}.json`);
+const readJson = (at) => { try { const j = JSON.parse(fs.readFileSync(at, 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } };
+const writeJson = (at, j) => { fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, JSON.stringify(j)); };
+
+/* The plugin code that answers which of `pairs` ([key, { id, style?, variable? }]) the file holds as lent: the node, style
+   or variable by its id, of that key. A node gone, or one whose key is another's, is not. */
+export const aliveCode = (pairs) => `const P = ${JSON.stringify(pairs)}; const out = [];
+for (const [k, x] of P) { const n = await (x.variable ? figma.variables.getVariableByIdAsync(x.id) : x.style ? figma.getStyleByIdAsync(x.id) : figma.getNodeByIdAsync(x.id)).catch(() => null); if (n && n.key === k) out.push(k); }
+return out;`;
+
+/* The plugin code that imports `list` ([{ key, style?, variable? }]) in the file it runs in and answers key → { id, style?,
+   variable? } for each it got, each import bound to `ms`: a key it could not import is left out, and the drawing asks for
+   it itself. A key is a set's or a component's, both asked at once and the first that answers taken, as RUNTIME's either. */
+export const lendCode = (list, ms = 20000) => `const L = ${JSON.stringify(list)}; const out = {};
+const bound = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ${ms}))]);
+const either = (key) => new Promise((ok, no) => { let failed = 0; for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, () => { if (++failed === 2) no(new Error('neither')); }); });
+await Promise.all(L.map(async (x) => { try { const n = await bound(x.variable ? figma.variables.importVariableByKeyAsync(x.key) : x.style ? figma.importStyleByKeyAsync(x.key) : either(x.key)); if (n && n.id) out[x.key] = x.variable ? { id: n.id, variable: true } : x.style ? { id: n.id, style: true } : { id: n.id }; } catch (e) { /* asked again by the drawing */ } }));
+return out;`;
+
+/* The plugin code that names each of `keys` as the snapshot's walk does (a variant by its set's name): key → name, or
+   null where Figma says no component has the key (deleted, or never published); a key it could not settle (no answer,
+   another refusal) is left out, and the walk asks for it itself. */
+export const nameCode = (keys, ms = 20000) => `const K = ${JSON.stringify(keys)}; const out = {};
+const bound = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ${ms}))]);
+const GONE = /not found|could not find|does not exist|no (published )?component/i;
+await Promise.all(K.map(async (key) => { const why = [];
+  const n = await bound(new Promise((ok, no) => { for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, (e) => { why.push(String(e && e.message || e)); if (why.length === 2) no(new Error(why.join('; '))); }); })).catch((e) => e);
+  // (null only where both imports said no such key: one refused otherwise is left for the walk)
+  if (n instanceof Error) { if (why.length === 2 && why.every((w) => GONE.test(w))) out[key] = null; return; }
+  out[key] = n.type === 'COMPONENT' && n.parent && n.parent.type === 'COMPONENT_SET' ? n.parent.name : n.name; }));
+return out;`;
+
+/* One cloud session per file for the run (cloud-draw.mjs's cloudExec, the machine's Figma token for its answers over
+   REST), each turn's cost said on stderr. Refused, thrown, where the machine has no token. */
+const runners = new Map();
+export async function cloudRunner(repo, fileKey, { libKey = null, into = fileKey } = {}) {
+  if (!runners.has(fileKey)) {
+    const token = req('../snapshot/version.cjs').tokenFor(repo, {});
+    if (!token) throw new Error('refused: the cloud reads its answers over REST, and this machine has no Figma token: bin/set-key figma');
+    const { cloudExec, keepsIn } = await import('./cloud-draw.mjs');
+    const { stripped } = await import('../snapshot/mcp.mjs');
+    // (nothing is kept in the project's library file itself unless the drawing goes there: keepsIn)
+    const exec = cloudExec(fileKey, token, { keep: keepsIn(fileKey, { libKey, into }), say: (x, calls, why) => console.error(why ? `cloud: ${why}` : `cloud: ${x.sent.length} call(s), ${x.ms} ms, $${x.cost.toFixed(4)}, tokens in ${((x.usage || {}).input_tokens || 0) + ((x.usage || {}).cache_creation_input_tokens || 0)}, cached ${(x.usage || {}).cache_read_input_tokens || 0}, out ${(x.usage || {}).output_tokens || 0}`) });
+    // (sent without its comments, as the snapshot's own cloud run sends its plugin: what the agent copies is half the size)
+    runners.set(fileKey, (code, ms) => exec(stripped(code), ms));
+  }
+  return runners.get(fileKey);
+}
+
+/* `want` ([{ key, style?, variable? }]) lent into the file `at` keeps the cache of: each kept from an earlier run taken
+   only where the file still holds it (aliveCode, through `exec`, the bridge); the rest imported by `cloud` and taken once
+   the desktop app's copy holds them, asked `tries` times `wait` ms apart. Answers { lent, asked, missing, said }: `lent`
+   key → { id, style?, variable? } for the drawing; `missing` the keys the cloud imported that the copy still did not hold,
+   which the caller says rather than import them where the import may never answer; `said` what else to say. */
+export async function lend(want, { at, exec, cloud, now = Date.now(), tries = 6, wait = 5000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+  const have = {}, said = [];
+  for (const [k, x] of Object.entries(readJson(at))) if (x && typeof x.id === 'string' && now - (x.at || 0) < LENT_DAYS * DAY) have[k] = x;
+  const pairsOf = (ks, from) => ks.map((k) => { const { at: _, ...x } = from[k]; return [k, x]; });
+  const aliveOf = async (ks, from) => { try { const a = await exec(aliveCode(pairsOf(ks, from)), 60000); return Array.isArray(a) ? new Set(a) : null; } catch { return null; } };
+  const earlier = want.map((x) => x.key).filter((k) => have[k]);
+  if (earlier.length) {
+    const alive = await aliveOf(earlier, have);
+    // (the file silent on which it holds: every one kept, and RUNTIME's lent checks each by its key before taking it)
+    if (!alive) said.push(`the file did not answer which of ${earlier.length} id(s) lent before it holds: kept, each checked by its key as it is taken`);
+    else for (const k of earlier) if (alive.has(k)) have[k] = { ...have[k], at: now }; else delete have[k];
+  }
+  const ask = want.filter((x) => !have[x.key]);
+  let fresh = {}, missing = [];
+  if (ask.length) {
+    try { fresh = (await cloud(lendCode(ask), 180000)) || {}; } catch (e) { said.push(`the cloud did not answer: ${String(e.message).split('\n')[0]}; those imported here`); }
+    missing = Object.keys(fresh);
+    for (let i = 0; missing.length && i < tries; i++) {
+      if (i) await sleep(wait);
+      const alive = await aliveOf(missing, fresh);
+      if (alive) missing = missing.filter((k) => !alive.has(k));
+    }
+    for (const k of Object.keys(fresh)) if (!missing.includes(k)) have[k] = { ...fresh[k], at: now };
+  }
+  writeJson(at, have);
+  const lent = Object.fromEntries(want.filter((x) => have[x.key]).map((x) => [x.key, pairsOf([x.key], have)[0][1]]));
+  return { lent, asked: ask.length, missing, said };
+}
+
+/* The names of `keys` (a contract's preferred keys) for the library `libKey`'s walk, asked of `cloud` (nameCode) where the
+   cache has none newer than NAMES_MS: key → name, or null for a key the cloud found no component for (never kept, so
+   asked again each run); a key it could not settle is left out, and the walk asks for it itself. */
+export async function namesOf(keys, { at, cloud, now = Date.now() }) {
+  if (!keys.length) return {};
+  const kept = readJson(at), names = {};
+  for (const k of keys) if (kept[k] && typeof kept[k].name === 'string' && now - (kept[k].at || 0) < NAMES_MS) names[k] = kept[k].name;
+  const ask = keys.filter((k) => !(k in names));
+  if (ask.length) {
+    let got = {};
+    try { got = (await cloud(nameCode(ask), 120000)) || {}; } catch { /* the walk names them itself, as before */ }
+    for (const k of ask) if (k in got) { names[k] = got[k]; if (typeof got[k] === 'string') kept[k] = { name: got[k], at: now }; else delete kept[k]; }
+    for (const [k, x] of Object.entries(kept)) if (!x || now - (x.at || 0) >= NAMES_MS) delete kept[k];
+    writeJson(at, kept);
+  }
+  return names;
+}

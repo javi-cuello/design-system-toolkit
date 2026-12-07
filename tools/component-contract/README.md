@@ -89,9 +89,9 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `to-markup.mjs` | writes each component's markup, mapping and stories |
 | `site.mjs` | renders a library with no project code |
 | `from-code.mjs` | reads a contract back from code |
-| `read-cache.mjs` | keeps the self reading's page answers, so a reinterpretation skips Chrome (`TOOLKIT_READ_CACHE=off` bypasses it) |
+| `read-cache.mjs` | keeps the self reading's page answers (`TOOLKIT_READ_CACHE=off` bypasses it) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
-| `cloud-draw.mjs` | the cloud route, and its `--broker` |
+| `cloud-draw.mjs`, `lend.mjs` | the cloud route, its `--broker`, and the bridge's imports |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
 | `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs under this change's and the base's code |

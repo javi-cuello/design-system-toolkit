@@ -65,7 +65,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
-import { lendIn, roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, PAGE_HOLDS, ADOPT, drawRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, PAGE_HOLDS, ADOPT, drawRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -2403,7 +2403,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // (a project that states no port has no service of its own: the one fix is the run that starts one for its draw)
       // (in another file, the library's keys it checks imported through the cloud first, as the drawing's are: lendable)
       const health = await probe(label, into, { ...world(where, libraryOf(label).libKey === into, where.port ? null : `draw through node tools/component-contract/eval.mjs --projects ${label} --draw, which starts a service for the run and stops it after`),
-        lend: (f, keys) => lendIn(f, keys.map(([key]) => ({ key })), { repo: where.repo, libKey: libraryOf(label).libKey, ms: 120000 }) });
+        lend: async (f, list, exec) => { const L = await import('./lend.mjs'); return L.lend(list, { at: L.lentFile(f), exec, cloud: await L.cloudRunner(where.repo, f, { libKey: libraryOf(label).libKey, into: f }) }); } });
       const bad = health.find((h) => !h.ok);
       // (Figma's servers out of reach, or a bridge unfit: its own one line, the cause and the fix; nothing drawn, nothing
       // written, and the lock let go with the process)
