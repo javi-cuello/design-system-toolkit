@@ -479,7 +479,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {} } 
     };
     // (a resize fixes the axis whose size it changes, as Figma's does: an auto layout's mode on that axis turns fixed
     // (figma-facts.json resize-pins-fixed-sizing; the live leg reads a hugging width kept where only the height was
-    // resized; at the size it has, the evidence conflicts, so nothing here), and a text's resizing NONE (to-figma says a
+    // resized; at the size it has it keeps its sizing, checked 2026-12-08), and a text's resizing NONE (to-figma says a
     // text's again after it, as the plugin docs' own example does))
     const sized = (w, h) => {
       const dw = Math.abs(w - vals.width) > 0.001, dh = Math.abs(h - vals.height) > 0.001;
@@ -490,6 +490,9 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {} } 
       if ((dw || dh) && type === 'COMPONENT') follow(proxy);
       const fix = (k, v) => { if (sets.props.has(k) && vals[k] !== v) { vals[k] = v; written.add(k); } };
       if (type === 'TEXT' && (dw || dh)) fix('textAutoResize', 'NONE');
+      // (an auto layout's axis that hugs, resized to another size, turns fixed: checked through the bridge on a frame,
+      // a hugging height resized from 100 to 0.01 read FIXED, one resized to its own size kept HUG (2026-12-08))
+      if (vals.layoutMode && vals.layoutMode !== 'NONE') for (const [moved, x] of [[dw, 'width'], [dh, 'height']]) if (moved && vals[sideOf(x)] === 'HUG') fix(sideOf(x), 'FIXED');
       for (const [moved, side] of [[dw, 'layoutSizingHorizontal'], [dh, 'layoutSizingVertical']]) {
         if (!moved) continue;
         if (flows()) fix((vals.layoutMode === 'VERTICAL') === (side === 'layoutSizingVertical') ? 'primaryAxisSizingMode' : 'counterAxisSizingMode', 'FIXED');

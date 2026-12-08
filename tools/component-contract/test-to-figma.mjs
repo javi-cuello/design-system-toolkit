@@ -2142,6 +2142,11 @@ delete globalThis.figma;
     const r = await runOffline(pluginCode(bare({ s: { kind: 'graphic', parent: 'root', width: 30, height: 33.58, paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 8 0 L 8 8 Z' }] } }), {}), fake);
     const s = Object.entries(r.shape).find(([k]) => k.endsWith('/S'))[1];
     ok('a vector its paths size under a hundredth off its part is resized to it, never left to read back a hundredth apart', s.width === 30 && s.height === 33.58, JSON.stringify(s)); }
+  { // an auto layout placed out of the flow, stretched across its parent, whose axis hugs empty content to 0: the resize
+    // that stretches it gives that axis 0.01 and fixes it, so it hugs again after (carbon's Tag operational popover read
+    // back fixed at 0.01 where the library's hugs, 2026-12-08)
+    const r = await drawnOffline(bare({ pop: { kind: 'container', parent: 'root', layout: { direction: 'column', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, height: 'hug', position: 'absolute', absolute: { x: -30, y: 32, end: -31 }, constraints: { horizontal: 'stretch', vertical: 'min' } }, 'pop/l': { kind: 'graphic', parent: 'pop', shape: 'line', width: 20, height: 0 } }));
+    ok('a stretched part whose axis hugs to nothing hugs again after the resize, never fixed at 0.01', r.at('Pop').width === 161 && r.at('Pop').layoutSizingVertical === 'HUG' && r.at('Pop').height === 0, JSON.stringify(r.at('Pop'))); }
   { // (one with no padding either keeps Figma's size: a frame drawn by hand or in the editor stays there to drop into)
     const box = (e) => ({ kind: 'container', parent: 'root', width: 'hug', height: 'hug', layout: { direction: 'row', gap: 0, ...e } });
     const r = await drawnOffline(bare({ padded: box({ padding: { top: 4, end: 6, bottom: 4, start: 6 } }), none: box({}), kept: { ...box({ padding: { top: 4, end: 6, bottom: 4, start: 6 } }), minWidth: 30, whileEmpty: ['minWidth'] } }));
