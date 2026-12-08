@@ -44,7 +44,7 @@ A component's status is its Figma page marker. Nobody keeps a second status.
 - [REFERENCE.md](REFERENCE.md) holds the detail. It covers the build lock and [where each part of a page comes from](REFERENCE.md#where-things-come-from). It also covers adding a section, the code's layout, publishing and what is parked.
 - [stock-ui](../../stock-ui/README.md) is the design system the pages share with the dashboard.
 - [tools/parity](../parity/README.md) writes the report the Parity pages read.
-- `check-structure.mjs <site dir>` checks the markup of one page of each type. `bin/check` runs it on each project's built site.
+- `check-structure.mjs <site dir>` checks the markup of one page of each type. `check-structure.mjs --project <label>` first builds the project's site from this tree into a throwaway folder. It names the project's commit it read. `bin/check` runs it on every project, so a land judges the tree under test, never the live site.
 
 ## Test
 

@@ -707,7 +707,7 @@ tools/docs-site/test-changelog.mjs                               -
 tools/docs-site/test-check-structure.mjs                         chrome
 tools/docs-site/test-dashboard-logic.mjs                         -
 tools/docs-site/test-dashboard-safety.mjs                        -
-tools/docs-site/test-empty-build.mjs                             -
+tools/docs-site/test-empty-build.mjs                             chrome
 tools/docs-site/test-format.mjs                                  -
 tools/docs-site/test-lib.mjs                                     -
 tools/docs-site/test-parity-pages.mjs                            -
