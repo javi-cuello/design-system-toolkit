@@ -43,9 +43,11 @@ const lastFile = () => path.join(stateDir(), 'state-sync.json');
 const LOG = 'reports.jsonl', LIST = 'projects.tsv';
 const ATTRS = [`${LOG} merge=union`, `${LIST} merge=union`];
 
-const git = (args, cwd = repoDir()) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout: 60000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' } });
-  return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
+/* A git call; a sync's stops after a minute, so a hung network never holds the lock. A clone has no limit: a project's
+   repo can take minutes (a 240 MB one was cut off at 60 s, its error empty). */
+const git = (args, cwd = repoDir(), timeout = 60000) => {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' } });
+  return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}`.trim() || (r.error ? r.error.message : r.signal ? `stopped by ${r.signal}` : '') };
 };
 const last = (out) => out.split('\n').filter(Boolean).pop() || '';
 const isRepo = () => fs.existsSync(path.join(repoDir(), '.git'));
@@ -218,7 +220,7 @@ export function clone() {
   const said = [];
   for (const [label, url] of fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t'))) {
     if (fs.existsSync(path.join(PROJECTS, label))) continue;
-    const r = git(['clone', '-q', url, path.join(PROJECTS, label)], PROJECTS);
+    const r = git(['clone', '-q', url, path.join(PROJECTS, label)], PROJECTS, 0);
     said.push(`${label}: ${r.ok ? 'cloned' : `not cloned (${last(r.out)})`}`);
   }
   return said;
@@ -229,7 +231,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   try {
     if (cmd === 'init') {
       if (!arg && !isRepo()) throw new Error('bin/state init <git url>: the private repo that holds the shared state');
-      if (!isRepo()) { const r = git(['clone', '-q', arg, repoDir()], PROJECTS); if (!r.ok) throw new Error(`clone failed: ${r.out}`); }
+      if (!isRepo()) { const r = git(['clone', '-q', arg, repoDir()], PROJECTS, 0); if (!r.ok) throw new Error(`clone failed: ${r.out}`); }
       for (const l of link()) console.log(l);
       console.log(sync().said);
     } else if (cmd === 'link') for (const l of link()) console.log(l);

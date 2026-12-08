@@ -101,5 +101,14 @@ r = D.run('init', remote);
 ok('a memory link pointing elsewhere is said and left', /alpha: memory is a link elsewhere/.test(r.stdout) && fs.readlinkSync(D.mem('alpha')) === path.join(TMP, 'mine'), r.stdout + r.stderr);
 ok('a project another machine listed keeps its row, whatever this one calls its remote', fs.readFileSync(path.join(D.env.TOOLKIT_SHARED_REPO, 'projects.tsv'), 'utf8') === `alpha\t${alphaRemote}\n`);
 
+// a clone git stops with no output of its own still says why (a 240 MB project, cut off at the old 60 s limit, said "()")
+const E = machine('fifth'); const ES = E.env.TOOLKIT_SHARED_REPO; fs.mkdirSync(ES, { recursive: true }); sh(ES, 'init', '-q');
+fs.writeFileSync(path.join(ES, 'projects.tsv'), 'gone\tfile:///nowhere.git\n');
+const realGit = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+const bin = path.join(TMP, 'fakebin'); fs.mkdirSync(bin);
+fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n[ "$1" = clone ] && kill -TERM $$\nexec ${realGit} "$@"\n`, { mode: 0o755 });
+r = spawnSync(process.execPath, [STATE, 'clone'], { env: { ...E.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+ok('a clone stopped without a word says what stopped it', /gone: not cloned \(stopped by SIGTERM\)/.test(r.stdout), r.stdout + r.stderr);
+
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);
