@@ -1,4 +1,4 @@
-// Design system snapshot — v0.123.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.124.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1125,7 +1125,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.123.0';
+const VERSION = '0.124.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1654,7 +1654,13 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     try { const defs = (owner && owner.componentPropertyDefinitions) || {}; for (const k of Object.keys(cps)) if (cps[k].type === 'BOOLEAN' && defs[k] && defs[k].defaultValue !== cps[k].value) flips++; } catch (e) { /* a set held in error: by overrides alone */ }
     // a screen is an instance of a screen component: walked whole, because
     // its layers are the page (a _Default screen with no override had none)
-    if ((overrides.length || walkWhole || exposing || flips > 1) && depth < 12) {
+    // An instance whose main lives in another library is walked too, override or none: no snapshot of this library holds
+    // that main, so a reader had no layers to read its insides from, and one side of a comparison recorded them (for an
+    // override that happened to exist) while the other had none (a flag's icon, a page layout's logo and buttons: their
+    // layers read as missing on one side, 2026-12-08). Figma's own flag, read off the main.
+    let foreign = false;
+    try { foreign = !!(mc && mc.remote); } catch (e) { /* a main Figma cannot read now: by overrides alone */ }
+    if ((overrides.length || walkWhole || exposing || flips > 1 || foreign) && depth < 12) {
       if (overrides.length || walkWhole) o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
       const kids = [];
       for (const c of kidsOf(n)) kids.push(await walk(c, depth + 1, undefined, true));

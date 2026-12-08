@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.124.0] - 2026-12-08
+### Changed
+- **An instance whose main lives in another library is walked inside, override or none.** No snapshot of the library holds that main, so its layers were read from nowhere: one side of a comparison had recorded them for an override that happened to exist and the other had none, every layer read as missing (a flag's icon, a page layout's logo and buttons). A snapshot taken before is told apart by the store (its arrival), never as a change.
+
 ## [0.123.0] - 2026-12-08
 ### Fixed
 - **A flipped tree's counterparts are found among the component's own layers (its variant's) before Figma is asked for them by id.** Figma's desktop app left one such lookup unanswered for good (a library's data table header cell's resizer, answered at once by a walk of its host), and the walk of that set, a drawn one included, was refused for it.

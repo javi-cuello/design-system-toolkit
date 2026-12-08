@@ -605,6 +605,18 @@ test('a walk release\'s arrival: an instance flipping several booleans (0.121.0)
   assert.ok(!quiet(of('0.120.0', row(30, ['fills'])), of('0.121.0', row(40, ['fills']))), 'an overridden instance walked before still says its change');
 });
 
+// 2026-12-08: 0.124.0 walks inside an instance whose main lives in another library, override or none; a 0.123 snapshot
+// re-taken by 0.124.0 says none of its layers as added
+test('a walk release\'s arrival: an instance of another library\'s component (0.124.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const flag = (kids, ov) => ({ name: 'Flag', type: 'INSTANCE', w: 24, h: 16, instanceOf: 'Flag', ...(ov && { overrides: ov }), ...(kids && { children: [{ name: 'Icon', type: 'FRAME', w: kids, h: 16 }] }) });
+  const of = (plugin, r) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { picker: compact({ name: 'Picker', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 200, h: 40, children: [r] }] }) } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('picker'); };
+  assert.ok(quiet(of('0.123.0', flag()), of('0.124.0', flag(24))), 'layers first recorded by 0.124.0 are no change from 0.123.0');
+  assert.ok(!quiet(of('0.124.0', flag()), of('0.124.0', flag(24))), 'between two 0.124.0 snapshots they are one');
+  assert.ok(!quiet(of('0.123.0', flag(20, ['fills'])), of('0.124.0', flag(24, ['fills']))), 'an overridden instance walked before still says its change');
+});
+
 // 2026-12-04 (report bf60b4b6): 0.111.0 walks a flipped tree live, no longer through a detach, which gave its nested
 // instances size and name overrides their component's layers do not hold, and the walk went inside for them; one
 // library's first 0.111.0 snapshot graded nine components breaking for layers removed that Figma never changed. Across

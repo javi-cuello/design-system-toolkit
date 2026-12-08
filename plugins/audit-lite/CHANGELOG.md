@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.21] - 2026-12-08
+### Changed
+- The walk it shares with the snapshot plugin (0.124.0) walks inside an instance whose main lives in another library, override or none.
+
 ## [0.25.20] - 2026-12-08
 ### Changed
 - The knowledge base's component pages it carries hold file upload, so the scan gives a set of that kind its kind checks.

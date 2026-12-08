@@ -758,7 +758,7 @@ function gradeOf(changes) {
  * as `gated` the components whose flipped trees 0.111.0's step changed, which the change log says (diff). */
 // (the releases the list above names, one owner: alignReleases reads them, and eval.mjs's libraryBehind says a library
 // walked before any of them is no measure of a Figma leg drawn by the plugin that records them)
-const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', setOwn: '0.108.0', noMark: '0.108.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0', flips: '0.121.0', paths: '0.122.0' };
+const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', setOwn: '0.108.0', noMark: '0.108.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0', flips: '0.121.0', paths: '0.122.0', foreign: '0.124.0' };
 const ARRIVALS = [...new Set(Object.values(ARRIVAL))];
 const PATHS_OLD_CAP = 1000; // the walk's cap on a vector's paths before 0.122.0 (plugins/design-system-snapshot/code.js)
 const SET_OWN = ['strokes', 'strokeSides', 'strokeAlign', 'strokesInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
@@ -791,9 +791,9 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     const room = arrivedFor(before, after, k, ARRIVAL.room), exposing = arrivedFor(before, after, k, ARRIVAL.exposing);
     const live = arrivedFor(before, after, k, ARRIVAL.live), face = arrivedFor(before, after, k, ARRIVAL.face);
     const flipExposed = arrivedFor(before, after, k, ARRIVAL.flipExposed), flips = arrivedFor(before, after, k, ARRIVAL.flips);
-    const paths = arrivedFor(before, after, k, ARRIVAL.paths);
+    const paths = arrivedFor(before, after, k, ARRIVAL.paths), foreign = arrivedFor(before, after, k, ARRIVAL.foreign);
     const setOwn = arrivedFor(before, after, k, ARRIVAL.setOwn), noMark = arrivedFor(before, after, k, ARRIVAL.noMark);
-    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed && !flips && !paths) continue;
+    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed && !flips && !paths && !foreign) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
     const later = (n) => {
@@ -813,8 +813,9 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     // (0.115.0 began recording, in a flipped tree, the nested instances its component exposes: the earlier recorded none)
     // (paired by name and place: one exposed in both was recorded before it, deep inside a nested instance, and stays)
     if (flipExposed) { const fl = flippedName(y), was = new Map((x.variants || []).map((v) => [v.name, v])); for (const v of y.variants || []) if (fl(v.name)) paired(v, was.get(v.name), (b, a) => { if (b.exposed && !(a && a.exposed)) delete b.exposed; }); }
-    // (0.121.0 began walking inside an instance flipping several booleans, override or none: the earlier recorded it bare)
-    if (flips) { const was = new Map((x.variants || []).map((v) => [v.name, v])); for (const v of y.variants || []) paired(v, was.get(v.name), (a, b) => { if (a.type === 'INSTANCE' && a.overrides === undefined && Array.isArray(a.children) && b && b.type === 'INSTANCE' && !Array.isArray(b.children)) delete a.children; }); }
+    // (0.121.0 began walking inside an instance flipping several booleans, override or none, and 0.124.0 inside one whose
+    // main lives in another library: the earlier recorded either bare)
+    if (flips || foreign) { const was = new Map((x.variants || []).map((v) => [v.name, v])); for (const v of y.variants || []) paired(v, was.get(v.name), (a, b) => { if (a.type === 'INSTANCE' && a.overrides === undefined && Array.isArray(a.children) && b && b.type === 'INSTANCE' && !Array.isArray(b.children)) delete a.children; }); }
     if (turn && y.set && x.set) y.set = Object.fromEntries(Object.entries(y.set).filter(([f]) => SET_SIZE.includes(f) || f in x.set));
     if (setOwn && y.set && x.set) {
       for (const f of SET_OWN) if (!(f in x.set)) delete y.set[f];

@@ -1290,6 +1290,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…one flipping a single boolean, or none, walks nothing", !("children" in one) && !("children" in none), JSON.stringify([one, none]));
   ok("…a boolean set false off a true default counts as a flip", Array.isArray(off.children), JSON.stringify(off));
 }
+{ // 0.124.0: an instance whose main lives in another library is walked inside, override or none: no snapshot of this
+  // library holds that main, so its layers were read from nowhere (a flag's icon, a page layout's logo)
+  const inst = (remote) => ({ ...box("Flag", "INSTANCE", [box("Icon", "FRAME", [box("Glyph", "VECTOR")])]), getMainComponentAsync: async () => ({ type: "COMPONENT", name: "Flag", id: "9:2", parent: null, key: "kf", remote, componentPropertyDefinitions: {} }), overrides: [], exposedInstances: [], componentProperties: {} });
+  const [far, near] = [await walk(inst(true), 1), await walk(inst(false), 1)];
+  // covers walk: nested-instance
+  ok("an instance of another library's component is walked inside, with no override", Array.isArray(far.children) && far.children[0].name === "Icon" && !("overrides" in far), JSON.stringify(far));
+  ok("…one of this library's own, no override, walks nothing (its own snapshot holds the main)", !("children" in near), JSON.stringify(near));
+}
 { // a vector whose corners differ reads its radius as mixed, and has no per-corner fields: each vertex's own radius is
   // recorded from its vector network, by its place, so a drawing rounds the same corners (an arrow's tip, 0.107.0)
   const net = { vertices: [{ x: 7.5, y: 0, cornerRadius: 2 }, { x: 15, y: 9, cornerRadius: 0 }, { x: 0, y: 9 }], segments: [], regions: [] };
