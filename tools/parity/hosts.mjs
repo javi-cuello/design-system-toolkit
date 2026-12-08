@@ -104,11 +104,17 @@ export async function fontsAnswered(tab, what) {
 }
 
 /* Every finite animation run to its end, a pointer state forced or a story shown (an endless one, a spinner's,
-   aside): one still running after 3 s fails the read, which would otherwise measure it mid-way, by machine speed;
-   `what` names what was being shown. A page that cannot be asked throws its own error, never a ReadStopped. */
+   aside, and one on a scroll or view timeline, which moves with scrolling, never with time, so never ends while the
+   page stands: a popover's, 2026-12-08): one still running after 3 s fails the read, which would otherwise measure it
+   mid-way, by machine speed, and the failure names it. `what` names what was being shown. A page that cannot be asked
+   throws its own error, never a ReadStopped. */
+const RUNNING = 'document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity && a.timeline === document.timeline)';
 export async function settled(tab, what) {
-  const asked = 'document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity)';
-  for (const end = Date.now() + 3000; !(await tab.evaluate(asked)); await sleep(100)) if (Date.now() >= end) throw new ReadStopped(what, 'an animation still ran after 3 s');
+  for (const end = Date.now() + 3000; !(await tab.evaluate(`${RUNNING}.length === 0`)); await sleep(100)) {
+    if (Date.now() < end) continue;
+    const names = await tab.evaluate(`${RUNNING}.map((a) => { const t = a.effect?.target; return (a.animationName || a.transitionProperty || a.id || 'an animation') + (t ? ' on ' + t.tagName.toLowerCase() + (t.classList[0] ? '.' + t.classList[0] : '') : ''); }).slice(0, 3).join(', ')`).catch(() => '');
+    throw new ReadStopped(what, `an animation still ran after 3 s${names ? ` (${names})` : ''}`);
+  }
 }
 
 /* The DOM under each of `selectors` quiet for 100 ms, three seconds at most: false at the cap. Where any of them

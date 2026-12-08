@@ -113,6 +113,10 @@ try {
   const spin = (n) => tab.evaluate(`document.getAnimations().forEach((a) => a.cancel()); document.body.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 10000, iterations: ${n} }); true`);
   await spin(1);
   ok('an animation still running 3 s on fails the read, naming what was shown', await refused(settled(tab, 'Chip at hover'), /^Chip at hover: an animation still ran after 3 s/));
+  ok('…naming the animation and what it runs on', await refused(settled(tab, 'Chip'), /an animation still ran after 3 s \(an animation on body\)/));
+  // (report dab9f1c1: a popover's entrance on a scroll timeline, running and never ending while the page stands)
+  await tab.evaluate('document.getAnimations().forEach((a) => a.cancel()); document.body.animate([{ opacity: 1 }, { opacity: 0.5 }], { timeline: new ScrollTimeline({ source: document.documentElement }) }); true');
+  ok('…one on a scroll timeline is no wait: it moves with scrolling, never with time', await settled(tab, 'Popover').then(() => true, (e) => e.message) === true);
   await spin('Infinity');
   ok('…an endless one does not', await settled(tab, 'Spinner').then(() => true, () => false));
   ok('…and a page that cannot be asked throws its own error, never a ReadStopped', await settled({ evaluate: async () => { throw new Error('Target closed'); } }, 'Chip').then(() => false, (e) => e.message === 'Target closed' && !(e instanceof ReadStopped)));
