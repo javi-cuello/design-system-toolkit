@@ -1127,6 +1127,10 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   ok('roundLines: same, strictly, measured (not stale), stale, of, the definition and the commit', self.same === 2 && self.strictly === 1 && self.measured === 3 && self.stale === 1 && self.of === 5 && self.definition === DEFINITION_VERSION && self.commit === 'c0' && self.library === 'lib', self);
   ok('roundLines: the top mechanisms, rows and guesses alike, over the readings not stale; strictly null where no reading is tagged',
     self.mechanisms.map((g) => g.key).sort().join() === 'assisted: text-align,name | word → word' && self.mechanisms.find((g) => g.key === 'name | word → word').same === 1 && fig.strictly === null && fig.same === 1, l);
+  // (and the library tier beside them: the same once what the library holds back is set aside, its rows by the gap)
+  const lib = roundLines('lib', { legs: { figma: { a: { rows: [], assisted: {}, left: [{ at: 'x.h', gap: 'stored-line-room' }, { at: 'y', gap: 'unexposed-override' }, { at: 'z', gap: 'unexposed-override' }] }, b: { rows: [], assisted: {}, left: [{ at: 'w', gap: 'exposed-unforwarded' }] }, c: { rows: [], assisted: {} } } } }, { commit: 'c0', date: 'd' })[0];
+  ok('roundLines: the components the same with the library tier set aside, and its rows by gap; a gap of ours never among them',
+    lib.setAside === 2 && JSON.stringify(lib.setAsideRows) === JSON.stringify({ 'stored-line-room': 1, 'unexposed-override': 2 }), lib);
   ok('roundsFile: beside accepted.json in the project\'s home, a nested home included', roundsFile('/r/lib/figma-design-system') === '/r/lib/figma-design-system/round-trip/rounds.jsonl' && roundsFile('/r/repo/figma-design-system/sys') === '/r/repo/figma-design-system/sys/round-trip/rounds.jsonl');
   const u = roundLines('lib', { legs }, { commit: 'c0', date: 'd', unchecked: uncheckedLegs({ selfUnchecked: 'no Chrome', browserUnchecked: 'x' }) });
   ok('roundLines: a leg whose inputs could not be checked today says so; one checked says nothing', JSON.stringify(u.find((x) => x.leg === 'self').unchecked) === '["no Chrome"]' && !u.find((x) => x.leg === 'figma').unchecked

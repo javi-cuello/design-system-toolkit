@@ -1911,7 +1911,11 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
     if (!m.length) return [];
     const fresh = m.filter((x) => !x.stale), tagged = m.some((x) => !x.untagged);
     const by = Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows && !x.stale).map(([c, x]) => [c, mechanismEntries(x)]).filter(([, e]) => e.length));
-    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
+    // (and the components the same once what the library itself holds back is set aside, the library tier, with those
+    // rows counted by the fact or gap that sets each aside: the strict count stands beside it, never replaced)
+    const aside = {};
+    for (const x of fresh) for (const r of x.left || []) if (LIBRARY.has(r.gap)) aside[r.gap] = (aside[r.gap] || 0) + 1;
+    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, setAside: fresh.filter(isSameApartFromLibrary).length, setAsideRows: aside, measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
       mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })), ...(unchecked[leg] && { unchecked: [unchecked[leg]] }) }];
   });
 }
@@ -2441,7 +2445,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const lineOf = (names, set) => { const fm = measure(where, names, { figma: figmaToday(where, label, names) }); return figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw', set, route: drawRoute() }); };
       const lines = [...lineOf(own, null), ...(apart.length ? lineOf(apart, 'held-out') : [])];
       fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join(''));
-      for (const l of lines) console.log(`round: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}, ${l.same} the same of ${l.of} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
+      // (per library: the same, strictly where known, and the same with what the library holds back set aside, its rows by fact)
+      const asideOf = (l) => { const r = Object.entries(l.setAsideRows || {}).sort(([a], [b]) => byCodePoint(a, b)); return `, ${l.setAside} with what the library holds back set aside${r.length ? ` (${r.map(([g, n]) => `${g} ${n}`).join(', ')})` : ''}`; };
+      for (const l of lines) console.log(`round: ${l.library}: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}, ${l.same} the same of ${l.of}${l.strictly == null ? '' : `, ${l.strictly} strictly`}${asideOf(l)} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
     } catch (e) { console.log(`round: no ledger line for the Figma leg (${String(e.message).split('\n')[0]})`); }
     process.exit();
   }
