@@ -2186,6 +2186,20 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('stored-slot-link: a text a property sets, inside a slot, drawn with its default words, is the library\'s; outside a slot, or with other words, ours',
     sg('s/t.content', { library: '{title}', drawn: 'Title' }) === 'stored-slot-link' && sg('u.content', { library: '{title}', drawn: 'Title' }) === null && sg('s/t.content', { library: 'Title', drawn: 'Other' }) === null
     && sg('s/t.content', { library: '{title}', drawn: 'Other words' }) === null);
+  // a part inside a slot a boolean shows (2026-12-08: a menu item's supporting text, stored shown, drawn hidden, and its
+  // slot's hug and place with it): Figma refuses the visibility link on a slot's sublayer, so the drawing keeps the default
+  { const c = { props: { show: { type: 'boolean', default: false, shows: ['s/sub'] }, on: { type: 'boolean', default: true, shows: ['u'] }, content: { type: 'slot', figma: 'S' } },
+      anatomy: { root: { kind: 'container' }, s: { kind: 'slot', parent: 'root', content: '{content}' }, 's/sub': { kind: 'text', parent: 's' }, u: { kind: 'text', parent: 'root' } } };
+    const kids = [{ name: 'Label', type: 'TEXT', h: 24 }, { name: 'Sub', type: 'TEXT', h: 20 }];
+    const st = { name: 'Item', links: { Show: { kind: 'visible', layers: [['Row', 'Content', 'Sub']] } }, variants: [{ name: 'Show=True', type: 'COMPONENT', children: [{ name: 'Row', type: 'FRAME', layout: 'HORIZONTAL', align: 'MIN/CENTER', h: 40, children: [{ name: 'Content', type: 'SLOT', layout: 'VERTICAL', sizing: 'FILL/HUG', gap: 0, h: 44, children: kids }] }] }] };
+    const g = storedGap(st, c), shown = { kind: 'text' };
+    ok('stored-slot-link: a part inside a slot a boolean shows, drawn at the default, is the library\'s: the part, the stored layer, the slot\'s hug and its centred place',
+      g('s/sub', { library: shown, drawn: null }) === 'stored-slot-link' && g('Show=True/Row/Content/Sub', { library: { kind: 'TEXT' }, drawn: null }) === 'stored-slot-link'
+      && g('Show=True/Row/Content.h', { library: 44, drawn: 24 }) === 'stored-slot-link' && g('Show=True/Row/Content.y', { library: -2, drawn: 8 }) === 'stored-slot-link', [g('s/sub', { library: shown, drawn: null })]);
+    ok('…and nothing else: outside a slot, drawn otherwise than the default, a slot moved by another amount, a layer no boolean shows, ours',
+      g('u', { library: null, drawn: shown }) === null && g('s/sub', { library: null, drawn: shown }) === null
+      && g('Show=True/Row/Content.h', { library: 44, drawn: 30 }) === null && g('Show=True/Row/Content.y', { library: -2, drawn: 5 }) === null
+      && g('Show=True/Row/Content/Label', { library: { kind: 'TEXT' }, drawn: null }) === null && g('Show=True/Row/Content/Sub.w', { library: 40, drawn: 30 }) === null); }
   // (a dash on a layer painting no stroke is no tier: geometry never compares it, spec.cjs strokeEffect)
   const dash = storedGap(spec([{ name: 'Bg', type: 'RECTANGLE', dashed: [1, 2], fills: ['c'] }]), { anatomy: {} });
   ok('a dash or a stroke weight on a layer with no stroke is no stored gap: what draws nothing is no row at all', dash('State=A/Bg.dashed', { library: [1, 2], drawn: null }) === null && dash('State=A/Bg.bindings.strokeWeight', { library: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'], drawn: null }) === null);
