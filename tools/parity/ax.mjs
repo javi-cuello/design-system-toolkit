@@ -12,13 +12,16 @@
  *                           reached, `dom` its place in the scope's document order; ahead: [{ path, tabindex }] each
  *                           positive tabindex under it, which no walk from here meets }
  *   axeAt(tab, scope)       axe-core (tools/ui-check/axe.mjs, vendored and pinned) on the scope: its WCAG 2.2 A and AA
- *                           rules and `tabindex`, [{ id, paths }]; and, from axe's own copy of WAI-ARIA, each role that
- *                           lives inside a composite widget (its required context a composite role)
+ *                           rules and `tabindex`, [{ id, paths }]; `harness` what its id rules found only across the
+ *                           page's other copies; and, from axe's own copy of WAI-ARIA, each role that lives inside a
+ *                           composite widget (its required context a composite role)
  *   a11yRead(tab, scope)    all three, as one answer: { nodes, tab, ahead, axe, composite } or { unread: why }
  *   kindRow(name, kinds)    the project's Component kinds row for a component, or null
  *   kindOf(name, blocks)    the knowledge base's component kind a component is (its name as a slug, a page's file name), or null
- *   judge(read, block, combo)  the rows: [{ rule, path, detail, fact }]; `block` the kind's, or null where the knowledge
- *                           base has none (then only the spec's rules run); `combo` the combination's props
+ *   judge(read, block, combo, aside)  the rows: [{ rule, path, detail, fact }]; `block` the kind's, or null where the
+ *                           knowledge base has none (then only the spec's rules run); `combo` the combination's props;
+ *                           what is judged elsewhere pushed to `aside`, said beside the rows (an item whose context
+ *                           lies outside the scope, the page's other copies, a kind that takes no node)
  *
  * The spec's rules run on every component. axe's, each a row `axe:<id>`, with the knowledge-base fact it bears on
  * where there is one (AXE_FACTS, a citation table: the rule is axe's, the fact id the page's). And three axe cannot see,
@@ -207,8 +210,19 @@ export async function axeAt(tab, scope) {
     const found = await (${axeScoped})(sel, tags, ['tabindex']);
     const at = (t) => { let e = null; try { e = document.querySelector(t); } catch {} return e ? pathIn(e, scope) || t : t; };
     const roles = axe.utils.getStandards().ariaRoles;
-    const paths = (list) => list.map((v) => ({ id: v.id, paths: v.targets.map(at) }));
-    return { axe: paths(found.violations), incomplete: paths(found.incomplete),
+    // (axe's id rules look across the whole document; where the page holds several copies of the component, an id
+    // repeated only across copies, or a label of another copy's control, is the page's and not this component's: it is
+    // kept only where the scope itself holds the id twice or the control's labels twice, else set apart as the harness's)
+    const DUP = ['duplicate-id', 'duplicate-id-active', 'duplicate-id-aria'];
+    const own = (id, t) => {
+      let e = null; try { e = document.querySelector(t); } catch {}
+      if (!e || !scope) return true;
+      if (DUP.includes(id)) return !e.id || scope.querySelectorAll('[id="' + CSS.escape(e.id) + '"]').length > 1;
+      if (id === 'form-field-multiple-labels') return [...(e.labels || [])].filter((l) => scope.contains(l)).length > 1;
+      return true;
+    };
+    const paths = (list, keep) => list.map((v) => ({ id: v.id, paths: v.targets.filter((t) => own(v.id, t) === keep).map(at) })).filter((v) => v.paths.length);
+    return { axe: paths(found.violations, true), incomplete: paths(found.incomplete, true), harness: [...paths(found.violations, false), ...paths(found.incomplete, false)],
       // (a composite role is one typed so or descending from one, a listbox through select: WAI-ARIA's superclass chain)
       composite: (() => { const isComposite = (r, seen = new Set()) => !!roles[r] && !seen.has(r) && (r === 'composite' || roles[r].type === 'composite' || (roles[r].superclassRole || []).some((x) => isComposite(x, seen.add(r))));
         return Object.keys(roles).filter((r) => (roles[r].requiredContext || []).some((c) => isComposite(c))).sort(); })(),
@@ -251,15 +265,33 @@ export function statesSaid(combo = {}) {
   return [...out];
 }
 
-/* The rows a read breaks: the spec's always, its kind's where `block` is the knowledge base's. */
-export function judge(read, block, combo = {}) {
+/* axe's rules whose finding is a node's place among its ancestors: an item's required context, a list item's list. */
+export const CONTEXT_RULES = ['aria-required-parent', 'listitem', 'dlitem'];
+/* HTML's void elements have no children (HTML, *Void elements*), so a node under one in a path is in its user-agent
+   shadow root: the browser's own parts of a native control, a date input's day, month and year. */
+const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr):/;
+const voidHost = (p) => { const s = (p || '').split(' > '), i = s.findIndex((x, k) => k < s.length - 1 && VOID.test(x)); return i < 0 ? null : s.slice(0, i + 1).join(' > '); };
+
+/* The rows a read breaks: the spec's always, its kind's where `block` is the knowledge base's. What is not judged here
+   goes to `aside` ([{ rule, path, detail }]) where the caller passes one, to be said beside the rows, never as one:
+   an item whose required context lies outside the scope (judged in its container's render, where that context is),
+   and what axe found of the page's other copies (`harness`). */
+export function judge(read, block, combo = {}, aside = null) {
   const rows = [];
   const row = (rule, path, detail, fact = RULES[rule]) => rows.push({ rule, path, detail, fact });
+  const apart = (rule, path, detail) => { if (aside) aside.push({ rule, path, detail }); };
   const nodes = read.nodes || [];
+  // (a node with an ancestor in the tree inside the scope: the scope's root node, or one whose path is above it; generic
+  // boxes are not in the tree, as axe passes over them when it looks for a context)
+  const contextIn = (p) => !!p && p !== ':scope' && nodes.some((n) => n.path && n.path !== p && (n.path === ':scope' || p.startsWith(`${n.path} > `)));
   // the spec's: axe's rules, then Tab and the combination's states
-  for (const v of read.axe || []) for (const p of v.paths) row(`axe:${v.id}`, p, `axe-core ${v.id}`, factOfAxe(v.id));
+  for (const v of read.axe || []) for (const p of v.paths) {
+    if (CONTEXT_RULES.includes(v.id) && !contextIn(p)) { apart(`axe:${v.id}`, p, `axe-core ${v.id}: its context lies outside this component, judged in its container's render`); continue; }
+    row(`axe:${v.id}`, p, `axe-core ${v.id}`, factOfAxe(v.id));
+  }
   // (what axe could not decide is unmeasured, §D 15: a row, never a pass)
   for (const v of read.incomplete || []) for (const p of v.paths) row('unmeasured', p, `axe-core ${v.id} could not decide`, factOfAxe(v.id));
+  for (const v of read.harness || []) for (const p of v.paths) apart(`axe:${v.id}`, p, `axe-core ${v.id}: from another copy of the component on the page, not this one`);
   // (held only where a node present is in a role that takes the state, by aria-query: a checkbox drawn "Selected" is
   // checked, which the word does not say, so no selected is asked of it)
   const ROLES = ariaRoles().roles, takes = (n, s) => !!ROLES[n.role] && [...ROLES[n.role].requiredProps, ...ROLES[n.role].props].includes(`aria-${s}`);
@@ -276,8 +308,15 @@ export function judge(read, block, combo = {}) {
   // (a native radio group is one stop, HTML's: its radios are reached where one of them is)
   const groupReached = new Set(nodes.filter((n) => n.group && reached.has(n.path)).map((n) => n.group));
   for (const n of nodes) if (n.group && groupReached.has(n.group)) reached.add(n.path);
+  // (a native control's own parts, in its user-agent shadow root, are reached where the control is: focus stays on it)
+  for (const n of nodes) { const h = voidHost(n.path); if (h && reached.has(h)) reached.add(n.path); }
   const byRole = new Map();
-  for (const n of nodes.filter((x) => x.focusable && x.states.disabled !== true && widgets.has(x.role))) (byRole.get(n.role) || byRole.set(n.role, []).get(n.role)).push(n);
+  for (const n of nodes.filter((x) => x.focusable && x.states.disabled !== true && widgets.has(x.role))) {
+    // (a composite widget's item with no context inside the scope, a tab rendered alone: its roving tabindex is its
+    // container's to give, judged in the container's render)
+    if (composite.has(n.role) && !contextIn(n.path)) { if (!reached.has(n.path)) apart('unreachable', n.path, `a ${n.role} whose composite widget lies outside this component: its tab stop judged in its container's render`); continue; }
+    (byRole.get(n.role) || byRole.set(n.role, []).get(n.role)).push(n);
+  }
   for (const [role, ns] of byRole) {
     const hit = ns.filter((n) => reached.has(n.path));
     // (a composite widget's items are one stop: one of them reached is all of them reachable)
@@ -295,7 +334,13 @@ export function judge(read, block, combo = {}) {
   if (interactive.length && !roles.has(interactive[0].role)) row('role', interactive[0].path, `a ${interactive[0].role}, where the knowledge base's ${block.kind} is ${[...roles].join(' or ')}`);
   // (the page's parts are the forms a kind takes, not all required at once: tabs as buttons or as links, a clear button
   // beside a text input: one of its roles present is enough)
-  if (roles.size && !nodes.some((n) => roles.has(n.role))) row('missing', null, `none of ${[...roles].join(', ')}: the knowledge base's ${block.kind} is one of them`);
+  // (where the kind's own part takes no node in the tree, a generic box or one hidden from it, the kind may render as no
+  // node at all: a badge is a box, a spinner a hidden picture beside the page's status, so none present is no finding)
+  const self = parts.find((p) => p.part === block.kind), silent = !!self && (self.role === 'generic' || (self.aria || []).includes('aria-hidden=true'));
+  if (roles.size && !nodes.some((n) => roles.has(n.role))) {
+    if (silent) apart('missing', null, `none of ${[...roles].join(', ')}, and none owed: the knowledge base's ${block.kind} takes no node of its own in the tree`);
+    else row('missing', null, `none of ${[...roles].join(', ')}: the knowledge base's ${block.kind} is one of them`);
+  }
   return rows;
 }
 
