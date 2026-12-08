@@ -1190,3 +1190,8 @@ Runs: node tools/parity/test-waivers.mjs — "a translation expands like an app 
 Fixture: hand-made reads with an axe violation and an axe incomplete; a tab rendered alone as the tabs kind and as a kind owning no tablist; a list item under a kind owning a list and one owning none; a description-list item with no kind; a badge and a spinner rendering no node, and a spinner showing an unhidden picture.
 Assert: `splitRows` keeps the violation blocking and the incomplete as a look; eval's leg counts the look apart and fails no component on it; an item whose kind owns its context role is a row, one whose kind owns none is said aside with `why: context`, and one with no kind is `unmeasured`; a kind whose own part takes no node and that rendered none is no missing row, while one that rendered a node is.
 Runs: node tools/parity/test-ax.mjs; node tools/component-contract/test-eval.mjs — "what axe could not decide needs a look"
+
+## T106 · An accessibility row a person ruled on is waived, never left failing — *executed*
+Fixture: `a11y:` keys with and without a variant prefix, owned by a decision, a fix, or nothing, one with a bound, one on `unmeasured`; a stored reading whose combination the prefix names, and one it does not; a mapping whose frame draws no layer of the key.
+Assert: the shape check takes rule, owner and reason and refuses an owner missing, a bound, live data and `unmeasured`; the prefix matches Figma's axes and the contract's props alike, and no other combination or rule; eval's leg counts the row waived and the component met; gate 6 asks no drawn layer of it.
+Runs: node tools/parity/test-waivers.mjs; node tools/parity/test-gates.mjs; node tools/component-contract/test-eval.mjs — "a11y: waiver"

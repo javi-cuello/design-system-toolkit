@@ -34,7 +34,7 @@ import { loadProject, scopeTargets, componentKindsOf } from './project.mjs';
 import { adapt, plan as planFor, carriers } from './adapt.mjs';
 import { diff, BAD } from './diff.mjs';
 import { measure } from './probe.mjs';
-import { asWaiver, staleAcross, looseBounds, appWaivers, recordExcused, translationsFor, translationRules, stale, exercises } from './waivers.mjs';
+import { asWaiver, staleAcross, looseBounds, appWaivers, recordExcused, translationsFor, translationRules, stale, exercises, a11yWaiver, a11yRuleOf } from './waivers.mjs';
 import { lessons, lessonsIndex, deviations, triage } from './lessons.mjs';
 import { forceState, releaseStates } from '../shared/cdp.mjs';
 import * as shots from './shots.mjs';
@@ -231,7 +231,7 @@ const pageText = new Map();
 /* What assistive technology is told at each variant a component renders, what axe-core finds and what Tab reaches
    (ax.mjs), judged against the specs and, where it has a page of that name, the knowledge base's kind: rows by
    `target|variant`, read in the first tier only (a tier is colours; axe's contrast is held to that tier alone). */
-const axRows = new Map(), axNoKind = new Map(), axAside = new Map(), axLook = [];
+const axRows = new Map(), axNoKind = new Map(), axAside = new Map(), axLook = [], axRan = new Set(), axWaived = new Map();
 const AX_WHY = { context: 'its context is its container\'s, judged in the container\'s render', 'no-node': 'the kind takes no node of its own' };
 /* The project's Component kinds (its context document's tables, kb-facts.mjs componentKinds): a set's kind as the
    descriptions skill reads it, the row before the name, so a set has one kind everywhere. */
@@ -246,6 +246,7 @@ async function accessibility(tab, j, scope) {
   // a set the project's Component kinds marks `none` is no interactive kind: nothing to hold it to, and nothing to say
   if (!kind && ax.kindRow(j.t.folder || j.t.name, KINDS)?.kind !== 'none') { const k = ax.slugOf(j.t.folder || j.t.name), was = axNoKind.get(k) || { renders: 0, nodes: 0 }; axNoKind.set(k, { renders: was.renders + 1, nodes: was.nodes + ((read.nodes || []).length) }); }
   const aside = [];
+  axRan.add(j.t.name);
   axRows.set(`${j.t.name}|${j.name}`, unread || ax.judge(read, kind ? ax.blocks()[kind] : null, variantValues(j.name), aside));
   // (what is judged elsewhere, counted by its reason and said once at the end, never a row: ax.mjs judge's `aside`)
   for (const a of aside) { const k = `${a.rule} (${AX_WHY[a.why] || a.why})`; const was = axAside.get(k) || { n: 0, at: new Set() }; was.n++; was.at.add(j.t.name); axAside.set(k, was); }
@@ -551,8 +552,16 @@ for (const [t, list] of byTarget) {
   for (const j of list) {
     const all = axRows.get(`${t.name}|${j.name}`) || [];
     if (!all.length) continue;
-    const { blocking: rows, look } = ax.splitRows(all);
+    const { blocking, look } = ax.splitRows(all);
     axRows.delete(`${t.name}|${j.name}`);
+    // (a row an accessibility waiver excuses at this variant is waived, and its key used, so gate 6 says one no row uses)
+    const own = (j.r && j.r.own) || {}, values = variantValues(j.name), rows = [];
+    for (const r of blocking) {
+      const ko = a11yWaiver(own, values, r.rule), k = ko || a11yWaiver(m.waivers, values, r.rule);
+      if (!k) { rows.push(r); continue; }
+      (ko && perVariant.get(own) ? perVariant.get(own) : decl).used.add(k);
+      axWaived.set(`${t.name}: ${k}`, (axWaived.get(`${t.name}: ${k}`) || 0) + 1);
+    }
     for (const r of look) axLook.push(`${t.name} ${j.name}: ${ax.rowLine(r)}`);
     if (!rows.length) continue;
     lines.push(`\n  ${t.name} ${j.name} — accessibility`);
@@ -579,6 +588,9 @@ if (axLook.length) say(`\naccessibility, needs a look (axe could not decide; rep
 if (axAside.size) say(`\naccessibility, judged elsewhere (not rows): ${[...axAside].map(([k, x]) => `${x.n} ${k} (${[...x.at].slice(0, 4).join(', ')}${x.at.size > 4 ? ', …' : ''})`).join('; ')}`);
 const staleMap = gates.staleMappings(mapped, drawn).filter((l) => !errors.size || ![...errors.keys()].some((k) => k.startsWith(l.split(':')[0] + '/')));
 if (staleMap.length) { say(`\nstale mapping — no variant draws: ${staleMap.join(', ')}`); failed += staleMap.length; }
+if (axWaived.size) say(`\naccessibility, waived (a ruling or a fix owed, the mapping's a11y: waivers): ${[...axWaived].map(([k, n]) => `${n} ${k}`).join('; ')}`);
+// (an accessibility waiver on a target whose accessibility leg did not run here, another tier's run, is unmeasured, not stale)
+for (const d of declarers) if (!axRan.has(d.name)) for (const k of Object.keys(d.declared || {})) if (a11yRuleOf(k) !== null) d.used.add(k);
 // A waiver is stale only when nothing that declares it used it (gate 6).
 const staleW = staleAcross(declarers.filter((d) => targets.includes(project.targets.find((t) => t.name === d.name))));
 if (staleW.length) {

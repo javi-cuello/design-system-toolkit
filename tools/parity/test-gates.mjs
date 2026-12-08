@@ -103,6 +103,10 @@ const found = waivers({ unusedFalse: unused, targets: [
     'Main > Title.color': { reason: 'r', decision: true, accepted: true },
   }),
 ] });
+// report 24f8c245: an a11y: waiver names a rule, no layer, so no frame has to draw one, and its shape is still held
+ok('an a11y: waiver is not refused for a layer no frame draws, and its shape is held',
+  (() => { const said = waivers({ targets: [target('chip', 'component', frameTree, { Main: 'main' }, { 'State=Press :: a11y:axe:color-contrast': { reason: 'ruled', decision: true }, 'a11y:unmeasured': { reason: 'r', decision: true } })] });
+    return said.length === 1 && /unmeasured never fails a run/.test(said[0]); })());
 // 2026-11-10: copy paths left on a renamed layer's old name asserted nothing
 ok('a copy, runtime or children path the frame does not draw, or no selector maps, is named; a mapped one passes, and children: true is a switch',
   (() => {

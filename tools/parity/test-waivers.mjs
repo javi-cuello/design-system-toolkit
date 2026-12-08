@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node tools/parity/test-waivers.mjs — from the toolkit root.
 import assert from 'node:assert/strict';
-import { translationsFor, translationRules, appWaivers, recordExcused, asWaiver, excuses, stale, staleAcross, checkWaiver, keyParts, looseBounds, exercises } from './waivers.mjs';
+import { translationsFor, translationRules, appWaivers, recordExcused, asWaiver, excuses, stale, staleAcross, checkWaiver, keyParts, looseBounds, exercises, a11yWaiver, a11yRuleOf } from './waivers.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -164,4 +164,17 @@ ok('a reason that puts the fix in the toolkit is filed under the toolkit', (() =
     && !('except' in translationsFor({ 'Main.height': { reason: 'bar', within: 1, except: 'mobile--*' } }, docs, 'desktop--home')['Main.height']));
 }
 ok('a translation is exercised by a row it excused or one past its bound, never by a match', exercises({ kind: 'waived', translated: true }) && exercises({ kind: 'differs' }) && exercises({ kind: 'present' }) && !exercises({ kind: 'match' }) && !exercises({ kind: 'waived' }));
+// report 24f8c245: an accessibility row a person ruled on had no waiver to hold it
+ok('an a11y: waiver names a rule and an owner, and takes no size, layer, live data or unmeasured',
+  shape('Feedback=Danger, State=Press :: a11y:axe:color-contrast', { reason: 'ruled', decision: true }) === '' && shape('a11y:unreachable', { reason: 'r', fix: 'code' }) === ''
+  && /no owner/.test(shape('a11y:axe:color-contrast', { reason: 'r' })) && /not waived/.test(shape('a11y:unmeasured', { reason: 'r', decision: true }))
+  && /takes no within/.test(shape('a11y:axe:color-contrast', { reason: 'r', decision: true, within: 2 })) && /no live data/.test(shape('a11y:missing', { reason: 'r', content: true }))
+  && /rules a number/.test(shape('a11y:missing', { reason: 'r', decision: 'unset' })) && /names the rule/.test(shape('a11y:', { reason: 'r', decision: true }))
+  && a11yRuleOf('State=Press :: a11y:axe:color-contrast') === 'axe:color-contrast' && a11yRuleOf('Box.color') === null);
+ok('an a11y: waiver excuses its rule at the variants its prefix names, spelt as Figma\'s axes or the contract\'s props, and nothing else',
+  (() => { const d = { 'Feedback=Danger, State=Press :: a11y:axe:color-contrast': { reason: 'r', decision: true }, 'a11y:unreachable': { reason: 'r', fix: 'code' } };
+    return a11yWaiver(d, { Size: 'lg', Feedback: 'Danger', State: 'Press' }, 'axe:color-contrast') === 'Feedback=Danger, State=Press :: a11y:axe:color-contrast'
+      && a11yWaiver(d, { size: 'lg', feedback: 'danger', showIcon: false, state: 'press' }, 'axe:color-contrast') !== null
+      && a11yWaiver(d, { Feedback: 'Danger', State: 'Rest' }, 'axe:color-contrast') === null && a11yWaiver(d, { Feedback: 'Danger', State: 'Press' }, 'axe:link-name') === null
+      && a11yWaiver(d, {}, 'unreachable') === 'a11y:unreachable'; })());
 console.log(`${n}/${n} passed`);

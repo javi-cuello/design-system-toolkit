@@ -77,6 +77,15 @@ Where a frame draws fewer rows than the page shows, the fixture shows the frame'
 
 In a full run, a bound, an `is` or an `'unset'` ruling that nothing used is stale, whoever owns it. Only live data keeps the exemption.
 
+### An accessibility row's waiver
+
+An accessibility row (gates.md *The accessibility leg*) is waived under the key `[Axis=Value, … :: ]a11y:<rule>`, the rule as the row names it (`axe:color-contrast`, `unreachable`, `missing`).
+
+- It excuses that rule's rows at the variants its prefix names, every variant without one. The run reads the prefix by Figma's axes, eval's leg by the contract's props, compared as words.
+- Its owner is `fix` or `decision: true`. A row has no size or layer, so it takes no bound, no layer and no live data.
+- `unmeasured` is no rule to waive: it never fails a run.
+- The run counts what it waived on its own line; eval's leg says it beside the rows. One no row uses is stale, as any waiver is. A run whose accessibility leg did not reach the target leaves it unmeasured, not stale.
+
 ### Globs and live data
 
 - A `*` in a key is read in `appWaivers` only, and refused elsewhere at load.
