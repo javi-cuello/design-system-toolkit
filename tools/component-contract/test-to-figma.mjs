@@ -1132,15 +1132,17 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   };
   // 2026-12-08: a variable hidden from publishing is never imported (Figma's desktop app never answers that import, and a
   // library's Banner waited on its spacing's until the drawing gave up): refused at once and said; one published is imported
-  const runHid = async (hiddenVars) => {
+  const runHid = async (hiddenVars, lent) => {
     const f = fakeFigma({ names: { 'k-layer': 'layer' } }), asked = [];
     const vr = f.figma.variables.importVariableByKeyAsync;
     f.figma.variables.importVariableByKeyAsync = (k) => (asked.push(k), vr(k));
-    const r = await runOffline(pluginCode(styled, { styles: { Body: 'k-body' }, vars: { layer: 'k-layer' }, hiddenVars }), f);
+    const r = await runOffline(pluginCode(styled, { styles: { Body: 'k-body' }, vars: { layer: 'k-layer' }, hiddenVars, lent }), f);
     if (r.error) throw new Error(r.error);
     return { asked, missing: r.missing || [] };
   };
   const hidV = await runHid(['k-layer']), pubV = await runHid([]);
+  const heldV = await runHid(['k-layer'], { 'k-layer': { id: 'V:k-layer', variable: true } });
+  ok('…while one hidden that the file holds is taken from it, never refused', !heldV.asked.includes('k-layer') && !heldV.missing.some((m) => /hidden from publishing/.test(m)), JSON.stringify(heldV));
   ok('a variable hidden from publishing is never imported, and said; one published is imported as before',
     !hidV.asked.includes('k-layer') && hidV.missing.some((m) => m === 'layer (hidden from publishing: no file can import it)') && pubV.asked.includes('k-layer') && !pubV.missing.some((m) => /hidden from publishing/.test(m)), JSON.stringify([hidV, pubV]));
   ok('…its key known from the tokens\' hidden names, among the keys the drawing wants',

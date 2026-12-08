@@ -1074,7 +1074,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (no beat on a timer while it waits: the claim's lapse (cloud-draw.mjs) outlasts a call, and a timer inside a cloud call broke
         // it, 2026-12-07)
         let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), __after(w.ms).then(() => null)]); clearTimeout(t);
-        if (r && 'v' in r) { if (kind === 'import') importSilence = 0; return r.v; } if (r) { if (kind === 'import') importSilence = 0; throw r.e; }
+        if (r && 'v' in r) { if (kind === 'import') importSilence = 0; return r.v; } if (r) { if (kind === 'import' && !(r.e && r.e.refused)) importSilence = 0; throw r.e; }
       }
     } finally { if (kind === 'import') importsOut--; }
     if (alone) importSilence++;
@@ -1109,10 +1109,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // under a second, 2026-12-07. A key the cloud did not answer is imported here, as before)
   const lent = (key, f) => { const x = K.lent && K.lent[key]; return x ? (x.variable ? figma.variables.getVariableByIdAsync(x.id) : x.style ? figma.getStyleByIdAsync(x.id) : figma.getNodeByIdAsync(x.id)).then((n) => (n && n.key === key ? n : f()), f) : f(); };
   const own = (key, f) => (ownKeys.has(key) ? Promise.resolve(ownKeys.get(key)) : lent(key, f));
-  // (a variable hidden from publishing, K.hiddenVars by its key, is never imported: no file can, and in Figma's desktop
+  // (a variable hidden from publishing, K.hiddenVars by its key, is never imported (its refusal not the library's answer): no file can, and in Figma's desktop
   // app that import never answers; one the file holds is taken from it, own, and any other is refused at once and said,
   // its token's own value drawn. atlassian's Banner waited on its spacing's space/075 until the drawing gave up, 2026-12-08)
-  const importVar = (key) => ((K.hiddenVars || []).includes(key) ? Promise.reject(new Error('hidden from publishing: no file can import it')) : figma.variables.importVariableByKeyAsync(key));
+  const importVar = (key) => ((K.hiddenVars || []).includes(key) ? Promise.reject(Object.assign(new Error('hidden from publishing: no file can import it'), { refused: true })) : figma.variables.importVariableByKeyAsync(key));
   // a key is a set's or a component's: both asked at once, the first that answers taken (asked one after the other, a
   // set import given a component's key was seen never to answer, neither resolving nor failing, and held the drawing)
   const either = (key) => own(key, () => new Promise((ok, no) => { let failed = 0; for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, () => { if (++failed === 2) no(new Error('neither a set nor a component by that key')); }); }));
@@ -1262,7 +1262,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (silent >= 3) { missing.add(`${n} (no answer: the library answered none of the last three)`); continue; }
     vars[n] = await tried(n, () => imp(n));
     // (one that failed outright is that variable's, not the library's silence)
-    silent = vars[n] ? 0 : missing.has(`${n} (no answer)`) ? silent + 1 : 0;
+    // (a refusal of one hidden from publishing is the plugin's, not the library answering: the count stands)
+    silent = vars[n] ? 0 : missing.has(`${n} (no answer)`) ? silent + 1 : (K.hiddenVars || []).includes(lib[n]) ? silent : 0;
   }
   // each text variable found up front too, under the same count of a library not answering
   const textVars = {};
