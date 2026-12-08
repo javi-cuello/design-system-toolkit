@@ -1169,17 +1169,23 @@ const unrecordedSeen = [];
    component. Listing every layer of the variant, hidden instance children among them, once per tree took a 41-component
    library's dropdown menu walk from 10 s to 494 s (0.123.0, 2026-12-08). */
 /** @type {any} */ let liveWithin = null;
-/** @param {any} n @param {string} want a layer among n's own, entering no instance below n */
-const amongOwn = (n, want) => {
-  for (const c of ('children' in n && n.children) || []) { if (c.id === want) return c; if (c.type !== 'INSTANCE') { const h = amongOwn(c, want); if (h) return h; } }
+/** @param {any} n @param {string} want a layer among n's own, entering no instance below n; with `slots`, an instance's
+    slots too, whose content its component places keeps its own bare id (the walk's slot counterparts, 0.112.0), read
+    only where n's own hold none of it, a review found */
+const amongOwn = (n, want, slots = false, inside = false) => {
+  for (const c of ('children' in n && n.children) || []) {
+    if (!inside && c.id === want) return c;
+    const h = c.type === 'INSTANCE' ? (slots ? amongOwn(c, want, true, true) : null) : amongOwn(c, want, slots, inside && c.type !== 'SLOT');
+    if (h) return h;
+  }
   return null;
 };
 /** @param {any} within @param {string} id */
 const ownLayer = (within, id) => {
   if (within.id === id) return within;
   const seg = id.startsWith('I') ? id.slice(1).split(';') : [id];
-  let at = amongOwn(within, seg[0]);
-  for (let i = 1; at && i < seg.length; i++) at = at.type === 'INSTANCE' ? amongOwn(at, `I${seg.slice(0, i + 1).join(';')}`) : null;
+  let at = amongOwn(within, seg[0]) || amongOwn(within, seg[0], true);
+  for (let i = 1; at && i < seg.length; i++) { const want = `I${seg.slice(0, i + 1).join(';')}`; at = at.type === 'INSTANCE' ? amongOwn(at, want) || amongOwn(at, want, true) : null; }
   return at;
 };
 /** @param {string} id */

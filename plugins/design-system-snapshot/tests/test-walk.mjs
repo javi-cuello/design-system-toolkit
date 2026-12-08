@@ -172,6 +172,12 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   const wi = within.children[0].children[0].children[0];
   ok("a flipped tree's counterparts, a nested one's composite address too, are found among its component's own layers, never asked of Figma by id",
     JSON.stringify(wi.overrides) === JSON.stringify(["height,name,width", "characters,fills"]) && !asked.length, JSON.stringify([wi.overrides, asked]));
+  // (a slot's content its component places keeps its bare id inside the nested instance's slot: found there too, from
+  // the address review; the bare Item found under the tab bar's slot, never asked of Figma)
+  { const bare = { ...cps.get("6:5"), children: [] }, comp2 = { ...comp, children: [{ ...cps.get("6:1"), children: [{ id: "I6:1;6:2", type: "SLOT", name: "Tabs slot", children: [bare] }] }] };
+    const found = await (async () => { asked.length = 0; const t2 = await flippedWalk(root, comp2); return t2.children[0].children[0].children[0]; })();
+    ok("…and a slot's content at its bare id, inside a nested instance's slot, is found there, never asked of Figma (its composite address, which no layer holds, is asked as before)",
+      found.overrides.some((o) => o.includes("width")) && !asked.includes("6:5"), JSON.stringify([found.overrides, asked])); }
   figma.getNodeByIdAsync = findById; delete figma.skipInvisibleInstanceChildren;
 }
 // review of report bf60b4b6: with the slot's host two levels down (A's component puts C in B's slot), the counterpart is
