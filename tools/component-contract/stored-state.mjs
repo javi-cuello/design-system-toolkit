@@ -49,7 +49,7 @@ export function storedGap(spec, contract, { textWidth = () => null, mainOf = () 
   for (const [k, l] of Object.entries((spec && spec.links) || {})) if (l && l.kind === 'visible' && Array.isArray(l.layers)) for (const [vk] of places) if (!vk.includes('/')) for (const segs of l.layers) {
     const at = `${vk}/${[].concat(segs).map(seg).join('/')}`, x = places.get(at);
     const prop = Object.values((contract && contract.props) || {}).find((q) => q && q.type === 'boolean' && q.figma === k);
-    if (x && x.up.some((u) => u.type === 'SLOT') && atDefault(prop, true, false) && variantKey(vk).split(', ').some((a) => a.toLowerCase() === `${seg(k)}=true`.toLowerCase())) shownInSlot.add(at);
+    if (x && x.up.some((u) => u.type === 'SLOT') && atDefault(prop, true, false) && variantKey(vk).split(', ').some((a) => { const [n, v] = a.split('='); return seg(n).toLowerCase() === seg(k).toLowerCase() && String(v).toLowerCase() === 'true'; })) shownInSlot.add(at);
   }
   // (a hugging slot whose drawn size differs from the stored one by exactly those layers of it the stored side shows and
   // the drawing does not, each with the gap before it; and its place where its parent centres it, moved by half that)
@@ -162,8 +162,9 @@ function staleTexts(node, up, textWidth) {
    contract's rows and the stored layers are held to (shown: present). */
 const atDefault = (prop, libraryShown, drawnShown) => !!prop && typeof prop.default === 'boolean' && drawnShown === prop.default && libraryShown !== prop.default;
 /* A stored main no instance of which Figma exposes: walked whole, its links none, no layer of any variant an exposed
-   instance. Null (not known) is never one. */
-export const unexposable = (m) => { if (!m || !Array.isArray(resolve(m).variants) || Object.keys(m.links || {}).length) return false; let any = false; const walk = (n) => { if (n.exposed) any = true; for (const c of n.children || []) walk(c); }; for (const v of resolve(m).variants) for (const c of v.children || []) walk(c); return !any; };
+   instance. Null (not known) is never one. Only a lone component, no variant axis: an instance of a variant set's
+   component exposes whatever its layers reference (probed 2026-12-08, the same fact). */
+export const unexposable = (m) => { if (!m || !Array.isArray(resolve(m).variants) || Object.keys(m.links || {}).length || Object.values(m.props || {}).some(Array.isArray)) return false; let any = false; const walk = (n) => { if (n.exposed) any = true; for (const c of n.children || []) walk(c); }; for (const v of resolve(m).variants) for (const c of v.children || []) walk(c); return !any; };
 const inSlot = (els, id, props = {}) => {
   const native = new Set(Object.values(props || {}).filter((p) => p && p.type === 'slot' && p.figma).map((p) => p.figma));
   for (let up = (els[id] || {}).parent; up; up = (els[up] || {}).parent) if ((els[up] || {}).kind === 'slot' && native.has(layerName(up, els[up], props))) return true;

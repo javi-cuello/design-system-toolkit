@@ -2095,13 +2095,21 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const c = { contract: 1, component: 'Slider', props: {}, anatomy: { root: { kind: 'container' }, track: { kind: 'instance', parent: 'root', component: 'Track' }, 'track/ind': { kind: 'instance', parent: 'track', component: 'Indicator', with: { Size: 'L' } } }, variants: [] };
   const ind = { component: 'Indicator', props: { size: { type: 'enum', values: ['s', 'l'], default: 's', figma: 'Size', figmaValues: ['S', 'L'] } }, anatomy: { root: { kind: 'container' } }, variants: [] };
   const M = (n) => ({ Track: main, Indicator: ind })[n] || null;
-  const spec = (links) => ({ name: 'Indicator', ...(links && { links }), variants: [{ name: 'Size=S', type: 'COMPONENT', children: [{ name: 'Label', type: 'TEXT' }] }] });
+  // (a lone component: one of a variant set exposes whatever its layers reference, the same fact's second probe)
+  const spec = (links, extra = {}) => ({ name: 'Indicator', props: { Label: 'TEXT' }, ...(links && { links }), variants: [{ name: 'Indicator', type: 'COMPONENT', children: [{ name: 'Label', type: 'TEXT' }] }], ...extra });
   const tokens = { _meta: { plugin: '0.122.0' } }, row = { library: 'L', drawn: 'S' };
   const g = (links, t = tokens) => { const x = gapOf(c, M, undefined, { tokens: t, specOf: (m) => (m.component === 'Indicator' ? spec(links) : null) })('track/ind.with.Size', row); if (x) seenGaps.add(x); return x; };
   ok('stored-unexposable: an override on an exposed instance whose main references none of its props is the library\'s; one whose main does, or a store walked before links, ours',
     g(null) === 'stored-unexposable' && g({ Label: { kind: 'characters', layers: [['Label']] } }) === 'exposed-unforwarded' && g(null, { _meta: { plugin: '0.90.1' } }) === 'exposed-unforwarded', [g(null), g({ Label: {} })]);
-  const { storedGap: sg1 } = await import('./stored-state.mjs');
+  const { storedGap: sg1, unexposable } = await import('./stored-state.mjs');
+  const { mainEntryOf } = await import('./eval.mjs'), lib = { a: { folder: 'a', component: 'Ind', figma: { key: 'K1' } }, b: { folder: 'b', component: 'Ind', figma: { key: 'K2' } } };
+  ok('…its main found by key, never the first of two that share its name',
+    mainEntryOf(lib, { instanceOf: 'Ind', instanceOfKey: 'K2' }).folder === 'b' && mainEntryOf(lib, { instanceOf: 'Ind' }) === null && mainEntryOf({ a: lib.a }, { instanceOf: 'Ind / Size=S' }).folder === 'a');
+  ok('…never a main with a variant axis, one with an exposed instance inside, or none known',
+    !unexposable(spec(null, { props: { Size: ['S', 'L'] }, variants: [{ name: 'Size=S', type: 'COMPONENT', children: [] }, { name: 'Size=L', type: 'COMPONENT', children: [] }] }))
+    && !unexposable(spec(null, { variants: [{ name: 'Indicator', type: 'COMPONENT', children: [{ name: 'Dot', type: 'INSTANCE', exposed: true }] }] })) && !unexposable(null) && unexposable(spec(null)));
   const storedGap = (...a) => { const f = sg1(...a); return (at, r) => { const x = f(at, r); if (x) seenGaps.add(x); return x; }; };
+  ok('…and a stored exposure whose main is not known stays ours', storedGap({ name: 'Slider', variants: [{ name: 'Size=S', type: 'COMPONENT', children: [{ name: 'Ind', type: 'INSTANCE', exposed: true, instanceOf: 'Indicator', children: [] }] }] }, { anatomy: {} }, { mainOf: () => null, linksKnown: true })('Size=S/Ind.exposed', { library: true, drawn: null }) === null);
   const sg = storedGap({ name: 'Slider', variants: [{ name: 'Size=S', type: 'COMPONENT', children: [{ name: 'Ind', type: 'INSTANCE', exposed: true, instanceOf: 'Indicator', children: [] }, { name: 'Box', type: 'FRAME' }] }] }, { anatomy: {} }, { mainOf: () => spec(null), linksKnown: true });
   ok('…and its stored exposure, drawn unexposed, set aside as the same gap; another row of the same component still ours',
     sg('Size=S/Ind.exposed', { library: true, drawn: null }) === 'stored-unexposable' && sg('Size=S/Box.w', { library: 10, drawn: 12 }) === null

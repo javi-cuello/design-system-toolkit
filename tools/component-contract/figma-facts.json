@@ -301,9 +301,9 @@
     },
     {
       "id": "expose-needs-property-reference",
-      "fact": "A nested instance can be exposed (isExposedInstance = true) only where its main component's layers reference one of its component properties or it exposes a nested instance of its own: a main that declares a property no layer references refuses the exposure.",
+      "fact": "A nested instance of a lone component (no variant set) can be exposed (isExposedInstance = true) only where the component's layers reference one of its component properties or it exposes a nested instance of its own: one that declares a property no layer references refuses the exposure. An instance of a variant set's component is exposed whatever its layers reference (its variant properties suffice): no variant set refuses it.",
       "status": "checked",
-      "source": "a scripted probe on a temporary page of a library file through the Desktop Bridge: an instance of a main declaring a TEXT property its text did not reference threw \"in set_isExposedInstance: Can only expose instances that have exposed nested instances or children with component property references.\"; the same main with the text linked to the property exposed; the page removed after",
+      "source": "a scripted probe on a temporary page of a library file through the Desktop Bridge: an instance of a main declaring a TEXT property its text did not reference threw \"in set_isExposedInstance: Can only expose instances that have exposed nested instances or children with component property references.\"; the same main with the text linked to the property exposed; a second probe the same day, on three two-variant sets (variants only, an unreferenced TEXT property, a referenced one), exposed all three; each page removed after",
       "on": "2026-12-08"
     }
   ]
