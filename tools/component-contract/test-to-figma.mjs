@@ -1262,9 +1262,20 @@ delete globalThis.figma;
     const first = await drawHeld(null, { 'V:a': cur, 'V:old': old }), last = await drawHeld(null, { 'V:old': old, 'V:a': cur });
     ok('…a key two copies share binds the copy of the name asked for, in either order the file lists them', JSON.stringify(first) === '["V:a"]' && JSON.stringify(last) === '["V:a"]', JSON.stringify([first, last]));
     // (review: two copies, neither of the name: the one of the lowest id in either order, never the last met)
-    const ren = twin('V:z', 'Surface/x (old)'), ren2 = twin('V:b', 'Surface/x (older)');
-    const o1 = await drawHeld(null, { 'V:z': ren, 'V:b': ren2 }), o2 = await drawHeld(null, { 'V:b': ren2, 'V:z': ren });
-    ok('…two copies, neither of the name: the same copy in either order, by id', JSON.stringify(o1) === '["V:b"]' && JSON.stringify(o2) === '["V:b"]', JSON.stringify([o1, o2])); }
+    const ren = twin('V:20', 'Surface/x (old)'), ren2 = twin('V:3', 'Surface/x (older)');
+    const o1 = await drawHeld(null, { 'V:20': ren, 'V:3': ren2 }), o2 = await drawHeld(null, { 'V:3': ren2, 'V:20': ren });
+    ok('…two copies, neither of the name: the same copy in either order, by id, and said', JSON.stringify(o1) === '["V:3"]' && JSON.stringify(o2) === '["V:3"]', JSON.stringify([o1, o2]));
+    // (two of the same name: the lowest id by number, V:9 before V:10, in either order, and said)
+    const n9 = twin('V:9', 'Surface/x'), n10 = twin('V:10', 'Surface/x');
+    const s1 = await drawHeld(null, { 'V:10': n10, 'V:9': n9 }), s2 = await drawHeld(null, { 'V:9': n9, 'V:10': n10 });
+    ok('…two of the name asked for: the lowest id by number in either order', JSON.stringify(s1) === '["V:9"]' && JSON.stringify(s2) === '["V:9"]', JSON.stringify([s1, s2]));
+    // (and each said in the drawing's missing, read where the stand-in draws to the end)
+    const said = async (locals) => (await drawnOffline({ contract: 1, component: 'Chip', props: {}, variants: [], anatomy: { root: { kind: 'container', background: 'Surface/x' } } }, { ownFile: true, vars: { 'Surface/x': 'k-a' }, values: { 'Surface/x': '#ff0000' } }, { locals })).missing;
+    const m1 = JSON.stringify(await said([ren, ren2])), m2 = JSON.stringify(await said([n10, n9])), m0 = JSON.stringify(await said([n9]));
+    ok('…and said: none of the name, or two of it, each with the copy bound; one of the name, nothing', m1.includes('none of that name') && m1.includes('V:3') && m2.includes('2 of that name') && m2.includes('V:9') && !m0.includes('copies in this file'), [m1, m2, m0]);
+    // (one copy under the key, of another name: the file's own copy of the key, as before, and nothing said)
+    const r1 = twin('V:r', 'Surface/x (renamed)'), one = await drawHeld(null, { 'V:r': r1 }), mr = JSON.stringify(await said([r1]));
+    ok('…one copy of another name: the key\'s one copy, nothing said', JSON.stringify(one) === '["V:r"]' && !mr.includes('copies in this file'), JSON.stringify([one, mr])); }
   { const part = (collections) => bare({ t: { kind: 'text', parent: 'root', color: 'Text/inverse', collections: { 'Text/inverse': collections } } });
     const names = { 'k-brand': 'Brand:Text/inverse', 'k-color': 'Color:Text/inverse' }, keys = { vars: { 'Text/inverse': 'k-brand' }, held: { 'Color\0Text/inverse': 'k-color' } };
     const listed = await drawnOffline(part(['Brand', 'Color']), keys, { names }), named = await drawnOffline(part('Color'), keys, { names });

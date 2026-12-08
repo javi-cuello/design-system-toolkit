@@ -308,7 +308,8 @@ export const sayFrozen = (label, counts) => { const all = Object.entries(counts)
 /* The type of variable Figma takes on a field (the plugin API's setBoundVariable): visible a BOOLEAN, characters a STRING, a paint's
    or effect's colour a COLOR, every other node field a FLOAT. A variable of another type is refused, as Figma refuses it. */
 export const typeOfField = (f) => (f === 'visible' ? 'BOOLEAN' : f === 'characters' ? 'STRING' : f === 'color' ? 'COLOR' : 'FLOAT');
-export function fakeFigma({ known = {}, names = {}, families = [], types = {} } = {}) {
+export function fakeFigma({ known = {}, names = {}, families = [], types = {}, locals = [] } = {}) {
+  // (`locals`: variables the file holds itself, each { id, key, name, resolvedType, … }, as getLocalVariablesAsync gives them)
   // (a variable whose key `types` does not name is taken on any field: its type is not known here)
   const typed = (f, v) => { const t = types[v && v.key]; if (t && t !== typeOfField(f)) throw new Error(`in setBoundVariable: Variable of type ${t} cannot be bound to ${f}, which takes ${typeOfField(f)}`); };
   let ids = 0;
@@ -619,8 +620,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {} } 
     },
     combineAsVariants: (cs, parent) => { const s = remember(mk('COMPONENT_SET')); for (const c of cs) { c.__set('variantProperties', Object.fromEntries(String(c.name).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2))); s.appendChild(c); } if (parent) parent.appendChild(s); return s; },
     variables: {
-      importVariableByKeyAsync: async (key) => variable(key), getVariableByIdAsync: async (id) => (typeof id === 'string' && id.startsWith('V:') ? variable(id.slice(2)) : null),
-      getLocalVariablesAsync: async () => [], getVariableCollectionByIdAsync: async (id) => ({ id, name: id, modes: [], defaultModeId: 'M:0' }),
+      importVariableByKeyAsync: async (key) => variable(key), getVariableByIdAsync: async (id) => locals.find((x) => x.id === id) || (typeof id === 'string' && id.startsWith('V:') ? variable(id.slice(2)) : null),
+      getLocalVariablesAsync: async () => locals, getVariableCollectionByIdAsync: async (id) => ({ id, name: id, modes: [], defaultModeId: 'M:0' }),
       setBoundVariableForPaint: (p, f, v) => (typed('color', v), { ...p, boundVariables: { ...(p.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
       setBoundVariableForEffect: (e, f, v) => (typed('color', v), { ...e, boundVariables: { ...(e.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
       createVariableAlias: (v) => ({ type: 'VARIABLE_ALIAS', id: v.id }),

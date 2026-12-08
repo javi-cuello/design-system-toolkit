@@ -1290,13 +1290,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   const vars = {};
   // side by side, then once more one at a time for any that went unanswered side by side
-  // (two copies or more and none of the name asked for: the one of the lowest id, whatever order the file lists them in,
-  // and said: which copy the library means is not known, §D 15)
+  // (two copies or more and not exactly one of the name asked for: the one of the lowest id, its numbers compared as
+  // numbers, whatever order the file lists them in, and said: which copy the library means is not known, §D 15)
+  const idOrder = (a, b) => { const x = String(a.id).match(/\d+/g) || [], y = String(b.id).match(/\d+/g) || []; for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = Number(x[i] ?? -1) - Number(y[i] ?? -1); if (d) return d; } return 0; };
   const named = (n) => {
-    const xs = sameKey.get(lib[n]) || [], hit = xs.find((x) => x.name === n);
-    if (hit || xs.length < 2) return hit;
-    missing.add(`${n} (${xs.length} copies in this file under its key, none of that name (${xs.map((x) => x.name).join(', ')}): bound to the first by id)`);
-    return [...xs].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0];
+    const xs = sameKey.get(lib[n]) || [], hits = xs.filter((x) => x.name === n);
+    if (hits.length === 1 || (!hits.length && xs.length < 2)) return hits[0];
+    const pool = hits.length ? hits : xs, pick = [...pool].sort(idOrder)[0];
+    missing.add(`${n} (${xs.length} copies in this file under its key, ${hits.length ? `${hits.length} of that name` : `none of that name (${xs.map((x) => x.name).join(', ')})`}: bound to the lowest id, ${pick.id})`);
+    return pick;
   };
   const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : named(n) ? Promise.resolve(named(n)) : own(lib[n], () => importVar(lib[n])));
   await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), __after(8000).then(() => null)]) : null; }));
