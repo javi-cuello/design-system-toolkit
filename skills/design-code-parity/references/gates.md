@@ -31,6 +31,18 @@ For the gates that need no browser, run:
 node tools/parity/gates.mjs --repo <dir>
 ```
 
+### The accessibility leg
+
+The run also holds each rendered component to what assistive technology and Tab are told (`tools/parity/ax.mjs`). It runs axe-core's WCAG A and AA rules, Tab's reach and the combination's states. Where the knowledge base has a page of the component's name, it also holds the component to that kind.
+
+Every row fails the run but one kind. What axe could not decide is an `unmeasured` row: contrast over an image, or an id rule it leaves to review. It is reported apart on every run as needing a look and never fails the run, by the person's ruling. It is said, never passed (toolkit-standard §D 15); a real failure still blocks.
+
+What the component cannot cause is said beside the rows, never as one:
+- an item whose required context is its container's, such as a tab measured alone where its kind owns no tablist;
+- a kind that takes no node of its own, such as a badge or a hidden spinner.
+
+Where no kind says whether a component owns an item's context, that item is `unmeasured`.
+
 ## Gate 1 · Snapshot at the latest release
 
 The snapshot is at the latest release of both files.

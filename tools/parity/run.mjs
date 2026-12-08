@@ -231,7 +231,7 @@ const pageText = new Map();
 /* What assistive technology is told at each variant a component renders, what axe-core finds and what Tab reaches
    (ax.mjs), judged against the specs and, where it has a page of that name, the knowledge base's kind: rows by
    `target|variant`, read in the first tier only (a tier is colours; axe's contrast is held to that tier alone). */
-const axRows = new Map(), axNoKind = new Map(), axAside = new Map();
+const axRows = new Map(), axNoKind = new Map(), axAside = new Map(), axLook = [];
 const AX_WHY = { context: 'its context is its container\'s, judged in the container\'s render', 'no-node': 'the kind takes no node of its own' };
 /* The project's Component kinds (its context document's tables, kb-facts.mjs componentKinds): a set's kind as the
    descriptions skill reads it, the row before the name, so a set has one kind everywhere. */
@@ -546,13 +546,18 @@ for (const [t, list] of byTarget) {
     fail(dom.missed.length, `${dom.missed.length} rendered elements no mapped layer measures`);
   }
   // What it tells assistive technology, and what Tab reaches: each row a fact of the knowledge base's it breaks.
+  // (what axe could not decide is said apart as needing a look and never fails the run: the person's ruling
+  // 2026-12-08, design-code-parity gates.md *The accessibility leg*; every other row fails it)
   for (const j of list) {
-    const rows = axRows.get(`${t.name}|${j.name}`) || [];
+    const all = axRows.get(`${t.name}|${j.name}`) || [];
+    if (!all.length) continue;
+    const { blocking: rows, look } = ax.splitRows(all);
+    axRows.delete(`${t.name}|${j.name}`);
+    for (const r of look) axLook.push(`${t.name} ${j.name}: ${ax.rowLine(r)}`);
     if (!rows.length) continue;
     lines.push(`\n  ${t.name} ${j.name} — accessibility`);
     for (const r of rows) lines.push(`    ${ax.rowLine(r)}`);
     fail(rows.length, `${rows.length} accessibility row(s) at ${j.name}: ${rows[0].detail}`);
-    axRows.delete(`${t.name}|${j.name}`);
   }
   // (a target none of whose assertions matched, every row waived or none measured, compared nothing: never green)
   if (closeTarget(mine, before)) { lines.push(`\n  ${t.name}\n    unmeasured ${NOTHING_MATCHED}`); failed += 1; }
@@ -570,6 +575,7 @@ say(`\n${matched} assertions matched, ${translated} translated, ${waived} waived
 if (appMatched || appWaived) say(`and on the running app beside their stories: ${appMatched} matched, ${appWaived} waived`);
 // (said, never passed: a component no knowledge-base page is the kind of has nothing to be held to, §D 15)
 if (axNoKind.size) say(`\naccessibility, the kind unmeasured: no KB fact for ${axNoKind.size} kind(s) (knowledge/ui/components has no page of the name; the spec's rules ran): ${[...axNoKind].map(([k, x]) => `${k} (${x.renders} renders, ${x.nodes} nodes)`).join(', ')}`);
+if (axLook.length) say(`\naccessibility, needs a look (axe could not decide; reported, never failing the run): ${axLook.length} row(s)\n${axLook.slice(0, 40).map((l) => `  ${l}`).join('\n')}${axLook.length > 40 ? `\n  … ${axLook.length - 40} more` : ''}`);
 if (axAside.size) say(`\naccessibility, judged elsewhere (not rows): ${[...axAside].map(([k, x]) => `${x.n} ${k} (${[...x.at].slice(0, 4).join(', ')}${x.at.size > 4 ? ', …' : ''})`).join('; ')}`);
 const staleMap = gates.staleMappings(mapped, drawn).filter((l) => !errors.size || ![...errors.keys()].some((k) => k.startsWith(l.split(':')[0] + '/')));
 if (staleMap.length) { say(`\nstale mapping — no variant draws: ${staleMap.join(', ')}`); failed += staleMap.length; }

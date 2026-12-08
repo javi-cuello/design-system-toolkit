@@ -22,6 +22,7 @@
  *                           knowledge base has none (then only the spec's rules run); `combo` the combination's props;
  *                           what is judged elsewhere pushed to `aside`, said beside the rows (an item whose context
  *                           the component neither renders nor owns, a kind that takes no node)
+ *   splitRows(rows)         { blocking, look }: what fails a run, and what axe could not decide, reported apart
  *
  * The spec's rules run on every component. axe's, each a row `axe:<id>`, with the knowledge-base fact it bears on
  * where there is one (AXE_FACTS, a citation table: the rule is axe's, the fact id the page's). And three axe cannot see,
@@ -292,7 +293,7 @@ export function judge(read, block, combo = {}, aside = null) {
     if (CONTEXT_RULES.includes(v.id) && outside(p, roleAt(p), `axe:${v.id}`, `axe-core ${v.id}`, factOfAxe(v.id))) continue;
     row(`axe:${v.id}`, p, `axe-core ${v.id}`, factOfAxe(v.id));
   }
-  // (what axe could not decide is unmeasured, §D 15: a row, never a pass)
+  // (what axe could not decide is unmeasured, §D 15: a row, never a pass; splitRows keeps it from failing a run)
   for (const v of read.incomplete || []) for (const p of v.paths) row('unmeasured', p, `axe-core ${v.id} could not decide`, factOfAxe(v.id));
   // (held only where a node present is in a role that takes the state, by aria-query: a checkbox drawn "Selected" is
   // checked, which the word does not say, so no selected is asked of it)
@@ -346,6 +347,10 @@ export function judge(read, block, combo = {}, aside = null) {
   }
   return rows;
 }
+
+/* A read's rows split by whether they fail a run: what axe could not decide (`unmeasured`) is reported apart as
+   needing a look and never fails it (the person's ruling 2026-12-08, design-code-parity gates.md); every other row does. */
+export const splitRows = (rows) => ({ blocking: rows.filter((r) => r.rule !== 'unmeasured'), look: rows.filter((r) => r.rule === 'unmeasured') });
 
 /* One line for a row, as parity and eval print it. */
 export const rowLine = (r) => `${r.rule.padEnd(11)} ${r.path ? `${r.path}: ` : ''}${r.detail}${r.fact ? ` (${r.fact})` : ''}`;

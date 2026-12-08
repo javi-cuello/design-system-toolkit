@@ -4,7 +4,7 @@
 // Tab. The Chrome half skips with exit 77 where there is none.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { judge, kindOf, blocks, statesSaid, a11yRead, a11ySource, A11Y_SOURCE, RULES, STATES, AXE_FACTS } from './ax.mjs';
+import { judge, splitRows, kindOf, blocks, statesSaid, a11yRead, a11ySource, A11Y_SOURCE, RULES, STATES, AXE_FACTS } from './ax.mjs';
 import { TAGS } from '../ui-check/axe.mjs';
 import { factIds } from '../shared/kb-facts.mjs';
 import { launch, newPage, attach, navigate, findChrome } from '../shared/cdp.mjs';
@@ -57,6 +57,8 @@ ok('what axe could not decide is an unmeasured row, never a pass', rules(judge({
   ok('and unreached when the control is not', rules(judge({ ...date, tab: [] }, null)) === 'unreachable');
   const shown = [];
   ok('a spinner whose picture is neither hidden nor named shows a node: its missing status is a row, not aside', rules(judge({ nodes: [node({ path: 'svg:nth-of-type(1)', role: 'img', focusable: false })], tab: [], axe: [] }, B.spinner, {}, shown)).split(',').includes('missing') && !shown.length, JSON.stringify(shown));
+  const { blocking, look } = splitRows(judge({ nodes: [], tab: [], axe: [{ id: 'button-name', paths: ['b'] }], incomplete: [{ id: 'duplicate-id-aria', paths: ['i'] }] }, null));
+  ok('what axe could not decide needs a look and fails no run; a violation does (the person\'s ruling 2026-12-08)', blocking.length === 1 && blocking[0].rule === 'axe:button-name' && look.length === 1 && look[0].rule === 'unmeasured', JSON.stringify({ blocking, look }));
 }
 ok('the read cache\'s question carries the rules axe is asked by value: another TAGS is another question', A11Y_SOURCE.includes(JSON.stringify(TAGS)) && a11ySource([...TAGS, 'best-practice']) !== A11Y_SOURCE);
 

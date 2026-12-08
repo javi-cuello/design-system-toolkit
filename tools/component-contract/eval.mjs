@@ -1293,12 +1293,12 @@ export function diff(now, accepted = {}, nowCauses = {}, accCauses = {}) {
    `a11y`, parity/ax.mjs a11yRead) judged against the specs (axe-core, Tab, the combination's states) and the knowledge base's kind of the component's
    name (ax.mjs judge). A component no kind is named for is judged by the specs alone and its kind counted unmeasured;
    one read before the leg is unmeasured (§D 15). `readings` { leg: dir },
-   `folders` the scope. Returns { leg: { met, judged, rows: { rule: n }, noKind, noFact: { kind: n }, unread, elsewhere, failing: [folder] } }. Tested by
+   `folders` the scope. Returns { leg: { met, judged, rows: { rule: n }, noKind, noFact: { kind: n }, unread, elsewhere, look, failing: [folder] } }. Tested by
    test-eval.mjs. */
 export async function accessibilityOf(readings, folders, contractOf = () => null) {
   const AX = await import('../parity/ax.mjs'), blocks = AX.blocks(), out = {};
   for (const [leg, dir] of Object.entries(readings)) {
-    const o = out[leg] = { met: 0, judged: 0, rows: {}, noKind: 0, unread: 0, failing: [], noFact: {}, elsewhere: 0 };
+    const o = out[leg] = { met: 0, judged: 0, rows: {}, noKind: 0, unread: 0, failing: [], noFact: {}, elsewhere: 0, look: 0 };
     for (const f of folders) {
       let r; try { r = JSON.parse(fs.readFileSync(path.join(dir, `${f}.json`), 'utf8')); } catch { continue; }
       const kind = AX.kindOf((contractOf(f) || {}).component || f, blocks) || AX.kindOf(f, blocks);
@@ -1311,14 +1311,17 @@ export async function accessibilityOf(readings, folders, contractOf = () => null
       const rows = r.a11y.flatMap((x) => (x.unread ? [{ rule: 'unread' }] : AX.judge(x, kind ? blocks[kind] : null, x.when, aside)));
       o.elsewhere += aside.length;
       o.judged++;
-      if (!rows.length) { o.met++; continue; }
+      // (what axe could not decide is counted apart, needing a look, and never makes a component failing: AX.splitRows)
+      const { blocking, look } = AX.splitRows(rows);
+      o.look += look.length;
+      if (!blocking.length) { o.met++; continue; }
       o.failing.push(f);
-      for (const x of rows) o.rows[x.rule] = (o.rows[x.rule] || 0) + 1;
+      for (const x of blocking) o.rows[x.rule] = (o.rows[x.rule] || 0) + 1;
     }
   }
   return out;
 }
-export const accessibilityLine = (label, leg, o) => `${label} ${leg} accessibility: ${o.met} of ${o.judged} judged break no rule at any combination read${Object.keys(o.rows).length ? `; rows ${Object.entries(o.rows).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([k, n]) => `${n} ${k}`).join(', ')} (${o.failing.slice(0, 5).join(', ')}${o.failing.length > 5 ? ', …' : ''})` : ''}${o.noKind ? `; kind unmeasured for ${o.noKind}, no KB fact for ${Object.entries(o.noFact).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ')}` : ''}${o.unread ? `; unmeasured ${o.unread} read before the accessibility leg` : ''}${o.elsewhere ? `; ${o.elsewhere} judged elsewhere (an item whose context is its container's, a kind that takes no node)` : ''}`;
+export const accessibilityLine = (label, leg, o) => `${label} ${leg} accessibility: ${o.met} of ${o.judged} judged break no rule at any combination read${Object.keys(o.rows).length ? `; rows ${Object.entries(o.rows).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([k, n]) => `${n} ${k}`).join(', ')} (${o.failing.slice(0, 5).join(', ')}${o.failing.length > 5 ? ', …' : ''})` : ''}${o.noKind ? `; kind unmeasured for ${o.noKind}, no KB fact for ${Object.entries(o.noFact).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ')}` : ''}${o.unread ? `; unmeasured ${o.unread} read before the accessibility leg` : ''}${o.look ? `; ${o.look} need a look (axe could not decide)` : ''}${o.elsewhere ? `; ${o.elsewhere} judged elsewhere (an item whose context is its container's, a kind that takes no node)` : ''}`;
 
 export function report(label, { legs }, fields, byCause) {
   for (const [leg, cs] of Object.entries(legs)) {
