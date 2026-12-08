@@ -7,7 +7,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { holdsLock, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC } from './eval.mjs';
+import { holdsLock, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine } from './eval.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
@@ -2388,6 +2388,12 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
   const out = 'card: drawing\nError: no story for card\n    at x (y.mjs:1:1)\n(node:42) [DEP0190] DeprecationWarning: something\n(Use `node --trace-deprecation ...` to show where the warning was created)\n';
   const last = outputLines(out).find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l));
   ok('a Node warning never names a failed read', last === 'Error: no story for card', last);
+  // Report: a0ad7e06 — a thrown error's own fields print after its stack; the message names the failure, not the last field
+  const dump = "button: drawing\nfile:///x/from-code.mjs:9\n    throw e;\n    ^\n\nReadStopped: components-split-button--playground: an animation still ran after 3 s, so the read stopped\n    at read (hosts.mjs:1:1)\n    at async main (from-code.mjs:2:2) {\n  what: 'components-split-button--playground',\n  refused: true\n}\n\nNode.js v26.14.0\n";
+  const why = failureLine(outputLines(dump), 'split-button');
+  ok('a failed read is named by the error\'s message, never a field printed after its stack', /^ReadStopped: components-split-button--playground: an animation still ran/.test(why), why);
+  ok('a failure with no error line still falls back to its last line', failureLine(outputLines('drawing\nsomething broke here\n'), 'x') === 'something broke here');
+  ok('its own summary line comes first', failureLine(outputLines('Error: deep\ncard: not drawn, no story\n'), 'card') === 'card: not drawn, no story');
 }
 // pinned, on real keys (review of eb38e4351): selfKeys' `own` and figmaInputs' `contracts` on a registered project move
 // with each of the project's own inputs (a placed component's contract, one placed by nothing (an unscoped sheet's),

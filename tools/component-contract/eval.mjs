@@ -101,6 +101,10 @@ export { hashOf };
 export const accountSpent = (line) => String(line || '').includes(`refused: ${ACCOUNT_SPENT}`);
 export const ACCOUNT_RC = 3; // chosen: above the 1 of a failed draw and the 2 of a refused run, so drawAll tells it apart
 export const outputLines = (out) => String(out || '').trim().split('\n').filter((l) => !/^\(node:\d+\) |^\(Use `node --trace-/.test(l)).reverse();
+/* The line that says why a read failed, from outputLines' (last first): its own summary line, else the error's message
+   (a class name, a colon: `ReadStopped: …`, `TypeError: …`), else the last line that is not a stack frame. Node prints a thrown error's own
+   fields after its stack (`  refused: true`, `  what: '…'`), so the last line alone named a field, never the cause. */
+export const failureLine = (lines, folder) => lines.find((l) => l.startsWith(`${folder}:`)) || lines.find((l) => /^[A-Z][A-Za-z]+: \S/.test(l)) || lines.find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l)) || '';
 /* When each reading was taken, of which contract: <home>/round-trip/taken.json, { self|second|figma: { <component>: { hash,
    kept?, inputs?, own?, reader?, chrome?, toolkit? } } }: a self or second reading also the hash of its inputs (selfInputs),
    of the project's own inputs alone (selfKeys `own`), of the reader's code (readerCode) and the Chrome major it was read
@@ -1797,7 +1801,7 @@ export async function readSelf(where, label, only, second = false, { changed = f
       // output's last)
       const said = !ok && e.code === 3 ? lines.find((l) => /\[refused: [^\]]+\]\s*$/.test(l)) : null;
       const kind = !ok && e.code === 3 ? (said ? said.match(/\[refused: ([^\]]+)\]\s*$/)[1] : 'no kind said') : null;
-      const last = said || lines.find((l) => l.startsWith(`${folder}:`)) || lines.find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l)) || '';
+      const last = said || failureLine(lines, folder);
       console.log(`${folder}: ${ok ? last.split(' — ')[0] : `not read — ${last}`}`);
       kinds.push(kind);
       if (kind) refusals[folder] = { kind, message: last };
