@@ -1115,6 +1115,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // the scratch file is the library file): a key the file holds is taken from the file, as an import by key answers
   // only a published one. Filled below, one kind at a time and each under `tried`, before any import is asked
   const ownKeys = new Map();
+  // (every copy the file holds of one key, as the own-file walk meets them: two copies of a library's collection give
+  // one variable two copies under one key, an older one renamed ("color/text/subtlest ⚠️ Potential deprecation") beside
+  // the current one. The token asked for by its name takes the copy of that name, never whichever copy the walk met
+  // first: atlassian's page layout drew its text in the renamed copy, 2026-12-08)
+  const sameKey = new Map(), meet = (x) => { if (x && x.key) sameKey.set(x.key, [...(sameKey.get(x.key) || []).filter((y) => y.id !== x.id), x]); };
   // the variable collections the library's own component sets explicit modes of, on any of its layers (an instance's
   // too), in its own file: a mode whose collection the tokens do not hold (one another library publishes, its variables
   // hidden) is found there by its name, as the library itself sets it. atlassian's Link set its icon's "Icon color
@@ -1165,7 +1170,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const LAYERS = 100000;
     // each kind on its own, so one listing that stalls or fails (listing a library's variables has hung) costs only
     // its own keys, which are then imported as before
-    const keep = (xs) => { for (const x of xs || []) if (x && x.key) ownKeys.set(x.key, x); };
+    const keep = (xs) => { for (const x of xs || []) if (x && x.key) { meet(x); ownKeys.set(x.key, x); } };
     // not under `tried`: a listing is never a token unbound, which refuses a patch. Each runs to its end: one cut short at
     // a time drew with what it had reached, which a slower machine reached less of (two copies of a variable, a mode's
     // collection, chosen by machine speed). One that fails stops the drawing and names itself; one Figma leaves
@@ -1194,7 +1199,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (a name the component does not bind is never found: it keeps the walk going, not the key lookups' waits)
       // (the walk's one bound is its layers: past it the drawing fails, naming it, never binds from the part it reached)
       const keysDone = () => !want.size, done = () => keysDone() && !wantNames.size;
-      const take = (x) => { if (x && want.has(x.key)) { ownKeys.set(x.key, x); want.delete(x.key); } };
+      const take = (x) => { meet(x); if (x && want.has(x.key)) { ownKeys.set(x.key, x); want.delete(x.key); } };
       // (each name's candidates among the component's own layers, never a placed instance or its insides, which can bind
       // another library's variable of that name; two of one name is one the snapshot's key decides, else left to it)
       const seen = boundAll;
@@ -1281,7 +1286,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   const vars = {};
   // side by side, then once more one at a time for any that went unanswered side by side
-  const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : own(lib[n], () => importVar(lib[n])));
+  const named = (n) => (sameKey.get(lib[n]) || []).find((x) => x.name === n);
+  const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : named(n) ? Promise.resolve(named(n)) : own(lib[n], () => importVar(lib[n])));
   await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), __after(8000).then(() => null)]) : null; }));
   // three in a row with no answer: the library is not answering this file, and each more would cost 16 s (a drawing of
   // thirty variables outran its nine minutes); the rest are said as not bound

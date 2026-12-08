@@ -1208,14 +1208,14 @@ delete globalThis.figma;
   // own file: its paint is bound to that collection's variable, never the first by name (a stand-in for Figma's file
   // that draws the set as far as its parts, every paint bound recorded)
   const painted = [];
-  const drawHeld = async (collections) => {
+  const drawHeld = async (collections, twins) => {
     let ids = 0; painted.length = 0;
     const node = (type, extra = {}) => new Proxy({ id: `N:${++ids}`, type, name: type, children: [], fills: [], strokes: [], effects: [], removed: false, layoutMode: 'NONE', width: 10, height: 10, x: 0, y: 0, ...data(),
       appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); }, remove() { this.removed = true; }, resize(w, h) { this.width = w; this.height = h; },
       findAll: () => [], findAllWithCriteria: () => [], findOne: () => null, setBoundVariable() {}, ...extra },
     { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|reset|swap|clear)[A-Z]/.test(k) ? () => undefined : undefined) });
     const v = (id, key, col) => ({ id, key, name: 'Surface/x', variableCollectionId: col, remote: false, resolvedType: 'COLOR', valuesByMode: {} });
-    const vars = { 'V:a': v('V:a', 'k-a', 'C:a'), 'V:b': v('V:b', 'k-b', 'C:b') }, cols = { 'C:a': 'Brand', 'C:b': 'Size' };
+    const vars = twins || { 'V:a': v('V:a', 'k-a', 'C:a'), 'V:b': v('V:b', 'k-b', 'C:b') }, cols = { 'C:a': 'Brand', 'C:b': 'Size' };
     const tag = node('COMPONENT', { name: 'Tag', key: 'tagkey', createInstance: () => node('INSTANCE', { name: 'Tag', mainComponent: tag, componentProperties: {}, getMainComponentAsync: async () => tag }) });
     const pg = node('PAGE', { name: 'Chip' }), rt = { children: [pg], ...data(), findAllWithCriteria: () => [], findAll: () => [] };
     rt.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '1');
@@ -1235,6 +1235,13 @@ delete globalThis.figma;
     JSON.stringify(await drawHeld('Size')) === '["V:b"]');
   // covers to-figma: var-color
   ok('…one that says no collection, or a list of them, binds the name\'s own', JSON.stringify(await drawHeld(null)) === '["V:a"]' && JSON.stringify(await drawHeld(['Brand', 'Size'])) === '["V:a"]');
+  // 2026-12-08: two copies of one variable under one key in the library's own file, an older one renamed beside it: the
+  // token asked for by its name takes the copy of that name, whichever the file lists first (atlassian's page layout drew
+  // its text in the copy renamed "⚠️ Potential deprecation")
+  { const twin = (id, name) => ({ id, key: 'k-a', name, variableCollectionId: 'C:a', remote: true, resolvedType: 'COLOR', valuesByMode: {} });
+    const cur = twin('V:a', 'Surface/x'), old = twin('V:old', 'Surface/x ⚠️ Potential deprecation');
+    const first = await drawHeld(null, { 'V:a': cur, 'V:old': old }), last = await drawHeld(null, { 'V:old': old, 'V:a': cur });
+    ok('…a key two copies share binds the copy of the name asked for, in either order the file lists them', JSON.stringify(first) === '["V:a"]' && JSON.stringify(last) === '["V:a"]', JSON.stringify([first, last])); }
   { const part = (collections) => bare({ t: { kind: 'text', parent: 'root', color: 'Text/inverse', collections: { 'Text/inverse': collections } } });
     const names = { 'k-brand': 'Brand:Text/inverse', 'k-color': 'Color:Text/inverse' }, keys = { vars: { 'Text/inverse': 'k-brand' }, held: { 'Color\0Text/inverse': 'k-color' } };
     const listed = await drawnOffline(part(['Brand', 'Color']), keys, { names }), named = await drawnOffline(part('Color'), keys, { names });
