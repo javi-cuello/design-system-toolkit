@@ -339,6 +339,8 @@ library_or_skip() { LIB=$(has_library "$1"); case $? in 0) return 0;; 1) skip "$
 s_structure() {
     label=$1
     step "page structure: $label"
+    # a code-only project (no design) has no site: not applicable; one that cannot be read is said
+    LIB=$(has_library "$label"); case $? in 3) echo "not applicable: no design"; return 0;; 2) bad "$label: $LIB"; return 0;; esac
     OUT=$(node tools/docs-site/check-structure.mjs --project "$label" 2>&1)
     [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | sed -n '1p;$p' | sed 's/^/  /'; } || bad "$(printf '%s\n' "$OUT" | sed -n '1p'; printf '%s' "$OUT" | sed '1d' | tail -20)"
 }
@@ -912,8 +914,10 @@ steps_list() {
     UNREAD=
     HOMES=$(node tools/snapshot/projects.cjs homes) || UNREAD=homes
     while IFS="$TAB" read -r label home; do
+        # built from this tree for every project, never only where the service built a live site: a machine
+        # it never built one on judged nothing there (the system MCP still reads the live site)
+        [ -n "$label" ] && l chrome s_structure "$label" "$home"
         [ -f "$home/site/index.html" ] || continue
-        l chrome s_structure "$label" "$home"
         l "project:$label" s_mcp "$label" "$home"
     done <<EOF
 $HOMES

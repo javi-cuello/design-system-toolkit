@@ -54,12 +54,14 @@ export default defineConfig({
   // site being served.
   outDir: process.env.DOCS_OUT || project.site,
   // Its own Vite cache per project: two projects building at once shared one
-  // and failed renaming it (ENOTEMPTY).
-  cacheDir: join('node_modules', `.vite-${project.id}`),
+  // and failed renaming it (ENOTEMPTY). Under this checkout's .astro, never
+  // node_modules: a worktree's node_modules is a link to the main checkout's, so
+  // a land's build and the dashboard service's build of one project would share it.
+  cacheDir: join('.astro', `vite-${project.id}`),
   // The project's public folder carries its fonts, so specimens render in the
   // faces the product ships. A design-only project has none, and specimens
   // fall back to the system face.
   ...(project.public && { publicDir: project.public }),
   integrations: [serve()],
-  vite: { server: { fs: { allow: ['.', project.root] } }, cacheDir: join('node_modules', `.vite-${project.id}`) },
+  vite: { server: { fs: { allow: ['.', project.root] } }, cacheDir: join('.astro', `vite-${project.id}`) },
 });

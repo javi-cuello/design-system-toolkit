@@ -147,11 +147,12 @@ export async function check(site, pages = PAGES) {
 }
 
 /** Where the project's site was read from: its repo's commit, and whether its tree has changes beside it. */
-export function projectAt(home) {
-  const git = (...a) => spawnSync('git', ['-C', home, ...a], { encoding: 'utf8' });
+export function projectAt(repo) {
+  const git = (...a) => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
   const head = git('rev-parse', '--short', 'HEAD');
   if (head.status !== 0) return 'in no git repo';
-  return `at ${head.stdout.trim()}${git('status', '--porcelain', '--', '.').stdout.trim() ? ' with uncommitted changes' : ''}`;
+  // the whole repo: the site reads tokens, previews and icons outside the project's folder too
+  return `at ${head.stdout.trim()}${git('status', '--porcelain').stdout.trim() ? ' with uncommitted changes' : ''}`;
 }
 
 /** The project's site, built from this tree into a throwaway folder (removed on exit); its commit said first. */
@@ -159,14 +160,17 @@ function buildHere(label) {
   if (!label) { console.error('usage: node tools/docs-site/check-structure.mjs --project <label>'); process.exit(2); }
   const layout = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, label);
   if (!layout || layout.error) { console.log(`${label}: cannot be read: ${layout ? layout.error : 'no layout'}`); process.exit(1); }
-  console.log(`${label} ${projectAt(path.dirname(layout.site))}, its site built from this tree`);
+  console.log(`${label} ${projectAt(layout.repo || path.dirname(layout.site))}, its site built from this tree`);
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'structure-'));
+  // a whole built site: removed on every way out a signal leaves (a SIGKILL past the step's ceiling aside)
   process.on('exit', () => fs.rmSync(out, { recursive: true, force: true }));
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(130));
   const here = path.dirname(fileURLToPath(import.meta.url));
   const r = spawnSync(process.execPath, [path.join(here, 'build.mjs')], { cwd: here, encoding: 'utf8', env: { ...process.env, DOCS_PROJECT: label, DOCS_OUT: out } });
   if (r.status !== 0) {
     console.log(`  the site does not build from this tree (exit ${r.status}):`);
-    for (const l of `${r.stdout}\n${r.stderr}`.split('\n').filter((l) => /error/i.test(l)).slice(0, 8)) console.log(`  ${l}`);
+    // the last lines Astro printed, where its error is: a route named "error-message" matches /error/ long before it
+    for (const l of `${r.stdout}\n${r.stderr}`.split('\n').filter((l) => l.trim()).slice(-12)) console.log(`  ${l}`);
     process.exit(1);
   }
   return out;
@@ -175,7 +179,10 @@ function buildHere(label) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   let site = process.argv[2];
   if (!site) { console.error('usage: node tools/docs-site/check-structure.mjs <site dir> | --project <label>'); process.exit(2); }
-  if (site === '--project') site = buildHere(process.argv[3]);
+  const built = site === '--project';
+  if (built) site = buildHere(process.argv[3]);
+  // a site this tree built with no home page is a finding: "not run" is only for a site nobody built
+  if (built && !fs.existsSync(path.join(site, 'index.html'))) { console.log('  the site built from this tree has no index.html'); process.exit(1); }
   if (!fs.existsSync(path.join(site, 'index.html'))) { console.log(`not run: no built site at ${path.relative(TOOLKIT, site) || site}`); process.exit(0); }
   const problems = await check(site);
   for (const p of problems) console.log(`  ${p}`);
