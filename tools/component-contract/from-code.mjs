@@ -104,6 +104,11 @@ export function showsNothing(value, others, at) {
   return others.some((o) => Object.keys(at(o)).some((id) => !here.has(id)));
 }
 export const slotMark = (code) => `slot·${code}·here`;
+/* A paired element's path without its positions: its anchor (the path's first step, a class of its own) and its own tag,
+   any depth apart. The path is taken from one render, so a prop that adds a wrapper between them (a label wrapped in a
+   stack where an info icon is set, report 40323c22) loses it; this finds it again, where it alone matches. Null where
+   the path has no steps to drop. */
+export const looseSelector = (sel) => { const steps = String(sel).split(' > '); if (steps.length < 2) return null; const own = steps[steps.length - 1].replace(/:nth-of-type\(\d+\)/g, ''); return `${steps[0]} ${own}`; };
 
 const sameColour = (a, b) => { const x = parseColour(a), y = parseColour(b); return !!x && !!y && x.slice(0, 3).every((v, i) => Math.abs(v - y[i]) <= 1) && Math.abs(x[3] - y[3]) <= 0.01; };
 
@@ -4058,6 +4063,9 @@ async function main() {
       // arg whose value says "focus": a word is no proof the code drew a ring
       const focused = forcedFocus(L.pseudoOf, args.__state);
       const room = roomOf(asked);
+      // the walk's root at this combination: its path, else the same element found apart from its positions where it
+      // alone matches (looseSelector), else the path, which then draws nothing and says so
+      const loose = looseSelector(rootSel), rootAt = loose ? await call(L.tab, ([s, l]) => (document.querySelector(s) || document.querySelectorAll(l).length !== 1 ? s : l), [rootSel, loose]) : rootSel;
       // the design at the combination read, expanded once where a part asks it
       let here = null;
       const drawnHere = () => here || (here = figmaContract ? expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf(asked) }) : {});
@@ -4068,7 +4076,7 @@ async function main() {
         const up = root.parentElement; if (!up) return;
         // (as a block of that width, whatever the story's wrapper lays out)
         Object.assign(up.style, { display: 'block', width: `${w}px`, minWidth: '0', maxWidth: 'none', padding: '0' });
-      }, [rootSel, L.container, !L.root, room]);
+      }, [rootAt, L.container, !L.root, room]);
       // a text entry the design draws as two texts (to-code's entryOf): the <input> is its Placeholder until it holds a
       // value, then its Value; the ids, for the walk
       const entry = figmaContract ? (await import('./to-code.mjs')).entryOf(figmaContract) : null, entryIds = entry ? [entry.placeholder, entry.value] : null;
@@ -4423,8 +4431,8 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
-      if (!raw) throw new Error(`${rootSel} drew nothing with ${JSON.stringify(args)}`);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
+      if (!raw) throw new Error(`${rootAt} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),
       // to-figma's one row for it, its children's order compared in the design's direction (ranked)
