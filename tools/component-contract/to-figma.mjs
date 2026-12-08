@@ -3687,7 +3687,7 @@ export const walkedWhole = async (once) => {
   if (live && live.unanswered) live = await once();
   if (live && live.unanswered) {
     const where = (live.unread || []).slice(0, 3).map((u) => `${u.kind} ${u.id}`).join(', ');
-    throw Object.assign(new Error(`refused: Figma busy: the walk of the drawn set left ${live.unanswered} read(s) unanswered twice (${where}); it was not measured`), { unanswered: [`the walk of the drawn set (no answer: ${live.unanswered} read(s) given up on, twice)`] });
+    throw Object.assign(new Error(`refused: Figma busy: the walk of the drawn set left ${live.unanswered} read(s) unanswered twice (${where}); it was not measured`), { unanswered: [`the walk of the drawn set (no answer: ${live.unanswered} read(s) given up on, twice${where ? `: ${where}` : ''})`] });
   }
   return live;
 };

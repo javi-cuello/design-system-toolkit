@@ -2641,7 +2641,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     let n = 0; const whole = await walkedWhole(async () => (++n === 1 ? { unanswered: 3, unread: [{ id: '1:2', kind: 'main component' }] } : { components: [1] }));
     ok('walkedWhole: a walk that gave up on a layer is read once more, and the whole one taken', n === 2 && whole && !whole.unanswered && whole.components.length === 1, n);
     let m = 0, said = null; await walkedWhole(async () => { m++; return { unanswered: 2, unread: [{ id: '1:2', kind: 'main component' }] }; }).catch((e) => { said = e; });
-    ok('walkedWhole: given up on twice, it is refused as Figma busy, never measured', m === 2 && said && /Figma busy/.test(said.message) && said.unanswered && /main component 1:2/.test(said.message), said && said.message);
+    ok('walkedWhole: given up on twice, it is refused as Figma busy, never measured', m === 2 && said && /Figma busy/.test(said.message) && said.unanswered && /main component 1:2/.test(said.message) && /twice: main component 1:2\)/.test(said.unanswered[0]), said && said.message);
     let k = 0; await walkedWhole(async () => { k++; return { components: [] }; });
     ok('walkedWhole: a whole walk is read once', k === 1, k);
   }
