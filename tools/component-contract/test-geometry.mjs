@@ -138,6 +138,8 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   lib.variants[0].children[0].overrides = ['fills,height,name,width', 'fillStyleId,fills,fontSize'];
   drawn.variants[0].children[0].overrides = ['height,name,width'];
   ok('an instance\'s overrides list is bookkeeping, no row', geometry(lib, drawn).length === 0, geometry(lib, drawn)); }
+{ const lib = copy(library), drawn = copy(library); lib.variants[0].children[0].foreign = true;
+  ok('the walk\'s foreign mark on an instance is bookkeeping, no row', geometry(lib, drawn).length === 0, geometry(lib, drawn)); }
 // a set the library lays out as a grid is drawn by hand at its size (placeVariants): its size held, its layout not
 { const one = (set) => ({ name: 'G', set, variants: [{ name: 'A=p', type: 'COMPONENT', w: 10, h: 10 }] });
   const grid = { w: 200, h: 100, layout: 'GRID', pad: [0, 0, 0, 0], gap: 0, wrap: false, align: 'MIN/MIN' };

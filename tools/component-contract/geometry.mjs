@@ -27,7 +27,9 @@ export const TOLERANCE = 0.01;
 const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'index', 'name', 'children',
   // an instance's overrides: the fields Figma marks as touched, names only, no values (code.js); a value set equal to
   // the main's still marks one, and every value it could hide is compared on its own field (parity's adapt.mjs agrees)
-  'overrides']);
+  'overrides',
+  // the walk's mark on an instance of another library's component it walked inside for that alone (code.js 0.124.0)
+  'foreign']);
 // (a row's place is read by `/` and `.`: a name holding them keeps one segment)
 export const seg = (s) => String(s).replace(/[/.]/g, '_');
 

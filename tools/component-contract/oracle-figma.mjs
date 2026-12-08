@@ -610,6 +610,7 @@ function diffTree(walked, stored, restRoot, t) {
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       // REST silent on a field the walk states: skipped, by name (an instance's corner smoothing, which the plugin API
       // reads through to its component; an ellipse's radius; whether strokes take room; sizing on a vector)
+      if (!(k in a) && k === 'foreign') { t.skip('foreign: the walk\'s own mark, REST silent'); continue; }
       if (!(k in a) && (k === 'strokesInLayout' || k === 'sizing' || (k === 'smoothing' && f.type === 'INSTANCE') || (k === 'radius' && f.type === 'ELLIPSE'))) { t.skip(`${k}: REST silent`); continue; }
       // (a vector's corners rounded vertex by vertex, mixed: no one radius REST states)
       if (!(k in a) && k === 'radius' && o.radius === 'mixed') { t.skip('radius: mixed per vertex, REST silent'); continue; }

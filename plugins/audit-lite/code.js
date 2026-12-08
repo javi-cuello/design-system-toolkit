@@ -3112,13 +3112,19 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // that main, so a reader had no layers to read its insides from, and one side of a comparison recorded them (for an
     // override that happened to exist) while the other had none (a flag's icon, a page layout's logo and buttons: their
     // layers read as missing on one side, 2026-12-08). Figma's own flag, read off the main.
+    // Bounded: FOREIGN_BUDGET layers a run inside such instances walked for that alone; past it one is left bare and said
+    // (in `unreadable`, once a component), never cut silently. `foreign: true` marks the one walked for it, so the store
+    // tells a snapshot taken before it apart by that mark alone.
     let foreign = false;
-    try { foreign = !!(mc && mc.remote); } catch (e) { /* a main Figma cannot read now: by overrides alone */ }
-    if ((overrides.length || walkWhole || exposing || flips > 1 || foreign) && depth < 12) {
+    try { foreign = !!(mc && mc.remote); } catch (e) { const name = (owner || n).name; if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: message(e) }); }
+    const forForeign = foreign && !(overrides.length || walkWhole || exposing || flips > 1);
+    if (forForeign && foreignLeft <= 0) { const name = componentName(owner); if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: `another library's component left bare: the run's ${FOREIGN_BUDGET} layers inside such instances were spent` }); }
+    else if ((overrides.length || walkWhole || exposing || flips > 1 || foreign) && depth < 12) {
       if (overrides.length || walkWhole) o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
       const kids = [];
       for (const c of kidsOf(n)) kids.push(await walk(c, depth + 1, undefined, true));
       o.children = kids;
+      if (forForeign) { o.foreign = true; const size = (x) => (x.children || []).reduce((a, c) => a + 1 + size(c), 0); foreignLeft -= size(o); }
     }
     return o;
   }
@@ -3563,6 +3569,9 @@ function propLinks(roots, keys) {
 // the sets the last walk could not read, each with Figma's reason (a set Figma itself holds in error: conflicting
 // variant names), sent beside the components so the store says them rather than the walk stopping on the first
 /** @type {{ name: string, page?: string, reason: string }[]} */ let unreadable = [];
+// (measured 2026-12-08 through the bridge: a library file's components hold 30 861 layers inside 7 202 instances of
+// other libraries' components, the largest 272; another's, 74. The budget covers the first whole, and bounds the rest)
+const FOREIGN_BUDGET = 50000; let foreignLeft = FOREIGN_BUDGET;
 /** @type {Map<string, string>|null} */ let localKeys = null;
 async function preferredName(/** @type {any} */ x) {
   const key = typeof x === 'string' ? x : x && x.key;
@@ -3595,7 +3604,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
   cutShort = null;
   let walkedHere = 0;
   // a run names from the file as it is now: a component renamed since the last run is read again
-  localKeys = null; prefNames.clear(); unreadable = [];
+  localKeys = null; prefNames.clear(); unreadable = []; foreignLeft = FOREIGN_BUDGET;
   // a preferred value's name its caller already has (PREF_NAMES, key → name, null for a key that names nothing: the
   // round trip asks Figma's cloud, which answers a deleted component's key "not found" at once) is taken as given and
   // never imported here: Figma's desktop app left such an import unanswered twice and the walk of three components
