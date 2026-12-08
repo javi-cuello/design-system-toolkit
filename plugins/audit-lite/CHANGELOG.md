@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.20] - 2026-12-08
+### Changed
+- The knowledge base's component pages it carries hold file upload, so the scan gives a set of that kind its kind checks.
+
 ## [0.25.19] - 2026-12-08
 ### Changed
 - The context template it carries says a Component kinds row may take Kind `none`, and a nested part's name in Name (figma-context-capture 3.4.1); its Component kinds reader reads a dash as `none`; the scanner raises a Name line naming a nested part the set no longer has (figma-components-audit 2.64.1).

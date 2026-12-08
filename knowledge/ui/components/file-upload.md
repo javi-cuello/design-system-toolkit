@@ -73,7 +73,7 @@ A file upload is the control a person picks files with: the native file input, t
 
 **Accessibility**
 - [required] 2.5.7: the trigger opens the picker in one press. 2.1.1: the same from the keyboard. 1.4.11: where the zone is the control, its border meets 3:1. 4.1.3: files added by a drop are announced.
-- [required] In Figma: figma-standard rule 31 (rest, drag-over, disabled and error draw differently) and rule 32.
+- [required] In Figma: figma-standard rule 31 (rest, drag-over, disabled and error draw differently) and figma-standard rule 32.
 
 **Build**
 - [required] The zone listens for `dragover` and `drop` and feeds the same input or queue the trigger feeds, one upload script shared by every page (code-standard rule 36). Drag-over has no pseudo-class, so script sets a data hook, `data-dragover` (or React Aria's `data-drop-target`), while a drag is over it (code-standard rule 6).
@@ -111,6 +111,9 @@ A file upload is the control a person picks files with: the native file input, t
 
 ## Alignment with code
 
+**Structure**
+- [moderate] Code splits what one Figma set may draw: Carbon ships the button uploader and the drop container as two components, React Aria `FileTrigger` and `DropZone` (sources above); GOV.UK ships one component whose script adds the zone. One set with `Show drop zone` maps to the two where the library splits them, recorded in the mapping.
+
 **Mapping**
 - [required] Each Figma axis maps to one attribute, property or pseudo-class, recorded once (code-standard rules 9 and 10; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
 
@@ -124,6 +127,10 @@ A file upload is the control a person picks files with: the native file input, t
   | Trigger text | Carbon `buttonLabel`; the button's content |
   | Multiple | `multiple`; React Aria `allowsMultiple` |
   | Accepted types | `accept`; React Aria `acceptedFileTypes` |
+
+**States**
+- [moderate] The browser sets hover, focus and `:disabled`; script sets the drag-over hook and the status text after a pick or a drop ([drop zone](#drop-zone)). React Aria marks its zone `data-hovered`, `data-focus-visible`, `data-drop-target` and `data-disabled` (DropZone source, above).
+- [weak] Code reaches drag-over only while a file is held over the zone, so the frame is drawn because no screenshot of the running page catches it at rest.
 
 **Differences**
 - [contested] Which element takes focus, the native input or a button standing in for it ([the input and its trigger](#the-input-and-its-trigger)); the Figma drawing is the same, the mapping records which. A project on the enhanced build records Part `trigger` in its Component kinds row, since the facts' first part is the native input.
