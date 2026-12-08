@@ -13,6 +13,7 @@ export const STORED_GAPS = {
   'stored-line-room': 'room of at most a 1 px stroke that a hugging frame including strokes in layout keeps for its unturned centre-stroked lines, which no frame drawn through the plugin API gives (figma-fact:line-stroke-room-not-drawable): the library\'s stored layout',
   'stored-lone-centred': 'a lone child a frame spacing its children between stores centred, which Figma now places at the start of any frame drawn (figma-fact:space-between-lone-child-stored-centred): the library\'s stored layout',
   'stored-text-measure': 'an auto-width text an instance stores at a width its words no longer take, which Figma measures anew, as the component\'s own layers store the same words, once a drawing sets them (figma-fact:instance-text-keeps-stale-measure): the library\'s stored measure',
+  'stored-unexposable': 'a nested instance the library stores exposed whose main references none of its own properties and exposes no instance, which Figma refuses to expose (figma-fact:expose-needs-property-reference): the library\'s stored exposure',
   'stored-slot-link': 'a text inside a slot linked to a text property, which Figma refuses on a slot\'s sublayer and drops on a move into one (figma-fact:slot-sublayer-refuses-links, figma-fact:slot-property-on-frame-drops-links), so the drawing holds the property\'s default words, and a part a boolean shows there its default visibility (with the slot\'s hug and centred place that move by it)',
 };
 
@@ -34,16 +35,21 @@ function placesOf(spec) {
 const elementsOf = (contract) => Object.assign({}, ...[contract.anatomy || {}, ...((contract.variants || []).map((v) => v.add || {}))]);
 
 /* (at, row) -> the stored gap that excuses it, or null. */
-export function storedGap(spec, contract, { textWidth = () => null } = {}) {
+/* `mainOf(node)`: a stored instance's main's spec, or null; `linksKnown`: the store was walked by a release that records a
+   prop's links (0.90.2 on), so a main with none references none of its properties. */
+export function storedGap(spec, contract, { textWidth = () => null, mainOf = () => null, linksKnown = false } = {}) {
   if (!spec || !contract) return () => null;
   const places = placesOf(spec), els = elementsOf(contract);
   const padSum = (pad, ix) => (Array.isArray(pad) && ix.every((i) => typeof pad[i] === 'number') ? pad[ix[0]] + pad[ix[1]] : null);
   // (the stored layers a boolean shows or hides inside a slot, by the place a geometry row names them, and a slot's
   // own place: the walk's links, a layer path from each variant's root)
+  // (each held to the boolean the contract declares for that link, by its Figma name: only where that boolean's default
+  // hides the layer and the variant shows it, its name flipped True there, is the layer drawn at the default)
   const shownInSlot = new Set();
   for (const [k, l] of Object.entries((spec && spec.links) || {})) if (l && l.kind === 'visible' && Array.isArray(l.layers)) for (const [vk] of places) if (!vk.includes('/')) for (const segs of l.layers) {
     const at = `${vk}/${[].concat(segs).map(seg).join('/')}`, x = places.get(at);
-    if (x && x.up.some((u) => u.type === 'SLOT')) shownInSlot.add(at);
+    const prop = Object.values((contract && contract.props) || {}).find((q) => q && q.type === 'boolean' && q.figma === k);
+    if (x && x.up.some((u) => u.type === 'SLOT') && atDefault(prop, true, false) && variantKey(vk).split(', ').some((a) => a.toLowerCase() === `${seg(k)}=true`.toLowerCase())) shownInSlot.add(at);
   }
   // (a hugging slot whose drawn size differs from the stored one by exactly those layers of it the stored side shows and
   // the drawing does not, each with the gap before it; and its place where its parent centres it, moved by half that)
@@ -67,6 +73,9 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
     // so the drawing holds it at its default; the layer stored shown and drawn absent, and the slot's hug and place that
     // moved by it)
     if (p && !field && shownInSlot.has(where) && row.library && row.drawn == null) return 'stored-slot-link';
+    // (an instance stored exposed that Figma will not expose: its main references none of its properties, in no variant,
+    // and exposes no instance of its own. A slider's value indicator, 2026-12-08)
+    if (p && field === 'exposed' && row.library === true && !row.drawn && linksKnown && p.node.type === 'INSTANCE' && p.node.exposed === true && unexposable(mainOf(p.node))) return 'stored-unexposable';
     if (p && (field === 'h' || field === 'w' || field === 'x' || field === 'y') && slotShift(where, row, field)) return 'stored-slot-link';
     if (p && (field === 'h' || field === 'w')) {
       const n = p.node, ax = AXIS[field], sizing = String(n.sizing || '').split('/')[ax.sizing];
@@ -116,7 +125,7 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
     // (a part inside a slot a boolean shows, drawn at that boolean's default: shown where the default hides it, or hidden
     // where it shows it; the visibility link Figma would not keep)
     const shows = e && !field && inSlot(els, where, contract.props) && Object.values(contract.props || {}).find((x) => x && x.type === 'boolean' && (x.shows || []).includes(where));
-    if (shows && (row.drawn == null) === !shows.default && (row.library == null) === !!shows.default) return 'stored-slot-link';
+    if (shows && atDefault(shows, row.library != null, row.drawn != null)) return 'stored-slot-link';
     // (a text a property sets inside a slot, drawn with that property's default words: the link Figma would not keep)
     const prop = e && field === 'content' && typeof row.library === 'string' && (/^\{([^{}]+)\}$/.exec(row.library) || [])[1];
     if (prop && inSlot(els, where, contract.props) && ((contract.props || {})[prop] || {}).type === 'string' && row.drawn === String(contract.props[prop].default)) return 'stored-slot-link';
@@ -149,6 +158,12 @@ function staleTexts(node, up, textWidth) {
 // (a native slot only: the drawing makes one where a slot property of the component names the layer (to-figma's
 // createSlot, by layerName), and any other slot a frame, whose texts it links as any; a link missing there is the
 // drawing's, never Figma's refusal. An independent review found the excuse covered those too, 2026-12-07)
+/* A part a boolean shows, drawn at the boolean's default where the library shows it otherwise: the one shape both the
+   contract's rows and the stored layers are held to (shown: present). */
+const atDefault = (prop, libraryShown, drawnShown) => !!prop && typeof prop.default === 'boolean' && drawnShown === prop.default && libraryShown !== prop.default;
+/* A stored main no instance of which Figma exposes: walked whole, its links none, no layer of any variant an exposed
+   instance. Null (not known) is never one. */
+export const unexposable = (m) => { if (!m || !Array.isArray(resolve(m).variants) || Object.keys(m.links || {}).length) return false; let any = false; const walk = (n) => { if (n.exposed) any = true; for (const c of n.children || []) walk(c); }; for (const v of resolve(m).variants) for (const c of v.children || []) walk(c); return !any; };
 const inSlot = (els, id, props = {}) => {
   const native = new Set(Object.values(props || {}).filter((p) => p && p.type === 'slot' && p.figma).map((p) => p.figma));
   for (let up = (els[id] || {}).parent; up; up = (els[up] || {}).parent) if ((els[up] || {}).kind === 'slot' && native.has(layerName(up, els[up], props))) return true;
@@ -161,4 +176,4 @@ const lineRoom = (n) => !!n.layout && String(n.sizing || '').split('/')[1] === '
 // (the walk records no stroke weight it does not bind: the room is held to Figma's default 1 px, never more)
 const ROOM = 1.01;
 /* Every predicate's own text, for the measure's definition hash (eval.mjs definitionSource). */
-export const STORED_SOURCE = [storedGap, lineRoom, inSlot, placesOf, elementsOf, close, textSig, textWidths, staleTexts].map(String).concat(String(ROOM), JSON.stringify(AXIS));
+export const STORED_SOURCE = [storedGap, atDefault, unexposable, lineRoom, inSlot, placesOf, elementsOf, close, textSig, textWidths, staleTexts].map(String).concat(String(ROOM), JSON.stringify(AXIS));

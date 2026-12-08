@@ -2089,6 +2089,23 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && gapOf(c, M(false))('item/sw.with.Toggled', { library: 'True', drawn: 'False' }) === 'unexposed-override'
     // (review of 2026-11-27: only where the reading drew the item's own prop there; another drawn is code's, a difference)
     && gapOf(c, M(true))('item/sw.with.Toggled', { library: 'True', drawn: 'Maybe' }) === null && gapOf(c, M(false))('item/sw.with', { library: { Toggled: 'True' }, drawn: { Toggled: 'Maybe' } }) === null); }
+// 2026-12-08: an exposed instance Figma will not expose, its main referencing none of its props
+// (figma-fact:expose-needs-property-reference), is the library's stored state, never ours to forward; one whose main does, ours
+{ const main = { component: 'Track', props: {}, anatomy: { root: { kind: 'container' }, ind: { kind: 'instance', parent: 'root', component: 'Indicator', with: { Size: 'S' }, exposed: true } }, variants: [] };
+  const c = { contract: 1, component: 'Slider', props: {}, anatomy: { root: { kind: 'container' }, track: { kind: 'instance', parent: 'root', component: 'Track' }, 'track/ind': { kind: 'instance', parent: 'track', component: 'Indicator', with: { Size: 'L' } } }, variants: [] };
+  const ind = { component: 'Indicator', props: { size: { type: 'enum', values: ['s', 'l'], default: 's', figma: 'Size', figmaValues: ['S', 'L'] } }, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const M = (n) => ({ Track: main, Indicator: ind })[n] || null;
+  const spec = (links) => ({ name: 'Indicator', ...(links && { links }), variants: [{ name: 'Size=S', type: 'COMPONENT', children: [{ name: 'Label', type: 'TEXT' }] }] });
+  const tokens = { _meta: { plugin: '0.122.0' } }, row = { library: 'L', drawn: 'S' };
+  const g = (links, t = tokens) => { const x = gapOf(c, M, undefined, { tokens: t, specOf: (m) => (m.component === 'Indicator' ? spec(links) : null) })('track/ind.with.Size', row); if (x) seenGaps.add(x); return x; };
+  ok('stored-unexposable: an override on an exposed instance whose main references none of its props is the library\'s; one whose main does, or a store walked before links, ours',
+    g(null) === 'stored-unexposable' && g({ Label: { kind: 'characters', layers: [['Label']] } }) === 'exposed-unforwarded' && g(null, { _meta: { plugin: '0.90.1' } }) === 'exposed-unforwarded', [g(null), g({ Label: {} })]);
+  const { storedGap: sg1 } = await import('./stored-state.mjs');
+  const storedGap = (...a) => { const f = sg1(...a); return (at, r) => { const x = f(at, r); if (x) seenGaps.add(x); return x; }; };
+  const sg = storedGap({ name: 'Slider', variants: [{ name: 'Size=S', type: 'COMPONENT', children: [{ name: 'Ind', type: 'INSTANCE', exposed: true, instanceOf: 'Indicator', children: [] }, { name: 'Box', type: 'FRAME' }] }] }, { anatomy: {} }, { mainOf: () => spec(null), linksKnown: true });
+  ok('…and its stored exposure, drawn unexposed, set aside as the same gap; another row of the same component still ours',
+    sg('Size=S/Ind.exposed', { library: true, drawn: null }) === 'stored-unexposable' && sg('Size=S/Box.w', { library: 10, drawn: 12 }) === null
+    && storedGap({ name: 'Slider', variants: [{ name: 'Size=S', type: 'COMPONENT', children: [{ name: 'Ind', type: 'INSTANCE', exposed: true, instanceOf: 'Indicator' }] }] }, { anatomy: {} }, { mainOf: () => spec({ Label: {} }), linksKnown: true })('Size=S/Ind.exposed', { library: true, drawn: null }) === null); }
 // (and a component swapped into an exposed instance: its insides left to code, as on an unexposed one; review of 2026-11-26)
 { const main = (exposed) => ({ component: 'Item', props: {}, anatomy: { root: { kind: 'container' }, sw: { kind: 'instance', parent: 'root', component: 'Switch', ...(exposed && { exposed: true }) } }, variants: [] });
   const c = { contract: 1, component: 'Toggle', props: {}, anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Item' }, 'item/sw': { kind: 'instance', parent: 'item', component: 'Checkbox', key: 'K' }, 'item/sw/box': { kind: 'container', parent: 'item/sw', width: 16 } }, variants: [] };
@@ -2188,7 +2205,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && sg('s/t.content', { library: '{title}', drawn: 'Other words' }) === null);
   // a part inside a slot a boolean shows (2026-12-08: a menu item's supporting text, stored shown, drawn hidden, and its
   // slot's hug and place with it): Figma refuses the visibility link on a slot's sublayer, so the drawing keeps the default
-  { const c = { props: { show: { type: 'boolean', default: false, shows: ['s/sub'] }, on: { type: 'boolean', default: true, shows: ['u'] }, content: { type: 'slot', figma: 'S' } },
+  { const c = { props: { show: { type: 'boolean', default: false, figma: 'Show', shows: ['s/sub'] }, on: { type: 'boolean', default: true, shows: ['u'] }, content: { type: 'slot', figma: 'S' } },
       anatomy: { root: { kind: 'container' }, s: { kind: 'slot', parent: 'root', content: '{content}' }, 's/sub': { kind: 'text', parent: 's' }, u: { kind: 'text', parent: 'root' } } };
     const kids = [{ name: 'Label', type: 'TEXT', h: 24 }, { name: 'Sub', type: 'TEXT', h: 20 }];
     const st = { name: 'Item', links: { Show: { kind: 'visible', layers: [['Row', 'Content', 'Sub']] } }, variants: [{ name: 'Show=True', type: 'COMPONENT', children: [{ name: 'Row', type: 'FRAME', layout: 'HORIZONTAL', align: 'MIN/CENTER', h: 40, children: [{ name: 'Content', type: 'SLOT', layout: 'VERTICAL', sizing: 'FILL/HUG', gap: 0, h: 44, children: kids }] }] }] };
@@ -2199,7 +2216,13 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     ok('…and nothing else: outside a slot, drawn otherwise than the default, a slot moved by another amount, a layer no boolean shows, ours',
       g('u', { library: null, drawn: shown }) === null && g('s/sub', { library: null, drawn: shown }) === null
       && g('Show=True/Row/Content.h', { library: 44, drawn: 30 }) === null && g('Show=True/Row/Content.y', { library: -2, drawn: 5 }) === null
-      && g('Show=True/Row/Content/Label', { library: { kind: 'TEXT' }, drawn: null }) === null && g('Show=True/Row/Content/Sub.w', { library: 40, drawn: 30 }) === null); }
+      && g('Show=True/Row/Content/Label', { library: { kind: 'TEXT' }, drawn: null }) === null && g('Show=True/Row/Content/Sub.w', { library: 40, drawn: 30 }) === null);
+    // (review: the stored layer and the slot's hug only where the boolean's default hides the layer: one shown by default,
+    // drawn absent, is a real miss; and only in a variant that shows it)
+    const on = storedGap(st, { ...c, props: { ...c.props, show: { ...c.props.show, default: true } } });
+    ok('…never where the boolean\'s default shows the layer: a missing one there is ours, its slot\'s hug with it',
+      on('Show=True/Row/Content/Sub', { library: { kind: 'TEXT' }, drawn: null }) === null && on('Show=True/Row/Content.h', { library: 44, drawn: 24 }) === null
+      && storedGap({ ...st, variants: [{ ...st.variants[0], name: 'Show=False' }] }, c)('Show=False/Row/Content/Sub', { library: { kind: 'TEXT' }, drawn: null }) === null); }
   // (a dash on a layer painting no stroke is no tier: geometry never compares it, spec.cjs strokeEffect)
   const dash = storedGap(spec([{ name: 'Bg', type: 'RECTANGLE', dashed: [1, 2], fills: ['c'] }]), { anatomy: {} });
   ok('a dash or a stroke weight on a layer with no stroke is no stored gap: what draws nothing is no row at all', dash('State=A/Bg.dashed', { library: [1, 2], drawn: null }) === null && dash('State=A/Bg.bindings.strokeWeight', { library: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'], drawn: null }) === null);

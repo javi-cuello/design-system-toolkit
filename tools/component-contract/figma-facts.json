@@ -298,6 +298,13 @@
       "status": "checked",
       "source": "probe through the bridge in a scratch file, the page left as found: a vertical auto layout hugging its width, holding a 40 px wide layer and a divider set to fill its width, reads the divider 40 and the frame 40; the layer resized to 60, both 60; a 20 px layer added, still 60 and 60",
       "on": "2026-12-03"
+    },
+    {
+      "id": "expose-needs-property-reference",
+      "fact": "A nested instance can be exposed (isExposedInstance = true) only where its main component's layers reference one of its component properties or it exposes a nested instance of its own: a main that declares a property no layer references refuses the exposure.",
+      "status": "checked",
+      "source": "a scripted probe on a temporary page of a library file through the Desktop Bridge: an instance of a main declaring a TEXT property its text did not reference threw \"in set_isExposedInstance: Can only expose instances that have exposed nested instances or children with component property references.\"; the same main with the text linked to the property exposed; the page removed after",
+      "on": "2026-12-08"
     }
   ]
 }
