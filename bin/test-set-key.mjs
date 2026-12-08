@@ -121,4 +121,18 @@ fs.writeFileSync(path.join(home, '.zz-key'), 'hand-written');
 r = run(['zz'], { clip: 'zz_new' });
 ok('a file where a link goes is left alone, named, and the run fails', r.code === 1 && fs.readFileSync(path.join(home, '.zz-key'), 'utf8') === 'hand-written' && /is not a link/.test(r.out));
 
+// figma-console: every copy of its token takes the new key, ~/.claude.json and ~/.claude/settings.json alike (a copy left
+// behind kept a revoked token, 2026-12-08); registered nowhere, the command that registers it is said
+const nodeDir = path.dirname(process.execPath);
+fresh('zz zz_ figma-console\ntest zz_ true\n');
+fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { 'figma-console': { env: { FIGMA_ACCESS_TOKEN: 'old' } } } }));
+fs.mkdirSync(path.join(home, '.claude')); fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ model: 'x', mcpServers: { 'figma-console': { env: { FIGMA_ACCESS_TOKEN: 'old' } } } }));
+r = run(['zz'], { clip: 'zz_fresh', env: { PATH: `${stub}:${nodeDir}:/usr/bin:/bin` } });
+const tokenIn = (f) => JSON.parse(fs.readFileSync(path.join(home, f), 'utf8')).mcpServers['figma-console'].env.FIGMA_ACCESS_TOKEN;
+ok('figma-console\'s token is replaced in ~/.claude.json and ~/.claude/settings.json, the rest kept', r.code === 0 && tokenIn('.claude.json') === 'zz_fresh' && tokenIn('.claude/settings.json') === 'zz_fresh' && JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).model === 'x' && /updated in ~\/\.claude\.json and ~\/\.claude\/settings\.json/.test(r.out));
+ok('…and the key never appears in what it prints', !/zz_fresh/.test(r.out));
+fresh('zz zz_ figma-console\ntest zz_ true\n');
+r = run(['zz'], { clip: 'zz_fresh', env: { PATH: `${stub}:${nodeDir}:/usr/bin:/bin` } });
+ok('registered nowhere, it says the command that registers figma-console, the key read from its file', r.code === 0 && /not registered here: claude mcp add figma-console .*\$\(cat ~\/\.config\/keys\/figma\)/.test(r.out) && !/zz_fresh/.test(r.out));
+
 console.log(`${n}/${n} passed`);

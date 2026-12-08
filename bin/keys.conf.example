@@ -4,6 +4,9 @@
 # The toolkit's own two. A link puts the key where its readers look for it:
 #   ~/.config/figma/token      the snapshot's release pinning and project-check (tools/snapshot/version.cjs)
 #   ~/.figma-dashboard-key     the audit service's chat and judgement pass (tools/figma-audit)
+# The figma token's scopes, from the endpoints the toolkit calls: file content, file versions and library content, read;
+# file comments, read and write (prototype feedback, where no figma-claude key is set). File variables, read, is offered
+# on Enterprise plans only: without it the variables are read through the Figma bridge.
 figma   figd_    link ~/.config/figma/token figma-console
 audit   sk-ant-  link ~/.figma-dashboard-key audit-service
 # The audit service with OpenAI instead, used only when the audit key above is not set (tools/figma-audit/providers.mjs).
