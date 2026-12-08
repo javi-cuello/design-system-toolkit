@@ -14,7 +14,7 @@ const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVar
 const findById = async (id) => { const find = (x) => { if (!x) return null; if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of (figma.root || {}).children || []) { const f = find(pg); if (f) return f; } return null; };
 figma.getNodeByIdAsync = findById;
 const ctx = vm.createContext({ figma, console, setTimeout, clearTimeout });
-const { cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow } = vm.runInContext(src + "\n;({ cutShortNow: () => cutShort, boundOn, timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
+const { cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions } = vm.runInContext(src + "\n;({ laterModeVersions, cutShortNow: () => cutShort, boundOn, timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? name + "\n" + why : name); console.log("ok", name); };
@@ -339,8 +339,12 @@ ok("an ellipse's arc is kept where it is not whole, in degrees, and a stroke's r
   ok("a vector records its paths at the walk's rounding, with their fill rule", JSON.stringify(circle.paths) === JSON.stringify([{ windingRule: "NONE", data: "M 8 4 C 8 6.21 6.21 8 4 8 C 1.79 8 0 6.21 0 4 C 0 1.79 1.79 0 4 0 C 6.21 0 8 1.79 8 4 Z" }]));
   const inside = await walk({ ...box("Dot", "VECTOR"), vectorPaths: [{ windingRule: "NONZERO", data: "M 0 0 L 8 0 L 8 8 Z" }] }, 2, undefined, true);
   ok("…but not inside an instance, whose drawing is its component's", !("paths" in inside) && typeof inside.outline === "string");
-  const glyph = await walk({ ...box("Glyph", "VECTOR"), vectorPaths: [{ windingRule: "NONZERO", data: "M 0 0" + " L 1.25 2.5".repeat(400) + " Z" }] }, 1);
+  const glyph = await walk({ ...box("Glyph", "VECTOR"), vectorPaths: [{ windingRule: "NONZERO", data: "M 0 0" + " L 1.25 2.5".repeat(1200) + " Z" }] }, 1);
   ok("…nor past the cap: a glyph's kilobytes keep only their outline", !("paths" in glyph) && typeof glyph.outline === "string");
+  // 0.122.0: a shape of a few kilobytes (a library's loading indicator, a radio's mark: 1–11 kB) is kept whole, so it is
+  // drawn as it is and not as its box
+  const mark = await walk({ ...box("Mark", "VECTOR"), vectorPaths: [{ windingRule: "NONZERO", data: "M 0 0" + " L 1.25 2.5".repeat(400) + " Z" }] }, 1);
+  ok("…while a shape of a few kilobytes keeps its paths", Array.isArray(mark.paths) && mark.paths[0].data.length > 4000);
 }
 
 // 0.61.0: a component is named under its page unless the page is its own, a private one's underscore aside
@@ -1375,5 +1379,48 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const bare = files.flatMap((f) => { const t = figmaSide(f); return [...t.matchAll(new RegExp(SLEEP.source, "g"))]
     .filter((m) => !/!HEADLESS\)\s*$/.test(t.slice(Math.max(0, m.index - 20), m.index))).map((m) => f + ":" + t.slice(0, m.index).split("\n").length); });
   ok("code Figma runs headless awaits no timer by itself (" + files.length + " files read)", files.length > 5 && !bare.length, bare.join(", "));
+}
+// 2026-12-08: a remote collection Figma holds in two versions under one key (an older of 2 modes, the published one of 9
+// holding the older's mode ids): Figma set a drawn icon's helper mode on the older's id and painted it by the later one;
+// the walk named it by the older, "selected" where the library's own reads "primary", or none for an id only the later holds.
+{
+  const was = figma.variables.getVariableCollectionByIdAsync;
+  const old = { id: "L/13500:10", key: "L", name: "Helper", remote: true, modes: [{ modeId: "a", name: "default" }, { modeId: "b", name: "selected" }], defaultModeId: "a", variableIds: [] };
+  const later = { id: "L/18658:5", key: "L", name: "Helper", remote: true, modes: [{ modeId: "a", name: "default" }, { modeId: "b", name: "primary" }, { modeId: "c", name: "danger" }], defaultModeId: "a", variableIds: [] };
+  const cols = { [old.id]: old, [later.id]: later };
+  figma.variables.getVariableCollectionByIdAsync = async (id) => cols[id] || null;
+  const layer = (name, modes) => ({ ...row(null), name, layoutMode: "NONE", explicitVariableModes: modes });
+  const frame = { ...row(null), name: "Set", children: [layer("A", { [old.id]: "b" }), layer("B", { [old.id]: "c" }), layer("C", { [later.id]: "b" })] };
+  const t = await walk(frame, 0);
+  laterModeVersions();
+  const [a, b, c] = t.children;
+  ok("a mode on an older version of a remote collection is named by the later version of its key the walk met, as Figma paints it", JSON.stringify(a.modes) === JSON.stringify({ Helper: "primary" }), JSON.stringify(a.modes));
+  ok("…one only the later version holds is named, not left out", JSON.stringify(b.modes) === JSON.stringify({ Helper: "danger" }), JSON.stringify(b.modes));
+  ok("…and one on the later version stays as it was", JSON.stringify(c.modes) === JSON.stringify({ Helper: "primary" }), JSON.stringify(c.modes));
+  cols["M/1:1"] = { ...old, id: "M/1:1", key: "M" };
+  const alone = await walk({ ...row(null), name: "Alone", children: [layer("D", { "M/1:1": "b" })] }, 0);
+  laterModeVersions();
+  ok("…while one of a key the walk met in no later version keeps its own name", JSON.stringify(alone.children[0].modes) === JSON.stringify({ Helper: "selected" }), JSON.stringify(alone.children[0].modes));
+  // (one walk's own versions only: a later walk that met only the older keeps the older's name, whatever ran before)
+  const after = await walk({ ...row(null), name: "After", children: [layer("E", { [old.id]: "b" })] }, 0);
+  laterModeVersions();
+  ok("…a walk never names a mode by a version only an earlier walk met", JSON.stringify(after.children[0].modes) === JSON.stringify({ Helper: "selected" }), JSON.stringify(after.children[0].modes));
+  // (its place among the layer's modes kept)
+  cols["T/1"] = { id: "T/1", key: "T", name: "Theme", remote: false, modes: [{ modeId: "t", name: "Dark" }], defaultModeId: "t", variableIds: [] };
+  const kept = await walk({ ...row(null), name: "Kept", children: [layer("F", { [old.id]: "b", "T/1": "t" }), layer("G", { [later.id]: "c" })] }, 0);
+  laterModeVersions();
+  ok("…renamed in its place among the layer's modes", JSON.stringify(kept.children[0].modes) === JSON.stringify({ Helper: "primary", Theme: "Dark" }), JSON.stringify(kept.children[0].modes));
+  // (through a library run: a set's variants, renamed once the set is walked)
+  const vnt = (id, name, modes) => ({ ...row(null), type: "COMPONENT", id, name, layoutMode: "NONE", children: [layer("Glyph", modes)] });
+  const set = { type: "COMPONENT_SET", name: "Button", id: "7:1", width: 100, height: 40, x: 0, y: 0, children: [vnt("7:2", "Kind=A", { [old.id]: "b" }), vnt("7:3", "Kind=B", { [later.id]: "c" })],
+    componentPropertyDefinitions: { Kind: { type: "VARIANT", defaultValue: "A", variantOptions: ["A", "B"] } } };
+  for (const v of set.children) v.parent = set;
+  const pg = { type: "PAGE", id: "page:B", name: "Button", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f);
+  const rootWas = figma.root; figma.root = { children: [pg] };
+  const [lib] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  figma.root = rootWas;
+  const va = lib && lib.variants.find((t) => t.name === "Kind=A");
+  ok("…and in a library run, a set's variant is named by the later version another of its variants sets", va && JSON.stringify(va.children[0].modes) === JSON.stringify({ Helper: "primary" }), JSON.stringify(va && va.children[0]));
+  figma.variables.getVariableCollectionByIdAsync = was;
 }
 console.log(n + "/" + n + " passed");

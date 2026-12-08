@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.17] - 2026-12-08
+### Changed
+- The walk it shares with the snapshot plugin (0.122.0) keeps a vector's paths up to 12 000 characters, not 1 000, and names a mode on an older version of another library's collection by the later version Figma paints it by.
+
 ## [0.25.16] - 2026-12-08
 ### Changed
 - The walk it shares with the snapshot plugin (0.121.0) walks inside an instance whose props flip more than one boolean off its component's defaults, so such an instance's layers are audited as they show.

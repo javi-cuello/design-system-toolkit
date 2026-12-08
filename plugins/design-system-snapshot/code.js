@@ -1,4 +1,4 @@
-// Design system snapshot — v0.121.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.122.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -146,7 +146,7 @@ const round = (v) => (typeof v === 'number' ? +v.toFixed(2) : v);
 /** A layer's rotation at the walk's rounding, 0 where that reads none. @param {any} n */
 const turned = (n) => ('rotation' in n && typeof n.rotation === 'number' ? round(n.rotation) + 0 : 0);
 // the most characters of path data a vector's `paths` keep: a dot or a chevron, never a glyph's kilobytes
-const PATHS_CAP = 1000;
+const PATHS_CAP = 12000;
 /** FNV-1a, eight hex digits: a short, stable name for a long string (a vector's paths). @param {string} s */
 const digest = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
 
@@ -166,7 +166,7 @@ async function collectionOf(cid) {
 /** A layer set to another mode of a collection than it inherits (a small variant's Mobile type), by the names a
  *  build and the tokens file know them by; recorded since 0.75.0. One that does not resolve is left out.
  *  @param {SceneNode} n */
-async function modesOf(n) {
+async function modesOf(n, o) {
   const set = /** @type {any} */ (n).explicitVariableModes;
   if (!set || !Object.keys(set).length) return null;
   /** @type {Record<string, string>} */
@@ -175,8 +175,31 @@ async function modesOf(n) {
     const c = await collectionOf(cid);
     const m = c && c.modes.find((x) => x.modeId === mid);
     if (c && m) out[c.name] = m.name;
+    if (c && c.remote && o) modeVersions.push([o, c, mid]);
   }
   return Object.keys(out).length ? out : null;
+}
+/* A remote collection Figma holds in two versions under one key (a library that remade it: an older one of 2 modes, the
+   published one of 9 holding both of the older's mode ids): a layer's mode can sit on the older's id, set there by Figma
+   itself, while Figma resolves it by the later one. Each mode a set's (or a screen's) walk read on a remote collection
+   is named, once that set is walked, by the latest version of its key among those the same walk read modes on: the one
+   whose modes include every other's, the most of them. Only that walk's own, so a name never hangs on what else a run
+   looked up before it. A drawn icon's helper mode read "selected" where it paints, and the library names, "primary"
+   (one library's Button and Link, 2026-12-08). Tested by tests/test-walk.mjs.
+   @type {[any, VariableCollection, string][]} */
+let modeVersions = [];
+function laterModeVersions() {
+  const all = [...new Set(modeVersions.map(([, c]) => c))];
+  for (const [o, c, mid] of modeVersions) {
+    const later = all.filter((x) => x !== c && x.key === c.key && x.modes.length > c.modes.length && c.modes.every((m) => x.modes.some((y) => y.modeId === m.modeId)) && x.modes.some((y) => y.modeId === mid));
+    if (!later.length) continue;
+    const top = later.sort((a, b) => b.modes.length - a.modes.length)[0], m = top.modes.find((y) => y.modeId === mid), was = c.modes.find((y) => y.modeId === mid);
+    const modes = o.modes || {};
+    // (only the entry this version gave, or none: a local collection of that name keeps its own; its place kept)
+    if (c.name in modes && (!was || modes[c.name] !== was.name)) continue;
+    o.modes = c.name in modes ? Object.fromEntries(Object.entries(modes).map(([k, v]) => (k === c.name ? [top.name, m.name] : [k, v]))) : { ...modes, [top.name]: m.name };
+  }
+  modeVersions = [];
 }
 /** @type {Record<string, Variable | null>} */
 const varCache = {};
@@ -293,7 +316,7 @@ const timed = (kind, p) => { const t = Date.now(), k = (timing[kind] ||= [0, 0])
 function freshLookups() {
   unanswered = 0; timedOut = 0; importsTimedOut = 0; fontsTimedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null; styles.clear();
   for (const id of missed) { delete varCache[id]; delete colCache[id]; }
-  missed.clear(); cols.clear(); sharedNames = null;
+  missed.clear(); cols.clear(); sharedNames = null; modeVersions = [];
 }
 const MISSED = Symbol('missed');
 // (a component's import strikes on its own count: Figma's app leaves unanswered an import of a key no one here may
@@ -1102,7 +1125,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.121.0';
+const VERSION = '0.122.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1402,7 +1425,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   const from = await bindingCollections(n);
   if (from) o.collections = from;
   // which mode of a collection the layer is set to, where it is set (a component's small variant at Mobile type)
-  const modes = await modesOf(n);
+  const modes = await modesOf(n, o);
   if (modes) o.modes = modes;
   if ('clipsContent' in n && n.clipsContent) o.clips = true;
   // a blend mode and a dashed stroke both change what is drawn, and neither
@@ -1423,7 +1446,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // reads as two.
   // The paths themselves too, Figma's own vectorPaths at the walk's rounding, so a drawing draws the dot it was given and
   // not its box (0.86.0). Not inside an instance, whose drawing is its component's, and not past PATHS_CAP characters (a
-  // glyph's kilobytes): there only the outline is kept, and a drawing has its box to draw.
+  // large glyph's kilobytes): there only the outline is kept, and a drawing has its box to draw.
   if (n.type === 'VECTOR' && Array.isArray(n.vectorPaths) && n.vectorPaths.length) {
     const paths = n.vectorPaths.map((p) => ({ windingRule: p.windingRule, data: String(p.data).replace(/-?\d*\.?\d+(e-?\d+)?/g, (x) => String(round(+x) + 0)) }));
     o.outline = digest(paths.map((p) => p.data).join('|'));
@@ -2372,6 +2395,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       if (stopAt >= 0) cutShort = { id: s.id, at: stopAt, of: walkAt + 1 };
       if (stopAt === from) continue;
       const to = stopAt >= 0 ? stopAt : cut ? cut[1] : walkAt + 1;
+      laterModeVersions();
       const base = { name: display, id: s.id, page: page.name, description, props, variants, ...((cut || stopAt >= 0) && { slice: [from, to, walkAt + 1] }) };
       // the set's size, with its variants' places above
       // and its own auto layout where it has one (0.102.0): a variant filling its set fills that layout's room, which a
@@ -2459,6 +2483,7 @@ async function collectScreens() {
           .then((bytes) => ({ scale, data: figma.base64Encode(bytes) })).catch(() => null), // a frame that will not export, or encode, still sends its tree
         walk(f, 0),
       ]);
+      laterModeVersions();
       screens.push({ section, page: page.name, frame: f.name, id: f.id, devStatus, image, tree });
     }
   }

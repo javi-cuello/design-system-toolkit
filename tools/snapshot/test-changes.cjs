@@ -523,6 +523,22 @@ test('a walk release\'s arrival: a text\'s decoration face, indent, wrap and han
   assert.ok(!quiet(of('0.114.0', {}), of('0.114.0', face)), 'between two 0.114.0 snapshots it is one');
 });
 
+// 2026-12-07: 0.122.0 keeps a vector's paths up to 12 000 characters (1 000 before); a 0.118 snapshot re-taken by 0.122.0
+// says none of the paths it could not keep as added, and one past the old cap that changes is still said
+test('a walk release\'s arrival: a vector\'s paths past the old cap (0.122.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const of = (plugin, vec) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { chip: compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [{ name: 'Mark', type: 'VECTOR', w: 16, h: 16, outline: 'abcd1234', ...vec }] }] }) } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('chip'); };
+  const long = { paths: [{ windingRule: 'NONZERO', data: 'M 0 0' + ' L 1.25 2.5'.repeat(200) + ' Z' }] };
+  const small = { paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 8 0 L 8 8 Z' }] };
+  assert.ok(quiet(of('0.118.1', {}), of('0.122.0', long)), 'paths past the old cap, first kept by 0.122.0, are no change from 0.118.1');
+  assert.ok(!quiet(of('0.122.0', {}), of('0.122.0', long)), 'between two 0.122.0 snapshots they are one');
+  // (the case a stored library meets: another vector's short paths make the field known on both sides)
+  const two = (plugin, vec) => { const x = of(plugin, vec); x.specs.chip = compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [{ name: 'Mark', type: 'VECTOR', w: 16, h: 16, outline: 'abcd1234', ...vec }, { name: 'Dot', type: 'VECTOR', w: 8, h: 8, outline: 'ef567890', ...small }] }] }); return x; };
+  assert.ok(quiet(two('0.118.1', {}), two('0.122.0', long)), 'beside a vector whose short paths were always kept, the long ones are still no change');
+  assert.ok(!quiet(two('0.118.1', {}), two('0.122.0', { paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 4 0 Z' }] })), 'a short path where none was, under the old cap, is said');
+});
+
 // 2026-12-07: 0.108.0 records a set's own stroke, minimum and maximum, and no longer reads a plugin's data as an override;
 // a 0.107 snapshot re-taken by 0.116.0 (one library's: 125 components said restyled) says neither as changed
 test('a walk release\'s arrival: a set\'s own stroke and a plugin\'s data (0.108.0)', () => {

@@ -1,6 +1,13 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.122.0] - 2026-12-08
+### Changed
+- **A vector's paths are kept up to 12 000 characters, not 1 000.** Past the old cap a shape kept only its outline, so a drawing had its box to draw: a radio button's mark, a loading indicator's shape and a shape set's shapes read as differences in three libraries' round trips. Measured read-only (2026-12-07): every loose vector of two libraries is under 11 400 characters; the cap adds 69 kB to one library's snapshot, 563 kB to another's and 373 kB to a project's library, whose two largest icons (12.3 kB) still keep only their outline.
+
+### Fixed
+- **A mode on an older version of another library's collection is named by the later version Figma paints it by.** A library that remade a collection leaves two versions under one key in a file (one library's icon colour helper: 2 modes and 9); Figma set a drawn icon's mode on the older's id and painted it by the later, and the walk named it by the older: "selected" where the library reads "primary", none for a mode only the later holds (a Button and a Link read 96 and 3 rows apart). Once a set or a screen is walked, each such mode is named by the latest version of its key that the same walk read a mode on, never by one only an earlier walk met.
+
 ## [0.121.0] - 2026-12-08
 ### Fixed
 - **An instance whose props flip more than one boolean off its component's defaults is walked inside.** The store walks a set's booleans one flipped at a time, so no variant it keeps holds such an instance's layers, and every reader (the drawing's geometry, the parity mapping) had none to read them from: a sidebar's footer menu rows, each showing its avatar and caption, read as 11 layers missing in the library and present in its drawing. Figma's own defaults, read off the component (`componentPropertyDefinitions`).

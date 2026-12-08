@@ -758,8 +758,9 @@ function gradeOf(changes) {
  * as `gated` the components whose flipped trees 0.111.0's step changed, which the change log says (diff). */
 // (the releases the list above names, one owner: alignReleases reads them, and eval.mjs's libraryBehind says a library
 // walked before any of them is no measure of a Figma leg drawn by the plugin that records them)
-const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', setOwn: '0.108.0', noMark: '0.108.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0', flips: '0.121.0' };
+const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', setOwn: '0.108.0', noMark: '0.108.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0', flips: '0.121.0', paths: '0.122.0' };
 const ARRIVALS = [...new Set(Object.values(ARRIVAL))];
+const PATHS_OLD_CAP = 1000; // the walk's cap on a vector's paths before 0.122.0 (plugins/design-system-snapshot/code.js)
 const SET_OWN = ['strokes', 'strokeSides', 'strokeAlign', 'strokesInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
 const SET_SIZE = ['w', 'h'];
@@ -790,14 +791,17 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     const room = arrivedFor(before, after, k, ARRIVAL.room), exposing = arrivedFor(before, after, k, ARRIVAL.exposing);
     const live = arrivedFor(before, after, k, ARRIVAL.live), face = arrivedFor(before, after, k, ARRIVAL.face);
     const flipExposed = arrivedFor(before, after, k, ARRIVAL.flipExposed), flips = arrivedFor(before, after, k, ARRIVAL.flips);
+    const paths = arrivedFor(before, after, k, ARRIVAL.paths);
     const setOwn = arrivedFor(before, after, k, ARRIVAL.setOwn), noMark = arrivedFor(before, after, k, ARRIVAL.noMark);
-    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed && !flips) continue;
+    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed && !flips && !paths) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
     const later = (n) => {
       if (room && n.strokesInLayout === true && !n.strokes) delete n.strokesInLayout;
       if (exposing && n.type === 'INSTANCE' && n.overrides === undefined) delete n.children;
       if (face && n.type === 'TEXT') for (const f of FACE_KEYS) delete n[f];
+      // (0.122.0 began keeping a vector's paths past the old cap, PATHS_OLD_CAP characters: the earlier walk kept only its outline)
+      if (paths && n.type === 'VECTOR' && Array.isArray(n.paths) && n.paths.reduce((t, p) => t + String(p.data || '').length, 0) > PATHS_OLD_CAP) delete n.paths;
       if (!ins || n.type !== 'INSTANCE' || !Array.isArray(n.overrides)) return;
       const kept = n.overrides.filter((o) => !String(o).split(',').every((f) => OWN_ONLY.includes(f)));
       if (kept.length === n.overrides.length) return;
