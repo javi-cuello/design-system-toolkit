@@ -1263,14 +1263,15 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 { // 0.121.0: an instance whose props flip more than one boolean off its component's defaults is walked inside, overrides or
   // none: the store walks a set's booleans one flipped at a time, so no variant it keeps holds its layers (a menu's rows
   // showing their avatar and caption); one flipping a single boolean, or none, walks nothing (its flipped variant is kept)
-  const defs = { "Show avatar#1:0": { type: "BOOLEAN", defaultValue: false }, "Show caption#1:1": { type: "BOOLEAN", defaultValue: false }, "Label#1:2": { type: "TEXT", defaultValue: "Label" } };
+  const defs = { "Show avatar#1:0": { type: "BOOLEAN", defaultValue: false }, "Show caption#1:1": { type: "BOOLEAN", defaultValue: false }, "Label#1:2": { type: "TEXT", defaultValue: "Label" }, "Show icon#1:3": { type: "BOOLEAN", defaultValue: true } };
   const main = { type: "COMPONENT", name: "Row", id: "9:1", parent: null, key: "k", componentPropertyDefinitions: defs };
-  const row = (avatar, caption) => ({ ...box("Row", "INSTANCE", [box("Content", "FRAME", [box("Label", "TEXT")])]), getMainComponentAsync: async () => main, overrides: [], exposedInstances: [],
-    componentProperties: { "Show avatar#1:0": { type: "BOOLEAN", value: avatar }, "Show caption#1:1": { type: "BOOLEAN", value: caption }, "Label#1:2": { type: "TEXT", value: "Label" } } });
-  const [two, one, none] = [await walk(row(true, true), 1), await walk(row(true, false), 1), await walk(row(false, false), 1)];
+  const row = (avatar, caption, icon = true) => ({ ...box("Row", "INSTANCE", [box("Content", "FRAME", [box("Label", "TEXT")])]), getMainComponentAsync: async () => main, overrides: [], exposedInstances: [],
+    componentProperties: { "Show avatar#1:0": { type: "BOOLEAN", value: avatar }, "Show caption#1:1": { type: "BOOLEAN", value: caption }, "Label#1:2": { type: "TEXT", value: "Label" }, "Show icon#1:3": { type: "BOOLEAN", value: icon } } });
+  const [two, one, none, off] = [await walk(row(true, true), 1), await walk(row(true, false), 1), await walk(row(false, false), 1), await walk(row(true, false, false), 1)];
   // covers walk: nested-instance
   ok("an instance flipping two booleans off its component's defaults is walked inside, with no override", Array.isArray(two.children) && two.children[0].name === "Content" && !("overrides" in two), JSON.stringify(two));
   ok("…one flipping a single boolean, or none, walks nothing", !("children" in one) && !("children" in none), JSON.stringify([one, none]));
+  ok("…a boolean set false off a true default counts as a flip", Array.isArray(off.children), JSON.stringify(off));
 }
 { // a vector whose corners differ reads its radius as mixed, and has no per-corner fields: each vertex's own radius is
   // recorded from its vector network, by its place, so a drawing rounds the same corners (an arrow's tip, 0.107.0)

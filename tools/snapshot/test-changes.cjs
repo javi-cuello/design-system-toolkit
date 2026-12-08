@@ -577,6 +577,18 @@ test('a walk release\'s arrival: a flipped tree\'s exposed instances (0.115.0)',
   assert.ok(quiet(of('0.114.1', true, true), of('0.115.0', true, true)), 'one the earlier already recorded (deep in a nested instance, before 0.115.0) stays, no change (review round 1)');
 });
 
+// 2026-12-08 (report 620b9a28): 0.121.0 walks inside an instance whose props flip more than one boolean, override or none;
+// a 0.120 snapshot re-taken by 0.121.0 says none of its layers as added, and one already walked before stays as it was
+test('a walk release\'s arrival: an instance flipping several booleans (0.121.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const row = (kids, ov) => ({ name: 'Row', type: 'INSTANCE', w: 200, h: 40, instanceOf: 'Row', props: { 'Show avatar': true, 'Show caption': true }, ...(ov && { overrides: ov }), ...(kids && { children: [{ name: 'Content', type: 'FRAME', w: 200, h: kids }] }) });
+  const of = (plugin, r) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { menu: compact({ name: 'Menu', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 200, h: 80, children: [r] }] }) } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('menu'); };
+  assert.ok(quiet(of('0.120.0', row()), of('0.121.0', row(40))), 'layers first recorded by 0.121.0 are no change from 0.120.0');
+  assert.ok(!quiet(of('0.121.0', row()), of('0.121.0', row(40))), 'between two 0.121.0 snapshots they are one');
+  assert.ok(!quiet(of('0.120.0', row(30, ['fills'])), of('0.121.0', row(40, ['fills']))), 'an overridden instance walked before still says its change');
+});
+
 // 2026-12-04 (report bf60b4b6): 0.111.0 walks a flipped tree live, no longer through a detach, which gave its nested
 // instances size and name overrides their component's layers do not hold, and the walk went inside for them; one
 // library's first 0.111.0 snapshot graded nine components breaking for layers removed that Figma never changed. Across

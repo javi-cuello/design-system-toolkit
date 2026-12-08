@@ -168,7 +168,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   // a library walked 10 or more plugin releases before today's is no measure of the Figma leg: stale, said, never counted as defects (report b78c61e7)
   { const { libraryBehind } = await import('./eval.mjs');
     const { ARRIVALS } = createRequire(import.meta.url)('../snapshot/store.cjs');
-    ok('store.cjs names the arrival releases alignReleases steps at, the eight it carries', ARRIVALS.join() === '0.101.0,0.102.0,0.104.0,0.106.0,0.108.0,0.111.0,0.114.0,0.115.0');
+    ok('store.cjs names the arrival releases alignReleases steps at, the nine it carries', ARRIVALS.join() === '0.101.0,0.102.0,0.104.0,0.106.0,0.108.0,0.111.0,0.114.0,0.115.0,0.121.0');
     ok('a library walked before an arrival release the plugin has is behind, naming the release; one walked at or past every such release, or before releases the plugin lacks, is not',
       /^library walked by 0\.86\.0, plugin is 0\.107\.0 \(it records what 0\.101\.0, 0\.102\.0, 0\.104\.0, 0\.106\.0 began recording\): retake/.test(libraryBehind({ _meta: { plugin: '0.86.0' } }, '0.107.0'))
       && /what 0\.106\.0 began/.test(libraryBehind({ _meta: { plugin: '0.105.0' } }, '0.107.0')) && !/0\.111\.0/.test(libraryBehind({ _meta: { plugin: '0.105.0' } }, '0.107.0'))
