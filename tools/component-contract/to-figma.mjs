@@ -1856,11 +1856,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (a number pins its axis even at the size the layer has: a hug left there follows its layers once they change,
       // 2026-12-01; the axes as sizingAxes names them for width and height)
       const [[, ax], [, ay]] = sizingAxes(e, false), loose = (v, axis) => v != null && axis in n && n[axis] !== 'FIXED';
-      if ((w != null && off(w, n.width)) || (h != null && off(h, n.height)) || loose(w, ax) || loose(h, ay)) {
+      const offW = w != null && off(w, n.width), offH = h != null && off(h, n.height);
+      if (offW || offH || loose(w, ax) || loose(h, ay)) {
         // (Figma pins both axes a resize sizes: the one not sized here goes back to how it was sized, and one the
         // contract says hugs or fills is said so again, as a part drawn here is)
         const was = { layoutSizingHorizontal: n.layoutSizingHorizontal, layoutSizingVertical: n.layoutSizingVertical };
-        n.resize(px(w ?? n.width), px(h ?? n.height));
+        // (only where a size is off: an axis loose at the size it is given, 0 read 0 among them, is set fixed below, never
+        // resized to the 0.01 a resize to 0 gives)
+        if (offW || offH) n.resize(px(w ?? n.width), px(h ?? n.height));
         for (const [k, axis] of sizingAxes(e, false)) {
           if (!(axis in n)) continue;
           // (a fill only under a parent with auto layout, a hug only on an auto layout or a text, as the size pass above
@@ -2421,7 +2424,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase();
         // (and an auto layout's axis that hugs, and is not stretched, hugs again: a resize fixes both, so a popover stretched across its tag kept
         // the 0.01 its empty content hugged to, fixed, where the library's hugs (carbon's Tag operational, 2026-12-08))
-        if (n.layoutMode && n.layoutMode !== 'NONE') for (const [k, axis] of [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']]) if (e[k] === 'hug' && c[k === 'width' ? 'horizontal' : 'vertical'] !== 'stretch') { try { n[axis] = SIZE.hug; } catch { /* Figma refuses: kept as sized */ } }
+        if (n.layoutMode && n.layoutMode !== 'NONE') for (const [k, axis] of [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']]) if (e[k] === 'hug' && !(k === 'width' ? c.horizontal === 'stretch' && at.end != null : c.vertical === 'stretch' && at.bottom != null)) { try { n[axis] = SIZE.hug; } catch { /* Figma refuses: kept as sized */ } }
       }
       // a line unturned that stretches along its length: its path that long (a divider across its box, drawn 1 px long
       // and read back 159 px short of its end)

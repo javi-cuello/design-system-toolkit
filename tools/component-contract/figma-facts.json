@@ -202,10 +202,10 @@
     },
     {
       "id": "fixed-size-clamped-to-padding",
-      "fact": "An auto-layout frame cannot be smaller than its padding on an axis it is fixed on: resized below it, it takes its padding's size there, whatever the other axis is (fixed, fill or hug).",
+      "fact": "An auto-layout frame, with layers in its flow or none, cannot be smaller than its padding on an axis it is fixed on: resized below it, it takes its padding's size there, whatever the other axis is (fixed, fill or hug).",
       "status": "checked",
-      "source": "probe through the bridge: an auto-layout frame, both axes FIXED, with paddingBottom 4, resized to a height of 0.01 (before or after the padding was set) reads a height of 4; again 2026-12-02: an empty frame with padding 10 a side, fixed 8 high, reads 20 with its width fixed, fill or hug, in every order of setting; no script kept",
-      "on": "2026-12-02"
+      "source": "probe through the bridge: an auto-layout frame, both axes FIXED, with paddingBottom 4, resized to a height of 0.01 (before or after the padding was set) reads a height of 4; again 2026-12-02: an empty frame with padding 10 a side, fixed 8 high, reads 20 with its width fixed, fill or hug, in every order of setting; no script kept; again 2026-12-08: a frame with paddingBottom 8 holding a 50 by 30 layer in its flow, both axes fixed, resized to 0.01, reads 8, and one padded 4 top and 6 left reads 6 by 4",
+      "on": "2026-12-08"
     },
     {
       "id": "slot-preferred-unchecked",

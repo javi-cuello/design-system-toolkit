@@ -2146,14 +2146,22 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const empty = { name: 'Label', type: 'FRAME', w: 40, h: 8, layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'FIXED/FIXED', children: [] };
   const spec = (kids, top = {}) => ({ name: 'C', props: {}, variants: [{ name: 'State=A', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'FIXED/HUG', w: 320, h: 1, ...top, children: kids }] });
   const g = storedGap(spec([empty]), { anatomy: {} });
-  ok('stored-below-padding: an empty fixed frame stored below its padding, drawn at it, is the library\'s; drawn at any other size, or holding a layer, it is ours',
+  // (holding a layer or none: Figma floors a fixed auto layout at its padding either way, checked 2026-12-08)
+  ok('stored-below-padding: a fixed frame stored below its padding, drawn at it, is the library\'s, holding a layer or none; drawn at any other size it is ours',
     g('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding' && g('State=A/Label.h', { library: 8, drawn: 12 }) === null
-    && storedGap(spec([{ ...empty, children: [{ name: 'x', type: 'RECTANGLE' }] }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null
+    && storedGap(spec([{ ...empty, children: [{ name: 'x', type: 'RECTANGLE' }] }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding'
     && storedGap(spec([{ ...empty, sizing: 'FIXED/HUG' }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null
+    && storedGap(spec([{ ...empty, layout: undefined }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null && g('State=A/Label.h', { library: null, drawn: 20 }) === null
     && storedGap(spec([{ ...empty, sizing: 'FILL/FIXED' }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding');
   const c = { anatomy: { root: { kind: 'container' }, label: { kind: 'container', parent: 'root', layout: { direction: 'row', padding: { top: 10, end: 10, bottom: 10, start: 10 } }, width: 40, height: 8 } } };
-  ok('…and the contract\'s own row for that element, by its padding; one with a child is ours', storedGap(spec([]), c)('label.height', { library: 8, drawn: 20 }) === 'stored-below-padding'
-    && storedGap(spec([]), { anatomy: { ...c.anatomy, dot: { kind: 'graphic', parent: 'label' } } })('label.height', { library: 8, drawn: 20 }) === null
+  // (and with a layout a variant gives it whole, drawn at that one's padding: carbon's Tooltip overflow, 0 by 0 stored,
+  // drawn 8 or 4 by the padding its position and type give it, 2026-12-08)
+  const tip = { ...c, variants: [{ when: { position: 'top' }, set: { 'label.layout': { direction: 'column', padding: { top: 0, end: 0, bottom: 8, start: 0 } } } }, { when: { type: 'icon' }, set: { 'label.layout': null } }] };
+  ok('…and the contract\'s own row for that element, by its padding, a layer in it or none, or by a layout a variant gives it whole; one a variant sizes otherwise, or whose layout a variant sets in part, is ours', storedGap(spec([]), c)('label.height', { library: 8, drawn: 20 }) === 'stored-below-padding'
+    && storedGap(spec([]), { anatomy: { ...c.anatomy, dot: { kind: 'graphic', parent: 'label' } } })('label.height', { library: 8, drawn: 20 }) === 'stored-below-padding'
+    && storedGap(spec([]), { ...tip, anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 0, layout: { direction: 'column', padding: { top: 4, end: 0, bottom: 0, start: 0 } } } } })('label.height', { library: 0, drawn: 8 }) === 'stored-below-padding'
+    && storedGap(spec([]), { ...tip, anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 0, layout: { direction: 'column', padding: { top: 4, end: 0, bottom: 0, start: 0 } } } } })('label.height', { library: 0, drawn: 6 }) === null
+    && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.height': 12 } }] })('label.height', { library: 8, drawn: 20 }) === null
     && storedGap(spec([]), { anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 'hug' } } })('label.height', { library: 8, drawn: 20 }) === null
     && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.layout.padding.top': 2 } }] })('label.height', { library: 8, drawn: 20 }) === null);
   const line = { name: 'Divider', type: 'LINE', w: 320, h: 0, strokeAlign: 'CENTER' };

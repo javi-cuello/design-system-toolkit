@@ -9,7 +9,7 @@ import { layerName } from './layers.mjs';
 const { resolve, layerPaths, variantKey } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 
 export const STORED_GAPS = {
-  'stored-below-padding': 'an empty auto layout frame fixed on an axis smaller than its padding, which Figma draws at its padding\'s size whatever the order (figma-fact:fixed-size-clamped-to-padding): the library\'s stored size, not one a drawing can give',
+  'stored-below-padding': 'an auto layout frame fixed on an axis smaller than its padding, which Figma draws at its padding\'s size whatever the order (figma-fact:fixed-size-clamped-to-padding): the library\'s stored size, not one a drawing can give',
   'stored-line-room': 'room of at most a 1 px stroke that a hugging frame including strokes in layout keeps for its unturned centre-stroked lines, which no frame drawn through the plugin API gives (figma-fact:line-stroke-room-not-drawable): the library\'s stored layout',
   'stored-lone-centred': 'a lone child a frame spacing its children between stores centred, which Figma now places at the start of any frame drawn (figma-fact:space-between-lone-child-stored-centred): the library\'s stored layout',
   'stored-text-measure': 'an auto-width text an instance stores at a width its words no longer take, which Figma measures anew, as the component\'s own layers store the same words, once a drawing sets them (figma-fact:instance-text-keeps-stale-measure): the library\'s stored measure',
@@ -43,9 +43,10 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
     const p = places.get(where);
     if (p && (field === 'h' || field === 'w')) {
       const n = p.node, ax = AXIS[field], sizing = String(n.sizing || '').split('/')[ax.sizing];
-      // (an empty frame laid out and fixed on the axis, below its padding: drawn at the padding)
+      // (a frame laid out and fixed on the axis, below its padding: drawn at the padding, its layers or none, the fact
+      // checked on both, 2026-12-08)
       const sum = padSum(n.pad, ax.pad);
-      if (n.layout && sizing === 'FIXED' && !(n.children || []).length && sum !== null && row.library < sum && close(row.drawn, sum)) return 'stored-below-padding';
+      if (n.layout && sizing === 'FIXED' && sum !== null && typeof row.library === 'number' && row.library < sum && close(row.drawn, sum)) return 'stored-below-padding';
       // (a frame including strokes, every layer of it a centre-stroked line along the other axis: drawn with no room)
       if (field === 'h' && lineRoom(n) && row.drawn === 0 && row.library > 0 && row.library <= ROOM) return 'stored-line-room';
     }
@@ -71,10 +72,19 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
     }
     // the contract's own rows, by element id
     const e = els[where];
-    // (only where no variant sets its layout or that size: the base's padding and size are then every variant's)
-    if (e && (field === 'height' || field === 'width') && e.kind === 'container' && e.layout && e.layout.padding && !setsOf(contract, where, field)) {
-      const [a, b] = AXIS[field].pad.map((k) => e.layout.padding[k]);
-      if (typeof a === 'number' && typeof b === 'number' && typeof row.library === 'number' && typeof e[field] === 'number' && row.library < a + b && close(row.drawn, a + b) && !Object.values(els).some((x) => x && x.parent === where)) return 'stored-below-padding';
+    // (every layout a variant gives it whole, and every size it is given that axis the library's: drawn at one of those
+    // layouts' padding, above the library's size. A variant setting part of its layout excuses nothing: the padding
+    // it draws is not read here. The row names no combination, so a drawing that took the wrong one of those layouts,
+    // or kept one where a variant takes it away, passes here: the geometry rows, one per variant against its own
+    // stored layer, are what hold each combination to its own padding, and the stored-layer branch above excuses none
+    // without its layout)
+    if (e && (field === 'height' || field === 'width') && e.kind === 'container' && typeof row.library === 'number' && typeof row.drawn === 'number') {
+      const sets = (contract.variants || []).map((v) => v.set || {});
+      const partial = sets.some((st) => Object.keys(st).some((k) => k.startsWith(`${where}.layout.`)));
+      const layouts = [e.layout, ...sets.filter((st) => `${where}.layout` in st).map((st) => st[`${where}.layout`])].filter((l) => l && l.padding);
+      const sizes = [e[field], ...sets.filter((st) => `${where}.${field}` in st).map((st) => st[`${where}.${field}`])];
+      const sums = layouts.map((l) => AXIS[field].pad.map((k) => l.padding[k])).filter(([a, b]) => typeof a === 'number' && typeof b === 'number').map(([a, b]) => a + b);
+      if (!partial && sizes.every((x) => close(x, row.library)) && sums.some((t) => row.library < t && close(row.drawn, t))) return 'stored-below-padding';
     }
     // (a text a property sets inside a slot, drawn with that property's default words: the link Figma would not keep)
     const prop = e && field === 'content' && typeof row.library === 'string' && (/^\{([^{}]+)\}$/.exec(row.library) || [])[1];
@@ -105,7 +115,6 @@ function staleTexts(node, up, textWidth) {
   return out;
 }
 /* Whether any variant sets this element's layout or that size. */
-const setsOf = (contract, id, field) => (contract.variants || []).some((v) => Object.keys(v.set || {}).some((k) => k === `${id}.${field}` || k === `${id}.layout` || k.startsWith(`${id}.layout.`)));
 // (a native slot only: the drawing makes one where a slot property of the component names the layer (to-figma's
 // createSlot, by layerName), and any other slot a frame, whose texts it links as any; a link missing there is the
 // drawing's, never Figma's refusal. An independent review found the excuse covered those too, 2026-12-07)
@@ -121,4 +130,4 @@ const lineRoom = (n) => !!n.layout && String(n.sizing || '').split('/')[1] === '
 // (the walk records no stroke weight it does not bind: the room is held to Figma's default 1 px, never more)
 const ROOM = 1.01;
 /* Every predicate's own text, for the measure's definition hash (eval.mjs definitionSource). */
-export const STORED_SOURCE = [storedGap, lineRoom, inSlot, placesOf, elementsOf, close, setsOf, textSig, textWidths, staleTexts].map(String).concat(String(ROOM), JSON.stringify(AXIS));
+export const STORED_SOURCE = [storedGap, lineRoom, inSlot, placesOf, elementsOf, close, textSig, textWidths, staleTexts].map(String).concat(String(ROOM), JSON.stringify(AXIS));
