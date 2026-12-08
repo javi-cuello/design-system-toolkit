@@ -2443,8 +2443,9 @@ if (chromeMajor() != null) {
   fs.writeFileSync(path.join(dir, 'button.json'), JSON.stringify({ a11y: [{ when: {}, nodes: [node()], tab: stop }, { when: { State: 'Disabled' }, nodes: [node({ states: { disabled: true }, focusable: false })], tab: [] }] }));
   fs.writeFileSync(path.join(dir, 'icon-button.json'), JSON.stringify({ a11y: [{ when: {}, nodes: [node({ name: '', text: '' })], tab: stop, axe: [{ id: 'button-name', paths: ['button:nth-of-type(1)'] }] }] }));
   fs.writeFileSync(path.join(dir, 'switch.json'), JSON.stringify({ compare: [] }));
-  fs.writeFileSync(path.join(dir, 'gizmo.json'), JSON.stringify({ a11y: [{ when: {}, nodes: [node({ role: 'link' })], tab: stop, axe: [] }] }));
+  fs.writeFileSync(path.join(dir, 'gizmo.json'), JSON.stringify({ a11y: [{ when: {}, nodes: [node({ role: 'link' })], tab: stop, axe: [], incomplete: [{ id: 'color-contrast', paths: ['a:nth-of-type(1)'] }] }] }));
   const r = (await accessibilityOf({ self: dir }, ['button', 'icon-button', 'switch', 'gizmo', 'missing'], (f) => (f === 'icon-button' ? { component: 'Button' } : null))).self;
+  ok('accessibility: what axe could not decide needs a look, counted apart, and makes no component failing (the person\'s ruling 2026-12-08)', r.look === 1 && !r.failing.includes('gizmo') && !r.rows.unmeasured && / 1 need a look/.test(accessibilityLine('acme', 'self', r)), JSON.stringify(r));
   ok('accessibility: a reading that breaks no rule is met; a nameless one is axe\'s row; with no kind the spec\'s rules still judge it and the kind is unmeasured; no a11y is unmeasured', r.met === 2 && r.judged === 3 && r.rows['axe:button-name'] === 1 && r.failing.join() === 'icon-button' && r.noKind === 1 && r.unread === 1, JSON.stringify(r));
   ok('accessibility: the line says met of judged, the rows by rule and each unmeasured count', /2 of 3 judged break no rule .*1 axe:button-name \(icon-button\).*kind unmeasured for 1, no KB fact for gizmo.*unmeasured 1 read before/.test(accessibilityLine('acme', 'self', r)), accessibilityLine('acme', 'self', r));
   fs.rmSync(dir, { recursive: true, force: true });
