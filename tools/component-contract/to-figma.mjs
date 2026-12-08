@@ -1206,14 +1206,17 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // a variable the component binds on an instance it places (a slot's padding), on a field that instance's main binds
       // otherwise or not at all: the component's own override, taken as a layer's of its own is. What the main binds is
       // another component's and stays out, and so does anything inside a placed instance, which another main can have
-      // set. atlassian's Banner bound its slot's padding to space/075, hidden from publishing: drawn unbound, 2026-12-08
-      // (a main not read cannot tell an override from its own binding: none taken)
-      const overrides = (n, m) => { if (!m) return null; const its = m.boundVariables || {}; mine = true; for (const [f, v] of Object.entries(n.boundVariables || {})) if (JSON.stringify(v) !== JSON.stringify(its[f])) alias(v); return null; };
-      await settle("its own component's overrides", placed, async (n) => overrides(n, await n.getMainComponentAsync()), () => false);
+      // set. A library's Banner bound its slot's padding to a spacing variable hidden from publishing: drawn unbound, 2026-12-08
+      // (a main not read, or read with no bindings to compare, cannot tell an override from its own binding: none taken.
+      // The instance's own fields only: a paint's binding (a fill, a stroke) is left out, its colour drawn as before)
+      // (each main read once: the placed instances' are asked again below, among every instance's, and answered from here)
+      const mainOfInst = new Map();
+      const overrides = (n, m) => { if (!m || !m.boundVariables || typeof m.boundVariables !== 'object') return null; const its = m.boundVariables; mine = true; for (const [f, v] of Object.entries(n.boundVariables || {})) if (JSON.stringify(v) !== JSON.stringify(its[f])) alias(v); mine = false; return null; };
+      await settle("its own component's overrides", placed, async (n) => { const m = await n.getMainComponentAsync(); mainOfInst.set(n, m); return overrides(n, m); }, () => false);
       await settle("its own component's styles", [...styleIds], async (id) => { const st = await figma.getStyleByIdAsync(id); if (st && typeof st.fontName === 'symbol' && textFont.has(id)) lentFont.set(st.key, textFont.get(id)); return st; });
       await settle("its own component's variables", [...varIds], async (id) => { const v = await figma.variables.getVariableByIdAsync(id); takeBound(v); if (v) colIds.add(v.variableCollectionId); return v; }, () => false);
       for (const [n, xs] of seen) { const vs = [...xs.values()], one = vs.length === 1 ? vs[0] : vs.find((v) => v.key === (K.vars || {})[n]); if (one) bound.set(n, one); }
-      await settle("its own component's placed components", insts, async (n) => { const m = await n.getMainComponentAsync(); return m ? [m, m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent : null] : null; });
+      await settle("its own component's placed components", insts, async (n) => { const m = mainOfInst.has(n) ? mainOfInst.get(n) : await n.getMainComponentAsync(); return m ? [m, m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent : null] : null; });
       // a variable key its layers leave wanted (bound only on another component, or a mode's variable no layer binds, hidden
       // from publishing): looked for among the variables of the collections its layers reach, which the file holds; one not
       // there is imported as before (an import Figma's servers never answered failed a drawing on every try, the variable
@@ -1773,7 +1776,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // bottom border on a menu's inner box): its stroke's weights, side by side, and where it is drawn, its corners, its
   // shadow and whether it clips, each only where it differs from what the layer already has. A stroke's colour alone
   // left the main's weight (a 2 px focus read back 1, one bottom side read back all four)
-  const sameNum = async (n, f, t) => { const v = await V(t); if (v) return !!(n.boundVariables && n.boundVariables[f] && n.boundVariables[f].id === v.id); const raw = typeof t === 'number' ? t : K.values && K.values[t]; return raw == null || n[f] === raw; };
+  // (a token named that the drawing neither reaches nor has a value for is never the same: num says it)
+  const sameNum = async (n, f, t) => { const v = await V(t); if (v) return !!(n.boundVariables && n.boundVariables[f] && n.boundVariables[f].id === v.id); const raw = typeof t === 'number' ? t : K.values && K.values[t]; return raw == null ? typeof t !== 'string' : n[f] === raw; };
   // (an instance as walked (plan's `walked`) that says none does not clip: the walk records every clip; one whose clip
   // derive's ownGlyph folded in (plan's `folded`) clips)
   // whether a placed layer clips, where the contract says (hidden, or UNCLIPPED's visible) and it differs: a reading from
