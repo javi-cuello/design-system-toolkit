@@ -45,6 +45,21 @@ const STARTED = Date.now();
 let payload = {};
 try { payload = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { process.exit(0); }
 
+/* The state two machines share (state.mjs, bin/state): pulled at a start, committed and pushed at a stop that changed
+   it, in the background so no session waits on the network; a sync that could not finish is said at the next start.
+   Where no shared repo is set up, nothing runs. TOOLKIT_STATE_SYNC=off: the tests'. */
+if ((mode === 'start' || mode === 'stop') && process.env.TOOLKIT_STATE_SYNC !== 'off') {
+  try {
+    const st = await import('./state.mjs');
+    if (fs.existsSync(path.join(st.repoDir(), '.git'))) {
+      const { spawn } = await import('node:child_process');
+      spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'state.mjs'), 'sync', mode === 'start' ? '--pull' : '--if-changed'], { detached: true, stdio: 'ignore' }).unref();
+      const problem = mode === 'start' && st.lastProblem();
+      if (problem) console.log(`The shared state (bin/state) did not sync last time: ${problem}`);
+    }
+  } catch { /* the sync is the next stop's */ }
+}
+
 export function inEcosystem(cwd) {
   const repos = [TOOLKIT];
   try {

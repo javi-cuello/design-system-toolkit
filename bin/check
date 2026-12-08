@@ -659,6 +659,7 @@ tools/claude-hooks/test-hooks.mjs                                -
 tools/claude-hooks/test-knowledge-read.mjs                       -
 tools/claude-hooks/test-reports.mjs                              tree
 tools/claude-hooks/test-standards-read.mjs                       -
+tools/claude-hooks/test-state.mjs                                tree
 tools/claude-hooks/test-stop-items.mjs                           -
 tools/claude-hooks/test-validate-turn.mjs                        -
 tools/component-contract/test-analyze.mjs                        -

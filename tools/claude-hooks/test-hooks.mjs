@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+// the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
+process.env.TOOLKIT_STATE_SYNC = 'off';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');

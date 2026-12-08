@@ -1,0 +1,5 @@
+#!/bin/sh
+# The state two machines share (the reports log, each project's memory), in one private git repo:
+# init, link, sync, clone, status. The usage is in the header of tools/claude-hooks/state.mjs.
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+exec node "$REPO/tools/claude-hooks/state.mjs" "$@"
