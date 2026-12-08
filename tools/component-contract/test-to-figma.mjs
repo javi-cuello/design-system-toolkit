@@ -2493,13 +2493,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, icon: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: 92, y: 16, end: 16, bottom: 16 }, constraints: { horizontal: 'max', vertical: 'center' } } },
     variants: [{ when: { resizer: true }, set: { 'icon.absolute': { x: 128, y: 16, end: 16, bottom: 16 } }, add: { resizer: { kind: 'graphic', parent: 'root', width: 36 } } }] });
   const kinds = (x) => { const p = plan(x); return [p.booleans.map((b) => b.key).join(), p.axes.join()]; };
-  ok('a Figma property stays a boolean though its variant moves a layer; from code, unkeyed, a Figma axis, or one that also restyles or removes, it is an axis',
+  ok('a Figma property stays a boolean though its variant moves a layer; from code, unkeyed, a Figma axis, one that also restyles or removes, or moves a layer its constraints do not bring back, it is an axis',
     JSON.stringify(kinds(c())) === JSON.stringify(['resizer', '']) && JSON.stringify(kinds(c({ figma: undefined }))) === JSON.stringify(['', 'Resizer']) && JSON.stringify(kinds(c({ code: { from: 'code' } }))) === JSON.stringify(['', 'Resizer'])
     && JSON.stringify(kinds(c({}, { axis: true }))) === JSON.stringify(['', 'Resizer'])
     // (one whose variant also sets a fill, a size, or takes a layer away when on, keeps its axis: a property cannot draw that)
     && JSON.stringify(kinds({ ...c(), variants: [{ ...c().variants[0], set: { ...c().variants[0].set, 'root.background': '#f00' } }] })) === JSON.stringify(['', 'Resizer'])
     && JSON.stringify(kinds({ ...c(), variants: [{ ...c().variants[0], set: { ...c().variants[0].set, 'icon.width': 20 } }] })) === JSON.stringify(['', 'Resizer'])
-    && JSON.stringify(kinds({ ...c(), variants: [{ ...c().variants[0], remove: ['icon'] }] })) === JSON.stringify(['', 'Resizer']), JSON.stringify([kinds(c()), kinds(c({ code: { from: 'code' } })), kinds(c({}, { axis: true }))])); }
+    && JSON.stringify(kinds({ ...c(), variants: [{ ...c().variants[0], remove: ['icon'] }] })) === JSON.stringify(['', 'Resizer'])
+    // (a place its constraints do not bring back, pinned to the start and moved along, keeps the axis: the base's is the one drawn)
+    && JSON.stringify(kinds({ ...c(), anatomy: { ...c().anatomy, icon: { ...c().anatomy.icon, constraints: { horizontal: 'min', vertical: 'center' } } } })) === JSON.stringify(['', 'Resizer'])
+    && JSON.stringify(kinds({ ...c(), variants: [{ ...c().variants[0], set: { 'icon.absolute': { x: 128, y: 16, end: 20, bottom: 16 } } }] })) === JSON.stringify(['', 'Resizer']), JSON.stringify([kinds(c()), kinds(c({ code: { from: 'code' } })), kinds(c({}, { axis: true }))])); }
 
 // drawRun: the one runner (--run, --patch, the battery), against a file that answers as the bridge does
 {

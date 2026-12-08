@@ -887,8 +887,17 @@ export function plan(contract, { axisOrder = [] } = {}) {
   // layer taken away when on, keeps the axis: a property cannot draw them, and a contract edited by hand keeps the
   // library's key, so the key alone proves nothing, an independent review found)
   const fromFigma = !!(contract.figma && contract.figma.key) && !(contract.code && contract.code.from === 'code');
+  // (a place only where the layer's own constraints put it there once drawn: the base's place is the one drawn, and
+  // the variant's comes back only by them, its end kept where pinned to the end, its start where pinned to the start, an
+  // independent review found; centred or stretched, or a place taken away, keeps the axis)
+  const keeps = (f, at) => {
+    const [id] = f.split('.'), base = (contract.anatomy || {})[id] || {}, b = base.absolute, con = base.constraints || {};
+    if (!b || !at || typeof at !== 'object') return false;
+    const h = { max: ['end'], min: ['x'], undefined: ['x'] }[con.horizontal], v = { max: ['bottom'], min: ['y'], undefined: ['y'], center: ['y', 'bottom'] }[con.vertical];
+    return !!h && !!v && [...h, ...v].every((q) => at[q] === b[q]);
+  };
   const placesOnly = (k) => (contract.variants || []).filter((v) => !v.combination && Object.keys(v.when || {}).join() === k)
-    .every((v) => !(v.when[k] === true && (v.remove || []).length) && Object.keys(v.set || {}).every((f) => /\.(absolute|order)$/.test(f)));
+    .every((v) => !(v.when[k] === true && (v.remove || []).length) && Object.entries(v.set || {}).every(([f, at]) => /\.order$/.test(f) || (/\.absolute$/.test(f) && keeps(f, at))));
   const roles = booleanRoles(contract), styles = (k) => roles.styles(k) && !(fromFigma && props[k].type === 'boolean' && props[k].axis !== true && placesOnly(k));
   const { gone, whole } = roles;
   // (off by default as booleanRoles says it, with the styles read here)
