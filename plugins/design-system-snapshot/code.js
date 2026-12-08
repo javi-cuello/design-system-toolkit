@@ -1,4 +1,4 @@
-// Design system snapshot — v0.123.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.123.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1125,7 +1125,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.123.0';
+const VERSION = '0.123.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1160,25 +1160,35 @@ const unrecordedSeen = [];
  * Tested by tests/test-walk.mjs.
  */
 /** @type {any} */ let liveRoot = null;
-/* The component a flipped tree is an instance of, `within` (the variant, never its whole set: one variant's layers
-   listed per tree, as a set's thousands of walks would list the set each time): a counterpart's full address is one of
-   its own layers, found among them before Figma is asked for it by id. Figma's desktop app left such a lookup unanswered for good (a
-   library's data table header cell's resizer, `I4547:163224;43292:32019`, answered at once by a walk of its host, never
-   by getNodeByIdAsync), and the drawn set's walk and its snapshot were refused for it (2026-12-08). Its layers listed
-   once per tree, on the first address asked. */
+/* The component a flipped tree is an instance of, `within` (the variant, never its whole set): a counterpart's full
+   address is one of its own layers, found among them before Figma is asked for it by id. Figma's desktop app left such a
+   lookup unanswered for good (a library's data table header cell's resizer, `I4547:163224;43292:32019`, answered at once
+   by a walk of its host, never by getNodeByIdAsync), and the drawn set's walk and its snapshot were refused for it
+   (2026-12-08). Found by its address, never by listing the variant: an address `I<a>;<b>;<c>` is layer a among the
+   variant's own (no instance entered), then `I<a>;<b>` among a's own, and so on; each step reads only the layers of one
+   component. Listing every layer of the variant, hidden instance children among them, once per tree took a 41-component
+   library's dropdown menu walk from 10 s to 494 s (0.123.0, 2026-12-08). */
 /** @type {any} */ let liveWithin = null;
-/** @type {Map<string, any> | null} */ let withinIds = null;
-/** @param {string} id */
-const counterpartById = async (id) => {
-  if (liveWithin && !withinIds) { withinIds = new Map(); for (const x of [liveWithin, ...(liveWithin.findAll ? liveWithin.findAll(() => true) : [])]) withinIds.set(x.id, x); }
-  const own = withinIds && withinIds.get(id);
-  return own || nodeById(id);
+/** @param {any} n @param {string} want a layer among n's own, entering no instance below n */
+const amongOwn = (n, want) => {
+  for (const c of ('children' in n && n.children) || []) { if (c.id === want) return c; if (c.type !== 'INSTANCE') { const h = amongOwn(c, want); if (h) return h; } }
+  return null;
 };
+/** @param {any} within @param {string} id */
+const ownLayer = (within, id) => {
+  if (within.id === id) return within;
+  const seg = id.startsWith('I') ? id.slice(1).split(';') : [id];
+  let at = amongOwn(within, seg[0]);
+  for (let i = 1; at && i < seg.length; i++) at = at.type === 'INSTANCE' ? amongOwn(at, `I${seg.slice(0, i + 1).join(';')}`) : null;
+  return at;
+};
+/** @param {string} id */
+const counterpartById = async (id) => (liveWithin && ownLayer(liveWithin, id)) || nodeById(id);
 /** @param {InstanceNode} inst @param {any} [within] the component it is an instance of */
 async function flippedWalk(inst, within = null) {
   const k = 'skipInvisibleInstanceChildren', was = figma[k];
-  figma[k] = false; liveRoot = inst; liveWithin = within; withinIds = null;
-  try { return await walk(inst, 0, undefined, false, true); } finally { figma[k] = was; liveRoot = null; liveWithin = null; withinIds = null; }
+  figma[k] = false; liveRoot = inst; liveWithin = within;
+  try { return await walk(inst, 0, undefined, false, true); } finally { figma[k] = was; liveRoot = null; liveWithin = null; }
 }
 /* An instance's overrides, by the ids its counterparts have in the component. Inside a flipped variant (liveRoot),
    what a detach would make its own: its counterpart's (the component's layer, `I<root>;5:6;7:8` → `I5:6;7:8`,

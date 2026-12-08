@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.123.1] - 2026-12-08
+### Fixed
+- **A flipped tree's counterpart is found by its address, step by step, never by listing the variant.** 0.123.0 listed every layer of the variant, hidden instance children among them, once per flipped tree: a 41-component library's dropdown menu walk went from 10 s (0.122.0) to 494 s, past the drawing's 120 s readback, and three components were left unread. An address `I<a>;<b>` is layer a among the variant's own, then `I<a>;<b>` among a's own; each step reads one component's layers. The three walks now take 5–10 s.
+
 ## [0.123.0] - 2026-12-08
 ### Fixed
 - **A flipped tree's counterparts are found among the component's own layers (its variant's) before Figma is asked for them by id.** Figma's desktop app left one such lookup unanswered for good (a library's data table header cell's resizer, answered at once by a walk of its host), and the walk of that set, a drawn one included, was refused for it.

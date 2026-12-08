@@ -162,8 +162,12 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   const asked = [];
   figma.getNodeByIdAsync = (id) => { asked.push(id); return new Promise(() => {}); };
   // (the component the flipped instance is of: its layers' full addresses, a nested one's `I<host>;<id>` among them)
-  const sub = { id: "I6:1;6:5", type: "INSTANCE", name: "Item", overrides: [{ id: "I6:1;6:5", overriddenFields: ["width", "height", "name"] }, { id: "I6:1;6:5;8:1", overriddenFields: ["characters"] }] };
-  const comp = { id: "5:1", type: "COMPONENT", name: "Header", findAll: () => [...cps.values(), sub] };
+  // (as Figma holds them: the component's own layers, an instance's under it, each found by its address step by step;
+  // the component is never listed whole, which took a dropdown menu's walk from 10 s to 494 s, 2026-12-08)
+  const sub = { id: "I6:1;6:5", type: "INSTANCE", name: "Item", overrides: [{ id: "I6:1;6:5", overriddenFields: ["width", "height", "name"] }, { id: "I6:1;6:5;8:1", overriddenFields: ["characters"] }],
+    children: [{ id: "I6:1;6:5;8:1", type: "TEXT", name: "Label" }] };
+  const comp = { id: "5:1", type: "COMPONENT", name: "Header", findAll: () => { throw new Error("listed whole"); }, findOne: () => { throw new Error("listed whole"); },
+    children: [{ ...cps.get("6:1"), children: [{ id: "I6:1;6:2", type: "SLOT", name: "Tabs slot", children: [sub] }] }] };
   const within = await flippedWalk(root, comp);
   const wi = within.children[0].children[0].children[0];
   ok("a flipped tree's counterparts, a nested one's composite address too, are found among its component's own layers, never asked of Figma by id",

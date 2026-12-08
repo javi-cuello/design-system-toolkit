@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.21] - 2026-12-08
+### Fixed
+- The snapshot walk it carries (0.123.1) finds a flipped tree's counterpart by its address, never by listing the variant, which had made a large component's walk run for minutes.
+
 ## [0.25.20] - 2026-12-08
 ### Changed
 - The knowledge base's component pages it carries hold file upload, so the scan gives a set of that kind its kind checks.
