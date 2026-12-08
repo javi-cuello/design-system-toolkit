@@ -410,7 +410,20 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const week = (kid) => ({ name: 'Week', variants: [{ name: 'Default', type: 'COMPONENT', w: 41, h: 32, children: [kid] }] });
   const lib = week({ ...inst, overrides: ['fills'], children: [{ name: 'value', type: 'TEXT', w: 41, h: 32, x: 0, y: 0, text: '28', textAutoResize: 'NONE' }] });
   const rows = geometry(lib, week(inst), { mainOf: mainsIn({ d: day('NONE') }) });
-  ok('…so a day the library recorded and the drawing left bare is held layer by layer, never its text missing', !rows.some((r) => r.drawn === null), rows); }
+  ok('…so a day the library recorded and the drawing left bare is held layer by layer, never its text missing', !rows.some((r) => r.drawn === null), rows);
+  // (review: a planted other difference still reads; a swap beside the text, a link into a layer the walk did not record,
+  // and a link that applies only in another variant, each as said)
+  const moved = week({ ...inst, overrides: ['fills'], children: [{ name: 'value', type: 'TEXT', w: 41, h: 32, x: 3, y: 0, text: '28', textAutoResize: 'NONE' }] });
+  ok('…a value the library moved still reads as moved', geometry(moved, week(inst), { mainOf: mainsIn({ d: day('NONE') }) }).some((r) => r.at === 'Default/D/value.x'));
+  const swap = { ...day('NONE'), props: { Value: 'TEXT', Icon: 'INSTANCE_SWAP' }, links: { ...day('NONE').links, Icon: { kind: 'mainComponent', layers: [['icon']] } } };
+  swap.variants = [{ ...swap.variants[0], children: [...swap.variants[0].children, { name: 'icon', type: 'INSTANCE', instanceOf: 'Glyph/a', w: 8, h: 8 }] }];
+  ok('…a text beside a swap set to one the main does not show: no answer', mainsIn({ d: swap })({ ...inst, props: { Value: '28', Icon: 'Glyph/b' } }) === null);
+  const deep = { ...day('NONE'), links: { Value: { kind: 'characters', layers: [['value'], ['box', 'value']] } }, variants: [{ name: 'Day', type: 'COMPONENT', w: 41, h: 32, children: [{ name: 'value', type: 'TEXT', w: 41, h: 32, text: '0', textAutoResize: 'NONE' }, { name: 'box', type: 'INSTANCE', instanceOf: 'Box', w: 41, h: 32 }] }] };
+  ok('…a link into a nested instance the walk left bare: unknown, no answer', mainsIn({ d: deep })(inst) === null);
+  const two = { ...day('NONE'), links: { Value: { kind: 'characters', layers: [['value'], ['grow']], layerVariants: [['Kind=A'], ['Kind=B']] } },
+    variants: [{ name: 'Kind=A', type: 'COMPONENT', w: 41, h: 32, children: [{ name: 'value', type: 'TEXT', w: 41, h: 32, text: '0', textAutoResize: 'NONE' }, { name: 'grow', type: 'TEXT', w: 10, h: 10, text: '0', textAutoResize: 'WIDTH_AND_HEIGHT' }] }] };
+  const instA = { ...inst, instanceOf: 'Day / Kind=A' }, per = mainsIn({ d: two })(instA), perAll = mainsIn({ d: { ...two, links: { Value: { kind: 'characters', layers: [['value'], ['grow']] } } } })(instA);
+  ok('…a link applying in another variant only is not held to here; one applying here to a growing text is', !!per && per.children[0].text === '28' && per.children[1].text === '0' && perAll === null, [per, perAll]); }
 // a text prop linked to a layer the main's variant hides (a menu row's caption, hidden by its boolean) sets nothing
 // there: the main is the answer; one whose path runs into a layer the walk did not record may still set one (2026-12-02)
 { const row = (kids) => ({ name: 'Row', key: 'kr', props: { Label: 'TEXT', Caption: 'TEXT' }, links: { Label: { kind: 'characters', layers: [['Content', 'Label']] }, Caption: { kind: 'characters', layers: [['Content', 'Caption']] } },
