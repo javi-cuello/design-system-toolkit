@@ -569,8 +569,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
         if (unplaced && (['absolute', 'placeUnrecorded', 'constraints'].includes(k) || ((k === 'width' || k === 'height') && stretched(k)))) continue;
         // (a fill a browser's reading says none on a placed component of no known main, where the library records none: the
         // reader writes none for one the design never colours, from-code unstatedHere, and both draw nothing, rules
-        // noPaintEither; never on Figma's own leg, where an unrecorded paint is the main's own, nor for a main known here)
-        if (k === 'background' && layoutUnit && (a.kind || b.kind) === 'instance' && !(mains && mains(a.component || b.component, a.key || b.key)) && noPaintEither(a[k], b[k])) continue;
+        // noPaintEither; never on Figma's own leg, where an unrecorded paint is the main's own, nor for a main either side's
+        // name and key find, a review found)
+        if (k === 'background' && layoutUnit && (a.kind || b.kind) === 'instance' && !(mains && ((a.component && mains(a.component, a.key)) || (b.component && mains(b.component, b.key)))) && noPaintEither(a[k], b[k])) continue;
         // (a cross gap spaces a wrapping stack's lines: on a stack either side does not wrap it draws nothing there, and
         // the wrap row says the difference once; report cd3ae23b)
         if (k === 'crossGap' && /(^|\.)layout$/.test(at) && !(a.wrap === true && b.wrap === true)) continue;
