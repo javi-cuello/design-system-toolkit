@@ -138,7 +138,7 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 ## In Figma
 
 **Layers**
-- [required] `Breadcrumbs` holds `Breadcrumbs item` parts, named for the family and the part's own name, in an `Items slot`: an item has a Current variant (figma-standard rules 9, 21 and 38). The toolkit's naming research found the same shape in Qualcomm's `_Breadcrumb item` (*Naming inside Figma components*, research folder).
+- [required] `Breadcrumbs` holds `Breadcrumbs item` parts, named for the family and the part's own name, in an `Items slot`: an item has a Current variant (figma-standard rules 9, 21 and 38).
 - [required] Auto layout throughout; the item's layers are named for their role, `Separator` then `Label` (figma-standard rules 10 and 33).
 - [required] The separator leads each item and is hidden on the first, as `li + li::before` places it in code ([breadcrumbs](#breadcrumbs)) (figma-standard rule 51).
 - [required] Where the project mirrors, the separator glyph is a directional icon under figma-standard rule 50.

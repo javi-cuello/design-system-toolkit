@@ -288,6 +288,9 @@ const rOut = run(d).stdout;
 d = tree({ files: { "knowledge/ui/c.md": "# C\n\n- (tested; `research/x/why.md`), and [web](https://example.com/research/x/why.md).\n" } });
 const pOut = run(d).stdout;
 ok("…and one named as a path, not linked, while a URL with research/ in it passes", /c\.md: a knowledge page cites the research article research\/x\/why\.md/.test(pOut) && (pOut.match(/cites the research article/g) || []).length === 1);
+d = tree({ files: { "knowledge/ui/e.md": "# E\n\n- (`why.md` has the test); see the toolkit's research article *Why*, and research/_archive/2026-01-01/old.md.\n", "research/x/why.md": "# Why\n" } });
+const nOut = run(d).stdout;
+ok("…and one named by its file name, as \"the research article\", or under _archive, each reported", /cites the research article why\.md/.test(nOut) && /cites the research article research article/.test(nOut) && /research\/_archive\/2026-01-01\/old\.md/.test(nOut));
 ok("a knowledge page citing a research article is refused, a public source is not", /cites the research article \.\.\/\.\.\/research\/x\/why\.md/.test(rOut) && !/example\.com/.test(rOut));
 // 2026-11-16: a component page has one shape: Overview, topic sections with Build, In Figma, In code (toolkit-standard §D 21).
 const FIG = "## In Figma\n\n**Layers**\n**Properties**\n**Variants and states**\n**Tokens**\n**Check**\n**Sources.** s\n\n";

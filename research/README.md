@@ -18,7 +18,7 @@ Editorial articles on how design systems are built. Each answers one question wi
 - What does not fit becomes a second article on its own question, or Part 1 and Part 2 of one question. Each part stays under 20 minutes and links to the other. Evidence can also go to the knowledge base, with the article linking to it.
 - Retired pieces go to `_archive/<date>/`, never deleted. [REFERENCE.md](REFERENCE.md#retired-articles) notes some.
 
-The `design-system-research` skill reads this file before writing a deep-mode guide. The knowledge base never links to these articles: an article is research, not a source, so a knowledge page cites the primary sources it used (toolkit-standard §D 21).
+The `design-system-research` skill reads this file before writing a deep-mode guide. The knowledge base cites their sources, never them.
 
 ## Foundations
 

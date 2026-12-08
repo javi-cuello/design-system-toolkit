@@ -100,7 +100,7 @@ A checkbox picks any number of options from a set, none included, or turns one s
 - *Script*: figma-components-audit runs the rules cited above on the set; the snapshot's contract lists `Checked`, `Indeterminate`, `Validation` and `Disabled`, so an axis with no code counterpart shows in the parity report.
 - *Judgement*: does each checked property carry its code prop's name and values, so Code Connect maps it straight across, and can a designer draw a select-all parent in each of its states?
 
-**Sources.** HTML, Primer, Atlassian, Material Web, Fluent and Radix for the checked state's shape; Carbon for the group's legend; Carbon, Material 3, Primer and GOV.UK for the control and field split and where the error goes; the toolkit's research article *What the State axis models* (research folder, November 2026) for what sits beside `State`.
+**Sources.** HTML, Primer, Atlassian, Material Web, Fluent and Radix for the checked state's shape; Carbon for the group's legend; Carbon, Material 3, Primer and GOV.UK for the control and field split and where the error goes; Primer's and MUI's Checkbox types, as linked, for what sits beside `State`.
 
 ## Alignment with code
 

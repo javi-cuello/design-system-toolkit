@@ -36,7 +36,7 @@ What Dev Mode's Inspect panel shows with no Code Connect at all, then what Figma
 - [strong] A connection made in the CLI shows in the UI but can only be edited in the CLI.
 - [strong] **Template files are the current format**: `.figma.ts` or `.figma.js`, for any framework or language. The framework parsers (`figma.connect(...)` in `.figma.tsx`, and the HTML, SwiftUI and Compose ones) are legacy: 2.0.0 (18 August 2026) limited them to `migrate` and `unpublish`, and 1.5.0 said they were unmaintained after 17 August ([releases](https://github.com/figma/code-connect/releases)). A guide or a snippet written with `figma.connect` predates that.
 - [strong] A template reads a property through the selected instance: `getString`, `getBoolean`, `getEnum`, `getInstanceSwap`, `getSlot`; nests with `findInstance`, `findConnectedInstances`, `findLayers` and `executeTemplate()`. Build the snippet inside `figma.code`, never by concatenating strings ([template API](https://developers.figma.com/docs/code-connect/template-api/)).
-- [strong] A property is matched by its literal name: a rename in Figma breaks the mapping (`breaking-changes-in-a-figma-library.md` in `research/` has the test).
+- [weak] A property is matched by its literal name: a rename in Figma breaks the mapping. One toolkit test; Code Connect's docs name properties by their label but do not state the failure ([Code Connect for React](https://developers.figma.com/docs/code-connect/react/)).
 
 ## What it checks
 

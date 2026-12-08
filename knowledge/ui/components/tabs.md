@@ -86,7 +86,7 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 **Variants and states**
 - [required] On the item, the axes run `Size → Selected → Disabled → State`; `Selected` is a True/False variant, a bare word, `False` first (figma-standard rules 1 and 21).
 - [required] `State` and `Disabled` follow figma-standard rules 2, 4, 31 and 39.
-- [moderate] Selection lives on each `Tab`, not on the row: a component cannot change the variant of what fills its slot, so a frame can hold two selected tabs and the designer keeps one. The toolkit's state-axis research records the same trade for Primer's `SegmentedControl.Button` (*What the State axis models*, research folder; figma-standard rule 38).
+- [moderate] Selection lives on each `Tab`, not on the row: a component cannot change the variant of what fills its slot, so a frame can hold two selected tabs and the designer keeps one. Primer's kit makes the same trade, drawing `selected` on each `SegmentedControl.Button` ([SegmentedControl.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/SegmentedControl/SegmentedControl.figma.tsx); figma-standard rule 38).
 - [required] Sizes, where the tabs have them, follow figma-standard rule 6.
 
 **Tokens**
