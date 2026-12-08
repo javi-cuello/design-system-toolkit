@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.121.0] - 2026-12-08
+### Fixed
+- **An instance whose props flip more than one boolean off its component's defaults is walked inside.** The store walks a set's booleans one flipped at a time, so no variant it keeps holds such an instance's layers, and every reader (the drawing's geometry, the parity mapping) had none to read them from: a sidebar's footer menu rows, each showing its avatar and caption, read as 11 layers missing in the library and present in its drawing. Figma's own defaults, read off the component (`componentPropertyDefinitions`).
+
 ## [0.119.0] - 2026-12-07
 ### Added
 - **A preferred value's name can be given before the walk** (`PREF_NAMES`, key → name, null for a key that names nothing): the walk takes it as given and imports nothing for it. Figma's desktop app left the import of a deleted component's key unanswered twice, and three components' walks were given up on, while Figma's cloud answers "not found" at once; the round trip asks the cloud first.

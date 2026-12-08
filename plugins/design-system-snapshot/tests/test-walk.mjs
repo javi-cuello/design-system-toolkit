@@ -1260,6 +1260,18 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("an instance exposing a nested instance is walked inside with no override, the exposed one recorded so", !!shortcut && shortcut.exposed === true && !("children" in shortcut), JSON.stringify(on));
   ok("…one exposing none, with no override, walks nothing, and neither records overrides it does not have", !("children" in off) && !("overrides" in on) && !("overrides" in off));
 }
+{ // 0.121.0: an instance whose props flip more than one boolean off its component's defaults is walked inside, overrides or
+  // none: the store walks a set's booleans one flipped at a time, so no variant it keeps holds its layers (a menu's rows
+  // showing their avatar and caption); one flipping a single boolean, or none, walks nothing (its flipped variant is kept)
+  const defs = { "Show avatar#1:0": { type: "BOOLEAN", defaultValue: false }, "Show caption#1:1": { type: "BOOLEAN", defaultValue: false }, "Label#1:2": { type: "TEXT", defaultValue: "Label" } };
+  const main = { type: "COMPONENT", name: "Row", id: "9:1", parent: null, key: "k", componentPropertyDefinitions: defs };
+  const row = (avatar, caption) => ({ ...box("Row", "INSTANCE", [box("Content", "FRAME", [box("Label", "TEXT")])]), getMainComponentAsync: async () => main, overrides: [], exposedInstances: [],
+    componentProperties: { "Show avatar#1:0": { type: "BOOLEAN", value: avatar }, "Show caption#1:1": { type: "BOOLEAN", value: caption }, "Label#1:2": { type: "TEXT", value: "Label" } } });
+  const [two, one, none] = [await walk(row(true, true), 1), await walk(row(true, false), 1), await walk(row(false, false), 1)];
+  // covers walk: nested-instance
+  ok("an instance flipping two booleans off its component's defaults is walked inside, with no override", Array.isArray(two.children) && two.children[0].name === "Content" && !("overrides" in two), JSON.stringify(two));
+  ok("…one flipping a single boolean, or none, walks nothing", !("children" in one) && !("children" in none), JSON.stringify([one, none]));
+}
 { // a vector whose corners differ reads its radius as mixed, and has no per-corner fields: each vertex's own radius is
   // recorded from its vector network, by its place, so a drawing rounds the same corners (an arrow's tip, 0.107.0)
   const net = { vertices: [{ x: 7.5, y: 0, cornerRadius: 2 }, { x: 15, y: 9, cornerRadius: 0 }, { x: 0, y: 9 }], segments: [], regions: [] };

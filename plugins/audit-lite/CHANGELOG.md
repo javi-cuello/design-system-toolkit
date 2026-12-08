@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.16] - 2026-12-08
+### Changed
+- The walk it shares with the snapshot plugin (0.121.0) walks inside an instance whose props flip more than one boolean off its component's defaults, so such an instance's layers are audited as they show.
+
 ## [0.25.14] - 2026-12-07
 ### Changed
 - The walk it shares with the snapshot plugin (0.119.0) takes a preferred value's name given before the walk; this plugin gives none, so nothing it reads changes.

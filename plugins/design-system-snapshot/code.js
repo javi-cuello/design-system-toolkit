@@ -1,4 +1,4 @@
-// Design system snapshot — v0.119.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.121.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1102,7 +1102,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.119.0';
+const VERSION = '0.121.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1609,9 +1609,15 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // off the instance, never a guess from names.
     let exposing = false;
     try { exposing = Array.isArray(n.exposedInstances) && n.exposedInstances.length > 0; } catch (e) { /* an API without it walks by overrides alone */ }
+    // An instance whose props flip more than one boolean off its component's defaults is walked too: the store walks a
+    // set's booleans one flipped at a time, so no variant it keeps holds these layers, and a reader had none to read
+    // them from (a menu's rows in a slot, each showing its avatar and its caption: their layers read as missing in the
+    // library and present in its drawing, 2026-12-08). Figma's own defaults, read off the component.
+    let flips = 0;
+    try { const defs = (owner && owner.componentPropertyDefinitions) || {}; for (const k of Object.keys(cps)) if (cps[k].type === 'BOOLEAN' && defs[k] && defs[k].defaultValue !== cps[k].value) flips++; } catch (e) { /* a set held in error: by overrides alone */ }
     // a screen is an instance of a screen component: walked whole, because
     // its layers are the page (a _Default screen with no override had none)
-    if ((overrides.length || walkWhole || exposing) && depth < 12) {
+    if ((overrides.length || walkWhole || exposing || flips > 1) && depth < 12) {
       if (overrides.length || walkWhole) o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
       const kids = [];
       for (const c of kidsOf(n)) kids.push(await walk(c, depth + 1, undefined, true));
