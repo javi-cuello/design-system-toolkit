@@ -102,7 +102,7 @@ One line per key, in the table's order, each `Key: value (source: …)`:
 
 - States use the native attribute where the element has one, such as `disabled`. Two values that set one attribute share an entry, joined with `or`.
 - A part that takes no focus (a badge, a tooltip) gets no `States`, `Keyboard` or `Focus` line.
-- Sources name the KB page (`KB button`) and the project's `Component kinds` table where it decided a line. WCAG criteria are cited only at the project's `a11yTarget` level, WCAG 2.2 AA when unset.
+- Sources are named as a reader outside the toolkit knows them: the KB page's primary sources (`WAI-ARIA APG Button`, `HTML-AAM`), never the KB itself. A line the project's Component kinds row decided cites `design system context`. A Name the project sets in code is written `aria-label` in that row. WCAG criteria are cited only at the project's `a11yTarget` level, WCAG 2.2 AA when unset.
 - A kind the KB lacks is researched in primary sources, each line citing its URL, or `no source` (SKILL.md step 5).
 - Keep it short: what the element already gives code goes unsaid.
 
@@ -231,9 +231,9 @@ A button triggers an action or event. The Appearance axis defines visual hierarc
 - The icon is swapped through the Icon swap prop; import the icon component rather than recreating it
 
 ## Accessibility
-- Element: `button` (source: KB button)
-- Name: its content, the `Label` text property (source: KB button; WCAG 4.1.2)
-- States: `Disabled`=`True` → `disabled` (source: KB button; WCAG 4.1.2)
+- Element: `button` (source: WAI-ARIA APG Button; HTML-AAM)
+- Name: its content, the `Label` text property (source: WAI-ARIA APG Button; HTML-AAM; WCAG 4.1.2)
+- States: `Disabled`=`True` → `disabled` (source: WAI-ARIA APG Button; HTML-AAM; WCAG 4.1.2)
 - Focus: a visible focus indicator (source: WCAG 2.4.7)
 
 ## Usage

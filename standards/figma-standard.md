@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.37.1** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.37.2** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -238,7 +238,7 @@ Cite a rule as `figma-standard rule N`.
 
    *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|colour-alone" — each such state compared with its Rest sibling, a review; needs the settings' `pointerStates`.
 
-62. **A component's Accessibility section matches its kind.** Where a description carries an Accessibility section (`figma-component-descriptions` writes it), each state the knowledge base's page for its kind takes (its `kb-facts` block) and the set draws has its States line, and the Name line names a text property the set has.
+62. **A component's Accessibility section matches its kind.** Where a description carries an Accessibility section (`figma-component-descriptions` writes it), each state the knowledge base's page for its kind takes (its `kb-facts` block) and the set draws has its States line, and the Name line names a text property or nested part the set has.
 
     *Why:* WCAG 2.2 SC 4.1.2 (Name, Role, Value, A): code generated from the section sets only the states it names, so a missing one is a state a screen reader is never told; a Name line pointing at no property names the control from nothing.
 

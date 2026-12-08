@@ -1,5 +1,6 @@
 # Changelog — figma-component-descriptions
 
+- 1.27.0 (2026-12-08): a nested label part names a field, and a Component kinds Name may name a part (report 5d6dd555); Kind `none` or a dash gives no section (report d75252a5); sources named as APG, HTML-AAM, WCAG, never `KB`; Name `aria-label`. D28.
 - 1.26.1 (2026-12-07): review of 1.26.0: focus-less parts, Component kinds row first (reader in kb-facts.mjs), every non-rest value mapped or a gap, implicit roles left out, `a11yTarget` from `TOKENS`. Case D27.
 - 1.26.0 (2026-12-07): a generated `## Accessibility` section (Element, Name, States, Keyboard, Focus) from the KB kind, `--context` Component kinds and `a11yTarget`; a KB gap is researched and filed. Case D27.
 - 1.25.2 (2026-12-02): the use_figma route names the chat app's Figma connector again.

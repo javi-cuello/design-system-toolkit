@@ -1,4 +1,6 @@
-# Eval cases — figma-context-capture (v3.4.0)
+# Eval cases — figma-context-capture (v3.4.1)
+
+**Walked: 2026-12-08 for 3.4.1** — step 5 and the template's Component kinds paragraph reworded (Kind `none`, a part in Name); C24 re-read and holds, its rows unchanged; the reader's `none` is executed in figma-component-descriptions D28.
 
 **Walked: 2026-12-07 for 3.4.0** — C25 added and traced to pass G's page surfaces bullet; C23 and C24 untouched; `node tests/test-passes.mjs` passes.
 

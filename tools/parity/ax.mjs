@@ -15,6 +15,7 @@
  *                           rules and `tabindex`, [{ id, paths }]; and, from axe's own copy of WAI-ARIA, each role that
  *                           lives inside a composite widget (its required context a composite role)
  *   a11yRead(tab, scope)    all three, as one answer: { nodes, tab, ahead, axe, composite } or { unread: why }
+ *   kindRow(name, kinds)    the project's Component kinds row for a component, or null
  *   kindOf(name, blocks)    the knowledge base's component kind a component is (its name as a slug, a page's file name), or null
  *   judge(read, block, combo)  the rows: [{ rule, path, detail, fact }]; `block` the kind's, or null where the knowledge
  *                           base has none (then only the spec's rules run); `combo` the combination's props
@@ -42,7 +43,7 @@
  * Not measured, and said so by the caller (§D 15): the kind's rules where the knowledge base has no page of the name;
  * a scope that rendered nothing. Keyboard behaviour past Tab (arrows, Escape) is not driven here.
  */
-import { componentBlocks, ariaRoles, slugOf, kindOf } from '../shared/kb-facts.mjs';
+import { componentBlocks, ariaRoles, slugOf, kindRow, kindOf } from '../shared/kb-facts.mjs';
 import { AXE_SOURCE, AXE_VERSION, TAGS, axeScoped } from '../ui-check/axe.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -235,7 +236,7 @@ export const a11ySource = (tags = TAGS) => [`axe ${AXE_VERSION}`, JSON.stringify
 export const A11Y_SOURCE = a11ySource();
 
 /* The kind a component is: kb-facts.mjs owns it (slugOf, kindOf), read here and by the descriptions skill's sections.mjs. */
-export { slugOf, kindOf };
+export { slugOf, kindRow, kindOf };
 let BLOCKS = null;
 /* The knowledge base's blocks from the toolkit this file is in, read once. */
 export const blocks = () => BLOCKS || (BLOCKS = componentBlocks(new URL('../..', import.meta.url).pathname));

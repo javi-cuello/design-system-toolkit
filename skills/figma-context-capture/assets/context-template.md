@@ -89,7 +89,7 @@ Shell config: {path in the project's code repo of the shell and navigation confi
 
 #### Component kinds
 
-Which KB component page (`knowledge/ui/components/<kind>.md`) each interactive set is, where its name is not that page's (`Icon button` is a `button`). The descriptions' Accessibility section and parity's accessibility leg read it, and a row outranks the name. Part, Name and States are optional: which of the kind's parts the set is, the text property that names it, and `Prop=Value → attribute` entries separated by `;` (`Selected=True → aria-pressed`; a false value names its own, `aria-pressed=false`). A kind the KB has no page for is a KB gap: write it anyway, and the descriptions run files it.
+Which KB component page (`knowledge/ui/components/<kind>.md`) each interactive set is, where its name is not that page's (`Icon button` is a `button`). The descriptions' Accessibility section and parity's accessibility leg read it, and a row outranks the name. Part, Name and States are optional: which of the kind's parts the set is, the text property or nested part (`_Label / Default`, or `Label`) that names it, and `Prop=Value → attribute` entries separated by `;` (`Selected=True → aria-pressed`; a false value names its own, `aria-pressed=false`). Kind `none` marks a set that only looks interactive (a static chip, a state layer): it gets no Accessibility section. A kind the KB has no page for is a KB gap: write it anyway, and the descriptions run files it.
 
 | Set | Kind | Part | Name | States |
 |---|---|---|---|---|

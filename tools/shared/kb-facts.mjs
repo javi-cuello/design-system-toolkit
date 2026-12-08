@@ -143,7 +143,8 @@ export function componentKinds(markdown) {
       const c = cells(lines[j]);
       const get = (n) => (head.indexOf(n) > -1 ? c[head.indexOf(n)] || '' : '');
       if (!get('set') || /^\{.*\}$/.test(get('set'))) continue;
-      out[get('set')] = { kind: get('kind') ? slugOf(get('kind')) : null, part: get('part') || null, name: get('name') || null, states: statesOf(get('states')) };
+      // a dash says the set is no interactive kind, as `none` does (slugOf would read it as no Kind at all)
+      out[get('set')] = { kind: /^[-–—]$/.test(get('kind')) ? 'none' : get('kind') ? slugOf(get('kind')) : null, part: get('part') || null, name: get('name') || null, states: statesOf(get('states')) };
     }
   });
   return out;

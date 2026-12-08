@@ -154,6 +154,35 @@ const cite = (key, target) => {
 const NATIVE_KEYS = ['Enter', 'Space', 'Tab', 'Shift+Tab'];
 const VISIBLE_NAME = ['content', 'label', 'legend'];
 const ON = /^(true|on|yes)$/i, OFF = /^(false|off|no)$/i;
+/* A Component kinds Kind that says the set is no interactive kind (a static chip, a state-layer overlay): no section, no gap. */
+const NO_KIND = /^(none|-|—|–)$/i;   // componentKinds reads a dash as `none`; a row built by hand may still carry one
+/* A nested part by its name as the table writes it: whole (`_Label / Default`), or its base without the private mark and
+   the variant (`Label`). */
+/* The KB page's primary sources, by the names a reader outside the toolkit knows: the WAI-ARIA APG pattern of the kind
+   (`WAI-ARIA APG Button`) and HTML-AAM, else WAI-ARIA 1.2, else MDN. The KB page is how the toolkit holds them, never
+   what a description cites. */
+const APG = /\/apg\/patterns\/([a-z-]+)\/?$/;
+export function sourcesOf(block, kind) {
+  const urls = block.sources || [];
+  // APG's own titles where a slug's words do not say them
+  const TITLES = { 'dialog-modal': 'Dialog (Modal)' };
+  const title = (slug) => TITLES[slug] || slug.charAt(0).toUpperCase() + slug.slice(1).replace(/-/g, ' ');
+  // the pattern of the kind: its words, singular, the same as the kind's or holding them (`dialog-modal` for
+  // `modal-dialog`, `breadcrumb` for `breadcrumbs`); a pattern cited by an example page's URL is not read
+  const words = (x) => x.split('-').map((w) => w.replace(/s$/, ''));
+  const holds = (a, b) => words(b).every((w) => words(a).includes(w));
+  const pats = urls.map((u) => (u.match(APG) || [])[1]).filter(Boolean);
+  const same = pats.filter((x) => holds(x, kind) && holds(kind, x));
+  const apg = same.length ? same : pats.filter((x) => holds(x, kind));
+  const out = apg.map((x) => 'WAI-ARIA APG ' + title(x));
+  if (urls.some((u) => /\/html-aam-/.test(u))) out.push('HTML-AAM');
+  if (!out.length && urls.some((u) => /\/wai-aria-1\.2\//.test(u))) out.push('WAI-ARIA 1.2');
+  if (!out.length && urls.some((u) => /developer\.mozilla\.org/.test(u))) out.push('MDN');
+  return out;
+}
+/* What a line the project's Component kinds row decided cites: the document it lives in. */
+const CONTEXT = 'design system context';
+const partNamed = (parts, n) => parts.find((x) => x.name === n) || parts.find((x) => x.name.split(/\s*\/\s*/)[0].replace(/^[_.]+/, '').trim().toLowerCase() === String(n).toLowerCase());
 
 /* A States entry's attribute as written: a bare one is its true state, so only beside a true-ish value; any other value
    names the attribute's own (`aria-pressed=false`). Null where it cannot be said. */
@@ -166,6 +195,7 @@ function attrOf(attr, value) {
 
 function accessibility(subject, props, { stateAxis, disabledAxis, restState, pointerStates, kinds, a11yTarget, blocks }, gaps) {
   const row = kindRow(subject.name, kinds);
+  if (row && NO_KIND.test(row.kind || '')) return { kind: null, lines: [] };
   const hinted = props.some((p) => (p.name === stateAxis && p.type === 'VARIANT') || p.name === disabledAxis);
   if (!blocks) { if (hinted || row) gaps.push('Accessibility: the KB\'s component pages (knowledge/ui/components) are not beside this script, so the section is not generated'); return { kind: null, lines: [] }; }
   const kind = kindOf(subject.name, blocks, kinds);
@@ -183,8 +213,8 @@ function accessibility(subject, props, { stateAxis, disabledAxis, restState, poi
   const focusable = keyed(part);
   if (!focusable && !hinted) return { kind, lines: [] };
   const target = targetOf(a11yTarget, gaps);
-  const kb = 'KB ' + kind + (part.part !== kind ? ' › ' + part.part : '');
-  const src = (key, extra = []) => ' (source: ' + [kb, ...extra].concat(key ? cite(key, target).map((c) => 'WCAG ' + c) : []).join('; ') + ')';
+  const kb = sourcesOf(block, kind);
+  const src = (key, extra = []) => ' (source: ' + [...kb, ...extra].concat(key ? cite(key, target).map((c) => 'WCAG ' + c) : []).join('; ') + ')';
   const lines = [];
 
   // the role only where the element does not already have it (HTML-AAM's implicit role, aria-query's elementRoles)
@@ -194,12 +224,22 @@ function accessibility(subject, props, { stateAxis, disabledAxis, restState, poi
   const texts = props.filter((p) => p.type === 'TEXT').map((p) => p.name);
   const via = part.name.find((n) => VISIBLE_NAME.includes(n));
   const holding = (t) => (via === 'content' ? 'its content, the ' + q(t) + ' text property' : 'a ' + q(via || 'label') + ' holding the ' + q(t) + ' text property');
+  const holdingPart = (x) => (via === 'content' ? 'its content, the ' + q(x.name) + ' part\'s text' : 'a ' + q(via || 'label') + ' holding the ' + q(x.name) + ' part\'s text');
+  const parts = subject.parts || [];
+  // a label or legend drawn as a nested part in every variant (`_Label / Default`) is the visible name, ahead of the
+  // set's own text properties (a field's Value and Helper text name nothing); one a boolean hides is not always there
+  const own = via && via !== 'content' && parts.find((x) => x.inEvery && !(x.toggledBy || []).length && partNamed([x], via));
   if (row && row.name) {
-    if (texts.includes(row.name)) lines.push('Name: ' + holding(row.name) + src('name', ['Component kinds']));
-    else gaps.push('Accessibility: Component kinds names `' + row.name + '` for the name, which is no text property of the set');
+    const named = !texts.includes(row.name) && partNamed(parts, row.name);
+    if (/^aria-label$/i.test(row.name)) lines.push('Name: an ' + q('aria-label') + ' set in code' + src('name', [CONTEXT]));
+    else if (/^aria-labelledby$/i.test(row.name)) lines.push('Name: an ' + q('aria-labelledby') + ' pointing at the visible label, set in code' + src('name', [CONTEXT]));
+    else if (texts.includes(row.name)) lines.push('Name: ' + holding(row.name) + src('name', [CONTEXT]));
+    else if (named) lines.push('Name: ' + holdingPart(named) + src('name', [CONTEXT]));
+    else gaps.push('Accessibility: Component kinds names `' + row.name + '` for the name, which is no text property or nested part of the set');
   } else if (part.name.length) {
     const rest = part.name.filter((n) => !VISIBLE_NAME.includes(n));
-    if (via && texts.length === 1) lines.push('Name: ' + holding(texts[0]) + src('name'));
+    if (own) lines.push('Name: ' + holdingPart(own) + src('name'));
+    else if (via && texts.length === 1) lines.push('Name: ' + holding(texts[0]) + src('name'));
     else if (via && texts.length > 1) gaps.push('Accessibility: which text property names it, of ' + list(texts, 'or') + ' (a Name in Component kinds)');
     else if (rest.length) lines.push('Name: ' + list(rest, 'or') + (via ? ', as it shows no text' : '') + src('name'));
     else lines.push('Name: a ' + q(via) + ' outside the component' + src('name'));
@@ -242,7 +282,7 @@ function accessibility(subject, props, { stateAxis, disabledAxis, restState, poi
       }
     }
     const states = [...byAttr].map(([attr, who]) => who.join(' or ') + ' → ' + q(attr));
-    if (states.length) lines.push('States: ' + states.join('; ') + src('states', fromRow ? ['Component kinds'] : []));
+    if (states.length) lines.push('States: ' + states.join('; ') + src('states', fromRow ? [CONTEXT] : []));
     if (part.keys.length && !(part.element && part.keys.every((k) => NATIVE_KEYS.includes(k)))) lines.push('Keyboard: ' + part.keys.map(q).join(', ') + src('keyboard'));
     if (cite('focus', target).length) lines.push('Focus: a visible focus indicator (source: ' + cite('focus', target).map((c) => 'WCAG ' + c).join('; ') + ')');
   }

@@ -1,4 +1,6 @@
-# Eval cases — figma-components-audit (v2.64.0)
+# Eval cases — figma-components-audit (v2.64.1)
+
+**Walked: 2026-12-08 for 2.64.1** — A153 added and executed: `node tests/test-audit.mjs` 200 of 200 (198 with the check planted out); A152 re-read and holds.
 
 **Walked: 2026-12-06 for 2.60.0** — A148 added and executed: `node tests/test-audit.mjs` 165 of 165 (163 of 164 on the scanner before the change), `test-from-snapshot.mjs` 28 of 28 (the store's `:spread` and `clips` now mapped), `test-probes.mjs` green; A146's `unseen` list unchanged by this family; no other case reads effects' spread.
 
@@ -2130,3 +2132,9 @@ Assert: Toggle as checkbox has its border raised, unnamed it has none; the scann
 Negative: on 4d9cec458's scanner the two scanner assertions fail; on its projects.cjs the router test fails; on its Audit lite the settings test fails (the target and the rows never reached them).
 Traced: the coordinator's review item 3, once figma-component-descriptions 1.26.1 moved the kind rule to kb-facts.mjs.
 Runs: node tests/test-audit.mjs — "the scanner's slugOf, kindRow and kindOf…", "a Component kinds row gives a set its kind…"; node --test tools/snapshot/test-router.mjs; node plugins/audit-lite/tests/test-audit-lite.mjs.
+
+## A153 · A Name line naming a nested part the set no longer has is raised — WALKED 2026-12-08
+Fixture: `Text input` whose Accessibility section's Name line is "a `label` holding the `_Label / Default` part's text", drawn with that part as a nested instance, with `_Caption / Default` instead, and with no instance.
+Assert: the first raises nothing; the second and third raise `accessibility|section-name` naming the part.
+Negative: where an instance's main cannot be read (no main resolves and instances exist), nothing is judged.
+Runs: node tests/test-audit.mjs — the three "nested part" assertions; control: with the check planted out, two fail.

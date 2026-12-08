@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.64.1 (2026-12-08): rule 62's Name check also reads a Name line naming a nested part, and raises it where the set no longer contains that part (judged only where the instances' mains resolve, or the set has none); kind and part from the name and Component kinds row. A153.
 - 2.64.0 (2026-12-07): a set's KB kind is the project's Component kinds row, else its name's page, as figma-component-descriptions gives it: kb-facts.mjs slugOf, kindRow and kindOf copied, held to it always (case A152).
 - 2.63.0 (2026-12-07): review round 1 of the WCAG checks: opacity counted, a ring past its parent, State=Disabled exempt, labelled icons skipped, unfound page surfaces named, private text skipped, KB pages always sent; minTarget stated is an error (case A151).
 - 2.62.0 (2026-12-07): five WCAG checks, in every mode, live and stored: non-text contrast, the focus ring's contrast and thickness, colour alone, contrast over the page surfaces, the Accessibility section against its kind (case A150).

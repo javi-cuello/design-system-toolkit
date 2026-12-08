@@ -580,6 +580,28 @@ expect("a layer that is the same in every variant still fires when some forget i
   r = await go(cb(doc(["Element: `input[type=checkbox]`, role `checkbox` (source: KB checkbox)", "Name: a `label` holding the `Label` text property (source: KB checkbox; WCAG 4.1.2)", "States: `Checked`=`True` → `checked` (source: KB checkbox; WCAG 4.1.2)"])));
   expect("and a section that covers them is not", keyed(r, "Checkbox", /^accessibility\|section-/), []);
   expect("a description with no Accessibility section is skipped quietly", keyed(await go(cb("A box to tick.")), "Checkbox", /^accessibility\|section-/), []);
+  // a description in the current form cites primary sources, no KB kind: the kind is the set's name's page
+  r = await go(cb(doc(["Element: `input[type=checkbox]` (source: WAI-ARIA APG Checkbox; HTML-AAM)", "Name: a `label` holding the `Text` text property (source: WAI-ARIA APG Checkbox; HTML-AAM; WCAG 4.1.2)"])));
+  expect("a section citing primary sources only is still judged against the kind its name gives",
+    keyed(r, "Checkbox", /^accessibility\|section-/).map((x) => x.split(" | ")[2].slice(0, 50)), ["The Accessibility section has no States line for c", "The Accessibility section's Name line points at th"]);
+  // a multi-part kind with no Component kinds row: the part judged is the one the descriptions took (the first keyed),
+  // never every part's states at once
+  const KBC = { chip: { kind: "chip", parts: [{ part: "filter set", aria: [], pseudo: [], keys: [] }, { part: "filter chip", element: "button", aria: [], pseudo: [":checked", ":focus-visible"], keys: ["Space"] },
+    { part: "tag input", element: "input", aria: ["aria-expanded", "aria-invalid"], pseudo: [":focus-visible"], keys: ["Enter"] }] } };
+  const chipSet = (kinds) => mini([aSet("Chip", [variant("Validation=None", []), variant("Validation=Error", [])], { Validation: { type: "VARIANT", variantOptions: ["None", "Error"] }, "Label#1:0": { type: "TEXT" } },
+    { description: "A chip.\n\n## Accessibility\n- Element: `button` (source: HTML-AAM)\n- Name: its content, the `Label` text property (source: HTML-AAM; WCAG 4.1.2)" })], { file: { kb: KBC }, tokens: kinds ? { componentKinds: kinds } : {} });
+  expect("a multi-part kind with no row is judged on its first keyed part: no States line asked for the tag input's invalid",
+    keyed(await go(chipSet(null)), "Chip", /^accessibility\|section-state/), []);
+  expect("and a row naming the tag input part is judged on that part",
+    keyed(await go(chipSet({ Chip: { kind: "chip", part: "tag input", name: null, states: [] } })), "Chip", /^accessibility\|section-state/).length, 1);
+  // a Name line naming a nested part (figma-component-descriptions 1.27.0): raised only when the set no longer has it
+  const field = (partName) => mini([aSet("Text input", [variant("State=Rest", partName ? [leaf("INSTANCE", "Label", { mainComponent: { name: partName, key: "k", parent: { type: "PAGE" } }, children: [] })] : [])],
+    { State: { type: "VARIANT", variantOptions: ["Rest"] }, "Value#1:0": { type: "TEXT" } }, { description: "A field.\n\n## Accessibility\n- Element: `input` (source: KB checkbox)\n- Name: a `label` holding the `_Label / Default` part's text (source: KB checkbox; WCAG 4.1.2)" })],
+    { file: { kb: KBX }, tokens: { componentKinds: { "Text input": { kind: "checkbox", part: null, name: null, states: [] } } } });
+  const partName = async (n) => keyed(await go(field(n)), "Text input", /^accessibility\|section-name/).map((x) => x.split(" | ")[2].slice(0, 60));
+  expect("a Name line naming a nested part the set contains is not raised", await partName("_Label / Default"), []);
+  expect("and one naming a part the set no longer contains is", await partName("_Caption / Default"), ["The Accessibility section's Name line points at the `_Label "]);
+  expect("and a set with no nested part at all is raised too", await partName(null), ["The Accessibility section's Name line points at the `_Label "]);
   // ---- review round 1 (each failed on the scanner before its fix)
   // opacity: a paint's own and every layer's above it count, never an icon at 38% read as opaque
   const faded = (glyphExtra) => mini([aSet("Tag", [variant("Size=Small", [leaf("VECTOR", "Glyph", Object.assign({ width: 16, height: 16, fills: paint(0.2, 0.2, 0.2), boundVariables: bound("V:ic2") }, glyphExtra)), leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })], { boundVariables: bound("V:bg") })], { Size: { type: "VARIANT", variantOptions: ["Small"] } })], { vars });

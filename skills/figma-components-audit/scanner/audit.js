@@ -374,10 +374,12 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       // floor (WCAG 1.4.3, figma-standard rule 32).
       let curV=null, curDisabled=false; const contrast={};
       const overlay={};
+      const nested=new Set(); let nestedMains=0; // every nested instance's layer and main names, for the Accessibility section's Name line
       const fixedText={}, offPaint={}, orphan={}, rawSize={}, smallText={}, deadSpread={};
       const walk=async(n,path,par)=>{
         if(n.type==="SLOT") return;
         M.nodes++;
+        if(n.type==="INSTANCE"){ nested.add(n.name); const m=await mainOf(n); if(m){ nestedMains++; nested.add(m.name); if(m.parent&&m.parent.type==="COMPONENT_SET") nested.add(m.parent.name); } }
         // NOT on an instance. Every check that can raise an "unbound" finding
         // stops at an instance (the walk below does too), so counting bindings
         // there put 29% of one library's keys into the numerator of a ratio
@@ -952,7 +954,11 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       // the Accessibility section against its kind (figma-standard rule 62): each state the KB's kind takes and the set draws has a States line, and a Name line names a text property the set has
       const sec=a11ySection(set.descriptionMarkdown||set.description||"");
       if(sec&&kindOfSet){
-        const part=(sec.part&&KB[kindOfSet].parts.find(p=>p.part===sec.part))||null;
+        // the part: the project's Component kinds row's, else the one an older description's `KB kind › part` source names
+        const rowPart=((TOK.componentKinds&&typeof TOK.componentKinds==="object"?kindRow(set.name,TOK.componentKinds):null)||{}).part||sec.part;
+        // else the part the descriptions take, as sections.mjs does: the kind's own, else its first keyed one, else its first
+        const kp=KB[kindOfSet].parts, keyed=p=>(p.keys||[]).length>0||(p.pseudo||[]).includes(":focus-visible");
+        const part=(rowPart&&kp.find(p=>p.part===rowPart))||kp.find(p=>p.part===kindOfSet)||kp.find(keyed)||kp[0]||null;
         const parts=part?[part]:KB[kindOfSet].parts;
         const want=new Set(); for(const p of parts){ for(const x of p.pseudo||[]) if(PSEUDO_STATE[x]) want.add(PSEUDO_STATE[x]); for(const x of p.aria||[]){ const s=String(x).split("=")[0]; if(ARIA_STATE.test(s)) want.add(s.slice(5)); } }
         const drawn=new Set(); for(const [k,d] of Object.entries(defs)){ const nm=k.split("#")[0].toLowerCase(); drawn.add(nm); for(const o of d.variantOptions||[]) drawn.add(String(o).toLowerCase()); }
@@ -966,6 +972,10 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         if(nm&&!texts.includes(nm[1])) F.push({sev:"review",rule:"accessibility",key:"accessibility|section-name",
           text:"The Accessibility section's Name line points at the `"+nm[1]+"` text property, which the set does not have, so code built from it names the component from nothing (WCAG 4.1.2)",
           advice:"Point the Name line at the text property that holds the label"+(texts.length?" ("+texts.join(", ")+")":"")+", or add that property."});
+        const np=(sec.lines.Name||"").match(/`([^`]+)` part's text/);
+        if(np&&(nestedMains||!nested.size)&&!nested.has(np[1])) F.push({sev:"review",rule:"accessibility",key:"accessibility|section-name",
+          text:"The Accessibility section's Name line points at the `"+np[1]+"` part, which the set no longer contains, so code built from it names the component from nothing (WCAG 4.1.2)",
+          advice:"Point the Name line at the part or text property that holds the label, or put the part back."});
       }
       // states that render nothing
       if(set.type==="COMPONENT_SET"&&SAXIS&&SREST&&defs[SAXIS]){

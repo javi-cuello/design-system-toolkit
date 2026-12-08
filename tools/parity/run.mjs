@@ -242,7 +242,8 @@ async function accessibility(tab, j, scope) {
   const read = await ax.a11yRead(tab, within);
   const unread = read.unread ? [{ rule: 'unread', path: null, detail: read.unread, fact: '' }] : null;
   // (the spec's rules run on every component; the kind's only where a knowledge-base page names it, else unmeasured, §D 15)
-  if (!kind) { const k = ax.slugOf(j.t.folder || j.t.name), was = axNoKind.get(k) || { renders: 0, nodes: 0 }; axNoKind.set(k, { renders: was.renders + 1, nodes: was.nodes + ((read.nodes || []).length) }); }
+  // a set the project's Component kinds marks `none` is no interactive kind: nothing to hold it to, and nothing to say
+  if (!kind && ax.kindRow(j.t.folder || j.t.name, KINDS)?.kind !== 'none') { const k = ax.slugOf(j.t.folder || j.t.name), was = axNoKind.get(k) || { renders: 0, nodes: 0 }; axNoKind.set(k, { renders: was.renders + 1, nodes: was.nodes + ((read.nodes || []).length) }); }
   axRows.set(`${j.t.name}|${j.name}`, unread || ax.judge(read, kind ? ax.blocks()[kind] : null, variantValues(j.name)));
 }
 /* A full run's pictures replace the last run's, so a picture of a target

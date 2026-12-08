@@ -1,5 +1,6 @@
 # Changelog — figma-context-capture
 
+- 3.4.1 (2026-12-08): the Component kinds table takes Kind `none` for a set that only looks interactive, and a nested part's name in Name (figma-component-descriptions 1.27.0). C24 re-walked.
 - 3.4.0 (2026-12-07): pass G proposes the page surfaces, a page's background colour variables, for `components.pageSurfaces`, which the audit measures surface-less components over (case C25).
 - 3.3.0 (2026-12-07): pass G and the template write the project's accessibility target into the audit-settings block's `a11yTarget`, `"WCAG 2.2 AA"` with a `[TBD]` where the project states none, no longer as prose (case C23).
 - 3.2.0 (2026-12-07): the context template gains a per-library `Component kinds` table; step 5 proposes a row for each interactive set named as no KB page. Case C24.
