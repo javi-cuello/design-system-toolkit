@@ -8,6 +8,8 @@ import { compareNames } from '../../../shared/output.mjs';
 export const unitless = new Set(['font-weight']);
 // one way to write a colour on both sides, whatever each wrote: hex, and its opacity where it has one
 export const colour = (c) => {
+  // a gradient paint, as Figma records it ({ type: GRADIENT_*, stops: [{ position, color }] }): its kind and its stops
+  if (c && typeof c === 'object' && /^GRADIENT_/.test(c.type || '')) return `${c.type.slice(9).toLowerCase()} gradient (${(c.stops || []).map((x) => `${colour(x.color)} ${+(x.position * 100).toFixed(1)}%`).join(', ')})`;
   const s = String(c).trim();
   let m = s.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i), rgb, a = 1;
   if (m) { rgb = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)); if (m[2]) a = parseInt(m[2], 16) / 255; }
