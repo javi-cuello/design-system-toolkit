@@ -2134,6 +2134,14 @@ delete globalThis.figma;
     ok('a graphic with paths of its own is drawn with them, a dot round as given and not its box, whatever its corners or size; one with parts is not',
       ['Dot', 'Big'].every((n) => r.at(n).type === 'VECTOR' && (r.at(n).vectorPaths || []).length === 1 && r.at(n).vectorPaths[0].data === P[0].data && r.at(n).vectorPaths[0].windingRule === 'NONE')
       && r.at('Big').width === 20 && r.at('Big').height === 12 && r.at('Held').type === 'FRAME', JSON.stringify([r.at('Dot'), r.at('Big'), r.at('Held')])); }
+  { // a vector Figma sizes to its paths under a hundredth from its part, 33.574 against 33.58, is resized: it read back
+    // 33.57 where the library keeps 33.58 (material3's loading indicator and shapes, 2026-12-08)
+    const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+    const fake = fakeFigma(), f = fake.figma || fake, made = f.createVector.bind(f);
+    f.createVector = () => { const n = made(); n.resize(29.994, 33.574); return n; };
+    const r = await runOffline(pluginCode(bare({ s: { kind: 'graphic', parent: 'root', width: 30, height: 33.58, paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 8 0 L 8 8 Z' }] } }), {}), fake);
+    const s = Object.entries(r.shape).find(([k]) => k.endsWith('/S'))[1];
+    ok('a vector its paths size under a hundredth off its part is resized to it, never left to read back a hundredth apart', s.width === 30 && s.height === 33.58, JSON.stringify(s)); }
   { // (one with no padding either keeps Figma's size: a frame drawn by hand or in the editor stays there to drop into)
     const box = (e) => ({ kind: 'container', parent: 'root', width: 'hug', height: 'hug', layout: { direction: 'row', gap: 0, ...e } });
     const r = await drawnOffline(bare({ padded: box({ padding: { top: 4, end: 6, bottom: 4, start: 6 } }), none: box({}), kept: { ...box({ padding: { top: 4, end: 6, bottom: 4, start: 6 } }), minWidth: 30, whileEmpty: ['minWidth'] } }));

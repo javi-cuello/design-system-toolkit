@@ -1471,6 +1471,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const solid = async (n) => { const v = await V(n); const c = colourOf((K.values || {})[n] ?? n); const p = { type: 'SOLID', color: c ? { r: c.rgb[0], g: c.rgb[1], b: c.rgb[2] } : { r: 0.5, g: 0.5, b: 0.5 }, opacity: c && !v ? c.a : 1 }; return v ? figma.variables.setBoundVariableForPaint(p, 'color', v) : p; };
   // a size in pixels: a contract also says one as fill, hug or a token, which are set once the part is placed
   const px = (x) => (typeof x === 'number' ? Math.max(x, 0.01) : null);
+  // two sizes that read back apart, at the hundredth a reading keeps: a vector Figma sized to its paths at 33.574 against
+  // 33.58 is under 0.01 apart and was never resized, so it read back 33.57 (material3's loading indicator, 2026-12-08)
+  const apart = (a, b) => Math.abs(a - b) > 0.01 || Math.round(a * 100) !== Math.round(b * 100);
   // (an opacity variable holds a percent, 50, where a layer's opacity is 0 to 1: a token's value drawn unbound is scaled;
   // a raw number in the contract is already 0 to 1)
   // (a number written where a variable is bound unbinds it first: the number is the value, not the variable's)
@@ -1846,7 +1849,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (a number pins its axis even at the size the layer has: a hug left there follows its layers once they change,
       // 2026-12-01; the axes as sizingAxes names them for width and height)
       const [[, ax], [, ay]] = sizingAxes(e, false), loose = (v, axis) => v != null && axis in n && n[axis] !== 'FIXED';
-      if ((w != null && Math.abs(w - n.width) > 0.01) || (h != null && Math.abs(h - n.height) > 0.01) || loose(w, ax) || loose(h, ay)) {
+      if ((w != null && apart(w, n.width)) || (h != null && apart(h, n.height)) || loose(w, ax) || loose(h, ay)) {
         // (Figma pins both axes a resize sizes: the one not sized here goes back to how it was sized, and one the
         // contract says hugs or fills is said so again, as a part drawn here is)
         const was = { layoutSizingHorizontal: n.layoutSizingHorizontal, layoutSizingVertical: n.layoutSizingVertical };
@@ -2159,7 +2162,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         } else if ((px(e.width) || px(e.height)) && n.type !== 'VECTOR' && n.type !== 'LINE') n.resize(px(e.width) || n.width, px(e.height) || px(e.width) || n.height);
         // a vector drawn with its own paths at a size that is not theirs (a variant's larger dot): sized to it, which
         // scales its paths
-        else if (n.type === 'VECTOR' && e.paths && px(e.width) > 0 && px(e.height) > 0 && (Math.abs(px(e.width) - n.width) > 0.01 || Math.abs(px(e.height) - n.height) > 0.01)) n.resize(px(e.width), px(e.height));
+        else if (n.type === 'VECTOR' && e.paths && px(e.width) > 0 && px(e.height) > 0 && (apart(px(e.width), n.width) || apart(px(e.height), n.height))) n.resize(px(e.width), px(e.height));
         // (a line has no fill to show: Figma offers it none)
         if (n.type !== 'LINE') {
           n.fills = e.background && e.background !== P.cleared ? await paints(e.background, { place: { variant: cellOf(variant.name), ...contractPath(variant.anatomy, id) } }) : [];
@@ -2230,7 +2233,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           n.layoutMode = 'VERTICAL';
           for (const f of bounds) await num(n, f, e[f]);
           n.layoutMode = 'NONE';
-          if (Math.abs(n.width - w) > 0.01 || Math.abs(n.height - h) > 0.01) n.resize(w, h);
+          if (apart(n.width, w) || apart(n.height, h)) n.resize(w, h);
         }
         else missing.add(`${e.name || id}'s ${bounds.join(', ')} (no auto layout holds it or is its own, nor can be turned on for it: Figma sets none there)`);
       }
@@ -2250,7 +2253,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         }
         else if (typeof sz === 'number' && flows(n)) { n[axis] = 'FIXED'; n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height); }
         // an instance at another size than its component's (a 16 icon drawn at 12): resized, its layers following
-        else if (typeof sz === 'number' && n.type === 'INSTANCE' && Math.abs(n[k] - sz) > 0.01) n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height);
+        else if (typeof sz === 'number' && n.type === 'INSTANCE' && apart(n[k], sz)) n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height);
         else if (typeof sz === 'string') { const v = await V(sz); const raw = (K.values || {})[sz]; if (v) n.setBoundVariable(k, v); else if (typeof raw === 'number') { n.resize(k === 'width' ? raw : n.width, k === 'height' ? raw : n.height); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); } }
       }
       // placed at a point in its parent (a thumb over its track): absolute in Figma's auto layout, kept at its order
@@ -2357,7 +2360,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (n.type === 'TEXT' || n.type === 'LINE' || !(axis in n) || typeof at !== 'number') continue;
       if (!n.layoutMode || n.layoutMode === 'NONE') { missing.add(`${e.name || id}'s ${k} hugging (no auto layout of its own: Figma hugs none there; drawn fixed)`); continue; }
       if ((n.children || []).some((x) => x.visible !== false && x.layoutPositioning !== 'ABSOLUTE')) { missing.add(`${e.name || id}'s ${k} hugging (a layer in its flow still shows, which it would take: drawn fixed)`); continue; }
-      if (Math.abs(n[k] - at) > 0.01) { const other = k === 'width' ? 'layoutSizingVertical' : 'layoutSizingHorizontal', was = n[other]; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); if (n[other] !== was) n[other] = was; }
+      if (apart(n[k], at)) { const other = k === 'width' ? 'layoutSizingVertical' : 'layoutSizingHorizontal', was = n[other]; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); if (n[other] !== was) n[other] = was; }
       n[axis] = SIZE.hug;
     }
     // placed out of the flow with no point given (a focus ring round its box), or none recorded (placeUnrecorded, said in
@@ -2396,7 +2399,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   const at_ = (n, e) => { const [x, y] = placeOf(n, e); n.x = x; n.y = y; };
   // (sized again first: a frame fixed holds it, but nothing else may have moved it since)
-  for (const [n, k, at, axis] of toHold) { if (Math.abs(n[k] - at) > 0.01) n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); n[axis] = SIZE.hug; }
+  for (const [n, k, at, axis] of toHold) { if (apart(n[k], at)) n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); n[axis] = SIZE.hug; }
   for (const [n, e] of toPlace) {
     if (e.absolute) {
       // its size: stretched, its parent's less both offsets; else its own
@@ -2406,8 +2409,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (resize sets a text's resizing to fixed: said again after, as where it is first sized)
       // (a vector with its own paths too, which the resize scales; a line or a box drawn as a path keeps its path)
       // (a line has no height: its length alone, its width)
-      if (n.type === 'LINE') { if (w > 0 && Math.abs(w - n.width) > 0.01) n.resize(w, 0); }
-      else if ('resize' in n && (n.type !== 'VECTOR' || (e.paths && w > 0 && h > 0)) && (Math.abs(w - n.width) > 0.01 || Math.abs(h - n.height) > 0.01)) { n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); }
+      if (n.type === 'LINE') { if (w > 0 && apart(w, n.width)) n.resize(w, 0); }
+      else if ('resize' in n && (n.type !== 'VECTOR' || (e.paths && w > 0 && h > 0)) && (apart(w, n.width) || apart(h, n.height))) { n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); }
       // a line unturned that stretches along its length: its path that long (a divider across its box, drawn 1 px long
       // and read back 159 px short of its end)
       else if (n.type === 'VECTOR' && !e.rotation && (e.height === 0 || e.width === 0)) {
@@ -3305,7 +3308,9 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     // axis follows its parent and its contents, which a resize had made fixed
     const fixed = (f) => !(f in from) || from[f] === 'FIXED';
     const w = fixed('layoutSizingHorizontal') ? from.width : to.width, h = fixed('layoutSizingVertical') ? from.height : to.height;
-    if ((Math.abs(w - to.width) > 0.01 || Math.abs(h - to.height) > 0.01) && 'resize' in to && to.type !== 'COMPONENT_SET') { try { to.resize(w, h); n++; } catch { /* sized by its contents */ } }
+    // (apart at the hundredth a reading keeps, as the drawing's own resizes are)
+    const apart = (a, b) => Math.abs(a - b) > 0.01 || Math.round(a * 100) !== Math.round(b * 100);
+    if ((apart(w, to.width) || apart(h, to.height)) && 'resize' in to && to.type !== 'COMPONENT_SET') { try { to.resize(w, h); n++; } catch { /* sized by its contents */ } }
     for (const f of ['layoutPositioning', 'layoutSizingHorizontal', 'layoutSizingVertical', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'textAutoResize']) if (f in from && f in to && to.parent && from[f] !== to[f]) { try { to[f] = from[f]; n++; } catch { /* a parent with no auto layout */ } }
     if (to.parent && to.parent.type !== 'COMPONENT_SET' && (!('layoutMode' in to.parent) || to.parent.layoutMode === 'NONE' || to.layoutPositioning === 'ABSOLUTE') && (to.x !== from.x || to.y !== from.y)) { to.x = from.x; to.y = from.y; n++; }
     // what each field is bound to, the bound one's variable, an unbound one let go (a paint carries its own)
