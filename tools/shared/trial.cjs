@@ -58,7 +58,9 @@ const DEFAULT_ROOT = defaultRoot();
 // kept in <default root>/temp/<x> and registered in round-trip-roots are real)
 const TRIAL = path.join(DEFAULT_ROOT, 'temp', 'trial');
 
-const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+// (a library's file list runs to megabytes, past spawnSync's 1 MB default, which cut it without a word: a copy lacked
+// a third of its files, 2026-12-08)
+const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 30 });
 /* A path in its on-disk spelling, a part not there yet kept as given after the nearest folder that is: a case-blind disk
    reaches ~/projects/… as ~/Projects/… whether or not the file exists yet. */
 function real(p) {
@@ -248,6 +250,7 @@ function copy(label, { into = null } = {}) {
   for (const [top, to] of tops) {
     if (to !== dest && !inside(dest, to)) fs.rmSync(to, { recursive: true, force: true });
     const files = git(top, 'ls-files', '-z');
+    if (files.status !== 0) throw new Error(`could not list ${top}'s tracked files (${files.error ? files.error.message : `git exited ${files.status}`}): a part copy would stand in for the project`);
     for (const f of files.stdout.split('\0').filter(Boolean)) {
       const from = path.join(top, f);
       if (!fs.existsSync(from) || fs.statSync(from).isDirectory()) continue;

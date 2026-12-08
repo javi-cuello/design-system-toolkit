@@ -215,10 +215,15 @@ try {
   // takes the project's own folder, not its neighbours'
   const shared = path.join(tmp, 'shared-libs'); fs.mkdirSync(shared);
   for (const l of ['la', 'lb']) project(shared, l, { init: false });
+  // (a file list over 1 MB, a library's: spawnSync's default cut it without a word, report 9dbd955b)
+  const deep = path.join(shared, 'la', 'previews', 'p'.repeat(200)); fs.mkdirSync(deep, { recursive: true });
+  for (let i = 0; i < 3200; i++) fs.writeFileSync(path.join(deep, `${String(i).padStart(5, '0')}${'n'.repeat(150)}.png`), '');
+  fs.writeFileSync(path.join(shared, 'la', 'zz-last.json'), '{}');
   git(tmp, 'init', '-q', '-b', 'main', 'shared-libs'); git(shared, 'add', '.'); git(shared, 'commit', '-qm', 'start');
   const into = fs.mkdtempSync(path.join(os.tmpdir(), 'trial-into-'));
   const ci = node(['-e', `console.log(JSON.stringify(require(${JSON.stringify(trialCjs)}).copy('la', { into: ${JSON.stringify(into)} })))`], { TOOLKIT_PROJECTS_ROOT: shared });
   ok('copy into a folder named: a project inside a larger repo lands as itself there, its neighbours left out', ci.status === 0 && JSON.parse(ci.stdout).root === into && fs.existsSync(path.join(into, 'la', 'figma-design-system', 'design-system-context.md')) && fs.readdirSync(into).join() === 'la', said(ci) + fs.readdirSync(into).join());
+  ok('copy: a file list past 1 MB is taken whole, its last file too', ci.status === 0 && fs.existsSync(path.join(into, 'la', 'zz-last.json')) && fs.readdirSync(path.join(into, 'la', 'previews', 'p'.repeat(200))).length === 3200, said(ci));
   fs.rmSync(into, { recursive: true, force: true });
   // routed to its own folder, with a "repo" in an example above the routing block: only the routing's is pointed at the copy
   const ex = 'An example, before the routing:\n\n```json\n{ "repo": "kept" }\n```\n\n';
