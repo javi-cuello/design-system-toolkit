@@ -2353,6 +2353,19 @@ delete globalThis.figma;
     && roundTrip(c('#ae2a19'), c('rgb(174 42 25 / 1)'), { layoutUnit: true }).rows.length === 0 && roundTrip(c('#ae2a19'), c('rgba(0, 0, 0, 1)'), { layoutUnit: true }).rows.length === 1
     && roundTrip(c('Text/strong'), c('rgba(0, 0, 0, 1)'), { layoutUnit: true }).rows.length === 1); }
 
+// a paint said none is no paint, as one not recorded is, at every combination; none against a real paint, or a layer one
+// side lacks, stays a row (a project's placed graphic: the library records no background, the code reads none, 2026-12-08)
+{ const g = (background, more = {}) => ({ contract: 1, component: 'N', props: { size: { type: 'enum', values: ['md', 'sm'], default: 'md' } },
+    anatomy: { root: { kind: 'container' }, gr: { kind: 'instance', parent: 'root', component: 'Graphic', ...(background !== undefined && { background }) }, ...more }, variants: [{ when: { size: 'sm' }, set: { 'gr.width': 'fill' } }] });
+  const rows = (a, b) => roundTrip(a, b, { layoutUnit: true }).rows;
+  const noGr = { ...g(undefined), anatomy: { root: { kind: 'container' } } };
+  ok('a paint said none is the same as none recorded, either way round and at every combination; none against a paint, or a layer one side lacks, is a row',
+    rows(g(undefined), g('none')).length === 0 && rows(g('none'), g(undefined)).length === 0 && rows(g(null), g('none')).length === 0
+    && rows(g(undefined, { t: { kind: 'text', parent: 'root' } }), g(undefined, { t: { kind: 'text', parent: 'root', color: 'none' } })).length === 0
+    && rows(g('Fill/red'), g('none')).length === 1 && rows(g('none'), g('#ff0000')).length === 1
+    && rows(noGr, g('none')).some((r) => r.at === 'gr'),
+    JSON.stringify([rows(g(undefined), g('none')), rows(g('Fill/red'), g('none')), rows(noGr, g('none'))])); }
+
 { const lib = { props: { showTitle: { type: 'boolean', figma: 'title' } } }, drawn = { props: { showTitle: { type: 'boolean', figma: 'title' }, title: { type: 'string', figma: 'Title' } } };
   ok('a combination takes the drawing\'s prop of its own spelling, else of its type in any case: a boolean title beside a string Title is the boolean',
     JSON.stringify(inWordsOf(lib, drawn)({ showTitle: false })) === '{"showTitle":false}'

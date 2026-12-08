@@ -479,6 +479,8 @@ function atDefault(x, mains) {
 // stroke's, an outline's offset or a shadow's width (roundTrip holds such a number a browser read to its two decimals: sameAsRead)
 const PX_FIELD = /(^|\.)(radius|topLeft|topRight|bottomRight|bottomLeft|width|height|minWidth|maxWidth|minHeight|maxHeight|gap|crossGap|offset|top|end|bottom|start|x|y|blur|spread|weight)$/;
 
+// the fields that hold a paint: a fill, a text's colour, a border's or an outline's colour
+const PAINT_FIELD = /^[^.]+\.(background|color|(border|outline)\.color)$/;
 export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined } = {}) {
   const design = library.code?.from !== 'code';
   // (the gap tokens below 0, rules.mjs belowZero: as given, else the settings the library or the contract the pointer
@@ -534,6 +536,11 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // no style and nothing more: a drawing of it in any values, with no style either, says all it can be held to (Figma's
     // side only: code that read a browser's default there is the very difference the snapshot records sizes to catch)
     if (!layoutUnit && /^[^.]+\.typography$/.test(at) && a === 'literal' && looksLikeValue(b)) return;
+    // a paint said `none` is no paint, as a paint not recorded is: the same where the other side records none (a reading from
+    // code says none for a placed component the design never colours, from-code unstatedHere, where the library's contract
+    // leaves the field out), at every combination; a layer absent on one side never reaches a field, and none against a
+    // real paint still differs
+    if (PAINT_FIELD.test(at) && ((a == null && b === 'none') || (a === 'none' && b == null))) return;
     // a raw colour in any spelling is that colour (Figma's #ae2a19, a browser's rgba(174, 42, 25, 1)): channel for channel
     const raw = (v) => typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()) && parseColour(v);
     if (raw(a) && raw(b) && JSON.stringify(raw(a)) === JSON.stringify(raw(b))) return;
