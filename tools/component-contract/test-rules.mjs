@@ -2,7 +2,7 @@
 // tools/component-contract/rules.mjs: the translation table, each row read both ways.
 import assert from 'node:assert/strict';
 import { declarations } from './css.mjs';
-import { alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, ALIGN_ROWS, smoothingToCss, smoothingFromCss, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, rawColour } from './rules.mjs';
+import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, ALIGN_ROWS, smoothingToCss, smoothingFromCss, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, rawColour } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
 
 let n = 0;
@@ -270,4 +270,7 @@ ok('a literal colour is recognised in every CSS form; a token name is not, a low
 // covers parity: padding
 { const l = layoutFromCss({ display: 'flex', 'flex-direction': 'row', 'padding-block': '4px 6px', 'padding-inline': '8px 12px' });
   ok('layoutFromCss reads logical padding, block and inline, as top bottom and start end', l && l.padding && l.padding.top === '4px' && l.padding.bottom === '6px' && l.padding.start === '8px' && l.padding.end === '12px'); }
+// noPaintEither: a paint cleared on one side, unrecorded on the other
+ok('a paint cleared on one side and unrecorded on the other is no paint either way; two cleared or two paints are no such pair',
+  noPaintEither(CLEARED, null) && noPaintEither(undefined, CLEARED) && !noPaintEither(CLEARED, CLEARED) && !noPaintEither(CLEARED, 'Fill/red') && !noPaintEither(null, undefined));
 console.log(`${n}/${n} passed`);
