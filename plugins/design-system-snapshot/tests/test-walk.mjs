@@ -1307,6 +1307,16 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // covers walk: nested-instance
   ok("an instance of another library's component is walked inside, with no override", Array.isArray(far.children) && far.children[0].name === "Icon" && !("overrides" in far), JSON.stringify(far));
   ok("…one of this library's own, no override, walks nothing (its own snapshot holds the main)", !("children" in near), JSON.stringify(near));
+  ok("…and the one walked for that alone is marked foreign, so the store tells an earlier snapshot apart by it", far.foreign === true && !("foreign" in near));
+  // (bounded: past the run's budget of layers walked for that alone one is left bare and said, never cut silently; and a
+  // main whose remote flag Figma will not read is said too)
+  const small = vm.runInContext(src.replace("const FOREIGN_BUDGET = 50000;", "const FOREIGN_BUDGET = 2;") + "\n;({ walk, said: () => unreadable })", vm.createContext({ figma, console, setTimeout, clearTimeout }));
+  const a1 = await small.walk(inst(true), 1), a2 = await small.walk(inst(true), 1);
+  ok("…past the budget one is left bare and said in unreadable", Array.isArray(a1.children) && !("children" in a2) && small.said().some((x) => x.name === "Flag" && /left bare/.test(x.reason)), JSON.stringify(small.said()));
+  const thrown = { ...inst(true), getMainComponentAsync: async () => ({ type: "COMPONENT", name: "Odd", id: "9:3", parent: null, key: "ko", get remote() { throw new Error("not readable"); }, componentPropertyDefinitions: {} }) };
+  const wr = vm.runInContext(src + "\n;({ walk, said: () => unreadable })", vm.createContext({ figma, console, setTimeout, clearTimeout }));
+  const odd = await wr.walk(thrown, 1);
+  ok("…a remote flag Figma refuses is said, the instance left as overrides make it", !("children" in odd) && wr.said().some((x) => x.name === "Odd" && /not readable/.test(x.reason)), JSON.stringify(wr.said()));
 }
 { // a vector whose corners differ reads its radius as mixed, and has no per-corner fields: each vertex's own radius is
   // recorded from its vector network, by its place, so a drawing rounds the same corners (an arrow's tip, 0.107.0)

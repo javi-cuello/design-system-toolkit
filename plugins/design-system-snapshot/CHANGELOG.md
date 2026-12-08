@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.124.0] - 2026-12-08
 ### Changed
-- **An instance whose main lives in another library is walked inside, override or none.** No snapshot of the library holds that main, so its layers were read from nowhere: one side of a comparison had recorded them for an override that happened to exist and the other had none, every layer read as missing (a flag's icon, a page layout's logo and buttons). A snapshot taken before is told apart by the store (its arrival), never as a change.
+- **An instance whose main lives in another library is walked inside, override or none.** No snapshot of the library holds that main, so its layers were read from nowhere: one side of a comparison had recorded them for an override that happened to exist and the other had none, every layer read as missing (a flag's icon, a page layout's logo and buttons). Each one walked for that alone is marked `foreign`, and the store tells a snapshot taken before apart by that mark (its arrival), never as a change. Bounded: 50 000 such layers a run (a library file measured 30 861), past which one is left bare and said in `unreadable`; a main whose remote flag Figma will not read is said there too.
 
 ## [0.123.1] - 2026-12-08
 ### Fixed

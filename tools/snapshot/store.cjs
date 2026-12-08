@@ -813,9 +813,10 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     // (0.115.0 began recording, in a flipped tree, the nested instances its component exposes: the earlier recorded none)
     // (paired by name and place: one exposed in both was recorded before it, deep inside a nested instance, and stays)
     if (flipExposed) { const fl = flippedName(y), was = new Map((x.variants || []).map((v) => [v.name, v])); for (const v of y.variants || []) if (fl(v.name)) paired(v, was.get(v.name), (b, a) => { if (b.exposed && !(a && a.exposed)) delete b.exposed; }); }
-    // (0.121.0 began walking inside an instance flipping several booleans, override or none, and 0.124.0 inside one whose
-    // main lives in another library: the earlier recorded either bare)
-    if (flips || foreign) { const was = new Map((x.variants || []).map((v) => [v.name, v])); for (const v of y.variants || []) paired(v, was.get(v.name), (a, b) => { if (a.type === 'INSTANCE' && a.overrides === undefined && Array.isArray(a.children) && b && b.type === 'INSTANCE' && !Array.isArray(b.children)) delete a.children; }); }
+    // (0.121.0 began walking inside an instance flipping several booleans, override or none: the earlier recorded it bare)
+    if (flips) { const was = new Map((x.variants || []).map((v) => [v.name, v])); for (const v of y.variants || []) paired(v, was.get(v.name), (a, b) => { if (a.type === 'INSTANCE' && a.overrides === undefined && Array.isArray(a.children) && b && b.type === 'INSTANCE' && !Array.isArray(b.children)) delete a.children; }); }
+    // (and 0.124.0 inside one whose main lives in another library, marked `foreign` where walked for that alone)
+    if (foreign) { const was = new Map((x.variants || []).map((v) => [v.name, v])); for (const v of y.variants || []) paired(v, was.get(v.name), (a, b) => { if (a.type === 'INSTANCE' && a.foreign === true && Array.isArray(a.children) && b && b.type === 'INSTANCE' && !Array.isArray(b.children)) { delete a.children; delete a.foreign; } }); }
     if (turn && y.set && x.set) y.set = Object.fromEntries(Object.entries(y.set).filter(([f]) => SET_SIZE.includes(f) || f in x.set));
     if (setOwn && y.set && x.set) {
       for (const f of SET_OWN) if (!(f in x.set)) delete y.set[f];
