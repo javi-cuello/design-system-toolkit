@@ -7,6 +7,7 @@
 #   SKIP_CHECKS=1 ./install.sh     link even though the standards guard fails
 #   SKIP_SERVICES=1 ./install.sh   leave the launchd services alone
 #   REVIEW=on ./install.sh         also the daily periodic review (bin/review, the maintainer's: it spends API credit); kept on re-runs
+#   REVIEW=off ./install.sh        take the daily review off (a second machine: one review spends the credit)
 set -e
 
 # the path as the disk spells it: a shell entered through ~/projects would write that case into the services
@@ -93,9 +94,9 @@ if [ "$(uname)" = "Darwin" ] && [ "${SKIP_SERVICES:-0}" != 1 ] && [ "$sparse" !=
     for _ in 1 2 3 4 5 6 7 8 9 10; do launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1 || break; sleep 0.5; done
     launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1 && echo "warn: $1 did not stop in 5 s: run install.sh again" >&2 || true
   }
-  # the review stays as installed: REVIEW=on adds it, and a re-run without it keeps one already there
+  # the review stays as installed: REVIEW=on adds it, REVIEW=off takes it off, and a re-run without either keeps what is there
   review=off
-  if [ "${REVIEW:-}" = on ] || [ -e "$agents/com.toolkit.review.plist" ] || grep -q '<string>--review</string>' "$agents/com.toolkit.plist" 2>/dev/null; then review=on; fi
+  if [ "${REVIEW:-}" = on ] || { [ "${REVIEW:-}" != off ] && { [ -e "$agents/com.toolkit.review.plist" ] || grep -q '<string>--review</string>' "$agents/com.toolkit.plist" 2>/dev/null; }; }; then review=on; fi
   # retired 2026-11-25 for com.toolkit, which runs all three: stopped first, so their ports are free for it
   # (com.toolkit.maintain retired 2026-10-26: the daily pass repeated what every session's bin/check runs)
   for old in com.toolkit.figma-snapshot com.toolkit.figma-audit com.toolkit.review com.toolkit.maintain; do

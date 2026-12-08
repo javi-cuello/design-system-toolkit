@@ -85,7 +85,7 @@ test('a missing review is logged, not fatal', async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('install.sh: the review stays off over two runs without REVIEW, on once asked, and the old agents go', { skip: process.platform !== 'darwin' }, () => {
+test('install.sh: the review stays off over two runs without REVIEW, on once asked, off once asked, and the old agents go', { skip: process.platform !== 'darwin' }, () => {
   const dir = tmp(), repo = path.join(dir, 'repo'), home = path.join(dir, 'home'), fake = path.join(dir, 'fake');
   for (const d of ['skills/one', 'tools/service', 'tools/snapshot', 'home/Library/LaunchAgents', 'fake']) fs.mkdirSync(path.join(dir, d.startsWith('home') || d === 'fake' ? '' : 'repo', d), { recursive: true });
   fs.copyFileSync(path.join(HERE, '..', '..', 'install.sh'), path.join(repo, 'install.sh'));
@@ -105,6 +105,8 @@ test('install.sh: the review stays off over two runs without REVIEW, on once ask
   assert.equal(on(install()), false, 'second run: the template\'s own words do not turn it on');
   assert.equal(on(install({ REVIEW: 'on' })), true, 'REVIEW=on');
   assert.equal(on(install()), true, 'kept on a later run');
+  assert.equal(on(install({ REVIEW: 'off' })), false, 'REVIEW=off takes it off');
+  assert.equal(on(install()), false, 'and a later run keeps it off');
   assert.ok(!fs.existsSync(path.join(agents, 'com.toolkit.figma-audit.plist')), 'an old agent is deleted');
   const calls = fs.readFileSync(path.join(dir, 'launchctl.log'), 'utf8');
   for (const old of ['figma-snapshot', 'figma-audit', 'review', 'maintain']) assert.match(calls, new RegExp(`bootout gui/\\d+/com\\.toolkit\\.${old}\n`), old);

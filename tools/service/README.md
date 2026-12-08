@@ -17,6 +17,7 @@ launchctl kickstart -k gui/$(id -u)/com.toolkit   # restart the login agent
 | To | Do |
 | --- | --- |
 | add the daily review | `REVIEW=on ./install.sh` (a later run keeps it) |
+| take the daily review off | `REVIEW=off ./install.sh` (a second machine: one review spends the credit) |
 | read a child's output | `~/Library/Logs/toolkit/<child>.log` and `.err` |
 | read the exits and restarts | `~/Library/Logs/toolkit/toolkit.log` |
 
