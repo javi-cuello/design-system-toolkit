@@ -52,7 +52,7 @@ export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
 import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
 import { swapKeysOf } from './to-markup.mjs';
-import { inWordsOf, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, smoothingFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, smoothingFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -5242,7 +5242,7 @@ async function main() {
             const cv = k === 'border' && c[cid].border ? { color: c[cid].border.color, width: c[cid].border.width } : c[cid][k] ?? null;
             let verdict = JSON.stringify(fv) === JSON.stringify(cv) ? 'same token' : 'differs';
             // (a fill or ring Figma says cleared, `none`, and code draws none of: both draw nothing)
-            if (verdict === 'differs' && f[fid][k] === CLEARED && cv == null && (k === 'background' || k === 'border')) verdict = 'same token';
+            if (verdict === 'differs' && f[fid][k] === CLEARED && noPaintEither(f[fid][k], cv) && (k === 'background' || k === 'border')) verdict = 'same token';
             // another token, or none, that draws the same colour
             // (only a fill read whole: a layer laid over the colour changes what shows, which the colour alone does not say)
             if (verdict === 'differs' && (k === 'background' || k === 'color') && fv && typeof cv === 'string' && !(k === 'background' && layered.has(cid))) {

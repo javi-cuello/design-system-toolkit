@@ -2289,17 +2289,20 @@ delete globalThis.figma;
     && roundTrip(c('#ae2a19'), c('rgb(174 42 25 / 1)'), { layoutUnit: true }).rows.length === 0 && roundTrip(c('#ae2a19'), c('rgba(0, 0, 0, 1)'), { layoutUnit: true }).rows.length === 1
     && roundTrip(c('Text/strong'), c('rgba(0, 0, 0, 1)'), { layoutUnit: true }).rows.length === 1); }
 
-// a paint said none is no paint, as one not recorded is, at every combination; none against a real paint, or a layer one
-// side lacks, stays a row (a project's placed graphic: the library records no background, the code reads none, 2026-12-08)
+// a browser reading's none on a placed component of no known main is no paint, as one not recorded is, at every
+// combination; none against a real paint, a layer one side lacks, Figma's own leg or a known main stay a row (a project's placed graphic: the library records no background, the code reads none, 2026-12-08)
 { const g = (background, more = {}) => ({ contract: 1, component: 'N', props: { size: { type: 'enum', values: ['md', 'sm'], default: 'md' } },
     anatomy: { root: { kind: 'container' }, gr: { kind: 'instance', parent: 'root', component: 'Graphic', ...(background !== undefined && { background }) }, ...more }, variants: [{ when: { size: 'sm' }, set: { 'gr.width': 'fill' } }] });
   const rows = (a, b) => roundTrip(a, b, { layoutUnit: true }).rows;
   const noGr = { ...g(undefined), anatomy: { root: { kind: 'container' } } };
-  ok('a paint said none is the same as none recorded, either way round and at every combination; none against a paint, or a layer one side lacks, is a row',
+  ok('a browser reading\'s none on a placed component of no known main is the same as none recorded, either way round and at every combination; none against a paint, a layer one side lacks, Figma\'s own leg, a known main or a layer that is no placed component keep the row',
     rows(g(undefined), g('none')).length === 0 && rows(g('none'), g(undefined)).length === 0 && rows(g(null), g('none')).length === 0
-    && rows(g(undefined, { t: { kind: 'text', parent: 'root' } }), g(undefined, { t: { kind: 'text', parent: 'root', color: 'none' } })).length === 0
+    && rows(g(undefined, { t: { kind: 'text', parent: 'root' } }), g(undefined, { t: { kind: 'text', parent: 'root', color: 'none' } })).length === 1
     && rows(g('Fill/red'), g('none')).length === 1 && rows(g('none'), g('#ff0000')).length === 1
-    && rows(noGr, g('none')).some((r) => r.at === 'gr'),
+    && rows(noGr, g('none')).some((r) => r.at === 'gr')
+    // (Figma's own leg, where a paint not recorded is the main's own, and a placed component whose main is known, keep the row)
+    && roundTrip(g(undefined), g('none')).rows.length === 1 && roundTrip(g('none'), g(undefined)).rows.length === 1
+    && roundTrip(g(undefined), g('none'), { layoutUnit: true, mains: (c) => (c === 'Graphic' ? { anatomy: { root: { kind: 'container', background: 'Fill/red' } } } : null) }).rows.length === 1,
     JSON.stringify([rows(g(undefined), g('none')), rows(g('Fill/red'), g('none')), rows(noGr, g('none'))])); }
 
 { const lib = { props: { showTitle: { type: 'boolean', figma: 'title' } } }, drawn = { props: { showTitle: { type: 'boolean', figma: 'title' }, title: { type: 'string', figma: 'Title' } } };

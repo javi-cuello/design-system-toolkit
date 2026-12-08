@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
-import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead, inWordsOf } from './rules.mjs';
+import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf } from './rules.mjs';
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
 import { turnedParts } from './to-code.mjs';
@@ -479,8 +479,6 @@ function atDefault(x, mains) {
 // stroke's, an outline's offset or a shadow's width (roundTrip holds such a number a browser read to its two decimals: sameAsRead)
 const PX_FIELD = /(^|\.)(radius|topLeft|topRight|bottomRight|bottomLeft|width|height|minWidth|maxWidth|minHeight|maxHeight|gap|crossGap|offset|top|end|bottom|start|x|y|blur|spread|weight)$/;
 
-// the fields that hold a paint: a fill, a text's colour, a border's or an outline's colour
-const PAINT_FIELD = /^[^.]+\.(background|color|(border|outline)\.color)$/;
 export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined } = {}) {
   const design = library.code?.from !== 'code';
   // (the gap tokens below 0, rules.mjs belowZero: as given, else the settings the library or the contract the pointer
@@ -536,11 +534,6 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // no style and nothing more: a drawing of it in any values, with no style either, says all it can be held to (Figma's
     // side only: code that read a browser's default there is the very difference the snapshot records sizes to catch)
     if (!layoutUnit && /^[^.]+\.typography$/.test(at) && a === 'literal' && looksLikeValue(b)) return;
-    // a paint said `none` is no paint, as a paint not recorded is: the same where the other side records none (a reading from
-    // code says none for a placed component the design never colours, from-code unstatedHere, where the library's contract
-    // leaves the field out), at every combination; a layer absent on one side never reaches a field, and none against a
-    // real paint still differs
-    if (PAINT_FIELD.test(at) && ((a == null && b === 'none') || (a === 'none' && b == null))) return;
     // a raw colour in any spelling is that colour (Figma's #ae2a19, a browser's rgba(174, 42, 25, 1)): channel for channel
     const raw = (v) => typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()) && parseColour(v);
     if (raw(a) && raw(b) && JSON.stringify(raw(a)) === JSON.stringify(raw(b))) return;
@@ -574,6 +567,10 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
         // is never counted twice)
         if (k === 'filled' && (a.kind || b.kind) === 'slot') continue;
         if (unplaced && (['absolute', 'placeUnrecorded', 'constraints'].includes(k) || ((k === 'width' || k === 'height') && stretched(k)))) continue;
+        // (a fill a browser's reading says none on a placed component of no known main, where the library records none: the
+        // reader writes none for one the design never colours, from-code unstatedHere, and both draw nothing, rules
+        // noPaintEither; never on Figma's own leg, where an unrecorded paint is the main's own, nor for a main known here)
+        if (k === 'background' && layoutUnit && (a.kind || b.kind) === 'instance' && !(mains && mains(a.component || b.component, a.key || b.key)) && noPaintEither(a[k], b[k])) continue;
         // (a cross gap spaces a wrapping stack's lines: on a stack either side does not wrap it draws nothing there, and
         // the wrap row says the difference once; report cd3ae23b)
         if (k === 'crossGap' && /(^|\.)layout$/.test(at) && !(a.wrap === true && b.wrap === true)) continue;

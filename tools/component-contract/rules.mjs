@@ -31,6 +31,11 @@ import { GLYPH_WORDS, GLYPH_BOX, glyphOnly } from './layers.mjs';
    root has one (from-code readCleared). */
 export const CLEARED = 'none';
 
+/* Whether two paints are one where one side says it cleared (CLEARED) and the other records none: both draw nothing, so
+   only where an unrecorded paint means none, never where it means a component's own (each caller says where: from-code's
+   compare for a part Figma clears that code leaves unpainted, roundTrip for a placed component of no known main). */
+export const noPaintEither = (a, b) => (a === CLEARED && b == null) || (a == null && b === CLEARED);
+
 /* A text's spacing between its paragraphs and list items (contract `paragraphSpacing`, `listSpacing`), and whether its
    words are one paragraph: words it states (no `{prop}` placeholder, whose sample is the prop's) with no line break.
    There the spacing draws nothing in Figma or any page: no CSS spaces the lines of one element, and markup that sets
