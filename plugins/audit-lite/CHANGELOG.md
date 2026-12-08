@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.22] - 2026-12-08
+### Changed
+- The walk it shares with the snapshot plugin (0.124.0) walks inside an instance whose main lives in another library, override or none.
+
 ## [0.25.21] - 2026-12-08
 ### Fixed
 - The snapshot walk it carries (0.123.1) finds a flipped tree's counterpart by its address, never by listing the variant, which had made a large component's walk run for minutes.

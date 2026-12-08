@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.124.0] - 2026-12-08
+### Changed
+- **An instance whose main lives in another library is walked inside, override or none.** No snapshot of the library holds that main, so its layers were read from nowhere: one side of a comparison had recorded them for an override that happened to exist and the other had none, every layer read as missing (a flag's icon, a page layout's logo and buttons). A snapshot taken before is told apart by the store (its arrival), never as a change.
+
 ## [0.123.1] - 2026-12-08
 ### Fixed
 - **A flipped tree's counterpart is found by its address, step by step, never by listing the variant.** 0.123.0 listed every layer of the variant, hidden instance children among them, once per flipped tree: a 41-component library's dropdown menu walk went from 10 s (0.122.0) to 494 s, past the drawing's 120 s readback, and three components were left unread. An address `I<a>;<b>` is layer a among the variant's own, then `I<a>;<b>` among a's own; each step reads one component's layers. The three walks now take 5–10 s.
