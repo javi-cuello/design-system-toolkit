@@ -880,13 +880,16 @@ export function plan(contract, { axisOrder = [] } = {}) {
   // a prop that takes the whole component away (a dialog's Open, off) draws nothing to show or hide (figma-fact:component-root-not-hidden, believed): Figma cannot hide
   // a component's own root, so the drawing is at its default and the prop is not drawn
   // an enum loses only the values that do (a State's hidden), and keeps its axis
-  // (a contract read from Figma says which of its booleans the library made a property and which a True/False axis
-  // (derive's axis: true): a property stays one, whatever else its variant moves, as the library has it. Read only
-  // by what it styles, carbon's Button Resizer, whose variant moves the icon pinned to the end as the Resizer widens
-  // it, was drawn as an axis and its layer read back as no boolean's, 2026-12-08)
-  // (read from Figma: it names the set it was walked from, contract.figma's key; one from code, or written by hand, does not)
+  // (a boolean the library made a property (derive's axis: true marks its True/False axes) stays one where all its own
+  // variants do beyond its layers is place them: a layer's place or order, which follows the layer it shows, as Figma
+  // reflows a property's. Carbon's Button Resizer, whose variant moves the icon pinned to the end as the Resizer widens
+  // the set, was drawn as an axis and its layer read back as no boolean's, 2026-12-08. A size, a fill, a padding, or a
+  // layer taken away when on, keeps the axis: a property cannot draw them, and a contract edited by hand keeps the
+  // library's key, so the key alone proves nothing, an independent review found)
   const fromFigma = !!(contract.figma && contract.figma.key) && !(contract.code && contract.code.from === 'code');
-  const roles = booleanRoles(contract), styles = (k) => roles.styles(k) && !(fromFigma && props[k].type === 'boolean' && props[k].axis !== true);
+  const placesOnly = (k) => (contract.variants || []).filter((v) => !v.combination && Object.keys(v.when || {}).join() === k)
+    .every((v) => !(v.when[k] === true && (v.remove || []).length) && Object.keys(v.set || {}).every((f) => /\.(absolute|order)$/.test(f)));
+  const roles = booleanRoles(contract), styles = (k) => roles.styles(k) && !(fromFigma && props[k].type === 'boolean' && props[k].axis !== true && placesOnly(k));
   const { gone, whole } = roles;
   // (off by default as booleanRoles says it, with the styles read here)
   const offByDefault = new Set(Object.entries(props).filter(([k, p]) => p.type === 'boolean' && !whole(k) && !styles(k) && !p.default).map(([k]) => k));
