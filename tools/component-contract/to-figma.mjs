@@ -1475,6 +1475,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // 33.58 is under 0.01 apart and was never resized, so it read back 33.57 (material3's loading indicator, 2026-12-08)
   // (toFixed(2), as the reader rounds: oracle-figma's r2)
   const apart = (a, b) => Math.abs(a - b) > 0.01 || a.toFixed(2) !== b.toFixed(2);
+  // a size wanted against the one drawn: as px draws it, save a 0 Figma already reads 0 (a straight vector's height),
+  // which a resize would make 0.01
+  const off = (want, live) => !(want === 0 && live === 0) && apart(px(want), live);
   // a resize on one axis that keeps the other's sizing: Figma fixes an auto layout's axis a resize changes (figma-fact
   // resize-pins-fixed-sizing), so the other's is said again where it moved
   const resizeKeeping = (n, k, at) => { const other = k === 'width' ? 'layoutSizingVertical' : 'layoutSizingHorizontal', was = other in n ? n[other] : null; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); if (was && n[other] !== was) { try { n[other] = was; } catch { /* refused: kept as sized */ } } };
@@ -1853,7 +1856,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (a number pins its axis even at the size the layer has: a hug left there follows its layers once they change,
       // 2026-12-01; the axes as sizingAxes names them for width and height)
       const [[, ax], [, ay]] = sizingAxes(e, false), loose = (v, axis) => v != null && axis in n && n[axis] !== 'FIXED';
-      if ((w != null && apart(px(w), n.width)) || (h != null && apart(px(h), n.height)) || loose(w, ax) || loose(h, ay)) {
+      if ((w != null && off(w, n.width)) || (h != null && off(h, n.height)) || loose(w, ax) || loose(h, ay)) {
         // (Figma pins both axes a resize sizes: the one not sized here goes back to how it was sized, and one the
         // contract says hugs or fills is said so again, as a part drawn here is)
         const was = { layoutSizingHorizontal: n.layoutSizingHorizontal, layoutSizingVertical: n.layoutSizingVertical };
@@ -2257,7 +2260,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         }
         else if (typeof sz === 'number' && flows(n)) { n[axis] = 'FIXED'; n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height); }
         // an instance at another size than its component's (a 16 icon drawn at 12): resized, its layers following
-        else if (typeof sz === 'number' && n.type === 'INSTANCE' && apart(n[k], px(sz))) resizeKeeping(n, k, px(sz));
+        else if (typeof sz === 'number' && n.type === 'INSTANCE' && off(sz, n[k])) resizeKeeping(n, k, px(sz));
         else if (typeof sz === 'string') { const v = await V(sz); const raw = (K.values || {})[sz]; if (v) n.setBoundVariable(k, v); else if (typeof raw === 'number') { n.resize(k === 'width' ? raw : n.width, k === 'height' ? raw : n.height); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); } }
       }
       // placed at a point in its parent (a thumb over its track): absolute in Figma's auto layout, kept at its order
@@ -2414,11 +2417,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (a vector with its own paths too, which the resize scales; a line or a box drawn as a path keeps its path)
       // (a line has no height: its length alone, its width)
       if (n.type === 'LINE') { if (w > 0 && apart(w, n.width)) n.resize(w, 0); }
-      else if ('resize' in n && (n.type !== 'VECTOR' || (e.paths && w > 0 && h > 0)) && (apart(px(w), n.width) || apart(px(h), n.height))) {
+      else if ('resize' in n && (n.type !== 'VECTOR' || (e.paths && w > 0 && h > 0)) && (off(w, n.width) || off(h, n.height))) {
         n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase();
-        // (and an auto layout's axis that hugs hugs again: a resize fixes both, so a popover stretched across its tag kept
+        // (and an auto layout's axis that hugs, and is not stretched, hugs again: a resize fixes both, so a popover stretched across its tag kept
         // the 0.01 its empty content hugged to, fixed, where the library's hugs (carbon's Tag operational, 2026-12-08))
-        if (n.layoutMode && n.layoutMode !== 'NONE') for (const [k, axis] of [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']]) if (e[k] === 'hug') { try { n[axis] = SIZE.hug; } catch { /* Figma refuses: kept as sized */ } }
+        if (n.layoutMode && n.layoutMode !== 'NONE') for (const [k, axis] of [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']]) if (e[k] === 'hug' && c[k === 'width' ? 'horizontal' : 'vertical'] !== 'stretch') { try { n[axis] = SIZE.hug; } catch { /* Figma refuses: kept as sized */ } }
       }
       // a line unturned that stretches along its length: its path that long (a divider across its box, drawn 1 px long
       // and read back 159 px short of its end)

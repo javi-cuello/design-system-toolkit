@@ -2147,6 +2147,10 @@ delete globalThis.figma;
     // back fixed at 0.01 where the library's hugs, 2026-12-08)
     const r = await drawnOffline(bare({ pop: { kind: 'container', parent: 'root', layout: { direction: 'column', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, height: 'hug', position: 'absolute', absolute: { x: -30, y: 32, end: -31 }, constraints: { horizontal: 'stretch', vertical: 'min' } }, 'pop/l': { kind: 'graphic', parent: 'pop', shape: 'line', width: 20, height: 0 } }));
     ok('a stretched part whose axis hugs to nothing hugs again after the resize, never fixed at 0.01', r.at('Pop').width === 161 && r.at('Pop').layoutSizingVertical === 'HUG' && r.at('Pop').height === 0, JSON.stringify(r.at('Pop'))); }
+  { // (an axis it is stretched on stays at the stretch, though the contract says it hugs: its width hugged its line back
+    // to 20 from the 80 its parent less its offsets gives, in an independent review's reading, 2026-12-08)
+    const r = await drawnOffline(bare({ pop: { kind: 'container', parent: 'root', layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 'hug', height: 'hug', position: 'absolute', absolute: { x: 10, y: 5, end: 10 }, constraints: { horizontal: 'stretch', vertical: 'min' } }, 'pop/l': { kind: 'graphic', parent: 'pop', shape: 'line', width: 20, height: 0 } }));
+    ok('…never on an axis it is stretched on', r.at('Pop').width === 80 && r.at('Pop').layoutSizingHorizontal === 'FIXED', JSON.stringify(r.at('Pop'))); }
   { // (one with no padding either keeps Figma's size: a frame drawn by hand or in the editor stays there to drop into)
     const box = (e) => ({ kind: 'container', parent: 'root', width: 'hug', height: 'hug', layout: { direction: 'row', gap: 0, ...e } });
     const r = await drawnOffline(bare({ padded: box({ padding: { top: 4, end: 6, bottom: 4, start: 6 } }), none: box({}), kept: { ...box({ padding: { top: 4, end: 6, bottom: 4, start: 6 } }), minWidth: 30, whileEmpty: ['minWidth'] } }));

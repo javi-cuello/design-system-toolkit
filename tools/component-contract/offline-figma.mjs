@@ -490,9 +490,6 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {} } 
       if ((dw || dh) && type === 'COMPONENT') follow(proxy);
       const fix = (k, v) => { if (sets.props.has(k) && vals[k] !== v) { vals[k] = v; written.add(k); } };
       if (type === 'TEXT' && (dw || dh)) fix('textAutoResize', 'NONE');
-      // (an auto layout's axis that hugs, resized to another size, turns fixed: checked through the bridge on a frame,
-      // a hugging height resized from 100 to 0.01 read FIXED, one resized to its own size kept HUG (2026-12-08))
-      if (vals.layoutMode && vals.layoutMode !== 'NONE') for (const [moved, x] of [[dw, 'width'], [dh, 'height']]) if (moved && vals[sideOf(x)] === 'HUG') fix(sideOf(x), 'FIXED');
       for (const [moved, side] of [[dw, 'layoutSizingHorizontal'], [dh, 'layoutSizingVertical']]) {
         if (!moved) continue;
         if (flows()) fix((vals.layoutMode === 'VERTICAL') === (side === 'layoutSizingVertical') ? 'primaryAxisSizingMode' : 'counterAxisSizingMode', 'FIXED');
