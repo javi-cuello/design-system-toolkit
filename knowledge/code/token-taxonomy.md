@@ -250,7 +250,7 @@ Sources for the table: the files linked in this section and [Carbon white theme]
 - Selected and focused at once → Atlassian: "keep its selected treatment and add a separate focus indicator".
 
 **Accessibility**
-- [required] WCAG 2.2 2.4.7 Focus Visible (AA); 2.4.11 Focus Not Obscured (Minimum) (AA) is about overlap, not appearance; 2.4.13 and ring guidance are [visual states of controls](../ui/design/visual.md#visual-states-of-controls)'s. The research on indicators is [focus indicators](../../research/accessibility/focus-indicators.md).
+- [required] WCAG 2.2 2.4.7 Focus Visible (AA); 2.4.11 Focus Not Obscured (Minimum) (AA) is about overlap, not appearance; 2.4.13 and ring guidance are [visual states of controls](../ui/design/visual.md#visual-states-of-controls)'s. ([Understanding 2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html), [Understanding 2.4.11](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)).
 
 **Check**
 - *Script:* measure the focus ring's contrast against every fill a focusable component takes, per mode.
@@ -310,7 +310,7 @@ Sources for the table: the files linked in this section and [Carbon white theme]
 ## Elevation and shadow names
 
 **What good looks like**
-- [moderate] Elevation is named by intent and expressed as a shadow paired with a surface colour; in dark mode the surface carries the depth. Atlassian pairs `elevation.shadow.raised`, `.overlay`, `.overflow` with `elevation.surface.raised`, `.overlay`, `.sunken` (values in [surfaces and elevation levels](../ui/design/visual.md#surfaces-and-elevation-levels)); Spectrum's `drop-shadow-elevated` key is 0.12 alpha in light and 0.36 in dark; Material moved from elevation overlays to tonal `surface-container` levels and says maintenance of the overlay "has been discontinued" ([Material Android colour](https://github.com/material-components/material-components-android/blob/master/docs/theming/Color.md)). The design side is [surfaces and elevation levels](../ui/design/visual.md#surfaces-and-elevation-levels) and [elevation and shadows](../../research/foundations/elevation-and-shadows.md).
+- [moderate] Elevation is named by intent and expressed as a shadow paired with a surface colour; in dark mode the surface carries the depth. Atlassian pairs `elevation.shadow.raised`, `.overlay`, `.overflow` with `elevation.surface.raised`, `.overlay`, `.sunken` (values in [surfaces and elevation levels](../ui/design/visual.md#surfaces-and-elevation-levels)); Spectrum's `drop-shadow-elevated` key is 0.12 alpha in light and 0.36 in dark ([Spectrum colour aliases](https://unpkg.com/@adobe/spectrum-tokens@latest/src/color-aliases.json)); Material moved from elevation overlays to tonal `surface-container` levels and says maintenance of the overlay "has been discontinued" ([Material Android colour](https://github.com/material-components/material-components-android/blob/master/docs/theming/Color.md)). Atlassian's pairing is in [Atlassian elevation](https://atlassian.design/foundations/elevation); the design side is [surfaces and elevation levels](../ui/design/visual.md#surfaces-and-elevation-levels).
 
 **How**
 - [moderate] **By intent:** Atlassian `raised`, `overlay`, `overflow`; Primer `--shadow-resting-small`, `--shadow-floating-large`, `--shadow-inset`; Gestalt `--sema-elevation-floating`, `-raised-top`; Spectrum `drop-shadow-emphasized`, `-elevated`, `-dragged`; Telekom `--telekom-shadow-raised-standard`, `-hover`, `-pressed`; Cloudscape `$shadow-card`; Blade `lowRaised`, `midRaised`, `highRaised`; Helios `--hds-elevation-low`, `-mid`, `-high`, `-higher`, `-overlay-box-shadow`.
@@ -335,7 +335,7 @@ Sources for the table: the files linked in this section and [Carbon white theme]
 ## Typography, layers, opacity and breakpoints
 
 **What good looks like**
-- [moderate] Text is applied through composite style tokens, with atomic size, line-height and weight below them: Atlassian 3.0.0 removed `font.size.X`, `font.lineHeight.X` and `font.letterSpacing.X` because "Typography should be applied via composite tokens, i.e. `font.heading.X` and `font.body.X`" ([Atlassian changelog](https://cdn.jsdelivr.net/npm/@atlaskit/tokens@20.14.0/CHANGELOG.md)); Primer ships `--text-body-shorthand-medium` beside atomic `--text-title-size-large`; Spectrum's `component-xs-regular` holds `{fontFamily, fontSize, fontWeight, letterSpacing, lineHeight}`. Naming the styles themselves is [the naming text styles research](../../research/foundations/naming-text-styles.md); the code side is [figma-handoff: text styles to type tokens](figma-handoff.md#text-styles-to-type-tokens).
+- [moderate] Text is applied through composite style tokens, with atomic size, line-height and weight below them: Atlassian 3.0.0 removed `font.size.X`, `font.lineHeight.X` and `font.letterSpacing.X` because "Typography should be applied via composite tokens, i.e. `font.heading.X` and `font.body.X`" ([Atlassian changelog](https://cdn.jsdelivr.net/npm/@atlaskit/tokens@20.14.0/CHANGELOG.md)); Primer ships `--text-body-shorthand-medium` beside atomic `--text-title-size-large` ([Primer typography CSS](https://cdn.jsdelivr.net/npm/@primer/primitives/dist/css/functional/typography/typography.css)); Spectrum's `component-xs-regular` holds `{fontFamily, fontSize, fontWeight, letterSpacing, lineHeight}` ([Spectrum typography tokens](https://unpkg.com/@adobe/spectrum-tokens@latest/src/typography.json)). The code side is [figma-handoff: text styles to type tokens](figma-handoff.md#text-styles-to-type-tokens).
 
 **How**
 - [moderate] **Type names:** role then size (Polaris `--p-text-heading-2xl-font-size`; Gestalt `--sema-font-size-heading-xs`; TDesign `--td-font-body-medium`); role then index (Carbon `$body-01`, `$heading-compact-02`; Fluent `body1Strong`, `title3`); role then property (Material `md.sys.typescale.body-large.size`). Carbon v11 renamed `body-short-01` → `body-compact-01` and `productive-heading-0N` → `heading-compact-0N`.
@@ -349,7 +349,7 @@ Sources for the table: the files linked in this section and [Carbon white theme]
 - A team ships atomic font tokens only, and screens combine them freely → the composite style is what stays consistent (Atlassian 3.0.0).
 
 **Accessibility**
-- [required] Units are code-standard rule 54's; line height is [line height and letter spacing](../../research/foundations/line-height-letter-spacing-figma-to-css.md)'s. A target-size token serves WCAG 2.2 2.5.8.
+- [required] Units are code-standard rule 54's; unitless line height is MDN's guidance ([MDN, line-height](https://developer.mozilla.org/en-US/docs/Web/CSS/line-height)), and text must survive 1.5 line spacing ([Understanding 1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html)). A target-size token serves WCAG 2.2 2.5.8.
 
 **Check**
 - *Script:* flag a component that sets font size and line height from separate atomic tokens where a composite exists.
