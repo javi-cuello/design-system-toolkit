@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.18] - 2026-12-08
+### Changed
+- The walk it shares with the snapshot plugin (0.123.0) finds a flipped tree's counterparts among its component's own layers before asking Figma by id.
+
 ## [0.25.17] - 2026-12-08
 ### Changed
 - The walk it shares with the snapshot plugin (0.122.0) keeps a vector's paths up to 12 000 characters, not 1 000, and names a mode on an older version of another library's collection by the later version Figma paints it by.

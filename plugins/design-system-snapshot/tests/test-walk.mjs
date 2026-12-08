@@ -155,6 +155,19 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
     cps.set("6:5", { id: "6:5", type: "INSTANCE", name: "Other", overrides: [{ id: "6:5", overriddenFields: ["width"] }] });
     const again = await flippedWalk(root); return !again.children[0].children[0].children[0].overrides.some((o) => o.includes("width"));
   })()));
+  // 2026-12-08: Figma's desktop app left a counterpart's lookup by id unanswered for good (a data table header cell's
+  // resizer), and the walk of the drawn set and the library's snapshot were refused for it; the counterpart is one of
+  // the walked set's own layers, found among them, Figma never asked
+  cps.set("6:5", { id: "6:5", type: "INSTANCE", name: "Item", overrides: [{ id: "6:5", overriddenFields: ["width", "height", "name"] }, { id: "I6:5;8:1", overriddenFields: ["characters"] }] });
+  const asked = [];
+  figma.getNodeByIdAsync = (id) => { asked.push(id); return new Promise(() => {}); };
+  // (the component the flipped instance is of: its layers' full addresses, a nested one's `I<host>;<id>` among them)
+  const sub = { id: "I6:1;6:5", type: "INSTANCE", name: "Item", overrides: [{ id: "I6:1;6:5", overriddenFields: ["width", "height", "name"] }, { id: "I6:1;6:5;8:1", overriddenFields: ["characters"] }] };
+  const comp = { id: "5:1", type: "COMPONENT", name: "Header", findAll: () => [...cps.values(), sub] };
+  const within = await flippedWalk(root, comp);
+  const wi = within.children[0].children[0].children[0];
+  ok("a flipped tree's counterparts, a nested one's composite address too, are found among its component's own layers, never asked of Figma by id",
+    JSON.stringify(wi.overrides) === JSON.stringify(["height,name,width", "characters,fills"]) && !asked.length, JSON.stringify([wi.overrides, asked]));
   figma.getNodeByIdAsync = findById; delete figma.skipInvisibleInstanceChildren;
 }
 // review of report bf60b4b6: with the slot's host two levels down (A's component puts C in B's slot), the counterpart is

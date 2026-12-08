@@ -1,4 +1,4 @@
-// Design system snapshot — v0.122.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.123.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1125,7 +1125,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.122.0';
+const VERSION = '0.123.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1160,11 +1160,25 @@ const unrecordedSeen = [];
  * Tested by tests/test-walk.mjs.
  */
 /** @type {any} */ let liveRoot = null;
-/** @param {InstanceNode} inst */
-async function flippedWalk(inst) {
+/* The component a flipped tree is an instance of, `within` (the variant, never its whole set: one variant's layers
+   listed per tree, as a set's thousands of walks would list the set each time): a counterpart's full address is one of
+   its own layers, found among them before Figma is asked for it by id. Figma's desktop app left such a lookup unanswered for good (a
+   library's data table header cell's resizer, `I4547:163224;43292:32019`, answered at once by a walk of its host, never
+   by getNodeByIdAsync), and the drawn set's walk and its snapshot were refused for it (2026-12-08). Its layers listed
+   once per tree, on the first address asked. */
+/** @type {any} */ let liveWithin = null;
+/** @type {Map<string, any> | null} */ let withinIds = null;
+/** @param {string} id */
+const counterpartById = async (id) => {
+  if (liveWithin && !withinIds) { withinIds = new Map(); for (const x of [liveWithin, ...(liveWithin.findAll ? liveWithin.findAll(() => true) : [])]) withinIds.set(x.id, x); }
+  const own = withinIds && withinIds.get(id);
+  return own || nodeById(id);
+};
+/** @param {InstanceNode} inst @param {any} [within] the component it is an instance of */
+async function flippedWalk(inst, within = null) {
   const k = 'skipInvisibleInstanceChildren', was = figma[k];
-  figma[k] = false; liveRoot = inst;
-  try { return await walk(inst, 0, undefined, false, true); } finally { figma[k] = was; liveRoot = null; }
+  figma[k] = false; liveRoot = inst; liveWithin = within; withinIds = null;
+  try { return await walk(inst, 0, undefined, false, true); } finally { figma[k] = was; liveRoot = null; liveWithin = null; withinIds = null; }
 }
 /* An instance's overrides, by the ids its counterparts have in the component. Inside a flipped variant (liveRoot),
    what a detach would make its own: its counterpart's (the component's layer, `I<root>;5:6;7:8` → `I5:6;7:8`,
@@ -1198,7 +1212,7 @@ async function overridesOf(n) {
   for (const pick of picks) {
     const rest = pick.map((i) => segs[i]), at = rest.length === 1 ? rest[0] : 'I' + rest.join(';');
     /** @type {any} */ let hit = null;
-    try { hit = await nodeById(at); } catch (e) { /* none there: the next address */ }
+    try { hit = await counterpartById(at); } catch (e) { /* none there: the next address */ }
     if (hit && hit.type === 'INSTANCE' && (pick.length === segs.length || hit.name === n.name)) { cp = hit; self = at; break; }
   }
   const fromRoot = (liveRoot.overrides || []).filter((/** @type {any} */ ov) => ov.id === n.id || ov.id.startsWith(n.id + ';'));
@@ -1254,7 +1268,7 @@ async function componentNotesOf(n) {
     if (!sourceSeen.has(id)) {
       /** @type {any} */
       let src = null;
-      try { src = await nodeById(id); } catch (e) { /* not in this file */ }
+      try { src = await counterpartById(id); } catch (e) { /* not in this file */ }
       let notes = null;
       let c = src && src.parent;
       while (c && c.type !== 'COMPONENT') c = c.parent;
@@ -2301,7 +2315,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
             // the boolean leaves where the component hugs (sizedLike)
             sizedLike(inst, v);
             inst.setProperties({ [k]: flipped });
-            const tree = await flippedWalk(inst);
+            const tree = await flippedWalk(inst, v);
             tree.name = `${v.name}, ${bare(k)}=${flipped ? 'True' : 'False'}`;
             variants.push(tree);
           } finally { if (!inst.removed) inst.remove(); }

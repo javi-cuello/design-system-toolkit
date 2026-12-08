@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.123.0] - 2026-12-08
+### Fixed
+- **A flipped tree's counterparts are found among the component's own layers (its variant's) before Figma is asked for them by id.** Figma's desktop app left one such lookup unanswered for good (a library's data table header cell's resizer, answered at once by a walk of its host), and the walk of that set, a drawn one included, was refused for it.
+
 ## [0.122.0] - 2026-12-08
 ### Changed
 - **A vector's paths are kept up to 12 000 characters, not 1 000.** Past the old cap a shape kept only its outline, so a drawing had its box to draw: a radio button's mark, a loading indicator's shape and a shape set's shapes read as differences in three libraries' round trips. Measured read-only (2026-12-07): every loose vector of two libraries is under 11 400 characters; the cap adds 69 kB to one library's snapshot, 563 kB to another's and 373 kB to a project's library, whose two largest icons (12.3 kB) still keep only their outline.
