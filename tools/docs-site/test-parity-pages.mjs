@@ -29,6 +29,8 @@ ok('a paint with no colour reads as nothing, never as an object', shown('border-
 ok('one way to write a colour, whatever each side wrote: hex, and the opacity where there is one',
   colour('rgb(94, 0, 7)') === '#5e0007' && colour('rgba(22, 22, 22, 0.075)') === '#161616 7.5%' && colour('rgb(22 22 22 / 0.644)') === '#161616 64.4%'
   && colour('color(srgb 0.0553322 0.0553322 0.0553322 / 0.111529)') === '#0e0e0e 11.2%' && colour('#c40d22') === '#c40d22');
+ok('a gradient paint reads as its kind and stops, never as an object',
+  shown('border-color', { color: { type: 'GRADIENT_ANGULAR', transform: [[0, 1, 0], [-1, 0, 1]], stops: [{ position: 0, color: 'Color/Stroke/AI/fade' }, { position: 0.17, color: 'rgb(94, 0, 7)' }] } }) === 'angular gradient (Color/Stroke/AI/fade 0%, #5e0007 17%)');
 ok('a length in px, a weight as a number, nothing drawn said so', shown('radius', 8) === '8px' && shown('font-weight', 500) === '500' && shown('radius', null) === 'nothing');
 ok("a combination names only what it changes from the contract's defaults; a text prop never",
   props({ labelText: 'Label', feedback: 'danger', state: 'hover', disabled: false }, { feedback: 'neutral', state: 'rest', disabled: false }) === 'feedback danger, state hover'
