@@ -1119,7 +1119,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // one variable two copies under one key, an older one renamed ("color/text/subtlest ⚠️ Potential deprecation") beside
   // the current one. The token asked for by its name takes the copy of that name, never whichever copy the walk met
   // first: a library's page layout drew its text in the renamed copy, 2026-12-08)
-  const sameKey = new Map(), meet = (x) => { if (x && x.key) sameKey.set(x.key, [...(sameKey.get(x.key) || []).filter((y) => y.id !== x.id), x]); };
+  // (variables only: a style or a component under one key is no copy of this kind)
+  const sameKey = new Map(), meet = (x) => { if (x && x.key && 'resolvedType' in x) sameKey.set(x.key, [...(sameKey.get(x.key) || []).filter((y) => y.id !== x.id), x]); };
   // the variable collections the library's own component sets explicit modes of, on any of its layers (an instance's
   // too), in its own file: a mode whose collection the tokens do not hold (one another library publishes, its variables
   // hidden) is found there by its name, as the library itself sets it. atlassian's Link set its icon's "Icon color
@@ -1289,7 +1290,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   const vars = {};
   // side by side, then once more one at a time for any that went unanswered side by side
-  const named = (n) => (sameKey.get(lib[n]) || []).find((x) => x.name === n);
+  // (two copies or more and none of the name asked for: the one of the lowest id, whatever order the file lists them in,
+  // and said: which copy the library means is not known, §D 15)
+  const named = (n) => {
+    const xs = sameKey.get(lib[n]) || [], hit = xs.find((x) => x.name === n);
+    if (hit || xs.length < 2) return hit;
+    missing.add(`${n} (${xs.length} copies in this file under its key, none of that name (${xs.map((x) => x.name).join(', ')}): bound to the first by id)`);
+    return [...xs].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0];
+  };
   const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : named(n) ? Promise.resolve(named(n)) : own(lib[n], () => importVar(lib[n])));
   await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), __after(8000).then(() => null)]) : null; }));
   // three in a row with no answer: the library is not answering this file, and each more would cost 16 s (a drawing of

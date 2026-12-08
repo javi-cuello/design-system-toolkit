@@ -1260,7 +1260,11 @@ delete globalThis.figma;
   { const twin = (id, name) => ({ id, key: 'k-a', name, variableCollectionId: 'C:a', remote: true, resolvedType: 'COLOR', valuesByMode: {} });
     const cur = twin('V:a', 'Surface/x'), old = twin('V:old', 'Surface/x ⚠️ Potential deprecation');
     const first = await drawHeld(null, { 'V:a': cur, 'V:old': old }), last = await drawHeld(null, { 'V:old': old, 'V:a': cur });
-    ok('…a key two copies share binds the copy of the name asked for, in either order the file lists them', JSON.stringify(first) === '["V:a"]' && JSON.stringify(last) === '["V:a"]', JSON.stringify([first, last])); }
+    ok('…a key two copies share binds the copy of the name asked for, in either order the file lists them', JSON.stringify(first) === '["V:a"]' && JSON.stringify(last) === '["V:a"]', JSON.stringify([first, last]));
+    // (review: two copies, neither of the name: the one of the lowest id in either order, never the last met)
+    const ren = twin('V:z', 'Surface/x (old)'), ren2 = twin('V:b', 'Surface/x (older)');
+    const o1 = await drawHeld(null, { 'V:z': ren, 'V:b': ren2 }), o2 = await drawHeld(null, { 'V:b': ren2, 'V:z': ren });
+    ok('…two copies, neither of the name: the same copy in either order, by id', JSON.stringify(o1) === '["V:b"]' && JSON.stringify(o2) === '["V:b"]', JSON.stringify([o1, o2])); }
   { const part = (collections) => bare({ t: { kind: 'text', parent: 'root', color: 'Text/inverse', collections: { 'Text/inverse': collections } } });
     const names = { 'k-brand': 'Brand:Text/inverse', 'k-color': 'Color:Text/inverse' }, keys = { vars: { 'Text/inverse': 'k-brand' }, held: { 'Color\0Text/inverse': 'k-color' } };
     const listed = await drawnOffline(part(['Brand', 'Color']), keys, { names }), named = await drawnOffline(part('Color'), keys, { names });
