@@ -974,7 +974,9 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   const alias = (id) => ({ type: 'VARIABLE_ALIAS', id });
   // walked first: a placed instance whose insides bind another library's variable of the same name
   const comp = { type: 'COMPONENT_SET', name: 'Chip', parent: { type: 'PAGE', getSharedPluginData: () => '' }, fills: [], strokes: [] };
-  const placed = { type: 'INSTANCE', parent: comp, fills: [], strokes: [], getMainComponentAsync: async () => null };
+  // (its main, read for what it binds itself: `mainBinds`, set per case; null, a main not read)
+  let mainBinds = null;
+  const placed = { type: 'INSTANCE', parent: comp, fills: [], strokes: [], getMainComponentAsync: async () => (mainBinds ? { boundVariables: mainBinds } : null) };
   const nested = { type: 'FRAME', parent: placed, boundVariables: { itemSpacing: alias('V:nested') }, fills: [], strokes: [] };
   // (modeVars: what the component's own frames bind for the mode; padOnPlaced: the padding bound on the placed instance
   // itself, as its main component in another library binds it, and not on the component)
@@ -1015,6 +1017,20 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     calls.length = 0;
     await run('const __token = 1;\n' + stand(true, ['V:mode'], true)).catch(() => null);
     ok('…a variable bound on a placed instance itself (its main component\'s, another library\'s) is not the component\'s own: the snapshot key is imported', calls.includes('import k-snapshot'));
+    // (2026-12-08: atlassian's Banner bound its slot instance's padding to a hidden variable its main binds otherwise)
+    calls.length = 0;
+    mainBinds = { paddingLeft: alias('V:pad') };
+    await run('const __token = 1;\n' + stand(true, ['V:mode'], true)).catch(() => null);
+    ok('…one its main binds the same is still the main\'s: the snapshot key is imported', calls.includes('import k-snapshot'), calls);
+    calls.length = 0;
+    mainBinds = { paddingLeft: alias('V:elsewhere') };
+    await run('const __token = 1;\n' + stand(true, ['V:mode'], true)).catch(() => null);
+    ok('…one the component overrides on the instance, its main binding that field to another, is the component\'s own: taken by name, never imported', !calls.includes('import k-snapshot'), calls);
+    calls.length = 0;
+    mainBinds = {};
+    await run('const __token = 1;\n' + stand(true, ['V:mode'], true)).catch(() => null);
+    ok('…and so is one its main leaves unbound', !calls.includes('import k-snapshot'), calls);
+    mainBinds = null;
     calls.length = 0;
     await run('const __token = 1;\n' + stand(false)).catch(() => null);
     ok('…in another file, the snapshot key is imported as before', calls.includes('import k-snapshot') && calls.includes('import k-mode-snapshot'));

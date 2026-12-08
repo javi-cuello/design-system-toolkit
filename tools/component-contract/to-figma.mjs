@@ -1182,7 +1182,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const roots = !done() ? figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n)) : [];
       // (colIds: the collections its layers reach, by a variable bound or a mode set, any layer: a variable key they leave
       // wanted is looked for among their variables below)
-      const styleIds = new Set(), varIds = new Set(), ownVarIds = new Set(), insts = [], textFont = new Map(), colIds = new Set();
+      const styleIds = new Set(), varIds = new Set(), ownVarIds = new Set(), insts = [], placed = [], textFont = new Map(), colIds = new Set();
       let mine = false;
       const alias = (v) => { if (!v) return; if (Array.isArray(v)) v.forEach(alias); else if (typeof v === 'object') { if (v.type === 'VARIABLE_ALIAS' && v.id) { varIds.add(v.id); if (mine) ownVarIds.add(v.id); } else Object.values(v).forEach(alias); } };
       const inside = (n, r) => { for (let q = n.parent; q && q !== r; q = q.parent) if (q.type === 'INSTANCE') return true; return false; };
@@ -1193,15 +1193,23 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           for (const id of styleIdsOf(n)) styleIds.add(id);
           if (n.type === 'TEXT' && typeof n.textStyleId === 'string' && n.textStyleId && typeof n.fontName !== 'symbol' && !textFont.has(n.textStyleId)) textFont.set(n.textStyleId, n.fontName);
           // (a placed instance's own bindings are its main component's, another library's: never the component's; one the
-          // component overrides on the instance is not told apart from them, so it falls back to the snapshot's key)
+          // component overrides on the instance, a field its main binds otherwise, is told apart below: its overrides)
           mine = n.type !== 'INSTANCE' && !inside(n, r);
           alias(n.boundVariables);
           for (const paint of [].concat(Array.isArray(n.fills) ? n.fills : [], Array.isArray(n.strokes) ? n.strokes : [])) alias(paint.boundVariables);
           if (n.type === 'INSTANCE') insts.push(n);
+          if (n.type === 'INSTANCE' && !inside(n, r)) placed.push(n);
           for (const id of Object.keys(n.explicitVariableModes || {})) colIds.add(id);
         } catch { /* a layer inside another library's instance can need Figma's servers to read: skipped */ }
       }
       const settle = async (what, xs, get, stop = keysDone) => { for (let k = 0; k < xs.length && !stop(); k += 100) { for (const x of await answered(what, () => Promise.all(xs.slice(k, k + 100).map((v) => get(v).catch(() => null))))) for (const y of [].concat(x || [])) take(y); } };
+      // a variable the component binds on an instance it places (a slot's padding), on a field that instance's main binds
+      // otherwise or not at all: the component's own override, taken as a layer's of its own is. What the main binds is
+      // another component's and stays out, and so does anything inside a placed instance, which another main can have
+      // set. atlassian's Banner bound its slot's padding to space/075, hidden from publishing: drawn unbound, 2026-12-08
+      // (a main not read cannot tell an override from its own binding: none taken)
+      const overrides = (n, m) => { if (!m) return null; const its = m.boundVariables || {}; mine = true; for (const [f, v] of Object.entries(n.boundVariables || {})) if (JSON.stringify(v) !== JSON.stringify(its[f])) alias(v); return null; };
+      await settle("its own component's overrides", placed, async (n) => overrides(n, await n.getMainComponentAsync()), () => false);
       await settle("its own component's styles", [...styleIds], async (id) => { const st = await figma.getStyleByIdAsync(id); if (st && typeof st.fontName === 'symbol' && textFont.has(id)) lentFont.set(st.key, textFont.get(id)); return st; });
       await settle("its own component's variables", [...varIds], async (id) => { const v = await figma.variables.getVariableByIdAsync(id); takeBound(v); if (v) colIds.add(v.variableCollectionId); return v; }, () => false);
       for (const [n, xs] of seen) { const vs = [...xs.values()], one = vs.length === 1 ? vs[0] : vs.find((v) => v.key === (K.vars || {})[n]); if (one) bound.set(n, one); }
