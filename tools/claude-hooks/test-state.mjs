@@ -35,7 +35,7 @@ const A = machine('mini'), B = machine('laptop');
 // machine A has a project, its memory and a reports log, from before the shared state
 const alpha = path.join(A.projects, 'alpha'); fs.mkdirSync(alpha); sh(alpha, 'init', '-q'); ident(alpha);
 fs.writeFileSync(path.join(alpha, 'x'), 'x'); sh(alpha, 'add', '-A'); sh(alpha, 'commit', '-qm', 'x'); sh(alpha, 'remote', 'add', 'origin', alphaRemote); sh(alpha, 'push', '-q', 'origin', 'HEAD');
-fs.mkdirSync(A.mem('alpha'), { recursive: true }); fs.writeFileSync(path.join(A.mem('alpha'), 'MEMORY.md'), '- [Note](note.md) — a note\n'); fs.writeFileSync(path.join(A.mem('alpha'), 'note.md'), 'from the mini\n');
+fs.mkdirSync(A.mem('alpha'), { recursive: true }); fs.writeFileSync(path.join(A.mem('alpha'), 'MEMORY.md'), '- [Note](note.md) — a note\n'); fs.writeFileSync(path.join(A.mem('alpha'), 'note.md'), 'from the mini\n'); fs.mkdirSync(path.join(A.mem('alpha'), 'sub')); fs.writeFileSync(path.join(A.mem('alpha'), 'sub', 'deep.md'), 'deep\n');
 fs.writeFileSync(A.log(), '{"kind":"open","id":"a1","at":1}\n{"kind":"claim","id":"a1","at":2}\n');
 
 let r = A.run('init', remote);
@@ -49,7 +49,8 @@ ok('init on a second machine joins its own log lines to the shared ones', r.stat
 r = B.run('clone');
 ok('clone clones every listed project this machine lacks', r.status === 0 && fs.existsSync(path.join(B.projects, 'alpha', 'x')), r.stdout + r.stderr);
 B.run('link');
-ok('then link gives the cloned project its memory, under this machine\'s own path', fs.lstatSync(B.mem('alpha')).isSymbolicLink() && fs.readFileSync(path.join(B.mem('alpha'), 'note.md'), 'utf8') === 'from the mini\n');
+ok('then link gives the cloned project its memory, under this machine\'s own path, subfolders and all', fs.lstatSync(B.mem('alpha')).isSymbolicLink() && fs.readFileSync(path.join(B.mem('alpha'), 'note.md'), 'utf8') === 'from the mini\n' && fs.readFileSync(path.join(B.mem('alpha'), 'sub', 'deep.md'), 'utf8') === 'deep\n');
+ok('link again changes nothing', B.run('link').stdout.trim() === '');
 ok('clone again clones nothing', B.run('clone').stdout.trim() === 'every listed project is here');
 
 // both machines append to the log and sync: both converge, every line kept
@@ -67,12 +68,38 @@ fs.writeFileSync(path.join(A.mem('alpha'), 'note.md'), 'the mini says\n'); A.run
 fs.writeFileSync(path.join(B.mem('alpha'), 'note.md'), 'the laptop says\n'); r = B.run('sync');
 ok('a markdown note changed on both machines stops the sync, names the file, and is never merged by union', r.status === 1 && /note\.md changed on both machines/.test(r.stdout) && !fs.existsSync(path.join(B.env.TOOLKIT_SHARED_REPO, '.git', 'rebase-merge')) && fs.readFileSync(path.join(B.mem('alpha'), 'note.md'), 'utf8') === 'the laptop says\n', r.stdout + r.stderr);
 ok('and the stop is kept for the next session start to say', JSON.parse(fs.readFileSync(path.join(B.state, 'state-sync.json'), 'utf8')).ok === false);
+const SB = B.env.TOOLKIT_SHARED_REPO;
+ok('and this machine\'s commit is kept, unpushed, its working tree clean of any merge', Number(sh(SB, 'rev-list', '--count', 'origin/' + sh(SB, 'rev-parse', '--abbrev-ref', 'HEAD') + '..HEAD')) >= 1 && !fs.existsSync(path.join(SB, '.git', 'MERGE_HEAD')) && !sh(SB, 'status', '--porcelain'));
 
 // a memory file that differs before the first link is never overwritten
 const C = machine('third'); fs.mkdirSync(path.join(C.projects, 'alpha')); sh(path.join(C.projects, 'alpha'), 'init', '-q');
-fs.mkdirSync(C.mem('alpha'), { recursive: true }); fs.writeFileSync(path.join(C.mem('alpha'), 'note.md'), 'a third version\n');
+fs.mkdirSync(C.mem('alpha'), { recursive: true }); fs.writeFileSync(path.join(C.mem('alpha'), 'note.md'), 'a third version\n'); fs.writeFileSync(path.join(C.mem('alpha'), 'MEMORY.md'), 'the third index\n'); fs.writeFileSync(path.join(C.mem('alpha'), 'own.md'), 'only here\n');
 r = C.run('init', remote);
-ok('(negative) a memory file that differs from the repo\'s is not linked, and is said', !fs.lstatSync(C.mem('alpha')).isSymbolicLink() && fs.readFileSync(path.join(C.mem('alpha'), 'note.md'), 'utf8') === 'a third version\n' && /alpha: memory not linked, note\.md differ/.test(r.stdout), r.stdout + r.stderr);
+ok('(negative) a memory file that differs from the repo\'s is not linked, and is said', !fs.lstatSync(C.mem('alpha')).isSymbolicLink() && fs.readFileSync(path.join(C.mem('alpha'), 'note.md'), 'utf8') === 'a third version\n' && /alpha: memory not linked, .*note\.md.* differ/.test(r.stdout) && fs.readdirSync(C.mem('alpha')).sort().join() === 'MEMORY.md,note.md,own.md' && !fs.existsSync(path.join(C.env.TOOLKIT_SHARED_REPO, 'memory', 'alpha', 'own.md')), r.stdout + r.stderr);
+
+// a remote that cannot be reached is said, never "synced"; what waits to be pushed is still seen at a stop
+const away = path.join(TMP, 'away.git'); fs.renameSync(remote, away);
+fs.appendFileSync(A.log(), '{"kind":"open","id":"a9","at":9}\n');
+r = A.run('sync');
+ok('an unreachable remote fails the sync and says so, kept for the next start', r.status === 1 && /could not reach the remote/.test(r.stdout) && JSON.parse(fs.readFileSync(path.join(A.state, 'state-sync.json'), 'utf8')).ok === false, r.stdout + r.stderr);
+ok('--if-changed still syncs a commit the remote lacks', A.run('sync', '--if-changed').stdout.trim() !== 'nothing to sync');
+fs.renameSync(away, remote);
+ok('and once the remote is back, the line goes out', A.run('sync').status === 0 && Number(sh(A.env.TOOLKIT_SHARED_REPO, 'rev-list', '--count', 'origin/' + sh(A.env.TOOLKIT_SHARED_REPO, 'rev-parse', '--abbrev-ref', 'HEAD') + '..HEAD')) === 0);
+
+// a sync another process holds is left alone, its result not overwritten
+const lock = path.join(A.env.TOOLKIT_SHARED_REPO, '.git', 'toolkit-sync.lock'); fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'pid'), String(process.pid));
+const before = fs.readFileSync(path.join(A.state, 'state-sync.json'), 'utf8');
+r = A.run('sync');
+ok('a sync held by a live process is not run twice, and the last result stays', /another sync is running/.test(r.stdout) && fs.readFileSync(path.join(A.state, 'state-sync.json'), 'utf8') === before);
+fs.writeFileSync(path.join(lock, 'pid'), '999999');
+ok('a lock whose process is gone is taken over', A.run('sync').stdout.trim() === 'synced' && !fs.existsSync(lock));
+
+// a memory link someone pointed elsewhere is said, never replaced; a project's row is never rewritten
+const D = machine('fourth'); fs.mkdirSync(path.join(D.projects, 'alpha')); sh(path.join(D.projects, 'alpha'), 'init', '-q'); sh(path.join(D.projects, 'alpha'), 'remote', 'add', 'origin', 'git@elsewhere:alpha.git');
+fs.mkdirSync(path.dirname(D.mem('alpha')), { recursive: true }); fs.mkdirSync(path.join(TMP, 'mine')); fs.symlinkSync(path.join(TMP, 'mine'), D.mem('alpha'));
+r = D.run('init', remote);
+ok('a memory link pointing elsewhere is said and left', /alpha: memory is a link elsewhere/.test(r.stdout) && fs.readlinkSync(D.mem('alpha')) === path.join(TMP, 'mine'), r.stdout + r.stderr);
+ok('a project another machine listed keeps its row, whatever this one calls its remote', fs.readFileSync(path.join(D.env.TOOLKIT_SHARED_REPO, 'projects.tsv'), 'utf8') === `alpha\t${alphaRemote}\n`);
 
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);
