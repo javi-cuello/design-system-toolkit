@@ -178,7 +178,18 @@ ok('a component measured since the accept is held until accepted; one that came 
       && libraryBehind({ _meta: {} }, '0.107.0') === null && libraryBehind({ _meta: { plugin: '0.86.0' } }, undefined) === null);
     fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c) } }, figma: { tag: { hash: hashOf(c) } } }));
     ok('a Figma reading of a library walked far behind is stale with that said, though nothing else moved; a current library leaves it as it was',
-      /retake the snapshot/.test(measure(where, [], { libraryBehind: libraryBehind({ _meta: { plugin: '0.86.0' } }, '0.107.0') }).legs.figma.tag.stale) && !/retake/.test(measure(where).legs.figma.tag.stale || '')); }
+      /retake the snapshot/.test(measure(where, [], { libraryBehind: libraryBehind({ _meta: { plugin: '0.86.0' } }, '0.107.0') }).legs.figma.tag.stale) && !/retake/.test(measure(where).legs.figma.tag.stale || ''));
+    // under a push, the plugin moving past the walk is the toolkit's: a reading drawn by a walk the library was not behind is
+    // pinned, said; one drawn while already behind, or recording no walk, stays stale; by hand it is stale as before
+    { const lib = { _meta: { plugin: '0.118.1' } }, behind = { libraryBehind: libraryBehind(lib, '0.123.0'), libraryBehindAt: (p) => libraryBehind(lib, p) };
+      const takenAt = (walk) => fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c) } }, figma: { tag: { hash: hashOf(c), toolkit: 'abcdef1234', ...(walk && { drawnFrom: { walk } }) } } }));
+      takenAt('0.118.1'); const pushAt = measure(where, [], behind, { pinned: true }).legs.figma.tag, handAt = measure(where, [], behind).legs.figma.tag;
+      takenAt('0.122.0'); const pushLate = measure(where, [], behind, { pinned: true }).legs.figma.tag;
+      takenAt(null); const pushNone = measure(where, [], behind, { pinned: true }).legs.figma.tag;
+      ok('under a push, a Figma reading drawn by a walk the library was not behind is pinned (said with the release), not stale; drawn while behind, or with no walk recorded, it stays stale; by hand it is stale',
+        !pushAt.stale && /pinned to abcdef123, toolkit moved: library walked by 0\.118\.1, plugin is 0\.123\.0/.test(pushAt.pinned || '')
+        && /retake the snapshot/.test(handAt.stale || '') && /retake the snapshot/.test(pushLate.stale || '') && /retake the snapshot/.test(pushNone.stale || ''));
+      fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c) } }, figma: { tag: { hash: hashOf(c) } } })); } }
   // a stale reading measures other inputs than today's: never the same, not measured in the headline, said `stale N`
   // (2026-11-30: every Figma reading was stale and 31 counted the same)
   { const said = []; const log = console.log; console.log = (l) => said.push(l);
