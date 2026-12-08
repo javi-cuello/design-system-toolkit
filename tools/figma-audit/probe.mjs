@@ -11,7 +11,8 @@
  *   instances  a layer inside an instance can be read by its id (after hours the plugin degrades and they "do not
  *              exist" on every call: mode 5, restart the plugin; figma_reload_plugin does not fix it; reads that
  *              only met "Unable to establish connection to Figma" are Figma's servers out of reach: a failure
- *              of its own, never mode 5, fixed by reopening the Figma app)
+ *              of its own, never mode 5, fixed by reopening the Figma app; reads that never answer in 5 s are the
+ *              desktop app's stalled lookup, not checked, the library step deciding)
  *   library    a font loads and a library component imports (both hang in a file whose library API stalled: mode 3,
  *              reopen the plugin in that file; an import that only met that connection error is asked again in the
               other open files: one importing there puts it in this file's plugin, every one failing is an outage)
@@ -43,8 +44,16 @@ const step = async (k, f) => { try { out[k] = await f(); } catch (e) { out[k] = 
 // the mainComponent getter, which throws there)
 const insts = figma.currentPage.findAllWithCriteria({ types: ['INSTANCE'] });
 // Figma's servers not answering ("Unable to establish connection to Figma") costs 10 s a call, and the in-file check
-// has 40: one count of those waits for both steps, at most three in all, and the first such message kept
+// has 65: one count of those waits for both steps, at most three in all, and the first such message kept
 const OFFLINE = /unable to establish connection to figma/i;
+// A lookup bounded at 11 s, just past that 10 s error, so a read Figma's servers do not answer still says so: Figma's
+// desktop app can leave a lookup unanswered for good (every by-id read of an instance's layer on carbon's About page,
+// 8 of 8, while the hosts, a font and the imports answered in milliseconds, 2026-12-08), and one such read held the
+// whole check to its 70 s, said as mode 3, a font or an import hanging. LATE is what a lookup past its bound gives;
+// READ_MS, when set, is the bound (the test's)
+const LATE = {};
+const BOUND = typeof READ_MS !== 'undefined' ? READ_MS : 11000;
+const bounded = async (p) => { let t; try { return await Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(LATE), BOUND); })]); } finally { clearTimeout(t); } };
 let waits = 0, waited = null;
 const offline = (msg) => { if (!OFFLINE.test(msg)) return false; waits++; waited = waited || msg; return true; };
 await step('instances', async () => {
@@ -60,23 +69,27 @@ await step('instances', async () => {
   // lookup that met it is no proof of Figma's servers down: Figma answers a main it cannot give (why, unproven) with the same "Unable to establish connection" (figma-console issue #133), and the drawing, taking its
   // components from the file itself, needs none of it. Read as an outage, it refused carbon's connected, answering file
   // and asked the person to reopen it (2026-12-07): skipped, as an instance of another library is)
-  let tried = 0, reads = 0, gone = false, threw = null, unreached = false;
+  let tried = 0, reads = 0, gone = false, threw = null, unreached = false, hung = 0;
   for (const n of insts.slice(0, 200)) {
-    if (tried >= 3) break;
+    // (two reads that never answered end it: at most 22 s, leaving the library step its three waits within the 65)
+    if (tried >= 3 || hung >= 2) break;
     if (!n.children || !n.children.length) continue;
     // (a lookup Figma's servers do not answer is met like a read that met them: noted, and the next instance tried)
-    if (own) { let m; try { m = await n.getMainComponentAsync(); } catch (e) { if (!offline(String(e && e.message || e))) throw e; tried++; continue; } if (!m || m.remote) continue; }
+    if (own) { let m; try { m = await bounded(n.getMainComponentAsync()); if (m === LATE) { hung++; tried++; continue; } } catch (e) { if (!offline(String(e && e.message || e))) throw e; tried++; continue; } if (!m || m.remote) continue; }
     tried++; reads++;
     const c = n.children.find((k) => k.type !== 'INSTANCE') || n.children[0];
     // (in the library's own file an own instance's insides are the file's: none is fetched from Figma's servers, so a read
     // that meets "Unable to establish connection" is Figma's answer for an id it cannot find (issue #133), the degraded
     // plugin, mode 5: carbon's tab loaded fonts and remote mains at once while its own insides failed so, 2026-12-07)
-    try { if (await figma.getNodeByIdAsync(c.id)) return 'ok'; gone = true; } catch (e) { const msg = String(e && e.message || e); if (offline(msg)) { if (own) gone = true; else unreached = true; } else threw = threw || msg; }
+    // (bounded: a read that never answers is counted, and the next instance tried)
+    try { const got = await bounded(figma.getNodeByIdAsync(c.id)); if (got === LATE) { hung++; continue; } if (got) return 'ok'; gone = true; } catch (e) { const msg = String(e && e.message || e); if (offline(msg)) { if (own) gone = true; else unreached = true; } else threw = threw || msg; }
   }
   if (gone) return 'gone';
   if (threw) return { error: threw };
+  // (only reads that never answered: no proof of mode 5, whose reads come back null at once; said, and the import decides)
+  if (hung && !unreached) return { unanswered: hung };
   // (no layer read at all, only lookups unanswered: said so, never as insides that could not be read)
-  if (unreached) return reads ? { unreachable: waited } : { unreachable: waited, unread: true };
+  if (unreached) return { unreachable: waited, ...(!reads && { unread: true }), ...(hung && { unanswered: hung }) };
   return own ? "none of this file's own on this page" : 'none on this page';
 });
 await step('font', async () => { const t0 = Date.now(); await figma.loadFontAsync({ family: 'Inter', style: 'Regular' }); return Date.now() - t0; });
@@ -98,7 +111,8 @@ await step('library', async () => {
       // (a key the cloud imported in this file for the drawing, LENT, is read here by its id, as the drawing takes it:
       // Figma's desktop app can stop answering a plugin's component imports while it answers a lookup by id, 2026-12-07)
       const lent = typeof LENT !== 'undefined' && LENT[key];
-      if (lent) { const n = await figma.getNodeByIdAsync(lent.id); if (n && n.key === key) return Date.now() - t1; }
+      // (bounded as the instance reads are: one past it falls to the import)
+      if (lent) { const n = await bounded(figma.getNodeByIdAsync(lent.id)); if (n !== LATE && n && n.key === key) return Date.now() - t1; }
       try { await (isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)); return Date.now() - t1; }
       catch (e) { const msg = String(e && e.message || e); if (OFFLINE.test(msg)) offlineOnly = offlineOnly || msg; else failed = failed || msg; }
     }
@@ -190,7 +204,8 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // id it cannot find (figma-console issue #133), and that page is none the drawing reads. Blocking on it refused carbon's
   // and a project's drawing file, connected, whose fonts and imports answered at once (2026-12-07); the outage gate is the
   // library step's import of a real key, below)
-  if (r.instances && r.instances.unreachable) say('instances', true, `not checked: a layer on the page left open did not read back (${r.instances.unreachable}); Figma says that of an id it cannot find as well, so the import below decides`, true);
+  if (r.instances && r.instances.unanswered && !r.instances.unreachable) say('instances', true, `not checked: ${r.instances.unanswered} ${r.instances.unanswered > 1 ? 'lookups' : 'lookup'} on the page left open never answered in 11 s (Figma's desktop app can stall a lookup while answering every other call; a degraded plugin answers null at once), so ${io.own ? "the draw goes on, the library's own file drawing from its components, not this page's instances, and says any component that fails" : 'the import below decides'}`, true);
+  else if (r.instances && r.instances.unreachable) say('instances', true, `not checked: a layer on the page left open did not read back (${r.instances.unreachable}); Figma says that of an id it cannot find as well, so the import below decides`, true);
   else if (err(r.instances)) { say('instances', false, `mode 5?: reading a layer inside an instance threw (${r.instances.error}): if it says the node does not exist, restart the plugin`); return out; }
   // (in the library's own file the check reads the page the person last left open, whose instances the drawing never
   // reads: it draws from the file's components on pages of its own. A layer there unread is said and the draw goes on,

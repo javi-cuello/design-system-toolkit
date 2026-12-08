@@ -70,6 +70,27 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   assert.equal(await runIn(false, [inst(false, [{ id: 'throws', type: 'INSTANCE' }, { id: 'ok', type: 'TEXT' }])]), 'ok', 'the first child that is not an instance is the one read');
   assert.deepEqual((await run2(false, [inst(true, 'ok')], errors.throws)).library.unreachable, errors.throws, 'an import that cannot reach Figma\'s servers is unreachable');
   assert.equal(await runIn(false, [inst(false, 'gone'), inst(false, 'other')]), 'gone', 'a null read and another throw: mode 5');
+  // a lookup that never answers (Figma's desktop app, an instance's layer, carbon 2026-12-08): bounded (READ_MS here,
+  // 11 s in Figma), counted, two ending the step, never the whole check held to its timeout and said as mode 3
+  {
+    const fast = async (own, insts, pre = '') => new (async () => {}).constructor('figma', 'const READ_MS = 30;\n' + pre + (own ? 'const OWN = true;\n' : '') + IN_FILE)({ currentPage: { findAllWithCriteria: () => insts }, getNodeByIdAsync: async (id) => { if (id === 'hangs') return new Promise(() => {}); if (errors[id]) throw new Error(errors[id]); return id === 'ok' ? {} : id === 'lent' ? { key: 'A' } : null; }, loadFontAsync: async () => {}, importComponentByKeyAsync: async () => ({}), importComponentSetByKeyAsync: async () => new Promise(() => {}) });
+    for (const own of [true, false]) {
+      const r = await fast(own, [inst(false, 'hangs'), inst(false, 'hangs'), inst(false, 'ok')]);
+      assert.deepEqual(r.instances, { unanswered: 2 }, `two reads that never answer end the step (own ${own})`);
+      assert.ok(r.font !== undefined && r.library !== undefined, `and the font and library steps still run (own ${own})`);
+      assert.equal((await fast(own, [inst(false, 'hangs'), inst(false, 'ok')])).instances, 'ok', `a hung read, then one that reads back: ok (own ${own})`);
+      assert.equal((await fast(own, [inst(false, 'hangs'), inst(false, 'gone')])).instances, 'gone', `a hung read and a null read: mode 5 (own ${own})`);
+    }
+    assert.deepEqual((await fast(false, [inst(false, 'hangs'), inst(false, 'other')])).instances, { error: errors.other }, 'a hung read and another throw: the throw');
+    assert.deepEqual((await fast(false, [inst(false, 'hangs'), inst(false, 'throws')])).instances, { unreachable: errors.throws, unanswered: 1 }, 'a hung read and a connection error: unreachable, the hang counted');
+    const hangsMain = { children: [{ id: 'ok' }], getMainComponentAsync: () => new Promise(() => {}) };
+    assert.deepEqual((await fast(true, [hangsMain, hangsMain, inst(false, 'ok')])).instances, { unanswered: 2 }, 'a main lookup that never answers is bounded too');
+    // the lent id's lookup is bounded as well: one past it falls to the import (a set here, which hangs: so a lent id answering returns first)
+    assert.equal(typeof (await fast(false, [], 'const KEYS = [["A", false]];\nconst LENT = {"A":{"id":"hangs"}};\n')).library, 'number', 'a lent lookup that never answers falls to the import');
+    const said = async (own) => (await probe('lib', 'F', { ...world({ inFile: { instances: { unanswered: 2 }, font: 1, library: 1 } }), own })).find((o) => o.check === 'instances');
+    assert.ok((await said(false)).skipped && /never answered in 11 s.*the import below decides/.test((await said(false)).said), 'said as not checked, the import deciding');
+    assert.ok((await said(true)).skipped && /the draw goes on/.test((await said(true)).said) && !/import below/.test((await said(true)).said), "in the library's own file: no import claimed");
+  }
   // in the own file, a main lookup Figma does not answer is an instance of a library this account cannot see (issue
   // #133's error), never Figma's servers down: passed over, as another library's instance is (carbon refused, 2026-12-07)
   const lookupFails = { children: [{ id: 'ok' }], getMainComponentAsync: async () => { throw new Error(errors.throws); } };
