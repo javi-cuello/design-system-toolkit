@@ -2487,6 +2487,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…a line part that holds parts is not drawn as Figma\'s line, which holds none', lines === 0, lines);
   } finally { globalThis.figma = saved; } }
 
+// a boolean a contract read from Figma holds as a property (no axis: true) stays one, though its variant moves another
+// layer; one from code is an axis where it styles, and one Figma made an axis stays one (carbon's Button Resizer, 2026-12-08)
+{ const c = (extra = {}, prop = {}) => ({ contract: 1, component: 'B', figma: { name: 'B', key: 'k1', id: '1:1' }, ...extra, props: { resizer: { type: 'boolean', default: false, figma: 'Resizer', shows: ['resizer'], ...prop } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, icon: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: 92, y: 16, end: 16, bottom: 16 }, constraints: { horizontal: 'max', vertical: 'center' } } },
+    variants: [{ when: { resizer: true }, set: { 'icon.absolute': { x: 128, y: 16, end: 16, bottom: 16 } }, add: { resizer: { kind: 'graphic', parent: 'root', width: 36 } } }] });
+  const kinds = (x) => { const p = plan(x); return [p.booleans.map((b) => b.key).join(), p.axes.join()]; };
+  ok('a Figma property stays a boolean though its variant moves a layer; from code, written by hand, or a Figma axis, it is an axis',
+    JSON.stringify(kinds(c())) === JSON.stringify(['resizer', '']) && JSON.stringify(kinds(c({ figma: undefined }))) === JSON.stringify(['', 'Resizer']) && JSON.stringify(kinds(c({ code: { from: 'code' } }))) === JSON.stringify(['', 'Resizer'])
+    && JSON.stringify(kinds(c({}, { axis: true }))) === JSON.stringify(['', 'Resizer']), JSON.stringify([kinds(c()), kinds(c({ code: { from: 'code' } })), kinds(c({}, { axis: true }))])); }
+
 // drawRun: the one runner (--run, --patch, the battery), against a file that answers as the bridge does
 {
   const { HEARD, stalledAt } = await import('./to-figma.mjs');

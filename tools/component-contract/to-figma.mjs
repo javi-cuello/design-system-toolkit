@@ -880,7 +880,16 @@ export function plan(contract, { axisOrder = [] } = {}) {
   // a prop that takes the whole component away (a dialog's Open, off) draws nothing to show or hide (figma-fact:component-root-not-hidden, believed): Figma cannot hide
   // a component's own root, so the drawing is at its default and the prop is not drawn
   // an enum loses only the values that do (a State's hidden), and keeps its axis
-  const { styles, gone, whole, off: offByDefault } = booleanRoles(contract);
+  // (a contract read from Figma says which of its booleans the library made a property and which a True/False axis
+  // (derive's axis: true): a property stays one, whatever else its variant moves, as the library has it. Read only
+  // by what it styles, carbon's Button Resizer, whose variant moves the icon pinned to the end as the Resizer widens
+  // it, was drawn as an axis and its layer read back as no boolean's, 2026-12-08)
+  // (read from Figma: it names the set it was walked from, contract.figma's key; one from code, or written by hand, does not)
+  const fromFigma = !!(contract.figma && contract.figma.key) && !(contract.code && contract.code.from === 'code');
+  const roles = booleanRoles(contract), styles = (k) => roles.styles(k) && !(fromFigma && props[k].type === 'boolean' && props[k].axis !== true);
+  const { gone, whole } = roles;
+  // (off by default as booleanRoles says it, with the styles read here)
+  const offByDefault = new Set(Object.entries(props).filter(([k, p]) => p.type === 'boolean' && !whole(k) && !styles(k) && !p.default).map(([k]) => k));
   const booleans = Object.entries(props).filter(([k, p]) => p.type === 'boolean' && !whole(k) && !styles(k)).map(([k, p]) => ({ key: k, figma: p.figma, default: p.default, shows: p.shows || [] }));
   const axes = Object.entries(props).filter(([k, p]) => !whole(k) && (p.type === 'enum' || (p.type === 'boolean' && styles(k))))
     .map(([k, p]) => ({ key: k, figma: p.figma, values: p.type === 'enum' ? [p.default, ...p.values.filter((v) => v !== p.default && !gone(k).includes(v))] : [p.default, !p.default], boolean: p.type === 'boolean' }))
