@@ -114,7 +114,7 @@ A feedback message is the short line on one form field that says what is wrong w
 - *Script*: figma-components-audit runs the rules cited above; the snapshot's contract lists the type axis, so a type the code lacks shows in the parity report.
 - *Judgement*: does each type differ from the others by its icon as well as its colour?
 
-**Sources.** Primer and Carbon Code Connect files as linked; the toolkit's research article [naming inside Figma components](../../../research/components-and-naming/naming-inside-figma-components.md) for nested text on a variant switch.
+**Sources.** Primer and Carbon Code Connect files as linked; figma-standard rule 38 for why text in a nested instance is lost on its variant switch.
 
 ## Alignment with code
 

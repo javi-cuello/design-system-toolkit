@@ -139,7 +139,7 @@ A label names a form field: the words above a text field or select, or beside a 
 - *Script*: figma-components-audit runs the rules cited above; the snapshot's contract lists `Required` and the indicator property, so a value with no code counterpart shows in the parity report.
 - *Judgement*: does a field keep the label text a designer typed after switching `Disabled` on and off?
 
-**Sources.** Primer and Carbon Code Connect files as linked; Spectrum and Primer source for the mark's props; the toolkit's research article [naming inside Figma components](../../../research/components-and-naming/naming-inside-figma-components.md) for why text in a nested instance is lost on its variant switch.
+**Sources.** Primer and Carbon Code Connect files as linked; Spectrum and Primer source for the mark's props; figma-standard rule 38 for why text in a nested instance is lost on its variant switch.
 
 ## Alignment with code
 
