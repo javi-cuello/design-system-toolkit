@@ -1524,7 +1524,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (unplaced.length) missing.add(`${e.name || 'a vector'}'s corner radius at ${unplaced.map(([x, y]) => `${x},${y}`).join(' ')} (no vertex there)`);
     await node.setVectorNetworkAsync({ ...vn, vertices: vn.vertices.map((v) => { const r = at(v); return r ? { ...v, cornerRadius: r[2] } : v; }) });
   };
-  const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) node.setBoundVariable(field, v); else if (typeof raw === 'number') { if (node.boundVariables && node.boundVariables[field]) node.setBoundVariable(field, null); node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; } };
+  // (a name with neither a variable reached nor a value, one V does not take for a token's (no slash, not in the
+  // tokens: a split button's padding named "⚠️ Space025"), is said, never passed in silence, the field left as it is)
+  const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) node.setBoundVariable(field, v); else if (typeof raw === 'number') { if (node.boundVariables && node.boundVariables[field]) node.setBoundVariable(field, null); node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; } else if (typeof n === 'string' && !missing.has(n)) missing.add(`${n} (${field}: no variable of that name in the tokens, nor a value)`); };
   // alignment and sizing words, from the one table every direction reads (rules.mjs), handed in as data
   const ALIGN = P.align, SIZE = P.size;
   const styles = {}, fonts = {}, icons = {}, sets = {}, effects = {}, toEffect = [], fillStyles = {}, toFill = [];

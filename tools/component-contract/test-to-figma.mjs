@@ -1121,6 +1121,13 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   const pub = await drawnOffline(part('Part'), { variants: { Part: { Part: 'k-p' } } }, { known });
   ok('a component hidden from publishing is never imported in another file, said; a published one is', hid.missing.some((m) => /^_Part .*hidden from publishing/.test(m)) && !pub.missing.some((m) => /hidden from publishing/.test(m)), JSON.stringify([hid.missing, pub.missing]));
 }
+{ // (2026-12-08: a split button's padding named "⚠️ Space025", no slash and not in the tokens, was left as it was in silence)
+  const pad = (start) => bare({}, { anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', padding: { top: 4, end: 4, bottom: 4, start } } } } });
+  const odd = await drawnOffline(pad('⚠️ Space025'));
+  const plain = await drawnOffline(pad(2));
+  ok('a numeric field named by a token the drawing neither reaches nor has a value for is said, never passed in silence; a number is drawn as it is',
+    odd.missing.some((m) => /^⚠️ Space025 \(paddingLeft: no variable of that name/.test(m)) && !plain.missing.some((m) => /no variable of that name/.test(m)), JSON.stringify([odd.missing, plain.missing]));
+}
 { // (2026-12-07: Figma's desktop app stopped answering every component and style import of the Desktop Bridge's plugin, a
   // key that does not exist too, while it answered a lookup by id, and the cloud imported the same keys in under a second)
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
