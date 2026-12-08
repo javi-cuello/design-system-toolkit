@@ -1109,6 +1109,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // under a second, 2026-12-07. A key the cloud did not answer is imported here, as before)
   const lent = (key, f) => { const x = K.lent && K.lent[key]; return x ? (x.variable ? figma.variables.getVariableByIdAsync(x.id) : x.style ? figma.getStyleByIdAsync(x.id) : figma.getNodeByIdAsync(x.id)).then((n) => (n && n.key === key ? n : f()), f) : f(); };
   const own = (key, f) => (ownKeys.has(key) ? Promise.resolve(ownKeys.get(key)) : lent(key, f));
+  // (a variable hidden from publishing, K.hiddenVars by its key, is never imported: no file can, and in Figma's desktop
+  // app that import never answers; one the file holds is taken from it, own, and any other is refused at once and said,
+  // its token's own value drawn. atlassian's Banner waited on its spacing's space/075 until the drawing gave up, 2026-12-08)
+  const importVar = (key) => ((K.hiddenVars || []).includes(key) ? Promise.reject(new Error('hidden from publishing: no file can import it')) : figma.variables.importVariableByKeyAsync(key));
   // a key is a set's or a component's: both asked at once, the first that answers taken (asked one after the other, a
   // set import given a component's key was seen never to answer, neither resolving nor failing, and held the drawing)
   const either = (key) => own(key, () => new Promise((ok, no) => { let failed = 0; for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, () => { if (++failed === 2) no(new Error('neither a set nor a component by that key')); }); }));
@@ -1244,11 +1248,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     for (const v of cands) { const c = await collectionOf(name, v); if (c && c.name === t.collection) ofCol.push(v); }
     if (ofCol.length === 1) return ofCol[0];
     if (!t.key) { missing.add(ofCol.length ? `${name} (of ${t.collection}: ${ofCol.length} bound here in collections of that name, and no key the snapshot holds tells them apart)` : `${name} (of ${t.collection}: no key the snapshot holds, and the component binds none of that collection here)`); return null; }
-    return tried(name, () => own(t.key, () => figma.variables.importVariableByKeyAsync(t.key)));
+    return tried(name, () => own(t.key, () => importVar(t.key)));
   };
   const vars = {};
   // side by side, then once more one at a time for any that went unanswered side by side
-  const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : own(lib[n], () => figma.variables.importVariableByKeyAsync(lib[n])));
+  const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : own(lib[n], () => importVar(lib[n])));
   await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), __after(8000).then(() => null)]) : null; }));
   // three in a row with no answer: the library is not answering this file, and each more would cost 16 s (a drawing of
   // thirty variables outran its nine minutes); the rest are said as not bound
@@ -1272,7 +1276,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (the file's, by its collection's name), else imported by its key; one not reached falls back to the name's, said
   const heldVars = {};
   const ofHolding = async (c, n) => { for (const v of (boundAll.get(n) || new Map()).values()) { const col = await collectionOf(n, v); if (col && col.name === c) return v; } return null; };
-  await Promise.all(Object.entries(K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || await Promise.race([own(key, () => figma.variables.importVariableByKeyAsync(key)).catch(() => null), __after(8000).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
+  await Promise.all(Object.entries(K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || await Promise.race([own(key, () => importVar(key)).catch(() => null), __after(8000).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
   let held = null;
   // (a part that binds the name from several collections (a list) cannot say which field took which: bound by its name, said)
   const V = async (n) => { if (typeof n !== 'string' || !(n.includes('/') || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); return vars[n] || null; };
@@ -1284,7 +1288,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // the one the snapshot's key names first, then the one bound alone, then any, so two copies of a library each with a
   // collection of that name set the modes on the copy the variables come from)
   const ofCollection = async (m) => { const vs = [...(boundAll.get(m.name) || new Map()).values()], pick = bound.get(m.name); for (const v of [...vs.filter((x) => x.key === m.key), ...(pick ? [pick] : []), ...vs]) { const c = await collectionOf(m.name, v); if (c && c.name === m.collection) return c; } return null; };
-  await Promise.all(modeSets.filter((m) => m.key).map(async (m) => { const c = await ofCollection(m); if (c) { cols[m.key] = c; return; } const v = await tried(`a variable of ${m.collection}`, () => own(m.key, () => figma.variables.importVariableByKeyAsync(m.key))); cols[m.key] = v ? await answer(`the collection of ${m.collection}`, () => figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId), 'local') : null; }));
+  await Promise.all(modeSets.filter((m) => m.key).map(async (m) => { const c = await ofCollection(m); if (c) { cols[m.key] = c; return; } const v = await tried(`a variable of ${m.collection}`, () => own(m.key, () => importVar(m.key))); cols[m.key] = v ? await answer(`the collection of ${m.collection}`, () => figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId), 'local') : null; }));
   // (each collection on its own, a failure said and the rest still set; a layer that cannot hold a mode, said)
   // every mode is set once the variant is drawn, on the collection of that name the layer's own bindings use (the
   // variables bound on it and what it holds, an instance's main only where those bind none of that name): two
@@ -3859,6 +3863,13 @@ export const unpackWalked = (s) => JSON.parse(gunzipSync(Buffer.from(s, 'base64'
    (RUNTIME's lent). A component, style or mode collection hidden from publishing by its name (_ or .) is left out
    wherever the name is known: no other file can import it, and the drawing never asks (importMain); a variable hidden
    from publishing (`hidden`, the tokens' names) alike. */
+/* The keys among `wanted` of variables the tokens mark hidden from publishing (a collection's `hidden`, its names): no
+   file can import one. Tested by test-to-figma.mjs. */
+export function hiddenVarKeys(tokenFile, wanted) {
+  const want = new Set(wanted.filter(Boolean)), out = new Set();
+  for (const col of Object.values((tokenFile && tokenFile.collections) || {})) for (const n of col.hidden || []) { const k = (col.keys || {})[n]; if (k && want.has(k)) out.add(k); }
+  return [...out];
+}
 export function lendable(c, keys, hidden = new Set()) {
   const comps = new Set(), styles = new Set(), vars = new Set();
   const add = (set, k) => { if (typeof k === 'string' && k) set.add(k); };
@@ -3916,6 +3927,8 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   // a literal text's typography variables, each on the one field its scopes name, keyed from the collection the layer
   // took it from
   keys.textVars = textVarsOf(p, tokenFile);
+  // the keys of the variables hidden from publishing, which the drawing never imports (importVar)
+  keys.hiddenVars = hiddenVarKeys(tokenFile, [...Object.values(keys.vars || {}), ...Object.values(keys.held || {}), ...Object.values(keys.textVars || {}).map((t) => t && t.key)]);
   // the instances the library's own spec keeps whole (a layer hidden in them), as derive found them reading it: where
   // the component has a spec, the drawing hides what the contract does not list there and nowhere else
   // (and, with them, the component each placed instance's swap puts in by key, as derive found it in the walk: keys.swapKeys;
