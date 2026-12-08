@@ -282,6 +282,10 @@ const bOut = run(d).stdout;
 ok("a pattern section with no Build part is refused, one with it passes", /pattern "Without" has no Build part/.test(bOut) && !/pattern "With" has/.test(bOut));
 ok("…and an anchor the page has no heading for", /links b\.md#nope, a heading/.test(kOut) && !/b\.md#the-x/.test(kOut));
 ok("…and a path on someone's machine", /links a path outside the repo \(\/Users\/me\/notes\.md\)/.test(kOut));
+// 2026-12-08: a research article is never a knowledge page's source (toolkit-standard §D 21).
+d = tree({ files: { "knowledge/ui/a.md": "# A\n\nSee [why](../../research/x/why.md#y) and [spec](https://example.com).\n", "research/x/why.md": "# Why\n\n## Y\n" } });
+const rOut = run(d).stdout;
+ok("a knowledge page citing a research article is refused, a public source is not", /cites the research article \.\.\/\.\.\/research\/x\/why\.md/.test(rOut) && !/example\.com/.test(rOut));
 // 2026-11-16: a component page has one shape: Overview, topic sections with Build, In Figma, In code (toolkit-standard §D 21).
 const FIG = "## In Figma\n\n**Layers**\n**Properties**\n**Variants and states**\n**Tokens**\n**Check**\n**Sources.** s\n\n";
 const ALI = "## Alignment with code\n\n**Structure**\n**Mapping**\n**States**\n**Differences**\n**Check**\n**Sources.** s\n\n";

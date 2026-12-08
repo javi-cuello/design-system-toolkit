@@ -297,6 +297,8 @@ for (const f of knowledgePages) {
   for (const [, target, anchor] of read(f).matchAll(/\]\((?!https?:|mailto:)([^)#\s]*)(?:#([^)\s]+))?\)/g)) {
     const to = target ? join(dirname(f), target) : f;
     if (to.startsWith("..") || !existsSync(join(ROOT, to))) { problems.push(`${f}: a knowledge page links ${target}, which does not resolve in the repo`); continue; }
+    // A research article is research too, never a source: the page cites the primary sources it used (maintainer, 2026-12-08).
+    if (to.startsWith("research/")) { problems.push(`${f}: a knowledge page cites the research article ${target}; cite the primary sources it used instead (toolkit-standard §D 21)`); continue; }
     if (anchor && to.endsWith(".md") && !slugs(read(to)).has(decodeURIComponent(anchor))) problems.push(`${f}: a knowledge page links ${target}#${anchor}, a heading ${to} does not have`);
   }
 }
