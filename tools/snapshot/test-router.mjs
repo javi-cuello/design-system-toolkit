@@ -840,6 +840,12 @@ test('a snapshot with a lookup Figma left unanswered is refused, and nothing is 
     const named = await post('/library', lib('IDA', { tokens: { _meta: { file: 'UI library', fileId: 'IDA', snapshot: '2026-09-18', variablesUnanswered: 9, unansweredLookups: many } } }));
     assert.equal(named.status, 409);
     assert.match(await named.text(), /9 lookup\(s\).*unanswered in Figma \(variable VariableID:1:0 in Buttons \/ Button; variable VariableID:1:1 \(not asked\);.*VariableID:1:4; and 4 more\)/);
+    // a token the REST API refused is named as the cause, with the scope to make it again with, never Figma's app
+    const scoped = await post('/library', lib('IDA', { tokens: { _meta: { file: 'UI library', fileId: 'IDA', snapshot: '2026-09-18', variablesUnanswered: 1, restRefused: "Figma's REST API refused the token (403: Invalid scope)" } } }));
+    assert.equal(scoped.status, 409);
+    const said = await scoped.text();
+    assert.match(said, /refused the token \(403: Invalid scope\); make the key again with library_assets:read/);
+    assert.doesNotMatch(said, /once Figma answers/);
   });
   assert.equal(fs.existsSync(made[0].log), false, 'no step ran');
   assert.equal(fs.existsSync(path.join(made[0].repo, 'tokens.json')), false, 'and nothing was written');

@@ -581,6 +581,9 @@ export async function settleUnseen(payload, { token, send = globalThis.fetch, sl
     // (a 403 settles only as Figma says it of a key this account may not view: one for a token short of a scope, or a
     // bad token, says otherwise and stays unanswered, never a name hidden as none)
     if (r.status === 404 || (r.status === 403 && /permission to view/i.test(String(r.body && r.body.message)))) answer.set(key, null);
+    // (a refusal of the token itself, a bad one or one short of a scope, is said with Figma's own words, so the store's
+    // refusal names the key to make again rather than blame Figma's app)
+    else if (r.status === 401 || r.status === 403) meta.restRefused ||= `Figma's REST API refused the token (${r.status}: ${String((r.body && r.body.message) || 'no message').slice(0, 160)})`;
     else if (r.status === 200 && r.body && r.body.meta) { const m = r.body.meta, f = m.containing_frame || {}; answer.set(key, (f.containingComponentSet && f.containingComponentSet.name) || m.name || null); }
   }
   if (!answer.size) return { settled: 0, named: 0 };

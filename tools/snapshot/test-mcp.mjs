@@ -626,6 +626,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   // a 403 Figma gives a bad token, or one short of a scope, settles nothing: no name hidden as none
   const bad = make([{ id: 'k4', kind: 'component' }]);
   ok('…a 403 that is not "no permission to view" (a bad token) stays unanswered', (await settleUnseen(bad, { token: 't', send, sleep })).settled === 0 && bad.tokens._meta.variablesUnanswered === 1);
+  ok('…and says Figma\'s own refusal of the token, for the store\'s refusal to name', /refused the token \(403: Invalid token\)/.test(bad.tokens._meta.restRefused || ''), bad.tokens._meta.restRefused);
   // a 429 that outlasts its tries is raised, never passed over
   const limitedOut = await settleUnseen(make([{ id: 'k5', kind: 'component' }, { id: 'k1', kind: 'component' }]), { token: 't', send, sleep }).then(() => 'passed over', (e) => e.status);
   ok('…a 429 that outlasts the shared rule\'s tries is raised', limitedOut === 429);
