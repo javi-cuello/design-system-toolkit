@@ -1017,19 +1017,25 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     calls.length = 0;
     await run('const __token = 1;\n' + stand(true, ['V:mode'], true)).catch(() => null);
     ok('…a variable bound on a placed instance itself (its main component\'s, another library\'s) is not the component\'s own: the snapshot key is imported', calls.includes('import k-snapshot'));
-    // (2026-12-08: atlassian's Banner bound its slot instance's padding to a hidden variable its main binds otherwise)
+    // (2026-12-08: a library's Banner bound its slot instance's padding to a hidden variable its main binds otherwise)
     calls.length = 0;
     mainBinds = { paddingLeft: alias('V:pad') };
     await run('const __token = 1;\n' + stand(true, ['V:mode'], true)).catch(() => null);
-    ok('…one its main binds the same is still the main\'s: the snapshot key is imported', calls.includes('import k-snapshot'), calls);
+    ok('…one its main binds the same is still the main\'s: the snapshot key is imported', calls.includes('import k-snapshot') && calls.includes('import k-other'), calls);
     calls.length = 0;
     mainBinds = { paddingLeft: alias('V:elsewhere') };
     await run('const __token = 1;\n' + stand(true, ['V:mode'], true)).catch(() => null);
-    ok('…one the component overrides on the instance, its main binding that field to another, is the component\'s own: taken by name, never imported', !calls.includes('import k-snapshot'), calls);
+    ok('…one the component overrides on the instance, its main binding that field to another, is the component\'s own: taken by name, never imported', !calls.includes('import k-snapshot') && calls.includes('import k-other'), calls);
     calls.length = 0;
     mainBinds = {};
     await run('const __token = 1;\n' + stand(true, ['V:mode'], true)).catch(() => null);
-    ok('…and so is one its main leaves unbound', !calls.includes('import k-snapshot'), calls);
+    ok('…and so is one its main leaves unbound', !calls.includes('import k-snapshot') && calls.includes('import k-other'), calls);
+    // (a main whose bindings cannot be read is no answer: none taken, the key imported as before; and the pass leaves no
+    // layer after it taken as the component's own: the nested frame inside the instance still is not)
+    calls.length = 0;
+    mainBinds = 'unreadable';
+    await run('const __token = 1;\n' + stand(true, ['V:mode'], true)).catch(() => null);
+    ok('…a main whose bindings are no object takes nothing: the snapshot key is imported', calls.includes('import k-snapshot') && calls.includes('import k-other'), calls);
     mainBinds = null;
     calls.length = 0;
     await run('const __token = 1;\n' + stand(false)).catch(() => null);
@@ -1127,6 +1133,19 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   const plain = await drawnOffline(pad(2));
   ok('a numeric field named by a token the drawing neither reaches nor has a value for is said, never passed in silence; a number is drawn as it is',
     odd.missing.some((m) => /^⚠️ Space025 \(paddingLeft: no variable of that name/.test(m)) && !plain.missing.some((m) => /no variable of that name/.test(m)), JSON.stringify([odd.missing, plain.missing]));
+  // (review: and so on every path a numeric field takes. A placed instance's stroke weight and corners, compared with what
+  // it has first (sameNum), were taken as the same when the name had no value; a padding overridden inside one (differs);
+  // a size; and a name already said for its colour is said once)
+  const said = (r, f) => r.missing.filter((m) => m.startsWith(`⚠️ W (${f}: no variable of that name`)).length;
+  const look = { kind: 'instance', parent: 'root', component: 'Box', key: 'k-box', border: { color: 'C/b', width: '⚠️ W', align: 'inside' }, radius: '⚠️ W' };
+  const keys = { variants: { Box: { Box: 'k-box' } }, vars: { 'C/b': 'k-b' } }, names = { 'k-b': 'C/b' };
+  const placed = await drawnOffline(bare({ i: look }), keys, { names });
+  ok('…a placed instance\'s stroke weight and corners named by such a token: said, never taken as already the same',
+    said(placed, 'strokeTopWeight') === 1 && said(placed, 'topLeftRadius') === 1, JSON.stringify(placed.missing));
+  const sized = await drawnOffline(bare({}, { anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', gap: '⚠️ W' }, minWidth: '⚠️ W' } } }));
+  ok('…a gap and a size named by one: said', said(sized, 'itemSpacing') === 1 && said(sized, 'minWidth') === 1, JSON.stringify(sized.missing));
+  const twice = await drawnOffline(bare({}, { anatomy: { root: { kind: 'container', width: 100, height: 40, background: '⚠️ W', layout: { direction: 'row', gap: '⚠️ W' } } } }));
+  ok('…one already said for its colour is not said again for a number', twice.missing.filter((m) => m.startsWith('⚠️ W')).length === 1, JSON.stringify(twice.missing));
 }
 { // (2026-12-07: Figma's desktop app stopped answering every component and style import of the Desktop Bridge's plugin, a
   // key that does not exist too, while it answered a lookup by id, and the cloud imported the same keys in under a second)
@@ -1236,7 +1255,7 @@ delete globalThis.figma;
   // covers to-figma: var-color
   ok('…one that says no collection, or a list of them, binds the name\'s own', JSON.stringify(await drawHeld(null)) === '["V:a"]' && JSON.stringify(await drawHeld(['Brand', 'Size'])) === '["V:a"]');
   // 2026-12-08: two copies of one variable under one key in the library's own file, an older one renamed beside it: the
-  // token asked for by its name takes the copy of that name, whichever the file lists first (atlassian's page layout drew
+  // token asked for by its name takes the copy of that name, whichever the file lists first (a library's page layout drew
   // its text in the copy renamed "⚠️ Potential deprecation")
   { const twin = (id, name) => ({ id, key: 'k-a', name, variableCollectionId: 'C:a', remote: true, resolvedType: 'COLOR', valuesByMode: {} });
     const cur = twin('V:a', 'Surface/x'), old = twin('V:old', 'Surface/x ⚠️ Potential deprecation');
