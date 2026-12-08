@@ -28,7 +28,7 @@ How a person gives the interface a file: which control to offer, how the file in
 
 **Build**
 - [required] *Elements:* a native `input type="file"` with a `label`, inside a real `form` with `enctype="multipart/form-data"`; `multiple` when the task allows several files; `accept` listing the types. The drop zone is an enhancement around the input, never a replacement for it (code-standard rule 20).
-- [strong] *ARIA and keyboard:* no WAI-ARIA APG pattern covers upload ([APG patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)); the native input carries the role, name and keyboard (Space or Enter opens the file dialog).
+- [strong] *ARIA and keyboard:* no WAI-ARIA APG pattern covers upload ([APG patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)); the native input carries the role, name and keyboard (its platform button's keys open the file dialog; [file upload](../components/file-upload.md#the-input-and-its-trigger)).
 - [required] *States:* `aria-describedby` on the input pointing to the limits hint and, when there is one, the error; `aria-invalid="true"` on error; `required` per the form's own convention (code-standard rule 15).
 - [required] *Rules:* code-standard rule 20 (the form posts and the upload works without script), code-standard rule 15 (the limits are a description, not part of the label), code-standard rule 1 (markup stands on its own).
 - [weak] *Detail:* [code: forms markup](../../code/html-semantics.md#forms-markup); [code: progressive enhancement](../../code/javascript.md#progressive-enhancement).
@@ -43,7 +43,7 @@ How a person gives the interface a file: which control to offer, how the file in
 
 **Use when / don't use**
 - [weak] Every upload, as the base the other sections build on.
-- [strong] Don't hide the input with `display: none` or `visibility: hidden` and rebuild it from a `div`: assistive technology then treats it as not interactive ([MDN input type="file"](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/file)).
+- [strong] Don't hide the input with `display: none` or `visibility: hidden` and rebuild it from a `div`: assistive technology then treats it as not interactive ([MDN input type="file"](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/file)). A real `button` that opens the hidden input, named and described as the input would be, is the other build ([file upload: the input and its trigger](../components/file-upload.md#the-input-and-its-trigger)).
 
 **How**
 - [moderate] **Label as the question** ("Upload your bank statement"), with the limits as a hint under it, before anyone picks a file: types, the largest size, how many files. Carbon puts the same facts in the uploader's description so people know the limits before they try ([Carbon](https://carbondesignsystem.com/components/file-uploader/usage/)).
@@ -70,7 +70,7 @@ How a person gives the interface a file: which control to offer, how the file in
 - [weak] *Detail:* [code: forms markup](../../code/html-semantics.md#forms-markup); [code: form errors and validation](../../code/html-semantics.md#form-errors-and-validation); [code: accessible names and descriptions](../../code/accessibility.md#accessible-names-and-descriptions).
 
 **Check**
-- *Script:* could check that no `input[type=file]` computes to `display: none` or `visibility: hidden`, that its label exists and is visible, that a hint is associated, and that tabbing to it shows a focus indicator.
+- *Script:* could check that an `input[type=file]` computing to `display: none` or `visibility: hidden` is opened by a focusable `button` carrying its name, that its label exists and is visible, that a hint is associated, and that tabbing to it shows a focus indicator.
 - *Judgement:* Does the hint say every limit the server enforces, in the words the person uses ("10 MB", not "10485760 bytes")?
 
 **Sources:** MDN, GOV.UK and Carbon as linked.
@@ -79,7 +79,7 @@ How a person gives the interface a file: which control to offer, how the file in
 
 **Use when / don't use**
 - [weak] Use around the file input where dragging from the desktop is common and the page has room for a visible target.
-- [required] Never the only path: the zone holds the button or a link that opens the file dialog (Carbon's drag-and-drop variant puts a clickable link inside the zone; [Carbon](https://carbondesignsystem.com/components/file-uploader/usage/)) (WCAG 2.1.1).
+- [required] Never the only path: the zone holds the button that opens the file dialog, or is that button: Carbon's drag-and-drop zone renders as one `button` ([FileUploaderDropContainer source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/FileUploader/FileUploaderDropContainer.tsx)) (WCAG 2.1.1).
 - [weak] Don't make the whole page a hidden drop target with no visible zone; people cannot aim at what they cannot see.
 - [weak] On touch screens dragging files is rare; the zone shows as the button and its hint.
 
@@ -102,7 +102,7 @@ How a person gives the interface a file: which control to offer, how the file in
 
 **Build**
 - [weak] *Elements:* a container around the native `input type="file"` and its `label`; the drop handling (`dragover`, `drop`) assigns the dropped files to the same input or the same upload queue the button feeds, so there is one path after the pick.
-- [required] *ARIA and keyboard:* none of its own; the zone is not a button, and adding `role="button"` to it would duplicate the real one. A polite live region announces "3 files added" (4.1.3).
+- [required] *ARIA and keyboard:* none beyond its one control: the zone holds the button or is it, as in Carbon and GOV.UK ([file upload: drop zone](../components/file-upload.md#drop-zone)); `role="button"` on a container around a real button duplicates it. A polite live region announces "3 files added" (4.1.3).
 - [required] *States:* `data-dragover` while a drag is over the zone; `disabled` on the input when the limit is reached (code-standard rules 6 and 9).
 - [required] *Rules:* code-standard rule 20 (without script the input still works; the zone is decoration), code-standard rule 36 (one upload enhancement, one implementation, shared by every page that uploads), code-standard rule 6 (the script finds the zone by a data attribute).
 - [weak] *Detail:* [code: progressive enhancement](../../code/javascript.md#progressive-enhancement); [code: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages).

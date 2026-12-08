@@ -1673,6 +1673,13 @@
     "screens:measured",
     "screens:reached"
    ]
+  },
+  {
+   "date": "2026-12-08",
+   "reason": "to-markup has no test on the markup it generates for this kind yet: the file-upload page is new (report eecde385); S3, generated markup (the markup-gen front)",
+   "cells": [
+    "markup:file-upload"
+   ]
   }
  ],
  "scenarios": {

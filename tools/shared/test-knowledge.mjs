@@ -39,7 +39,7 @@ ok('a path\'s words name its component page before its pattern: a tooltip, a but
   && p('src/ui/icon-button.scss')[0] === 'button.md' && p('src/SegmentedControl.vue').includes('segmented-control.md')
   && !p('src/table.tsx').some((x) => x === 'tabs.md')
   && !['src/OrderDetails.tsx', 'src/DateRangePicker.tsx', 'src/ActionSheet.tsx', 'src/ThemeToggle.tsx'].some((f) => pagesFor(f).some((x) => x.includes('/components/'))));
-const comps = 'src/button-link-tabs-breadcrumbs-dialog-drawer-popover-tooltip-accordion-checkbox-radio-switch-select-combobox-segmented-slider-toast-alert-badge-chip-input-textarea-searchbox-label-feedback-message-progress-spinner-card.tsx';
+const comps = 'src/button-link-tabs-breadcrumbs-dialog-drawer-popover-tooltip-accordion-checkbox-radio-switch-select-combobox-segmented-slider-toast-alert-badge-chip-input-textarea-searchbox-label-feedback-message-progress-spinner-card-file-upload.tsx';
 ok('every component page has a word that names it, and every one named exists',
   pagesFor(comps).filter((x) => x.includes('/components/')).length === fs.readdirSync(path.join(TK, 'knowledge/ui/components')).filter((f) => f.endsWith('.md') && f !== 'README.md').length
   && pagesFor(comps).every((x) => fs.existsSync(path.join(TK, x))));
@@ -53,7 +53,7 @@ ok('…and a word that names other things names no component: a data loader, a r
 const c = (x) => (componentPage(x) || '').replace('knowledge/ui/components/', '');
 ok('a Figma name finds its page: spaces, a private prefix, a part of a set, the whole name before a word',
   c('Text input') === 'text-input.md' && c('_Feedback message') === 'feedback-message.md' && c('Checkbox control') === 'checkbox.md'
-  && c('Search input') === 'search-input.md' && c('Icon button') === 'button.md' && c('Tab bar item') === 'tabs.md' && c('Progress indicator') === 'progress-indicator.md');
+  && c('Search input') === 'search-input.md' && c('Drop area') === 'file-upload.md' && c('File upload') === 'file-upload.md' && c('Icon button') === 'button.md' && c('Tab bar item') === 'tabs.md' && c('Progress indicator') === 'progress-indicator.md');
 ok('…the head noun, last in English, wins over a modifier', c('Alert dialog') === 'modal-dialog.md' && c('Input label') === 'label.md'
   && c('Link button') === 'button.md' && c('Tag input') === 'text-input.md');
 ok('…and a project\'s own name routes through its aliases', (componentPage('Notice', { Notice: 'alert' }) || '').endsWith('/alert.md') && componentPage('Notice') === null);
