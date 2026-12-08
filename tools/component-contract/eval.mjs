@@ -1306,7 +1306,7 @@ export async function accessibilityOf(readings, folders, contractOf = () => null
       if (!Array.isArray(r.a11y)) { o.unread++; continue; }
       // (the spec's rules run on every reading; the kind's only where a knowledge-base page names it, else counted unmeasured)
       if (!kind) { o.noKind++; const k = AX.slugOf((contractOf(f) || {}).component || f); o.noFact[k] = (o.noFact[k] || 0) + 1; }
-      // (what ax.mjs judges elsewhere, an item's context outside the component, the page's other copies, is counted beside)
+      // (what ax.mjs judges elsewhere, an item whose context is its container's, a kind that takes no node, is counted beside)
       const aside = [];
       const rows = r.a11y.flatMap((x) => (x.unread ? [{ rule: 'unread' }] : AX.judge(x, kind ? blocks[kind] : null, x.when, aside)));
       o.elsewhere += aside.length;
@@ -1318,7 +1318,7 @@ export async function accessibilityOf(readings, folders, contractOf = () => null
   }
   return out;
 }
-export const accessibilityLine = (label, leg, o) => `${label} ${leg} accessibility: ${o.met} of ${o.judged} judged break no rule at any combination read${Object.keys(o.rows).length ? `; rows ${Object.entries(o.rows).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([k, n]) => `${n} ${k}`).join(', ')} (${o.failing.slice(0, 5).join(', ')}${o.failing.length > 5 ? ', …' : ''})` : ''}${o.noKind ? `; kind unmeasured for ${o.noKind}, no KB fact for ${Object.entries(o.noFact).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ')}` : ''}${o.unread ? `; unmeasured ${o.unread} read before the accessibility leg` : ''}${o.elsewhere ? `; ${o.elsewhere} judged elsewhere (an item's context outside its component, another copy on the page, a kind that takes no node)` : ''}`;
+export const accessibilityLine = (label, leg, o) => `${label} ${leg} accessibility: ${o.met} of ${o.judged} judged break no rule at any combination read${Object.keys(o.rows).length ? `; rows ${Object.entries(o.rows).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([k, n]) => `${n} ${k}`).join(', ')} (${o.failing.slice(0, 5).join(', ')}${o.failing.length > 5 ? ', …' : ''})` : ''}${o.noKind ? `; kind unmeasured for ${o.noKind}, no KB fact for ${Object.entries(o.noFact).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ')}` : ''}${o.unread ? `; unmeasured ${o.unread} read before the accessibility leg` : ''}${o.elsewhere ? `; ${o.elsewhere} judged elsewhere (an item whose context is its container's, a kind that takes no node)` : ''}`;
 
 export function report(label, { legs }, fields, byCause) {
   for (const [leg, cs] of Object.entries(legs)) {

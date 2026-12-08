@@ -37,19 +37,26 @@ ok('what axe could not decide is an unmeasured row, never a pass', rules(judge({
   ok('a button with no button in the tree is still missing: its own part takes a role', rules(judge({ nodes: [], tab: [], axe: [] }, B.button)) === 'missing');
   const item = { nodes: [node({ path: 'div:nth-of-type(1) > button:nth-of-type(1)', role: 'menuitem' })], tab: [{ path: 'div:nth-of-type(1) > button:nth-of-type(1)' }], axe: [{ id: 'aria-required-parent', paths: ['div:nth-of-type(1) > button:nth-of-type(1)'] }], composite: ['menuitem'], widgets: ['menuitem'] };
   const away = [];
-  ok('an item whose required context is outside the scope, only generic boxes above it: no row, judged in its container, said aside', judge(item, null, {}, away).length === 0 && away.length === 1 && /outside this component/.test(away[0].detail), JSON.stringify(away));
+  ok('an item with only generic boxes above it, of a kind whose parts take none of its context roles: no row, its container\'s, said aside with why', judge(item, B.button, {}, away).every((r) => r.rule !== 'axe:aria-required-parent') && away.length === 1 && away[0].why === 'context', JSON.stringify(away));
+  ok('the same item with no kind to say whether the component owns its context: unmeasured, never set aside', rules(judge(item, null)) === 'unmeasured', JSON.stringify(judge(item, null)));
   const inGroup = { ...item, nodes: [node({ path: 'div:nth-of-type(1)', role: 'group', focusable: false }), ...item.nodes] };
   ok('the same item under a wrong parent inside the scope: axe\'s row stands', rules(judge(inGroup, null)) === 'axe:aria-required-parent', JSON.stringify(judge(inGroup, null)));
-  const lone = { nodes: [node({ path: 'button:nth-of-type(1)', role: 'tab' })], tab: [], axe: [], composite: ['tab'], widgets: ['tab'] };
+  const lone = { nodes: [node({ path: 'button:nth-of-type(1)', role: 'tab' })], tab: [], axe: [{ id: 'aria-required-parent', paths: ['button:nth-of-type(1)'] }], composite: ['tab'], widgets: ['tab'] };
+  ok('tabs whose root renders no tablist: the kind owns its tablist, so required parent and unreachable are rows', rules(judge(lone, B.tabs)).split(',').includes('axe:aria-required-parent') && rules(judge(lone, B.tabs)).split(',').includes('unreachable'), JSON.stringify(judge(lone, B.tabs)));
   const loneAside = [];
-  ok('a tab alone, its roving tabindex -1 the tablist\'s to give: no unreachable row, said aside', judge(lone, null, {}, loneAside).length === 0 && loneAside[0].rule === 'unreachable', JSON.stringify(loneAside));
-  ok('a tab inside its tablist that Tab never reaches: the row stands', rules(judge({ ...lone, nodes: [node({ path: ':scope', role: 'tablist', focusable: false }), ...lone.nodes] }, null)) === 'unreachable');
+  ok('a tab alone in a kind that owns no tablist: its roving tabindex the container\'s, said aside', judge(lone, B.button, {}, loneAside).every((r) => r.rule === 'missing' || r.rule === 'role') && loneAside.some((a) => a.rule === 'unreachable') && loneAside.some((a) => a.rule === 'axe:aria-required-parent'), JSON.stringify(loneAside));
+  ok('a tab inside its tablist that Tab never reaches: the row stands', rules(judge({ ...lone, axe: [], nodes: [node({ path: ':scope', role: 'tablist', focusable: false }), ...lone.nodes] }, null)) === 'unreachable');
+  const li = { nodes: [node({ path: 'li:nth-of-type(1)', role: 'listitem', focusable: false })], tab: [], axe: [{ id: 'listitem', paths: ['li:nth-of-type(1)'] }] };
+  const liAside = [];
+  ok('a list item of a kind that owns its list (card): a row; of one that does not (badge): aside', rules(judge(li, B.card)).split(',').includes('axe:listitem') && !judge(li, B.badge, {}, liAside).some((r) => r.rule === 'axe:listitem') && liAside.length >= 1, JSON.stringify(liAside));
+  const dl = { nodes: [], tab: [], axe: [{ id: 'dlitem', paths: ['dt:nth-of-type(1)'] }] };
+  ok('a description-list item with no kind: unmeasured, never set aside', rules(judge(dl, null)) === 'unmeasured');
   const seg = (k) => node({ path: `span:nth-of-type(1) > input:nth-of-type(1) > div:nth-of-type(1) > span:nth-of-type(${k})`, role: 'spinbutton' });
   const date = { nodes: [seg(1), seg(2)], tab: [{ path: 'span:nth-of-type(1) > input:nth-of-type(1)' }], axe: [], widgets: ['spinbutton'] };
   ok('a native control\'s own segments, under a void element, are reached where the control is', judge(date, null).length === 0, JSON.stringify(judge(date, null)));
   ok('and unreached when the control is not', rules(judge({ ...date, tab: [] }, null)) === 'unreachable');
-  const copies = [];
-  ok('what axe\'s id rules found only across the page\'s other copies is no row, said aside', judge({ nodes: [], tab: [], axe: [], harness: [{ id: 'duplicate-id-aria', paths: ['input:nth-of-type(1)'] }] }, null, {}, copies).length === 0 && copies.length === 1, JSON.stringify(copies));
+  const shown = [];
+  ok('a spinner whose picture is neither hidden nor named shows a node: its missing status is a row, not aside', rules(judge({ nodes: [node({ path: 'svg:nth-of-type(1)', role: 'img', focusable: false })], tab: [], axe: [] }, B.spinner, {}, shown)).split(',').includes('missing') && !shown.length, JSON.stringify(shown));
 }
 ok('the read cache\'s question carries the rules axe is asked by value: another TAGS is another question', A11Y_SOURCE.includes(JSON.stringify(TAGS)) && a11ySource([...TAGS, 'best-practice']) !== A11Y_SOURCE);
 
@@ -179,28 +186,18 @@ try {
   {
     const aside = [];
     const r = await read('<button role="tab" aria-selected="false" tabindex="-1">Two</button>');
-    const rows = judge(r, null, {}, aside);
-    ok('a tab rendered alone, its tablist its container\'s: neither axe\'s required parent nor unreachable is a row, both said aside', rows.length === 0 && aside.some((a) => a.rule === 'axe:aria-required-parent') && aside.some((a) => a.rule === 'unreachable'), JSON.stringify({ rows, aside }));
+    ok('a tab rendered alone in a kind owning no tablist: neither required parent nor unreachable is a row, both said aside', judge(r, B.button, {}, aside).every((x) => !/required-parent|unreachable/.test(x.rule)) && aside.some((a) => a.rule === 'axe:aria-required-parent') && aside.some((a) => a.rule === 'unreachable'), JSON.stringify(aside));
+    ok('the same tab as the tabs kind, which owns its tablist: rows', judge(r, B.tabs).some((x) => x.rule === 'axe:aria-required-parent'), JSON.stringify(judge(r, B.tabs)));
     const { rows: wrong } = await at('<div role="group" aria-label="G"><button role="tab" aria-selected="true">One</button></div>', null);
     ok('a tab whose parent inside the component is a group, not a tablist: axe\'s row stands', wrong.some((x) => x.rule === 'axe:aria-required-parent'), JSON.stringify(wrong));
     const li = [];
-    const lr = judge(await read('<li>Item</li>'), null, {}, li);
-    ok('a list item rendered alone: its list is its container\'s, said aside', lr.length === 0 && li.some((a) => a.rule === 'axe:listitem'), JSON.stringify({ lr, li }));
+    const lr = judge(await read('<li>Item</li>'), B.badge, {}, li);
+    ok('a list item rendered alone in a kind owning no list: said aside', !lr.some((x) => x.rule === 'axe:listitem') && li.some((a) => a.rule === 'axe:listitem'), JSON.stringify({ lr, li }));
   }
   {
     const { r, rows } = await at('<label>Due <input type="date"></label>', null);
     // covers kb: code-a11y.keyboard-access-and-modified-clicks.1
-    ok('a native date input: its day, month and year segments are reached where the input is, no unreachable rows', rows.every((x) => x.rule !== 'unreachable'), JSON.stringify({ nodes: r.nodes, tab: r.tab, rows }));
-  }
-  {
-    const copy = (i) => `<section id="c${i}"><label for="f">Name</label><input id="f" aria-describedby="h"><p id="h">Hint</p></section>`;
-    await navigate(tab, 'http://fixture.invalid/', { html: `<!doctype html><html lang="en"><body><main>${copy(1)}${copy(2)}</main></body></html>` });
-    const r = await a11yRead(tab, '#c1');
-    const aside = [], rows = judge(r, null, {}, aside);
-    ok('two copies of a component on one page: the ids they repeat between them are no row, said aside as the page\'s', !rows.some((x) => /duplicate-id|multiple-labels/.test(x.detail)) && aside.some((a) => /another copy/.test(a.detail)), JSON.stringify({ rows, aside, axe: r.axe, incomplete: r.incomplete, harness: r.harness }));
-    await navigate(tab, 'http://fixture.invalid/', { html: '<!doctype html><html lang="en"><body><main><section id="c1"><input id="f" aria-label="A" aria-describedby="h"><p id="h">One</p><p id="h">Two</p></section></main></body></html>' });
-    const twice = judge(await a11yRead(tab, '#c1'), null);
-    ok('an id the component itself holds twice is still its own row', twice.some((x) => /duplicate-id/.test(x.detail)), JSON.stringify(twice));
+    ok('a native date input: its day, month and year segments, read under the input, are reached where the input is, no unreachable rows', r.nodes.filter((x) => /input:nth-of-type\(1\) > /.test(x.path || '')).length >= 3 && rows.every((x) => x.rule !== 'unreachable'), JSON.stringify({ nodes: r.nodes, tab: r.tab, rows }));
   }
   {
     const r = await read('');

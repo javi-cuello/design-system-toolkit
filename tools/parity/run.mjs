@@ -232,6 +232,7 @@ const pageText = new Map();
    (ax.mjs), judged against the specs and, where it has a page of that name, the knowledge base's kind: rows by
    `target|variant`, read in the first tier only (a tier is colours; axe's contrast is held to that tier alone). */
 const axRows = new Map(), axNoKind = new Map(), axAside = new Map();
+const AX_WHY = { context: 'its context is its container\'s, judged in the container\'s render', 'no-node': 'the kind takes no node of its own' };
 /* The project's Component kinds (its context document's tables, kb-facts.mjs componentKinds): a set's kind as the
    descriptions skill reads it, the row before the name, so a set has one kind everywhere. */
 const KINDS = componentKindsOf(project);
@@ -247,7 +248,7 @@ async function accessibility(tab, j, scope) {
   const aside = [];
   axRows.set(`${j.t.name}|${j.name}`, unread || ax.judge(read, kind ? ax.blocks()[kind] : null, variantValues(j.name), aside));
   // (what is judged elsewhere, counted by its reason and said once at the end, never a row: ax.mjs judge's `aside`)
-  for (const a of aside) { const k = `${a.rule}: ${a.detail.replace(/^axe-core [\w-]+: /, '')}`; const was = axAside.get(k) || { n: 0, at: new Set() }; was.n++; was.at.add(j.t.name); axAside.set(k, was); }
+  for (const a of aside) { const k = `${a.rule} (${AX_WHY[a.why] || a.why})`; const was = axAside.get(k) || { n: 0, at: new Set() }; was.n++; was.at.add(j.t.name); axAside.set(k, was); }
 }
 /* A full run's pictures replace the last run's, so a picture of a target
    that has gone is not compared as if it were current. */
