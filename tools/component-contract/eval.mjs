@@ -1912,10 +1912,11 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
     const fresh = m.filter((x) => !x.stale), tagged = m.some((x) => !x.untagged);
     const by = Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows && !x.stale).map(([c, x]) => [c, mechanismEntries(x)]).filter(([, e]) => e.length));
     // (and the components the same once what the library itself holds back is set aside, the library tier, with those
-    // rows counted by the fact or gap that sets each aside: the strict count stands beside it, never replaced)
+    // rows counted by the fact or gap that sets each aside: the strict count stands beside it, never replaced; all three
+    // over the same readings, a stale one in none, as isSame and isSameApartFromLibrary count it)
     const aside = {};
     for (const x of fresh) for (const r of x.left || []) if (LIBRARY.has(r.gap)) aside[r.gap] = (aside[r.gap] || 0) + 1;
-    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, setAside: fresh.filter(isSameApartFromLibrary).length, setAsideRows: aside, measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
+    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, setAside: m.filter(isSameApartFromLibrary).length, setAsideRows: aside, measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
       mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })), ...(unchecked[leg] && { unchecked: [unchecked[leg]] }) }];
   });
 }
