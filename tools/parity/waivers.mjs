@@ -37,6 +37,7 @@
  * a length (`parity.tolerances.length`, exact by default).
  */
 import { isProp, NUMERIC } from './schema.mjs';
+import { variantValues } from '../shared/names.js';
 
 /* The numbers `is` does not take: it is held as near as a length. */
 const NOT_A_LENGTH = /^(opacity|border-radius|rotate)$/;
@@ -54,6 +55,26 @@ export const OWNERS = ['figma', 'code', 'toolkit'];
 /* A reason that says the toolkit closes it: "the fix is in the snapshot plugin", "the parity engine should record…".
    A plugin or engine of the project's own is code, so the toolkit's are named as such. */
 export const TOOLKIT_FIX = /\bfix(?:es|ed)? (?:is |lies |belongs )?(?:in|to) the (?:toolkit|(?:snapshot|parity) (?:plugin|engine|walk))\b|\bthe (?:toolkit|(?:snapshot|parity) (?:plugin|engine)|snapshot) (?:should|must|needs to) (?:carry|record|read|compare|measure)\b/i;
+
+/* An accessibility waiver: `[Axis=Value, … :: ]a11y:<rule>`, the rule an accessibility row's (ax.mjs judge: `axe:color-contrast`,
+   `unreachable`, `missing`, …), scoped to the variants whose values its prefix names. It excuses that rule's rows at those
+   variants, a person's ruling or a fix someone owes; it takes no bound, since a row has no size. `unmeasured` is no rule
+   to waive: it never fails a run (design-code-parity gates.md *The accessibility leg*). */
+export const A11Y = 'a11y:';
+export const a11yRuleOf = (key) => { const s = key.includes(' :: ') ? key.slice(key.indexOf(' :: ') + 4) : key; return s.startsWith(A11Y) ? s.slice(A11Y.length) : null; };
+/* An axis and its value compared as words, case and spacing aside: the run names a variant by Figma's axes (`Feedback=Danger`),
+   a stored reading by the contract's props (`feedback: 'danger'`, `showIcon: false` for `Show icon=False`). */
+const word = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+/** The declared key that excuses an accessibility row of `rule` at a variant whose values are `values` ({ axis: value }), or null. */
+export function a11yWaiver(declared, values, rule) {
+  const have = new Set(Object.entries(values || {}).map(([a, b]) => `${word(a)}=${word(b)}`));
+  for (const k of Object.keys(declared || {})) {
+    if (a11yRuleOf(k) !== rule) continue;
+    const i = k.indexOf(' :: ');
+    if (i < 0 || Object.entries(variantValues(k.slice(0, i))).every(([a, b]) => have.has(`${word(a)}=${word(b)}`))) return k;
+  }
+  return null;
+}
 
 /** A waiver key's layer and prop: `[Variant :: ]Layer.prop`, or a bare layer (an app waiver for a layer the product may not draw). */
 export function keyParts(key) {
@@ -75,6 +96,14 @@ export function checkWaiver(key, waiver) {
   const out = [];
   const w = typeof waiver === 'string' ? { reason: waiver } : waiver;
   if (!w || typeof w !== 'object' || Array.isArray(w)) return [`${key}: a waiver is { reason, fix | content | decision, within? | is? }`];
+  const a11y = a11yRuleOf(key);
+  if (a11y !== null) {
+    // (an accessibility row has no size and no layer: a rule, an owner and a reason, nothing else)
+    if (!a11y || a11y === 'unmeasured') out.push(`${key}: a11y: names the rule of the rows it excuses (axe:color-contrast, unreachable, …); unmeasured never fails a run, so it is not waived`);
+    for (const f of ['within', 'is', 'sameAs']) if (w[f] !== undefined) out.push(`${key}: an accessibility waiver takes no ${f} — a row has no size or layer`);
+    if (w.decision === 'unset') out.push(`${key}: decision 'unset' rules a number; an accessibility ruling is decision: true`);
+    if (w.content !== undefined) out.push(`${key}: an accessibility row is no live data: its owner is fix or decision`);
+  }
   for (const f of Object.keys(w)) if (!FIELDS.has(f)) out.push(`${key}: "${f}" is not a waiver field (${[...FIELDS].join(', ')}) — nothing reads it`);
   if (typeof w.reason !== 'string' || !w.reason.trim()) out.push(`${key}: no reason`);
   if (w.content !== undefined && w.content !== true) out.push(`${key}: content is true or absent`);
@@ -88,7 +117,7 @@ export function checkWaiver(key, waiver) {
   // mirror waiver said "the fix is in the snapshot plugin" under fix: 'figma',
   // listed as the designer's, and nobody acted on it (2026-11-05)
   if ((w.fix === 'figma' || w.fix === 'code') && TOOLKIT_FIX.test(w.reason || '')) out.push(`${key}: the reason puts the fix in the toolkit, so fix is 'toolkit', not '${w.fix}'`);
-  const { prop } = keyParts(key);
+  const { prop } = a11y !== null ? { prop: null } : keyParts(key);
   const numeric = prop && NUMERIC.has(prop);
   if (w.decision === 'unset') {
     // a bare layer (an app waiver, often globbed) spreads onto every prop it

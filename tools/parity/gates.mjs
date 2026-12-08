@@ -41,7 +41,7 @@ import { isPrimitive } from '../shared/names.js';
 import { SPEC_KEYS, unreadRules, propTypeIn } from './adapt.mjs';
 const { drawsStroke } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 import { checkContract, checkDeclarations, staleExcuses } from './spec-keys.mjs';
-import { staleAcross as staleWaivers, checkWaiver, keyParts, glob } from './waivers.mjs';
+import { staleAcross as staleWaivers, checkWaiver, keyParts, glob, a11yRuleOf } from './waivers.mjs';
 
 import { realpathSync } from 'node:fs';
 const require = createRequire(import.meta.url);
@@ -105,6 +105,8 @@ export function waivers(project) {
       if (table !== t.mapping.appWaivers && key.includes('*')) out.push(`${t.name}: ${key} — a \`*\` is read in appWaivers only; here the key is looked up as written and excuses nothing — name each layer`);
       if (!shape.has(id)) shape.set(id, { key, lines: checkWaiver(key, w), names: [] });
       shape.get(id).names.push(t.name);
+      // (an accessibility waiver names a rule, no layer: what it excuses is judged where the rows are, run.mjs)
+      if (a11yRuleOf(key) !== null) continue;
       const { layer, prop } = keyParts(key);
       if (layer.includes('*')) continue;
       const drawn = layer === '$root' || trees.some((ix) => ix.has(layer));

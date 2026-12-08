@@ -2398,6 +2398,13 @@ if (chromeMajor() != null) {
   const r = (await accessibilityOf({ self: dir }, ['button', 'icon-button', 'switch', 'gizmo', 'missing'], (f) => (f === 'icon-button' ? { component: 'Button' } : null))).self;
   ok('accessibility: what axe could not decide needs a look, counted apart, and makes no component failing (the person\'s ruling 2026-12-08)', r.look === 1 && !r.failing.includes('gizmo') && !r.rows.unmeasured && / 1 need a look/.test(accessibilityLine('acme', 'self', r)), JSON.stringify(r));
   ok('accessibility: a reading that breaks no rule is met; a nameless one is axe\'s row; with no kind the spec\'s rules still judge it and the kind is unmeasured; no a11y is unmeasured', r.met === 2 && r.judged === 3 && r.rows['axe:button-name'] === 1 && r.failing.join() === 'icon-button' && r.noKind === 1 && r.unread === 1, JSON.stringify(r));
+  // report 24f8c245: the mapping's a11y: waiver excuses its rule at its combinations, as the run does
+  const w = (await accessibilityOf({ self: dir }, ['icon-button'], () => null, (f) => (f === 'icon-button' ? { 'State=Rest :: a11y:axe:button-name': { reason: 'r', decision: true } } : null))).self;
+  const wn = (await accessibilityOf({ self: dir }, ['icon-button'], () => null, () => ({ 'State=Press :: a11y:axe:button-name': { reason: 'r', decision: true } }))).self;
+  fs.writeFileSync(path.join(dir, 'icon-button.json'), JSON.stringify({ a11y: [{ when: { state: 'rest' }, nodes: [node({ name: '', text: '' })], tab: stop, axe: [{ id: 'button-name', paths: ['button:nth-of-type(1)'] }] }] }));
+  const wr = (await accessibilityOf({ self: dir }, ['icon-button'], () => null, () => ({ 'State=Rest :: a11y:axe:button-name': { reason: 'r', decision: true } }))).self;
+  ok('accessibility: a row the mapping\'s a11y: waiver names at its combination is waived and said; at another combination it stays', wr.waived === 1 && wr.met === 1 && !wr.failing.length && / 1 waived/.test(accessibilityLine('acme', 'self', wr))
+    && w.waived === 0 && w.failing.join() === 'icon-button' && wn.waived === 0, JSON.stringify([wr, w, wn]));
   ok('accessibility: the line says met of judged, the rows by rule and each unmeasured count', /2 of 3 judged break no rule .*1 axe:button-name \(icon-button\).*kind unmeasured for 1, no KB fact for gizmo.*unmeasured 1 read before/.test(accessibilityLine('acme', 'self', r)), accessibilityLine('acme', 'self', r));
   fs.rmSync(dir, { recursive: true, force: true });
 }
