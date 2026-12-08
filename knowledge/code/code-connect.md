@@ -14,7 +14,7 @@ What Dev Mode's Inspect panel shows with no Code Connect at all, then what Figma
 
 **How**
 - [required] Web code syntax is code-standard rule 52's: left unset, Dev Mode prints its own spelling; `tools/tokens/check.mjs` holds it.
-- [moderate] Rename a variable and its code syntax keeps the old text, so Dev Mode keeps printing the old name until someone edits it (tested; `research/figma-and-code/breaking-changes-in-a-figma-library.md`).
+- [weak] Rename a variable and its code syntax keeps the old text, so Dev Mode keeps printing the old name until someone edits it. One toolkit test, in one file; no Figma document states it.
 - [moderate] Use Inspect to check a number or find a token's name, never to produce a rule ([figma-handoff.md](figma-handoff.md)).
 
 **Cases**
@@ -42,7 +42,7 @@ What Dev Mode's Inspect panel shows with no Code Connect at all, then what Figma
 
 **What good looks like**
 - [strong] `figma connect publish` validates against the Figma API (`--skip-validation` turns that off). Files it cannot read are skipped without a word unless `--exit-on-unreadable-files` is set, which Figma recommends for CI. A mapping made in the UI blocks a CLI publish unless `--force` ([CLI reference](https://developers.figma.com/docs/code-connect/cli-reference/)).
-- [weak] The CLI reference does not list which mismatches fail a publish. Tested elsewhere: an enum value that no longer matches does not fail it (`research/figma-and-code/breaking-changes-in-a-figma-library.md`). One source each; unchecked since.
+- [weak] The CLI reference does not list which mismatches fail a publish. One toolkit test found an enum value that no longer matches does not fail it; unchecked since.
 - [strong] `figma connect preview` renders snippets as Dev Mode would, and syntax-checks TS, JS, JSX and TSX output only.
 
 ## How to support it
@@ -60,7 +60,7 @@ What Dev Mode's Inspect panel shows with no Code Connect at all, then what Figma
 **How**
 - [strong] The MCP server's `get_design_context` returns generated React and Tailwind by default; on the remote server, `clientFrameworks` set to the Code Connect `label` returns the mapped snippet. `get_code_connect_map` returns `componentName`, `source`, `snippet`, `snippetImports`, `label` ([MCP tools](https://developers.figma.com/docs/figma-mcp-server/tools-and-prompts/)).
 - [strong] `get_variable_defs` lists the variables and styles a selection uses; it is not Code Connect, and returns nothing for raw hex values (third-party; unchecked).
-- [moderate] A component with no mapping comes back as generated markup. Figma's own test of 27 cases is summarised in `research/ai-and-docs/building-screens-with-an-agent.md`.
+- [moderate] A component with no mapping comes back as generated markup. With Code Connect, Figma's own test of design-to-code tasks cut the median task time by 19.6% and raised code quality by a point on a 1–4 scale ([Figma blog](https://www.figma.com/blog/the-benefits-of-code-connect-in-mcp/)).
 
 **Cases**
 - A Figma button's `Size=Large` is renamed `Lg` → the template's `getEnum` keys still say `Large`, the publish passes, and Dev Mode prints the wrong prop. Edit the template in the same change as the rename.

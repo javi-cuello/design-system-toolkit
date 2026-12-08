@@ -285,6 +285,9 @@ ok("…and a path on someone's machine", /links a path outside the repo \(\/User
 // 2026-12-08: a research article is never a knowledge page's source (toolkit-standard §D 21).
 d = tree({ files: { "knowledge/ui/a.md": "# A\n\nSee [why](../../research/x/why.md#y) and [spec](https://example.com).\n", "research/x/why.md": "# Why\n\n## Y\n" } });
 const rOut = run(d).stdout;
+d = tree({ files: { "knowledge/ui/c.md": "# C\n\n- (tested; `research/x/why.md`), and [web](https://example.com/research/x/why.md).\n" } });
+const pOut = run(d).stdout;
+ok("…and one named as a path, not linked, while a URL with research/ in it passes", /c\.md: a knowledge page cites the research article research\/x\/why\.md/.test(pOut) && (pOut.match(/cites the research article/g) || []).length === 1);
 ok("a knowledge page citing a research article is refused, a public source is not", /cites the research article \.\.\/\.\.\/research\/x\/why\.md/.test(rOut) && !/example\.com/.test(rOut));
 // 2026-11-16: a component page has one shape: Overview, topic sections with Build, In Figma, In code (toolkit-standard §D 21).
 const FIG = "## In Figma\n\n**Layers**\n**Properties**\n**Variants and states**\n**Tokens**\n**Check**\n**Sources.** s\n\n";

@@ -256,6 +256,9 @@ const knowledgePages = [...new Set(files.concat(git(["ls-files", "--others", "--
 for (const f of knowledgePages) {
   const hit = read(f).match(/(?:\/Users\/|\/home\/|~\/|file:\/\/)[^\s)`]*/);
   if (hit) problems.push(`${f}: a knowledge page links a path outside the repo (${hit[0]}); cite the public source instead`);
+  // A research article named as a path, not linked, is still cited (three were, 2026-12-08).
+  const art = read(f).match(/(?<![\w.\/-])research\/[\w-]+\/[\w-]+\.md/);
+  if (art) problems.push(`${f}: a knowledge page cites the research article ${art[0]}; cite the primary sources it used instead (toolkit-standard §D 21)`);
   // A design pattern ships with its code counterpart: every section of a pattern page carries a Build part.
   if (/^knowledge\/ui\/patterns\//.test(f)) for (const sec of read(f).split(/^## /m).slice(1))
     if (!/\*\*Build[.:]?\*\*|\*\*Build:?\*\*/.test(sec)) problems.push(`${f}: pattern "${sec.split("\n")[0].trim()}" has no Build part (its code counterpart, toolkit-standard §D 21)`);
