@@ -522,8 +522,16 @@ test('a held claim is left by the stop for a day, listed as held, then refused a
   assert.match(R.claimNote('sess-h', tk, 2000 + 25 * 3600e3), new RegExp(id), 'past a day it is owed again');
   assert.equal(R.fold(R.events(), [], { now: 2000 + 25 * 3600e3 }).get(id).held, null);
   // a new claim starts without the hold
-  R.release(id, 'sess-h'); R.claim(id, 'sess-h', 4000);
+  R.release(id, 'sess-h', 3500); R.claim(id, 'sess-h', 4000);
   assert.match(R.claimNote('sess-h', tk, 5000), new RegExp(id));
   const p = repo('proj-h');
   assert.equal(cli(p, 'hold', id, '--why', 'waits').status, 1, 'the CLI holds only for the claimer');
+});
+
+test('the log folds in time order, as two machines merged by git interleave it (bin/state)', () => {
+  fresh();
+  const id = O({ tool: 't', where: 'merged.mjs', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  // the other machine's release (later) lands in the file before this machine's claim (earlier)
+  fs.appendFileSync(R.storePath(), JSON.stringify({ kind: 'release', id, session: 'sess-m', at: 2000 }) + '\n' + JSON.stringify({ kind: 'claim', id, session: 'sess-m', at: 1000 }) + '\n');
+  assert.equal(R.fold(R.events(), [], { now: 2500, activeAt: () => 2500 }).get(id).claimedBy, null, 'released after it was claimed');
 });

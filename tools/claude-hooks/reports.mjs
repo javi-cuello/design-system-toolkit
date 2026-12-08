@@ -58,7 +58,10 @@ export function events(file = storePath()) {
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
   // a torn line (a write cut short) is skipped, never the store
-  return text.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  const evs = text.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  // in time order, not file order: two machines' logs merged by git (bin/state, a union merge) interleave by machine,
+  // and a claim must not fold after the release that followed it. Stable, so events of one instant keep their order.
+  return evs.map((e, i) => [e, i]).sort((a, b) => (a[0].at ?? 0) - (b[0].at ?? 0) || a[1] - b[1]).map(([e]) => e);
 }
 // a torn last line gets its newline first, so the next event is a line of its own
 const append = (ev) => {
