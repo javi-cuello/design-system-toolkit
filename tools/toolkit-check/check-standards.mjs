@@ -260,7 +260,7 @@ for (const f of knowledgePages) {
   // A research article named as a path, not linked, is still cited (three were, 2026-12-08).
   // So is one named by its file name alone, or as "the research article/piece" (the review found all three, 2026-12-08).
   // And as "the toolkit's state-axis research": 14 Sources lines did, unseen by the first check (review, 2026-12-08).
-  for (const m of read(f).matchAll(new RegExp(`(?<![\\w.\\/-])research\\/[\\w./-]+\\.md${researchNames().length ? `|(?<![\\w./-])(?:${researchNames().join("|")})\\b` : ""}|\\bresearch (?:article|piece|folder)s?\\b|\\btoolkit's (?:[\\w-]+ )?research\\b(?! (?:article|piece|folder))`, "gi")))
+  for (const m of read(f).matchAll(new RegExp(`(?<![\\w.\\/-])research\\/[\\w./-]+\\.md${researchNames().length ? `|(?<![\\w./-])(?:${researchNames().join("|")})\\b` : ""}|\\bresearch (?:article|piece|folder)s?\\b|\\btoolkit['’]s (?:[\\w-]+ ){0,2}research\\b(?! (?:article|piece|folder|queue))|github\\.com\\/[\\w.-]+\\/design-system-toolkit\\/(?:blob|tree)\\/[^/\\s)]+\\/research\\b`, "gi")))
     problems.push(`${f}: a knowledge page cites the research article ${m[0]}; cite the primary sources it used instead (toolkit-standard §D 21)`);
   // A design pattern ships with its code counterpart: every section of a pattern page carries a Build part.
   if (/^knowledge\/ui\/patterns\//.test(f)) for (const sec of read(f).split(/^## /m).slice(1))

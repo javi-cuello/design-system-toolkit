@@ -269,4 +269,4 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 - *Script*: the parity loop compares each variant's field, border, ring and slots with its frame (design-code-parity); the component contract flags a Figma axis with no prop.
 - *Judgement*: does every icon in the field have a slot prop, and every action a name?
 
-**Sources.** Primer, Carbon, MUI and React Aria source as linked; the Code Connect files linked in *Alignment with code* for the mapping.
+**Sources.** Primer, Carbon, MUI and React Aria source as linked; Primer's `FormControl` Code Connect file for the mapping.
