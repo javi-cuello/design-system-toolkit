@@ -134,7 +134,7 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 - *Script*: the component contract lists both sets beside the code's components and props; a `Loading` value with no `loading` prop, or a field on a library with none, shows in the parity report (design-code-parity).
 - *Judgement*: on the project's element, does the stylesheet read on and off from what the element sets (`:checked`, `aria-checked` or `data-state`)?
 
-**Sources.** React Aria, MUI, Radix, Primer and Carbon source and Code Connect files as linked; the HTML standard for `:checked`; the toolkit's state-axis research for Loading.
+**Sources.** React Aria, MUI, Radix, Primer and Carbon source and Code Connect files as linked; the HTML standard for `:checked`; figma-standard rule 58 for Loading.
 
 ## In code
 
@@ -150,4 +150,4 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 - *Script*: the parity loop compares each variant's track, thumb and ring with its frame, the thumb's end mirrored under `dir="rtl"` (design-code-parity); the component contract flags a Figma axis with no prop.
 - *Judgement*: does a failed save put the switch back and say why, in place?
 
-**Sources.** MUI, React Aria, Carbon, Radix and Primer source as linked; the APG switch pattern; the toolkit's state-axis research for the Loading mapping.
+**Sources.** MUI, React Aria, Carbon, Radix and Primer source as linked; the APG switch pattern; figma-standard rule 58 for the Loading mapping.

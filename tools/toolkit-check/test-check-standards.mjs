@@ -291,6 +291,9 @@ ok("…and one named as a path, not linked, while a URL with research/ in it pas
 d = tree({ files: { "knowledge/ui/e.md": "# E\n\n- (`why.md` has the test); see the toolkit's research article *Why*, and research/_archive/2026-01-01/old.md.\n", "research/x/why.md": "# Why\n" } });
 const nOut = run(d).stdout;
 ok("…and one named by its file name, as \"the research article\", or under _archive, each reported", /cites the research article why\.md/.test(nOut) && /cites the research article research article/.test(nOut) && /research\/_archive\/2026-01-01\/old\.md/.test(nOut));
+d = tree({ files: { "knowledge/ui/s.md": "# S\n\n**Sources.** Primer source; the toolkit's state-axis research for the mapping; a [folder](../../research).\n", "research/x/why.md": "# Why\n" } });
+const sOut = run(d).stdout;
+ok("…and one named as \"the toolkit's state-axis research\", or linked as the bare folder, each reported", /cites the research article toolkit's state-axis research/.test(sOut) && /cites the research article \.\.\/\.\.\/research\b/.test(sOut));
 ok("a knowledge page citing a research article is refused, a public source is not", /cites the research article \.\.\/\.\.\/research\/x\/why\.md/.test(rOut) && !/example\.com/.test(rOut));
 // 2026-11-16: a component page has one shape: Overview, topic sections with Build, In Figma, In code (toolkit-standard §D 21).
 const FIG = "## In Figma\n\n**Layers**\n**Properties**\n**Variants and states**\n**Tokens**\n**Check**\n**Sources.** s\n\n";

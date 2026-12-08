@@ -97,7 +97,7 @@ A segmented control is a row of joined buttons that picks one of two to four sho
 - *Script*: figma-components-audit runs the rules cited above on the segment set; the snapshot's contract lists the axes, so a `Selected` with no code counterpart shows in the parity report.
 - *Judgement*: can a designer draw every segment count from two to four, at every size, without detaching?
 
-**Sources.** Primer's segmented control source for the parts and the icon-only name; MUI, React Aria and Radix for the shape of the group; the toolkit's state-axis research for where Selected lives.
+**Sources.** Primer's segmented control source for the parts and the icon-only name; MUI, React Aria and Radix for the shape of the group; figma-standard rule 38 for where Selected lives.
 
 ## Alignment with code
 

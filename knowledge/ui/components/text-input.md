@@ -210,7 +210,7 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 - *Script*: figma-components-audit runs the rules cited above; component-validator raises an icon in the field row (W2) and one in the middle of it (MU5) as decisions for code; the contract lists `Has value`, `Validation`, `Disabled`, `Size` and any `State=Read-only` for the parity report.
 - *Judgement*: can a designer draw every state the code reaches, including focus with error and an empty field in error?
 
-**Sources.** Carbon and Primer Code Connect files for property names and the one-set kit; the toolkit's state-axis research for what sits beside `State`; component-validator for where code places icons.
+**Sources.** Carbon and Primer Code Connect files for property names and the one-set kit; figma-standard rule 57 for what sits beside `State`; component-validator for where code places icons.
 
 ## Alignment with code
 
@@ -269,4 +269,4 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 - *Script*: the parity loop compares each variant's field, border, ring and slots with its frame (design-code-parity); the component contract flags a Figma axis with no prop.
 - *Judgement*: does every icon in the field have a slot prop, and every action a name?
 
-**Sources.** Primer, Carbon, MUI and React Aria source as linked; the toolkit's state-axis research for the mapping.
+**Sources.** Primer, Carbon, MUI and React Aria source as linked; the Code Connect files linked in *Alignment with code* for the mapping.

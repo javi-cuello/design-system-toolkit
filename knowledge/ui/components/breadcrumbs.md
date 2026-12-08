@@ -162,7 +162,7 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 - *Script*: figma-components-audit runs the rules cited above on both sets.
 - *Judgement*: at phone width, does the frame show the trail as one scrolling row ending on the parent and the current page?
 
-**Sources.** The toolkit's naming research for the part's name; Primer, MUI and Carbon for the overflow and size props they ship. The separator's place in the item is figma-standard rule 51's: the set draws it where the stylesheet puts it.
+**Sources.** figma-standard rules 9 and 21 for the part's name; Primer, MUI and Carbon for the overflow and size props they ship. The separator's place in the item is figma-standard rule 51's: the set draws it where the stylesheet puts it.
 
 ## Alignment with code
 

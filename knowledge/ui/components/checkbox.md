@@ -159,4 +159,4 @@ A checkbox picks any number of options from a set, none included, or turns one s
 - *Script*: the parity loop compares each variant's box, mark and ring with its frame (design-code-parity); the component contract flags a Figma axis with no prop.
 - *Judgement*: does the indeterminate parent survive a server render, set by script after load?
 
-**Sources.** Primer, Carbon, MUI, React Aria and Radix source as linked; the HTML standard for the indeterminate property; the toolkit's state-axis research for the mapping table in *Alignment with code*.
+**Sources.** Primer, Carbon, MUI, React Aria and Radix source as linked; the HTML standard for the indeterminate property; the Code Connect files linked in *Alignment with code* for its mapping table.

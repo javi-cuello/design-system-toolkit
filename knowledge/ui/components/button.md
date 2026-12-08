@@ -494,4 +494,4 @@ The threshold is [interaction: response times](../design/interaction.md#response
 - *Script*: the parity loop compares each variant's geometry, fills and focus ring with its frame (design-code-parity); the component contract flags a Figma axis with no prop.
 - *Judgement*: does the loading button keep focus, keep its width, and announce the outcome?
 
-**Sources.** Primer, MUI, Carbon and the libraries named in the *Loading buttons* section; the toolkit's state-axis research for the mapping table in *Alignment with code*.
+**Sources.** Primer, MUI, Carbon and the libraries named in the *Loading buttons* section; the Code Connect files linked in *Alignment with code* and figma-standard rule 58 for its mapping table.

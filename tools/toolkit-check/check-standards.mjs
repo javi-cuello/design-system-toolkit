@@ -252,14 +252,15 @@ for (const f of files) {
 // A page links only public URLs: a path on someone's machine is a dead link for
 // everyone else, and a private folder is not the toolkit's to publish.
 // Untracked pages too: a page written and not yet added is still a page someone will read.
-const researchNames = (() => { let names; return () => names ??= git(["ls-files", "research"]).split("\n").filter((x) => /\.md$/.test(x) && !/(README|REFERENCE)\.md$/.test(x)).map((x) => x.split("/").at(-1).replace(/[.]/g, "\\.")); })();
+const researchNames = (() => { let names; return () => names ??= git(["ls-files", "research"]).split("\n").filter((x) => /\.md$/.test(x) && !/(README|REFERENCE)\.md$/.test(x)).map((x) => x.split("/").at(-1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")); })();
 const knowledgePages = [...new Set(files.concat(git(["ls-files", "--others", "--exclude-standard", "knowledge"]).split("\n")).filter((x) => x && x.startsWith("knowledge/") && x.endsWith(".md")))];
 for (const f of knowledgePages) {
   const hit = read(f).match(/(?:\/Users\/|\/home\/|~\/|file:\/\/)[^\s)`]*/);
   if (hit) problems.push(`${f}: a knowledge page links a path outside the repo (${hit[0]}); cite the public source instead`);
   // A research article named as a path, not linked, is still cited (three were, 2026-12-08).
   // So is one named by its file name alone, or as "the research article/piece" (the review found all three, 2026-12-08).
-  for (const m of read(f).matchAll(new RegExp(`(?<![\\w.\\/-])research\\/[\\w./-]+\\.md${researchNames().length ? `|(?<![\\w./-])(?:${researchNames().join("|")})\\b` : ""}|\\bresearch (?:article|piece|folder)s?\\b`, "gi")))
+  // And as "the toolkit's state-axis research": 14 Sources lines did, unseen by the first check (review, 2026-12-08).
+  for (const m of read(f).matchAll(new RegExp(`(?<![\\w.\\/-])research\\/[\\w./-]+\\.md${researchNames().length ? `|(?<![\\w./-])(?:${researchNames().join("|")})\\b` : ""}|\\bresearch (?:article|piece|folder)s?\\b|\\btoolkit's (?:[\\w-]+ )?research\\b(?! (?:article|piece|folder))`, "gi")))
     problems.push(`${f}: a knowledge page cites the research article ${m[0]}; cite the primary sources it used instead (toolkit-standard §D 21)`);
   // A design pattern ships with its code counterpart: every section of a pattern page carries a Build part.
   if (/^knowledge\/ui\/patterns\//.test(f)) for (const sec of read(f).split(/^## /m).slice(1))
@@ -303,7 +304,7 @@ for (const f of knowledgePages) {
     const to = target ? join(dirname(f), target) : f;
     if (to.startsWith("..") || !existsSync(join(ROOT, to))) { problems.push(`${f}: a knowledge page links ${target}, which does not resolve in the repo`); continue; }
     // A research article is research too, never a source: the page cites the primary sources it used (maintainer, 2026-12-08).
-    if (to.startsWith("research/")) { problems.push(`${f}: a knowledge page cites the research article ${target}; cite the primary sources it used instead (toolkit-standard §D 21)`); continue; }
+    if (to === "research" || to.startsWith("research/")) { problems.push(`${f}: a knowledge page cites the research article ${target}; cite the primary sources it used instead (toolkit-standard §D 21)`); continue; }
     if (anchor && to.endsWith(".md") && !slugs(read(to)).has(decodeURIComponent(anchor))) problems.push(`${f}: a knowledge page links ${target}#${anchor}, a heading ${to} does not have`);
   }
 }

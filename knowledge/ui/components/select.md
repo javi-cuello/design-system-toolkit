@@ -93,7 +93,7 @@ A select is a closed field that opens a list for one choice from more options th
 - *Script*: figma-components-audit runs the rules cited above on the set; the contract lists `Has value`, `Validation`, `Size` and `Disabled`, so an axis with no code counterpart shows in the parity report.
 - *Judgement*: does the field read as a select, not a text input, at rest, with its chevron the only difference?
 
-**Sources.** Carbon and Primer for the native field and its props; the toolkit's state-axis research for `Open` and for validation beside `State`.
+**Sources.** Carbon and Primer for the native field and its props; figma-standard rule 57 for `Open` and for validation beside `State`.
 
 ## Alignment with code
 
@@ -148,4 +148,4 @@ A select is a closed field that opens a list for one choice from more options th
 - *Script*: the parity loop compares each variant's field, chevron and ring with its frame (design-code-parity); the component contract flags a Figma axis with no prop.
 - *Judgement*: is the native popup acceptable here, or does the design truly need a custom listbox?
 
-**Sources.** Primer, Carbon and React Aria source as linked; the APG combobox pattern for the select-only form; the toolkit's state-axis research for `Open`.
+**Sources.** Primer, Carbon and React Aria source as linked; the APG combobox pattern for the select-only form; figma-standard rule 57 for `Open`.

@@ -102,7 +102,7 @@ A radio button picks exactly one option from a small set shown in full, saved wi
 - *Script*: figma-components-audit runs the rules cited above on the set; the contract lists `Checked`, so a library whose group holds no `value` shows it in the parity report.
 - *Judgement*: does every example group on the page show at most one checked radio, and a question group none?
 
-**Sources.** Primer's and Carbon's Code Connect files, and Primer, Carbon, MUI and React Aria source, for the selection property's name; Carbon and MUI for the group's direction; Primer, React Aria and Carbon for the field without a message; the toolkit's state-axis research for selection held per child.
+**Sources.** Primer's and Carbon's Code Connect files, and Primer, Carbon, MUI and React Aria source, for the selection property's name; Carbon and MUI for the group's direction; Primer, React Aria and Carbon for the field without a message; figma-standard rule 38 for selection held per child.
 
 ## Alignment with code
 
@@ -155,4 +155,4 @@ A radio button picks exactly one option from a small set shown in full, saved wi
 - *Script*: the parity loop compares each variant's circle, dot and ring with its frame (design-code-parity); the component contract flags a Figma axis with no prop.
 - *Judgement*: does the group hold the value, so no template can check two?
 
-**Sources.** Carbon, React Aria, MUI and Primer source as linked; the toolkit's state-axis research for the mapping.
+**Sources.** Carbon, React Aria, MUI and Primer source as linked; the Code Connect files linked in *Alignment with code* for the mapping.
