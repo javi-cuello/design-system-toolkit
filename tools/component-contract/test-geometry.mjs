@@ -401,6 +401,18 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const two = { ...main, links: { Value: { kind: 'characters', layers: [['Text']] } }, variants: [{ ...main.variants[0], children: [{ ...main.variants[0].children[0], visible: false, text: 'Hidden' }, main.variants[0].children[0]] }] };
   const got = mainsIn({ f: two }).withText(inst);
   ok('withText: the linked layer is the first shown of its name, a hidden one before it left as it is', got && got.children[0].text === 'Hidden' && got.children[1].text === 'Typed', got); }
+// a text prop that sets a text of a fixed box (a calendar's day number): its words move no layer, so the main is the
+// instance's layers, its words the instance's; one that sets a text growing with its words is still no answer (2026-12-08)
+{ const day = (resize) => ({ name: 'Day', key: 'kd', props: { Value: 'TEXT' }, links: { Value: { kind: 'characters', layers: [['value']] } },
+    variants: [{ name: 'Day', type: 'COMPONENT', w: 41, h: 32, children: [{ name: 'value', type: 'TEXT', w: 41, h: 32, x: 0, y: 0, text: '0', ...(resize && { textAutoResize: resize }) }] }] });
+  const inst = { name: 'D', type: 'INSTANCE', w: 41, h: 32, instanceOf: 'Day', instanceOfKey: 'kd', props: { Value: '28' } };
+  const fixed = mainsIn({ d: day('NONE') })(inst), cut = mainsIn({ d: day('TRUNCATE') })(inst);
+  ok('a text prop on a text of a fixed box: the main, its words the instance\'s', !!fixed && fixed.children[0].text === '28' && !!cut && cut.children[0].text === '28', fixed);
+  ok('…on one that grows with its words, or whose sizing is unrecorded: no answer, as before', mainsIn({ d: day('WIDTH_AND_HEIGHT') })(inst) === null && mainsIn({ d: day('HEIGHT') })(inst) === null && mainsIn({ d: day(null) })(inst) === null);
+  const week = (kid) => ({ name: 'Week', variants: [{ name: 'Default', type: 'COMPONENT', w: 41, h: 32, children: [kid] }] });
+  const lib = week({ ...inst, overrides: ['fills'], children: [{ name: 'value', type: 'TEXT', w: 41, h: 32, x: 0, y: 0, text: '28', textAutoResize: 'NONE' }] });
+  const rows = geometry(lib, week(inst), { mainOf: mainsIn({ d: day('NONE') }) });
+  ok('…so a day the library recorded and the drawing left bare is held layer by layer, never its text missing', !rows.some((r) => r.drawn === null), rows); }
 // a text prop linked to a layer the main's variant hides (a menu row's caption, hidden by its boolean) sets nothing
 // there: the main is the answer; one whose path runs into a layer the walk did not record may still set one (2026-12-02)
 { const row = (kids) => ({ name: 'Row', key: 'kr', props: { Label: 'TEXT', Caption: 'TEXT' }, links: { Label: { kind: 'characters', layers: [['Content', 'Label']] }, Caption: { kind: 'characters', layers: [['Content', 'Caption']] } },

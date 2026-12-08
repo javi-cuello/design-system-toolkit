@@ -249,7 +249,17 @@ export function mainsIn(specs, { release = null } = {}) {
     return { main, unshown: unshown.size ? unshown : null, off, links, props };
   };
   // (`copies`: the variant even where a text or a swap is unshown, read only for its nested instances' copies, baseOf)
-  const mainOf = (n) => { const p = pick(n); return p && !p.unshown ? p.main : null; };
+  // (a main whose only unshown props are texts, each driving only texts of a fixed box in that variant (NONE, TRUNCATE:
+  // their words move no layer), is the instance's layers all the same, with its words (withText). A calendar's days, each
+  // its own number, refused their main and read as missing their text on the side that left them bare: 116 rows, 2026-12-08)
+  const FIXED = new Set(['NONE', 'TRUNCATE']);
+  const fixedWords = (p) => !p.unshown.has('INSTANCE_SWAP') && p.off.every(([k]) => {
+    const l = p.links[k], mine = new Set(variantKey(p.main.name).split(', '));
+    if (!l || l.kind !== 'characters' || !Array.isArray(l.layers)) return false;
+    const xs = l.layers.map((segs, i) => (here(mine, (l.layerVariants || [])[i]) ? linkedLayer(p.main, [].concat(segs)) : null)).filter(Boolean);
+    return xs.length > 0 && xs.every((x) => x.type === 'TEXT' && FIXED.has(x.textAutoResize));
+  });
+  const mainOf = (n) => { const p = pick(n); return !p ? null : !p.unshown ? p.main : fixedWords(p) ? mainOf.withText(n) : null; };
   mainOf.copies = (n) => { const p = pick(n); return p ? p.main : null; };
   // (and the kinds of prop it was refused for, which alone can set a layer of a copy: settable's `types`)
   mainOf.unshown = (n) => { const p = pick(n); return p ? p.unshown : null; };
