@@ -332,11 +332,15 @@ has_library() { node -e "const p=require('./tools/snapshot/projects.cjs');const 
 # Runs the step's suite only where there is a library: a skip for none, not applicable for a code-only project
 # ("design": "none", snapshot-standard rule 18: neither passed nor skipped), a failure for a project that cannot be read.
 library_or_skip() { LIB=$(has_library "$1"); case $? in 0) return 0;; 1) skip "$1 has no stored library yet";; 3) echo "not applicable: no design";; *) bad "$1: $LIB";; esac; return 1; }
+# The site as this tree builds it, never the live one the dashboard service built from the main checkout's code
+# (2026-12-08: a branch fixing what the site prints was red on its own fix for ~7 hours), and the project's
+# commit said, so a red from project data is traced to the project, not the batch (the same toolkit commit red
+# on one machine and green on the other).
 s_structure() {
-    label=$1; d="$2/site"
+    label=$1
     step "page structure: $label"
-    OUT=$(node tools/docs-site/check-structure.mjs "$d" 2>&1)
-    [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$(printf '%s' "$OUT" | tail -20)"
+    OUT=$(node tools/docs-site/check-structure.mjs --project "$label" 2>&1)
+    [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | sed -n '1p;$p' | sed 's/^/  /'; } || bad "$(printf '%s\n' "$OUT" | sed -n '1p'; printf '%s' "$OUT" | sed '1d' | tail -20)"
 }
 # the system MCP over the same built site, every tool called as a client would (tools/system-mcp/smoke.mjs); run by
 # nothing until 2026-10-31. Its packages are its own install: without them a skip, never a pass.

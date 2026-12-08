@@ -32,4 +32,17 @@ const page = fs.readFileSync(path.join(out, 'components', 'index.html'), 'utf8')
 ok('its Components page says there are none, with no empty filter', /Components land here/.test(page) && !/Filter 0 components/.test(page));
 const llms = fs.readFileSync(path.join(out, 'llms.txt'), 'utf8');
 ok('its llms.txt names the project and says it has no components yet', /^# \S/.test(llms) && /None yet/.test(llms) && /\/api\/index\.json/.test(llms), llms.slice(0, 300));
+
+// bin/check's page structure judges the site as this tree builds it, never the live one beside the project: a stale
+// live site printing "[object Object]" is not what it reads, and its first line names the project's commit
+// (2026-12-08, reports cf75b5fe and 9cb080b3)
+fs.mkdirSync(path.join(home, 'site'), { recursive: true });
+fs.writeFileSync(path.join(home, 'site', 'index.html'), '<!doctype html><title>t</title><main><h1>T</h1><p>[object Object]</p></main>');
+spawnSync('git', ['init', '-q', path.join(root, 'empty')]);
+spawnSync('git', ['-C', path.join(root, 'empty'), '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x']);
+const head = spawnSync('git', ['-C', path.join(root, 'empty'), 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+const s = spawnSync(process.execPath, [path.join(HERE, 'check-structure.mjs'), '--project', 'empty'], { cwd: HERE, encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } }); // projects-path: the run's own root
+const said = `${s.stdout}${s.stderr}`;
+ok('page structure names the project\'s commit it read', said.split('\n')[0] === `empty at ${head} with uncommitted changes, its site built from this tree`, said.slice(0, 400));
+ok('and never reads the stale live site', !/object Object/.test(said) && /clean: \d+ page types|structure finding/.test(said), said.slice(-600));
 console.log(`${n}/${n} passed`);

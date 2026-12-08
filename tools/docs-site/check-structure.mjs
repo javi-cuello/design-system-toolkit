@@ -9,6 +9,14 @@
  * the component pages, Changes, Foundations and the Audits dashboard.
  *
  *   node tools/docs-site/check-structure.mjs <site dir>   (a project's built site, e.g. <project home>/site)
+ *   node tools/docs-site/check-structure.mjs --project <label>
+ *                       the project's site built from this tree (build.mjs, into a throwaway folder) and
+ *                       probed, its first line naming the project's commit it read. bin/check runs this: the live
+ *                       site is built by the dashboard service from the main checkout's code, so a land judged
+ *                       it, not the tree under test, and a branch fixing what the site prints was red on its own
+ *                       fix for ~7 hours; the same toolkit commit was red on one machine and green on the other,
+ *                       their projects on different commits, and nothing said which project commit was read
+ *                       (2026-12-08, reports cf75b5fe and 9cb080b3).
  *
  * A page type a project has no page for (no table component, no breakpoints
  * collection) is listed as not present, never as a finding: the site builds
@@ -38,6 +46,8 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { launch, newPage, attach, navigate, viewport, call, findChrome } from '../shared/cdp.mjs';
@@ -136,9 +146,36 @@ export async function check(site, pages = PAGES) {
   return problems;
 }
 
+/** Where the project's site was read from: its repo's commit, and whether its tree has changes beside it. */
+export function projectAt(home) {
+  const git = (...a) => spawnSync('git', ['-C', home, ...a], { encoding: 'utf8' });
+  const head = git('rev-parse', '--short', 'HEAD');
+  if (head.status !== 0) return 'in no git repo';
+  return `at ${head.stdout.trim()}${git('status', '--porcelain', '--', '.').stdout.trim() ? ' with uncommitted changes' : ''}`;
+}
+
+/** The project's site, built from this tree into a throwaway folder (removed on exit); its commit said first. */
+function buildHere(label) {
+  if (!label) { console.error('usage: node tools/docs-site/check-structure.mjs --project <label>'); process.exit(2); }
+  const layout = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, label);
+  if (!layout || layout.error) { console.log(`${label}: cannot be read: ${layout ? layout.error : 'no layout'}`); process.exit(1); }
+  console.log(`${label} ${projectAt(path.dirname(layout.site))}, its site built from this tree`);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'structure-'));
+  process.on('exit', () => fs.rmSync(out, { recursive: true, force: true }));
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const r = spawnSync(process.execPath, [path.join(here, 'build.mjs')], { cwd: here, encoding: 'utf8', env: { ...process.env, DOCS_PROJECT: label, DOCS_OUT: out } });
+  if (r.status !== 0) {
+    console.log(`  the site does not build from this tree (exit ${r.status}):`);
+    for (const l of `${r.stdout}\n${r.stderr}`.split('\n').filter((l) => /error/i.test(l)).slice(0, 8)) console.log(`  ${l}`);
+    process.exit(1);
+  }
+  return out;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
-  const site = process.argv[2];
-  if (!site) { console.error('usage: node tools/docs-site/check-structure.mjs <site dir>'); process.exit(2); }
+  let site = process.argv[2];
+  if (!site) { console.error('usage: node tools/docs-site/check-structure.mjs <site dir> | --project <label>'); process.exit(2); }
+  if (site === '--project') site = buildHere(process.argv[3]);
   if (!fs.existsSync(path.join(site, 'index.html'))) { console.log(`not run: no built site at ${path.relative(TOOLKIT, site) || site}`); process.exit(0); }
   const problems = await check(site);
   for (const p of problems) console.log(`  ${p}`);
