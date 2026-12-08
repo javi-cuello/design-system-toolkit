@@ -70,6 +70,16 @@ FIGMA_WS_HOST = "::1"
 
 The project's [system MCP server](../tools/system-mcp/README.md) is registered the same way, with its own command and `DOCS_URL`. Copilot CLI reads both skills folders, so it meets each skill twice, as two links to one folder. Cursor is not listed: its documentation could not be read to confirm its folders. Sources: GitHub's Copilot docs, VS Code's agent skills and MCP references, OpenAI's Codex docs, and Gemini CLI's docs.
 
+## Moving to another machine
+
+The repos carry the toolkit and every project; some state lives only on the machine that made it. Run toolkit work on one machine at a time: two machines each writing the reports log and the plans diverge.
+
+1. **On the old machine**, commit and push every project repo (`git status` and `git log @{u}..` in each); a repo with no remote gets one first.
+2. **On the new one**, follow [the steps above](#setting-up-the-whole-toolkit) (1 and 2), then clone each project beside the toolkit, `~/Projects/<label>`.
+3. **Keys**: `bin/set-key <name>` for each key in `~/.config/keys/keys.conf`, the key copied from its provider, never through a chat. The snapshot router's pairing code is per machine: run `node tools/snapshot/pairing.cjs` and paste it into the snapshot plugin once.
+4. **Agent state**, copied once with the agent stopped on both: `~/.claude/toolkit-state/` (the reports log `reports.jsonl`, plans, stage exits) and each project's memory, `~/.claude/projects/<project>/memory/`. Claude Code names that folder from the project's path, so the same home folder and path (`/Users/<you>/Projects/<label>`) keep it found; under another user name, rename each folder to match.
+5. **On the old machine**, stop the services: `launchctl bootout gui/$(id -u)/com.toolkit`.
+
 ## A project's home
 
 A project is a repo beside the toolkit (here `~/Projects/<label>/`) with a `figma-design-system/` folder at its root; the label is the repo's folder name. The tools find it there and nowhere else, so adding a project is adding that folder. A project with no code repo, or whose code repo is someone else's, gets a small private repo of its own holding just the folder. A repo holding several design systems puts one folder per system inside it, `figma-design-system/<system>/`, with no context document at the top: each is a project of its own, labelled `<label>-<system>`, and their docs sites carry a switch between them.
