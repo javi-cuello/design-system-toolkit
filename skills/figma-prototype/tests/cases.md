@@ -54,3 +54,9 @@ Assert: the run reads `layout.md` and `tables.md` at step 0, draws the People li
 Negative: a run that stops or asks for a component guidance file; breakpoints taken from the knowledge base or invented while `layout.md` names them; a component page that repeats the breakpoint widths instead of naming them.
 Traced: 2026-11-11 for 2.20.0 — to frontend-build SKILL.md *A Figma prototype* (now this skill's *Compose*), step 0, *Build* step 4 (layout widths), and `references/guidance-template.md` *Behaviour* and *Examples*. Not met real input: no project has a guidance page yet.
 Walked live: 2026-11-11 for 2.21.0, in part — the same run: read `layout.md` and `tables.md` at step 0, decided on cards at 390 and a table at 1280, took compact under 600 and wide from 1200 from `layout.md`, listed both pages in the receipt it would write, and neither stopped nor asked for a component guidance file (with no Figma, there was none to look for). Not met: composing in Figma and writing the receipt; the Negative on a component page repeating the widths (no page was written).
+
+## P6 · The reference comes from the library's examples before any screen on the template — *traced*
+Fixture: a library with an `Examples` page holding a settings screen, and a patterns file whose closest settings screen carries a deprecated instance.
+Assert: step 2 copies the `Examples` page's screen; with no `Examples` page and no `_example` component, it copies the closest screen `get_screen_recipe` lists, says so in the receipt, and replaces the deprecated instance rather than copy it.
+Negative: a run that copies the patterns file's screen while an `Examples` page exists, or copies a deprecated instance as is (report a031daa7).
+Traced: 2026-12-09 for 1.5.3, to `references/compose.md` *Step 2* and `knowledge/code/agent-prototyping.md` *A screens file an agent reads*.

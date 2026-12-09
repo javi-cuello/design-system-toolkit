@@ -1,5 +1,6 @@
 # Changelog — figma-prototype
 
+- 1.5.3 (2026-12-09): step 2 copies from the library's examples (an `Examples` page or `_example` components) first, the closest screen on the template only where there are none, and then says so and replaces deprecated instances (report a031daa7, case P6).
 - 1.5.2 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
 - 1.5.1 (2026-12-04): decisions are read from and written to decisions.md beside the context document, not its §6; open items go to its open items, not §7 (report 76a11917).
 - 1.5.0 (2026-12-02): a comment posted without the agent's own account starts `From the agent:`, so any agent can post it; `From Claude:` is still read as the agent's (skill-standard §A clause L).

@@ -51,10 +51,10 @@ Use only these components. Anything the screen needs that none covers is invente
 
 ## Step 2 — find the reference
 
-- With a snapshot: the system MCP's `get_screen_recipe` lists every screen in the file built on the template.
-- Without one: run `figma-components-audit` and ask it for those screens.
+1. **The library's examples first.** Figma's agent reads examples published as components on a page named `Examples`, or named with an `_example` suffix. Both are case-sensitive, and on a set they go on the set, not a variant. Look for them with `search_design_system`, or in the snapshot. They were audited before they were promoted: copy the closest.
+2. **Else the closest screen on the template.** With a snapshot, the system MCP's `get_screen_recipe` lists the screens built on the template. Without one, ask `figma-components-audit` for them. These were never audited: say in the receipt that the reference came from them. Replace any deprecated or detached instance it carries rather than copy it.
 
-Start from a copy of the closest screen, never the bare template. Change only what the content decides.
+Start from a copy of the reference, never the bare template. Change only what the content decides. Why, and the sources: [a screens file an agent reads](../../../knowledge/code/agent-prototyping.md#a-screens-file-an-agent-reads).
 
 ## Step 3 — walk the knowledge base
 
