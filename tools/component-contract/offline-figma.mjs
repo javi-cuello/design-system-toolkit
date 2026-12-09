@@ -418,6 +418,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       // (a refusal a case says Figma makes there, that the stand-in cannot tell for itself: `__refuses`, by property, or a method: remove)
       if ((vals.__refuses || []).includes(k)) throw new Error(`in set_${k}: refused (${type} ${vals.name})`);
       if (k === 'strokesIncludedInLayout' && !flows()) throw new Error(`in set_${k}: Can only set ${k} on nodes with layoutMode !== NONE (${type} ${vals.name})`);
+      // (figma-fact: ABSOLUTE is refused under a parent with no auto layout, and kept once the parent's is turned off)
+      if (k === 'layoutPositioning' && v === 'ABSOLUTE' && vals.parent && vals.parent.layoutMode === 'NONE') throw new Error(`in set_${k}: Can only set layoutPositioning = ABSOLUTE if the parent node has layoutMode !== NONE (${type} ${vals.name})`);
       if (k === 'layoutWrap' && !/^(HORIZONTAL|VERTICAL)$/.test(vals.layoutMode || '')) throw new Error(`in set_${k}: ${k} can only be set on layers with layoutMode HORIZONTAL or VERTICAL (${type} ${vals.name})`);
       if (k === 'counterAxisAlignContent' && v !== vals[k] && vals.layoutWrap !== 'WRAP') throw new Error(`in set_${k}: ${k} cannot change on an auto layout that does not wrap (${type} ${vals.name})`);
       // (a link to a property on a layer inside a slot, figma-fact:slot-sublayer-refuses-links)

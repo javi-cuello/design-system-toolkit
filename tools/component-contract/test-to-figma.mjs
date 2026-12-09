@@ -1834,6 +1834,14 @@ delete globalThis.figma;
         rows({ x: 18.6640625, y: 4 }, { x: 18.66, y: 4 }).length === 0 && rows({ x: 18.6640625, y: 4 }, { x: 18.67, y: 4 }).length === 1
         && roundTrip({ ...placed(33.776800, mid, { x: 1, y: 1 }) }, { ...placed(33.78, mid, { x: 1, y: 1 }) }).rows.length === 0
         && JSON.stringify(roundTrip(placed('fill', mid, { x: 18.664, y: 4, end: 10.336, bottom: 4 }), placed('fill', mid, { x: 18.66, y: 4, end: 10.34, bottom: 4 })).rows.map((r) => r.at)) === '[]'); }
+    // (a vector's rounded vertices are a set: Figma orders its network from the paths, not as the library's was; the same
+    // triples at the two decimals are the same, a radius or a point off by a hundredth is a row)
+    { const v = (vr) => ({ component: 'V', props: {}, variants: [], anatomy: { root: { kind: 'container' }, p: { kind: 'graphic', parent: 'root', width: 9, height: 9, radius: 'mixed', vertexRadii: vr, paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 9 0 L 9 9 Z' }] } } });
+      ok('a vector\'s vertex radii in another order are the same, six decimals read at two too; a radius or a point a hundredth off is one row',
+        roundTrip(v([[0, 0, 2], [9, 0, 3.001], [9, 9.0049, 4]]), v([[9, 9, 4], [0, 0, 2], [9, 0, 3]])).rows.length === 0
+        && roundTrip(v([[0, 0, 2], [9, 0, 3]]), v([[9, 0, 3.01], [0, 0, 2]])).rows.length === 1
+        && roundTrip(v([[0, 0, 2], [9, 0, 3]]), v([[9, 0, 3], [0, 0.01, 2]])).rows.length === 1
+        && roundTrip(v([[0, 0, 2], [9, 0, 3]]), v([[9, 0, 3]])).rows.length === 1); }
     ok('a part centred in a parent of fixed size is one row where it moves, its far edge following from the sizes (not a second)', roundTrip(placed(100, mid, { x: 40, y: 4, end: 40, bottom: 4 }), placed(100, mid, { x: 30, y: 4, end: 50, bottom: 4 })).rows.length === 1);
     ok('a part centred in a parent of fixed size, or one that fills, keeps its offset', roundTrip(placed(100, mid, { x: 40, y: 4 }), placed(100, mid, { x: 30, y: 4 })).rows.length === 1 && roundTrip(placed('fill', mid, { x: 10, y: 4 }), placed('fill', mid, { x: 60, y: 4 })).rows.length === 1);
     const foot = { horizontal: 'min', vertical: 'max' };
@@ -3888,6 +3896,27 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const verts = call && JSON.parse(call.slice('setVectorNetworkAsync('.length, -1)).vertices;
   ok('a vector\'s recorded vertex radii are written on its network, at the vertex in their place, the others left square',
     !!verts && verts.filter((v) => v.cornerRadius === 2).length >= 1 && verts.filter((v) => v.cornerRadius === 2).every((v) => v.x === 7.5 && v.y === 0) && verts.some((v) => !v.cornerRadius), JSON.stringify([r.error, carat, r.missing]));
+}
+{ // a vector's one radius (none per vertex): Figma has it as the vector's cornerRadius, not a box's four, and gives it every vertex
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const dot = (e) => ({ contract: 1, component: 'dot', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 15, height: 9 },
+    gem: { kind: 'graphic', parent: 'root', width: 15, height: 9, paths: [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }], ...e } } });
+  const drawn = async (e) => { const r = await runOffline(pluginCode(dot(e), {}), fakeFigma()); return { r, g: Object.entries(r.shape || {}).find(([k]) => k.endsWith('/Gem')) }; };
+  const one = await drawn({ radius: 60 }), mixed = await drawn({ radius: 'mixed', vertexRadii: [[7.5, 0, 2]] }), none = await drawn({});
+  ok('a vector\'s scalar radius is written as its cornerRadius; mixed with vertex radii, or none, writes none there',
+    !!one.g && one.g[1].cornerRadius === 60 && !!mixed.g && !mixed.g[1].cornerRadius && !!none.g && !none.g[1].cornerRadius && !one.r.error, JSON.stringify([one.r.error, one.g, one.r.missing]));
+}
+{ // a part placed absolutely in a box with no auto layout (a range slider's stops): ABSOLUTE, reached by the layout turned on and off
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const stops = (position) => ({ contract: 1, component: 'range', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 20 },
+    a: { kind: 'container', parent: 'root', width: 4, height: 4, background: '#000000', ...(position && { position }), absolute: { x: 10, y: 3 } },
+    b: { kind: 'container', parent: 'root', width: 4, height: 4, background: '#000000', ...(position && { position }), absolute: { x: 80, y: 3 } } } });
+  const at = async (c) => { const r = await runOffline(pluginCode(c, {}), fakeFigma()); const one = (n) => Object.entries(r.shape || {}).find(([k]) => k.endsWith('/' + n)); return { r, a: one('A') || one('a'), b: one('B') || one('b') }; };
+  const abs = await at(stops('absolute')), flow = await at(stops(null));
+  const root = (o) => Object.values(o.r.shape || {}).find((x) => x.layoutMode !== undefined && x.width === 100) || {};
+  ok('stops placed absolutely in a box with no layout are ABSOLUTE at their points, the box still unlaid and its size kept; placed without that word they are not',
+    !!abs.a && abs.a[1].layoutPositioning === 'ABSOLUTE' && abs.a[1].x === 10 && abs.b[1].layoutPositioning === 'ABSOLUTE' && abs.b[1].x === 80 && !abs.r.error
+    && !!flow.a && flow.a[1].layoutPositioning !== 'ABSOLUTE' && flow.a[1].x === 10, JSON.stringify([abs.r.error, abs.a, abs.b, flow.a, abs.r.missing]));
 }
 { // a placed instance's slot holds what the design put in it, never its component's samples: a menu whose component
   // holds five rows where the design kept three (the instance kept whole) is drawn with three, and one whose slot the

@@ -100,6 +100,8 @@ function atRead(x) {
     for (const k of ['width', 'height', 'rotation']) if (typeof o[k] === 'number') o[k] = r2(o[k]);
     for (const k of ['absolute', 'group']) if (o[k] && typeof o[k] === 'object') o[k] = Object.fromEntries(Object.entries(o[k]).map(([f, v]) => [f, r2(v)]));
     if (o.paths) o.paths = pathsAtRead(o.paths);
+    // (a vertex network's order is Figma's to make from the paths, not the drawing's to keep: the rounded vertices as a set)
+    if (Array.isArray(o.vertexRadii)) o.vertexRadii = o.vertexRadii.map((t) => (Array.isArray(t) ? t.map(r2) : t)).sort((p, q) => (p[0] - q[0]) || (p[1] - q[1]) || (p[2] - q[2]));
     out[id] = o;
   }
   return out;
@@ -2315,6 +2317,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // an ellipse has no corners: a radius a variant kept from a rectangle is not drawn
         // (a line has no corners, smoothing or clip of its own)
         if (e.radius != null && n.type !== 'LINE' && 'topLeftRadius' in n) for (const [i, f] of ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].entries()) await num(n, f, Array.isArray(e.radius) ? e.radius[i] : e.radius);
+        // a vector has no box corners (no topLeftRadius): one radius is its own, which Figma gives every vertex of its network;
+        // corners rounded vertex by vertex (vertexRadii) are written on the network, not here
+        else if (e.radius != null && e.radius !== 'mixed' && !Array.isArray(e.radius) && !e.vertexRadii && n.type === 'VECTOR') await num(n, 'cornerRadius', e.radius);
         if (e.border && typeof e.border === 'object') {
           n.strokes = e.border.color ? await paints(e.border.color) : [];
           // where the contract says (a divider's on its centre), else inside; taking room in the layout only where it says
@@ -2416,7 +2421,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // among its siblings, which is what it paints over (a spinner under the content it sits behind)
       if (id !== 'root' && e.absolute && nodes[e.parent].layoutMode && nodes[e.parent].layoutMode !== 'NONE') { n.layoutPositioning = 'ABSOLUTE'; n.x = e.absolute.x; n.y = e.absolute.y; }
       // in a box no layout places, at its point
-      else if (id !== 'root' && e.absolute) { n.x = e.absolute.x; n.y = e.absolute.y; }
+      else if (id !== 'root' && e.absolute) {
+        // placed absolutely in a box no layout places (position 'absolute' is the design's: Figma refuses ABSOLUTE there, and keeps it,
+        // at the same point, once its parent's auto layout is turned off: set under a layout, then the parent's back to none, its size
+        // and its other layers' places as they were)
+        const up = nodes[e.parent];
+        if (e.position === 'absolute' && up && 'layoutMode' in up && up.layoutMode === 'NONE' && 'layoutPositioning' in n) {
+          const was = (up.children || []).filter((c) => c !== n).map((c) => [c, c.x, c.y, c.width, c.height]), w = up.width, h = up.height;
+          try { up.layoutMode = 'HORIZONTAL'; n.layoutPositioning = 'ABSOLUTE'; } catch { missing.add(`${e.name || id} (placed absolutely: Figma refused it in its parent)`); } finally { up.layoutMode = 'NONE'; }
+          if (apart(up.width, w) || apart(up.height, h)) up.resize(w, h);
+          for (const [c, x, y, cw, ch] of was) { if (apart(c.width, cw) || apart(c.height, ch)) c.resize(cw, ch); if (apart(c.x, x) || apart(c.y, y)) { c.x = x; c.y = y; } }
+        }
+        n.x = e.absolute.x; n.y = e.absolute.y;
+      }
       // a mirror about the layer's own point, as Figma's matrix keeps it (its x stays where the snapshot read it)
       // (the contract's x and y are the box's near edge, as CSS's; Figma's matrix takes the far one as its origin)
       // (mirrored and turned: the matrix of a flip in the layer's own frame, then the turn, as the snapshot reads it back (its
