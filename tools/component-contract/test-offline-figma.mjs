@@ -689,6 +689,13 @@ try {
   const before = checkOutcome(was, counts(legs), legs);
   ok('…where before it the same check fails, each loss named', before.fail && before.lines.filter((l) => /lost: /.test(l)).length === 3, before.lines);
 }
+// an accept drops a held-out component's entries from both files (never accepted, so stale); another component out of --only keeps its own
+{
+  const legs = { browser: { a: { rows: [] }, h: { rows: [] } } };
+  const was = { browser: { a: 0, h: 3, o: 2 } }, wasC = { browser: { a: {}, h: { 'root.smoothing': 1 }, o: { x: 1 } } };
+  const out = acceptOutcome(was, wasC, counts(legs), { browser: { a: {}, h: {} } }, legs, { only: ['a', 'h'], held: ['h'], store: ['a', 'h', 'o'] });
+  ok('an accept drops a held-out component from the counts and the causes, and keeps one out of its scope', !('h' in out.counts.browser) && !('h' in out.causes.browser) && out.counts.browser.o === 2 && out.causes.browser.o.x === 1, out);
+}
 // bin/check's step prints every skip, a green's and a skip's alike: each library and component the check could not judge
 {
   const src = fs.readFileSync(path.join(HERE, '..', '..', 'bin', 'check'), 'utf8');

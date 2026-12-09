@@ -1187,9 +1187,9 @@ export function refusedLoss(lost, named = []) {
 /* What an --accept writes, or why it refuses: { refused } or { counts, causes, given, kept }. `was`/`wasCauses` the
    accepted files, `now`/`nowCauses` this measure's (counts, causesOf), `legs` the measure's. A component accepted as the
    same that is not now is given up only by name (`lose`, lostOf): one stale or not measured that is named has its accepted
-   value dropped, never kept, and needs no --accept-stale; a stale one not named still does. `only` a panel's components,
+   value dropped, never kept, and needs no --accept-stale; a stale one not named still does. `held` the held-out set, whose entries leave both files; `only` a panel's components,
    every other's kept; `store` every component the library holds now: one gone from it leaves both files. */
-export function acceptOutcome(was, wasCauses, now, nowCauses, legs, { only = null, lose = [], acceptStale = false, store = null } = {}) {
+export function acceptOutcome(was, wasCauses, now, nowCauses, legs, { only = null, lose = [], acceptStale = false, store = null, held = [] } = {}) {
   const lost = lostOf(only ? scoped(was, only) : was, legs);
   const refused = refusedLoss(lost, lose);
   if (refused) return { refused };
@@ -1201,6 +1201,8 @@ export function acceptOutcome(was, wasCauses, now, nowCauses, legs, { only = nul
   const settle = (x) => {
     for (const { leg, component } of dropped) for (const k of Object.keys(x)) if (k === leg || k.startsWith(`${leg} `)) { const { [component]: _, ...rest } = x[k]; x[k] = rest; }
     if (store) for (const k of Object.keys(x)) x[k] = Object.fromEntries(Object.entries(x[k] || {}).filter(([c]) => store.includes(c)));
+    // a held-out component is never accepted nor gated on, so any entry for it (one accepted before the set was made) is stale: dropped
+    for (const k of Object.keys(x)) x[k] = Object.fromEntries(Object.entries(x[k] || {}).filter(([c]) => !held.includes(c)));
     return x;
   };
   return { counts: settle(accepting(was, now, legs, only)), causes: settle(accepting(wasCauses, nowCauses, legs, only)), given, kept: keptUnmeasured(was, legs) };
@@ -2538,7 +2540,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // panel's accept replaces its own components' counts and keeps every other's; one gone from the library leaves
     // (acceptOutcome)
     const was = readJson(file);
-    const out = acceptOutcome(was, readJson(causesFile), now, causesOf(m.legs), m.legs, { only, lose, acceptStale, store: contracts(where).map(({ folder }) => folder) });
+    const out = acceptOutcome(was, readJson(causesFile), now, causesOf(m.legs), m.legs, { only, lose, acceptStale, store: contracts(where).map(({ folder }) => folder), held: heldAll });
     if (out.refused) { console.error(`refused: ${out.refused}`); process.exit(2); }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(out.counts, null, 2) + '\n');
