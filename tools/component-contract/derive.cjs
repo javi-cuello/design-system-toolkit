@@ -228,7 +228,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // a mirror, as the snapshot takes it out of the matrix (x: horizontal, y: vertical)
   if (n.flip) e.flip = n.flip;
   // a variable mode the layer sets (snapshot 0.75.0 on), under the attribute the token build writes it as
-  if (n.modes) { const m = MODES.keyed(axes, n.modes); if (Object.keys(m).length) e.modes = m; }
+  if (n.modes) { const m = MODES.keyed(axes, n.modes); if (Object.keys(m).length) { e.modes = m; const mc = MODES.collectionsOf(axes, n.modes); if (Object.keys(mc).length) e.modeIn = mc; } }
   if (n.type === 'TEXT') {
     // a library style by its name; a text with none (the snapshot's literal) by its values, in the form code reads them
     // in (rules.mjs typeValue), where the snapshot holds them (0.82.0 on), else said as literal; several styles, mixed
@@ -899,7 +899,7 @@ const look = (e) => sorted(Object.fromEntries(Object.entries(e).filter(([k]) => 
    stroke, effect, opacity, clipping, blend, smoothing, min and max sizes) that equals its component's root at the instance's
    props is the component's, and left out, so code and a drawing leave it to the component and no sheet writes it
    twice. Its size is the placement's (fill, hug, a fixed width), kept. */
-const OWN = ['layout', 'radius', 'background', 'fillStyle', 'border', 'shadow', 'opacity', 'overflow', 'blend', 'smoothing', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'modes'];
+const OWN = ['layout', 'radius', 'background', 'fillStyle', 'border', 'shadow', 'opacity', 'overflow', 'blend', 'smoothing', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'modes', 'modeIn'];
 /* The contract's one spelling of what two readings may say two ways, for every reader (derive, from-code): a stroke
    of one weight on all four sides is that weight (no sides). (An instance's prop at its component's default stays
    stated: to-figma picks the variant by it, and a nested instance's default is its holder's, not its component's; the
@@ -1427,7 +1427,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // already says none there)
     if (reading) for (const k of kept) {
       const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
-      if (e && x && e.kind !== 'instance' && e.modes && sorted(e.modes) === sorted(x.modes)) { const { modes: _, ...rest } = e; anatomy[k] = rest; }
+      if (e && x && e.kind !== 'instance' && e.modes && sorted(e.modes) === sorted(x.modes)) { const { modes: _, modeIn: __, ...rest } = e; anatomy[k] = rest; }
     }
     sayCleared(kept);
     sayStopped(kept);

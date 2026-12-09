@@ -67,6 +67,15 @@ function keyed(axes, modes) {
   return out;
 }
 
+/** The collection a layer's mode names, where its axis holds several (`{ key: 'Figma collection name' }`, beside `keyed`):
+ *  the contract's key says the axis, and several collections share one mode set, the library sets one of them. An axis of
+ *  one collection, or a collection no axis holds, says nothing. */
+function collectionsOf(axes, modes) {
+  const out = {};
+  for (const [c, m] of Object.entries(modes || {})) { const k = modeOf(axes, c, m), a = k && axes.find((x) => x.key === k.key && (x.names || []).includes(c)); if (a && a.names.length > 1) out[k.key] = c; }
+  return out;
+}
+
 /** The attribute a mode is written under: `data-<key>`. */
 const attribute = (key) => `data-${key}`;
 
@@ -79,4 +88,4 @@ const sameModes = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === J
 /** The axes of a snapshot's tokens file (`collections: { name: { modes } }`). */
 const axesOfTokens = (tokens) => axesOf(Object.entries((tokens && tokens.collections) || {}).map(([name, c]) => ({ name, modes: c.modes || [], ...(c.remote && { remote: true }) })));
 
-module.exports = { slug, THEME, RESPONSIVE, kindOf, axesOf, axesOfTokens, modeOf, keyed, attribute, attributesOf, sameModes };
+module.exports = { slug, THEME, RESPONSIVE, kindOf, axesOf, axesOfTokens, modeOf, keyed, collectionsOf, attribute, attributesOf, sameModes };

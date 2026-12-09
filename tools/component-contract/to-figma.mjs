@@ -309,7 +309,7 @@ export function ownModes(side, mains) {
       // places otherwise is still that part)
       if (!seen.has(h)) { const { M } = placedAs(side, h, m, mains); seen.set(h, { M, match: placedMatch(M, Object.fromEntries(Object.keys(side).filter((k) => k.startsWith(`${h}/`)).map((k) => [k.slice(h.length + 1), side[k]]))) }); }
       const { M, match } = seen.get(h), x = M[match[id.slice(h.length + 1)]];
-      if (x && req('../tokens/modes.cjs').sameModes(x.modes, e.modes)) { const { modes: _, ...rest } = e; out[id] = rest; }
+      if (x && req('../tokens/modes.cjs').sameModes(x.modes, e.modes)) { const { modes: _, modeIn: __, ...rest } = e; out[id] = rest; }
       break;
     }
   }
@@ -563,6 +563,8 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       if (unplaced) add(at ? `${at}.placeUnrecorded` : 'placeUnrecorded', { placeUnrecorded: true, notChecked: ['absolute', 'constraints', 'a width or height its stretched insets give'] }, null);
       for (const k of ks) {
         if (k === 'key' && other) continue;
+        // (the collection a mode names, derive's modeIn: what the drawing sets it on, never a field the two readings are held to)
+        if (k === 'modeIn') continue;
         // (a slot's `filled`, derive's word from what the slot holds: those layers are compared themselves, so a fill
         // is never counted twice)
         if (k === 'filled' && (a.kind || b.kind) === 'slot') continue;
@@ -1365,7 +1367,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (val === P.cleared) { for (const m of (K.modes || {})[a] || [null]) laterModes.push({ id, a, val, m, clear: true, said: `${e.name || id} (its ${m ? m.collection : a} mode cleared)` }); continue; }
       const sets = (K.modes || {})[a];
       if (!sets || !sets.length) { laterModes.push({ id, a, val, m: null, said: `${e.name || id} (its ${a} mode ${val}: no collection the tokens hold, nor one a variable it binds is of)` }); continue; }
-      for (const m of sets) {
+      // (the collection the library set, where the contract names one the tokens hold: only that one; else every one of the axis)
+      const named1 = e.modeIn && e.modeIn[a] && sets.filter((m) => m.collection === e.modeIn[a]);
+      for (const m of named1 && named1.length ? named1 : sets) {
         // a collection none of whose variables is published cannot be reached by a key from another file
         const hint = (m.key && cols[m.key]) || null;
         laterModes.push({ id, a, val, m, hint, said: hint ? `${e.name || id} (its mode ${m.collection}: ${val})` : m.key ? `${e.name || id} (its mode ${m.collection}: ${val}, not reached)` : `${e.name || id} (its mode ${m.collection}: ${val}; the collection publishes no variable, and none it binds is of it, so another file cannot set it)` });

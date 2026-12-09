@@ -3687,8 +3687,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const boundOne = [...modesSet];
     binds = [];
     out = await drawn(moded({ tone: 'link' }), { modes: tri });
-    figma.variables.importVariableByKeyAsync = importVar0; binds = ['C:h', 'C:x'];
     ok('…an axis of three collections: the one the layer binds is set alone; where it binds none, all three', boundOne.join() === 'C:1 C:1:Link' && modesSet.filter((x) => / C:\d:Link$/.test(x)).length === 3, [boundOne, modesSet, out.missing]);
+    figma.variables.importVariableByKeyAsync = async (k) => (/^k-t\d$/.test(k) ? { id: `V:C:${k[3]}`, key: k, name: `t${k[3]}`, variableCollectionId: `C:${k[3]}` } : importVar0(k));
+    binds = [];
+    out = await drawn({ ...c, anatomy: { ...c.anatomy, i: { ...c.anatomy.i, modes: { tone: 'link' }, modeIn: { tone: 'Tile colour' } } } }, { modes: tri });
+    ok('…and where the contract names the collection the library set, that one alone, whatever the layer binds', modesSet.join() === 'C:2 C:2:Link', [modesSet, out.missing]);
+    figma.variables.importVariableByKeyAsync = importVar0; binds = ['C:h', 'C:x'];
     collections = { 'C:h': col('C:h', 'Colour helper', 'Link'), 'C:x': col('C:x', 'Colour helper', 'Link') };
     out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour helper', names: { link: 'Link' } }] } });
     ok('…two collections of that name: neither set, said', !modesSet.length && out.missing.some((x) => /two collections answer to Colour helper/.test(x)), [modesSet, out.missing]);
