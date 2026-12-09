@@ -125,11 +125,10 @@ See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
 The round trip judges the machinery; components are only references. Every finding becomes a pipeline fix, tested on a made-up contract. A fix found on one library is measured on every library before it lands, with no rise anywhere.
 
 - One measure command, from a pinned worktree: `eval.mjs --projects <label,label…>`. Re-read only what moved (`eval --changed`).
-- Each multi-library run appends one line per leg to each library's `round-trip/rounds.jsonl` (`--diff --round`); REFERENCE.md says what a line holds. Accepting refuses stale readings unless `--accept-stale`.
-- Every land redraws the Figma leg and re-reads the self legs (REFERENCE). A `Reading:` trailer excuses its component on every leg, from any commit.
-- After every land touching the drawer, the comparison or the snapshot, the libraries are redrawn (`eval.mjs --projects <all> --draw`); a component flipped from the same against the last round from main fails the draw by name, and blocks the next land until it is fixed or reverted.
+- Each multi-library run appends one line per leg to `round-trip/rounds.jsonl` (`--round`). Accepting refuses stale readings unless `--accept-stale`.
+- Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component. After a land that touches drawing, redraw every library live (`--draw`): a flipped component fails it and blocks the next land.
 - A push judges a reading by the project's own inputs only, never by the toolkit moving since (`--pinned`).
-- Rank causes across all libraries, the biggest shared one first; read refusals before rows, and rank by components flipped.
+- Rank causes across libraries, biggest shared first; read refusals before rows.
 - At most four fixes per review batch. Before a push, re-measure the touched libraries and projects against their baselines.
 - Brief a fixer with the principle: the reader inverts the writer; settings come from `librarySettingsFor`; one function makes what is written and hashed.
 - Look at the drawn pages before reporting a number: a visible difference with no row is a gap in the measure, fixed first.
