@@ -20,8 +20,9 @@
  *                                            "stage <id>" is logged 1, the lines named (waiversNaming)
  *
  * The plan is the session's (state-dir.mjs planPath, by CLAUDE_CODE_SESSION_ID) unless --plan names one. Projects are
- * the default projects root's, and TOOLKIT_PROJECTS_ROOT's too where it names another (only it, for a test's root
- * under the temp folder), each with a ledger. The last run's percentages are kept in the state folder for ▲/▼.
+ * the default projects root's, every registered root's (as --meets reads them), and TOOLKIT_PROJECTS_ROOT's too where it
+ * names another (only it, for a test's root under the temp folder), each with a ledger. A stage takes a ledger measure
+ * only where its Measure cell names eval, the ledger's writer. The last run's percentages are kept in the state folder for ▲/▼.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -132,10 +133,14 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null) {
 
 // the last run's percentages, per plan file: { <plan path>: { <stage>: pct } }, only the stages measured then
 const lastFile = () => path.join(stateDir(), 'toolkit-status-last.json');
-export function tables(text, all = ledgers(), before = {}) {
+// A stage takes the rounds ledger's measure only where its own Measure cell names eval, the ledger's writer: a plan whose
+// stages are only called S1 and S2 is no round-trip plan (2026-12-09: a project's plan showed the round trip's 100% and
+// 3%). And over every registered root, as --meets reads them: the default root alone read 2 of the round trip's 5.
+export function tables(text, all = ledgers({ registered: true }), before = {}) {
   const now = {}, t0 = stageRows(text).map((r) => {
-    const m = measure(r.id, all);
-    if (!m) return [r.id, 'not measured', '–', Object.entries(r.cells).find(([h]) => /^measure\b/i.test(h))?.[1] || '', '–'];
+    const cell = Object.entries(r.cells).find(([h]) => /^measure\b/i.test(h))?.[1] || '';
+    const m = /\beval\b/i.test(cell) ? measure(r.id, all) : null;
+    if (!m) return [r.id, 'not measured', '–', cell, '–'];
     now[r.id] = m.pct;
     const d = before[r.id] === undefined ? '–' : m.pct > before[r.id] ? `▲${m.pct - before[r.id]}` : m.pct < before[r.id] ? `▼${before[r.id] - m.pct}` : '0';
     return [r.id, bar(m.pct), d, m.label, m.at];
@@ -204,7 +209,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   let all = {}; try { all = JSON.parse(fs.readFileSync(lastFile(), 'utf8')); } catch { /* the first run */ }
   if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
   const before = all[key] && typeof all[key] === 'object' ? all[key] : {};
-  const { out, now } = tables(text, ledgers(), before);
+  const { out, now } = tables(text, undefined, before);
   console.log(out);
   try { fs.writeFileSync(lastFile(), JSON.stringify({ ...all, [key]: now })); } catch { /* read-only: no change shown next time */ }
 }

@@ -96,6 +96,13 @@ ok('another plan\'s first run shows no change', !/[▲▼]/.test(other), other);
 const kept = JSON.parse(fs.readFileSync(path.join(state, 'toolkit-status-last.json'), 'utf8'));
 ok('the last run is kept per plan, measured stages only', Object.keys(kept).sort().join() === [plan, plan2].map((p) => path.resolve(p)).sort().join() && Object.keys(kept[path.resolve(plan)]).sort().join() === 'S1,S2', JSON.stringify(kept));
 
+// a plan whose stages share the round trip's ids but measure something else takes none of its numbers (report 36302472)
+const plan3 = path.join(tmp, 'plan3.md');
+fs.writeFileSync(plan3, fs.readFileSync(plan, 'utf8').replace('eval figma line', 'screens drawn from the library').replace('eval --self', 'pages shipped'));
+const third = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan3], { encoding: 'utf8', env }).stdout.split('\n');
+const r3 = (id) => third.find((l) => new RegExp(`^│ ${id} `).test(l)) || '';
+ok('a stage whose Measure cell does not name eval takes no ledger number, whatever its id', /not measured/.test(r3('S1')) && /not measured/.test(r3('S2')) && !/\d+%/.test(r3('S1') + r3('S2')), r3('S1') + '\n' + r3('S2'));
+
 // the table holds its edges whatever the text: padded by what is shown, and a bar past 100 is clamped
 const { render, bar } = await import('./status.mjs');
 const wide = render(['a', 'b'], [['𝔸𝔸𝔸', 'x'], ['y', 'z']]).split('\n');
