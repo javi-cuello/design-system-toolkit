@@ -519,6 +519,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       editComponentProperty(k, x) { const d = defs[k]; if (!d) return k; const nk = x.name ? `${x.name}#${k.split('#')[1] || ''}` : k; delete defs[k]; defs[nk] = { ...d, ...x }; delete defs[nk].name; return nk; },
       deleteComponentProperty(k) { delete defs[k]; },
       createInstance() { const i = parented(mk('INSTANCE', { name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); for (const c of vals.children) i.appendChild(cloneOf(c)); vals.__instances = [...(vals.__instances || []), i]; i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
+      // (the instances made of it, as Figma lists a component's instances in the file)
+      async getInstancesAsync() { return (vals.__instances || []).filter((i) => !i.removed); },
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
       findChild(f) { return vals.children.find(f) || null; }, findChildren(f = () => true) { return vals.children.filter(f); },
       findAllWithCriteria({ types = [] } = {}) { return all(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },

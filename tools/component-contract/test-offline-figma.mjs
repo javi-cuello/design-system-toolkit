@@ -814,6 +814,8 @@ try {
   inner.opacity = 0.2;
   ok('…a clone, never the main\'s own layer: a change on one instance reaches neither the main nor another instance', box.children[0].opacity === 0.5 && two.children[0].opacity === 0.5 && two.children[0] !== inner && two.children[0].parent === two);
   ok('…and an instance of a main with none holds none', (await f.figma.importComponentByKeyAsync('k-dot')).createInstance().children.length === 0);
+  { const dot = f.figma.createComponent(), one = dot.createInstance(), two = dot.createInstance(); two.remove();
+    ok('a main lists its instances in the file, one removed no more', (await dot.getInstancesAsync()).length === 1 && (await dot.getInstancesAsync())[0] === one); }
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);
