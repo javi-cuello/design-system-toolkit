@@ -2645,6 +2645,20 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('walkedWhole: a walk that gave up on a layer is read once more, and the whole one taken', n === 2 && whole && !whole.unanswered && whole.components.length === 1, n);
     let m = 0, said = null; await walkedWhole(async () => { m++; return { unanswered: 2, unread: [{ id: '1:2', kind: 'main component' }] }; }).catch((e) => { said = e; });
     ok('walkedWhole: given up on twice, it is refused as Figma busy, never measured', m === 2 && said && /Figma busy/.test(said.message) && said.unanswered && /main component 1:2/.test(said.message) && /twice: main component 1:2\)/.test(said.unanswered[0]), said && said.message);
+    { const { settleWalk } = await import('./to-figma.mjs');
+      const planted = () => ({ components: [{ preferred: ['dcfd'], preferredNames: [null] }], unanswered: 1, unread: [{ id: 'dcfd', kind: 'component' }] });
+      const rest = (status, body = {}) => async () => ({ status, json: async () => body });
+      const opts = (send) => ({ token: 't', send, sleep: async () => {} });
+      const gone = await walkedWhole(async () => planted(), (lv) => settleWalk(lv, opts(rest(404))));
+      ok('walkedWhole: a lookup REST says is gone (404) settles it, and the reading stands', gone && !gone.unanswered && !gone.unread && gone.components.length === 1);
+      const found = await walkedWhole(async () => planted(), (lv) => settleWalk(lv, opts(async (u) => (/component_sets/.test(u) ? { status: 404, json: async () => ({}) } : { status: 200, json: async () => ({ meta: { name: 'Item' } }) }))));
+      ok('walkedWhole: a component REST names is recorded under its name, as the snapshot does', !found.unanswered && found.components[0].preferredNames[0] === 'Item', JSON.stringify(found.components));
+      let e1 = null; await walkedWhole(async () => planted(), (lv) => settleWalk(lv, opts(rest(403, { message: 'Invalid scope' })))).catch((e) => { e1 = e; });
+      ok('walkedWhole: REST refusing the token leaves it unanswered, with the reason', e1 && e1.unanswered && /refused the token \(403: Invalid scope\)/.test(e1.message) && /component dcfd/.test(e1.unanswered[0]), e1 && e1.message);
+      let e2 = null; await walkedWhole(async () => planted(), (lv) => settleWalk(lv, { token: null })).catch((e) => { e2 = e; });
+      ok('walkedWhole: no token, it stays unanswered and says so', e2 && /no Figma token/.test(e2.message), e2 && e2.message);
+      let e3 = null; await walkedWhole(async () => ({ unanswered: 1, unread: [{ id: '1:2', kind: 'main component' }] }), (lv) => settleWalk(lv, opts(rest(404)))).catch((e) => { e3 = e; });
+      ok('walkedWhole: a layer (not a component key) is never settled by REST', e3 && /main component 1:2/.test(e3.message)); }
     let k = 0; await walkedWhole(async () => { k++; return { components: [] }; });
     ok('walkedWhole: a whole walk is read once', k === 1, k);
   }

@@ -3683,14 +3683,36 @@ export const figmaFault = (e, what) => {
    unanswered past its wait) recorded it as nothing there, and the readback scored those as differences: 111 instance rows
    of carbon's Accordion item and 62 of atlassian's said "drawn: none" while the drawing held every one, read whole once
    asked again (2026-12-07). It is read once more; given up on again, it is refused as Figma busy, never measured. */
-export const walkedWhole = async (once) => {
+export const walkedWhole = async (once, settle) => {
   let live = await once();
   if (live && live.unanswered) live = await once();
+  // a component lookup by key the desktop app never answered is asked once of Figma's REST API (settleWalk): a key it
+  // names or says is gone is an answer, and the reading stands
+  let why = '';
+  if (live && live.unanswered && settle) { const r = await settle(live); live = r.live; why = r.why || ''; }
   if (live && live.unanswered) {
     const where = (live.unread || []).slice(0, 3).map((u) => `${u.kind} ${u.id}`).join(', ');
-    throw Object.assign(new Error(`refused: Figma busy: the walk of the drawn set left ${live.unanswered} read(s) unanswered twice (${where}); it was not measured`), { unanswered: [`the walk of the drawn set (no answer: ${live.unanswered} read(s) given up on, twice${where ? `: ${where}` : ''})`] });
+    throw Object.assign(new Error(`refused: Figma busy: the walk of the drawn set left ${live.unanswered} read(s) unanswered twice (${where}); it was not measured${why ? `: ${why}` : ''}`), { unanswered: [`the walk of the drawn set (no answer: ${live.unanswered} read(s) given up on, twice${where ? `: ${where}` : ''}${why ? `; ${why}` : ''})`] });
   }
   return live;
+};
+/* The component lookups a walk gave up on, settled through settleUnseen (the snapshot's own: GET /v1/components/:key,
+   404 = gone, an answer): the walk's `unanswered`/`unread` stand as a snapshot payload's meta, so the same code names
+   (preferredNames) and counts them. What REST cannot answer stays unread, with Figma's own words when the token was
+   refused (`why`). */
+export const settleWalk = async (live, { token, send, sleep } = {}) => {
+  const unread = live.unread || [];
+  if (!unread.some((u) => u.kind === 'component')) return { live };
+  if (!token) return { live, why: 'no Figma token to ask the REST API' };
+  const { settleUnseen } = await import('../snapshot/mcp.mjs');
+  const meta = { variablesUnanswered: live.unanswered, unansweredLookups: unread };
+  const payload = { tokens: { _meta: meta }, components: live.components };
+  payload.lookups = unread;
+  await settleUnseen(payload, { token, ...(send && { send }), ...(sleep && { sleep }) });
+  const left = (payload.lookups || []).slice(0, 40), n = meta.variablesUnanswered || 0;
+  const out = { ...live, unanswered: n, unread: left };
+  if (!n) { delete out.unanswered; delete out.unread; }
+  return { live: out, why: meta.restRefused };
 };
 export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
   try { return await exec(code, ms); } catch (first) {
@@ -4195,10 +4217,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         const L = await import('./lend.mjs');
         prefNames = await L.namesOf(preferredKeys(c), { at: L.namesFile(libKey), cloud: await cloudFor(into) });
       }
+      const bridgeToken = !cloud && !target ? (() => { try { return req('../snapshot/version.cjs').tokenFor(where.repo, {}); } catch { return null; } })() : null;
       const viaFigma = async () => {
         const id = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
-        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}\n${walk}\nreturn __headless();`, 120000)).catch(stop) };
+        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
       };
       const { readDrawn, readOverRest } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
