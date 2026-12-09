@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.25] - 2026-12-09
+### Changed
+- The tokens it shares with the snapshot plugin (0.126.0) keep another library's collection under a local one's name, and read a bound variable its collection's list leaves out.
+
 ## [0.25.24] - 2026-12-09
 ### Changed
 - The components audit's one-size-one-height check compares only sets whose kind the knowledge base knows (figma-components-audit 2.64.4).

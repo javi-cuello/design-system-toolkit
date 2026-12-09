@@ -863,6 +863,40 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("an effect style another library gives the components is recorded, marked remote, off a text layer too, and no drawing page is searched", t.effects.length === 1 && t.effects[0].name === "Raised" && t.effects[0].remote === true && t.effects[0].layers.length === 1);
 }
 
+// 0.126.0: another library's collection under a local one's name is kept as its own entry, `<name> (remote)`; and a
+// variable a component binds that its remote collection's list leaves out (that list reads 0) is read with its collection
+{
+  const col = (id, name, remote, modes, variableIds) => ({ id, name, remote, modes, defaultModeId: modes[0].modeId, variableIds, isExtension: false });
+  const local = col("L1", "Spacing", false, [{ name: "Mode 1", modeId: "l-1" }], ["vl"]);
+  const far = col("R1", "Spacing", true, [{ name: "Mode 1", modeId: "r-1" }, { name: "Other", modeId: "r-2" }], ["vr", "vr2"]);
+  const nav = col("R2", "Top navigation", true, [{ name: "XL", modeId: "n-xl" }, { name: "S", modeId: "n-s" }], []);
+  const v = (id, name, c, values, extra = {}) => ({ id, name, key: "k" + id, scopes: [], remote: c.remote, variableCollectionId: c.id, valuesByMode: values, ...extra });
+  const vars = { vl: v("vl", "-025", local, { "l-1": 2 }), vr: v("vr", "⚠️ Space025", far, { "r-1": 2 }, { hiddenFromPublishing: true }), vr2: v("vr2", "⚠️ Space050", far, { "r-1": 4 }, { hiddenFromPublishing: true }),
+    vn: v("vn", "Min width", nav, { "n-xl": 1200, "n-s": 320 }, { hiddenFromPublishing: true }) };
+  const bound = { boundVariables: { paddingLeft: { type: "VARIABLE_ALIAS", id: "vr" }, minWidth: { type: "VARIABLE_ALIAS", id: "vn" } } };
+  const comp = { type: "COMPONENT", name: "Box", parent: null, ...bound, findAll: () => [] };
+  const page = { type: "PAGE", name: "Page", children: [comp], findAll: () => [comp], findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [comp] : []) };
+  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
+    variables: { getLocalVariablesAsync: async () => [vars.vl], getLocalVariableCollectionsAsync: async () => [local], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ L1: local, R1: far, R2: nav })[id] || null },
+    getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+  // (a name both hold, bound from the remote's: recorded under the entry's name, as the tokens hold it)
+  const dupL = v("vdl", "gap", local, { "l-1": 1 }), dupR = v("vdr", "gap", far, { "r-1": 9 });
+  bound.boundVariables.itemSpacing = { type: "VARIABLE_ALIAS", id: "vdr" };
+  // (a local name that only slugs like the remote's `⚠️ Space025`: two variables to a binding, so the remote's stays)
+  vars.vsl = v("vsl", "Space025", local, { "l-1": 2 }); local.variableIds.push("vsl");
+  vars.vdl = dupL; vars.vdr = dupR; local.variableIds.push("vdl"); far.variableIds.push("vdr"); ff.variables.getLocalVariablesAsync = async () => [vars.vl, dupL, vars.vsl];
+  const ctx = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
+  const t = await vm.runInContext(src + "\n;collectTokens()", ctx);
+  const sp0 = t.collections.Spacing;
+  const rec = await vm.runInContext("bindingCollections", ctx)({ type: "FRAME", boundVariables: { itemSpacing: { type: "VARIABLE_ALIAS", id: "vdr" } } });
+  ok("…a name both hold is one variable to a binding: stored once, in the local's, so no binding records a collection for it and the build renames nothing", rec === null && "gap" in sp0.values["Mode 1"] && !("gap" in t.collections["Spacing (remote)"].values["Mode 1"]), JSON.stringify(rec));
+  ok("…and the names-only read (a scoped run's) shares no name for it either", !(await vm.runInContext("namesShared", ctx)()).has("gap"));
+  const sp = t.collections.Spacing, ap = t.collections["Spacing (remote)"], tn = t.collections["Top navigation"];
+  ok("a remote collection under a local one's name is its own entry, `<name> (remote)`, marked remote with its own modes (one no kept variable has a value in is dropped), holding only the variables a component binds whose name no other collection holds exactly (the build would prefix a name two hold, renaming tokens in use), hidden as Figma says; the local's stay as they were", ap && ap.remote === true && ap.modes.join() === "Mode 1" && !("Other" in ap.values) && ap.values["Mode 1"]["⚠️ Space025"] === 2 && !("⚠️ Space050" in ap.values["Mode 1"]) && !("gap" in ap.values["Mode 1"]) && !("gap" in ap.keys) && ap.keys["⚠️ Space025"] === "kvr" && ap.hidden.join() === "⚠️ Space025" && !("-025" in ap.values["Mode 1"]) && t._meta.collectionCounts["Spacing (remote)"] === 1, JSON.stringify(ap));
+  ok("…and the local entry holds only its own: one mode, its own variables, no remote flag, counted by its own list", sp && sp.modes.join() === "Mode 1" && Object.keys(sp.values["Mode 1"]).join() === "-025,Space025,gap" && !sp.remote && t._meta.collectionCounts.Spacing === 3, JSON.stringify(sp));
+  ok("a variable a component binds that its remote collection's list leaves out is read with its collection, in every mode, the collection counted by what is read", tn && tn.remote === true && tn.values.XL["Min width"] === 1200 && tn.values.S["Min width"] === 320 && tn.keys["Min width"] === "kvn" && tn.hidden.join() === "Min width" && t._meta.collectionCounts["Top navigation"] === 1, JSON.stringify(tn));
+}
+
 // 0.93.1: a remote text style whose family the file lacks is still recorded: its font reads mixed off the style and
 // off getRangeFontName, and the text's first segment names it
 {

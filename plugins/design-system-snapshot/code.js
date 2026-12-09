@@ -1,4 +1,4 @@
-// Design system snapshot — v0.125.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.126.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -152,6 +152,10 @@ const digest = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h
 
 /** @type {Record<string, VariableCollection | null>} */
 const colCache = {};
+/** The name a collection is stored under in the tokens (and a binding records it by): its own, except another library's
+ *  under a name a local collection holds, which is `<name> (remote)`. @param {any} c @param {Set<string>} localNames */
+const entryName = (c, localNames) => (c.remote && localNames.has(c.name) ? `${c.name} (remote)` : c.name);
+const localNamesOf = async () => new Set([...(await ownCollections().catch(() => new Map())).values()].map((/** @type {any} */ x) => x.name));
 /** @param {string} cid */
 async function collectionOf(cid) {
   // (a lookup Figma never answers is given up, as a variable's is (`answered`), counted and never asked again this run:
@@ -238,7 +242,8 @@ async function bindingCollections(n) {
   if (!sharedNames) {
     // (counted by collection name, as sharedOf counts the collections the tokens join by name)
     /** @type {Record<string, Set<string>>} */ const at = {};
-    for (const v of (await ownVariables()).values()) { const c = await collectionOf(v.variableCollectionId); (at[nameKey(v.name)] ||= new Set()).add(c ? c.name : v.variableCollectionId); }
+    const mine = await localNamesOf();
+    for (const v of (await ownVariables()).values()) { const c = await collectionOf(v.variableCollectionId); (at[nameKey(v.name)] ||= new Set()).add(c ? entryName(c, mine) : v.variableCollectionId); }
     sharedNames = new Set(Object.keys(at).filter((k) => at[k].size > 1));
   }
   // (a paint's binding only where the walk records the paint, as paintNames keeps it: a fill that paints nothing, a
@@ -258,9 +263,10 @@ async function bindingCollections(n) {
   // layers the walk leaves unrecorded)
   if (!('effectStyleId' in n && n.effectStyleId) && Array.isArray(n.effects)) aliasesOn({ effects: n.effects.filter((x) => x.visible !== false) }, ids);
   /** @type {Record<string, any>} */ const o = {};
+  const mine = await localNamesOf();
   for (const id of ids) {
-    const v = await variable(id), c = v && sharedNames.has(nameKey(v.name)) && await collectionOf(v.variableCollectionId);
-    if (c) o[v.name] = o[v.name] && o[v.name] !== c.name ? [...new Set([].concat(o[v.name], c.name))].sort() : c.name;
+    const v = await variable(id), c = v && sharedNames.has(nameKey(v.name)) && await collectionOf(v.variableCollectionId), cn = c && entryName(c, mine);
+    if (c) o[v.name] = o[v.name] && o[v.name] !== cn ? [...new Set([].concat(o[v.name], cn))].sort() : cn;
   }
   return Object.keys(o).length ? o : null;
 }
@@ -845,8 +851,10 @@ async function collectTokens() {
   // elsewhere: its tokens are empty, and the store merges it without erasing
   // the other file's.
 
-  /** @param {VariableCollection} collection @param {string=} modeName */
-  async function read(collection, modeName) {
+  /** @param {VariableCollection} collection @param {string=} modeName @param {Set<string> | null=} only the variable ids to read, where not every one */
+  async function read(collection, modeName, only = null) {
+    // (a variable a component binds that its collection's list leaves out, a hidden one of another library's: read with the rest)
+    const listed = new Set(collection.variableIds), unlisted = [...(unlistedIn.get(collection.id) || [])].filter((x) => !listed.has(x));
     const mode = collection.modes.find((m) => !modeName || m.name === modeName) || collection.modes[0];
     /** @type {Record<string, unknown>} */ const out = {};
     /** @type {Record<string, string>} */ const alias = {};
@@ -857,7 +865,8 @@ async function collectTokens() {
     /** @type {Record<string, Record<string, string>>} */ const codeSyntax = {};
     /** @type {Record<string, string>} */ const described = {};
     /** @type {string[]} */ const hidden = [];
-    for (const id of collection.variableIds) {
+    for (const id of [...collection.variableIds, ...unlisted]) {
+      if (only && !only.has(id)) continue;
       const v = await variable(id);
       if (!v) continue;
       // An EXTENDED collection shares its parent's variables and has modes of
@@ -902,13 +911,15 @@ async function collectTokens() {
   }
 
   say('reading variables');
+  /** @type {Map<string, Set<string>>} the variables a component binds, by their collection's id, that collection's list lacks */
+  const unlistedIn = new Map();
   // Every collection, every mode, under Figma's own names. Read once here and
   // reused for the legacy keys below, so nothing is fetched twice.
   /** @type {Record<string, { modes: string[], defaultMode?: string, values: Record<string, unknown>, alias: Record<string, unknown>, descriptions: Record<string, string>, hidden?: string[], keys?: Record<string, string>, scopes?: Record<string, string[]>, codeSyntax?: Record<string, Record<string, string>>, extends?: string }>} */
   const byName = {};
   // and the collections of another library whose variables the components bind (a component file whose colours, spaces
   // and radii live in a foundations file has none local), marked remote: a name a local one holds is that one
-  const ids = boundVariableIds(), others = new Map(), joined = /** @type {Record<string, number>} */ ({}), here = new Set(collections.map((c) => c.name));
+  const ids = boundVariableIds(), others = new Map(), joined = /** @type {Record<string, number>} */ ({}), here = new Set(collections.map((c) => c.name)), localIds = new Set(collections.map((c) => c.id));
   let n = 0; const libs = new Set();
   for (const i of ids) {
     // counted: a large library binds thousands, each fetched on its own, and a still window reads as hung
@@ -930,9 +941,19 @@ async function collectTokens() {
     if (cid && !cols.has(cid)) cols.set(cid, await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection', skip), null) : x), () => null));
     const c = cid ? cols.get(cid) : null;
     // (two of them under one name, one library's collection and another's: each kept, their variables joined below)
-    if (c && !here.has(c.name) && !(others.get(c.name) || []).some((x) => x.id === c.id)) others.set(c.name, [...(others.get(c.name) || []), c]);
+    // (a hidden variable, or a whole collection, that Figma's list of a remote collection's variables leaves out: its
+    // collection reads 0 where a variable names it as its own, so the variable is kept by what binds it)
+    if (c && !isCol && !localIds.has(c.id) && !c.variableIds.includes(i)) unlistedIn.set(c.id, (unlistedIn.get(c.id) || new Set()).add(i));
+    // (a collection of another library a local one's name also holds: kept apart, under its own name below)
+    if (c && !localIds.has(c.id) && !(others.get(c.name) || []).some((x) => x.id === c.id)) others.set(c.name, [...(others.get(c.name) || []), c]);
   }
-  for (const c of [...collections, ...[...others.values()].map((cs) => cs[0])]) {
+  // (another library's collection under a name a local one holds is kept apart from it, as its own entry named
+  // `<name> (remote)`: the local's modes, values and build stay as they were, and a reader looking a variable up finds
+  // the remote's by its own name. Only the variables the components bind: the rest of a collection a local one's name
+  // shadowed repeats names other collections hold, and the build prefixes a name two collections hold, renaming tokens)
+    /** @type {[string, any, any[]][]} */
+  const todo = [...collections.map((c) => /** @type {[string, any, any[]]} */ ([c.name, c, []])), ...[...others].map(([n, cs]) => /** @type {[string, any, any[]]} */ ([entryName(cs[0], here), cs[0], cs.slice(1)]))];
+  for (const [key, c, rest] of todo) {
     // its default mode by name: the base a token build writes on :root. A reader took the first mode it listed, and
     // the DTCG files are named, so sorted, by mode: one library's base was an accent theme, not Light
     const def = c.modes.find((m) => m.modeId === c.defaultModeId);
@@ -943,7 +964,7 @@ async function collectTokens() {
       if (parent) entry.extends = parent.name;
     }
     for (const m of c.modes) {
-      const r = await read(c, m.name);
+      const r = await read(c, m.name, key !== c.name ? ids : null);
       entry.values[m.name] = r.values;
       entry.alias[m.name] = r.alias;
       // a description belongs to the variable, not the mode: every mode reads the same one
@@ -958,9 +979,9 @@ async function collectTokens() {
     const held = new Set(Object.keys(entry.keys || {}));
     // (a mode matched by name whatever its case, as an alias's is, under the first's spelling; a mode only one side has
     // holds only that side's variables)
-    for (const o of (c.remote && others.get(c.name) || []).slice(1)) {
+    for (const o of rest) {
       for (const m of o.modes) {
-      const r = await read(o, m.name);
+      const r = await read(o, m.name, key !== c.name ? ids : null);
       const mn = entry.modes.find((x) => x.toLowerCase() === m.name.toLowerCase()) || m.name;
       if (!entry.modes.includes(mn)) { entry.modes.push(mn); entry.values[mn] = {}; entry.alias[mn] = {}; }
       for (const [k, v] of Object.entries(r.values)) if (!held.has(k)) { entry.values[mn][k] = v; if (k in r.alias) entry.alias[mn][k] = r.alias[k]; }
@@ -975,13 +996,33 @@ async function collectTokens() {
       // (a third of that name keeps the second's where they meet, values and keys alike)
       for (const k of Object.keys(entry.keys || {})) held.add(k);
     }
-    if (others.get(c.name) && others.get(c.name).length > 1) joined[c.name] = Object.keys(entry.keys || {}).length;
-    byName[c.name] = entry;
+    if (key !== c.name || rest.length || unlistedIn.has(c.id)) joined[key] = Object.keys(entry.keys || {}).length;
+    byName[key] = entry;
+  }
+  // (a collection kept apart keeps only the names no other collection holds, exactly: a name two hold is one variable to
+  // a binding, recorded by name, and the build prefixes it in both, renaming tokens a project already uses (one library's
+  // `--space-0` became `--spacing-2-space-0`); a name that only slugs alike (`⚠️ Space025`, `Space025`) is two, and the
+  // build writes it once; an entry left with none is not stored, as when its name was shadowed)
+  for (const [key, c] of todo) {
+    const e = byName[key];
+    if (key === c.name || !e) continue;
+    const others = new Set(Object.entries(byName).filter(([k]) => k !== key).flatMap(([, x]) => Object.keys(x.keys || {})));
+    for (const n of Object.keys(e.keys || {})) if (others.has(n)) {
+      delete e.keys[n]; if (e.scopes) delete e.scopes[n]; if (e.descriptions) delete e.descriptions[n]; if (e.codeSyntax) delete e.codeSyntax[n];
+      for (const m of Object.keys(e.values)) { delete e.values[m][n]; if (e.alias[m]) delete e.alias[m][n]; }
+      if (e.hidden) e.hidden = e.hidden.filter((h) => h !== n);
+    }
+    joined[key] = Object.keys(e.keys || {}).length;
+    if (e.hidden && !e.hidden.length) delete e.hidden;
+    // (a mode left with no variable, one of the other libraries' copies of the collection, is not kept: a build would write an empty file for it)
+    for (const m of e.modes.filter((x) => !Object.values(e.values[x] || {}).some((y) => y !== undefined))) { e.modes = e.modes.filter((x) => x !== m); delete e.values[m]; delete e.alias[m]; }
+    if (e.modes.length && !e.modes.includes(e.defaultMode)) e.defaultMode = e.modes[0];
+    if (!Object.keys(e.keys || {}).length) { delete byName[key]; delete joined[key]; }
   }
   /** @type {Record<string, number>} */ const collectionCounts = {};
   for (const c of collections) collectionCounts[c.name] = c.variableIds.length;
   // (two of one name: the variables recorded, a name both hold once)
-  for (const [name, cs] of others) collectionCounts[name] = joined[name] ?? cs[0].variableIds.length;
+  for (const [key, c] of todo.slice(collections.length)) if (byName[key]) collectionCounts[key] = joined[key] ?? c.variableIds.length;
 
   say('reading text styles');
   // a line height or letter spacing as a fraction of the font size, to four places: tools/shared/text-units.js's,
@@ -1129,7 +1170,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.125.0';
+const VERSION = '0.126.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2653,21 +2694,28 @@ async function collectFacts() {
 // value, so the service appends `return __headless();` when it serves this
 // file for headless use (figma-audit/server.mjs).
 /* The names more than one collection holds (sharedOf), from the collections collectTokens reads, by names alone: the
-   file's own, and another library's a stored component binds (joined by name, one a local collection's name shadows
-   left out), with no value, style or font read. A scoped headless run's, when no SHARED is handed in. */
+   file's own, and another library's a stored component binds (joined by name, one a local collection's name held
+   apart as `<name> (remote)`, a bound variable its list leaves out added), with no value, style or font read. A scoped headless run's, when no SHARED is handed in. */
 async function namesShared() {
   /** @type {Record<string, { values: Record<string, Record<string, number>> }>} */ const byName = {};
-  const take = async (c) => { const into = ((byName[c.name] ||= { values: { names: {} } }).values.names); for (const id of c.variableIds) { const v = await variable(id); if (v) into[v.name] = 1; } };
-  const local = [...(await ownCollections()).values()], here = new Set(local.map((c) => c.name)), seen = new Set();
+  const take = async (c, key = c.name, extra = []) => { const into = ((byName[key] ||= { values: { names: {} } }).values.names); for (const id of [...c.variableIds, ...extra]) { const v = await variable(id); if (v) into[v.name] = 1; } };
+  const local = [...(await ownCollections()).values()], here = new Set(local.map((c) => c.name)), seen = new Set(), apartKeys = new Set();
   for (const c of local) await take(c);
   for (const i of boundVariableIds()) {
     const isCol = i.startsWith('VariableCollectionId:');
     const v = isCol ? null : await variable(i).catch(() => null);
     const cid = isCol ? i : v && v.remote ? v.variableCollectionId : null;
+    // (a bound variable of another library's collection whose list leaves it out: read with that collection, as collectTokens does)
+    if (v && v.remote && cid && seen.has(cid)) { const g = await collectionOf(cid); if (g && !g.variableIds.includes(i)) await take(g, entryName(g, here), [i]); }
     if (!cid || seen.has(cid)) continue;
     seen.add(cid);
     const skip = timedOut > 2, got = await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection', skip), null) : x), () => null);
-    if (got && !here.has(got.name)) await take(got);
+    if (got && !local.some((l) => l.id === got.id)) { const k = entryName(got, here); if (k !== got.name) apartKeys.add(k); await take(got, k, v && v.remote && !got.variableIds.includes(i) ? [i] : []); }
+  }
+  // (a collection kept apart repeats no name another holds, as collectTokens stores it)
+  for (const k of apartKeys) {
+    const held = new Set(Object.entries(byName).filter(([n]) => n !== k).flatMap(([, x]) => Object.keys(x.values.names)));
+    for (const n of Object.keys(byName[k].values.names)) if (held.has(n)) delete byName[k].values.names[n];
   }
   return sharedOf(byName);
 }
