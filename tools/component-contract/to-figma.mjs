@@ -43,7 +43,7 @@ import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, 
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
 import { turnedParts } from './to-code.mjs';
-import { geometry, knownOf, mainsIn, releaseOf, openedAs, oldestRelease } from './geometry.mjs';
+import { geometry, knownOf, mainsIn, releaseOf, openedAs, oldestRelease, pathsAtRead } from './geometry.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
@@ -92,7 +92,6 @@ function room(x) {
    each side holds, not from the library's finer ones. The sizes, a part's point and edges, its turn and the points of
    its paths; nothing else is touched. */
 const r2 = (v) => (typeof v === 'number' ? +v.toFixed(2) + 0 : v);
-const pathsAtRead = (paths) => (Array.isArray(paths) ? paths.map((p) => (p && typeof p.data === 'string' ? { ...p, data: p.data.replace(/-?\d*\.?\d+(e-?\d+)?/g, (x) => String(r2(+x))) } : p)) : paths);
 function atRead(x) {
   const out = {};
   for (const [id, e] of Object.entries(x)) {

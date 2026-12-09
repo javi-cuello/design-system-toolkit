@@ -33,6 +33,13 @@ const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'index', 'nam
 // (a row's place is read by `/` and `.`: a name holding them keeps one segment)
 export const seg = (s) => String(s).replace(/[/.]/g, '_');
 
+/* A vector's paths at the two decimals a reading keeps: the walk stores their points at six (code.js 0.127.0), a library
+   snapshot taken before at two, so a drawing read back today and a library stored then hold the same points at different
+   digits; compared at two, as every other number the comparison reads (2026-12-10: 225 rows on ten components of one
+   library, `248.370003` against `248.37`, after the walk's precision rose). */
+const r2 = (v) => +v.toFixed(2) + 0;
+export const pathsAtRead = (paths) => (Array.isArray(paths) ? paths.map((p) => (p && typeof p.data === 'string' ? { ...p, data: p.data.replace(/-?\d*\.?\d+(e-?\d+)?/g, (x) => String(r2(+x))) } : p)) : paths);
+
 const same = (a, b, tol) => {
   if (typeof a === 'number' && typeof b === 'number') return near(a, b, tol + 1e-9);
   if (a && b && typeof a === 'object' && typeof b === 'object') return Array.isArray(a) === Array.isArray(b) && [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => same(a[k], b[k], tol));
@@ -330,7 +337,7 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
         const sized = (n, b) => { if (!(b === 'w' || b === 'h') || n.rotation || !n.sizing) return true; const [sw, sh] = String(n.sizing).split('/'); return (b === 'w' ? sw : sh) !== 'FILL'; };
         const of = (n, side, b) => (b === 'strokeWeight' ? strokeEffect(n, 'strokeWeight') : sized(n, b) ? side[b] : undefined);
         for (const b of new Set([...Object.keys(bx), ...Object.keys(by)])) if (!(known && !known.has(`bindings.${b}`) && bx[b] === undefined) && !same(of(x, bx, b), of(y, by, b), tolerance)) row(`${at}.bindings.${b}`, of(x, bx, b), of(y, by, b));
-      } else if (!same(x[k], y[k], tolerance)) row(`${at}.${k}`, x[k], y[k], (k === 'outline' || k === 'paths') && loose && x.type === 'VECTOR' && x.outline && !x.paths ? 'paths past the walk\'s cap: drawn as its box' : undefined);
+      } else if (!(k === 'paths' ? same(pathsAtRead(x[k]), pathsAtRead(y[k]), tolerance) : same(x[k], y[k], tolerance))) row(`${at}.${k}`, x[k], y[k], (k === 'outline' || k === 'paths') && loose && x.type === 'VECTOR' && x.outline && !x.paths ? 'paths past the walk\'s cap: drawn as its box' : undefined);
     }
   };
   const paths = (v) => { const m = new Map(); layerPaths(v, (node, p) => { m.set(p, node); }); return m; };

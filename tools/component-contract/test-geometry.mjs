@@ -66,6 +66,12 @@ ok('(c) a vector\'s outline gives exactly its rows, the digest and the paths', J
 
 // a path that says nothing beyond its box (a line along it) is the box: written another way round, it is no row, its
 // outline neither; a closed box path is more than its box (its fill rule: NONE an outline only, drawn back filled)
+// (2026-12-10: the walk stores path points at six decimals, a library snapshot taken before at two: the same points)
+const fine = copy(dotted0); fine.variants[0].children[3].paths = [{ windingRule: 'NONZERO', data: 'M 320 160 C 320 248.370003 248.370003 320 160 320 Z' }];
+const coarse = copy(dotted0); coarse.variants[0].children[3].paths = [{ windingRule: 'NONZERO', data: 'M 320 160 C 320 248.37 248.37 320 160 320 Z' }];
+const moved = copy(dotted0); moved.variants[0].children[3].paths = [{ windingRule: 'NONZERO', data: 'M 320 160 C 320 248.41 248.37 320 160 320 Z' }];
+ok('(c) a vector\'s paths held at six decimals against the same points at two are no row; a point a hundredth off still is',
+  !geometry(coarse, fine).some((r) => /\.paths$/.test(r.at)) && geometry(coarse, moved).some((r) => /\.paths$/.test(r.at)), JSON.stringify(geometry(coarse, fine)));
 const lined = copy(library); lined.variants[0].children.push({ name: 'Rule', type: 'VECTOR', w: 120, h: 0, x: 0, y: 40, index: 3, outline: 'c1c1c1c1', paths: [{ windingRule: 'NONE', data: 'M 120 0 L 0 0' }] });
 const linedBack = copy(lined); Object.assign(linedBack.variants[0].children[3], { outline: 'd2d2d2d2', paths: [{ windingRule: 'NONE', data: 'M 0 0 L 120 0' }] });
 ok('a line along its box drawn the other way round is no row', geometry(lined, linedBack).length === 0, geometry(lined, linedBack));
