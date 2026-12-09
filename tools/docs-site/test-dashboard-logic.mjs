@@ -130,6 +130,13 @@ ok('no row write sends undefined, which the merge would read as "keep the old va
 const fixRows = lift(queue, 'fixRows', 'queue.js'), planFix = lift(queue, 'planFix', 'queue.js');
 ok('a fix that ran clears the last failure, and the result counts only the rows their re-check cleared',
   /failedWhy: null, failedAt: null/.test(fixRows) && /if \(still === false\) \{ fixed\+\+;/.test(fixRows));
+// a description is written as markdown, naming only what the component has (report 82d64247: plain "description" text,
+// "## Usage" on the canvas, props a chart never had)
+{
+  const fixTxt = read('../../skills/figma-components-audit/scanner/fix.txt');
+  ok('the fix prompt writes a description to descriptionMarkdown, never description, and names no prop the component lacks',
+    /written to `node\.descriptionMarkdown`, never `node\.description`/.test(fixTxt) && /never name one it lacks/.test(fixTxt) && /componentPropertyDefinitions/.test(fixTxt));
+}
 ok('the code\'s own {error} is a failure, never "applied" (fix.txt asks the code to return one when the node is not found)',
   /if \(out && typeof out === "object" && out\.error\) throw/.test(fixRows) && fixRows.indexOf('out.error) throw') < fixRows.indexOf('applied.push(id)'));
 ok('the prompt\'s refusal ("Not fixed: …") is never offered to run', /if \(REFUSED\.test\(plan\.summary \|\| ""\)\) return \{ why/.test(planFix));

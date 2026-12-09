@@ -2138,3 +2138,9 @@ Fixture: `Text input` whose Accessibility section's Name line is "a `label` hold
 Assert: the first raises nothing; the second and third raise `accessibility|section-name` naming the part.
 Negative: where an instance's main cannot be read (no main resolves and instances exist), nothing is judged.
 Runs: node tests/test-audit.mjs — the three "nested part" assertions; control: with the check planted out, two fail.
+
+## A154 · A fix that writes a description writes markdown and names only what the component has — WALKED 2026-12-09
+Fixture: the dashboard's "Fix all" on description findings for a chart set and a legend set.
+Assert: the fix prompt (scanner/fix.txt) tells the code to write `node.descriptionMarkdown`, never `node.description`, and to read `componentPropertyDefinitions` before naming any property, state, size or variant.
+Negative: a prompt that only says "match the structure" fails: it let a fix write "## Usage" as literal text and name props a chart never had (report 82d64247).
+Runs: node tools/docs-site/test-dashboard-logic.mjs — "the fix prompt writes a description to descriptionMarkdown"; control: without the paragraph, it fails.
