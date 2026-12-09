@@ -91,7 +91,7 @@ ok('and one Figma refuses is listed as unreadable, the check going on', out4.unr
 page.children.pop();
 
 // D17: a description cites a component without its leading status marker (figma-standard rule 13).
-badge.name = '🚧 Badge';
+badge.name = '🚧 Badge'; healthy.name = badge.name; // an instance takes its main's name
 card.descriptionMarkdown = 'A card groups one record beside a `Badge`.\n\n## Usage\n\n- One record\n\n## Don\'t\n\n- Nest cards';
 const withMarker = src.replace('statusMarker: null,', 'statusMarker: "🚧",');
 assert.notEqual(withMarker, src, 'the CONFIG statusMarker the test rewrites is still there');
@@ -102,11 +102,11 @@ ok('D17: a name cited without its status marker is known', marked.unknownNames.l
 card.descriptionMarkdown = 'A card groups one record beside a `Badge chip`.\n\n## Usage\n\n- One record\n\n## Don\'t\n\n- Nest cards';
 const stale = await new AsyncFunction('figma', withMarker)(figma);
 ok('D17: and a name that matches nothing is still reported', stale.unknownNames.length === 1);
-badge.name = '_🚧 Badge';
+badge.name = '_🚧 Badge'; healthy.name = badge.name;
 card.descriptionMarkdown = 'A card groups one record beside a `_Badge`.\n\n## Usage\n\n- One record\n\n## Don\'t\n\n- Nest cards';
 const privateMarked = await new AsyncFunction('figma', withMarker)(figma);
 ok('D17: a private part marked after its _ is cited without the marker', privateMarked.unknownNames.length === 0);
-badge.name = 'Badge';
+badge.name = 'Badge'; healthy.name = 'Badge';
 
 // Step 4: duplicates and false fixity, on a file of their own.
 {
@@ -160,5 +160,18 @@ badge.name = 'Badge';
   const markdownOnly = src.replace('const textOf = (n) =>', 'const textOf = (n) => n.descriptionMarkdown || ""; const plainOf = (n) =>');
   assert.notEqual(markdownOnly, src, 'the reader the plant replaces is still there');
   ok('D26: (planted) reading descriptionMarkdown alone counts it missing', (await new AsyncFunction('figma', markdownOnly)(cloud)).missing.length === 1);
+}
+// D29: a description cites a layer inside its component, or a screen frame of the file, by name (reports 8afe16f8, 6b30dc65)
+{
+  const header = node({ id: '2:7', type: 'FRAME', name: 'Content header' });
+  card.children.push(header); header.parent = card;
+  const screen = node({ id: '3:1', type: 'FRAME', name: 'Settings - Empty' });
+  page2.children.push(screen); screen.parent = page2;
+  card.descriptionMarkdown = 'A card groups one record under its `Content header`, as on `Settings - Empty`.\n\n## Usage\n\n- One record\n\n## Don\'t\n\n- Nest cards';
+  ok('D29: a layer inside the component and a frame of the file, cited by name, are known', (await new AsyncFunction('figma', src)(figma)).unknownNames.length === 0);
+  card.descriptionMarkdown = 'A card groups one record under its `App header`, as on `Settings - Full`.\n\n## Usage\n\n- One record\n\n## Don\'t\n\n- Nest cards';
+  const renamed = (await new AsyncFunction('figma', src)(figma)).unknownNames;
+  ok('D29: a layer or a screen renamed since is reported, both names', renamed.length === 1 && renamed[0].names.sort().join() === 'App header,Settings - Full');
+  card.children.pop(); page2.children.pop();
 }
 console.log(`${n}/${n} passed`);

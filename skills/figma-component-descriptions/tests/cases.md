@@ -338,3 +338,9 @@ Assert: sources are the kind's APG pattern and HTML-AAM (else WAI-ARIA 1.2, else
 Assert the negative: a label part in only some variants, or one a boolean hides, names nothing and the gap stays; `State layer` with no row still asks for its kind.
 Recorded: 2026-12-08, from reports 5d6dd555 (nine of a project's inputs had no Name line) and d75252a5 (a static chip got filter-chip lines).
 Runs: node tests/test-engines.mjs — the nested-label and Kind `none` assertions, each with a planted control.
+
+## D29 · A cited layer or screen name is checked against the component's layers and the file's frames — *executed* 2026-12-09
+Fixture: `Card` holding a `Content header` frame, and a top-level `Settings - Empty` frame on its page.
+Assert: a description citing `Content header` and `Settings - Empty` reports nothing; one citing `App header` and `Settings - Full` (both renamed since) reports both in `unknownNames`.
+Negative: before, a correct backticked layer name was reported and a renamed one could not be told apart; a screen's name was never checked (reports 8afe16f8, 6b30dc65).
+Runs: node tests/test-verify.mjs, the two D29 assertions; control: without the layers and frames, the first fails.

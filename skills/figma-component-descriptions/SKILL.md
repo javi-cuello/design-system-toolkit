@@ -5,7 +5,7 @@ description: Write and apply high-quality descriptions to Figma design system co
 
 # Figma Component Descriptions
 
-**Version 1.27.0** — history in CHANGELOG.md.
+**Version 1.27.1** — history in CHANGELOG.md.
 
 This skill writes the descriptions of the components in a Figma library and applies them through the Figma bridge, or the official Figma MCP. A public component gets the full structured form. A private part gets a compact form of one or two sentences. Scripts read the file, generate the Behaviour, Composition and Accessibility lists, write the text and check it. Use it to document, fill in, audit or review component descriptions; auditing how a component is built is `figma-components-audit`'s job.
 
@@ -64,7 +64,7 @@ Every Figma call below is a script in `scripts/`, sent whole as the `figma_execu
 | Duplicate | One text, whitespace and case aside, on differently named components. Check whether it names axes the receiving component lacks. Read for near matches yourself. | `duplicates` |
 | False fixity | A claim the component is fixed or not customisable, on one with properties or an exposed `SLOT`. The interface wins. | `falseFixity` (English only) |
 | Stale axis reference | An axis, prop or value the description names but the interface lacks, or an interface axis it never mentions. | Reading |
-| Stale name | A backticked name matching no component, property or option in the file, as after a rename. | `unknownNames` |
+| Stale name | A backticked name matching no component, property or option in the file, no layer inside the component and no top-level frame, as after a rename. | `unknownNames` |
 | Interface defect | A misspelled axis name, or an axis with only one option. Never document it as a feature: leave it out or quote it verbatim. | Reading |
 
 A virtual set's members are left out of `duplicates`, since they share their text on purpose. Report every finding with the summary, whatever the rewrite does.

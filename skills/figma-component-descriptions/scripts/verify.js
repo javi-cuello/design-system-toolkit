@@ -142,12 +142,28 @@ if (CONFIG.separator) {
     for (const r of rests) r.split(CONFIG.separator).map(x => x.trim()).filter(Boolean).forEach(x => known.add(x));
   }
 }
+// The file's top-level frames, by name: a description may cite a reference screen
+// (`Settings - Empty`), and a screen renamed since goes stale as a component does.
+const frames = new Set();
+for (const page of figma.root.children) for (const c of page.children || []) {
+  try { if (c.type === "FRAME" || c.type === "SECTION") frames.add(c.name); } catch (e) { /* a broken layer: no name to cite */ }
+}
+// The subject's own layers, by name: a description may cite a part inside it (`Content header`),
+// and one renamed since is stale. A layer whose name cannot be read (a broken instance) is skipped.
+const layersOf = (n) => {
+  const s = new Set();
+  let all = [];
+  try { all = n.findAll(() => true); } catch (e) { return s; }
+  for (const x of all) { try { s.add(x.name); } catch (e) { /* broken: nothing to cite */ } }
+  return s;
+};
 // Capitalised or internal-prefixed names only: icon names are lowercase and usually live
 // in another library, and a slash with no spaces around it is a token path, not a name.
-const unknownNamesIn = (md) => [...new Set([...(md || "").matchAll(/`([^`]+)`/g)]
+// A name is known when the file defines it, or it is a frame of the file or a layer of the subject.
+const unknownNamesIn = (md, own = new Set()) => [...new Set([...(md || "").matchAll(/`([^`]+)`/g)]
   .map(m => m[1].trim())
   .filter(t => /^[A-Z_]/.test(t) && !/^[A-Za-z]+\/\S/.test(t))
-  .filter(t => !t.split(/\s*[=,]\s*/).every(p => known.has(p))))];
+  .filter(t => !t.split(/\s*[=,]\s*/).every(p => known.has(p) || frames.has(p) || own.has(p))))];
 
 // Compact tier, derived (SKILL.md step 2a's second trigger). A published component that is
 // only ever nested inside other components ON ITS OWN PAGE is published so its parent receives
@@ -245,7 +261,7 @@ for (const page of figma.root.children) {
     const md = textOf(n);
     const compact = isCompactTier(n);
 
-    const stale = unknownNamesIn(md);
+    const stale = unknownNamesIn(md, layersOf(n));
     if (stale.length) unknownNames.push({ page: page.name, name: n.name, names: stale });
 
     // Step 4's duplicates and false fixity, on every described subject of either tier. A hit is
