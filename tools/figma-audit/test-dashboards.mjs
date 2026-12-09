@@ -34,7 +34,9 @@ const slow = Number(process.env.FAKE_SLOW || 0), born = Date.now();
 const h = (q, r) => {
   if (Date.now() - born < slow) { q.socket.destroy(); return; }
   if (q.url === '/alive') return r.end(JSON.stringify({ ok: true, busy: process.env.FAKE_BUSY === '1' }));
-  if (q.url === '/echo') return r.end(JSON.stringify({ host: q.headers.host, origin: q.headers.origin || null, method: q.method }));
+  if (q.url === '/echo') return r.end(JSON.stringify({ host: q.headers.host, origin: q.headers.origin || null, method: q.method, label: q.headers['x-dashboard-label'] || null, connection: q.headers['proxy-connection'] || null }));
+  // half an answer, then gone (a crash mid-answer)
+  if (q.url === '/half') { r.writeHead(200, { 'Content-Type': 'text/plain' }); r.write('half'); return setTimeout(() => process.exit(3), 100); }
   if (q.url === '/redir') { r.writeHead(302, { Location: 'http://127.0.0.1:' + port + '/x' }); return r.end(); }
   r.end(JSON.stringify({ status: 'ok', pid: process.pid }));
 };
@@ -176,7 +178,9 @@ const via = (method, p, { label = 'quiet', origin, site, mode } = {}) => ask(met
 ok('quiet idles out before the relay case', await until(() => !svc.live.has('quiet')));
 const qf = forksOf('quiet').length;
 r = await via('GET', '/echo');
-ok('its address starts a stopped dashboard and relays to it, as if asked there', r.code === 200 && r.j.host === `127.0.0.1:${svc.live.get('quiet').port}` && forksOf('quiet').length === qf + 1, r.t);
+ok('its address starts a stopped dashboard and relays to it, as if asked there, saying which project it is meant for', r.code === 200 && r.j.host === `127.0.0.1:${svc.live.get('quiet').port}` && r.j.label === 'quiet' && forksOf('quiet').length === qf + 1, r.t);
+r = await new Promise((ok2) => { const q = http.request({ host: '127.0.0.1', port: front, path: '/echo', headers: { host: `quiet.localhost:${front}`, connection: 'proxy-connection', 'proxy-connection': 'x' } }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => ok2(JSON.parse(t))); }); q.end(); });
+ok('a header for one connection only is not passed on', r.connection === null, JSON.stringify(r));
 r = await via('POST', '/echo', { origin: `http://quiet.localhost:${front}` });
 ok('a post from its own origin is relayed with the dashboard\'s own origin', r.code === 200 && r.j.method === 'POST' && r.j.origin === `http://127.0.0.1:${svc.live.get('quiet').port}`, r.t);
 r = await via('POST', '/echo', { origin: 'http://evil.example' });
@@ -189,9 +193,17 @@ r = await via('GET', '/echo', { site: 'cross-site', mode: 'navigate' });
 ok('a link from another site to the page is let through', r.code === 200);
 r = await via('GET', '/redir');
 ok('a redirect the dashboard answers comes back under the address', r.code === 302 && r.headers.location === `http://quiet.localhost:${front}/x`, r.headers.location);
+// a dashboard that ends mid-answer ends the page's request too, never leaves it hanging
+const ended = await new Promise((ok2) => {
+  const q = http.request({ host: '127.0.0.1', port: front, path: '/half', headers: { host: `quiet.localhost:${front}` } }, (res) => { res.on('data', () => {}); res.on('end', () => ok2('end')); res.on('error', () => ok2('error')); res.on('aborted', () => ok2('aborted')); });
+  q.on('error', () => ok2('error')); q.end(); setTimeout(() => ok2('hung'), 5000);
+});
+ok('a dashboard gone mid-answer ends the relayed answer', ended !== 'hung', ended);
+await until(() => !svc.live.has('quiet'));
 r = await via('GET', '/echo', { label: 'nope' });
 ok('an address no project has is refused by name', r.code === 404 && /no project nope/.test(r.j.error));
 // a restart from the address: stopped, started again, the page sent to its site
+await via('GET', '/echo');
 const before1 = svc.live.get('quiet').child.pid, qr = forksOf('quiet').length;
 r = await via('GET', '/_restart');
 ok('its address restarts the dashboard and sends the page to its site', r.code === 302 && r.headers.location === `http://quiet.localhost:${front}/` && svc.live.get('quiet') && svc.live.get('quiet').child.pid !== before1 && forksOf('quiet').length === qr + 1, `${r.code} ${r.t} ${JSON.stringify(forksOf('quiet'))}`);
@@ -207,6 +219,13 @@ ok('?now restarts it anyway', r.code === 302 && svc.live.get('busy').child.pid !
 await via('GET', '/echo', { label: 'byhand' });
 r = await via('GET', '/_restart', { label: 'byhand' });
 ok('one the front door did not start is not restarted from here, and says where', r.code === 409 && /not started by the front door/.test(r.j.error), r.t);
+// an adopted service that goes away: its address is not left pointing at it
+await new Promise((r2) => hand.close(r2));
+r = await via('GET', '/echo', { label: 'byhand' });
+r = await via('GET', '/echo', { label: 'byhand' });
+ok('an adopted service gone, the next request through its address starts the project\'s own', r.code === 200 && forksOf('byhand').length === 1, `${r.code} ${r.t} ${JSON.stringify(forksOf('byhand'))}`);
+ok('a host name no label can be is refused', (await ask('GET', '/', { host: `Bad_Label.localhost:${front}` })).code === 421 && (await ask('GET', '/', { host: `xn--abc.localhost:${front}` })).code === 421);
+await via('GET', '/echo');
 r = await ask('GET', '/');
 ok('the front page offers a restart for each running one', r.t.includes(`href="http://quiet.localhost:${front}/_restart"`), r.t);
 ok('the front page links each project to its address', r.t.includes(`href="http://quiet.localhost:${front}/"`), r.t);
@@ -262,6 +281,10 @@ kids.add(real);
 let said = false, log = '';
 real.on('message', (m) => { if (m && m.idleExit) said = true; });
 real.stdout.on('data', (c) => { log += c; }); real.stderr.on('data', (c) => { log += c; });
+// a request the relay meant for another project is refused, never acted on these records
+await until(() => /figma audit\s+http/.test(log) || real.exitCode !== null, 20000);
+const wrong = await new Promise((ok2) => { const q = http.request({ host: '127.0.0.1', port, path: '/alive', headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, 'x-dashboard-label': 'another' } }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => ok2({ code: res.statusCode, t })); }); q.on('error', (e) => ok2({ code: 0, t: e.message })); q.end(); });
+ok('the dashboard refuses a request meant for another project', wrong.code === 421 && /wrong_project/.test(wrong.t), JSON.stringify(wrong));
 const code = await Promise.race([new Promise((res) => real.on('exit', (c) => res(c))), sleep(60000).then(() => 'timeout')]);
 ok('server.mjs --idle-exit tells its parent, then exits with the idle code', said && code === 75 && /idle \d+ min: stopping/.test(log), `${code} ${said}\n${log}`);
 

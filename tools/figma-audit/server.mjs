@@ -62,7 +62,7 @@ import { createRequire } from "node:module";
 import { isFigmaOrigin } from "../shared/origin.mjs";
 import { kbConstant } from "../shared/kb-facts.mjs";
 import { askIdle, hold, held, inProgress, restartWhenStale } from "../shared/stale-self.mjs";
-import { onDemand, IDLE_CODE } from "./dashboards.mjs";
+import { onDemand, IDLE_CODE, LABEL_HEADER } from "./dashboards.mjs";
 import { boundBy } from "./bound.mjs";
 import { decoder, MAX_MESSAGE } from "./frames.mjs";
 // The store's own resolver, so a stored spec becomes a tree here exactly as
@@ -886,6 +886,8 @@ const server = createServer(held(async (req, res) => {
     // rebinds its own name to 127.0.0.1 sends its own Host, and without this
     // could read the record, since a same-origin GET carries no Origin.
     if (!LOCAL_HOST(req.headers.host)) return json(res, 421, { error: "wrong_host" });
+    // relayed from a project's address (dashboards.mjs): meant for another project, refused, never acted on these records
+    { const meant = req.headers[LABEL_HEADER]; if (meant && meant !== LABEL) return json(res, 421, { error: "wrong_project", hint: `this dashboard is ${LABEL}'s, and the request was meant for ${meant}'s: open it again` }); }
     if (!sameOrigin(req)) {
       // /health is the exception: the Figma plugin probes it from its own
       // sandbox origin before opening the socket.

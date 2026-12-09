@@ -7,6 +7,7 @@ import { project, shows, language, codeAudit, systems } from '../lib/project.js'
 import { meta, icons, iconLibrary, assetGroups, snapshot, componentGroups, collectionPages, slug } from '../lib/snapshot.js';
 import { base, date } from '../lib/format.js';
 import { platformLabel } from '../dashboard/labels.js';
+import { HOSTNAME } from '../../../figma-audit/dashboards.mjs';
 
 interface Props {
   title: string;
@@ -119,7 +120,7 @@ import frameScript from '../../../../stock-ui/frame.js?raw';
              on a published site the script swaps it for the sibling's Worker. */
           <nav class="masthead__systems segmented" aria-label="Design system" data-systems>
             {systems.map((s) => (s.current || s.port
-              ? <a class="seg" href={s.current ? base + '/' : `http://${s.label}.localhost:9220/`} data-system={s.label} aria-current={s.current ? 'true' : undefined}>{s.system}</a>
+              ? <a class="seg" href={s.current ? base + '/' : HOSTNAME.test(s.label) ? `http://${s.label}.localhost:9220/` : `http://127.0.0.1:9220/open/${encodeURIComponent(s.label)}`} data-system={s.label} aria-current={s.current ? 'true' : undefined}>{s.system}</a>
               : <span class="seg" data-system={s.label}>{s.system}</span>))}
           </nav>
         ) : <a class="masthead__brand" href={base + '/'}>{project.name}</a>}

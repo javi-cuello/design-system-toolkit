@@ -29,6 +29,7 @@ import { parityMode, libraryOf } from '../parity/project.mjs';
 import { codeComponents, compare } from '../shared/code-inventory.mjs';
 import { officials, readings, behind, figmaBrief, same, switchTo, PENDING } from '../component-contract/official.mjs';
 import { samePath } from '../shared/real-path.mjs';
+import { HOSTNAME } from '../figma-audit/dashboards.mjs';
 import { namingFault, NAMING, FRAMEWORKS } from '../component-contract/to-markup.mjs';
 
 const require = createRequire(import.meta.url);
@@ -102,7 +103,7 @@ function docsOf(where, label) {
   const pages = {};
   for (const p of JSON.parse(fs.readFileSync(index, 'utf8')).components || []) for (const s of p.sets || []) if (s.path) pages[s.name] = `components/${s.path}/`;
   // the project's address, which the dashboards' front door relays to its dashboard, started if stopped (dashboards.mjs)
-  return { url: /^[a-z0-9][a-z0-9-]*$/.test(label) ? `http://${label}.localhost:9220/` : `http://127.0.0.1:9220/open/${encodeURIComponent(label)}?to=`, pages };
+  return { url: HOSTNAME.test(label) ? `http://${label}.localhost:9220/` : `http://127.0.0.1:9220/open/${encodeURIComponent(label)}?to=`, pages };
 }
 
 /* What a snapshot holds, by its paths: the contracts, the tokens a part may take, the icons, and each component's preview. */
