@@ -6,7 +6,10 @@
  * --idle-exit). A project whose block says `publish` stays on: it builds and publishes its site when its inputs
  * change, which nothing would do while it was stopped.
  *
- *   http://127.0.0.1:9220/               the projects, each a link to open
+ *   http://<label>.localhost:9220/       the project's site at an address that never moves: relayed to its dashboard
+ *                                        wherever it runs, started if stopped (macOS, browsers and node resolve
+ *                                        *.localhost to this machine; each project is its own origin)
+ *   http://127.0.0.1:9220/               the projects, each a link to its address
  *   http://127.0.0.1:9220/open/<label>   started if stopped, then sent to its Audits page, or with ?to=<page> to that
  *                                        page of its site (?to= alone: the site's home)
  *   POST /start/<label>                  started if stopped; answers { port }
@@ -82,6 +85,7 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
   let projects = discover();
   const live = new Map(); // label → { child, port, up, going, failed, trying, gone, code }
   const kids = new Set();
+  const adopted = new Map(); // label → { port, at }: a service it did not start, found answering for the project
   let stopping = false;
   const portsFor = async (p) => {
     if (p.publish) return [p.port];
@@ -132,10 +136,13 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
       }
       return was.up;
     }
+    // (a service adopted a moment ago is taken again without the listing: a page's every asset asks, through the relay)
+    const kept = adopted.get(p.label);
+    if (kept && Date.now() - kept.at < 30000) return Promise.resolve(kept.port);
     let other = null; try { other = serving(p.data); } catch { /* no listing: started as if none */ }
     // adopted only once it answers for this project (a process the listing still shows may be dying, or run old code)
     if (other && other.port) return isOurs(Number(other.port), p.label).then((said) => {
-      if (said === 'ours') return Number(other.port);
+      if (said === 'ours') { adopted.set(p.label, { port: Number(other.port), at: Date.now() }); return Number(other.port); }
       if (said === 'unsure') throw new Error(`a service${other.pid ? ` (pid ${other.pid})` : ''} serves ${p.label}'s records on port ${other.port} and does not say it is ${p.label}'s (older code, or busy): open it there, or stop it and open this again`);
       return startNew(p);
     });
@@ -171,9 +178,38 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const send = (res, status, body, type = 'application/json') => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
-  const server = http.createServer(async (req, res) => {
+  // a project's address: its label as a host name under .localhost, or null where the label cannot be one
+  const addressOf = (label, host) => (/^[a-z0-9][a-z0-9-]*$/.test(label) ? `http://${label}.localhost:${(host.match(/:(\d+)$/) || [])[1] || front}` : null);
+  /* The project's site relayed: every request to http://<label>.localhost:<front>/ goes to its dashboard, started if it is
+     stopped, as if made there (its Host and Origin the dashboard's own, so its own checks hold), and a redirect it answers
+     comes back under the address. The origin check is made here instead: a request another site made is refused but
+     for a navigation (a link to the page); its fetches and posts never reach the dashboard. */
+  const relay = async (req, res, label, host) => {
+    const self = `http://${host}`;
+    if (req.headers.origin && req.headers.origin !== self) return send(res, 403, { error: 'cross_origin' });
+    if (req.headers['sec-fetch-site'] === 'cross-site' && req.headers['sec-fetch-mode'] !== 'navigate') return send(res, 403, { error: 'cross_site' });
+    let p = projects.find((x) => x.label === label);
+    if (!p) p = (projects = discover()).find((x) => x.label === label);
+    if (!p) return send(res, 404, { error: `no project ${label} with a port in its project block` });
+    let port; try { port = await start(p); } catch (e) { return send(res, 502, { error: e.message }); }
+    const target = `http://127.0.0.1:${port}`;
+    const headers = { ...req.headers, host: `127.0.0.1:${port}` };
+    if (headers.origin) headers.origin = target;
+    if (headers.referer) headers.referer = headers.referer.split(self).join(target);
+    const up = http.request({ host: '127.0.0.1', port, method: req.method, path: req.url, headers }, (r) => {
+      const h = { ...r.headers };
+      if (h.location) h.location = h.location.split(target).join(self);
+      res.writeHead(r.statusCode, h);
+      r.pipe(res);
+    });
+    up.on('error', (e) => { if (!res.headersSent) send(res, 502, { error: `${label}'s dashboard on port ${port}: ${e.message}` }); else res.destroy(); });
+    req.pipe(up);
+  };
+  const handle = async (req, res) => {
     // only requests addressed to this machine: a site rebinding its name to 127.0.0.1 sends its own Host
-    const host = req.headers.host || '';
+    const host = (req.headers.host || '').toLowerCase();
+    const sub = host.match(/^([a-z0-9][a-z0-9-]*)\.localhost(?::\d+)?$/);
+    if (sub) return relay(req, res, sub[1], host);
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return send(res, 421, { error: 'wrong_host' });
     const url = new URL(req.url, 'http://localhost');
     // which checkout's dashboards these are: a tool in another checkout (a worktree) asks before starting one it would refuse
@@ -181,7 +217,7 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
     if (url.pathname === '/') {
       projects = discover();
       const state = (e) => (!e ? '' : e.going ? ' · stopping' : e.trying ? ' · starting' : e.failed ? ' · not answering' : ` · running on ${e.port}`);
-      const rows = projects.map((p) => `<li><a href="/open/${encodeURIComponent(p.label)}">${esc(p.label)}</a> · ${p.port}${state(live.get(p.label))}</li>`).join('');
+      const rows = projects.map((p) => `<li><a href="${esc(addressOf(p.label, host) ? `${addressOf(p.label, host)}/` : `/open/${encodeURIComponent(p.label)}`)}">${esc(p.label)}</a> · ${p.port}${state(live.get(p.label))}</li>`).join('');
       return send(res, 200, `<!doctype html><meta charset="utf-8"><title>Dashboards</title><ul>${rows}</ul>`, 'text/html; charset=utf-8');
     }
     // the system MCP, its dashboard gone, comes back here by DOCS_URL's port: the project whose own port it is
@@ -210,18 +246,23 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
       const to = url.searchParams.get('to');
       // (a path of its site, with its query: never another host, never up out of the site)
       const page = to === null ? 'audits/' : /^([\w\-%][\w\-./%]*)?(\?[\w\-=&.%+,:]*)?$/.test(to) && !to.includes('..') && !/%2e|%2f|%5c/i.test(to) ? to : 'audits/';
-      res.writeHead(302, { Location: `http://127.0.0.1:${port}/${page}` }); return res.end();
+      // (to its address, which stays put; a label that cannot be a host name, to its port)
+      res.writeHead(302, { Location: `${addressOf(p.label, host) || `http://127.0.0.1:${port}`}/${page}` }); return res.end();
     } catch (e) { return send(res, 502, { error: e.message }); }
-  });
+  };
+  const server = http.createServer(handle);
+  // and [::1]: <label>.localhost may resolve there first (9220 is outside the range a console MCP takes)
+  const server6 = http.createServer(handle);
+  server6.on('error', (e) => err(`dashboards front door on [::1]:${front}: ${e.message}; 127.0.0.1 only`));
   server.on('error', (e) => {
     err(`dashboards front door on ${front}: ${e.message}${e.code === 'EADDRINUSE' ? '; trying again in 30 s' : ''}`);
     if (e.code === 'EADDRINUSE' && !stopping) setTimeout(() => { if (!stopping) server.listen(front, '127.0.0.1'); }, 30000).unref();
   });
-  server.listen(front, '127.0.0.1', () => log(`dashboards     http://127.0.0.1:${front}/ (each started when opened, stopped when idle)`));
+  server.listen(front, '127.0.0.1', () => { server6.listen(front, '::1'); log(`dashboards     http://127.0.0.1:${front}/, each project at http://<label>.localhost:${front}/ (started when opened, stopped when idle)`); });
 
   return {
     kids, server, live,
     start: (label) => { const p = (projects = discover()).find((x) => x.label === label); return p ? start(p) : Promise.reject(new Error(`no project ${label}`)); },
-    stop() { stopping = true; clearInterval(look); server.close(); for (const c of kids) c.kill(); },
+    stop() { stopping = true; clearInterval(look); server.close(); server6.close(); for (const c of kids) c.kill(); },
   };
 }

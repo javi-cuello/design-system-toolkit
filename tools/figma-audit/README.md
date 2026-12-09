@@ -30,7 +30,7 @@ To add a project, give its context document a free port from 9223 to 9232:
 {"name": "Acme", "phase": "design", "port": 9232}
 ```
 
-Open it from `http://127.0.0.1:9220/`, which lists the projects. A dashboard starts when it is opened or a tool needs it. It stops after 10 idle minutes, which keeps the bridge's ports free for drawing. A project whose block says `publish` stays on.
+Open it at its address, `http://<label>.localhost:9220/`, which stays put. `http://127.0.0.1:9220/` lists the projects. A dashboard starts when it is opened or a tool needs it. It stops after 10 idle minutes, which keeps the bridge's ports free for drawing. A project whose block says `publish` stays on.
 
 Then open Figma, run the Desktop Bridge plugin in the library, and press **Audit**. A plugin already running finds a service started after it within 10 s, through its `/health` discovery. The port rules are under [Adding a project](REFERENCE.md#adding-a-project-the-port).
 
@@ -55,7 +55,7 @@ node tools/figma-audit/check-services.mjs
 | File | Job |
 |---|---|
 | `server.mjs` | the service: API, Figma bridge, docs build |
-| `dashboards.mjs` | `--all`: each dashboard started on demand, through the front door on port 9220 |
+| `dashboards.mjs` | `--all`: each dashboard started on demand, through the front door on port 9220, which relays each project's address |
 | `providers.mjs` | the model providers the chat and judgement call: Anthropic, else OpenAI |
 | `frames.mjs` | the WebSocket transport |
 | `rows.mjs` | the record's one writer |

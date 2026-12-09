@@ -115,11 +115,11 @@ import frameScript from '../../../../stock-ui/frame.js?raw';
       <header class="masthead" data-masthead>
         {systems.length ? (
           /* A repo of several design systems: one docs site each, and this switch between
-             them in place of the name. A sibling's address is its local dashboard, opened through the dashboards' front door, which starts it (127.0.0.1:9220, tools/figma-audit/dashboards.mjs);
+             them in place of the name. A sibling's address is its local one, http://<label>.localhost:9220/, which the dashboards' front door relays to its dashboard, started if stopped (tools/figma-audit/dashboards.mjs);
              on a published site the script swaps it for the sibling's Worker. */
           <nav class="masthead__systems segmented" aria-label="Design system" data-systems>
             {systems.map((s) => (s.current || s.port
-              ? <a class="seg" href={s.current ? base + '/' : `http://127.0.0.1:9220/open/${encodeURIComponent(s.label)}`} data-system={s.label} aria-current={s.current ? 'true' : undefined}>{s.system}</a>
+              ? <a class="seg" href={s.current ? base + '/' : `http://${s.label}.localhost:9220/`} data-system={s.label} aria-current={s.current ? 'true' : undefined}>{s.system}</a>
               : <span class="seg" data-system={s.label}>{s.system}</span>))}
           </nav>
         ) : <a class="masthead__brand" href={base + '/'}>{project.name}</a>}
@@ -530,12 +530,16 @@ import frameScript from '../../../../stock-ui/frame.js?raw';
         another project's answers, and only while the front door answers: a published copy, a hand-started service's
         gap or a machine without the front door stays put. */}
     <script is:inline define:vars={{ me: project.id }}>{`
-      if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+      // at its address (<label>.localhost), every request goes through the front door, which starts the dashboard
+      // again itself: there the page only asks, to keep it up while shown
+      const relayed = location.hostname.endsWith('.localhost');
+      if (relayed || location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
         let seen = false;
         const door = 'http://' + location.hostname + ':9220';
         const back = () => fetch(door + '/checkout', { mode: 'no-cors' }).then(() => { location.href = door + '/open/' + encodeURIComponent(me) + '?to=' + encodeURIComponent(location.pathname.slice(1) + location.search); }, () => {});
         const alive = (always) => {
           if (!always && document.visibilityState !== 'visible') return;
+          if (relayed) return void fetch('/alive', { cache: 'no-store' }).catch(() => {});
           fetch('/alive', { cache: 'no-store' }).then((r) => r.json()).then((j) => {
             if (j && j.label === me) seen = !!j.onDemand;
             else if (j && j.label) back();

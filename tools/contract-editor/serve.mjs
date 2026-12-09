@@ -101,8 +101,8 @@ function docsOf(where, label) {
   if (!where.port || !fs.existsSync(index)) return null;
   const pages = {};
   for (const p of JSON.parse(fs.readFileSync(index, 'utf8')).components || []) for (const s of p.sets || []) if (s.path) pages[s.name] = `components/${s.path}/`;
-  // through the dashboards' front door, which starts the project's dashboard and sends the page to it (dashboards.mjs)
-  return { url: `http://127.0.0.1:9220/open/${encodeURIComponent(label)}?to=`, pages };
+  // the project's address, which the dashboards' front door relays to its dashboard, started if stopped (dashboards.mjs)
+  return { url: /^[a-z0-9][a-z0-9-]*$/.test(label) ? `http://${label}.localhost:9220/` : `http://127.0.0.1:9220/open/${encodeURIComponent(label)}?to=`, pages };
 }
 
 /* What a snapshot holds, by its paths: the contracts, the tokens a part may take, the icons, and each component's preview. */

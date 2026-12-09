@@ -31,7 +31,12 @@ fs.writeFileSync(FAKE, `
 import http from 'node:http';
 const a = process.argv.slice(2), port = Number(a[a.indexOf('--port') + 1]), idle = a.includes('--idle-exit') ? Number(a[a.indexOf('--idle-exit') + 1]) : 0;
 const slow = Number(process.env.FAKE_SLOW || 0), born = Date.now();
-const h = (q, r) => { if (Date.now() - born < slow) { q.socket.destroy(); return; } r.end(JSON.stringify({ status: 'ok', pid: process.pid })); };
+const h = (q, r) => {
+  if (Date.now() - born < slow) { q.socket.destroy(); return; }
+  if (q.url === '/echo') return r.end(JSON.stringify({ host: q.headers.host, origin: q.headers.origin || null, method: q.method }));
+  if (q.url === '/redir') { r.writeHead(302, { Location: 'http://127.0.0.1:' + port + '/x' }); return r.end(); }
+  r.end(JSON.stringify({ status: 'ok', pid: process.pid }));
+};
 const s = http.createServer(h), s6 = http.createServer(h);
 s.on('error', () => process.exit(1)); s6.on('error', () => {});
 s.listen(port, '127.0.0.1', () => s6.listen(port, '::1'));
@@ -82,8 +87,8 @@ const svc = onDemand({
 await new Promise((r) => (svc.server.listening ? r() : svc.server.once('listening', r)));
 const forksOf = (label) => forks.filter((f) => f[0] === label);
 
-const ask = (method, p, { host = `127.0.0.1:${front}`, origin, site } = {}) => new Promise((ok2, fail) => {
-  const req = http.request({ host: '127.0.0.1', port: front, method, path: p, headers: { host, ...(origin && { origin }), ...(site && { 'sec-fetch-site': site }) } }, (res) => {
+const ask = (method, p, { host = `127.0.0.1:${front}`, origin, site, mode } = {}) => new Promise((ok2, fail) => {
+  const req = http.request({ host: '127.0.0.1', port: front, method, path: p, headers: { host, ...(origin && { origin }), ...(site && { 'sec-fetch-site': site }), ...(mode && { 'sec-fetch-mode': mode }) } }, (res) => {
     let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(t); } catch {} ok2({ code: res.statusCode, j, t, headers: res.headers }); });
   });
   req.on('error', fail); req.end();
@@ -97,7 +102,7 @@ let r = await ask('POST', '/start/quiet');
 ok('a start answers its own port once the dashboard answers', r.code === 200 && r.j.port === pb, r.t);
 ok('a project started on demand is given the idle stop', forksOf('quiet').some((f) => f[2] === '--idle-exit' && f[3] === '1500'), JSON.stringify(forks));
 r = await ask('GET', '/open/quiet');
-ok('opening a running one sends the page to its Audits page without starting another', r.code === 302 && r.headers.location === `http://127.0.0.1:${pb}/audits/` && forksOf('quiet').length === 1, `${r.code} ${r.headers.location} ${JSON.stringify(forks)}`);
+ok('opening a running one sends the page to its Audits page, at its address, without starting another', r.code === 302 && r.headers.location === `http://quiet.localhost:${front}/audits/` && forksOf('quiet').length === 1, `${r.code} ${r.headers.location} ${JSON.stringify(forks)}`);
 r = await ask('GET', '/');
 ok('the front page lists each project and says which run, and where', new RegExp(`quiet</a> · \\d+ · running on ${pb}`).test(r.t) && /held<\/a> · \d+<\/li>/.test(r.t), r.t);
 r = await ask('GET', `/reopen/${pb}`);
@@ -164,6 +169,28 @@ r = await ask('GET', '/open/quiet?to=components/button/');
 ok('an /open with a page of the site lands on it', /\/components\/button\/$/.test(r.headers.location || ''), r.headers.location);
 r = await ask('GET', '/open/quiet?to=//evil.example/x');
 ok('an /open with anything but a relative path lands on the Audits page', /:\d+\/audits\/$/.test(r.headers.location || ''), r.headers.location);
+// the project's address: its site relayed to its dashboard, wherever it runs, started if stopped
+const via = (method, p, { label = 'quiet', origin, site, mode } = {}) => ask(method, p, { host: `${label}.localhost:${front}`, origin, site, mode });
+ok('quiet idles out before the relay case', await until(() => !svc.live.has('quiet')));
+const qf = forksOf('quiet').length;
+r = await via('GET', '/echo');
+ok('its address starts a stopped dashboard and relays to it, as if asked there', r.code === 200 && r.j.host === `127.0.0.1:${svc.live.get('quiet').port}` && forksOf('quiet').length === qf + 1, r.t);
+r = await via('POST', '/echo', { origin: `http://quiet.localhost:${front}` });
+ok('a post from its own origin is relayed with the dashboard\'s own origin', r.code === 200 && r.j.method === 'POST' && r.j.origin === `http://127.0.0.1:${svc.live.get('quiet').port}`, r.t);
+r = await via('POST', '/echo', { origin: 'http://evil.example' });
+ok('a post from another site is refused before it reaches the dashboard', r.code === 403);
+r = await via('POST', '/echo', { origin: `http://held.localhost:${front}` });
+ok('a post from another project\'s address is refused too (each project its own origin)', r.code === 403);
+r = await via('GET', '/echo', { site: 'cross-site', mode: 'cors' });
+ok('a fetch another site made is refused', r.code === 403);
+r = await via('GET', '/echo', { site: 'cross-site', mode: 'navigate' });
+ok('a link from another site to the page is let through', r.code === 200);
+r = await via('GET', '/redir');
+ok('a redirect the dashboard answers comes back under the address', r.code === 302 && r.headers.location === `http://quiet.localhost:${front}/x`, r.headers.location);
+r = await via('GET', '/echo', { label: 'nope' });
+ok('an address no project has is refused by name', r.code === 404 && /no project nope/.test(r.j.error));
+r = await ask('GET', '/');
+ok('the front page links each project to its address', r.t.includes(`href="http://quiet.localhost:${front}/"`), r.t);
 ok('another host is refused', (await ask('GET', '/open/quiet', { host: 'evil.example' })).code === 421);
 ok('an unknown project is refused by name', ((x) => x.code === 404 && /no project nope/.test(x.j.error))(await ask('POST', '/start/nope')));
 ok('a start from another site is refused', (await ask('POST', '/start/quiet', { origin: 'http://evil.example' })).code === 403);

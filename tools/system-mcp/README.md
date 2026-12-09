@@ -54,7 +54,9 @@ In the Claude app, `~/Library/Application Support/Claude/claude_desktop_config.j
       }
     }
 
-A dashboard stopped when idle is started again through `http://127.0.0.1:9220/`. On this machine the server knows the project by its label (`DOCS_PROJECT`, else the one whose port `DOCS_URL` names), never by the port. Deployed, `DOCS_URL` is the site's address. The server needs nothing else.
+On this machine, point `DOCS_URL` at the project's address, `http://<label>.localhost:9220`. The dashboards' front door starts its dashboard when stopped, and relays to it wherever it runs. A port address still works: the server knows the project by its label (`DOCS_PROJECT`, else the one whose port `DOCS_URL` names), never by the port.
+
+Deployed, `DOCS_URL` is the site's address. The server needs nothing else.
 
 ## Before and after generating
 
