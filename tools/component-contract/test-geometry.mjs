@@ -72,6 +72,10 @@ const coarse = copy(dotted0); coarse.variants[0].children[3].paths = [{ windingR
 const moved = copy(dotted0); moved.variants[0].children[3].paths = [{ windingRule: 'NONZERO', data: 'M 320 160 C 320 248.41 248.37 320 160 320 Z' }];
 ok('(c) a vector\'s paths held at six decimals against the same points at two are no row; a point a hundredth off still is',
   !geometry(coarse, fine).some((r) => /\.paths$/.test(r.at)) && geometry(coarse, moved).some((r) => /\.paths$/.test(r.at)), JSON.stringify(geometry(coarse, fine)));
+// (2026-12-10: a drawn size read at six decimals, 287.98999, is one step of the walk's rounding from a library's 288 stored
+// at two, though 0.01001 apart; two steps off is still a row)
+{ const at6 = copy(library), off2 = copy(library); at6.variants[0].children[0].w = library.variants[0].children[0].w - 0.01001; off2.variants[0].children[0].w = library.variants[0].children[0].w - 0.02;
+  ok('(e) a size read at six decimals one rounding step off is no row; two steps off is', geometry(library, at6).length === 0 && geometry(library, off2).length === 1, JSON.stringify(geometry(library, at6))); }
 const lined = copy(library); lined.variants[0].children.push({ name: 'Rule', type: 'VECTOR', w: 120, h: 0, x: 0, y: 40, index: 3, outline: 'c1c1c1c1', paths: [{ windingRule: 'NONE', data: 'M 120 0 L 0 0' }] });
 const linedBack = copy(lined); Object.assign(linedBack.variants[0].children[3], { outline: 'd2d2d2d2', paths: [{ windingRule: 'NONE', data: 'M 0 0 L 120 0' }] });
 ok('a line along its box drawn the other way round is no row', geometry(lined, linedBack).length === 0, geometry(lined, linedBack));

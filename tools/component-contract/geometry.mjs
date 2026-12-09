@@ -41,7 +41,9 @@ const r2 = (v) => +v.toFixed(2) + 0;
 export const pathsAtRead = (paths) => (Array.isArray(paths) ? paths.map((p) => (p && typeof p.data === 'string' ? { ...p, data: p.data.replace(/-?\d*\.?\d+(e-?\d+)?/g, (x) => String(r2(+x))) } : p)) : paths);
 
 const same = (a, b, tol) => {
-  if (typeof a === 'number' && typeof b === 'number') return near(a, b, tol + 1e-9);
+  // (both at the two decimals a reading keeps: the walk stores six since 0.127.0, a library snapshot taken before two, and
+  // 287.98999 against 288 is one step of the old rounding but 0.01001 apart, 2026-12-10)
+  if (typeof a === 'number' && typeof b === 'number') return near(r2(a), r2(b), tol + 1e-9);
   if (a && b && typeof a === 'object' && typeof b === 'object') return Array.isArray(a) === Array.isArray(b) && [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => same(a[k], b[k], tol));
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 };
