@@ -1,5 +1,5 @@
 {
-  "about": "What Figma does that the translation rests on. Each fact is checked (a primary source read or a probe run, with its date), derived (worked out from a documented API, not observed), believed or unchecked; a fact not checked names the check that settles it. Code that relies on one cites it as figma-fact:<id>; test-figma-facts.mjs holds every citation to an entry here. A fix's plan cites the facts its assumption rests on, under Claims.",
+  "about": "What Figma does that the translation rests on. Each fact is checked (a primary source read or a probe run, with its date), derived (worked out from a documented API, not observed), believed or unchecked; a fact not checked names the check that settles it. Code that relies on one cites it as figma-fact:<id>; test-figma-facts.mjs holds every citation to an entry here. A fact a stored-state set-aside cites (stored-state.mjs STORED_GAPS) keeps a probe, probes/<id>.mjs, run on a fresh file and again after each Figma release (node tools/component-contract/probes/probe.mjs --record), its last run in probed. One whose probe shows Figma draws the stored state after all says refuses: false, and excuses no row. A fix's plan cites the facts its assumption rests on, under Claims.",
   "facts": [
     {
       "id": "rotation-direction",
@@ -81,10 +81,17 @@
     },
     {
       "id": "hidden-children-keep-size",
-      "fact": "An auto-layout frame that hugs its contents is measured again, at its padding, when every child it holds is hidden through the plugin API: it does not keep the size it had. A library file can still hold the larger size such a frame had when its children were hidden by hand (stale).",
+      "fact": "A hugging auto-layout frame whose children are all hidden through the plugin API keeps the size it had when its last shown child was hidden; it is not measured again at its padding (two 16-wide layers hidden one after the other leave it 16 wide, its padding 0). So a library's frame stored hugging at the size its children took while shown, all of them hidden, can be drawn: hidden while it is fixed at that size and hugging after, or hidden by a boolean in an instance, it keeps that size. The claim recorded before 2026-12-09 (measured again at its padding) was wrong: Figma does not refuse that stored state.",
       "status": "checked",
-      "source": "live draw through the bridge on a trial copy, 2026-12-09 (logs ~/Projects/temp/s1-select-probe*.log): one library's select, a status frame hugging two shown 16 by 16 layers in its main, 40 by 16 in no padding; the library holds it 40 by 16 with both layers hidden, and the drawing, which hides them the same way, reads it 16 wide in 128 combinations (resized back to 40 first and hugged again: 16 too); and an empty one with padding 10 a side, library 40 by 16, drawn 20 by 20. The forum thread (forum.figma.com t/22129, Figma staff: a hug frame whose children are all hidden keeps the size it had) holds for a hide by hand, not for one through the API; no script kept",
-      "on": "2026-12-09"
+      "source": "the kept probe (probe, probed), 2026-12-09, which disproved the earlier claim; it agrees with the forum thread forum.figma.com t/22129 (Figma staff: a hug frame whose children are all hidden keeps the size it had); the select drawn 16 wide with padding 0 (live draw 2026-12-09, logs ~/Projects/temp/s1-select-probe*.log) is that size at its last hide",
+      "on": "2026-12-09",
+      "probe": "tools/component-contract/probes/hidden-children-keep-size.mjs",
+      "probed": {
+        "result": "holds: two 16 by 16 layers 8 apart, no padding, hug 40 by 16; one hidden 16 by 16, both 16 by 16 (the size at the last hide, not the padding's 0); padding 10, 60 by 36 then all hidden 36 by 36; fixed, hidden, then hugging 40 by 16; an instance whose boolean hides both 40 by 16",
+        "figma": "126.13.4",
+        "on": "2026-12-09"
+      },
+      "refuses": false
     },
     {
       "id": "emptied-instance-takes-main-size",
@@ -148,8 +155,14 @@
       "id": "slot-sublayer-refuses-links",
       "fact": "A layer inside a slot of a component cannot be linked to a component property: setting its componentPropertyReferences (characters, visible or mainComponent) throws.",
       "status": "checked",
-      "source": "the live redraw of a scratch library's panel through the bridge: each text, visible and instance swap link set on a layer under a SLOT the drawing had made threw \"in set_componentPropertyReferences: Cannot set component property references on slot sublayer\"; the plugin typings do not say so",
-      "on": "2026-11-30"
+      "source": "the kept probe (probe, probed); first in the live redraw of a scratch library's panel, 2026-11-30; the plugin typings do not say so",
+      "on": "2026-12-09",
+      "probe": "tools/component-contract/probes/slot-sublayer-refuses-links.mjs",
+      "probed": {
+        "result": "holds: a text in a slot linked to a TEXT property: threw: in set_componentPropertyReferences: Cannot set component property references on slot sublayer; to a BOOLEAN: threw: in set_componentPropertyReferences: Cannot set component property references on slot sublayer; the same text beside the slot: linked",
+        "figma": "126.13.4",
+        "on": "2026-12-09"
+      }
     },
     {
       "id": "slot-move-drops-links",
@@ -162,15 +175,27 @@
       "id": "slot-property-on-frame-drops-links",
       "fact": "A frame given a slot property (componentPropertyReferences = { slotContentId }) is accepted and keeps its node, but its sublayers' links to component properties are dropped, as a move into a slot drops them: no order of drawing yields a slot holding a linked layer.",
       "status": "checked",
-      "source": "probe through the bridge: a text linked to a TEXT property inside a frame read {} once the frame took the slot property, and an instance's text no longer followed the property; no script kept",
-      "on": "2026-12-01"
+      "source": "the kept probe (probe, probed); first by an unscripted probe, 2026-12-01",
+      "on": "2026-12-09",
+      "probe": "tools/component-contract/probes/slot-property-on-frame-drops-links.mjs",
+      "probed": {
+        "result": "holds: a linked text's references {\"characters\":\"Text#2:25\"}, after its frame took the slot property (the frame kept, FRAME) {}; a linked text moved into a slot {\"characters\":\"Text#2:25\"} then {}",
+        "figma": "126.13.4",
+        "on": "2026-12-09"
+      }
     },
     {
       "id": "line-stroke-room-not-drawable",
       "fact": "A LINE with a centre stroke takes no room in an auto layout frame including strokes in layout when drawn through the plugin API (the frame hugs to 0), whatever the order, rotation or bound stroke; a library's frame stored with that room (a 1 px divider) keeps it, its clone keeps it, but its line moved into a new frame loses it. The cause is Figma's auto layout version: the library's frame is on Legacy, where strokes in layout lays a stroked child out; under Latest, the default for new frames since July 2026, centre and outside strokes never take room and the setting reaches only the frame's own stroke. The plugin API reads and sets neither version.",
       "status": "checked",
-      "source": "probe through the bridge on a scratch library's divider: the library frame 1.00003 high, its clone 1 (0 with strokes in layout off, 1 on again), every freshly made frame 0 with a fresh or a cloned line, again 2026-12-02 in every order and for a rectangle's 4 px outside stroke; the maintainer read the library frame's Layout setting as Legacy in Figma's auto layout settings (2026-12-02); help.figma.com/hc/articles/42031586813719; the API typings hold no layout version; no script kept",
-      "on": "2026-12-01"
+      "source": "the kept probe (probe, probed), on a fresh file; help.figma.com/hc/articles/42031586813719 (\"Use auto layout with CSS Flexbox in mind\"): legacy, \"strokes were ignored by default when calculating the size of an object\", new, \"outside and center strokes are no longer counted in layout\" and the setting \"only affects the frame it's set on\"; the library frame's Layout read as Legacy by the maintainer in Figma's auto layout settings (2026-12-02), its 1 px room from unscripted probes on a scratch library (2026-12-01, 2026-12-02)",
+      "on": "2026-12-09",
+      "probe": "tools/component-contract/probes/line-stroke-room-not-drawable.mjs",
+      "probed": {
+        "result": "holds: strokes in layout on, a 1 px centre-stroked line: the frame 100 by 0; a 20 by 20 rectangle with a 4 px outside stroke: 20 by 20 (inside: 20 by 20)",
+        "figma": "126.13.4",
+        "on": "2026-12-09"
+      }
     },
     {
       "id": "mode-resolves-to-current-collection-version",
@@ -195,24 +220,42 @@
     },
     {
       "id": "space-between-lone-child-stored-centred",
-      "fact": "An auto layout frame spacing its children between, holding one child, places it at its start when drawn through the plugin API; a library's frame stored with that child centred keeps it centred, its clone too, after a relayout, with no property the API reads differing; a fresh frame alike in every one, clipping and strokes in layout included, places it at the start, with or without a hidden sibling.",
+      "fact": "An auto layout frame spacing its children between, holding one child (a hidden sibling or none), places it at its start when drawn through the plugin API. The cause is Figma's auto layout version: every frame made through the API takes the new one, where \"a single child aligns to the left in a horizontal flow or the top in a vertical flow\"; under the legacy version it \"would be centered by default\", so a library's frame still on the legacy version stores it centred, and keeps it centred, its clone too. The plugin API reads and sets neither version.",
       "status": "checked",
-      "source": "probe through the bridge on a scratch library's app bar: its 48-wide SPACE_BETWEEN frame holds a 32-wide avatar at x 8, a clone relaid keeps 8 (and centres a lone fresh frame at 8), a fresh frame with the same settings places either at 0, again with clipping and strokes in layout matched to the library's and with a hidden sibling added (2026-12-02); no script kept",
-      "on": "2026-12-02"
+      "source": "the kept probe (probe, probed), on a fresh file; help.figma.com/hc/articles/42031586813719 (\"Use auto layout with CSS Flexbox in mind\"), quoted above; an unscripted probe on a scratch library's app bar (2026-12-02): its 48-wide frame centres a 32-wide avatar at 8, a clone relaid too, a fresh frame alike in every property the API reads at 0",
+      "on": "2026-12-09",
+      "probe": "tools/component-contract/probes/space-between-lone-child-stored-centred.mjs",
+      "probed": {
+        "result": "holds: a 32 px child in a 48 px SPACE_BETWEEN frame sits at 0 across (0 with a hidden sibling) and 0 down (0), not centred at 8",
+        "figma": "126.13.4",
+        "on": "2026-12-09"
+      }
     },
     {
       "id": "instance-text-keeps-stale-measure",
-      "fact": "An auto-width text inside an instance keeps the width it was stored at; once its words are set again, Figma measures it anew, at the width the same words, font, size and spacing take in the component's own layers.",
+      "fact": "An auto-width text drawn through the plugin API always takes the width its words take: resized inside an instance it stays at its measure, resized in its main after turning fixed and turned auto-width again it measures anew, resized while auto-width it turns HEIGHT, and its words set again in an instance read its main's width. So an auto-width text a library's instance stores at a width its words no longer take (read from the library's stored state, not made on a fresh file) cannot be drawn.",
       "status": "checked",
-      "source": "probe through the bridge on a scratch library's password field: the bullets' text, inside an instance, reads 72 wide while its main's reads 112; a clone with its words set again reads 112, its hugging instance too; no script kept",
-      "on": "2026-12-02"
+      "source": "the kept probe (probe, probed), 2026-12-09; the stale width itself is the library's stored state (a password field's bullets, 72 in an instance against 112 in its main, read 2026-12-02), which no route the probe tried can make",
+      "on": "2026-12-09",
+      "probe": "tools/component-contract/probes/instance-text-keeps-stale-measure.mjs",
+      "probed": {
+        "result": "holds: eight bullets at 16 measure 72; an instance's copy resized to 60% reads 72, WIDTH_AND_HEIGHT; its words set again 72; the main's turned fixed, resized and back 72, WIDTH_AND_HEIGHT; a free one resized 43.20000076293945, HEIGHT: no auto-width text at another width",
+        "figma": "126.13.4",
+        "on": "2026-12-09"
+      }
     },
     {
       "id": "fixed-size-clamped-to-padding",
-      "fact": "An auto-layout frame, with layers in its flow or none, cannot be smaller than its padding on an axis it is fixed on: resized below it, it takes its padding's size there, whatever the other axis is (fixed, fill or hug).",
+      "fact": "An auto-layout frame, with layers in its flow or none, cannot be smaller than its padding on an axis it is fixed on: resized below it, it takes its padding's size there, whatever the other axis is (fixed, fill or hug). The cause is Figma's auto layout version: every frame made through the plugin API takes the new one, where a frame \"can't be narrower than\" its padding; a library's frame still on the legacy version could be, and keeps that size.",
       "status": "checked",
-      "source": "probe through the bridge: an auto-layout frame, both axes FIXED, with paddingBottom 4, resized to a height of 0.01 (before or after the padding was set) reads a height of 4; again 2026-12-02: an empty frame with padding 10 a side, fixed 8 high, reads 20 with its width fixed, fill or hug, in every order of setting; no script kept; again 2026-12-08: a frame with paddingBottom 8 holding a 50 by 30 layer in its flow, both axes fixed, resized to 0.01, reads 8, and one padded 4 top and 6 left reads 6 by 4",
-      "on": "2026-12-08"
+      "source": "the kept probe (probe, probed); help.figma.com/hc/articles/42031586813719 (\"Use auto layout with CSS Flexbox in mind\"): legacy, \"you could set a frame's horizontal padding to 30px on each side\", new, \"that same frame can't be narrower than 60px\"; earlier unscripted probes 2026-12-02 and 2026-12-08 alike",
+      "on": "2026-12-09",
+      "probe": "tools/component-contract/probes/fixed-size-clamped-to-padding.mjs",
+      "probed": {
+        "result": "holds: padding 10 a side resized to 8 by 8 reads 20 by 20 (padding set after: 20 by 20; the other axis hugging: 20 by 20); a 50 by 30 layer in its flow, paddingBottom 8, resized to 0.01 reads 0.01 by 8; no auto layout, 8 by 8",
+        "figma": "126.13.4",
+        "on": "2026-12-09"
+      }
     },
     {
       "id": "slot-preferred-unchecked",
@@ -310,8 +353,14 @@
       "id": "expose-needs-property-reference",
       "fact": "A nested instance of a lone component (no variant set) can be exposed (isExposedInstance = true) only where the component's layers reference one of its component properties or it exposes a nested instance of its own: one that declares a property no layer references refuses the exposure. An instance of a variant set's component is exposed whatever its layers reference (its variant properties suffice): no variant set refuses it.",
       "status": "checked",
-      "source": "a scripted probe on a temporary page of a library file through the Desktop Bridge: an instance of a main declaring a TEXT property its text did not reference threw \"in set_isExposedInstance: Can only expose instances that have exposed nested instances or children with component property references.\"; the same main with the text linked to the property exposed; a second probe the same day, on three two-variant sets (variants only, an unreferenced TEXT property, a referenced one), exposed all three; each page removed after",
-      "on": "2026-12-08"
+      "source": "the kept probe (probe, probed); first by a scripted probe on a temporary page of a library file, 2026-12-08",
+      "on": "2026-12-09",
+      "probe": "tools/component-contract/probes/expose-needs-property-reference.mjs",
+      "probed": {
+        "result": "holds: a lone main declaring a TEXT property no layer references: threw: in set_isExposedInstance: Can only expose instances that have exposed nested instances or children with component property references.; its text linked: exposed; a variant set's with an unreferenced TEXT property: exposed",
+        "figma": "126.13.4",
+        "on": "2026-12-09"
+      }
     }
   ]
 }

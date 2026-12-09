@@ -1,6 +1,8 @@
 /* The Figma facts store (figma-facts.json): every fact well formed, one not checked naming its settling check, and every
    figma-fact:<id> cited in the toolkit's code and standards an entry there, so an assumption about Figma is never
-   written from memory and left to drift. */
+   written from memory and left to drift. A fact a stored-state set-aside cites (STORED_GAPS) keeps a probe that runs
+   (probes/<id>.mjs) and its last run (probed); a run older than the newest Figma any probe ran under is warned of:
+   re-run them all after a Figma release, node tools/component-contract/probes/probe.mjs --record. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,4 +31,27 @@ for (const d of ['tools', 'skills', 'standards', 'plugins', 'knowledge', 'bin'])
 const unknown = cited.filter(([, id]) => id !== '<id>' && !ids.has(id)); // (`<id>`: the form, as a README writes it)
 assert.deepEqual(unknown, [], 'every figma-fact:<id> cited is an entry in figma-facts.json');
 assert.ok(cited.length > 0, 'the store is cited: a store nothing cites is a list, not a check');
-console.log(`figma facts: ${facts.length} facts, ${cited.length} citations, all resolve`);
+
+// The set-asides' facts: each with its kept probe and that probe's last run, holding, under a named Figma
+const { STORED_GAPS } = await import('./stored-state.mjs');
+const { compareVersions } = await import('./probes/probe.mjs');
+const leaned = new Map();
+for (const [gap, why] of Object.entries(STORED_GAPS)) for (const m of why.matchAll(/figma-fact:([a-z0-9-]+)/g)) leaned.set(m[1], [...(leaned.get(m[1]) || []), gap]);
+assert.ok(leaned.size > 0, 'the set-asides cite their facts');
+const byId = new Map(facts.map((f) => [f.id, f]));
+for (const [id, gaps] of leaned) {
+  const f = byId.get(id), who = `${id} (cited by ${gaps.join(', ')})`;
+  assert.ok(f, `${who}: an entry in figma-facts.json`);
+  assert.match(f.probe || '', /^tools\/component-contract\/probes\/[a-z0-9-]+\.mjs$/, `${who}: a set-aside rests on a fact with a kept probe (probe: tools/component-contract/probes/<id>.mjs)`);
+  assert.ok(fs.existsSync(path.join(ROOT, f.probe)), `${who}: its probe ${f.probe} exists`);
+  assert.ok(f.probed && /^holds: /.test(f.probed.result || '') && /^\d+(\.\d+)*$/.test(f.probed.figma || '') && /^\d{4}-\d{2}-\d{2}$/.test(f.probed.on || ''), `${who}: its probe's last run recorded holding, with the Figma version and the date (probe.mjs --record)`);
+  assert.equal(f.status, 'checked', `${who}: a set-aside rests on a checked fact`);
+}
+const newest = facts.filter((f) => f.probed && f.probed.figma).map((f) => f.probed.figma).sort(compareVersions).at(-1);
+for (const id of leaned.keys()) {
+  const f = byId.get(id);
+  if (newest && compareVersions(f.probed.figma, newest) < 0) console.log(`warning: ${id} was last probed under Figma ${f.probed.figma}, older than ${newest}: re-run node tools/component-contract/probes/probe.mjs --record`);
+  // (a probe that shows Figma draws the stored state: the set-aside citing it excuses rows Figma does not refuse)
+  if (f.refuses === false) console.log(`warning: ${id} says Figma draws the stored state (refuses: false), yet ${leaned.get(id).join(', ')} cites it: that set-aside must excuse no row`);
+}
+console.log(`figma facts: ${facts.length} facts, ${cited.length} citations, all resolve; ${leaned.size} set-aside facts, each probed`);
