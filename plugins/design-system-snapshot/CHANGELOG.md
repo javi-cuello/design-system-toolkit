@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.125.0] - 2026-12-09
+### Fixed
+- **A collection a layer sets a mode on is stored with the tokens even when nothing binds a variable of it.** Another library's collections were found only through the variables the components bind, so a collection a layer only sets a mode on (a table cell's icon-tile colour helper: its variables hidden, none bound) was missing from the tokens. No axis named it, the contract fell back to a slug of its name, and a drawing found no collection to set the mode on and left the layer in the modes of the two collections that share its mode set. The walk now takes each collection id from a layer's explicit modes as well as the variables' collections.
+
 ## [0.124.0] - 2026-12-08
 ### Changed
 - **An instance whose main lives in another library is walked inside, override or none.** No snapshot of the library holds that main, so its layers were read from nowhere: one side of a comparison had recorded them for an override that happened to exist and the other had none, every layer read as missing (a flag's icon, a page layout's logo and buttons). Each one walked for that alone is marked `foreign`, and the store tells a snapshot taken before apart by that mark (its arrival), never as a change. Bounded: 50 000 such layers a run (a library file measured 30 861), past which one is left bare and said in `unreadable`; a main whose remote flag Figma will not read is said there too.

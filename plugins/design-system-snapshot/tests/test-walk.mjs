@@ -506,6 +506,16 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const ids = [...boundOn([pg])].sort().join();
   ok("the bound variables are every layer's under every component, read without findAll()", ids === "v:deep,v:fill,v:gap,v:lone,v:pad,v:stroke" && calls === 0, ids);
 }
+// 0.125.0: a collection a layer only sets a mode on (an icon tile's colour helper: no variable of it bound anywhere) is among
+// what the file's components reach, by its collection id, so the tokens hold it and an axis names it
+{
+  const slot = { type: "FRAME", name: "Slot", boundVariables: {}, explicitVariableModes: { "VariableCollectionId:k/1:2": "m1" }, children: [] };
+  const comp = { type: "COMPONENT", name: "Cell", boundVariables: {}, children: [slot] }; slot.parent = comp;
+  const pg = { type: "PAGE", name: "Cell", children: [comp] }; comp.parent = pg;
+  pg.findAllWithCriteria = () => [comp];
+  const ids = [...boundOn([pg])].join();
+  ok("a collection a layer sets a mode on is reached with the variables the components bind", ids === "VariableCollectionId:k/1:2", ids);
+}
 // 0.116.0: a set too large for one call is walked in slices of its walks, every other field the whole set's
 {
   const v = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, x: 0, y: 0, children: [], componentPropertyDefinitions: {} });

@@ -1452,7 +1452,7 @@ const isIconPage = (page) => ICON_PAGE_NAME.test(page.name);
 function snapshotFacts() {
 const __html__ = undefined;
 const FACTS = true;
-// Design system snapshot — v0.124.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.125.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -2270,7 +2270,9 @@ const aliasesOn = (/** @type {any} */ n, /** @type {Set<string>} */ ids) => {
 // Figma's cloud out of memory on a library of 233 sets, "in findAll: InternalError: out of memory", 2026-12-07)
 const boundOn = (/** @type {readonly PageNode[]} */ pages) => {
   const ids = new Set();
-  const under = (/** @type {any} */ n) => { aliasesOn(n, ids); if ('children' in n) for (const c of n.children) under(c); };
+  // (and each collection a layer sets a mode on, by its id: a collection whose variables nothing here binds, an icon's colour helper
+  // or a tile's, is otherwise missing from the tokens, so no axis names it and a drawing cannot set its mode)
+  const under = (/** @type {any} */ n) => { aliasesOn(n, ids); try { for (const c of Object.keys(n.explicitVariableModes || {})) ids.add(c); } catch {} if ('children' in n) for (const c of n.children) under(c); };
   for (const p of pages) for (const c of p.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] })) if (c.type === 'COMPONENT_SET' || !c.parent || c.parent.type !== 'COMPONENT_SET') under(c);
   return ids;
 };
@@ -2373,9 +2375,11 @@ async function collectTokens() {
     const lib = i.includes('/') && i.split('/')[0];
     if (lib && !libs.has(lib)) { libs.add(lib); say('Figma pauses to load a library it uses', n++, ids.size); if (!HEADLESS) await new Promise((r) => setTimeout(r, 50)); }
     else say('reading the variables the components use', n++, ids.size);
-    const v = await variable(i).catch(() => null);
+    // (a collection id, from a layer's mode: asked as it is; a variable id, its collection when remote)
+    const isCol = i.startsWith('VariableCollectionId:');
+    const v = isCol ? null : await variable(i).catch(() => null);
     // (each collection asked once, and one never answered counted once)
-    const cid = v && v.remote ? v.variableCollectionId : null;
+    const cid = isCol ? i : v && v.remote ? v.variableCollectionId : null;
     const skip = timedOut > 2;
     if (cid && !cols.has(cid)) cols.set(cid, await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection', skip), null) : x), () => null));
     const c = cid ? cols.get(cid) : null;
@@ -2579,7 +2583,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.124.0';
+const VERSION = '0.125.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -4111,8 +4115,9 @@ async function namesShared() {
   const local = [...(await ownCollections()).values()], here = new Set(local.map((c) => c.name)), seen = new Set();
   for (const c of local) await take(c);
   for (const i of boundVariableIds()) {
-    const v = await variable(i).catch(() => null);
-    const cid = v && v.remote ? v.variableCollectionId : null;
+    const isCol = i.startsWith('VariableCollectionId:');
+    const v = isCol ? null : await variable(i).catch(() => null);
+    const cid = isCol ? i : v && v.remote ? v.variableCollectionId : null;
     if (!cid || seen.has(cid)) continue;
     seen.add(cid);
     const skip = timedOut > 2, got = await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection', skip), null) : x), () => null);
