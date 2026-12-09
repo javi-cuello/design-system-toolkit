@@ -20,8 +20,9 @@ const { limited } = require('../shared/figma-rest.cjs');
    took 20, over it alone); `limited` backs off on a 429.
    The abort below, 120000 ms, is the ceiling to-figma.mjs gives each use_figma reading, so neither route waits longer.
    `libraryKey`: the library whose tokens `tokens` hold; one edited after the tokens were stored may hold other values, so
-   its set is read through use_figma. `textDefaults`: the drawing writes no text wrapping, hanging or decoration face. */
-export async function readOverRest({ fileKey, token, pageName, name, drew, tokens, shared = [], libraryKey = null, textDefaults = false, within = 90000, every = 6000, fetch: send = globalThis.fetch, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+   its set is read through use_figma. `textDefaults`: the drawing writes no text wrapping, hanging or decoration face.
+   `wholeAt`: where the library recorded an instance's layers (code.js wholeAt), which this reading records alike. */
+export async function readOverRest({ fileKey, token, pageName, name, drew, tokens, shared = [], libraryKey = null, textDefaults = false, wholeAt = null, within = 90000, every = 6000, fetch: send = globalThis.fetch, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   if (!drew) return { why: 'the draw named no set id' };
   const get = async (url, what, key = fileKey) => {
     const r = await limited(() => send(`https://api.figma.com/v1/files/${key}${url}`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }), { what, sleep });
@@ -49,7 +50,7 @@ export async function readOverRest({ fileKey, token, pageName, name, drew, token
       if (Date.now() >= end) return { why: `Figma's copy of the file still ${seen && seen !== drew ? `names ${seen}` : 'holds no record of it'} after ${Math.round(within / 1000)} s (the draw made ${drew})` };
     }
     const lookup = async (ids) => { const q = await get(`/nodes?ids=${ids.map(encodeURIComponent).join(',')}&depth=1`, 'swapped components'); const nodes = Object.values(q.nodes || {}); return { components: Object.assign({}, ...nodes.map((x) => x && x.components)), componentSets: Object.assign({}, ...nodes.map((x) => x && x.componentSets)) }; };
-    const out = await walkRest({ doc: d.document, components: d.components, componentSets: d.componentSets, styles: d.styles, pageName, tokens, shared, lookup, textDefaults });
+    const out = await walkRest({ doc: d.document, components: d.components, componentSets: d.componentSets, styles: d.styles, pageName, tokens, shared, lookup, textDefaults, wholeAt });
     return out.unmeasured ? { why: `REST cannot give all of it: ${out.unmeasured.join('; ')}` } : { comp: out.comp };
   } catch (e) { return { why: `REST failed: ${e.message.split('\n')[0]}` }; }
 }

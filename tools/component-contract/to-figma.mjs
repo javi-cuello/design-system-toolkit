@@ -2187,7 +2187,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // an instance a swap renamed after its new component ("x" for an Icon): the instance at its place, named back
         const named = (c) => Object.values(variant.anatomy).some((x) => x.parent === e.parent && x.name === c.name);
         // (never in a slot: what fills one is the caller's, never a sample renamed, as derive's placedMatch holds it)
-        if (!at && up.type !== 'SLOT' && e.kind === 'instance' && kids[e.order ?? 0] && kids[e.order ?? 0].type === 'INSTANCE' && !named(kids[e.order ?? 0])) { at = kids[e.order ?? 0]; at.name = e.name; }
+        // (by its place among the layers that show: `order` counts the contract's listed layers, which the walk records shown
+        // alone, and the drawn instance's kids hold its hidden ones too: a select menu's chevron at its ninth, eight hidden
+        // dividers among them, 2026-12-09)
+        const byPlace = kids.filter((c) => c.visible)[e.order ?? 0];
+        if (!at && up.type !== 'SLOT' && e.kind === 'instance' && byPlace && byPlace.type === 'INSTANCE' && !named(byPlace)) { at = byPlace; at.name = e.name; }
         if (!levels.has(e.parent)) levels.set(e.parent, new Set());
         // a placed instance's slot holds what the design put in it, not its component's samples: a layer the design adds
         // there that the samples do not hold (a component, a text, a frame and what it holds) is drawn in it, as a caller
@@ -4174,6 +4178,24 @@ export function storeContext(where, { mains, walkVersion }) {
     keyed: () => (keyed ||= keyedNames(where.paths.components)), mainOf: () => (mainOf ||= mainsIn(specsOf(), { release: oldestRelease(tokens) })),
     deriveOptions: req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components) };
 }
+/* Where the library recorded an instance's layers, in its stored figma.json: each tree's name → the places (each layer's
+   number among its parent's recorded ones, from the root, dotted; the places joined by a comma) of its instances that hold
+   layers. The reading of a drawing is given it (the walk's WHOLE_AT) and records the layers of the instance at each
+   place alike: the library's holds one wherever Figma lists an override on it or inside it, same-value ones included, and a
+   drawing made without them recorded none there, its layers read as missing (a menu's list items, a form's checkboxes).
+   {} where nothing is stored. */
+export function wholeAtOf(snap) {
+  const out = {};
+  if (!snap) return out;
+  let spec; try { spec = req('../snapshot/spec.cjs').resolve(structuredClone(snap)); } catch { return out; }
+  for (const v of spec.variants || []) {
+    const at = [];
+    (function go(n, trail) { (n.children || []).forEach((c, i) => { const here = [...trail, i]; if (c.instanceOf && (c.children || []).length) at.push(here.join('.')); go(c, here); }); })(v, []);
+    if (at.length) out[v.name] = at.join(',');
+  }
+  return out;
+}
+
 /* The walked drawing of `folder` (`comp`, as --verify read it, before its instances are named by key) held to the
    library's contract (`held`) and to the store as it stands (ctx, storeContext): heldToLibrary with every input read
    from the store now. --verify calls it as it draws, eval.mjs measure each time it reports, so a re-snapshot or a change
@@ -4465,15 +4487,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         const L = await import('./lend.mjs');
         prefNames = await L.namesOf(preferredKeys(c), { at: L.namesFile(libKey), cloud: await cloudFor(into) });
       }
+      // (where the library recorded an instance's layers, wholeAtOf: the drawing's read alike)
+      let stored = null; try { stored = JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, 'figma.json'), 'utf8')); } catch { /* none stored: the walk as before */ }
+      const wholeAt = wholeAtOf(stored);
       const bridgeToken = !cloud && !target ? (() => { try { return req('../snapshot/version.cjs').tokenFor(where.repo, {}); } catch { return null; } })() : null;
       const viaFigma = async () => {
         const id = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
-        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
+        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${Object.keys(wholeAt).length ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
       };
       const { readDrawn, readOverRest } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
-      const got = await readDrawn({ cloud, drew, target, figma: viaFigma, rest: () => readOverRest({ fileKey: into, token, pageName, name: p.name, drew, tokens: tokenFile, shared, libraryKey: (tokenFile._meta || {}).fileKey, textDefaults: !/"(textWrapStyle|hangingPunctuation|hangingList|textDecoration\w*)"/.test(JSON.stringify(p)) }) });
+      const got = await readDrawn({ cloud, drew, target, figma: viaFigma, rest: () => readOverRest({ fileKey: into, token, pageName, name: p.name, drew, tokens: tokenFile, shared, libraryKey: (tokenFile._meta || {}).fileKey, wholeAt, textDefaults: !/"(textWrapStyle|hangingPunctuation|hangingList|textDecoration\w*)"/.test(JSON.stringify(p)) }) });
       if (got.via) console.log(got.via === 'rest' ? `${p.name} read over REST` : `${p.name} read through use_figma (${got.why})`);
       const { id: setId, live } = got.read || {};
       const comp = live && (live.components || []).find((x) => x.id === setId);

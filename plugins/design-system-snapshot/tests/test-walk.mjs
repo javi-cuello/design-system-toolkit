@@ -14,7 +14,7 @@ const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVar
 const findById = async (id) => { const find = (x) => { if (!x) return null; if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of (figma.root || {}).children || []) { const f = find(pg); if (f) return f; } return null; };
 figma.getNodeByIdAsync = findById;
 const ctx = vm.createContext({ figma, console, setTimeout, clearTimeout });
-const { cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions } = vm.runInContext(src + "\n;({ laterModeVersions, cutShortNow: () => cutShort, boundOn, timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
+const { cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs } = vm.runInContext(src + "\n;({ readAs: (name, at) => { treeName = name; trail.length = 0; wholeAt = at ? new Map(Object.entries(at).map(([k, v]) => [k, new Set(v.split(','))])) : null; }, laterModeVersions, cutShortNow: () => cutShort, boundOn, timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? name + "\n" + why : name); console.log("ok", name); };
@@ -142,6 +142,23 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   const plain = await walk(node("I9:1;2:2", "FAB", "INSTANCE", [], { isExposedInstance: false }), 1);
   ok("…outside a flipped tree, Figma's own answer alone", plain.exposed === undefined, JSON.stringify(plain));
   figma.getNodeByIdAsync = findById;
+}
+// 0.128.0: a drawing is read as the library was where WHOLE_AT says the library recorded an instance's layers: the
+// library's instance held an override (a same-value one Figma lists) the drawing never made, so its layers read as none
+{
+  const node = (id, name, type, children = [], extra = {}) => ({ ...box(name, type, children), id, componentProperties: {}, overrides: [],
+    getMainComponentAsync: async () => ({ id: "7:" + name, key: "k" + name, name, parent: { type: "PAGE", name } }), ...extra });
+  const tree = () => node("9:1", "Form", "COMPONENT", [node("1:1", "Title", "FRAME"), node("2:1", "Group", "INSTANCE", [node("I2:1;3:1", "Item", "FRAME")]), node("2:2", "Other", "INSTANCE", [node("I2:2;3:1", "Item", "FRAME")])]);
+  readAs("A", null);
+  const bare = await walk(tree(), 0);
+  ok("an instance with no override of its own records no layers, as before", bare.children[1].children === undefined && bare.children[2].children === undefined, JSON.stringify(bare.children));
+  readAs("A", { A: "1" });
+  const asked = await walk(tree(), 0);
+  ok("…one the library recorded the layers of (its place in the tree named) records them, and no other", asked.children[1].children && asked.children[1].children.length === 1 && asked.children[2].children === undefined, JSON.stringify(asked.children));
+  readAs("B", { A: "1" });
+  const other = await walk(tree(), 0);
+  ok("…in the tree of that name alone", other.children[1].children === undefined, JSON.stringify(other.children));
+  readAs("", null);
 }
 // 0.112.0: an instance the component placed in a nested instance's slot is the component's own layer, so Figma has no
 // layer at the nested address (I<root>;tabs;item → Itabs;item); its overrides were read as none and its layers dropped

@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.128.0] - 2026-12-09
+### Added
+- **A reader of a drawing can say where the library recorded an instance's layers (`const WHOLE_AT = { "<tree name>": "1,2.0" }`), and the walk records the layers of the instance at each place alike, with its `overrides`.** The library records an instance's layers only where Figma lists an override on it or inside it, and a drawing does not always carry the same ones: a form's checkbox group held three overrides in the library and none in its drawing, so its three checkboxes read as missing on the drawn side alone (3 rows, and 5 geometry rows). A place is each layer's number among its parent's recorded layers, from the root, dotted, in the tree of that name. Nothing changes where the constant is not handed in (a snapshot, an audit).
+
 ## [0.127.0] - 2026-12-09
 ### Changed
 - **What places and sizes a layer is stored at six decimals, not two: its width, height, x and y, its turn, a turned layer's visible box and the points of a vector's paths.** Two decimals drew the last digit of everything a turn or an offset moved (live probes, unrounded): a turn stored -2.16 against the library's -2.16467 drew a group 33.7722 high for 33.7768 (33.77 against 33.78, a vector's point 4.46497 against 4.46510); a tab ripple at 18.6640625 drew 18.66 (22 against 21.99 after its offset); a vector's path 8.88797 drew 8.89. Six is below Figma's own float, and a float's noise past it is not kept. A turn under a hundredth of a degree is still none, the vector's outline digest and the 12 000-character cap still read the paths at two decimals (so every stored outline is the same and no vector keeps fewer paths), and the comparison still reads two (the contract's comparison, to-figma `atRead`). A snapshot taken before keeps its two decimals until it is retaken.

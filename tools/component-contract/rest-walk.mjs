@@ -255,7 +255,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
 /* The plugin's walk of the set `doc` (REST's node, with its maps), the shape `__headless` returns for it: the component
    (`comp`), or `{ unmeasured: [...] }` where REST cannot give all of it. A set with a boolean property is refused at once: its
    flipped trees are an instance Figma lays out again. */
-export async function walkRest({ doc, components, componentSets, styles, pageName, tokens, shared = [], lookup = null, textDefaults = false }) {
+export async function walkRest({ doc, components, componentSets, styles, pageName, tokens, shared = [], lookup = null, textDefaults = false, wholeAt = null }) {
   const defs = doc.componentPropertyDefinitions || {};
   if (Object.values(defs).some((d) => d.type === 'BOOLEAN')) return { unmeasured: [`a boolean property (${Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').join(', ')}): its flipped trees are an instance Figma lays out again, which REST cannot do`] };
   // the components an instance swap names that REST left out (another file's, an icon not placed): asked once, by id, of
@@ -265,9 +265,9 @@ export async function walkRest({ doc, components, componentSets, styles, pageNam
   if (swaps.size && lookup) { const got = await lookup([...swaps]).catch(() => null); if (got) { components = { ...components, ...got.components }; componentSets = { ...componentSets, ...got.componentSets }; } }
   const { figma, unmeasured } = restFigma({ doc, components, componentSets, styles, pageName, tokens, textDefaults });
   const code = fs.readFileSync(PLUGIN, 'utf8');
-  const run = new (Object.getPrototypeOf(async () => {}).constructor)('figma', 'SCOPE', 'SHARED', `${code}\nreturn __headless();`);
+  const run = new (Object.getPrototypeOf(async () => {}).constructor)('figma', 'SCOPE', 'SHARED', 'WHOLE_AT', `${code}\nreturn __headless();`);
   let out;
-  try { out = await run(figma, [doc.id], shared); } catch (e) { return { unmeasured: [...unmeasured, `the walk stopped: ${(process.env.DEBUG ? String(e && e.stack) : String(e && e.message || e)).split('\n').slice(0, process.env.DEBUG ? 4 : 1).join(' / ')}`] }; }
+  try { out = await run(figma, [doc.id], shared, wholeAt); } catch (e) { return { unmeasured: [...unmeasured, `the walk stopped: ${(process.env.DEBUG ? String(e && e.stack) : String(e && e.message || e)).split('\n').slice(0, process.env.DEBUG ? 4 : 1).join(' / ')}`] }; }
   if (unmeasured.length) return { unmeasured };
   const comp = (out.components || []).find((x) => x.id === doc.id);
   if (!comp) return { unmeasured: [`the walk found no component ${doc.id}`] };

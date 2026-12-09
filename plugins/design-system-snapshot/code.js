@@ -1,4 +1,4 @@
-// Design system snapshot — v0.127.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.128.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -42,7 +42,10 @@ let unpaired = '';
  * describe one component in two shapes. Nothing is posted anywhere and no
  * relaunch data is written; the scratch page the boolean walk needs is
  * created and removed as it is for a snapshot. The caller may prepend
- * `const SCOPE = [ids]` to walk those component sets alone, and
+ * `const SCOPE = [ids]` to walk those component sets alone,
+ * `const WHOLE_AT = { "<tree name>": "0.3,0.4.1" }` — where, in each tree as the
+ * library recorded it, an instance held its layers — to record those of a
+ * drawing's instances alike (to-figma.mjs wholeAtOf), and
  * `const PAGES = "<regex source>"` — the project's `componentPages` — and
  * `const SECTION = "<regex>"` with `const EXCLUDE = [names]` — its
  * `sectionHeader` and `excludeSections` — so the walk and the components
@@ -1169,6 +1172,12 @@ async function collectTokens() {
 // screens walk their instances whole (a screen IS an instance of its screen
 // component); the library walks only what an override touched
 let walkWhole = false;
+// Where a reader says the library recorded an instance's layers (WHOLE_AT, a tree's name → the places, in the tree as
+// recorded, of its instances that held layers): a drawing is read the same, `trail` being where the walk is in the tree
+// it is recording (each layer's number among the recorded ones of its parent, the root's none) and `treeName` that tree
+/** @type {Map<string, Set<string>> | null} */ let wholeAt = null;
+/** @type {number[]} */ const trail = [];
+let treeName = '';
 
 /* The plugin's release, sent in every payload's `_meta.plugin`, so a reader
    can tell "this field was not recorded then" from "no layer had it then":
@@ -1176,7 +1185,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.127.0';
+const VERSION = '0.128.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1733,12 +1742,17 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // tells a snapshot taken before it apart by that mark alone.
     let foreign = false;
     try { foreign = !!(mc && mc.remote); } catch (e) { const name = (owner || n).name; if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: message(e) }); }
-    const forForeign = foreign && !(overrides.length || walkWhole || exposing || flips > 1);
+    // An instance the library recorded the layers of, where a reader says so (WHOLE_AT) and this reading does not for
+    // want of an override: the library's holds one a drawing never made (a same-value one Figma still lists), and its
+    // layers read as none on the drawn side alone (a menu's list items and a form's checkboxes, 2026-12-09)
+    const asLibrary = !!(wholeAt && wholeAt.has(treeName) && wholeAt.get(treeName).has(trail.join('.')));
+    const forForeign = foreign && !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary);
     if (forForeign && foreignLeft <= 0) { const name = componentName(owner); if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: `another library's component left bare: the run's ${FOREIGN_BUDGET} layers inside such instances were spent` }); }
-    else if ((overrides.length || walkWhole || exposing || flips > 1 || foreign) && depth < 12) {
-      if (overrides.length || walkWhole) o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
+    else if ((overrides.length || walkWhole || exposing || flips > 1 || foreign || asLibrary) && depth < 12) {
+      // (`overrides` said wherever the library's instance says it, even of none the drawing has: it is what a reader tells an instance read through its overrides by)
+      if (overrides.length || walkWhole || asLibrary) o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
       const kids = [];
-      for (const c of kidsOf(n)) kids.push(await walk(c, depth + 1, undefined, true));
+      for (const c of kidsOf(n)) { trail.push(kids.length); try { kids.push(await walk(c, depth + 1, undefined, true)); } finally { trail.pop(); } }
       o.children = kids;
       if (forForeign) { o.foreign = true; const size = (x) => (x.children || []).reduce((a, c) => a + 1 + size(c), 0); foreignLeft -= size(o); }
     }
@@ -1747,7 +1761,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   if (unrecordedSeen.length < 200) unrecordedSeen.push(...unrecorded(n, o));
   if ('children' in n && depth < 12) {
     const kids = [];
-    for (const [i, c] of n.children.entries()) if (isShown(c)) kids.push(await walk(c, depth + 1, inInstance ? undefined : i, inInstance));
+    for (const [i, c] of n.children.entries()) if (isShown(c)) { trail.push(kids.length); try { kids.push(await walk(c, depth + 1, inInstance ? undefined : i, inInstance)); } finally { trail.pop(); } }
     o.children = kids;
   }
   return o;
@@ -2374,6 +2388,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // boxes overlaps what paints outside them (a tooltip's bubbles).
       for (const v of members) {
         if (!takes()) continue;
+        treeName = v.name; trail.length = 0;
         const t = await walk(v, 0);
         if (s.type === 'COMPONENT_SET') t.place = { x: round(v.x), y: round(v.y) };
         variants.push(t);
@@ -2400,8 +2415,9 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
             // the boolean leaves where the component hugs (sizedLike)
             sizedLike(inst, v);
             inst.setProperties({ [k]: flipped });
+            treeName = `${v.name}, ${bare(k)}=${flipped ? 'True' : 'False'}`; trail.length = 0;
             const tree = await flippedWalk(inst, v);
-            tree.name = `${v.name}, ${bare(k)}=${flipped ? 'True' : 'False'}`;
+            tree.name = treeName;
             variants.push(tree);
           } finally { if (!inst.removed) inst.remove(); }
         }
@@ -2736,6 +2752,9 @@ async function __headless() {
   await loadPages();
   const scope = typeof SCOPE !== 'undefined' && Array.isArray(SCOPE) && SCOPE.length ? new Set(SCOPE) : null;
   const pages = typeof PAGES === 'string' && PAGES ? new RegExp(PAGES) : null;
+  // (where the library recorded an instance's layers, handed in by a reader of a drawing: see wholeAt)
+  wholeAt = typeof WHOLE_AT !== 'undefined' && WHOLE_AT && typeof WHOLE_AT === 'object' ? new Map(Object.entries(WHOLE_AT).map(([k, v]) => [k, new Set(String(v).split(','))])) : null;
+  trail.length = 0;
   const section = typeof SECTION === 'string' && SECTION ? new RegExp(SECTION) : null;
   const exclude = typeof EXCLUDE !== 'undefined' && Array.isArray(EXCLUDE) && EXCLUDE.length ? new Set(EXCLUDE) : null;
   try {

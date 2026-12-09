@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.27] - 2026-12-09
+### Changed
+- The code it shares with the snapshot plugin (0.128.0) is regenerated: a reader of a drawing can hand in where the library recorded an instance's layers. Nothing changes for an audit.
+
 ## [0.25.26] - 2026-12-09
 ### Changed
 - The code it shares with the snapshot plugin (0.127.0) is regenerated: a layer's size, point and turn are kept at six decimals, not two.

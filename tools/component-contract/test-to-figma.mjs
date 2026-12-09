@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lendable, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
+import { lendable, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, wholeAtOf } from './to-figma.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
@@ -4362,5 +4362,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   now += 2000; beat(); await new Promise((r) => setImmediate(r));
   ok('a deadline whose timer never fires is ended by the next HEARD past it, never before', !early && ended && vm.runInContext('globalThis.__due.length', ctx) === 0);
   ok('…and every race inside the drawing waits on __after, none on a timer of its own', !/setTimeout\(\(\) => res?\(/.test((await import('node:fs')).readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
+}
+{ // where the library recorded an instance's layers (the walk's WHOLE_AT): each tree's name → the places, by number among the recorded layers
+  const inst = (name, children = [], extra = {}) => ({ name, type: 'INSTANCE', instanceOf: `${name} / A=1`, children, ...extra });
+  const snap = { name: 'Form', variants: [
+    { name: 'A=1', type: 'COMPONENT', children: [{ name: 'Title', type: 'FRAME', children: [] }, inst('Group', [inst('Item'), inst('Item')]), inst('Other')] },
+    { name: 'A=2', type: 'COMPONENT', children: [{ name: 'Body', type: 'FRAME', children: [inst('Menu', [{ name: 'Row', type: 'FRAME', children: [] }])] }] },
+    { name: 'A=3', type: 'COMPONENT', children: [inst('Bare')] },
+  ] };
+  const got = wholeAtOf(snap);
+  ok('the library\'s instances that hold layers are named by their place in each tree, and no tree without one', JSON.stringify(got) === JSON.stringify({ 'A=1': '1', 'A=2': '0.0' }), JSON.stringify(got));
+  ok('…none where nothing is stored', JSON.stringify(wholeAtOf(null)) === '{}');
 }
 console.log(`${n}/${n} passed`);
