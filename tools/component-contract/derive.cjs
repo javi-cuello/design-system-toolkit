@@ -498,7 +498,11 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
           const c = e.constraints[axis];
           if (c !== 'stretch' && c !== 'max' && c !== 'center') continue;
           e.absolute[far] = at(frame[own] - e.absolute[from] - node[own]);
-          if (c === 'stretch' && typeof e[size] === 'number') delete e[size];
+          // (turned a quarter, it keeps both sides: the side it stretches along is its own other one, which no far
+          // edge here gives back, and the one dropped was its thickness: a vertical slider's row of stops, 354 by 4
+          // turned 90 and stretched top to bottom, lost its 4 and was drawn hugging, 2026-12-09; dropping the length
+          // instead drew a notification's turned border line 1 long)
+          if (c === 'stretch' && !QUARTER(node.rotation) && typeof e[size] === 'number') delete e[size];
         }
       }
       return e;

@@ -302,6 +302,13 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     // covers derive: constraint-stretch position-xy
     ok('…but one its component\'s contract does not state keeps its place: stretched, at 0 from every edge, no size of its own',
       !!hid && JSON.stringify(hid.constraints) === JSON.stringify({ horizontal: 'stretch', vertical: 'stretch' }) && JSON.stringify(hid.absolute) === JSON.stringify({ x: 0, y: 0, end: 0, bottom: 0 }) && hid.width === undefined && hid.height === undefined);
+    // (2026-12-09: a vertical slider's row of stops, 354 by 4 turned a quarter and stretched top to bottom, lost its 4)
+    const turned = (rotation) => derive({ name: 'Turn', props: {}, variants: [{ name: 'Turn', type: 'COMPONENT', layout: 'VERTICAL', w: 40, h: 354, children: [
+      { name: 'Stops', type: 'FRAME', absolute: true, rotation, x: 18, y: 354, w: 354, h: 4, sizing: 'FIXED/FIXED', constraints: 'CENTER/STRETCH', fills: ['C/x'] }] }] }).anatomy.stops;
+    // covers derive: constraint-stretch
+    // (and its length kept too: a turned border line drawn 1 long when its length was dropped instead)
+    ok('…turned a quarter, it keeps both sides, its thickness and its length; unturned, the stretched side is dropped as before',
+      turned(90).height === 4 && turned(90).width === 354 && turned(-90).height === 4 && turned(-90).width === 354 && turned(0).height === undefined && turned(0).width === 354, JSON.stringify(turned(90)));
     // one its component's contract does state is that component's, place and all: none given back
     const knobL = { ...knob, variants: [{ ...knob.variants[0], children: [{ name: 'Layer', type: 'RECTANGLE', x: 0, y: 0, w: 4, h: 44, sizing: 'FIXED/FIXED', constraints: 'STRETCH/STRETCH', fills: ['C/y'] }] }] };
     const stated = derive({ name: 'Shown', props: {}, variants: [{ name: 'Shown', type: 'COMPONENT', layout: 'VERTICAL', children: [
