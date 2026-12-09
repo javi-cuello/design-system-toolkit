@@ -68,7 +68,7 @@ export function parse(ps, { tmp = os.tmpdir(), cwd = cwdOf } = {}) {
       if (parts[i] !== '--data' || !parts[i + 1]) continue;
       const data = from(parts[i + 1]);
       if (!data) continue;
-      out.push({ pid: Number(pid), data, server: script, test: under(data) || under(realPath(data)), ...(parts.includes('--transient') && { transient: true }), port: parts[parts.indexOf('--port', i)] ? parts[parts.indexOf('--port', i) + 1] : null, started });
+      out.push({ pid: Number(pid), data, server: script, test: under(data) || under(realPath(data)), ...(parts.includes('--transient') && { transient: true }), ...(parts.includes('--idle-exit') && { onDemand: true }), port: parts[parts.indexOf('--port', i)] ? parts[parts.indexOf('--port', i) + 1] : null, started });
     }
   }
   return out;
@@ -96,14 +96,21 @@ export function pick(services, auditDir, server = SERVER) {
 export const serviceFor = (auditDir) => pick(running(), auditDir);
 
 /* A project's service, started if it is stopped: the dashboards are started on demand (dashboards.mjs, server.mjs
-   --all), so a tool that needs one asks the front door for it by the project's label, and then finds it as ever. */
-export async function ensureServiceFor(auditDir, { list = running, front = FRONT, root = ROOT, projects = () => createRequire(import.meta.url)('../snapshot/projects.cjs') } = {}) {
+   --all), so a tool that needs one asks the front door for it by the project's label, and then finds it as ever. One
+   found running is asked /alive first, which moves its idle clock on; one that stopped meanwhile is started again. One
+   it started is waited for until the Desktop Bridge in `fileKey` (or in any file, with none named) has dialled it, up to
+   `within`: the plugin finds a new service by its /health discovery, every 3 to 10 s, and a first call made before
+   that was refused (wrong_file_not_open). Only the projects under the default root have a front door: under another
+   (TOOLKIT_PROJECTS_ROOT, a trial copy) it starts nothing, since the same label there is the real project. */
+export async function ensureServiceFor(auditDir, { fileKey = null, within = 20000, every = 500, list = running, front = FRONT, root = ROOT, env = process.env,
+  projects = () => createRequire(import.meta.url)('../snapshot/projects.cjs') } = {}) {
   const found = pick(list(), auditDir);
-  if (found) return found;
+  if (found) { try { await request(found, '/alive', undefined, { timeout: 3000 }); return found; } catch { /* stopping: started again below */ } }
+  const hand = `node tools/figma-audit/server.mjs --data ${auditDir} --port <a free port in 9223–9232>`;
+  if (env.TOOLKIT_PROJECTS_ROOT) throw new Error(`no dashboard serves ${auditDir}, and under TOOLKIT_PROJECTS_ROOT the dashboards service starts none (it serves the default root's projects): start one by hand, ${hand}`);
   const contract = projects();
   const home = contract.homes().find((h) => { const w = contract.layout(null, h.name); return w && !w.error && w.audit && samePath(w.audit, auditDir); });
   if (!home) throw new Error(`no project keeps its records in ${auditDir}`);
-  // asked first which checkout's dashboards it starts: one this checkout would refuse (vouch) is not started for nothing
   const ask = (route, method) => new Promise((ok, fail) => {
     const req = http.request({ host: '127.0.0.1', port: front, path: route, method, timeout: 60000 }, (res) => {
       let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => { try { ok(JSON.parse(t)); } catch { fail(new Error(`the dashboards front door answered ${res.statusCode}`)); } });
@@ -112,12 +119,18 @@ export async function ensureServiceFor(auditDir, { list = running, front = FRONT
     req.on('error', (e) => fail(e.code === 'ECONNREFUSED' ? new Error(`no dashboard serves ${home.name}, and the dashboards service (the toolkit's login item) is not running to start one: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist`) : e));
     req.end();
   });
+  // asked first which checkout's dashboards it starts: one this checkout would refuse (vouch) is not started for nothing
   const at = await ask('/checkout', 'GET');
-  if (at.root && !samePath(at.root, root)) throw new Error(`no dashboard serves ${home.name}, and the dashboards service runs the toolkit at ${at.root}, not this checkout (${root}): run this from there, or start one from here (node tools/figma-audit/server.mjs --data ${auditDir} --port <a free port in 9223–9232>)`);
+  if (at.root && !samePath(at.root, root)) throw new Error(`no dashboard serves ${home.name}, and the dashboards service runs the toolkit at ${at.root}, not this checkout (${root}): run this from there, or start one from here, ${hand}`);
   const j = await ask(`/start/${encodeURIComponent(home.name)}`, 'POST');
   if (j.error) throw new Error(`${home.name}'s dashboard did not start: ${j.error}`);
   const s = pick(list(), auditDir);
   if (!s) throw new Error(`${home.name}'s dashboard started on port ${j.port}, and no process serving ${auditDir} is listed`);
+  for (const end = Date.now() + within; Date.now() < end; await new Promise((r) => setTimeout(r, every))) {
+    let files = [];
+    try { files = ((await statusOf(s, { timeout: 3000 })).files || []).map((f) => f.fileKey); } catch { /* not answering yet */ }
+    if (fileKey ? files.includes(fileKey) : files.length) break;
+  }
   return s;
 }
 
@@ -140,7 +153,8 @@ export function drawServiceFor(auditDir, { env = process.env, list = running } =
 export async function connectedService(fileKeys, { list = running, status = (s) => statusOf(s, { timeout: 3000 }) } = {}) {
   // (never a test's own service either: it ends with its test)
   // asked all at once, so a hung one costs its 3 s once; the first in list order holding every file
-  const mine = list().filter((x) => x.port && x.data && !x.transient && !x.test && x.server && samePath(x.server, SERVER));
+  // (nor a dashboard started on demand: it stops once idle, and a run borrowing it would lose it between draws)
+  const mine = list().filter((x) => x.port && x.data && !x.transient && !x.onDemand && !x.test && x.server && samePath(x.server, SERVER));
   const held = await Promise.all(mine.map(async (s) => { try { return ((await status(s)).files || []).map((f) => f.fileKey); } catch { return []; } }));
   return mine.find((s, i) => fileKeys.every((k) => held[i].includes(k))) || null;
 }

@@ -54,7 +54,7 @@ In the Claude app, `~/Library/Application Support/Claude/claude_desktop_config.j
       }
     }
 
-Deployed, `DOCS_URL` is the site's address. The server needs nothing else.
+A dashboard stopped when idle is started again through `http://127.0.0.1:9220/`. Deployed, `DOCS_URL` is the site's address. The server needs nothing else.
 
 ## Before and after generating
 

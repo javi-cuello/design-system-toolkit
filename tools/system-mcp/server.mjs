@@ -13,14 +13,31 @@ import { z } from "zod";
 const BASE = (process.env.DOCS_URL || "").replace(/\/$/, "");
 if (!BASE) { console.error("Set DOCS_URL to one project's docs site, e.g. http://localhost:9232"); process.exit(2); }
 
+// A project's dashboard on this machine runs on demand (tools/figma-audit/dashboards.mjs) and stops when idle: refused,
+// it is started again through the dashboards' front door, which may put it on another port, and read there.
+let base = BASE;
+async function wake() {
+  let u; try { u = new URL(BASE); } catch { return false; }
+  if (!/^(127\.0\.0\.1|localhost)$/.test(u.hostname)) return false;
+  try {
+    const project = (await fetch(`http://127.0.0.1:9220/reopen/${u.port}`, { redirect: "manual" })).headers.get("location");
+    if (!project || project === "/") return false;
+    const page = (await fetch(new URL(project, "http://127.0.0.1:9220"), { redirect: "manual" })).headers.get("location");
+    if (!page) return false;
+    base = new URL(page).origin;
+    return true;
+  } catch { return false; }
+}
+
 // A minute's cache: a conversation asks several questions of the same files,
 // and the site only changes when a snapshot or an audit lands.
 const cache = new Map();
 async function get(path) {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < 60000) return hit.data;
-  const r = await fetch(BASE + "/api/" + path);
-  if (!r.ok) throw new Error(`${BASE}/api/${path} answered ${r.status}${r.status === 404 ? " (is the site built with the API?)" : ""}`);
+  let r;
+  try { r = await fetch(base + "/api/" + path); } catch (e) { if (!(await wake())) throw e; r = await fetch(base + "/api/" + path); }
+  if (!r.ok) throw new Error(`${base}/api/${path} answered ${r.status}${r.status === 404 ? " (is the site built with the API?)" : ""}`);
   const data = await r.json();
   cache.set(path, { at: Date.now(), data });
   return data;

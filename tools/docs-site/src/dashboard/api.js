@@ -235,5 +235,12 @@ export const claudeReady = async () => !!(await statusOnce()).claude;
 export function forgetClaude() { _statusOnce = Promise.resolve({ claude: false }); }
 
 // A dashboard started on demand stops once idle (server.mjs --idle-exit): asked while it is shown, it stays up for as
-// long as someone has the page open, and a page left in a background tab lets it go.
-setInterval(() => { if (!readOnly() && document.visibilityState === "visible") fetch("/alive", { cache: "no-store" }).catch(() => {}); }, 120000);
+// long as someone has the page open, and a page left in a background tab lets it go. Shown again with its dashboard
+// gone (idle, or its service restarted), the page goes back through the dashboards' front door, which starts it again
+// and returns here (dashboards.mjs, /reopen).
+const alive = () => {
+  if (readOnly() || document.visibilityState !== "visible" || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+  fetch("/alive", { cache: "no-store" }).catch(() => { location.href = `http://127.0.0.1:9220/reopen/${location.port}`; });
+};
+setInterval(alive, 120000);
+document.addEventListener("visibilitychange", alive);

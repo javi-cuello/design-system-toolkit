@@ -238,7 +238,7 @@ export const keysOf = (dir) => {
 export const world = (where, own = false, fix = null) => ({
   own,
   keys: own ? [] : keysOf((where.paths || {}).components),
-  serviceFix: process.env.TOOLKIT_BRIDGE_PORT ? `nothing serves port ${process.env.TOOLKIT_BRIDGE_PORT}, which TOOLKIT_BRIDGE_PORT names: the run that set it has ended; unset it` : fix || `start it: node tools/figma-audit/server.mjs --data ${where.audit} --port <a port in 9223–9232 nothing listens on>`,
+  serviceFix: process.env.TOOLKIT_BRIDGE_PORT ? `nothing serves port ${process.env.TOOLKIT_BRIDGE_PORT}, which TOOLKIT_BRIDGE_PORT names: the run that set it has ended; unset it` : fix || `the dashboards service starts it when it is opened (http://127.0.0.1:9220/); if that page does not answer, start the service: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist`,
   service: () => drawServiceFor(where.audit), listeners,
   servicePids: (svc) => { try { return running().filter((x) => x.data && samePath(x.data, svc.data)).map((x) => x.pid); } catch { return []; } },
   status: (svc) => call(svc, '/status'), exec: (svc, f, code, t) => figmaExec(svc, f, code, t),

@@ -13,8 +13,9 @@ import path from 'node:path';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { onDemand, answers } from './dashboards.mjs';
-import { ensureServiceFor } from './services.mjs';
-import { freePort } from '../shared/free-port.mjs';
+import { ensureServiceFor, parse, connectedService } from './services.mjs';
+import { freePort, isFree } from '../shared/free-port.mjs';
+import net from 'node:net';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let n = 0;
@@ -38,7 +39,11 @@ s.listen(port, '127.0.0.1', () => s6.listen(port, '::1'));
 if (idle) setTimeout(() => process.send({ idleExit: true }, () => setTimeout(() => process.exit(75), 800)), idle + slow);
 `);
 
-const [front, pa, pb, pc, pd, pe] = [await freePort(), await freePort(), await freePort(), await freePort(), await freePort(), await freePort()];
+const ports = []; for (let i = 0; i < 9; i++) ports.push(await freePort());
+const [front, pa, pb, pc, pd, pe, s1, s2, s3] = ports;
+const until = async (cond, ms = 10000) => { for (const end = Date.now() + ms; !cond() && Date.now() < end;) await sleep(50); return cond(); };
+// a machine with no IPv6 loopback (a CI container): the [::1] cases cannot be made there, and are said to be skipped
+const has6 = await new Promise((res) => { const t = net.createServer(); t.once('error', () => res(false)); t.listen(0, '::1', () => t.close(() => res(true))); });
 const projects = [
   { label: 'pub', data: path.join(dir, 'pub'), port: pa, publish: true },
   { label: 'quiet', data: path.join(dir, 'quiet'), port: pb },
@@ -46,13 +51,17 @@ const projects = [
   { label: 'six', data: path.join(dir, 'six'), port: pd },
   { label: 'slow', data: path.join(dir, 'slow'), port: pe, slow: 1500 },
 ];
-const forks = [];
+const forks = [], asked = [];
+// (`liar`: a port said free though it is not, as one taken between the look and the bind is)
+let liar = null;
 const svc = onDemand({
   discover: () => projects, front, idle: 1500, pause: 200, log: () => {}, err: () => {}, root: '/the/main/checkout',
-  ready: (port, pid, o) => answers(port, pid, { ...o, within: 1000 }),
-  fork: (p, extra) => { forks.push([p.label, ...extra]); const c = fork(FAKE, ['--port', String(p.port), ...extra], { stdio: 'ignore', env: { ...process.env, FAKE_SLOW: String(p.slow || 0) } }); kids.add(c); return c; },
+  range: [pa, pb, pc, pd, pe, s1, s2, s3], free: async (n) => n === liar || isFree(n),
+  ready: (port, pid, o) => { asked.push([port, o.v6]); return answers(port, pid, { ...o, within: 1000, v6grace: 300 }); },
+  fork: (p, extra) => { forks.push([p.label, p.port, ...extra]); const c = fork(FAKE, ['--port', String(p.port), ...extra], { stdio: 'ignore', env: { ...process.env, FAKE_SLOW: String(p.slow || 0) } }); kids.add(c); return c; },
 });
 await new Promise((r) => (svc.server.listening ? r() : svc.server.once('listening', r)));
+const forksOf = (label) => forks.filter((f) => f[0] === label);
 
 const ask = (method, p, { host = `127.0.0.1:${front}`, origin, site } = {}) => new Promise((ok2, fail) => {
   const req = http.request({ host: '127.0.0.1', port: front, method, path: p, headers: { host, ...(origin && { origin }), ...(site && { 'sec-fetch-site': site }) } }, (res) => {
@@ -61,53 +70,60 @@ const ask = (method, p, { host = `127.0.0.1:${front}`, origin, site } = {}) => n
   req.on('error', fail); req.end();
 });
 
-ok('at load, only the publishing project starts, with no idle stop', forks.length === 1 && forks[0].join(' ') === 'pub', JSON.stringify(forks));
+ok('at load, only the publishing project starts, on its own port, with no idle stop', forks.length === 1 && forks[0].join(' ') === `pub ${pa}`, JSON.stringify(forks));
+await until(() => asked.length);
+ok('the publishing one is not held to [::1] (it takes [::1] back itself)', asked[0][0] === pa && asked[0][1] === false, JSON.stringify(asked));
 
 let r = await ask('POST', '/start/quiet');
-ok('a start answers the port once the dashboard answers', r.code === 200 && r.j.port === pb, r.t);
-ok('a project started on demand is given the idle stop', forks.some((f) => f[0] === 'quiet' && f[1] === '--idle-exit' && f[2] === '1500'), JSON.stringify(forks));
+ok('a start answers its own port once the dashboard answers', r.code === 200 && r.j.port === pb, r.t);
+ok('a project started on demand is given the idle stop', forksOf('quiet').some((f) => f[2] === '--idle-exit' && f[3] === '1500'), JSON.stringify(forks));
 r = await ask('GET', '/open/quiet');
-ok('opening a running one sends the page to its Audits page without starting another', r.code === 302 && r.headers.location === `http://127.0.0.1:${pb}/audits/` && forks.filter((f) => f[0] === 'quiet').length === 1, `${r.code} ${r.headers.location} ${JSON.stringify(forks)}`);
+ok('opening a running one sends the page to its Audits page without starting another', r.code === 302 && r.headers.location === `http://127.0.0.1:${pb}/audits/` && forksOf('quiet').length === 1, `${r.code} ${r.headers.location} ${JSON.stringify(forks)}`);
 r = await ask('GET', '/');
-ok('the front page lists each project and says which run', /quiet<\/a> · \d+ · running/.test(r.t) && /held<\/a> · \d+<\/li>/.test(r.t), r.t);
+ok('the front page lists each project and says which run, and where', new RegExp(`quiet</a> · \\d+ · running on ${pb}`).test(r.t) && /held<\/a> · \d+<\/li>/.test(r.t), r.t);
+r = await ask('GET', `/reopen/${pb}`);
+ok('a page whose dashboard stopped comes back by its port to its project', r.code === 302 && r.headers.location === '/open/quiet', r.headers.location);
+ok('a port no project or dashboard has goes to the list', (await ask('GET', '/reopen/1')).headers.location === '/');
 
 // asked while it says it is going: the start waits for that exit and starts it again, never hands out the dying one
-for (let i = 0; i < 60 && !(svc.live.get('quiet') && svc.live.get('quiet').going); i++) await sleep(50);
-ok('the dashboard says it is going', svc.live.get('quiet') && svc.live.get('quiet').going);
+ok('the dashboard says it is going', await until(() => svc.live.get('quiet') && svc.live.get('quiet').going));
 const dying = svc.live.get('quiet').child.pid;
 r = await ask('POST', '/start/quiet');
-ok('a start while it is going waits, then starts a new one', r.code === 200 && svc.live.get('quiet') && svc.live.get('quiet').child.pid !== dying && forks.filter((f) => f[0] === 'quiet').length === 2, `${r.t} ${JSON.stringify(forks)}`);
-await sleep(2500);
-ok('an idle dashboard stops (its own exit code) and is not started again', !svc.live.has('quiet') && forks.filter((f) => f[0] === 'quiet').length === 2, JSON.stringify([...svc.live.keys()]));
+ok('a start while it is going waits, then starts a new one', r.code === 200 && svc.live.get('quiet') && svc.live.get('quiet').child.pid !== dying && forksOf('quiet').length === 2, `${r.t} ${JSON.stringify(forks)}`);
+ok('an idle dashboard stops (its own exit code) and is not started again', await until(() => !svc.live.has('quiet')) && (await sleep(400), forksOf('quiet').length === 2 && !svc.live.has('quiet')), JSON.stringify([...svc.live.keys()]));
 ok('the publishing one stays on', svc.live.has('pub'));
 r = await ask('POST', '/start/quiet');
-ok('opened again, it starts again', r.code === 200 && r.j.port === pb && forks.filter((f) => f[0] === 'quiet').length === 3, r.t);
+ok('opened again, it starts again', r.code === 200 && r.j.port === pb && forksOf('quiet').length === 3, r.t);
 
-// its port held by another process (a run's drawing service): said, and not retried behind the asker's back
+// its own port held by another process (a drawing run's service): it starts on a port no project names
 const other = http.createServer((q, res) => res.end('{"pid":1}'));
 await new Promise((res) => other.listen(pc, '127.0.0.1', res));
 r = await ask('POST', '/start/held');
-ok('a port held by another process is said, naming it', r.code === 502 && /exited \(1\)[^]*lsof -nP -iTCP:\d+/.test(r.j.error), r.t);
-const before = forks.length;
-await sleep(500);
-ok('a dashboard started on demand that failed is not restarted', forks.length === before && !svc.live.has('held'));
+ok('its own port held, it starts on a port no project names, and the page is sent there', r.code === 200 && [s1, s2, s3].includes(r.j.port) && forksOf('held').length === 1, `${r.t} ${JSON.stringify(forks)}`);
+r = await ask('GET', `/reopen/${svc.live.get('held').port}`);
+ok('a page on the port it moved to comes back to it', r.headers.location === '/open/held', r.headers.location);
 other.close();
 
-// [::1] held by another process (a console MCP started while the dashboard was stopped): refused, naming it, and stopped
-const mcp = http.createServer((q, res) => res.end('{"status":"ok"}'));
-await new Promise((res) => mcp.listen(pd, '::1', res));
-r = await ask('POST', '/start/six');
-ok('[::1] held by another is refused, naming it', r.code === 502 && /\[::1\]:\d+ is held by another process/.test(r.j.error), r.t);
-await sleep(300);
-ok('and that dashboard is stopped, its port let go', !svc.live.has('six'));
-mcp.close();
+if (has6) {
+  // [::1] taken between the look and the bind (a console MCP): that try is stopped, and the next port taken
+  const mcp = http.createServer((q, res) => res.end('{"status":"ok"}'));
+  await new Promise((res) => mcp.listen(pd, '::1', res));
+  liar = pd;
+  r = await ask('POST', '/start/six');
+  const six = forksOf('six');
+  ok('[::1] another\'s on the port tried: that dashboard stopped, and the next port taken', r.code === 200 && r.j.port !== pd && six.length === 2 && six[0][1] === pd, `${r.t} ${JSON.stringify(six)}`);
+  liar = null;
+  mcp.close();
+} else console.log('skipped: the [::1] case (no IPv6 loopback here)');
 
 // one that answers only after the wait: the failure is not kept, the next start asks again and finds it up
 r = await ask('POST', '/start/slow');
 ok('a dashboard slower than the wait is said to have not answered', r.code === 502 && /did not answer/.test(r.j.error), r.t);
+r = await ask('GET', '/');
+ok('the front page says it is not answering, not running', /slow<\/a> · \d+ · not answering/.test(r.t), r.t);
 await sleep(800);
 r = await ask('POST', '/start/slow');
-ok('the next start asks again rather than repeat the failure, and starts no second one', r.code === 200 && r.j.port === pe && forks.filter((f) => f[0] === 'slow').length === 1, r.t);
+ok('the next start asks again rather than repeat the failure, and starts no second one', r.code === 200 && r.j.port === pe && forksOf('slow').length === 1, r.t);
 
 ok('another host is refused', (await ask('GET', '/open/quiet', { host: 'evil.example' })).code === 421);
 ok('an unknown project is refused by name', ((x) => x.code === 404 && /no project nope/.test(x.j.error))(await ask('POST', '/start/nope')));
@@ -118,19 +134,40 @@ ok('the front door says which checkout it runs', ((x) => x.j && x.j.root === '/t
 
 // a tool's ensureServiceFor: a stopped project's dashboard asked of the front door by its label, then found as ever
 const quietData = projects[1].data;
-const listing = () => ([{ pid: 1, data: quietData, port: String(pb), server: null }]);
 const contract = { homes: () => projects.map((p) => ({ name: p.label })), layout: (_, name) => ({ audit: projects.find((p) => p.label === name).data }) };
-await assert.rejects(ensureServiceFor(quietData, { front, root: '/another/checkout', projects: () => contract, list: () => [] }), /runs the toolkit at \/the\/main\/checkout, not this checkout/);
-ok('ensureServiceFor from another checkout starts nothing it would refuse, and says so', forks.filter((f) => f[0] === 'quiet').length === 3);
-const got = await ensureServiceFor(quietData, { front, root: '/the/main/checkout', projects: () => contract, list: () => (svc.live.has('quiet') ? listing() : []) });
-ok('ensureServiceFor starts a stopped dashboard and returns it', got && got.port === String(pb) && svc.live.has('quiet'), JSON.stringify(got));
-await assert.rejects(ensureServiceFor(path.join(dir, 'none'), { front, projects: () => contract, list: () => [] }), /no project keeps its records/);
+const listing = () => { const e = svc.live.get('quiet'); return e && !e.trying && !e.going ? [{ pid: e.child.pid, data: quietData, port: String(e.port), server: null }] : []; };
+const env = {};
+await assert.rejects(ensureServiceFor(quietData, { front, env, root: '/another/checkout', projects: () => contract, list: () => [] }), /runs the toolkit at \/the\/main\/checkout, not this checkout/);
+ok('ensureServiceFor from another checkout starts nothing it would refuse, and says so', forksOf('quiet').length === 3);
+await assert.rejects(ensureServiceFor(quietData, { front, env: { TOOLKIT_PROJECTS_ROOT: '/a/trial' }, root: '/the/main/checkout', projects: () => contract, list: () => [] }), /under TOOLKIT_PROJECTS_ROOT the dashboards service starts none/);
+ok('ensureServiceFor under a trial root starts nothing (the same label there is the real project), and says so', forksOf('quiet').length === 3);
+ok('quiet idles out before the next case', await until(() => !svc.live.has('quiet')));
+const got = await ensureServiceFor(quietData, { front, env, within: 0, root: '/the/main/checkout', projects: () => contract, list: listing });
+ok('ensureServiceFor starts a stopped dashboard, once, and returns it', got && got.port === String(pb) && forksOf('quiet').length === 4, `${JSON.stringify(got)} ${JSON.stringify(forksOf('quiet'))}`);
+const again = await ensureServiceFor(quietData, { front, env, within: 0, root: '/the/main/checkout', projects: () => contract, list: listing });
+ok('a running one is found, and started no second time', again && again.port === String(pb) && forksOf('quiet').length === 4);
+await assert.rejects(ensureServiceFor(path.join(dir, 'none'), { front, env, projects: () => contract, list: () => [] }), /no project keeps its records/);
 ok('ensureServiceFor refuses a folder no project keeps its records in', true);
 svc.stop();
-await assert.rejects(ensureServiceFor(quietData, { front, projects: () => contract, list: () => [] }), /dashboards service .* is not running/);
+await assert.rejects(ensureServiceFor(quietData, { front, env, projects: () => contract, list: () => [] }), /dashboards service .* is not running/);
 ok('with the front door down, ensureServiceFor says how to start it', true);
 
-// the real service: --idle-exit says so to its parent, then exits 0
+// no port free at all: refused, saying who holds them
+const front2 = await freePort();
+const none = onDemand({ discover: () => [projects[1]], front: front2, range: [pb], free: async () => false, fork: () => { throw new Error('forked'); }, log: () => {}, err: () => {} });
+await new Promise((r) => (none.server.listening ? r() : none.server.once('listening', r)));
+r = await new Promise((ok2) => http.request({ host: '127.0.0.1', port: front2, method: 'POST', path: '/start/quiet' }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => ok2({ code: res.statusCode, t })); }).end());
+ok('no port free: refused, naming who holds them, nothing forked', r.code === 502 && /no port of \d+–\d+ free for quiet's dashboard/.test(r.t), r.t);
+none.stop();
+
+// a dashboard started on demand is known by its --idle-exit, and never borrowed for a run's drawing: it would stop between draws
+const line = `  4242 Wed Dec  9 10:00:00 2026 node ${path.join(HERE, 'server.mjs')} --data /p/a/audit --port 9225 --idle-exit 600000`;
+const seen = parse(line, { tmp: dir });
+ok('the process listing marks a dashboard started on demand', seen.length === 1 && seen[0].onDemand === true, JSON.stringify(seen));
+ok('a run never borrows one', (await connectedService(['F'], { list: () => seen, status: async () => ({ files: [{ fileKey: 'F' }] }) })) === null);
+ok('an always-on one is still borrowed', !!(await connectedService(['F'], { list: () => seen.map((x) => ({ ...x, onDemand: undefined })), status: async () => ({ files: [{ fileKey: 'F' }] }) })));
+
+// the real service: --idle-exit says so to its parent, then exits with the idle code (75)
 const port = await freePort();
 fs.mkdirSync(path.join(dir, 'audit')); fs.mkdirSync(path.join(dir, 'projects'));
 const real = fork(path.join(HERE, 'server.mjs'), ['--data', path.join(dir, 'audit'), '--port', String(port), '--key-file', path.join(dir, 'no-key'), '--openai-key-file', path.join(dir, 'no-key'), '--idle-exit', '1500'],

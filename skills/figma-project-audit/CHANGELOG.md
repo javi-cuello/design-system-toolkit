@@ -1,5 +1,6 @@
 # Changelog — figma-project-audit
 
+- 1.10.5 (2026-12-09): the dashboard is opened from 127.0.0.1:9220, which starts it: the dashboards run on demand. No stage changed.
 - 1.10.4 (2026-12-09): the components stage's cap is 20 minutes, not 10 (report 2bd91b1b: a real library's scan took 601 s, stopped three times in a row); the dashboard, a session and Audit lite all read it from stages.json.
 - 1.10.3 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
 - 1.10.2 (2026-12-04): rulings come from decisions.md beside the context document, not its §6 (report 76a11917).

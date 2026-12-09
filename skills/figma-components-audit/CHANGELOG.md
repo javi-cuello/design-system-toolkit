@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.64.5 (2026-12-09): references/record.md says the login item starts each dashboard on demand, from 127.0.0.1:9220, and that a plugin finds a dashboard started after it within seconds; the page is opened on 127.0.0.1, never localhost. No check changed.
 - 2.64.4 (2026-12-09): one size, one height compares only sets whose KB kind is known, so a chart's Size (its chart's height) is not asked to match a control's (report feba7fb1, the maintainer's choice; case A155).
 - 2.64.3 (2026-12-09): the fix prompt (scanner/fix.txt) writes a description to descriptionMarkdown, never description, and names no property, state, size or variant the component lacks, read from its definitions first (report 82d64247, case A154).
 - 2.64.2 (2026-12-09): references name `bin/audit` among the callers that send the KB pages (it did not until today, report 1d610f86), and the session's own `KBLOCKS` line comes from kb-facts.mjs kbConstant, the one builder.

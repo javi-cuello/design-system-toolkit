@@ -4,7 +4,7 @@ The detail behind [README.md](README.md), moved here word for word. The README i
 
 ## Install and needs
 
-`install.sh` at the repo root installs it as part of the toolkit's one login item (macOS launchd agent `com.toolkit`, [tools/service](../service/README.md)), together with the snapshot router. It serves every project whose context document states a `port`. By hand, from the repo root: the `server.mjs` commands in the [README](README.md).
+`install.sh` at the repo root installs it as part of the toolkit's one login item (macOS launchd agent `com.toolkit`, [tools/service](../service/README.md)), together with the snapshot router. It serves every project whose context document states a `port`, each dashboard on demand: opened from `http://127.0.0.1:9220/`, stopped after 10 idle minutes. By hand, from the repo root: the `server.mjs` commands in the [README](README.md).
 
 **Needs:** Node 22.23.4+ (Astro's floor for the docs site it builds), the docs engine's packages (`(cd tools/docs-site && pnpm install --frozen-lockfile)` once; pnpm 12 first if it is not installed, as `docs/setup.md` says), Figma's desktop app with the [Desktop Bridge plugin](https://github.com/southleft/figma-console-mcp) for audits, and, for the chat and the audit's judgement pass, an Anthropic key in `~/.figma-dashboard-key` (or an OpenAI key in `~/.figma-dashboard-openai-key`) (see [Running it](#running-it) below).
 
@@ -16,7 +16,7 @@ Give the project's context document a port in its project block, one the other p
 {"name": "Acme", "phase": "design", "port": 9232}
 ```
 
-The service picks it up within a minute; nothing else changes. Then open `http://127.0.0.1:9232/audits/`. A project removed, or a port changed, takes effect at the service's next restart (`launchctl kickstart -k gui/$(id -u)/com.toolkit`).
+Nothing else changes: open it from `http://127.0.0.1:9220/`, which reads the projects on every request. A port changed takes effect at the dashboard's next start. Its own port is taken when free; else the dashboard starts on another in the range, and the front door sends the page there.
 
 ## Use from a session
 

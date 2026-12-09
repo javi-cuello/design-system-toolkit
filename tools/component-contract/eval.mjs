@@ -2461,6 +2461,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // the bridge, the default route, proved fit once the file's lock is held (figma-audit/probe.mjs), so no
       // other draw is using the file and a draw that would fail an hour in is refused in seconds; what it could not check is said
       const { probe, world } = await import('../figma-audit/probe.mjs');
+      // the project's dashboard started if it is stopped (on demand, dashboards.mjs), and the file waited for until it has
+      // dialled it; never with a run's port named. One that cannot start is the probe's to say.
+      if (!process.env.TOOLKIT_BRIDGE_PORT && where.port) { const { ensureServiceFor } = await import('../figma-audit/services.mjs'); await ensureServiceFor(where.audit, { fileKey: into }).catch(() => {}); }
       // the library's own file draws its components from itself, so no import is asked of the bridge there
       // (a project that states no port has no service of its own: the one fix is the run that starts one for its draw)
       // (in another file, the library's keys it checks imported through the cloud first, as the drawing's are: lendable)

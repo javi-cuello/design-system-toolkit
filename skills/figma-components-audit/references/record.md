@@ -105,11 +105,11 @@ The record is rendered and written by a local service in this repo, `tools/figma
 node tools/figma-audit/server.mjs --data ~/Projects/<project>/figma-design-system/audit --port 9231
 ```
 
-Then open `http://localhost:9231/audits/`. Each project's instance runs on its own port inside 9223–9232. The plugin connects to every server in that range, so several can run at once.
+Then open `http://127.0.0.1:9231/audits/`. As the login item, the service starts each project's dashboard on demand, from `http://127.0.0.1:9220/`. Each runs on a port inside 9223–9232. The plugin connects to every server in that range, so several can run at once.
 
 **It is not a published artifact, for a structural reason**. An artifact is sandboxed and cannot reach `localhost`, so its only route to Figma is a hosted relay with a single-use pairing code. Figma ends a plugin's iframe runtime every one to three minutes, so the pairing breaks constantly, and no plugin patch fixes it. Served from `localhost`, the page has no sandbox: the Desktop Bridge plugin scans ports 9223–9232 on launch and dials in by itself.
 
-**Start the service before Figma**. The plugin scans on launch, and its discovery loop runs only while it has no connection. A plugin already attached to another server never notices a new one. Running the service as a login agent makes this automatic.
+**A dashboard started after Figma is found**. The plugin's discovery asks `/health` on the range every 10 s while connected, and every 3 s while not. A new dashboard is dialled within seconds.
 
 **The dashboard gives the maintainer four moves**. A run should expect to find their results rather than repeat them.
 

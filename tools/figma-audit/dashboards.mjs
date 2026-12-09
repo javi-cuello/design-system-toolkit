@@ -11,6 +11,7 @@
  *   POST /start/<label>                  started if stopped; answers { port }
  */
 import http from 'node:http';
+import { isFree } from '../shared/free-port.mjs';
 
 export const FRONT = 9220;
 export const IDLE_MS = 10 * 60000;
@@ -22,7 +23,7 @@ export const IDLE_CODE = 75;
    the dashboard was stopped may hold [::1] on its port (REFERENCE.md, the port): the plugin would reach the MCP, and
    every call through the dashboard time out, so that is a refusal naming it. A machine with no IPv6 loopback answers
    nothing there, and is taken on 127.0.0.1 alone once `v6grace` has passed. */
-export function answers(port, pid, { within = 30000, every = 300, v6grace = 3000, exited = () => null } = {}) {
+export function answers(port, pid, { within = 30000, every = 300, v6grace = 3000, v6 = true, exited = () => null } = {}) {
   const t0 = Date.now();
   let v4at = null;
   // the pid answering, 'other' for a process that is not a dashboard, or null for none
@@ -36,6 +37,7 @@ export function answers(port, pid, { within = 30000, every = 300, v6grace = 3000
     const look = async () => {
       if ((await ask('127.0.0.1')) === pid) {
         v4at ??= Date.now();
+        if (!v6) return ok(port);
         const six = await ask('::1');
         if (six === pid) return ok(port);
         if (six != null) return fail(new Error(`[::1]:${port} is held by another process, which the Desktop Bridge dials first (a console MCP?): end it, or move this project's port (lsof -nP -iTCP@[::1]:${port} -sTCP:LISTEN)`));
@@ -50,51 +52,82 @@ export function answers(port, pid, { within = 30000, every = 300, v6grace = 3000
   });
 }
 
-// `discover()`: [{ label, data, port, publish }]; `fork(project, extraArgs)`: a child process with an IPC channel
+export const RANGE = Array.from({ length: 10 }, (_, i) => 9223 + i);
+
+/* `discover()`: [{ label, data, port, publish }]; `fork(project, extraArgs)`: a child process with an IPC channel.
+   An on-demand dashboard takes its own port when that is free on every loopback, else one no project names, else a
+   stopped on-demand project's, never an always-on one's: a stopped dashboard's port is anyone's (a console MCP takes
+   the first free [::1] in the range, a drawing run's service the first unclaimed), and holding it for the dashboard
+   would hold it from them. An always-on one takes its own alone. `free` and `range` are the tests'. */
 export function onDemand({ discover, fork, root = null, front = FRONT, idle = IDLE_MS, every = 60000, pause = 5000, ready = answers,
-  log = console.log, err = console.error }) {
+  range = RANGE, free = isFree, tries = 3, log = console.log, err = console.error }) {
   let projects = discover();
-  const live = new Map(); // label → { child, up }
+  const live = new Map(); // label → { child, port, up, going, failed, trying, gone, code }
   const kids = new Set();
   let stopping = false;
+  const portsFor = async (p) => {
+    if (p.publish) return [p.port];
+    const named = new Map(projects.map((x) => [x.port, x]));
+    const taken = new Set([...live.values()].map((e) => e.port));
+    const order = [...new Set([p.port, ...range.filter((n) => !named.has(n)), ...range.filter((n) => named.has(n) && !named.get(n).publish)])];
+    const out = [];
+    for (const n of order) if (n && !taken.has(n) && (await free(n))) out.push(n);
+    return out;
+  };
+  // one try on one port: resolves with the port once the child answers there; the start's loop reads why it did not
+  const launch = (p, port, entry) => {
+    const always = !!p.publish;
+    const child = fork({ ...p, port }, always ? [] : ['--idle-exit', String(idle)]);
+    let gone;
+    Object.assign(entry, { child, port, code: null, going: false, gone: new Promise((r) => { gone = r; }) });
+    kids.add(child);
+    child.on('error', (e) => err(`dashboard ${p.label}: ${e.message}`));
+    child.on('message', (m) => { if (m && m.idleExit) entry.going = true; });
+    child.on('exit', (c, signal) => {
+      entry.code = c ?? signal; kids.delete(child); gone();
+      // a try let go, or one still being tried: the start's loop goes on to the next port
+      if (entry.child !== child || entry.trying) return;
+      if (live.get(p.label) === entry) live.delete(p.label);
+      if (stopping) return;
+      if (c === IDLE_CODE) return log(`dashboard ${p.label} idle: stopped, port ${port} free`);
+      // always on: back after a pause; on demand: only a restart onto changed files (exit 0) comes back, a crash
+      // waits for the next open, which says why
+      if (!always && c !== 0) return err(`dashboard ${p.label} on ${port} exited (${entry.code}); it starts again when opened`);
+      err(`dashboard ${p.label} on ${port} exited (${entry.code}); starting it again in ${pause / 1000} s`);
+      setTimeout(() => { const q = projects.find((x) => x.label === p.label); if (q && !stopping && !live.has(q.label)) start(q).catch((e) => err(e.message)); }, pause);
+    });
+    // (an always-on one is not held to [::1]: it serves 127.0.0.1 and takes [::1] back itself once free, server.mjs)
+    entry.ask = () => ready(port, child.pid, { exited: () => entry.code, v6: !always });
+    return entry.ask();
+  };
   const start = (p) => {
     const was = live.get(p.label);
     if (was) {
       // stopping because idle: started again once it has gone, never handed out dying
       if (was.going) return was.gone.then(() => start(p));
-      // it did not answer in time, or answered wrongly, but still runs: asked again, not refused from memory
-      if (was.failed) { was.failed = false; was.up = was.ask(); }
+      // it did not answer in time but still runs: asked again, not refused from memory
+      if (was.failed) { was.failed = false; was.up = was.ask(); was.up.catch(() => { was.failed = true; }); }
       return was.up;
     }
-    const always = !!p.publish;
-    const child = fork(p, always ? [] : ['--idle-exit', String(idle)]);
-    let code = null, gone;
-    const entry = { child, going: false, failed: false, gone: new Promise((r) => { gone = r; }) };
-    live.set(p.label, entry); kids.add(child);
-    child.on('error', (e) => err(`dashboard ${p.label}: ${e.message}`));
-    child.on('message', (m) => { if (m && m.idleExit) entry.going = true; });
-    child.on('exit', (c, signal) => {
-      code = c ?? signal; kids.delete(child);
-      if (live.get(p.label) === entry) live.delete(p.label);
-      gone();
-      if (stopping) return;
-      if (c === IDLE_CODE) return log(`dashboard ${p.label} idle: stopped, port ${p.port} free`);
-      // always on: back after a pause; on demand: only a restart onto changed files (exit 0) comes back, a clash or a
-      // crash waits for the next open, which says why
-      if (!always && c !== 0) return err(`dashboard ${p.label} on ${p.port} exited (${code}); it starts again when opened`);
-      err(`dashboard ${p.label} on ${p.port} exited (${code}); starting it again in ${pause / 1000} s`);
-      setTimeout(() => { const q = projects.find((x) => x.label === p.label); if (q && !stopping && !live.has(q.label)) start(q).catch((e) => err(e.message)); }, pause);
-    });
-    entry.ask = () => {
-      const up = ready(p.port, child.pid, { exited: () => code });
-      up.catch((e) => {
-        entry.failed = true;
-        // a dashboard the plugin cannot reach ([::1] another's) holds its port for nothing: stopped, and said
-        if (/\[::1\]/.test(e.message) && code == null) child.kill();
-      });
-      return up;
-    };
-    entry.up = entry.ask();
+    const entry = { trying: true, failed: false, going: false, port: null, gone: Promise.resolve() };
+    live.set(p.label, entry);
+    entry.up = (async () => {
+      const lost = [];
+      try {
+        for (const port of (await portsFor(p)).slice(0, tries)) {
+          try { return await launch(p, port, entry); } catch (e) {
+            lost.push(e.message);
+            // alive and not answering yet (a slow start): kept, and asked again at the next start
+            if (entry.code == null && !/\[::1\]/.test(e.message)) { entry.failed = true; throw e; }
+            // [::1] another's (the plugin would reach that, not this): stopped, and the next port tried
+            if (entry.code == null) { entry.child.kill(); await entry.gone; }
+          }
+        }
+        if (live.get(p.label) === entry) live.delete(p.label);
+        throw new Error(`${lost.length ? `${lost.join('; ')}; ` : ''}no port ${p.publish ? `${p.port} (its own, as it publishes)` : `of ${range[0]}–${range.at(-1)}`} free for ${p.label}'s dashboard: a console MCP per Claude session and a drawing run's service hold them`);
+      } finally { entry.trying = false; }
+    })();
+    entry.up.catch(() => {}); // said to whoever asked
     return entry.up;
   };
   const startAlways = () => { for (const p of projects) if (p.publish && !live.has(p.label)) start(p).catch((e) => err(e.message)); };
@@ -113,8 +146,17 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
     if (url.pathname === '/checkout') return send(res, 200, { root });
     if (url.pathname === '/') {
       projects = discover();
-      const rows = projects.map((p) => `<li><a href="/open/${encodeURIComponent(p.label)}">${esc(p.label)}</a> · ${p.port}${live.has(p.label) ? ' · running' : ''}</li>`).join('');
+      const state = (e) => (!e ? '' : e.going ? ' · stopping' : e.trying ? ' · starting' : e.failed ? ' · not answering' : ` · running on ${e.port}`);
+      const rows = projects.map((p) => `<li><a href="/open/${encodeURIComponent(p.label)}">${esc(p.label)}</a> · ${p.port}${state(live.get(p.label))}</li>`).join('');
       return send(res, 200, `<!doctype html><meta charset="utf-8"><title>Dashboards</title><ul>${rows}</ul>`, 'text/html; charset=utf-8');
+    }
+    // a page whose dashboard stopped (idle, or its parent restarted) comes back here by its own port (api.js)
+    const again = url.pathname.match(/^\/reopen\/(\d+)$/);
+    if (again) {
+      projects = discover();
+      const n = Number(again[1]);
+      const label = ([...live].find(([, e]) => e.port === n) || [])[0] || (projects.find((p) => p.port === n) || {}).label;
+      res.writeHead(302, { Location: label ? `/open/${encodeURIComponent(label)}` : '/' }); return res.end();
     }
     const m = url.pathname.match(/^\/(open|start)\/([^/]+)\/?$/);
     if (!m) return send(res, 404, { error: 'not_found' });
