@@ -351,13 +351,13 @@
     },
     {
       "id": "expose-needs-property-reference",
-      "fact": "A nested instance of a lone component (no variant set) can be exposed (isExposedInstance = true) only where the component's layers reference one of its component properties or it exposes a nested instance of its own: one that declares a property no layer references refuses the exposure. An instance of a variant set's component is exposed whatever its layers reference (its variant properties suffice): no variant set refuses it.",
+      "fact": "A nested instance of a lone component (no variant set) can be exposed (isExposedInstance = true) only where the component's layers reference one of its component properties or it exposes a nested instance of its own: one that declares a property no layer references refuses the exposure. An instance of a variant set's component is exposed whatever its layers reference (its variant properties suffice): no variant set refuses it. An exposure that already exists is kept by a clone: a clone of an exposed instance of such a lone component, held in a component, stays exposed (and is listed by the component's instance), as after its overrides are reset, a move to another component, a swap to another component and back; put on a page, an instance is unexposed. So the drawing gives the library's exposure by cloning an exposed instance of that main from the file (to-figma born), and where the file has none, cannot.",
       "status": "checked",
       "source": "the kept probe (probe, probed); first by a scripted probe on a temporary page of a library file, 2026-12-08",
       "on": "2026-12-09",
       "probe": "tools/component-contract/probes/expose-needs-property-reference.mjs",
       "probed": {
-        "result": "holds: a lone main declaring a TEXT property no layer references: threw: in set_isExposedInstance: Can only expose instances that have exposed nested instances or children with component property references.; its text linked: exposed; a variant set's with an unreferenced TEXT property: exposed",
+        "result": "holds: a lone main declaring a TEXT property no layer references: threw: in set_isExposedInstance: Can only expose instances that have exposed nested instances or children with component property references.; its text linked: exposed; a variant set's with an unreferenced TEXT property: exposed; a lone main's instance exposed while linked, the link then taken off: still exposed, a new one on it: threw: in set_isExposedInstance: Can only expose instances that have exposed nested instances or children with component property references.; its clone held in a component: exposed, moved to another: exposed, listed by the component's instance: 1, put on a page: unexposed",
         "figma": "126.13.4",
         "on": "2026-12-09"
       }

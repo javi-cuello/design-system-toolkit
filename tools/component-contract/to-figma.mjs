@@ -1192,6 +1192,31 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (!mains.has(key)) mains.set(key, !K.ownFile && comp && hiddenFromPublishing(comp) ? (missing.add(`${what} (hidden from publishing: another file cannot import it)`), Promise.resolve(null)) : tried(what, () => either(key)));
     return mains.get(key);
   };
+  // an instance the contract says is exposed, of a lone main that references none of its properties and exposes no instance:
+  // Figma refuses to expose a new one and keeps an exposure a clone carries into
+  // a component, not onto a page (figma-fact:expose-needs-property-reference), so it is born as a clone of an exposed instance
+  // of that main already in this file (the library's own, or another drawing's), held in the variant's root until its place,
+  // every other state of it taken back to the main's: its overrides reset, its properties at the main's defaults, its
+  // constraints at the start; the contract sets the rest as for any instance. None in the file to clone: a fresh instance,
+  // and its exposure is said when it is refused
+  const seeds = new Map();
+  const seedOf = (main) => {
+    if (!seeds.has(main.id)) seeds.set(main.id, read(`the exposed instances of ${main.name}`, () => main.getInstancesAsync()).then((xs) => (xs || []).find((i) => i.isExposedInstance && !i.removed && !i.getSharedPluginData(DATA_NS, 'to-figma-made')) || null));
+    return seeds.get(main.id);
+  };
+  const born = async (main, e, root) => {
+    const lone = P.walked && e && e.exposed === true && main.type === 'COMPONENT' && !(main.parent && main.parent.type === 'COMPONENT_SET');
+    if (!lone || main.findAll((x) => (x.componentPropertyReferences && Object.keys(x.componentPropertyReferences).length) || (x.type === 'INSTANCE' && x.isExposedInstance)).length) return main.createInstance();
+    const seed = await seedOf(main);
+    if (!seed) return main.createInstance();
+    const n = seed.clone();
+    root.appendChild(n);
+    n.resetOverrides();
+    n.constraints = { horizontal: 'MIN', vertical: 'MIN' };
+    const defs = main.componentPropertyDefinitions, back = Object.fromEntries(Object.entries(n.componentProperties).filter(([k, v]) => defs[k] && defs[k].type !== 'VARIANT' && v.value !== defs[k].defaultValue).map(([k]) => [k, defs[k].defaultValue]));
+    if (Object.keys(back).length) n.setProperties(back);
+    return n;
+  };
   // every call to Figma is made up front, side by side, then the layers are built without waiting on it:
   // with Figma in the background each call waits its turn for a slow tick, and a drawing that made its
   // hundreds of calls one after another took minutes
@@ -2172,7 +2197,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // nowhere; drawn from its own code on its own page here, it is placed rather than a frame standing in)
         const local = !setOf(e) && (hiddenFromPublishing(e.component) || !Object.keys(variantsOf(e)).length) ? await localOf(e.component) : null;
         const set = setOf(e) || (local && local.type === 'COMPONENT_SET' ? local : null);
-        if (local && local.type === 'COMPONENT') { n = unplaced(local.createInstance()); await withProps(n, e); }
+        if (local && local.type === 'COMPONENT') { n = unplaced(await born(local, e, nodes.root)); await withProps(n, e); }
         else if (set) {
           const opts = set.componentPropertyDefinitions;
           const pick = (v) => Object.entries(opts).filter(([, d]) => d.type === 'VARIANT').every(([k, d]) => {
@@ -2198,10 +2223,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           const before = new Set(missing);
           const got = await importMain(`${e.component} ${name}`, vs[name], e.component);
           const main = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || got.defaultVariant : got;
-          if (main) n = unplaced(main.createInstance());
+          if (main) n = unplaced(await born(main, e, nodes.root));
           // its own props as the contract sets them (a feedback message's Danger, a label's words), by Figma's names
           if (main) await withProps(n, e);
-          else if (await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component); n = unplaced((l.type === 'COMPONENT_SET' ? l.defaultVariant : l).createInstance()); await withProps(n, e); }
+          else if (await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component); n = unplaced(await born(l.type === 'COMPONENT_SET' ? l.defaultVariant : l, e, nodes.root)); await withProps(n, e); }
           else { n = unplaced(figma.createFrame()); n.fills = []; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24); missing.add(`${e.component} (its key would not import)`); }
         } else { n = unplaced(figma.createFrame()); n.fills = []; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24); missing.add(`${e.component} (not found in the library)`); }
       // a slot: Figma's own, its property made with it and named after it; the variants' slots of one name are one property
@@ -2722,7 +2747,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // unexposed, is said with why: passed in silence, its exposure read back as a difference no one named, 2026-12-01;
     // a contract not read from a walk only tries one with props, and says nothing where it will not take)
     const expose = (n, e, missing, said) => { try { n.isExposedInstance = true; } catch (err) { if (said) missing.add(`${e.name || n.name}'s exposure (${String((err && err.message) || err).split('\n')[0]})`); return; } if (said && n.isExposedInstance !== true) missing.add(`${e.name || n.name}'s exposure (Figma left it unexposed)`); };
-    if (n.type === 'INSTANCE' && !inSlot(n) && exposes(e, n.componentProperties, P.walked)) expose(n, e, missing, P.walked && e.exposed === true);
+    if (n.type === 'INSTANCE' && !inSlot(n) && exposes(e, n.componentProperties, P.walked)) { if (n.isExposedInstance !== true) expose(n, e, missing, P.walked && e.exposed === true); }
+    // (a clone's exposure the contract does not give it, or inside a slot, taken off)
+    else if (n.type === 'INSTANCE' && n.isExposedInstance === true) n.isExposedInstance = false;
   }
   // the set at the page's origin, where it is looked for
   set.x = 0; set.y = 0;

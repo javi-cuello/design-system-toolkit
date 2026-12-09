@@ -183,7 +183,7 @@ ok('the snapshot names each placed component\'s key by its variant, nested ones 
   // a focus ring at a point, stretched with its box: constrained only once the box has its final size (constrained
   // before, the box shrinking to hug its contents flipped it, off its box)
   const code = pluginCode(contract, {});
-  ok('a part\'s constraints are set after every box has its final size', code.indexOf('n.constraints =') > code.indexOf('toStyle.map'));
+  ok('a part\'s constraints are set after every box has its final size', code.indexOf("if (e.constraints && 'constraints' in n) n.constraints =") > code.indexOf('toStyle.map'));
 }
 ok('the plugin code carries each distinct element once', (pluginCode(contract, {}).match(/"kind":"text"/g) || []).length === 1);
 
@@ -1391,6 +1391,28 @@ delete globalThis.figma;
     && (await after({}, { opacity: 'Opacity/disabled' })).boundVariables.opacity.id === 'V:dis'
     && (set.length = 0, await after({ opacity: 0.3799999952316284 }, { opacity: 0.38 }), await after({ boundVariables: { opacity: { id: 'V:dis' } } }, { opacity: 'Opacity/disabled' }), set.length === 0)
     && (await after({ opacity: 0.333 }, { opacity: 0.33 })).opacity === 0.333 && (await after({ opacity: 0.5 }, {})).opacity === 0.5 && (await after({ opacity: 0.5 }, { opacity: 0.38 })).opacity === 0.38);
+}
+{
+  // 2026-12-09: an instance the library stores exposed whose lone main references none of its properties (Figma refuses a
+  // new exposure there, figma-fact:expose-needs-property-reference) is born a clone of an exposed instance of that main
+  // already in the file, held in the variant's root, its overrides reset and its properties back at the main's defaults
+  const src = toFigmaSource(), a = src.indexOf('  const seeds = new Map();'), b = src.indexOf('  // every call to Figma is made up front');
+  const make = (P, read = (_, f) => f()) => new Function('P', 'read', 'DATA_NS', `${src.slice(a, b)} return born;`)(P, read, 'ns');
+  const kept = [], made = [];
+  const seed = (extra = {}) => ({ isExposedInstance: true, removed: false, getSharedPluginData: () => '', componentProperties: { 'Label#1:0': { type: 'TEXT', value: '0' }, Size: { type: 'VARIANT', value: 'S' } }, resetOverrides() { kept.push('reset'); }, setProperties(p) { kept.push(p); }, clone() { const c = { ...this, constraints: null }; made.push(c); return c; }, ...extra });
+  const main = (extra = {}) => ({ id: '1:1', name: 'Value', type: 'COMPONENT', parent: { type: 'PAGE' }, componentPropertyDefinitions: { 'Label#1:0': { type: 'TEXT', defaultValue: '50' } }, findAll: () => [], createInstance: () => ({ fresh: true }), getInstancesAsync: async () => [], ...extra });
+  const root = () => ({ held: [], appendChild(n) { this.held.push(n); } });
+  const exp = { exposed: true };
+  const r = root(), seeded = await make({ walked: true })(main({ getInstancesAsync: async () => [seed({ isExposedInstance: false }), seed({ removed: true }), seed()] }), exp, r);
+  ok('an exposed instance of a lone main with no reference is a clone of one exposed in the file, held in the root, reset, its props at the main\'s defaults',
+    seeded === made[0] && r.held[0] === seeded && kept[0] === 'reset' && JSON.stringify(kept[1]) === '{"Label#1:0":"50"}' && JSON.stringify(seeded.constraints) === '{"horizontal":"MIN","vertical":"MIN"}', [kept, made.length]);
+  const fresh = async (P, m, e) => (await make(P)(m, e, root())).fresh === true;
+  ok('…a fresh one where none is exposed in the file; where the contract does not say exposed or was not walked; where the main is a variant set\'s or references a property or exposes an instance',
+    await fresh({ walked: true }, main(), exp) && await fresh({ walked: true }, main({ getInstancesAsync: async () => [seed()] }), {}) && await fresh({}, main({ getInstancesAsync: async () => [seed()] }), exp)
+    && await fresh({ walked: true }, main({ parent: { type: 'COMPONENT_SET' }, getInstancesAsync: async () => [seed()] }), exp)
+    && await fresh({ walked: true }, main({ findAll: () => [{ componentPropertyReferences: { characters: 'k' } }], getInstancesAsync: async () => [seed()] }), exp)
+    && await fresh({ walked: true }, main({ findAll: () => [{ type: 'INSTANCE', isExposedInstance: true }], getInstancesAsync: async () => [seed()] }), exp)
+    && await fresh({ walked: true }, main({ getInstancesAsync: async () => [seed({ getSharedPluginData: () => 'tok:9:9' })] }), exp));
 }
 {
   // 2026-12-01: a nested instance the contract says is exposed that Figma refuses to expose (its props reference none of

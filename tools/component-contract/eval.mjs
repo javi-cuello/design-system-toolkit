@@ -236,7 +236,7 @@ export const nearest = (by) => { const sum = (gs) => gs.reduce((s, g) => s + g.r
    (What a slot holds in the design is no gap: the markup draws it as the slot's fallback.) The self legs count the
    rows of these apart (`left`), never among the differences, and never dropped. `settings`: the library's, as the sheet
    is written under (which pointer state is focus, so which part is a ring). */
-import { STORED_GAPS, storedGap, STORED_SOURCE, textWidths, unexposable } from './stored-state.mjs';
+import { STORED_GAPS, storedGap, STORED_SOURCE, textWidths } from './stored-state.mjs';
 /* What a row moved aside is: left to code, or the library's stored file (Figma's, stored-state.mjs). */
 const leftLabel = (gap) => (gap in STORED_GAPS ? 'the library\'s stored file' : 'left to code');
 export const GAPS = {
@@ -344,11 +344,7 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   const everywhere = [...opened].filter((o) => !((contract.anatomy || {})[o] && contract.anatomy[o].kind === 'instance' && placedOf(library, contract.anatomy[o])));
   const drawnOpen = (id) => everywhere.some((o) => id === o || id.startsWith(`${o}/`));
   const unpassed = (id) => (drawnOpen(id) ? null : unexposed(contract, id, mainOf));
-  // (an exposed instance whose exposure Figma refuses, its main referencing none of its props, is the library's stored
-  // state, never ours to forward: stored-unexposable, on a store walked with its links, 0.90.2 on)
-  const linksKnown = (() => { const { oldestRelease, versionLess } = req('../snapshot/spec.cjs'); const r = tokens && oldestRelease(tokens); return !!r && !versionLess(r, '0.90.2'); })();
-  const refused = (p) => linksKnown && !!specOf && p.e && p.e.kind === 'instance' && unexposable(specOf(p.e));
-  const reasonOf = (p) => (p.pointerOnly && !p.ring ? 'pointer-only-part' : ((u) => (!u ? null : /^exposed/.test(u) ? (refused(p) ? 'stored-unexposable' : 'exposed-unforwarded') : 'unexposed-override'))(mainOf && unpassed(p.id)));
+  const reasonOf = (p) => (p.pointerOnly && !p.ring ? 'pointer-only-part' : ((u) => (!u ? null : /^exposed/.test(u) ? 'exposed-unforwarded' : 'unexposed-override'))(mainOf && unpassed(p.id)));
   const reasons = new Map([...parts.values()].map((p) => [p.id, reasonOf(p)]).filter(([, r]) => r));
   const ids = [...reasons.keys()];
   // (per placed instance, the props its pointer states give it, pointer-with's below)
@@ -788,7 +784,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
@@ -999,11 +995,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   // (the widths the library's own layers store each text at, read once, the first time a reading has rows to split)
   let textWidth = null;
   const widths = (t) => { textWidth ||= textWidths(fs.readdirSync(where.paths.components).map((f) => read(path.join(where.paths.components, f, 'figma.json'))).filter(Boolean)); return textWidth(t); };
-  // (an instance's main as the store holds it, by its key, else by its set's name; and whether the store was walked by a
-  // release that records a prop's links, 0.90.2 on, so a main with none references none)
-  const mainSpecOf = (n) => { const c = mainEntryOf(library, n); return c ? read(path.join(where.paths.components, c.folder, 'figma.json')) : null; };
-  const linksKnown = (() => { const { oldestRelease, versionLess } = req('../snapshot/spec.cjs'); const r = oldestRelease(tokens); return !!r && !versionLess(r, '0.90.2'); })();
-  const storedOf = (folder, contract) => storedGap(read(path.join(where.paths.components, folder, 'figma.json')), contract, { textWidth: widths, mainOf: mainSpecOf, linksKnown });
+  const storedOf = (folder, contract) => storedGap(read(path.join(where.paths.components, folder, 'figma.json')), contract, { textWidth: widths });
   // (a browser reading's rows against its contract: roundTrip, with each value the code was not driven to a row)
   const browserRows = (contract, code, whens = false) => {
     const lib = skippedAsInvalid(contract, { ...(code.skipped || {}), ...Object.fromEntries(Object.entries(code.unoffered || {}).map(([k, vs]) => [k, [...((code.skipped || {})[k] || []), ...vs.map((v) => (v && typeof v === 'object' ? v.value : v))]])) });
@@ -1112,9 +1104,6 @@ export const isSameApartFromForeign = (x) => compared(x) && (x.left || []).every
    The user's ruling, 2026-11-26: what Figma allows and no code can express is counted apart, never among the toolkit's
    differences. */
 const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop', ...Object.keys(STORED_GAPS)]);
-/* The library entry an instance's main is: by its key where the instance gives one, else by name; two or more that
-   answer, none, never the first met. ({folder: entry}, instance) → entry | null. */
-export const mainEntryOf = (library, n) => { const of = String((n && n.instanceOf) || ''), all = Object.values(library || {}); const byKey = n && n.instanceOfKey ? all.filter((c) => c.figma && c.figma.key === n.instanceOfKey) : []; const hits = byKey.length ? byKey : of ? all.filter((c) => of === c.component || of.startsWith(`${c.component} / `)) : []; return hits.length === 1 ? hits[0] : null; };
 export const isSameApartFromLibrary = (x) => compared(x) && (x.left || []).every((r) => LIBRARY.has(r.gap));
 /* A component's strict count: its rows, its rows left to code and its fields guessed from the design. */
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
