@@ -106,7 +106,7 @@ export async function ensureServiceFor(auditDir, { fileKey = null, within = 2000
   projects = () => createRequire(import.meta.url)('../snapshot/projects.cjs') } = {}) {
   const found = pick(list(), auditDir);
   if (found) { try { await request(found, '/alive', undefined, { timeout: 3000 }); return found; } catch { /* stopping: started again below */ } }
-  const hand = `node tools/figma-audit/server.mjs --data ${auditDir} --port <a free port in 9223–9232>`;
+  const hand = `node tools/figma-audit/server.mjs --data ${auditDir} --port <the project's own port, from its project block>`;
   if (env.TOOLKIT_PROJECTS_ROOT) throw new Error(`no dashboard serves ${auditDir}, and under TOOLKIT_PROJECTS_ROOT the dashboards service starts none (it serves the default root's projects): start one by hand, ${hand}`);
   const contract = projects();
   const home = contract.homes().find((h) => { const w = contract.layout(null, h.name); return w && !w.error && w.audit && samePath(w.audit, auditDir); });

@@ -149,8 +149,9 @@ const discover = () => {
 if (ALL) {
   const { fork } = await import("node:child_process");
   const passthrough = args.filter((a) => a !== "--all");
-  const { running, pick } = await import("./services.mjs");
-  const service = onDemand({ discover, root: resolve(HERE, "../.."), serving: (d) => { const s = pick(running(), d); return s && !s.onDemand ? s : null; }, fork: (p, extra) => fork(fileURLToPath(import.meta.url), ["--data", p.data, "--port", String(p.port), ...passthrough, ...extra], { stdio: "inherit" }) });
+  const { running } = await import("./services.mjs");
+  const { samePath } = await import("../shared/real-path.mjs");
+  const service = onDemand({ discover, root: resolve(HERE, "../.."), serving: (d) => running().find((x) => x.port && x.data && !x.onDemand && !x.transient && !x.test && (samePath(x.data, d) || (basename(x.data) === "audit.json" && samePath(dirname(x.data), d)))) || null, fork: (p, extra) => fork(fileURLToPath(import.meta.url), ["--data", p.data, "--port", String(p.port), ...passthrough, ...extra], { stdio: "inherit" }) });
   if (!discover().length) console.error("figma audit    no project states a port in its project block: nothing to serve yet");
   restartWhenStale(boundBy(HERE), { busy: askIdle(service.kids), exit: (code) => process.exit(code) });
   process.on("exit", () => service.stop());

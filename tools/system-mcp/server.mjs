@@ -5,33 +5,41 @@
 // is one project, and nothing here can reach another; projects are different
 // customers, so each gets its own entry in the client's config.
 //
-//   DOCS_URL=http://localhost:9232 node server.mjs
+//   DOCS_URL=http://127.0.0.1:9232 [DOCS_PROJECT=<label>] node server.mjs
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
 const BASE = (process.env.DOCS_URL || "").replace(/\/$/, "");
-if (!BASE) { console.error("Set DOCS_URL to one project's docs site, e.g. http://localhost:9232"); process.exit(2); }
+if (!BASE) { console.error("Set DOCS_URL to one project's docs site, e.g. http://127.0.0.1:9232"); process.exit(2); }
 
-// A project's dashboard on this machine runs on demand (tools/figma-audit/dashboards.mjs) and stops when idle: refused,
-// it is started again through the dashboards' front door, which may put it on another port, and read there.
-// The project is the one DOCS_URL's port is configured for (a dashboard never takes another project's port); a base it
-// was moved to is read again only while that port's /alive still names that project.
-let base = BASE, woke = null;
-async function wake() {
-  base = BASE; woke = null;
-  let u; try { u = new URL(BASE); } catch { return false; }
-  if (!/^(127\.0\.0\.1|localhost)$/.test(u.hostname)) return false;
-  try {
-    const project = (await fetch(`http://127.0.0.1:9220/reopen/${u.port}`, { redirect: "manual" })).headers.get("location");
-    if (!project || project === "/") return false;
-    const page = (await fetch(new URL(project, "http://127.0.0.1:9220"), { redirect: "manual" })).headers.get("location");
-    if (!page) return false;
-    base = new URL(page).origin; woke = decodeURIComponent(project.replace(/^\/open\//, ""));
-    return true;
-  } catch { return false; }
+// A project's dashboard on this machine runs on demand (tools/figma-audit/dashboards.mjs), stops when idle, and may be
+// started off its own port. So on this machine the project is known by its label, never by a port: DOCS_PROJECT, else
+// the one the front door says owns DOCS_URL's port (/reopen). Before a read, the service answering is asked /alive; one
+// that is gone, or answers for another project (a drawing run's service on that port, one started by hand), sends this
+// through the front door's /open/<label>, which starts the project's and says where it is. `localhost` is read as
+// 127.0.0.1: a console MCP may hold the same port on [::1]. A deployed copy is read as it is.
+const LOCAL = (() => { try { return /^(127\.0\.0\.1|localhost)$/.test(new URL(BASE).hostname); } catch { return false; } })();
+// (DOCS_DOOR: the front door's address, for a test)
+const DOOR = process.env.DOCS_DOOR || "http://127.0.0.1:9220";
+let base = LOCAL ? BASE.replace("//localhost", "//127.0.0.1") : BASE, label = process.env.DOCS_PROJECT || null, checked = 0;
+const location = async (url) => { try { return (await fetch(url, { redirect: "manual" })).headers.get("location"); } catch { return null; } };
+async function ours() {
+  if (!LOCAL || Date.now() - checked < 60000) return;
+  if (!label) {
+    const at = await location(`${DOOR}/reopen/${new URL(BASE).port}`);
+    if (at && at !== "/") label = decodeURIComponent(at.replace(/^\/open\//, ""));
+    if (!label) return; // no front door, or nothing owns that port: DOCS_URL read as it is
+  }
+  let said = null; try { said = (await (await fetch(base + "/alive")).json()).label; } catch { /* gone */ }
+  if (said !== label) {
+    const page = await location(`${DOOR}/open/${encodeURIComponent(label)}?to=`);
+    if (!page) throw new Error(`${label}'s dashboard is not running, and the dashboards' front door (${DOOR}) did not start it`);
+    base = new URL(page).origin;
+  }
+  checked = Date.now();
 }
-const stillOurs = async () => { try { return (await (await fetch(base + "/alive")).json()).label === woke; } catch { return false; } };
+const read = async (path) => { await ours(); return fetch(base + path); };
 
 // A minute's cache: a conversation asks several questions of the same files,
 // and the site only changes when a snapshot or an audit lands.
@@ -40,8 +48,7 @@ async function get(path) {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < 60000) return hit.data;
   let r;
-  if (base !== BASE && !(await stillOurs())) await wake();
-  try { r = await fetch(base + "/api/" + path); } catch (e) { if (!(await wake())) throw e; r = await fetch(base + "/api/" + path); }
+  try { r = await read("/api/" + path); } catch (e) { checked = 0; r = await read("/api/" + path); }
   if (!r.ok) throw new Error(`${base}/api/${path} answered ${r.status}${r.status === 404 ? " (is the site built with the API?)" : ""}`);
   const data = await r.json();
   cache.set(path, { at: Date.now(), data });
@@ -208,8 +215,9 @@ const pageCache = new Map();
 async function html(path) {
   const hit = pageCache.get(path);
   if (hit && Date.now() - hit.at < 60000) return hit.text;
-  const r = await fetch(BASE + path);
-  if (!r.ok) throw new Error(`${BASE}${path} answered ${r.status}`);
+  let r;
+  try { r = await read(path); } catch (e) { checked = 0; r = await read(path); }
+  if (!r.ok) throw new Error(`${base}${path} answered ${r.status}`);
   const text = await r.text();
   pageCache.set(path, { at: Date.now(), text });
   return text;

@@ -165,6 +165,22 @@ try {
   ok("a page the site does not have is an error naming it", missing.isError && /\/nowhere answered 404/.test(missing.data.error));
 } finally {
   await c.close();
-  site.close();
 }
+
+// on this machine the project is known by its label: a service on DOCS_URL's port answering for another project (a
+// drawing run's, one started by hand) is passed over, and the front door's /open/<label> says where the project's is
+{
+  const listen = (fn) => new Promise((r) => { const s = http.createServer(fn); s.listen(0, "127.0.0.1", () => r(s)); });
+  const wrong = await listen((q, res) => res.end(q.url === "/alive" ? '{"label":"other"}' : '{}'));
+  let opened = null;
+  const door = await listen((q, res) => { opened = q.url; res.writeHead(302, { Location: `${site.url}/` }); res.end(); });
+  const c2 = new Client({ name: "system-mcp-test-2", version: "0" });
+  await c2.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL("./server.mjs", import.meta.url))], env: { ...process.env, DOCS_URL: `http://localhost:${wrong.address().port}`, DOCS_PROJECT: "proj-a", DOCS_DOOR: `http://127.0.0.1:${door.address().port}` }, stderr: "ignore" }));
+  try {
+    const r = await c2.callTool({ name: "list_pages", arguments: {} });
+    const data = JSON.parse(r.content[0].text);
+    ok("another project's service on DOCS_URL's port is passed over, and the project's own read through the front door", !r.isError && data.count > 0 && opened === "/open/proj-a?to=", `${opened} ${r.content[0].text.slice(0, 200)}`);
+  } finally { await c2.close(); wrong.close(); door.close(); }
+}
+site.close();
 console.log(`${n}/${n} passed`);

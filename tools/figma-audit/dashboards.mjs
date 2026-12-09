@@ -7,8 +7,11 @@
  * change, which nothing would do while it was stopped.
  *
  *   http://127.0.0.1:9220/               the projects, each a link to open
- *   http://127.0.0.1:9220/open/<label>   started if stopped, then sent to its Audits page
+ *   http://127.0.0.1:9220/open/<label>   started if stopped, then sent to its Audits page, or with ?to=<page> to that
+ *                                        page of its site (?to= alone: the site's home)
  *   POST /start/<label>                  started if stopped; answers { port }
+ *   /reopen/<port>                       the project whose own port that is (the system MCP's way back, by DOCS_URL)
+ *   /checkout                            which checkout's dashboards these are
  */
 import http from 'node:http';
 import { isFree } from '../shared/free-port.mjs';
@@ -62,8 +65,16 @@ export const RANGE = Array.from({ length: 10 }, (_, i) => 9223 + i);
    alone. A project already served by a service this did not start (one started by hand, or another checkout's) is
    sent to that, never given a second writer on its records (`serving(data)` → { port } or null). `free`, `range` and
    `serving` are the tests'. */
+// whether the service on `port` answers /alive for `label`
+export const answersFor = (port, label, { timeout = 2000 } = {}) => new Promise((ok) => {
+  const req = http.get({ host: '127.0.0.1', port, path: '/alive', timeout, headers: { Origin: `http://127.0.0.1:${port}` } }, (res) => {
+    let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => { try { ok(JSON.parse(t).label === label); } catch { ok(false); } });
+  });
+  req.on('timeout', () => req.destroy()); req.on('error', () => ok(false));
+});
+
 export function onDemand({ discover, fork, root = null, front = FRONT, idle = IDLE_MS, every = 60000, pause = 5000, ready = answers,
-  range = RANGE, free = isFree, serving = () => null, tries = 3, log = console.log, err = console.error }) {
+  range = RANGE, free = isFree, serving = () => null, isOurs = answersFor, tries = 3, log = console.log, err = console.error }) {
   let projects = discover();
   const live = new Map(); // label → { child, port, up, going, failed, trying, gone, code }
   const kids = new Set();
@@ -112,12 +123,18 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
       if (was.failed) {
         was.failed = false; was.up = was.ask();
         // ([::1] another's by now: stopped, and the next start tries another port)
-        was.up.catch((e) => { was.failed = true; if (/\[::1\]/.test(e.message) && was.code == null) { was.child.kill(); live.delete(p.label); } });
+        // (let go first, so its exit is not said as a crash)
+        was.up.catch((e) => { was.failed = true; if (/\[::1\]/.test(e.message) && was.code == null) { const c = was.child; was.child = null; live.delete(p.label); c.kill(); } });
       }
       return was.up;
     }
     let other = null; try { other = serving(p.data); } catch { /* no listing: started as if none */ }
-    if (other && other.port) return Promise.resolve(Number(other.port));
+    // adopted only once it answers for this project (a process the listing still shows may be dying, or run old code)
+    if (other && other.port) return isOurs(Number(other.port), p.label).then((yes) => (yes ? Number(other.port) : startNew(p)));
+    return startNew(p);
+  };
+  const startNew = (p) => {
+    if (live.has(p.label)) return start(p);
     const entry = { trying: true, failed: false, going: false, port: null, gone: Promise.resolve() };
     live.set(p.label, entry);
     entry.up = (async () => {
@@ -159,7 +176,7 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
       const rows = projects.map((p) => `<li><a href="/open/${encodeURIComponent(p.label)}">${esc(p.label)}</a> · ${p.port}${state(live.get(p.label))}</li>`).join('');
       return send(res, 200, `<!doctype html><meta charset="utf-8"><title>Dashboards</title><ul>${rows}</ul>`, 'text/html; charset=utf-8');
     }
-    // a page whose dashboard stopped (idle, or its parent restarted) comes back here by its own port (api.js)
+    // the system MCP, its dashboard gone, comes back here by DOCS_URL's port: the project whose own port it is
     const again = url.pathname.match(/^\/reopen\/(\d+)$/);
     if (again) {
       projects = discover();
@@ -183,7 +200,8 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
       if (m[1] === 'start') return send(res, 200, { port });
       // `to`: a page of its site to land on (a component's, from the contract editor), a relative path only
       const to = url.searchParams.get('to');
-      res.writeHead(302, { Location: `http://127.0.0.1:${port}/${to && /^[\w\-][\w\-./]*$/.test(to) && !to.includes('..') ? to : 'audits/'}` }); return res.end();
+      const page = to === null ? 'audits/' : to === '' || (/^[\w\-][\w\-./]*$/.test(to) && !to.includes('..')) ? to : 'audits/';
+      res.writeHead(302, { Location: `http://127.0.0.1:${port}/${page}` }); return res.end();
     } catch (e) { return send(res, 502, { error: e.message }); }
   });
   server.on('error', (e) => {

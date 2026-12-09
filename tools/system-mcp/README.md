@@ -42,7 +42,7 @@ drawn by script, and its data is `get_audit`.
 ## Use it
 
     (cd tools/system-mcp && pnpm install --frozen-lockfile)
-    DOCS_URL=http://localhost:9232 node tools/system-mcp/server.mjs      # one project's port
+    DOCS_URL=http://127.0.0.1:9232 node tools/system-mcp/server.mjs      # one project's port
 
 In the Claude app, `~/Library/Application Support/Claude/claude_desktop_config.json`, and in another agent's file as [docs/setup.md](../../docs/setup.md#another-agent) shows (TOML for Codex):
 
@@ -50,11 +50,11 @@ In the Claude app, `~/Library/Application Support/Claude/claude_desktop_config.j
       "system-<label>": {
         "command": "/opt/homebrew/bin/node",
         "args": ["<toolkit>/tools/system-mcp/server.mjs"],
-        "env": { "DOCS_URL": "http://localhost:<port>" }
+        "env": { "DOCS_URL": "http://127.0.0.1:<port>" }
       }
     }
 
-A dashboard stopped when idle is started again through `http://127.0.0.1:9220/`. Deployed, `DOCS_URL` is the site's address. The server needs nothing else.
+A dashboard stopped when idle is started again through `http://127.0.0.1:9220/`. On this machine the server knows the project by its label (`DOCS_PROJECT`, else the one whose port `DOCS_URL` names), never by the port. Deployed, `DOCS_URL` is the site's address. The server needs nothing else.
 
 ## Before and after generating
 
@@ -72,7 +72,7 @@ It exits 1 on a finding. Project-check's `validate` gate runs it over the code a
 
 ## Test
 
-    node tools/system-mcp/smoke.mjs http://localhost:9232
+    node tools/system-mcp/smoke.mjs http://127.0.0.1:9232
     node tools/system-mcp/smoke.mjs <project home>/site      # a built site, served on a free port
 
 The smoke test starts the server as a client would and calls every tool. It fails on any error

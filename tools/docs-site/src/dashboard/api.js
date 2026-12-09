@@ -233,22 +233,3 @@ const statusOnce = () => (_statusOnce = _statusOnce || api.status().catch(() => 
 export const claudeReady = async () => !!(await statusOnce()).claude;
 // A rejected key means no Claude for the rest of the session.
 export function forgetClaude() { _statusOnce = Promise.resolve({ claude: false }); }
-
-// A dashboard started on demand stops once idle (server.mjs --idle-exit): asked while it is shown, it stays up for as
-// long as someone has the page open, and a page left in a background tab lets it go. Shown again with its dashboard
-// gone (idle, or its service restarted), the page goes back through the dashboards' front door, which starts it again
-// and returns here (dashboards.mjs, /reopen).
-// The project and whether it runs on demand are what its first answer said: a page whose service never said it runs on
-// demand (one started by hand, a trial's) is never sent away, and one answered by another project's is sent to its own.
-let mine = null;
-const alive = () => {
-  if (readOnly() || document.visibilityState !== "visible" || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
-  const back = () => { if (mine && mine.onDemand) location.href = `http://127.0.0.1:9220/open/${encodeURIComponent(mine.label)}`; };
-  fetch("/alive", { cache: "no-store" }).then((r) => r.json()).then((j) => {
-    if (!mine) mine = j && j.label ? j : null;
-    else if (!j || j.label !== mine.label) back();
-  }, back);
-};
-alive();
-setInterval(alive, 120000);
-document.addEventListener("visibilitychange", alive);

@@ -340,7 +340,7 @@ sandbox origin before opening the socket.
 connected, the project's service may still hold them: `GET /status` lists them, and
 `POST /exec` with `{ code, fileKey, timeout }` and the header
 `origin: http://localhost:<port>` runs the code in the file named; the value comes
-back at `result.result`. Each project has its own port, its project block's `port`.
+back at `result.result`. A project's dashboard runs on demand and may sit off its own port: find it by its folder (`services.mjs`, `ensureServiceFor`), never by the project block's `port`.
 `bin/audit` (`audit-session.mjs`) is that path for an audit with no API key, the stages the list gives a session, through
 `runStages`: the scanners and the facts read (300 s, as the page's) through `/exec`, the tokens and icons checks in node, a
 stage that fails stopping only itself, the session's judgement, then `/rows`, dry-run first. The facts read is sent the file's
