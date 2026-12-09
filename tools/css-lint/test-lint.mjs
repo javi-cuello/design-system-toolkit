@@ -22,6 +22,10 @@ ok('code-standard rule 5 (parts named by block): a root, a part and a nested rul
   === JSON.stringify(['.ds-page .ds-button names ds-button', '.ds-page__x .ds-menu__item names ds-menu', '.ds-page:hover .ds-card names ds-card'])
   && L.reaching('@layer a { @keyframes k { to { a: b } } .ds-a__b { a: b } }', BEM).length === 0);
 
+ok('code-standard rule 70: corner-shape superellipse or squircle is named, on the property or a corner\'s own; no corner-shape, a bevel, and a comment are not',
+  JSON.stringify(L.cornerShapeSmoothing('a { border-radius: 12px; corner-shape: superellipse(1.7775) }\nb { corner-top-left-shape: squircle }\nc { border-radius: 12px }\nd { corner-shape: bevel }\n/* corner-shape: superellipse(2) */')) === '[1,2]'
+  && L.cornerShapeSmoothing('a { border-radius: 12px }').length === 0);
+
 ok('code-standard rule 5 (parts as attributes): a descendant combinator in the components layer is named; a child combinator, :is() and an attribute value are not',
   JSON.stringify(L.descendantCombinators('@layer components{ds-a>[data-x]{a:b}ds-a [data-label]{a:b}ds-b>:is(a, button){a:b}ds-c[x="a b"]>i{a:b}}@layer layout{main p{a:b}}'))
   === JSON.stringify(['ds-a [data-label]']));

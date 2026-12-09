@@ -457,6 +457,10 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     const k = (a, b, o = { layoutUnit: true }) => roundTrip(corner(a), corner(b), o).rows.length;
     ok('any number a browser read to two decimals is the same within half its last digit (a corner stored 7.800317, read 7.8); one a hundredth off is not, nor between Figma\'s own',
       k(7.800317, 7.8) === 0 && k(7.806, 7.81) === 0 && k(7.8, 7.81) === 1 && k(7.800317, 7.8, {}) === 1);
+    // (2026-12-09: corner smoothing, which CSS writes as nothing, was a row on every code leg once from-code stopped reading it)
+    const smooth = (s) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', radius: 8, smoothing: s } }, variants: [] });
+    ok('a corner\'s smoothing is never compared on a code leg (a browser\'s reading), and is on the Figma leg',
+      roundTrip(smooth(0.6), smooth(undefined), { layoutUnit: true }).rows.length === 0 && roundTrip(smooth(0.6), smooth(0.3), { layoutUnit: true }).rows.length === 0 && roundTrip(smooth(0.6), smooth(0.3)).rows.length === 1);
     const faded = (o) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', opacity: o } }, variants: [] });
     ok('…a size in px only: an opacity a hair off is a difference', roundTrip(faded(0.501), faded(0.5), { layoutUnit: true }).rows.length === 1);
     const wrapped = (g, o) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, wrap: true, crossGap: g }, outline: { width: 2, offset: o, color: '#000' } } }, variants: [] });

@@ -38,6 +38,7 @@ A codebase with no snapshot names its sheets in a file holding only
 | a state is a pseudo-class, disabled the control's own | 9 | no state spelled as a class or attribute; no non-ARIA `role` or `disabled` on a custom element |
 | one enhancement, one implementation | 36 | no inline script body in two templates |
 | a client boundary pays for its own behaviour | 47 | no file under the client directive without a hook, a browser global or a handler it defines |
+| no corner-shape for smoothing | 70 | no `corner-shape` (or a corner's own) with a superellipse or squircle value |
 | a layout container is a component | 11 | no rule outside the components layer sets the max width a container component sets |
 | no declaration made to agree with a check | 42 | no height computed as a text's size times its line height |
 | a function never crosses to the client | 43 | no inline function handed from a server module to a component imported from a client module |

@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.43.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.44.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction — it names no framework, no CMS, no file layout. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -430,6 +430,12 @@
     *Why:* a component written once from the design and then patched drifts from both: its rows in the round trip can no longer say whether the reader or the code is wrong, and every fix lands in one project instead of the generator every project shares.
 
     *Evidence:* two projects' components were built from their snapshots and then edited by hand: a wrapper element, an inline glyph in place of the library's icon and a merged dialog left hundreds of browser rows that no reader fix could clear, and the maintainer ruled on 2026-12-04 that the markup is deleted and regenerated. *Checked:* `tools/component-contract/to-code.mjs` "differs from what the contract generates" (each project's stylesheet check). *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — the markup, until `to-markup.mjs` gains a check mode of its own.
+
+70. **Figma's corner smoothing is written to CSS as nothing: the radius alone draws the corner.** `corner-shape: superellipse(K)` or `squircle`, on the property or any corner's own, is not written to stand in for the design's smoothing, by hand or by a generator; smoothing is a design-only finish the library keeps (`tools/component-contract/capabilities.json` corner-smoothing, `figma-only`). Other `corner-shape` keywords are a corner of their own and pass.
+
+    *Why:* Figma's smoothed corner is an arc joined to its sides by curves, and no superellipse draws it: measured against Figma's own outline, a plain `border-radius` at the design's radius is the closest CSS draws it at every smoothing up to 0.6, the superellipse at that radius the farthest in every case, and raising the radius to r(1 + s) wins only near smoothing 1 where the box leaves room and loses where the box caps the radius, which a stylesheet cannot know.
+
+    *Evidence:* one project shipped `corner-shape: superellipse(1.7775)` for smoothing 0.6 and its buttons and tags looked visibly squarer than in Figma; on its 21 smoothed shapes the plain radius was off by 0 to 0.49 differing pixels per edge pixel and the superellipse by 1.37 to 6.87, and on a grid of 36 boxes the superellipse was the worst in all (2026-12-09, figma-fact:smoothing-drawn-closest-by-radius). **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "gate('no corner-shape for smoothing', 70" (each project's check calls it); the measurement, `tools/component-contract/test-from-code.mjs` "a superellipse at the design's radius never draws Figma's smoothed corner closer than the plain radius".
 
 ## Cleanliness and simplicity
 

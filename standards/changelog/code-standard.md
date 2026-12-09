@@ -1,5 +1,6 @@
 # History — code-standard
 
+- 1.44.0 (2026-12-09): rule 70: corner smoothing is written to CSS as nothing; `corner-shape: superellipse` or `squircle` standing in for it is refused by `tools/css-lint` (measured, figma-fact:smoothing-drawn-closest-by-radius).
 - 1.43.0 (2026-12-05): rule 69: an absent `library.source` is the contract, not Figma; Figma is the source only where the project's own ruling records it (toolkit-standard §D 27). Maintainer-decreed.
 - 1.42.0 (2026-12-04): rule 62, by the maintainer's ruling on the facts: a disabled link also takes `role="link"`, since an `a` with no `href` maps to `generic`, where `aria-disabled` is not defined (HTML-AAM, WAI-ARIA 1.2).
 - 1.41.0 (2026-12-04): rule 69, by the maintainer's ruling: where Figma is a library's source of truth, its components are the toolkit's generated output (to-code, to-markup) and nothing else; a gap is a toolkit report, never a project patch. Markup is reviewed until to-markup gains a check mode.

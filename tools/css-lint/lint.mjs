@@ -159,6 +159,11 @@ export const important = (source, { indented = false } = {}) => {
   return found;
 };
 
+/* Code-standard rule 70: `corner-shape` with a superellipse or squircle value (on the property or any corner's own) stands in
+   for Figma's corner smoothing, which the plain radius draws closer (figma-fact:smoothing-drawn-closest-by-radius). The
+   other keywords (bevel, scoop, notch) are a different corner, not smoothing, and pass. Returns the lines. */
+export const cornerShapeSmoothing = (source) => blankComments(source).split('\n').flatMap((l, i) => (/(?<![\w-])corner(?:-(?:top|bottom)-(?:left|right|start|end))?-shape\s*:[^;}]*\b(?:superellipse|squircle)\b/.test(l) ? [i + 1] : []));
+
 /* Code-standard rule 40: `outline: none` leaves the width at the browser's default, so a
    reader of computed styles sees a ring that is not painted; `outline-width: 0` alone
    leaves the style, which a focused element takes as `auto` from the UA sheet, and the
