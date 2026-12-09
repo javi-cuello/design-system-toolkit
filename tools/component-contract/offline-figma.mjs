@@ -492,8 +492,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       if (k === 'layoutMode' || k === 'layoutWrap') rehug(proxy);
       // (taken off auto layout, a frame is on the new version once it is given one again: probed 2026-12-09)
       if (k === 'layoutMode' && v === 'NONE') vals.__legacy = false;
-      // (padded past its size, a frame of the new version grows to its padding)
-      if (/^padding(Top|Bottom|Left|Right)$/.test(k)) for (const x of ['width', 'height']) { const f = floored(x, vals[x]); if (f !== vals[x]) { vals[x] = f; written.add(x); if (vals.parent && vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent); } }
+      // (padded past its size on an axis it is fixed on, a frame of the new version grows to its padding; a hug is measured)
+      if (/^padding(Top|Bottom|Left|Right)$/.test(k)) for (const x of ['width', 'height']) { if (vals[sideOf(x)] !== 'FIXED') continue; const f = floored(x, vals[x]); if (f !== vals[x]) { vals[x] = f; written.add(x); if (vals.parent && vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent); } }
       // (its stroke, padding, spacing or alignment changed: its size where it hugs, and its flow's places)
       if (flows() && RELAYS.has(k)) rehug(proxy);
     };
