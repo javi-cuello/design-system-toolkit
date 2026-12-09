@@ -23,11 +23,13 @@ for (let i = 0; i < 2; i++) { const k = figma.createRectangle(); k.resize(16, 16
 f.layoutSizingHorizontal = 'FIXED'; f.layoutSizingVertical = 'FIXED'; f.resize(40, 16); f.children.forEach((k) => { k.visible = false; });
 f.layoutSizingHorizontal = 'HUG'; f.layoutSizingVertical = 'HUG'; out.heldThenHugging = [f.width, f.height, f.layoutSizingVertical];
 const s8 = (x) => { pads(x, 10, 10, 10, 10); x.resize(8, 8); return [x.width, x.height]; };
+// (a clone is put on the page Figma shows, never beside its original: each moved onto the probe's own page at once)
+const cl = (x) => { const c = x.clone(); page.appendChild(c); return c; };
 const seed = await legacySeed();
 if (seed) {
-  out.seed = { from: seedName(), clone: s8(seed.clone()), cloneOfClone: s8(seed.clone().clone()) };
-  let k = seed.clone(); k.layoutMode = 'VERTICAL'; out.seed.column = s8(k);
-  k = seed.clone(); k.layoutMode = 'NONE'; k.layoutMode = 'HORIZONTAL'; k.primaryAxisSizingMode = 'FIXED'; k.counterAxisSizingMode = 'FIXED'; out.seed.offAndOn = s8(k);
+  out.seed = { from: seedName(), clone: s8(cl(seed)), cloneOfClone: s8(cl(cl(seed))) };
+  let k = cl(seed); k.layoutMode = 'VERTICAL'; out.seed.column = s8(k);
+  k = cl(seed); k.layoutMode = 'NONE'; k.layoutMode = 'HORIZONTAL'; k.primaryAxisSizingMode = 'FIXED'; k.counterAxisSizingMode = 'FIXED'; out.seed.offAndOn = s8(k);
 }
 return out;`;
 

@@ -549,8 +549,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
       findChild(f) { return vals.children.find(f) || null; }, findChildren(f = () => true) { return vals.children.filter(f); },
       findAllWithCriteria({ types = [] } = {}) { return all(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },
-      // (a copy, parented beside its original as Figma's is, its plugin data with it)
-      clone() { const c = remember(cloneOf(proxy)); for (const [k, v] of Object.entries(data)) if (/^(pd|sd):/.test(k)) c.__data[k] = v; if (vals.parent) vals.parent.appendChild(c); else figma.currentPage.appendChild(c); return c; },
+      // (a copy, put on the page Figma shows as Figma's is (seen live 2026-12-09: never beside its original), its plugin data with it)
+      clone() { const c = remember(cloneOf(proxy)); for (const [k, v] of Object.entries(data)) if (/^(pd|sd):/.test(k)) c.__data[k] = v; figma.currentPage.appendChild(c); return c; },
       getPluginDataKeys: () => Object.keys(data).filter((k) => k.startsWith('pd:') && data[k]).map((k) => k.slice(3)),
       getSharedPluginDataKeys: (ns) => Object.keys(data).filter((k) => k.startsWith(`sd:${ns}:`) && data[k]).map((k) => k.slice(`sd:${ns}:`.length)),
       getPluginData: (k) => data[`pd:${k}`] || '', setPluginData: (k, v) => { data[`pd:${k}`] = v; }, getSharedPluginData: (ns, k) => data[`sd:${ns}:${k}`] || '', setSharedPluginData: (ns, k, v) => { data[`sd:${ns}:${k}`] = v; },

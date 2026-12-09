@@ -788,12 +788,12 @@ try {
   // and one taken off auto layout is new once laid out again
   const { figma } = fakeFigma();
   const pad = (f) => { f.layoutMode = 'HORIZONTAL'; f.primaryAxisSizingMode = 'FIXED'; f.counterAxisSizingMode = 'FIXED'; f.paddingTop = 10; f.paddingRight = 10; f.paddingBottom = 10; f.paddingLeft = 10; f.resize(8, 8); return [f.width, f.height]; };
-  const lib = figma.createFrame(); lib.__legacy = true;
+  const lib = figma.createFrame(); lib.__legacy = true; figma.createFrame().appendChild(lib);
   const lone = (f) => { f.layoutMode = 'HORIZONTAL'; f.primaryAxisAlignItems = 'SPACE_BETWEEN'; f.primaryAxisSizingMode = 'FIXED'; f.counterAxisSizingMode = 'FIXED'; f.resize(48, 48); const r = figma.createRectangle(); r.resize(32, 32); f.appendChild(r); return r.x; };
   const off = lib.clone(); off.layoutMode = 'NONE';
-  ok('the stand-in\'s auto layout version: a made frame is clamped to its padding and starts a lone layer spaced between; a library\'s legacy frame\'s copy, and its copy, are not and centre it; one taken off auto layout is new again',
+  ok('the stand-in\'s auto layout version: a made frame is clamped to its padding and starts a lone layer spaced between; a library\'s legacy frame\'s copy (put on the page shown, not beside it), and its copy, are not and centre it; one taken off auto layout is new again',
     pad(figma.createFrame()).join() === '20,20' && pad(lib.clone()).join() === '8,8' && pad(lib.clone().clone()).join() === '8,8' && pad(off).join() === '20,20'
-    && lone(figma.createFrame()) === 0 && lone(lib.clone()) === 8 && lib.clone().parent === lib.parent);
+    && lone(figma.createFrame()) === 0 && lone(lib.clone()) === 8 && lib.clone().parent === figma.currentPage);
 }
 { // a part the library holds on the legacy auto layout is drawn from a clone of the library's own frame, stripped to a frame
   // made here: the same shape as one made with createFrame but its size, which Figma does not clamp; with no such frame in the
@@ -823,7 +823,7 @@ try {
 { // a component's own frame the library holds on the legacy version: drawn from an instance of the library's component,
   // detached and made a component, every property as a component made here has it but its size
   const contract = { contract: 1, component: 'Divider', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column', padding: { top: 10, end: 0, bottom: 10, start: 0 } }, width: 40, height: 8 } }, variants: [] };
-  const fileWith = () => { const fake = fakeFigma(), lib = fake.figma.createComponent(); lib.name = ''; lib.layoutMode = 'VERTICAL'; lib.__legacy = true; lib.opacity = 0.5; lib.fills = [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 } }]; lib.appendChild(fake.figma.createRectangle()); return { fake, lib }; };
+  const fileWith = () => { const fake = fakeFigma(), lib = fake.figma.createComponent(); lib.name = ''; lib.layoutMode = 'VERTICAL'; lib.__legacy = true; lib.opacity = 0.5; lib.description = 'Theirs'; lib.fills = [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 } }]; lib.appendChild(fake.figma.createRectangle()); return { fake, lib }; };
   const a = fileWith(), b = fileWith();
   const seeded = await runOffline(T.pluginCode(contract, { legacy: { '': ['root'] }, legacySeeds: { set: a.lib.id, seeds: [{ variant: '', at: [], names: [] }] } }), a.fake);
   const made = await runOffline(T.pluginCode(contract, {}), b.fake);

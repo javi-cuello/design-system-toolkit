@@ -1180,8 +1180,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         let n = v;
         for (const [i, at] of s.at.entries()) n = n && 'children' in n && n.children[at] && n.children[at].name === s.names[i] ? n.children[at] : null;
         if (!n || (n.type !== 'FRAME' && n.type !== 'COMPONENT') || n.layoutMode === 'NONE') continue;
-        // (a frame cloned beside the library's and moved onto the page in one step: nothing waits between; a component's
-        // own frame, an instance of it detached, a frame on its version (probed live 2026-12-09))
+        // (a clone, put on the page Figma shows as a made node is, moved onto the drawing's page in the same step, nothing
+        // waiting between; a component's own frame, an instance of it detached, a frame on its version (probed live 2026-12-09))
         let b;
         if (n.type === 'FRAME') { b = n.clone(); page.appendChild(b); } else { const i = n.createInstance(); page.appendChild(i); b = i.detachInstance(); }
         unplaced(b);
@@ -1216,8 +1216,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     try {
       fresh.layoutMode = 'HORIZONTAL'; c.resize(fresh.width, fresh.height);
       const take = (k) => legacyRead(fresh, k), has = legacyRead;
-      for (const k of LEGACY_PROPS) if (k in fresh && !['width', 'height', 'boundVariables', 'fillStyleId', 'strokeStyleId', 'effectStyleId', 'gridStyleId', 'reactions', 'componentPropertyReferences'].includes(k) && has(c, k) !== take(k)) { try { c[k] = fresh[k]; } catch (x) { /* held below */ } }
-      const off = LEGACY_PROPS.concat(['description']).filter((k) => (k in fresh || k in c) && has(c, k) !== take(k));
+      const own = LEGACY_PROPS.concat(['description', 'documentationLinks']);
+      for (const k of own) if (k in fresh && !['width', 'height', 'boundVariables', 'fillStyleId', 'strokeStyleId', 'effectStyleId', 'gridStyleId', 'reactions', 'componentPropertyReferences'].includes(k) && has(c, k) !== take(k)) { try { c[k] = fresh[k]; } catch (x) { /* held below */ } }
+      const off = own.filter((k) => (k in fresh || k in c) && has(c, k) !== take(k));
       if (!off.length) return c;
       missing.add(`a legacy auto layout component (its ${off.join(', ')} not those of a component made here: not used)`); c.remove(); return null;
     } finally { fresh.remove(); }
