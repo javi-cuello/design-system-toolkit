@@ -32,3 +32,8 @@ figma-claude figd_
 #   test <prefix> <command…>
 # and a `run` step hands it on (the key on stdin; KEY_NAME and KEY_PREFIX set), last on its line:
 #   <name> <prefix> run <command…>
+# bin/relay's headless session, signed in without the Keychain, which an ssh login cannot read: a long-lived token from
+# `claude setup-token` (a Claude subscription's, not an API key), on each machine a relay reaches. A keys.conf made
+# before these lines lacks them: add both there, then bin/set-key claude-relay.
+claude-relay sk-ant-oat01-
+test sk-ant-oat01- k=$(cat); CLAUDE_CODE_OAUTH_TOKEN=$k claude -p --model haiku --tools "" --setting-sources "" -- "Reply with the one word ok" 2>/dev/null | grep -qi ok

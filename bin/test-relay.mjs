@@ -18,7 +18,7 @@ const ok = (name, cond, detail = '') => { n++; assert.ok(cond, `${name}${detail 
 const bin = path.join(TMP, 'bin'); fs.mkdirSync(bin);
 const log = path.join(TMP, 'log');
 // claude: records its stdin and prompt, says what $ANSWER says
-fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\ncat > ${JSON.stringify(log + '.stdin')}\necho "$@" > ${JSON.stringify(log + '.args')}\nfor a; do last=$a; done\nprintf '%s' "$last" > ${JSON.stringify(log + '.prompt')}\necho "thinking"\necho "$ANSWER"\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\ncat > ${JSON.stringify(log + '.stdin')}\necho "$@" > ${JSON.stringify(log + '.args')}\nprintf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" > ${JSON.stringify(log + '.token')}\nfor a; do last=$a; done\nprintf '%s' "$last" > ${JSON.stringify(log + '.prompt')}\necho "thinking"\necho "$ANSWER"\n`, { mode: 0o755 });
 // ssh: records its arguments and stdin
 fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(log + '.ssh')}\ncat > ${JSON.stringify(log + '.sshin')}\n`, { mode: 0o755 });
 const env = (answer = 'DELIVERED') => ({ ...process.env, TOOLKIT_RELAY_HOST: 'here', PATH: `${bin}:${process.env.PATH}`, ANSWER: answer });
@@ -51,6 +51,13 @@ ok('a quote in a name stays inside its quoting on the other machine', read('.ssh
 ok('the headless session holds two tools, no MCP, no user settings', /--tools ListAgents,SendMessage --strict-mcp-config --setting-sources {2}--permission-mode default/.test(read('.args')), read('.args'));
 r = run(['nobody', 'hi'], { answer: '**DELIVERED**' });
 ok('a verdict set in bold still counts', r.status === 0, r.stdout + r.stderr);
+// signed in by the saved token where there is one, never through the Keychain an ssh login cannot read
+const home = path.join(TMP, 'home'); fs.mkdirSync(path.join(home, '.config', 'keys'), { recursive: true });
+fs.writeFileSync(path.join(home, '.config', 'keys', 'claude-relay'), 'sk-ant-oat01-test');
+r = spawnSync(RELAY, ['toolkit-kb', 'hi'], { env: { ...env(), HOME: home }, encoding: 'utf8', cwd: TMP });
+ok('the saved claude-relay token signs the headless session in', r.status === 0 && read('.token') === 'sk-ant-oat01-test', read('.token'));
+r = run(['toolkit-kb', 'hi'], { answer: 'Not logged in · Please run /login' });
+ok('(negative) not signed in says how to fix it', r.status === 1 && /not signed in on here: there, claude setup-token, then bin\/set-key claude-relay/.test(r.stderr), r.stderr);
 r = run(['only-one']);
 ok('(negative) no text is a usage error', r.status === 2, r.stderr);
 console.log(`${n}/${n} passed`);
