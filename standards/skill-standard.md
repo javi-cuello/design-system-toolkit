@@ -1,6 +1,6 @@
 # Skill standard — definition of done for a skill and a plugin
 
-**Version 1.14.0** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
+**Version 1.15.0** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
 
 What a skill (`skills/`) and a plugin (`plugins/`) must be before they are committed. What every standard shares, including how these clauses are enforced and changed, is [`toolkit-standard.md`](toolkit-standard.md)'s; this file adds only what is particular to a skill or a plugin.
 
@@ -235,7 +235,7 @@ A skill whose SKILL.md offers a **Without the bridge** route sends its Figma scr
 - **marks nothing on a node**: reading a property a node lacks throws there, where the bridge returns `undefined`;
 - **names the page it reads**: each call starts on the file's first page, so a script that reads `figma.currentPage` by default takes a page id.
 
-It checks a result by reading nodes back, never by `use_figma`'s `get_screenshot`, which lags edits made over the bridge by minutes.
+It checks a result by reading nodes back, never by `use_figma`'s `get_screenshot`, which lags edits made over the bridge by minutes. A read-back is no proof a text edit shows, either: `characters` set through `use_figma` on a text node in a font only the desktop has reads back new, while the desktop and every screenshot keep the old glyphs and height until the text is set again over the bridge (2026-12-08, a local system font). Such an edit is made, or made again, over the bridge.
 
 Where its prose relies on the file's name, it says that `figma.root.name` reads "Document" through `use_figma`, and takes identity from the `fileKey` each call names. A skill that cannot work without the bridge (a script over the limit, a library too large for one call) offers no route and owes nothing here.
 

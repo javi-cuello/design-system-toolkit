@@ -1,5 +1,6 @@
 # History — skill-standard
 
+- 1.15.0 (2026-12-09): §A clause K: a text edit through `use_figma` on a node in a font only the desktop has is made, or made again, over the bridge: it reads back new while the desktop keeps the old glyphs (a live run, report 67aacff4).
 - 1.14.0 (2026-12-02): §A clause L: a skill names the mode it runs in, never one agent host alone, so it works in any agent that reads Agent Skills (`check.sh` [L]); clause B's retrieval point says it the same way.
 - 1.13.0 (2026-11-27): §A clause K: a skill offering a `use_figma` route keeps its scripts runnable there (`check.sh` refuses `loadAllPagesAsync` and a script over 50,000 characters); §B 14: a failed bridge call is diagnosed before it is retried, from the retired `docs/figma-notes.md`.
 - 1.12.0 (2026-11-26): §A clause J: a skill calling a Figma Console bridge tool outside the core set names, at its first use, the `figma_enable_toolsets` call that enables it, or `figma_call` for a read when the tool list did not refresh.
