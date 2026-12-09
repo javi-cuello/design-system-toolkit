@@ -31,15 +31,17 @@ async function ours() {
     if (at && at !== "/") label = decodeURIComponent(at.replace(/^\/open\//, ""));
     if (!label) return; // no front door, or nothing owns that port: DOCS_URL read as it is
   }
-  let said = null; try { said = (await (await fetch(base + "/alive")).json()).label; } catch { /* gone */ }
-  if (said !== label) {
+  let said = null, answered = false; try { said = (await (await fetch(base + "/alive")).json()).label; answered = true; } catch { /* gone */ }
+  // (one answering without a label runs older code, or was started by hand: read as it is)
+  if (said !== label && !(answered && !said)) {
     const page = await location(`${DOOR}/open/${encodeURIComponent(label)}?to=`);
     if (!page) throw new Error(`${label}'s dashboard is not running, and the dashboards' front door (${DOOR}) did not start it`);
     base = new URL(page).origin;
   }
   checked = Date.now();
 }
-const read = async (path) => { await ours(); return fetch(base + path); };
+// the read tried again once only when it threw, never when finding the project did (that already went through the front door)
+const read = async (path) => { await ours(); try { return await fetch(base + path); } catch { checked = 0; await ours(); return fetch(base + path); } };
 
 // A minute's cache: a conversation asks several questions of the same files,
 // and the site only changes when a snapshot or an audit lands.
@@ -48,7 +50,7 @@ async function get(path) {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < 60000) return hit.data;
   let r;
-  try { r = await read("/api/" + path); } catch (e) { checked = 0; r = await read("/api/" + path); }
+  r = await read("/api/" + path);
   if (!r.ok) throw new Error(`${base}/api/${path} answered ${r.status}${r.status === 404 ? " (is the site built with the API?)" : ""}`);
   const data = await r.json();
   cache.set(path, { at: Date.now(), data });
@@ -216,7 +218,7 @@ async function html(path) {
   const hit = pageCache.get(path);
   if (hit && Date.now() - hit.at < 60000) return hit.text;
   let r;
-  try { r = await read(path); } catch (e) { checked = 0; r = await read(path); }
+  r = await read(path);
   if (!r.ok) throw new Error(`${base}${path} answered ${r.status}`);
   const text = await r.text();
   pageCache.set(path, { at: Date.now(), text });

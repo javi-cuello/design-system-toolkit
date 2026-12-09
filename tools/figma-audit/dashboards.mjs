@@ -65,12 +65,14 @@ export const RANGE = Array.from({ length: 10 }, (_, i) => 9223 + i);
    alone. A project already served by a service this did not start (one started by hand, or another checkout's) is
    sent to that, never given a second writer on its records (`serving(data)` → { port } or null). `free`, `range` and
    `serving` are the tests'. */
-// whether the service on `port` answers /alive for `label`
-export const answersFor = (port, label, { timeout = 2000 } = {}) => new Promise((ok) => {
+/* What the service on `port` says to /alive about `label`: 'ours', 'other' (it names another project), 'gone' (nothing
+   listens), or 'unsure' (it answers without a label, older code, or not within `timeout`): only 'gone' and 'other' let
+   a second service start for the project's records. */
+export const answersFor = (port, label, { timeout = 5000 } = {}) => new Promise((ok) => {
   const req = http.get({ host: '127.0.0.1', port, path: '/alive', timeout, headers: { Origin: `http://127.0.0.1:${port}` } }, (res) => {
-    let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => { try { ok(JSON.parse(t).label === label); } catch { ok(false); } });
+    let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(t); } catch { /* not JSON */ } ok(!j || !j.label ? 'unsure' : j.label === label ? 'ours' : 'other'); });
   });
-  req.on('timeout', () => req.destroy()); req.on('error', () => ok(false));
+  req.on('timeout', () => { req.destroy(); ok('unsure'); }); req.on('error', (e) => ok(e.code === 'ECONNREFUSED' ? 'gone' : 'unsure'));
 });
 
 export function onDemand({ discover, fork, root = null, front = FRONT, idle = IDLE_MS, every = 60000, pause = 5000, ready = answers,
@@ -130,7 +132,11 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
     }
     let other = null; try { other = serving(p.data); } catch { /* no listing: started as if none */ }
     // adopted only once it answers for this project (a process the listing still shows may be dying, or run old code)
-    if (other && other.port) return isOurs(Number(other.port), p.label).then((yes) => (yes ? Number(other.port) : startNew(p)));
+    if (other && other.port) return isOurs(Number(other.port), p.label).then((said) => {
+      if (said === 'ours') return Number(other.port);
+      if (said === 'unsure') throw new Error(`a service${other.pid ? ` (pid ${other.pid})` : ''} serves ${p.label}'s records on port ${other.port} and does not say it is ${p.label}'s (older code, or busy): open it there, or stop it and open this again`);
+      return startNew(p);
+    });
     return startNew(p);
   };
   const startNew = (p) => {
@@ -200,7 +206,8 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
       if (m[1] === 'start') return send(res, 200, { port });
       // `to`: a page of its site to land on (a component's, from the contract editor), a relative path only
       const to = url.searchParams.get('to');
-      const page = to === null ? 'audits/' : to === '' || (/^[\w\-][\w\-./]*$/.test(to) && !to.includes('..')) ? to : 'audits/';
+      // (a path of its site, with its query: never another host, never up out of the site)
+      const page = to === null ? 'audits/' : /^([\w\-][\w\-./]*)?(\?[\w\-=&.%]*)?$/.test(to) && !to.includes('..') ? to : 'audits/';
       res.writeHead(302, { Location: `http://127.0.0.1:${port}/${page}` }); return res.end();
     } catch (e) { return send(res, 502, { error: e.message }); }
   });

@@ -192,7 +192,7 @@ const PORT = Number(arg("--port", 9231));
  * `--idle-exit <ms>`: a dashboard started on demand (dashboards.mjs) exits once that long has passed with no request
  * but the plugin's /health, no plugin call waiting and no work in progress, saying so to its parent first, so its port
  * is free for a run's drawing. A connected plugin does not keep it up: the plugin dials every service in its range,
- * and an open Figma file would hold every dashboard. The page asks /alive while it is shown (api.js).
+ * and an open Figma file would hold every dashboard. A page of its site asks /alive while it is shown (Base.astro).
  */
 const IDLE_EXIT = Number(arg("--idle-exit", 0));
 let lastAsked = Date.now();
@@ -898,7 +898,7 @@ const server = createServer(held(async (req, res) => {
     // them a plugin already running never dialled a service started or restarted after it, only its launch scan did,
     // so every restart meant rerunning the plugin in each file (2026-11-30: four files stranded all evening).
     if (url.pathname !== "/health") lastAsked = Date.now();
-    // (which project, and whether it runs on demand: a page shown again checks it is still its own dashboard, api.js)
+    // (which project, and whether it runs on demand: a page shown again checks it is still its own dashboard, Base.astro)
     if (url.pathname === "/alive") return json(res, 200, { ok: true, label: LABEL, onDemand: IDLE_EXIT > 0 });
     if (url.pathname === "/health") {
       res.setHeader("Access-Control-Allow-Origin", "*");

@@ -52,11 +52,16 @@ const projects = [
   { label: 'slow', data: path.join(dir, 'slow'), port: pe, slow: 1500 },
   { label: 'byhand', data: path.join(dir, 'byhand'), port: s3 },
   { label: 'stale', data: path.join(dir, 'stale'), port: s3 },
+  { label: 'older', data: path.join(dir, 'older'), port: s3 },
 ];
 // a service started by hand for byhand, answering /alive for it; and a listed one that answers for nothing (dying)
 const hand = http.createServer((q, res) => res.end(q.url === '/alive' ? '{"label":"byhand"}' : '{}'));
 await new Promise((r) => hand.listen(0, '127.0.0.1', r));
 const handPort = hand.address().port, deadPort = await freePort();
+const older = http.createServer((q, res) => res.end('{"ok":true}'));
+await new Promise((r) => older.listen(0, '127.0.0.1', r));
+const olderPort = older.address().port;
+process.on('exit', () => older.close());
 process.on('exit', () => hand.close());
 const forks = [], asked = [];
 // (`liar`: a port said free though it is not, as one taken between the look and the bind is)
@@ -64,7 +69,7 @@ let liar = null;
 const svc = onDemand({
   discover: () => projects, front, idle: 1500, pause: 200, log: () => {}, err: () => {}, root: '/the/main/checkout',
   range: [pa, pb, pc, pd, pe, s1, s2, s3], free: async (n) => n === liar || isFree(n),
-  serving: (d) => (d === path.join(dir, 'byhand') ? { port: String(handPort) } : d === path.join(dir, 'stale') ? { port: String(deadPort) } : null),
+  serving: (d) => (d === path.join(dir, 'byhand') ? { port: String(handPort) } : d === path.join(dir, 'stale') ? { port: String(deadPort) } : d === path.join(dir, 'older') ? { port: String(olderPort), pid: 4242 } : null),
   ready: (port, pid, o) => { asked.push([port, o.v6]); return answers(port, pid, { ...o, within: 1000, v6grace: 300 }); },
   fork: (p, extra) => { forks.push([p.label, p.port, ...extra]); const c = fork(FAKE, ['--port', String(p.port), ...extra], { stdio: 'ignore', env: { ...process.env, FAKE_SLOW: String(p.slow || 0) } }); kids.add(c); return c; },
 });
@@ -137,6 +142,10 @@ r = await ask('POST', '/start/byhand');
 ok('a project already served by a service this did not start, answering for it, is sent to it, no second writer started', r.code === 200 && r.j.port === handPort && !forksOf('byhand').length, r.t);
 r = await ask('POST', '/start/stale');
 ok('one listed that does not answer for the project (dying, old code) is passed over, and the project started', r.code === 200 && r.j.port !== deadPort && forksOf('stale').length === 1, r.t);
+r = await ask('POST', '/start/older');
+ok('one that answers without saying whose it is (older code, busy) is refused naming it, not given a second writer', r.code === 502 && /pid 4242\) serves older's records/.test(r.j.error) && !forksOf('older').length, r.t);
+r = await ask('GET', '/open/quiet?to=' + encodeURIComponent('audits/?lib=ABC'));
+ok('an /open keeps the page\'s query', /\/audits\/\?lib=ABC$/.test(r.headers.location || ''), r.headers.location);
 r = await ask('GET', '/open/quiet?to=');
 ok('an /open with an empty page lands on the site\'s home', /:\d+\/$/.test(r.headers.location || ''), r.headers.location);
 r = await ask('GET', '/open/quiet?to=components/button/');

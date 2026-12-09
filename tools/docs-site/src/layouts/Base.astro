@@ -526,17 +526,18 @@ import frameScript from '../../../../stock-ui/frame.js?raw';
         stays up for as long as someone reads the site, and a page left hidden lets it go. Shown again with its dashboard
         gone, or answered by another project's service on that port, the page goes back through the dashboards' front
         door, which starts this project's and returns to the same page. Only on this machine, only once a dashboard of
-        this project answered here (a preview server never did) or another project's answers, and only while the front
-        door answers: a published copy, a hand-started service gap or a machine without the front door stays put. */}
+        this project started on demand answered here (a preview server or a service started by hand never says so) or
+        another project's answers, and only while the front door answers: a published copy, a hand-started service's
+        gap or a machine without the front door stays put. */}
     <script is:inline define:vars={{ me: project.id }}>{`
       if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
         let seen = false;
-        const door = 'http://127.0.0.1:9220';
-        const back = () => fetch(door + '/checkout', { mode: 'no-cors' }).then(() => { location.href = door + '/open/' + encodeURIComponent(me) + '?to=' + encodeURIComponent(location.pathname.slice(1)); }, () => {});
+        const door = 'http://' + location.hostname + ':9220';
+        const back = () => fetch(door + '/checkout', { mode: 'no-cors' }).then(() => { location.href = door + '/open/' + encodeURIComponent(me) + '?to=' + encodeURIComponent(location.pathname.slice(1) + location.search); }, () => {});
         const alive = (always) => {
           if (!always && document.visibilityState !== 'visible') return;
           fetch('/alive', { cache: 'no-store' }).then((r) => r.json()).then((j) => {
-            if (j && j.label === me) seen = true;
+            if (j && j.label === me) seen = !!j.onDemand;
             else if (j && j.label) back();
           }, () => { if (seen) back(); });
         };
