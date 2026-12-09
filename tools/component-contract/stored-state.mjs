@@ -9,7 +9,7 @@ import { layerName } from './layers.mjs';
 const { resolve, layerPaths, variantKey } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 
 export const STORED_GAPS = {
-  'stored-below-padding': 'an auto layout frame fixed on an axis smaller than its padding, which Figma draws at its padding\'s size whatever the order (figma-fact:fixed-size-clamped-to-padding): the library\'s stored size, not one a drawing can give',
+  'stored-below-padding': 'an auto layout frame fixed on an axis, or hugging it with no layer shown, smaller than its padding, which Figma draws at its padding\'s size whatever the order (figma-fact:fixed-size-clamped-to-padding): the library\'s stored size, not one a drawing can give',
   'stored-line-room': 'room of at most a 1 px stroke that a hugging frame including strokes in layout keeps for its unturned centre-stroked lines, which no frame drawn through the plugin API gives (figma-fact:line-stroke-room-not-drawable): the library\'s stored layout',
   'stored-lone-centred': 'a lone child a frame spacing its children between stores centred, which Figma now places at the start of any frame drawn (figma-fact:space-between-lone-child-stored-centred): the library\'s stored layout',
   'stored-text-measure': 'an auto-width text an instance stores at a width its words no longer take, which Figma measures anew, as the component\'s own layers store the same words, once a drawing sets them (figma-fact:instance-text-keeps-stale-measure): the library\'s stored measure',
@@ -26,11 +26,15 @@ const AXIS = { h: { sizing: 1, pad: [0, 2] }, w: { sizing: 0, pad: [3, 1] }, hei
 const clampGrowth = (n, f) => {
   const ax = AXIS[f], sum = padSum(n.pad, ax.pad), sizing = String(n.sizing || '').split('/')[ax.sizing];
   if (!n.layout) return 0;
-  if (sizing === 'FIXED') return sum !== null && typeof n[f] === 'number' && n[f] < sum ? sum - n[f] : 0;
+  if (sizing === 'FIXED' || hollowHug(n, f)) return sum !== null && typeof n[f] === 'number' && n[f] < sum ? sum - n[f] : 0;
   if (sizing !== 'HUG') return 0;
   const kids = (n.children || []).filter((c) => c.visible !== false && !c.absolute).map((c) => clampGrowth(c, f));
   return (n.layout === 'HORIZONTAL') === (f === 'w') ? kids.reduce((t, g) => t + g, 0) : Math.max(0, ...kids);
 };
+/* A frame hugging an axis that holds no layer the walk records shown (its layers all hidden, or none): drawn held at its
+   stored size and hugging after (derive's hugHeld), which Figma keeps (figma-fact:hidden-children-keep-size), and so
+   clamps as a fixed one (figma-fact:fixed-size-clamped-to-padding). */
+const hollowHug = (n, f) => !!n.layout && !n.wrap && String(n.sizing || '').split('/')[AXIS[f].sizing] === 'HUG' && !(n.children || []).some((c) => c.visible !== false && !c.absolute);
 const padSum = (pad, ix) => (Array.isArray(pad) && ix.every((i) => typeof pad[i] === 'number') ? pad[ix[0]] + pad[ix[1]] : null);
 /* The stored layers by the place a geometry row names them (geometry.mjs `at`), each with its ancestors. */
 function placesOf(spec) {
@@ -90,10 +94,10 @@ export function storedGap(spec, contract, { textWidth = () => null, mainOf = () 
     if (p && (field === 'h' || field === 'w' || field === 'x' || field === 'y') && slotShift(where, row, field)) return 'stored-slot-link';
     if (p && (field === 'h' || field === 'w')) {
       const n = p.node, ax = AXIS[field], sizing = String(n.sizing || '').split('/')[ax.sizing];
-      // (a frame laid out and fixed on the axis, below its padding: drawn at the padding, its layers or none, the fact
-      // checked on both, 2026-12-08)
+      // (a frame laid out and fixed on the axis, or hugging it holding nothing shown (held at its size, then hugging), below
+      // its padding: drawn at the padding, its layers or none, the fact probed on each)
       const sum = padSum(n.pad, ax.pad);
-      if (n.layout && sizing === 'FIXED' && sum !== null && typeof row.library === 'number' && row.library < sum && close(row.drawn, sum)) return 'stored-below-padding';
+      if (n.layout && (sizing === 'FIXED' || hollowHug(n, field)) && sum !== null && typeof row.library === 'number' && row.library < sum && close(row.drawn, sum)) return 'stored-below-padding';
       // (a frame including strokes, every layer of it a centre-stroked line along the other axis: drawn with no room)
       if (field === 'h' && lineRoom(n) && row.drawn === 0 && row.library > 0 && row.library <= ROOM) return 'stored-line-room';
     }
@@ -241,4 +245,4 @@ const lineRoom = (n) => !!n.layout && String(n.sizing || '').split('/')[1] === '
 // (the walk records no stroke weight it does not bind: the room is held to Figma's default 1 px, never more)
 const ROOM = 1.01;
 /* Every predicate's own text, for the measure's definition hash (eval.mjs definitionSource). */
-export const STORED_SOURCE = [storedGap, clampGrowth, padSum, atDefault, unexposable, lineRoom, inSlot, placesOf, elementsOf, close, textSig, textWidths, measureDeltas].map(String).concat(String(ROOM), JSON.stringify(AXIS));
+export const STORED_SOURCE = [storedGap, clampGrowth, hollowHug, padSum, atDefault, unexposable, lineRoom, inSlot, placesOf, elementsOf, close, textSig, textWidths, measureDeltas].map(String).concat(String(ROOM), JSON.stringify(AXIS));

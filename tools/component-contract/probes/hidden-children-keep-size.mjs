@@ -17,6 +17,10 @@ const c = figma.createComponent(); page.appendChild(c); c.layoutMode = 'HORIZONT
 const s = hug(0, 2); c.appendChild(s);
 const k = c.addComponentProperty('Show', 'BOOLEAN', true); s.children.forEach((r) => { r.componentPropertyReferences = { visible: k }; });
 const i = c.createInstance(); page.appendChild(i); i.setProperties({ [k]: false }); out.instanceHidden = sz(i.children[0]);
+// a component's own frame, held fixed at its shown size while its layers are hidden, then hugging (derive's hugHeld)
+const own = figma.createComponent(); page.appendChild(own); own.layoutMode = 'HORIZONTAL'; own.primaryAxisSizingMode = 'AUTO'; own.counterAxisSizingMode = 'AUTO';
+const o = hug(0, 2); own.appendChild(o); o.layoutSizingHorizontal = 'FIXED'; o.layoutSizingVertical = 'FIXED'; o.children.forEach((x) => { x.visible = false; });
+o.layoutSizingHorizontal = 'HUG'; o.layoutSizingVertical = 'HUG'; out.componentFrame = sz(o);
 return out;`;
 
 const is = (a, w, h) => a[0] === w && a[1] === h;
@@ -24,6 +28,6 @@ export function holds(s) {
   // the claim kept: a hugging frame keeps the size it had when its last shown child was hidden; it is not measured
   // again at its padding, so a frame stored at its shown size with every child hidden is drawable
   const ok = is(s.shown, 40, 16) && is(s.oneHidden, 16, 16) && is(s.allHidden, 16, 16) && is(s.paddedShown, 60, 36) && is(s.paddedAllHidden, 36, 36)
-    && is(s.fixedHiddenThenHug, 40, 16) && is(s.instanceHidden, 40, 16);
-  return { holds: ok, said: `two 16 by 16 layers 8 apart, no padding, hug ${s.shown.join(' by ')}; one hidden ${s.oneHidden.join(' by ')}, both ${s.allHidden.join(' by ')} (the size at the last hide, not the padding's 0); padding 10, ${s.paddedShown.join(' by ')} then all hidden ${s.paddedAllHidden.join(' by ')}; fixed, hidden, then hugging ${s.fixedHiddenThenHug.join(' by ')}; an instance whose boolean hides both ${s.instanceHidden.join(' by ')}` };
+    && is(s.fixedHiddenThenHug, 40, 16) && is(s.instanceHidden, 40, 16) && is(s.componentFrame, 40, 16);
+  return { holds: ok, said: `two 16 by 16 layers 8 apart, no padding, hug ${s.shown.join(' by ')}; one hidden ${s.oneHidden.join(' by ')}, both ${s.allHidden.join(' by ')} (the size at the last hide, not the padding's 0); padding 10, ${s.paddedShown.join(' by ')} then all hidden ${s.paddedAllHidden.join(' by ')}; fixed, hidden, then hugging ${s.fixedHiddenThenHug.join(' by ')}; an instance whose boolean hides both ${s.instanceHidden.join(' by ')}; a component's own frame held, hidden, then hugging ${s.componentFrame.join(' by ')}` };
 }

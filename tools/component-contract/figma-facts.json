@@ -87,7 +87,7 @@
       "on": "2026-12-09",
       "probe": "tools/component-contract/probes/hidden-children-keep-size.mjs",
       "probed": {
-        "result": "holds: two 16 by 16 layers 8 apart, no padding, hug 40 by 16; one hidden 16 by 16, both 16 by 16 (the size at the last hide, not the padding's 0); padding 10, 60 by 36 then all hidden 36 by 36; fixed, hidden, then hugging 40 by 16; an instance whose boolean hides both 40 by 16",
+        "result": "holds: two 16 by 16 layers 8 apart, no padding, hug 40 by 16; one hidden 16 by 16, both 16 by 16 (the size at the last hide, not the padding's 0); padding 10, 60 by 36 then all hidden 36 by 36; fixed, hidden, then hugging 40 by 16; an instance whose boolean hides both 40 by 16; a component's own frame held, hidden, then hugging 40 by 16",
         "figma": "126.13.4",
         "on": "2026-12-09"
       },
@@ -246,13 +246,13 @@
     },
     {
       "id": "fixed-size-clamped-to-padding",
-      "fact": "An auto-layout frame, with layers in its flow or none, cannot be smaller than its padding on an axis it is fixed on: resized below it, it takes its padding's size there, whatever the other axis is (fixed, fill or hug). The cause is Figma's auto layout version: every frame made through the plugin API takes the new one, where a frame \"can't be narrower than\" its padding; a library's frame still on the legacy version could be, and keeps that size.",
+      "fact": "An auto-layout frame, with layers in its flow or none, cannot be smaller than its padding on an axis it is fixed on: resized below it, it takes its padding's size there, whatever the other axis is (fixed, fill or hug); held at a size below it with its layers hidden and then set to hug, it keeps the clamped size (40 by 16 in 10 of padding reads 40 by 20). The cause is Figma's auto layout version: every frame made through the plugin API takes the new one, where a frame \"can't be narrower than\" its padding; a library's frame still on the legacy version could be, and keeps that size.",
       "status": "checked",
       "source": "the kept probe (probe, probed); help.figma.com/hc/articles/42031586813719 (\"Use auto layout with CSS Flexbox in mind\"): legacy, \"you could set a frame's horizontal padding to 30px on each side\", new, \"that same frame can't be narrower than 60px\"; earlier unscripted probes 2026-12-02 and 2026-12-08 alike",
       "on": "2026-12-09",
       "probe": "tools/component-contract/probes/fixed-size-clamped-to-padding.mjs",
       "probed": {
-        "result": "holds: padding 10 a side resized to 8 by 8 reads 20 by 20 (padding set after: 20 by 20; the other axis hugging: 20 by 20); a 50 by 30 layer in its flow, paddingBottom 8, resized to 0.01 reads 0.01 by 8; no auto layout, 8 by 8",
+        "result": "holds: padding 10 a side resized to 8 by 8 reads 20 by 20 (padding set after: 20 by 20; the other axis hugging: 20 by 20); a 50 by 30 layer in its flow, paddingBottom 8, resized to 0.01 reads 0.01 by 8; no auto layout, 8 by 8; held at 40 by 16 with its layers hidden, then hugging, 40 by 20",
         "figma": "126.13.4",
         "on": "2026-12-09"
       }

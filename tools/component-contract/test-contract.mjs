@@ -1470,6 +1470,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   plain2.variants.push({ name: 'Size=lg', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }], 'FRAME')] });
   // covers derive: min-width
   ok('a plain frame another variant fills keeps no empty size', derive(plain2).anatomy.content.minHeight === undefined && !JSON.stringify(derive(plain2).variants).includes('whileEmpty'));
+  // …but it keeps that size there all the same, as Figma keeps a hug frame's size once its layers are all hidden: said as hugHeld at its combination
+  const held2 = derive(plain2);
+  // covers derive: size-hug
+  ok('…and a frame empty in one variant and filled in another is held at its size in the empty one (hugHeld, per combination)', JSON.stringify(held2.hugHeld) === '{"content.height":[{}]}' && held2.anatomy.content.height === 200 && held2.variants.find((v) => v.when.size === 'lg').set['content.height'] === 'hug', JSON.stringify([held2.hugHeld, held2.variants]));
   // nor one another variant places inside an instance (a menu detached in one state, placed in the rest): code draws
   // that component's layers there
   const placedElse = spec([]); placedElse.props.Size = ['md', 'lg']; placedElse.variants[0].children = [{ name: 'Menu', type: 'FRAME', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([], 'FRAME')] }];
