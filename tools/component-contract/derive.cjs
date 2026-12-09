@@ -1669,11 +1669,58 @@ function groupsOf(trees, out) {
   }
   return out;
 }
-function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, swapKeys = null, groups = null, modeAxes = [] } = {}, turned = null) {
+/* The frames whose stored state only Figma's legacy auto layout holds (derive's `legacy`, filled for a drawing, never the
+   contract: code has no layout version, and the plugin API reads and sets none): a frame laid out, not wrapping, fixed on an
+   axis or hugging it with no layer shown, stored smaller than its padding there, which a frame of the new version cannot be
+   (figma-fact:fixed-size-clamped-to-padding); or one spacing its children between, one layer shown in its flow, stored
+   centred on the flow, which the new version places at the start (figma-fact:space-between-lone-child-stored-centred); or
+   one whose centre-stroked lines the stored height gives room (figma-fact:line-stroke-room-not-drawable).
+   Into `out` (a Map): the variant's `when` as JSON → its ids (a Set), as groupsOf keys them, and under `$seeds` (an array,
+   in the order met) each such frame of a variant itself (no boolean's flipped copy, nothing inside an instance) as the
+   drawing finds it in the library's file: the variant's name and the place among its parent's children (`index`) of each
+   layer from the variant down, with their names (none: the variant itself, a component's own frame). */
+function legacyOf(trees, out) {
+  const AX = [['w', 0, 3, 1], ['h', 1, 0, 2]], shown = (n) => (n.children || []).filter((c) => c && c.visible !== false && !c.absolute);
+  const below = (n) => !!n.layout && !n.wrap && Array.isArray(n.pad) && AX.some(([f, i, a, b]) => {
+    const sizing = String(n.sizing || '').split('/')[i], sum = n.pad[a] + n.pad[b];
+    return (sizing === 'FIXED' || (sizing === 'HUG' && !shown(n).length)) && typeof n[f] === 'number' && typeof sum === 'number' && n[f] < sum - 0.01;
+  });
+  const centred = (n) => {
+    if (!n.layout || n.wrap || String(n.align || '').split('/')[0] !== 'SPACE_BETWEEN' || !Array.isArray(n.pad)) return false;
+    const kids = shown(n); if (kids.length !== 1) return false;
+    const [f, xy, , a, b] = n.layout === 'HORIZONTAL' ? ['w', 'x', 0, 3, 1] : ['h', 'y', 1, 0, 2], k = kids[0];
+    if (![n[f], k[f], k[xy], n.pad[a], n.pad[b]].every((v) => typeof v === 'number')) return false;
+    const mid = n.pad[a] + (n[f] - n.pad[a] - n.pad[b] - k[f]) / 2;
+    return Math.abs(k[xy] - mid) < 0.01 && Math.abs(k[xy] - n.pad[a]) >= 0.01;
+  };
+  // (or one hugging its height, including strokes in layout, holding only unturned centre-stroked lines, stored taller than
+  // its padding: the new version counts no centre stroke in layout, so it is its padding's height there
+  // (figma-fact:line-stroke-room-not-drawable); the legacy one gave the stroke's half room)
+  const lineRoom = (n) => !!n.layout && String(n.sizing || '').split('/')[1] === 'HUG' && n.strokesInLayout === true && (n.children || []).length > 0 && Array.isArray(n.pad)
+    && n.children.every((c) => c && c.type === 'LINE' && c.h === 0 && c.strokeAlign === 'CENTER' && !c.rotation) && typeof n.h === 'number' && n.h > n.pad[0] + n.pad[2] + 0.01;
+  if (!out.has('$seeds')) out.set('$seeds', []);
+  const seeds = out.get('$seeds');
+  for (const t of trees) {
+    let base = t; for (let n = 0; base.from != null && base.from >= 0 && trees[base.from] && n < 50; n++) base = trees[base.from];
+    const at = new Map(t.list.map((x) => [keyOf(x.segs), x.node])), key = JSON.stringify(base.when || {}), own = t.from == null || t.from < 0;
+    for (const { node, segs } of t.list) {
+      if (!node || node.type !== (segs.length ? 'FRAME' : 'COMPONENT') || !(below(node) || centred(node) || lineRoom(node))) continue;
+      const up = segs.slice(0, -1).map((_, i) => at.get(keyOf(segs.slice(0, i + 1))) || {});
+      if (up.some((u) => u.type === 'INSTANCE')) continue;
+      if (!out.has(key)) out.set(key, new Set());
+      out.get(key).add(idOf(segs));
+      const chain = segs.length ? [...up, node] : [];
+      if (own && chain.every((c) => Number.isInteger(c.index)) && !seeds.some((x) => x.variant === t.tree.name && x.at.join() === chain.map((c) => c.index).join())) seeds.push({ variant: t.tree.name, at: chain.map((c) => c.index), names: chain.map((c) => c.name) });
+    }
+  }
+  return out;
+}
+function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, swapKeys = null, groups = null, legacy = null, modeAxes = [] } = {}, turned = null) {
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
   if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
   if (groups) groupsOf(trees, groups);
+  if (legacy) legacyOf(trees, legacy);
   const figmaProps = spec.props || {};
   const L = spec.links || {};
   const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned, cut);

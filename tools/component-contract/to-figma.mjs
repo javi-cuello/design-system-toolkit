@@ -1150,6 +1150,78 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const read = (what, f) => answer(what, f, 'local').catch((e) => { if (gone() || (e && e.busy)) throw e; missing.add(`${what} (${String(e && e.message || e)})`); return null; });
   // one whose failure is said too, and taken as null, as its silence is
   const tried = (what, f, kind = 'import') => answer(what, f, kind).catch((e) => { if (gone() || (e && e.busy)) throw e; if (!(e && e.silent)) missing.add(`${what} (${String(e && e.message || e)})`); return null; });
+  // a frame on Figma's legacy auto layout, for a part whose stored state only that version holds (derive's `legacy`,
+  // marked on the part): a frame of it smaller than its padding (figma-fact:fixed-size-clamped-to-padding), or one centring
+  // a lone layer it spaces between (figma-fact:space-between-lone-child-stored-centred), or giving its centre-stroked lines
+  // room (figma-fact:line-stroke-room-not-drawable). The plugin API makes every frame
+  // on the new version and reads and sets neither, but a clone keeps its original's, a clone of a clone too, through a
+  // turn of direction, a parent component and a set (probed live 2026-12-09; set to no layout and back, it takes the new
+  // one, so its layout is never taken off). So the library's own frame the stored spec proves legacy (K.legacySeeds: the
+  // set's id, a variant's name and the place of each layer down to it, by name too) is cloned once onto the page, its
+  // layers removed and every property a frame made here has set to that frame's, its bindings, styles, reactions and
+  // this tool's records taken off, held to that frame property by property, then proved legacy (a clone of it padded 10
+  // and sized 8 stays 8); each part is a clone of that blank. None found, or none that holds both, the part is made as
+  // any frame, on the new version, and said. (Another plugin's shared data on the library's frame, which no call lists,
+  // is not read)
+  const LEGACY_PROPS = ['name', 'visible', 'locked', 'opacity', 'blendMode', 'isMask', 'maskType', 'effects', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'strokeCap', 'strokeJoin', 'strokeMiterLimit', 'dashPattern', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'layoutGrids', 'guides', 'constraints', 'rotation', 'layoutMode', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'counterAxisAlignContent', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'strokesIncludedInLayout', 'layoutWrap', 'layoutPositioning', 'layoutGrow', 'layoutAlign', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'exportSettings', 'overflowDirection', 'numberOfFixedChildren', 'width', 'height', 'boundVariables', 'fillStyleId', 'strokeStyleId', 'effectStyleId', 'gridStyleId', 'reactions', 'componentPropertyReferences'];
+  let legacyBlank;
+  // (a property as read, a mixed one so named, one Figma will not read here so named too: never a throw that ends the drawing)
+  const legacyRead = (x, k) => { try { const v = x[k]; return typeof v === 'symbol' ? 'mixed' : JSON.stringify(v); } catch (err) { return 'unreadable'; } };
+  const legacyOf = async () => {
+    const L = K.legacySeeds, said = (why) => { missing.add(`a legacy auto layout frame (${why}): its parts drawn on the new version`); return null; };
+    if (!L || !L.set || !(L.seeds || []).length) return said('the library\'s own frames are not in this file');
+    const top = await read('the library\'s own component, for a legacy auto layout frame', () => figma.getNodeByIdAsync(L.set));
+    if (!top) return said('the library\'s own component was not found in this file');
+    const fresh = figma.createFrame(); page.appendChild(fresh); fresh.layoutMode = 'HORIZONTAL';
+    const take = (k) => legacyRead(fresh, k);
+    try {
+      for (const s of L.seeds) {
+        const v = top.type === 'COMPONENT_SET' ? top.children.find((c) => c.name === s.variant) : top.type === 'COMPONENT' && top.name === s.variant ? top : null;
+        let n = v;
+        for (const [i, at] of s.at.entries()) n = n && 'children' in n && n.children[at] && n.children[at].name === s.names[i] ? n.children[at] : null;
+        if (!n || (n.type !== 'FRAME' && n.type !== 'COMPONENT') || n.layoutMode === 'NONE') continue;
+        // (a frame cloned beside the library's and moved onto the page in one step: nothing waits between; a component's
+        // own frame, an instance of it detached, a frame on its version (probed live 2026-12-09))
+        let b;
+        if (n.type === 'FRAME') { b = n.clone(); page.appendChild(b); } else { const i = n.createInstance(); page.appendChild(i); b = i.detachInstance(); }
+        unplaced(b);
+        for (const k of [...b.children]) k.remove();
+        b.layoutMode = 'HORIZONTAL';
+        for (const f of Object.keys(b.boundVariables || {})) { try { b.setBoundVariable(f, null); } catch (x) { /* held below */ } }
+        for (const [f, set] of [['fillStyleId', 'setFillStyleIdAsync'], ['strokeStyleId', 'setStrokeStyleIdAsync'], ['effectStyleId', 'setEffectStyleIdAsync'], ['gridStyleId', 'setGridStyleIdAsync']]) if (b[f]) { try { await b[set](''); } catch (x) { /* held below */ } }
+        try { if ((b.reactions || []).length) await b.setReactionsAsync([]); } catch (x) { /* held below */ }
+        try { if ('annotations' in b && (b.annotations || []).length) b.annotations = []; } catch (x) { /* held below */ }
+        for (const k of b.getPluginDataKeys()) b.setPluginData(k, '');
+        for (const k of b.getSharedPluginDataKeys(DATA_NS)) if (k !== 'to-figma-made') b.setSharedPluginData(DATA_NS, k, '');
+        b.resize(fresh.width, fresh.height);
+        for (const k of LEGACY_PROPS) if (!['width', 'height', 'boundVariables', 'fillStyleId', 'strokeStyleId', 'effectStyleId', 'gridStyleId', 'reactions', 'componentPropertyReferences'].includes(k) && k in fresh && legacyRead(b, k) !== take(k)) { try { b[k] = fresh[k]; } catch (x) { /* held below */ } }
+        const off = LEGACY_PROPS.filter((k) => (k in fresh || k in b) && legacyRead(b, k) !== take(k));
+        // (legacy: padded 10 a side and sized 8, it stays 8, where a frame of the new version reads 20)
+        const t = b.clone(); t.layoutMode = 'HORIZONTAL'; t.primaryAxisSizingMode = 'FIXED'; t.counterAxisSizingMode = 'FIXED'; t.paddingTop = 10; t.paddingRight = 10; t.paddingBottom = 10; t.paddingLeft = 10; t.resize(8, 8);
+        const legacy = t.width < 10 && t.height < 10; t.remove();
+        if (!off.length && legacy) return b;
+        b.remove();
+        if (off.length) missing.add(`a legacy auto layout frame from ${s.names.join(' › ')} (its ${off.join(', ')} not those of a frame made here: not used)`);
+      }
+      return said('none of the library\'s frames the stored file proves legacy is, in this file');
+    } finally { fresh.remove(); }
+  };
+  const legacyFrame = async () => { if (legacyBlank === undefined) legacyBlank = await legacyOf(); return legacyBlank ? unplaced(legacyBlank.clone()) : null; };
+  // (a component's own frame: a clone of that blank made a component, which keeps its version (probed live 2026-12-09), and
+  // every property a component made here has set to that one's, held to it as the blank is)
+  const legacyComponent = async () => {
+    const f = await legacyFrame();
+    if (!f) return null;
+    const c = unplaced(figma.createComponentFromNode(f)), fresh = figma.createComponent();
+    try {
+      fresh.layoutMode = 'HORIZONTAL'; c.resize(fresh.width, fresh.height);
+      const take = (k) => legacyRead(fresh, k), has = legacyRead;
+      for (const k of LEGACY_PROPS) if (k in fresh && !['width', 'height', 'boundVariables', 'fillStyleId', 'strokeStyleId', 'effectStyleId', 'gridStyleId', 'reactions', 'componentPropertyReferences'].includes(k) && has(c, k) !== take(k)) { try { c[k] = fresh[k]; } catch (x) { /* held below */ } }
+      const off = LEGACY_PROPS.concat(['description']).filter((k) => (k in fresh || k in c) && has(c, k) !== take(k));
+      if (!off.length) return c;
+      missing.add(`a legacy auto layout component (its ${off.join(', ')} not those of a component made here: not used)`); c.remove(); return null;
+    } finally { fresh.remove(); }
+  };
   // a main imported once per key, its answer kept: each instance asking again made a key that would not answer cost
   // sixteen seconds per instance, and a side navigation of many items outran the drawing's time
   const mains = new Map();
@@ -2126,7 +2198,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       }
       let n;
       // recorded the moment it exists, so a drawing that fails partway is this tool's to clear, not a stranger
-      if (id === 'root') { n = unplaced(figma.createComponent()); page.appendChild(n); n.name = variant.name; mine(n.id); }
+      if (id === 'root') { n = (e.legacy && e.layout && await legacyComponent()) || unplaced(figma.createComponent()); page.appendChild(n); n.name = variant.name; mine(n.id); }
       else if (e.kind === 'text') {
         n = unplaced(figma.createText()); nodes[e.parent].appendChild(n); placed(n);
         const key = K.styles && K.styles[e.typography];
@@ -2252,7 +2324,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         n = unplaced(figma.createVector()); n.strokes = [];
         n.vectorPaths = [{ windingRule: w && h ? 'NONZERO' : 'NONE', data: w && h ? `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z` : h ? `M 0 0 L 0 ${h}` : `M 0 0 L ${w || 24} 0` }];
       }
-      else { n = unplaced(figma.createFrame()); n.fills = []; }
+      else { n = (e.legacy && e.layout && await legacyFrame()) || unplaced(figma.createFrame()); n.fills = []; }
       if (n.type === 'INSTANCE') await fontsOf(n);
       if (id !== 'root') n.name = e.name;
       // shown per mode by a boolean variable (contract `visible`): bound to it, as the library's layer is
@@ -2771,6 +2843,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (a clone's exposure the contract does not give it, or inside a slot, taken off)
     else if (n.type === 'INSTANCE' && n.isExposedInstance === true) n.isExposedInstance = false;
   }
+  // (the legacy blank each such part was cloned from, drawn nowhere)
+  if (legacyBlank) legacyBlank.remove();
   // the set at the page's origin, where it is looked for
   set.x = 0; set.y = 0;
   page.selection = [set];
@@ -2918,9 +2992,12 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   // id → { prop: { value: key } }), on the part as `withKeys`, { prop: key }; the rest of the keys go to the drawing as given
   // (and each layer the library drew as a group in a variant, derive's groups given as keys.groups, by the variant's
   // name as the plan gives it: its part marked `group` there alone)
-  const { swapKeys = null, groups = null, ...K } = keys || {};
+  // (and each frame the library holds on the legacy auto layout in a variant, derive's legacy given as keys.legacy, by the
+  // variant's name likewise: its part marked `legacy` there alone, drawn from keys.legacySeeds, which go to the drawing)
+  const { swapKeys = null, groups = null, legacy = null, ...K } = keys || {};
   const keyed = (id, e, v) => {
     if (groups && (groups[norm(v.name)] || []).includes(id) && e.kind === 'container') e = { ...e, group: true };
+    if (legacy && (legacy[norm(v.name)] || []).includes(id) && e.kind === 'container' && !e.group) e = { ...e, legacy: true };
     const s = swapKeys && swapKeys[id];
     if (!s || !e.with) return e;
     // (and why none was found where derive says, `$unkeyed`: the swap is drawn by name, and says so)
@@ -4179,11 +4256,15 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
     const stored = read('figma.json'), own = read('contract.json');
     // only for the library's own contract: another (a report from code) names its parts its own way
     if (!stored || !own || JSON.stringify(own) !== JSON.stringify(c)) return { whole: null, cut: null };
-    const found = new Map(), cutBy = new Map(), swapKeys = new Map(), groups = new Map();
-    try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), found, cut: cutBy, swapKeys, groups }); } catch { return { whole: null, cut: null }; }
+    const found = new Map(), cutBy = new Map(), swapKeys = new Map(), groups = new Map(), legacy = new Map();
+    try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), found, cut: cutBy, swapKeys, groups, legacy }); } catch { return { whole: null, cut: null }; }
     if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
     // (and the parts the library drew as groups, drawn as groups: keys.groups)
     if (groups.size) keys.groups = groupsByName(groups);
+    // (and the frames the library holds on the legacy auto layout, drawn from a clone of one: keys.legacy, and the library's
+    // own such frames to clone, by the stored set's id, in the library's own file alone, where that id is its node)
+    const seeds = legacy.get('$seeds') || []; legacy.delete('$seeds');
+    if (legacy.size) { keys.legacy = groupsByName(legacy); keys.legacySeeds = keys.ownFile && stored.id ? { set: stored.id, seeds } : null; }
     // by the variant's name as the plan gives it (Breakpoint=md, State=Initial)
     return { whole: Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids])), cut: groupsByName(cutBy) };
   })();

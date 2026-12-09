@@ -1741,6 +1741,22 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const perVariant = new Map(); derive(mixed, [], { groups: perVariant });
   // covers derive: group variant
   ok('…a part a group in one variant only is that variant\'s group alone', flat(perVariant) === mdOnly, flat(perVariant)); }
+{ // the frames only Figma's legacy auto layout holds, beside the contract (derive's `legacy`): below its padding, a lone layer
+  // spaced between stored centred, centre-stroked lines given room; each library frame to clone named by variant and place
+  const fr = (name, o, kids = []) => ({ name, type: 'FRAME', layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'FIXED/FIXED', align: 'MIN/MIN', w: 40, h: 40, x: 0, y: 0, ...o, children: kids });
+  const tree = (name, kids, top = {}) => ({ name, type: 'COMPONENT', layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', w: 200, h: 100, ...top, children: kids });
+  const av = { name: 'Avatar', type: 'RECTANGLE', w: 32, h: 32, x: 8, y: 8, index: 0 };
+  const spec = { name: 'L', id: '5:5', props: { Size: ['md', 'lg'] }, variants: [
+    tree('Size=md', [fr('Label', { h: 8, index: 0 }), fr('Trail', { w: 48, h: 48, pad: [8, 0, 8, 0], align: 'SPACE_BETWEEN/MIN', index: 1 }, [av]), fr('Ok', { h: 20, index: 2 }), fr('Start', { w: 48, h: 48, pad: [8, 0, 8, 0], align: 'SPACE_BETWEEN/MIN', index: 3 }, [{ ...av, x: 0 }])]),
+    tree('Size=lg', [{ name: 'Rule', type: 'LINE', w: 200, h: 0, y: 1, strokeAlign: 'CENTER', index: 0 }], { h: 1, strokesInLayout: true }),
+  ] };
+  const legacy = new Map(), c = derive(spec, [], { legacy });
+  const seeds = legacy.get('$seeds'); legacy.delete('$seeds');
+  ok('derive says which frames the library holds on the legacy auto layout, by variant, beside the contract, which is the same without it; and the library\'s own to clone',
+    JSON.stringify([...legacy].map(([k, v]) => [k, [...v].sort()])) === JSON.stringify([[JSON.stringify({ Size: 'md' }), ['label', 'trail']], [JSON.stringify({ Size: 'lg' }), ['root']]])
+    && JSON.stringify(c) === JSON.stringify(derive(spec, []))
+    && JSON.stringify(seeds) === JSON.stringify([{ variant: 'Size=md', at: [0], names: ['Label'] }, { variant: 'Size=md', at: [1], names: ['Trail'] }, { variant: 'Size=lg', at: [], names: [] }]), [[...legacy], seeds]);
+}
 { // a placed instance is the component its key says: a name another component carries (an icon named Checkbox beside
   // the Checkbox set) is a fallback only where the key does not contradict it (layers.mjs keyMatches, placedOf)
   const box = { component: 'Checkbox', figma: { key: 'set' } }, chip = { component: 'Chip' };
@@ -2030,7 +2046,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a painted stroke every side of which weighs 0 draws nothing, so is no border (figma-fact:stroke-draws-where-painted); one side at 1 is one', z.edge.border === undefined && z.ink.border && z.ink.border.sides.bottom === 1, JSON.stringify([z.edge, z.ink])); }
 // strokes taking room by Figma's mechanics (spec.cjs strokeEffect, figma-fact:stroke-room-own-inside-only): only a part's own
 // inside stroke takes it, so a frame with no stroke, or a centre-stroked line in it, says nothing either way, whatever walk
-// took it; a Legacy frame's stored room round its line is the library's state (stored-state.mjs stored-line-room)
+// took it; a Legacy frame's stored room round its line is drawn from a clone of the library's frame (derive's legacy)
 {
   const spec = (room) => ({ name: 'Rule', props: {}, variants: [{ name: 'Rule', type: 'COMPONENT', layout: 'VERTICAL', ...(room != null && { strokesInLayout: room }), w: 320, h: 1, children: [
     { name: 'Line', type: 'LINE', w: 320, h: 0, x: 0, y: 1, strokes: ['C/line'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER', strokesInLayout: true }] }] });

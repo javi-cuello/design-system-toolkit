@@ -1154,9 +1154,9 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   ok('roundLines: the top mechanisms, rows and guesses alike, over the readings not stale; strictly null where no reading is tagged',
     self.mechanisms.map((g) => g.key).sort().join() === 'assisted: text-align,name | word → word' && self.mechanisms.find((g) => g.key === 'name | word → word').same === 1 && fig.strictly === null && fig.same === 1, l);
   // (and the library tier beside them: the same once what the library holds back is set aside, its rows by the gap)
-  const lib = roundLines('lib', { legs: { figma: { a: { rows: [], assisted: {}, left: [{ at: 'x.h', gap: 'stored-line-room' }, { at: 'y', gap: 'unexposed-override' }, { at: 'z', gap: 'unexposed-override' }] }, b: { rows: [], assisted: {}, left: [{ at: 'w', gap: 'exposed-unforwarded' }] }, c: { rows: [], assisted: {} }, d: { rows: [], assisted: {}, stale: 'its inputs changed since', left: [{ at: 'v', gap: 'stored-line-room' }] } } } }, { commit: 'c0', date: 'd' })[0];
+  const lib = roundLines('lib', { legs: { figma: { a: { rows: [], assisted: {}, left: [{ at: 'x.h', gap: 'stored-text-measure' }, { at: 'y', gap: 'unexposed-override' }, { at: 'z', gap: 'unexposed-override' }] }, b: { rows: [], assisted: {}, left: [{ at: 'w', gap: 'exposed-unforwarded' }] }, c: { rows: [], assisted: {} }, d: { rows: [], assisted: {}, stale: 'its inputs changed since', left: [{ at: 'v', gap: 'stored-text-measure' }] } } } }, { commit: 'c0', date: 'd' })[0];
   ok('roundLines: the components the same with the library tier set aside, and its rows by gap, over the readings `same` counts (a stale one in none); a gap of ours never among them',
-    lib.setAside === 2 && lib.same === 1 && lib.stale === 1 && JSON.stringify(lib.setAsideRows) === JSON.stringify({ 'stored-line-room': 1, 'unexposed-override': 2 }), lib);
+    lib.setAside === 2 && lib.same === 1 && lib.stale === 1 && JSON.stringify(lib.setAsideRows) === JSON.stringify({ 'stored-text-measure': 1, 'unexposed-override': 2 }), lib);
   ok('roundsFile: beside accepted.json in the project\'s home, a nested home included', roundsFile('/r/lib/figma-design-system') === '/r/lib/figma-design-system/round-trip/rounds.jsonl' && roundsFile('/r/repo/figma-design-system/sys') === '/r/repo/figma-design-system/sys/round-trip/rounds.jsonl');
   const u = roundLines('lib', { legs }, { commit: 'c0', date: 'd', unchecked: uncheckedLegs({ selfUnchecked: 'no Chrome', browserUnchecked: 'x' }) });
   ok('roundLines: a leg whose inputs could not be checked today says so; one checked says nothing', JSON.stringify(u.find((x) => x.leg === 'self').unchecked) === '["no Chrome"]' && !u.find((x) => x.leg === 'figma').unchecked
@@ -2175,74 +2175,20 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const storedGap = (...a) => { const f = sg0(...a); return (at, row) => { const r = f(at, row); if (r) seenGaps.add(r); return r; }; };
   const empty = { name: 'Label', type: 'FRAME', w: 40, h: 8, layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'FIXED/FIXED', children: [] };
   const spec = (kids, top = {}) => ({ name: 'C', props: {}, variants: [{ name: 'State=A', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'FIXED/HUG', w: 320, h: 1, ...top, children: kids }] });
-  const g = storedGap(spec([empty]), { anatomy: {} });
-  // (holding a layer or none: Figma floors a fixed auto layout at its padding either way, checked 2026-12-08)
-  ok('stored-below-padding: a fixed frame stored below its padding, drawn at it, is the library\'s, holding a layer or none; drawn at any other size it is ours',
-    g('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding' && g('State=A/Label.h', { library: 8, drawn: 12 }) === null
-    && storedGap(spec([{ ...empty, children: [{ name: 'x', type: 'RECTANGLE' }] }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding'
-    // (hugging, holding none: held at its size, then hugging, so clamped alike; hugging a layer shown, not)
-    && storedGap(spec([{ ...empty, sizing: 'FIXED/HUG' }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding'
-    && storedGap(spec([{ ...empty, sizing: 'FIXED/HUG', children: [{ name: 'x', type: 'RECTANGLE' }] }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null
-    && storedGap(spec([{ ...empty, layout: undefined }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null && g('State=A/Label.h', { library: null, drawn: 20 }) === null
-    && storedGap(spec([{ ...empty, sizing: 'FILL/FIXED' }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding');
-  const c = { anatomy: { root: { kind: 'container' }, label: { kind: 'container', parent: 'root', layout: { direction: 'row', padding: { top: 10, end: 10, bottom: 10, start: 10 } }, width: 40, height: 8 } } };
-  // (and with a layout a variant gives it whole, drawn at that one's padding: carbon's Tooltip overflow, 0 by 0 stored,
-  // drawn 8 or 4 by the padding its position and type give it, 2026-12-08)
-  const tip = { ...c, variants: [{ when: { position: 'top' }, set: { 'label.layout': { direction: 'column', padding: { top: 0, end: 0, bottom: 8, start: 0 } } } }, { when: { type: 'icon' }, set: { 'label.layout': null } }] };
-  ok('…and the contract\'s own row for that element, by its padding, a layer in it or none, or by a layout a variant gives it whole; one a variant sizes otherwise, or whose layout a variant sets in part, is ours', storedGap(spec([]), c)('label.height', { library: 8, drawn: 20 }) === 'stored-below-padding'
-    && storedGap(spec([]), { anatomy: { ...c.anatomy, dot: { kind: 'graphic', parent: 'label' } } })('label.height', { library: 8, drawn: 20 }) === 'stored-below-padding'
-    && storedGap(spec([]), { ...tip, anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 0, layout: { direction: 'column', padding: { top: 4, end: 0, bottom: 0, start: 0 } } } } })('label.height', { library: 0, drawn: 8 }) === 'stored-below-padding'
-    && storedGap(spec([]), { ...tip, anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 0, layout: { direction: 'column', padding: { top: 4, end: 0, bottom: 0, start: 0 } } } } })('label.height', { library: 0, drawn: 6 }) === null
-    && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.height': 12 } }] })('label.height', { library: 8, drawn: 20 }) === null
-    && storedGap(spec([]), { anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 'hug' } } })('label.height', { library: 8, drawn: 20 }) === null
-    && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.layout.padding.top': 2 } }] })('label.height', { library: 8, drawn: 20 }) === null);
-  // (a size held where the frame is empty (hugHeld), below a padding a variant gives it, read back from the drawing as a hug)
-  const heldAt = { ...c, hugHeld: { 'label.height': [{}] } };
-  ok('…and a hugging frame held below its padding where it is empty, read back as a hug, is the clamp\'s; not held, held at another size, or above every padding, ours',
-    storedGap(spec([]), heldAt)('label.height', { library: 8, drawn: 'hug' }) === 'stored-below-padding' && storedGap(spec([]), c)('label.height', { library: 8, drawn: 'hug' }) === null
-    && storedGap(spec([]), heldAt)('label.height', { library: 9, drawn: 'hug' }) === null
-    && storedGap(spec([]), { ...heldAt, anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 24 } } })('label.height', { library: 24, drawn: 'hug' }) === null
-    // (held at the size a variant gives it, the part's own a hug)
-    && storedGap(spec([]), { ...heldAt, anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 'hug' } }, variants: [{ when: { state: 'read-only' }, set: { 'label.height': 8 } }] })('label.height', { library: 8, drawn: 'hug' }) === 'stored-below-padding');
-  // (a frame hugging whose layers the library stores all hidden: Figma keeps the size it had, so a drawing gives the
-  // library's (figma-fact:hidden-children-keep-size, refuses: false), and a drawing at another size is ours, never excused)
-  { const hollow = { name: 'Status', type: 'FRAME', w: 40, h: 16, x: 100, layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'HUG/HUG', children: [] };
-    const box = storedGap(spec([{ name: 'Box', type: 'FRAME', layout: 'HORIZONTAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', w: 300, h: 16, x: 0, children: [hollow] }]), { anatomy: {} });
-    ok('a hugging frame stored with no layer shown, drawn at any size but its stored one, is ours (Figma draws that size), but where that size is below its padding, drawn at the padding, the clamp\'s',
-      box('State=A/Box/Status.w', { library: 40, drawn: 20 }) === null && box('State=A/Box/Status.w', { library: 40, drawn: 16 }) === null
-      && box('State=A/Box/Status.h', { library: 16, drawn: 20 }) === 'stored-below-padding' && box('State=A/Box/Status.h', { library: 16, drawn: 18 }) === null
-      // (and the frame hugging it grows by that excess)
-      && box('State=A/Box.h', { library: 16, drawn: 20 }) === 'stored-below-padding' && box('State=A/Box.h', { library: 16, drawn: 22 }) === null);
-  }
-  // (the clamp's knock-ons: a frame hugging the clamped one grows by its excess, a later layer in the flow moves by it, a layer
-  // directly inside it placed from the far edge moves by it; any other delta is ours)
-  { const clamped = { ...empty, name: 'Label', h: 8, pad: [15, 10, 15, 10], sizing: 'FIXED/FIXED', align: 'MIN/MAX', y: 0 }, next = { name: 'Menu', type: 'FRAME', w: 40, h: 20, y: 8 },
-      inner = { name: 'Inner', type: 'FRAME', w: 5, h: 5, y: -4 };
-    const box = (c) => storedGap(spec([{ name: 'Box', type: 'FRAME', layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'HUG/HUG', w: 40, h: 28, y: 0, children: [{ ...clamped, ...c, children: [inner] }, next] }], { sizing: 'FIXED/HUG' }), { anatomy: {} }), kn = box({});
-    ok('stored-below-padding knock-ons: the hugging parent\'s size, a later sibling\'s place and a child\'s place move by the excess alone',
-      kn('State=A/Box.h', { library: 28, drawn: 50 }) === 'stored-below-padding'    // 30 - 8 = 22
-      && kn('State=A/Box/Menu.y', { library: 8, drawn: 30 }) === 'stored-below-padding'
-      && kn('State=A/Box/Label/Inner.y', { library: -4, drawn: 18 }) === 'stored-below-padding'
-      && kn('State=A/Box.h', { library: 28, drawn: 49 }) === null && kn('State=A/Box/Menu.y', { library: 8, drawn: 31 }) === null
-      && kn('State=A/Box/Label.y', { library: 0, drawn: 22 }) === null && kn('State=A/Box/Label/Inner.y', { library: -4, drawn: 17 }) === null
-      && kn('State=A/Box.w', { library: 40, drawn: 62 }) === null
-      // (a layer inside it moves by what the frame's alignment on that axis gives the excess: all at the far edge (MAX), half
-      // centred, none at the near one (MIN); a MIN-aligned frame whose layer moves by the full excess is a row)
-      && box({ align: 'MIN/CENTER' })('State=A/Box/Label/Inner.y', { library: -4, drawn: 7 }) === 'stored-below-padding'
-      && box({ align: 'MIN/CENTER' })('State=A/Box/Label/Inner.y', { library: -4, drawn: 18 }) === null
-      && box({ align: 'MIN/MIN' })('State=A/Box/Label/Inner.y', { library: -4, drawn: 18 }) === null
-      && box({ align: 'MIN/MIN' })('State=A/Box/Label/Inner.y', { library: -4, drawn: 7 }) === null
-      && box({ align: undefined })('State=A/Box/Label/Inner.y', { library: -4, drawn: 18 }) === null); }
+  // (a frame stored below its padding, centring a lone layer it spaces between, or giving its centre-stroked lines room, is on Figma's legacy auto layout, which
+  // the drawing reproduces from a clone of the library's own frame (to-figma's legacy seed): no tier excuses its rows, the
+  // clamp's size, its knock-ons or the contract's own row, wherever no legacy frame could be found to draw it from)
+  { const g = storedGap(spec([empty]), { anatomy: {} });
+    const c = { anatomy: { root: { kind: 'container' }, label: { kind: 'container', parent: 'root', layout: { direction: 'row', padding: { top: 10, end: 10, bottom: 10, start: 10 } }, width: 40, height: 8 } }, hugHeld: { 'label.height': [{}] } };
+    const bar = storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], align: 'SPACE_BETWEEN/CENTER', sizing: 'FIXED/FIXED', children: [{ name: 'Avatar', type: 'INSTANCE', w: 32, h: 32, x: 8 }] }]), { anatomy: {} });
+    ok('a legacy auto layout frame\'s rows are no stored gap: below its padding, the clamp\'s knock-ons, the contract\'s own row, a lone layer stored centred',
+      g('State=A/Label.h', { library: 8, drawn: 20 }) === null && storedGap(spec([{ ...empty, sizing: 'FIXED/HUG' }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null
+      && storedGap(spec([]), c)('label.height', { library: 8, drawn: 20 }) === null && storedGap(spec([]), c)('label.height', { library: 8, drawn: 'hug' }) === null
+      && bar('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null); }
   const line = { name: 'Divider', type: 'LINE', w: 320, h: 0, strokeAlign: 'CENTER' };
   const hug = { strokesInLayout: true, sizing: 'FIXED/HUG' }, ls = storedGap(spec([{ ...line, y: 1 }], hug), { anatomy: {} });
-  ok('stored-line-room: a frame including strokes whose layers are all centre-stroked lines, stored with room, drawn with none, is the library\'s; not including strokes, or with another layer, ours',
-    ls('State=A.h', { library: 1, drawn: 0 }) === 'stored-line-room' && ls('State=A/Divider.y', { library: 1, drawn: 0 }) === 'stored-line-room'
-    && storedGap(spec([line]), { anatomy: {} })('State=A.h', { library: 1, drawn: 0 }) === null
-    && storedGap(spec([line, { name: 'Box', type: 'FRAME', h: 4 }], hug), { anatomy: {} })('State=A.h', { library: 1, drawn: 0 }) === null
-    // (a turned line, a frame fixed in height, room past a 1 px stroke: each the drawing's)
-    && storedGap(spec([{ ...line, rotation: 90 }], hug), { anatomy: {} })('State=A.h', { library: 1, drawn: 0 }) === null
-    && storedGap(spec([line], { ...hug, sizing: 'FIXED/FIXED' }), { anatomy: {} })('State=A.h', { library: 1, drawn: 0 }) === null
-    && ls('State=A.h', { library: 40, drawn: 0 }) === null && ls('State=A/Divider.y', { library: 24, drawn: 0 }) === null);
+  ok('a frame whose centre-stroked lines the library stores with room is on the legacy auto layout, which the drawing reproduces: no stored gap',
+    ls('State=A.h', { library: 1, drawn: 0 }) === null && ls('State=A/Divider.y', { library: 1, drawn: 0 }) === null);
   const slot = { props: { title: { type: 'string', default: 'Title' }, content: { type: 'slot', figma: 'S' } }, anatomy: { root: { kind: 'container' }, s: { kind: 'slot', parent: 'root', content: '{content}' }, 's/t': { kind: 'text', parent: 's', content: '{title}' }, u: { kind: 'text', parent: 'root', content: '{title}' } } };
   const sg = storedGap(spec([]), slot);
   // (a slot no slot property names is drawn as a frame, where a link is the drawing's to make: never excused)
@@ -2274,14 +2220,6 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   // (a dash on a layer painting no stroke is no tier: geometry never compares it, spec.cjs strokeEffect)
   const dash = storedGap(spec([{ name: 'Bg', type: 'RECTANGLE', dashed: [1, 2], fills: ['c'] }]), { anatomy: {} });
   ok('a dash or a stroke weight on a layer with no stroke is no stored gap: what draws nothing is no row at all', dash('State=A/Bg.dashed', { library: [1, 2], drawn: null }) === null && dash('State=A/Bg.bindings.strokeWeight', { library: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'], drawn: null }) === null);
-  const bar = (kids) => storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], align: 'SPACE_BETWEEN/CENTER', sizing: 'FIXED/FIXED', children: kids }]), { anatomy: {} });
-  const av = { name: 'Avatar', type: 'INSTANCE', w: 32, h: 32, x: 8 };
-  ok('stored-lone-centred: a lone child of a frame spacing between, stored centred, drawn at the start, is the library\'s; with a sibling, or drawn elsewhere, ours',
-    bar([av])('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === 'stored-lone-centred' && bar([av, { name: 'B', type: 'FRAME', w: 4, h: 4 }])('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null
-    && bar([av])('State=A/Trail/Avatar.x', { library: 8, drawn: 3 }) === null && bar([av])('State=A/Trail/Avatar.y', { library: 8, drawn: 0 }) === null
-    && bar([{ ...av, absolute: true }])('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null && bar([{ ...av, x: 0 }])('State=A/Trail/Avatar.x', { library: 0, drawn: 8 }) === null
-    && storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], align: 'MIN/CENTER', children: [av] }]), { anatomy: {} })('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null
-    && storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', wrap: true, pad: [0, 0, 0, 0], align: 'SPACE_BETWEEN/CENTER', children: [av] }]), { anatomy: {} })('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null);
   { const words = { type: 'TEXT', textAutoResize: 'WIDTH_AND_HEIGHT', textStyle: 'literal', text: '● ●', fontFamily: 'F', fontStyle: 'R', fontSize: 6, letterSpacing: '0.16' };
     const tw = textWidths([{ name: 'Base', variants: [{ name: 'Base', type: 'COMPONENT', children: [{ ...words, name: 'Hidden', w: 112 }] }] }]);
     const inst = (kids, sizing = 'HUG/FIXED') => storedGap(spec([{ name: 'Base', type: 'INSTANCE', w: 72, sizing, layout: 'HORIZONTAL', children: kids }]), { anatomy: {} }, { textWidth: tw });
@@ -2313,7 +2251,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && sw(`${at}/Trail.x`, { library: 180, drawn: 174 }) === null && sw(`${at}/Trail/Icon.x`, { library: 24, drawn: 30 }) === null
       && sw(`${at}/Lead.x`, { library: 0, drawn: -5 }) === null && sw(`${at}/Trail.w`, { library: 44, drawn: 48 }) === null
       && row({ textAutoResize: 'HEIGHT' })(`${at}/Content.w`, { library: 160, drawn: 155 }) === null); }
-  ok('a reading with no stored spec excuses nothing', storedGap(null, c)('label.height', { library: 8, drawn: 20 }) === null);
+  ok('a reading with no stored spec excuses nothing', storedGap(null, { anatomy: {} })('label.height', { library: 8, drawn: 20 }) === null);
 }
 ok('every gap id is met by a fixture', Object.keys(GAPS).every((g) => seenGaps.has(g)), [...Object.keys(GAPS)].filter((g) => !seenGaps.has(g)));
 

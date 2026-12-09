@@ -177,7 +177,10 @@ function place(p) {
   const content = kids.reduce((x, c) => x + along(c), 0) + (p.itemSpacing || 0) * (kids.length - 1);
   const free = (row ? p.width - pl - pr : p.height - pt - pb) - content, roomAcross = row ? p.height - pt - pb : p.width - pl - pr;
   const between = p.primaryAxisAlignItems === 'SPACE_BETWEEN' && kids.length > 1;
-  let at = (row ? pl : pt) + (between ? 0 : p.primaryAxisAlignItems === 'CENTER' ? free / 2 : p.primaryAxisAlignItems === 'MAX' ? free : 0);
+  // (a lone layer spaced between sits at the start on the new auto layout version, centred on the legacy one:
+  // figma-fact:space-between-lone-child-stored-centred)
+  const loneCentred = p.primaryAxisAlignItems === 'SPACE_BETWEEN' && kids.length === 1 && p.__legacy;
+  let at = (row ? pl : pt) + (between ? 0 : p.primaryAxisAlignItems === 'CENTER' || loneCentred ? free / 2 : p.primaryAxisAlignItems === 'MAX' ? free : 0);
   for (const c of kids) {
     const off = p.counterAxisAlignItems === 'CENTER' ? (roomAcross - across(c)) / 2 : p.counterAxisAlignItems === 'MAX' ? roomAcross - across(c) : 0;
     c.__set(row ? 'x' : 'y', at); c.__set(row ? 'y' : 'x', (row ? pt : pl) + off);
@@ -359,7 +362,17 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
     const props = Object.fromEntries([...SET_OF[src.type].props].filter((k) => !SKIP.has(k) && !SET_OF[src.type].readonly.has(k) && src[k] !== undefined).map((k) => [k, src[k]]));
     const c = mk(src.type, { ...props, ...(src.mainComponent && { mainComponent: src.mainComponent }) });
     if (src.type === 'INSTANCE') c.__set('componentProperties', src.componentProperties);
+    // (its auto layout version too: a copy keeps its original's, figma-fact:fixed-size-clamped-to-padding)
+    if (src.__legacy) c.__set('__legacy', true);
     for (const k of src.children || []) c.appendChild(cloneOf(k));
+    return c;
+  };
+  // (a node as another type: the properties that type has, its layers moved over, its version kept)
+  const retyped = (src, type) => {
+    const props = Object.fromEntries([...SET_OF[src.type].props].filter((k) => SET_OF[type].props.has(k) && !SKIP.has(k) && !SET_OF[src.type].readonly.has(k) && src[k] !== undefined).map((k) => [k, src[k]]));
+    const c = mk(type, props);
+    if (src.__legacy) c.__set('__legacy', true);
+    for (const k of [...(src.children || [])]) c.appendChild(k);
     return c;
   };
   const mk = (type, init = {}) => {
@@ -477,6 +490,10 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       // its own. A hug in Figma is always current, so a later FIXED or NONE keeps the true size)
       if ((k === 'visible' && vals.layoutPositioning !== 'ABSOLUTE') || k === 'layoutPositioning') rehug(vals.parent);
       if (k === 'layoutMode' || k === 'layoutWrap') rehug(proxy);
+      // (taken off auto layout, a frame is on the new version once it is given one again: probed 2026-12-09)
+      if (k === 'layoutMode' && v === 'NONE') vals.__legacy = false;
+      // (padded past its size, a frame of the new version grows to its padding)
+      if (/^padding(Top|Bottom|Left|Right)$/.test(k)) for (const x of ['width', 'height']) { const f = floored(x, vals[x]); if (f !== vals[x]) { vals[x] = f; written.add(x); if (vals.parent && vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent); } }
       // (its stroke, padding, spacing or alignment changed: its size where it hugs, and its flow's places)
       if (flows() && RELAYS.has(k)) rehug(proxy);
     };
@@ -484,7 +501,11 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
     // (figma-facts.json resize-pins-fixed-sizing; the live leg reads a hugging width kept where only the height was
     // resized; at the size it has it keeps its sizing, checked 2026-12-08), and a text's resizing NONE (to-figma says a
     // text's again after it, as the plugin docs' own example does))
+    // (a frame on the new auto layout version, every frame made here, is never smaller than its padding on an axis; one on
+    // the legacy version, which only a copy of a library's frame is (`__legacy`), can be: figma-fact:fixed-size-clamped-to-padding)
+    const floored = (k, v) => (flows() && !vals.__legacy && typeof v === 'number' ? Math.max(v, k === 'width' ? vals.paddingLeft + vals.paddingRight : vals.paddingTop + vals.paddingBottom) : v);
     const sized = (w, h) => {
+      w = floored('width', w); h = floored('height', h);
       const dw = Math.abs(w - vals.width) > 0.001, dh = Math.abs(h - vals.height) > 0.001;
       write('width', w); write('height', h);
       // (an axis the resize changed is said; one it left as it was is said where it is fixed, save an instance's, which
@@ -517,6 +538,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       setProperties(p) { written.add('props'); data.props = { ...(data.props || {}), ...plainProps(p) }; vals.componentProperties = { ...vals.componentProperties, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { type: (vals.componentProperties[k] || {}).type || 'TEXT', value: v }])) }; },
       swapComponent(c) { written.add('swap'); vals.mainComponent = c; data.swap = c.name; c.__set('__instances', [...(c.__instances || []), proxy]); follow(c, [proxy]); },
       async getMainComponentAsync() { return vals.mainComponent || null; },
+      // (an instance detached: a frame where it stood, holding its layers, on its main's auto layout version)
+      detachInstance() { const f = remember(retyped(proxy, 'FRAME')); if (vals.mainComponent && vals.mainComponent.__legacy) f.__set('__legacy', true); const up = vals.parent, at = up ? up.children.indexOf(proxy) : -1; impl.remove(); if (up) up.insertChild(at, f); return f; },
       addComponentProperty(name, t, value) { const k = t === 'VARIANT' ? name : `${name}#${ids}:0`; defs[k] = { type: t, defaultValue: value }; return k; },
       editComponentProperty(k, x) { const d = defs[k]; if (!d) return k; const nk = x.name ? `${x.name}#${k.split('#')[1] || ''}` : k; delete defs[k]; defs[nk] = { ...d, ...x }; delete defs[nk].name; return nk; },
       deleteComponentProperty(k) { delete defs[k]; },
@@ -526,6 +549,10 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
       findChild(f) { return vals.children.find(f) || null; }, findChildren(f = () => true) { return vals.children.filter(f); },
       findAllWithCriteria({ types = [] } = {}) { return all(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },
+      // (a copy, parented beside its original as Figma's is, its plugin data with it)
+      clone() { const c = remember(cloneOf(proxy)); for (const [k, v] of Object.entries(data)) if (/^(pd|sd):/.test(k)) c.__data[k] = v; if (vals.parent) vals.parent.appendChild(c); else figma.currentPage.appendChild(c); return c; },
+      getPluginDataKeys: () => Object.keys(data).filter((k) => k.startsWith('pd:') && data[k]).map((k) => k.slice(3)),
+      getSharedPluginDataKeys: (ns) => Object.keys(data).filter((k) => k.startsWith(`sd:${ns}:`) && data[k]).map((k) => k.slice(`sd:${ns}:`.length)),
       getPluginData: (k) => data[`pd:${k}`] || '', setPluginData: (k, v) => { data[`pd:${k}`] = v; }, getSharedPluginData: (ns, k) => data[`sd:${ns}:${k}`] || '', setSharedPluginData: (ns, k, v) => { data[`sd:${ns}:${k}`] = v; },
       getRangeAllFontNames() { return [vals.fontName]; }, getRangeFontName() { return vals.fontName; },
       // (a SLOT layer named Slot and, with it, a SLOT property Slot#<id> it references: figma-fact:slot-property-follows-layer-name)
@@ -609,7 +636,9 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
     importComponentSetByKeyAsync: async (key) => { const c = importAny(key, true); if (!c) throw new Error('not a set'); return c; },
     // (each node made is parented under the current page, as Figma's are: "By default, … parented under figma.currentPage",
     // the plugin API's figma.createFrame and ComponentNode.createInstance; a drawing stopped before it places one leaves it there)
-    createFrame: () => parented(mk('FRAME')), createComponent: () => parented(mk('COMPONENT')), createText: () => parented(mk('TEXT')),
+    createFrame: () => parented(mk('FRAME')), createComponent: () => parented(mk('COMPONENT')),
+    // (a frame made a component where it stood, its properties, layers and auto layout version with it)
+    createComponentFromNode: (f) => { const c = remember(retyped(f, 'COMPONENT')); const up = f.parent, at = up ? up.children.indexOf(f) : -1; f.remove(); if (up) up.insertChild(at, c); else figma.currentPage.appendChild(c); return c; }, createText: () => parented(mk('TEXT')),
     createRectangle: () => parented(mk('RECTANGLE')), createEllipse: () => parented(mk('ELLIPSE')), createVector: () => parented(mk('VECTOR')), createLine: () => parented(mk('LINE')),
     createPage: () => { const p = mk('PAGE'); root.children.push(p); return p; },
     // (a group of the nodes given, made in the parent at the index, each keeping where it stands on the page, as Figma's

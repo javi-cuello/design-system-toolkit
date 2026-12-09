@@ -13,6 +13,7 @@ import { aliasKey, shapeOf, actFills, frozenCounts, sayFrozen, compareLibrary, f
 import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
+import { NS as DATA_NS_T } from './cloud-draw.mjs';
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -781,6 +782,56 @@ try {
   ok('an icon the library does not have is one row and the drawing kept; each icon key asked once, as a component; (defensive, stubbed) one answered with a set places its default variant',
     !r.error && rows.length === 1 && asks.filter((a) => a === 'c:kGone').length === 1 && asks.filter((a) => a === 'c:kSet').length === 1 && !asks.some((a) => a === 's:kGone' || a === 's:kSet')
     && placed.length === 2 && placed.every((x) => x.props.Icon === 'node Style=Filled'), { r, asks });
+}
+{ // the auto layout version (figma-fact:fixed-size-clamped-to-padding, figma-fact:space-between-lone-child-stored-centred):
+  // a frame made here is on the new one, a copy of a library's legacy frame keeps the legacy one, a copy of that copy too,
+  // and one taken off auto layout is new once laid out again
+  const { figma } = fakeFigma();
+  const pad = (f) => { f.layoutMode = 'HORIZONTAL'; f.primaryAxisSizingMode = 'FIXED'; f.counterAxisSizingMode = 'FIXED'; f.paddingTop = 10; f.paddingRight = 10; f.paddingBottom = 10; f.paddingLeft = 10; f.resize(8, 8); return [f.width, f.height]; };
+  const lib = figma.createFrame(); lib.__legacy = true;
+  const lone = (f) => { f.layoutMode = 'HORIZONTAL'; f.primaryAxisAlignItems = 'SPACE_BETWEEN'; f.primaryAxisSizingMode = 'FIXED'; f.counterAxisSizingMode = 'FIXED'; f.resize(48, 48); const r = figma.createRectangle(); r.resize(32, 32); f.appendChild(r); return r.x; };
+  const off = lib.clone(); off.layoutMode = 'NONE';
+  ok('the stand-in\'s auto layout version: a made frame is clamped to its padding and starts a lone layer spaced between; a library\'s legacy frame\'s copy, and its copy, are not and centre it; one taken off auto layout is new again',
+    pad(figma.createFrame()).join() === '20,20' && pad(lib.clone()).join() === '8,8' && pad(lib.clone().clone()).join() === '8,8' && pad(off).join() === '20,20'
+    && lone(figma.createFrame()) === 0 && lone(lib.clone()) === 8 && lib.clone().parent === lib.parent);
+}
+{ // a part the library holds on the legacy auto layout is drawn from a clone of the library's own frame, stripped to a frame
+  // made here: the same shape as one made with createFrame but its size, which Figma does not clamp; with no such frame in the
+  // file, it is made as any frame, on the new version, and said
+  const anatomy = { root: { kind: 'container', layout: { direction: 'column' } }, label: { kind: 'container', parent: 'root', name: 'Skeleton label', layout: { direction: 'row', padding: { top: 15, end: 16, bottom: 15, start: 16 } }, width: 40, height: 8, background: 'Skeleton' } };
+  const contract = { contract: 1, component: 'Select', props: {}, anatomy, variants: [] }, vname = T.plan(contract).variants[0].name;
+  const fileWith = () => {
+    const fake = fakeFigma(), { figma } = fake, comp = figma.createComponent(); comp.name = vname;
+    const f = figma.createFrame(); f.__legacy = true; f.name = 'Skeleton label'; f.layoutMode = 'HORIZONTAL'; f.strokes = [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 } }]; f.cornerRadius = 4; f.opacity = 0.5; f.itemSpacing = 78;
+    f.setPluginData('theirs', 'x'); f.setSharedPluginData(DATA_NS_T, 'to-figma-record', 'old'); f.appendChild(figma.createRectangle()); comp.appendChild(f);
+    return { fake, comp };
+  };
+  const { fake, comp } = fileWith();
+  const seeded = await runOffline(T.pluginCode(contract, { legacy: { [vname]: ['label'] }, legacySeeds: { set: comp.id, seeds: [{ variant: vname, at: [0], names: ['Skeleton label'] }] } }), fake);
+  const madeIn = fileWith(), made = await runOffline(T.pluginCode(contract, {}), madeIn.fake);
+  // (every property either frame has, read as the drawing left it, the two drawn parts alike but their height)
+  const drawn = (f, lib) => f.nodes.find((x) => x.name === 'Skeleton label' && !x.removed && x.parent && x.parent.type === 'COMPONENT' && x.parent !== lib);
+  const props = (x) => Object.fromEntries(['fills', 'strokes', 'strokeWeight', 'strokeAlign', 'effects', 'opacity', 'blendMode', 'topLeftRadius', 'cornerSmoothing', 'clipsContent', 'itemSpacing', 'counterAxisSpacing', 'paddingLeft', 'paddingTop', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'strokesIncludedInLayout', 'layoutWrap', 'minWidth', 'visible', 'locked', 'isMask', 'rotation', 'fillStyleId', 'strokeStyleId', 'effectStyleId', 'boundVariables', 'layoutGrids', 'width'].map((k) => [k, x[k]]).concat([['data', x.getPluginDataKeys()], ['shared', x.getSharedPluginDataKeys(DATA_NS_T)]]));
+  const none = await runOffline(T.pluginCode(contract, { legacy: { [vname]: ['label'] }, legacySeeds: null }), fileWith().fake);
+  const at = (r) => Object.entries(r.shape || {}).find(([k]) => k.endsWith('/Skeleton label')) || [null, {}];
+  const [, s] = at(seeded), [, m] = at(made), { width: sw, height: sh, ...sRest } = s, { width: mw, height: mh, ...mRest } = m;
+  ok('a legacy part drawn from the library\'s frame keeps its stored size below its padding, and nothing of that frame: every other property as a made frame\'s; the blank it was cloned from is gone',
+    !seeded.error && sw === 40 && sh === 8 && mh === 30 && JSON.stringify(sRest) === JSON.stringify(mRest) && JSON.stringify(props(drawn(fake, comp))) === JSON.stringify(props(drawn(madeIn.fake, madeIn.comp))) && drawn(fake, comp).height === 8 && !seeded.missing.some((x) => /legacy/.test(x))
+    && comp.children.length === 1 && comp.children[0].children.length === 1 && fake.figma.currentPage.children.filter((x) => x.name === 'Frame').length === 0, { seeded, made, a: props(drawn(fake, comp)), b: props(drawn(madeIn.fake, madeIn.comp)) });
+  ok('…and with no legacy frame given, it is made as any frame, clamped, and said', !none.error && at(none)[1].height === 30 && none.missing.some((x) => /legacy auto layout frame \(the library's own frames are not in this file\)/.test(x)), none);
+}
+{ // a component's own frame the library holds on the legacy version: drawn from an instance of the library's component,
+  // detached and made a component, every property as a component made here has it but its size
+  const contract = { contract: 1, component: 'Divider', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column', padding: { top: 10, end: 0, bottom: 10, start: 0 } }, width: 40, height: 8 } }, variants: [] };
+  const fileWith = () => { const fake = fakeFigma(), lib = fake.figma.createComponent(); lib.name = ''; lib.layoutMode = 'VERTICAL'; lib.__legacy = true; lib.opacity = 0.5; lib.fills = [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 } }]; lib.appendChild(fake.figma.createRectangle()); return { fake, lib }; };
+  const a = fileWith(), b = fileWith();
+  const seeded = await runOffline(T.pluginCode(contract, { legacy: { '': ['root'] }, legacySeeds: { set: a.lib.id, seeds: [{ variant: '', at: [], names: [] }] } }), a.fake);
+  const made = await runOffline(T.pluginCode(contract, {}), b.fake);
+  const root = (f, lib) => f.nodes.find((x) => x.type === 'COMPONENT' && x !== lib && !x.removed && x.parent && x.name === 'Divider');
+  const look = (x) => Object.fromEntries(['fills', 'opacity', 'strokes', 'clipsContent', 'paddingTop', 'itemSpacing', 'layoutMode', 'width'].map((k) => [k, x[k]]));
+  ok('a legacy component root drawn from the library\'s component keeps its height below its padding, and nothing else of it; the library\'s component untouched',
+    !seeded.error && root(a.fake, a.lib).height === 8 && root(b.fake, b.lib).height === 20 && JSON.stringify(look(root(a.fake, a.lib))) === JSON.stringify(look(root(b.fake, b.lib)))
+    && a.lib.children.length === 1 && a.lib.opacity === 0.5 && !seeded.missing.some((x) => /legacy/.test(x)), { seeded, a: root(a.fake, a.lib) && look(root(a.fake, a.lib)), b: look(root(b.fake, b.lib)) });
 }
 { // a removed node, and every node it held, takes no change, as Figma's
   const { figma } = fakeFigma();
