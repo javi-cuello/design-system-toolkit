@@ -2195,6 +2195,14 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.height': 12 } }] })('label.height', { library: 8, drawn: 20 }) === null
     && storedGap(spec([]), { anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 'hug' } } })('label.height', { library: 8, drawn: 20 }) === null
     && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.layout.padding.top': 2 } }] })('label.height', { library: 8, drawn: 20 }) === null);
+  // (a size held where the frame is empty (hugHeld), below a padding a variant gives it, read back from the drawing as a hug)
+  const heldAt = { ...c, hugHeld: { 'label.height': [{}] } };
+  ok('…and a hugging frame held below its padding where it is empty, read back as a hug, is the clamp\'s; not held, held at another size, or above every padding, ours',
+    storedGap(spec([]), heldAt)('label.height', { library: 8, drawn: 'hug' }) === 'stored-below-padding' && storedGap(spec([]), c)('label.height', { library: 8, drawn: 'hug' }) === null
+    && storedGap(spec([]), heldAt)('label.height', { library: 9, drawn: 'hug' }) === null
+    && storedGap(spec([]), { ...heldAt, anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 24 } } })('label.height', { library: 24, drawn: 'hug' }) === null
+    // (held at the size a variant gives it, the part's own a hug)
+    && storedGap(spec([]), { ...heldAt, anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 'hug' } }, variants: [{ when: { state: 'read-only' }, set: { 'label.height': 8 } }] })('label.height', { library: 8, drawn: 'hug' }) === 'stored-below-padding');
   // (a frame hugging whose layers the library stores all hidden: Figma keeps the size it had, so a drawing gives the
   // library's (figma-fact:hidden-children-keep-size, refuses: false), and a drawing at another size is ours, never excused)
   { const hollow = { name: 'Status', type: 'FRAME', w: 40, h: 16, x: 100, layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'HUG/HUG', children: [] };

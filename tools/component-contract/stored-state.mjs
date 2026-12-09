@@ -161,6 +161,17 @@ export function storedGap(spec, contract, { textWidth = () => null, mainOf = () 
       const sums = layouts.map((l) => AXIS[field].pad.map((k) => l.padding[k])).filter(([a, b]) => typeof a === 'number' && typeof b === 'number').map(([a, b]) => a + b);
       if (!partial && sizes.every((x) => close(x, row.library)) && sums.some((t) => row.library < t && close(row.drawn, t))) return 'stored-below-padding';
     }
+    // (a size the contract holds a hugging frame at where it is empty (hugHeld), below the padding a variant gives it: drawn
+    // held there, Figma clamps it to that padding and keeps it hugging, which the drawing's reading says as a hug; each
+    // combination's own size is the geometry rows', the clamp's there too)
+    if (e && (field === 'height' || field === 'width') && e.kind === 'container' && typeof row.library === 'number' && row.drawn === 'hug' && ((contract.hugHeld || {})[`${where}.${field}`] || []).length) {
+      const sets = (contract.variants || []).map((v) => v.set || {});
+      // (the size held: the part's own, or one a variant gives it)
+      if (![e[field], ...sets.filter((st) => `${where}.${field}` in st).map((st) => st[`${where}.${field}`])].some((x) => close(x, row.library))) return null;
+      const partial = sets.some((st) => Object.keys(st).some((k) => k.startsWith(`${where}.layout.`)));
+      const sums = [e.layout, ...sets.filter((st) => `${where}.layout` in st).map((st) => st[`${where}.layout`])].filter((l) => l && l.padding).map((l) => AXIS[field].pad.map((k) => l.padding[k])).filter(([a, b]) => typeof a === 'number' && typeof b === 'number').map(([a, b]) => a + b);
+      if (!partial && sums.some((t) => row.library < t)) return 'stored-below-padding';
+    }
     // (a part inside a slot a boolean shows, drawn at that boolean's default: shown where the default hides it, or hidden
     // where it shows it; the visibility link Figma would not keep)
     const shows = e && !field && inSlot(els, where, contract.props) && Object.values(contract.props || {}).find((x) => x && x.type === 'boolean' && (x.shows || []).includes(where));
