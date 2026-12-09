@@ -51,7 +51,7 @@ const elementsOf = (contract) => Object.assign({}, ...[contract.anatomy || {}, .
    prop's links (0.90.2 on), so a main with none references none of its properties. */
 export function storedGap(spec, contract, { textWidth = () => null, mainOf = () => null, linksKnown = false } = {}) {
   if (!spec || !contract) return () => null;
-  const places = placesOf(spec), els = elementsOf(contract);
+  const places = placesOf(spec), els = elementsOf(contract), measured = new Map();
   // (the stored layers a boolean shows or hides inside a slot, by the place a geometry row names them, and a slot's
   // own place: the walk's links, a layer path from each variant's root)
   // (each held to the boolean the contract declares for that link, by its Figma name: only where that boolean's default
@@ -122,13 +122,16 @@ export function storedGap(spec, contract, { textWidth = () => null, mainOf = () 
         if ([lead, trail, size, own].every((v) => typeof v === 'number') && close(row.library, lead + (size - lead - trail - own) / 2) && close(row.drawn, lead) && !close(row.library, row.drawn)) return 'stored-lone-centred';
       }
     }
-    // (an auto-width text an instance stores stale, drawn at the width its words take in the library's own layers; and a
-    // frame hugging its width around one such text, moved by exactly that text's change)
-    if (p && field === 'w') {
-      const stale = staleTexts(p.node, p.up, textWidth);
-      if (p.node.type === 'TEXT' ? stale.length === 1 && close(row.drawn, stale[0].own) && !close(row.library, stale[0].own)
-        : stale.length === 1 && stale[0].up === p.node && p.node.type === 'INSTANCE' && !!p.node.layout && String(p.node.sizing || '').split('/')[0] === 'HUG'
-          && close(row.drawn - row.library, stale[0].own - stale[0].w)) return 'stored-text-measure';
+    // (an auto-width text an instance stores stale, drawn at the width its words take in the library's own layers; and its
+    // knock-ons, each held to exactly that change: a frame hugging around it grows by it (sum along the flow, the widest across),
+    // a layer filling along the flow takes the difference, a later layer in the flow moves by what the layers before it changed,
+    // and by the frame's alignment's share of the free room. Any other delta is a row)
+    if (p && (field === 'w' || field === 'x') && typeof row.library === 'number' && typeof row.drawn === 'number') {
+      const root = p.up[0] || p.node;
+      if (!measured.has(root)) measured.set(root, measureDeltas(root, textWidth));
+      const m = measured.get(root), d = (field === 'w' ? m.w : m.x).get(p.node);
+      if (typeof d === 'number' && Number.isFinite(d) && Math.abs(d) >= 0.01 && close(row.drawn - row.library, d)
+        && (p.node.type !== 'TEXT' || p.node.textAutoResize !== 'WIDTH_AND_HEIGHT' || (field === 'w' && close(row.drawn, textWidth(p.node)) && !close(row.library, row.drawn)))) return 'stored-text-measure';
     }
     if (p && field === 'y' && p.node.type === 'LINE' && p.node.strokeAlign === 'CENTER') {
       const parent = p.up.at(-1);
@@ -173,14 +176,43 @@ export function textWidths(specs) {
   for (const spec of specs) { let vs = []; try { vs = resolve(spec).variants || []; } catch { continue; } for (const v of vs) walk(v, false); }
   return (t) => { const s = textSig(t), w = s && seen.get(s); return w && w.size === 1 ? [...w][0] : null; };
 }
-/* The auto-width texts at or under a layer, inside an instance, stored at another width than the library's own: each
-   with its stored width and the library's. */
-function staleTexts(node, up, textWidth) {
-  const out = [], inInstance = up.some((u) => u.type === 'INSTANCE');
-  // (each with the layer holding it: only a hugging instance holding it directly was probed; an absolute text moves none)
-  const walk = (n, inside, up) => { if (n.type === 'TEXT') { const own = inside && !n.absolute && n.textAutoResize === 'WIDTH_AND_HEIGHT' && typeof n.w === 'number' ? textWidth(n) : null; if (own !== null && !close(own, n.w)) out.push({ w: n.w, own, up }); } for (const k of n.children || []) walk(k, inside || n.type === 'INSTANCE', n); };
-  walk(node, inInstance, up.at(-1));
-  return out;
+/* What an auto-width text stored stale inside an instance (stored at another width than the library's own) changes in the
+   layers around it, from a variant's root down: each layer's width change `w` and its x change `x` (NaN where not known).
+   A text takes its words' own width (an absolute one moves none); a laid-out frame hugging along the flow takes the sum of
+   its layers' changes, across it the widest's; a layer filling along the flow takes the frame's change less the others' (one
+   filling layer only); a layer's x moves by the changes before it in the flow, and by the frame's alignment's share. */
+function measureDeltas(root, textWidth) {
+  const W = new Map(), X = new Map(), own = new Map(), live = (n) => (n.children || []).filter((c) => c.visible !== false && !c.absolute);
+  const fill = (n) => String(n.sizing || '').split('/')[0] === 'FILL', hug = (n) => String(n.sizing || '').split('/')[0] === 'HUG';
+  const natural = (n, inside) => {
+    for (const k of n.children || []) natural(k, inside || n.type === 'INSTANCE');
+    let d = 0;
+    if (n.type === 'TEXT') { const t = inside && !n.absolute && n.textAutoResize === 'WIDTH_AND_HEIGHT' && typeof n.w === 'number' ? textWidth(n) : null; d = t !== null ? t - n.w : 0; }
+    else if (n.layout && !n.wrap && hug(n)) {
+      const ks = live(n).filter((k) => !fill(k)), ds = ks.map((k) => own.get(k)), ws = ks.map((k) => k.w);
+      d = n.layout === 'HORIZONTAL' ? ds.reduce((t, x) => t + x, 0) : Math.max(...ws.map((w, i) => w + ds[i])) - Math.max(...ws);
+      if (!Number.isFinite(d)) d = 0;
+    }
+    own.set(n, d);
+  };
+  natural(root, false);
+  const down = (n, D) => {
+    W.set(n, D);
+    if (!n.layout || n.wrap) { for (const k of n.children || []) down(k, own.get(k)); return; }
+    const kids = live(n), flow = n.layout === 'HORIZONTAL', fills = kids.filter(fill), g = kids.filter((k) => !fill(k)).reduce((t, k) => t + own.get(k), 0);
+    const d = new Map(kids.map((k) => [k, !fill(k) ? own.get(k) : !flow ? D : fills.length === 1 ? D - g : close(D, g) ? 0 : NaN]));
+    const free = D - [...d.values()].reduce((t, x) => t + x, 0), al = String(n.align || '').split('/');
+    let before = 0;
+    for (const k of kids) {
+      const dk = d.get(k), a = flow ? al[0] : al[1];
+      const share = flow ? (a === 'MAX' ? free : a === 'CENTER' ? free / 2 : a === 'SPACE_BETWEEN' && !close(free, 0) ? NaN : 0) : (a === 'MAX' ? D - dk : a === 'CENTER' ? (D - dk) / 2 : 0);
+      X.set(k, (flow ? before : 0) + share);
+      before += dk;
+    }
+    for (const k of n.children || []) down(k, d.has(k) ? d.get(k) : own.get(k));
+  };
+  down(root, fill(root) ? NaN : own.get(root));
+  return { w: W, x: X };
 }
 /* Whether any variant sets this element's layout or that size. */
 // (a native slot only: the drawing makes one where a slot property of the component names the layer (to-figma's
@@ -205,4 +237,4 @@ const lineRoom = (n) => !!n.layout && String(n.sizing || '').split('/')[1] === '
 // (the walk records no stroke weight it does not bind: the room is held to Figma's default 1 px, never more)
 const ROOM = 1.01;
 /* Every predicate's own text, for the measure's definition hash (eval.mjs definitionSource). */
-export const STORED_SOURCE = [storedGap, clampGrowth, padSum, atDefault, unexposable, lineRoom, inSlot, placesOf, elementsOf, close, textSig, textWidths, staleTexts].map(String).concat(String(ROOM), JSON.stringify(AXIS));
+export const STORED_SOURCE = [storedGap, clampGrowth, padSum, atDefault, unexposable, lineRoom, inSlot, placesOf, elementsOf, close, textSig, textWidths, measureDeltas].map(String).concat(String(ROOM), JSON.stringify(AXIS));

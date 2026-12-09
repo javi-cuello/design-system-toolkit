@@ -2269,6 +2269,22 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && inst([{ ...words, textCase: 'UPPER', name: 'Hidden', w: 72 }])('State=A/Base/Hidden.w', { library: 72, drawn: 112 }) === null
       && inst([{ name: 'Box', type: 'FRAME', sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', children: [{ ...words, name: 'Hidden', w: 72 }] }])('State=A/Base.w', { library: 72, drawn: 112 }) === null
       && inst([{ ...words, name: 'Hidden', w: 72, absolute: true }])('State=A/Base.w', { library: 72, drawn: 112 }) === null); }
+  // (the measure's knock-ons, the swipe's shape: a hugging text stored stale by 5, a filling sibling that takes 5 less, a later sibling and its child that move by 5)
+  { const t = { type: 'TEXT', textAutoResize: 'WIDTH_AND_HEIGHT', textStyle: 'literal', text: '12', fontFamily: 'F', fontStyle: 'R', fontSize: 6, letterSpacing: '0.16' };
+    const tw = textWidths([{ name: 'Base', variants: [{ name: 'Base', type: 'COMPONENT', children: [{ ...t, name: 'Own', w: 21 }] }] }]);
+    const row = (kid = {}) => storedGap(spec([{ name: 'Item', type: 'INSTANCE', w: 280, layout: 'HORIZONTAL', sizing: 'FILL/HUG', align: 'MIN/CENTER', children: [
+      { name: 'Lead', type: 'FRAME', w: 20, x: 0, sizing: 'FIXED/FIXED' },
+      { name: 'Content', type: 'FRAME', w: 160, x: 20, sizing: 'FILL/HUG', layout: 'VERTICAL', align: 'MIN/MIN', children: [{ name: 'Label', type: 'TEXT', w: 160, x: 0, sizing: 'FILL/HUG' }] },
+      { name: 'Trail', type: 'INSTANCE', w: 44, x: 180, layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MAX/CENTER', children: [{ ...t, name: 'Num', w: 16, x: 0, ...kid }, { name: 'Icon', type: 'INSTANCE', w: 20, x: 24, sizing: 'FIXED/FIXED' }] }] }]), { anatomy: {} }, { textWidth: tw });
+    const sw = row(), at = 'State=A/Item';
+    ok('stored-text-measure knock-ons: a filling sibling takes the stale text\'s change away, a later sibling and its child move by it; any other delta is ours',
+      sw(`${at}/Trail/Num.w`, { library: 16, drawn: 21 }) === 'stored-text-measure' && sw(`${at}/Trail.w`, { library: 44, drawn: 49 }) === 'stored-text-measure'
+      && sw(`${at}/Content.w`, { library: 160, drawn: 155 }) === 'stored-text-measure' && sw(`${at}/Content/Label.w`, { library: 160, drawn: 155 }) === 'stored-text-measure'
+      && sw(`${at}/Trail.x`, { library: 180, drawn: 175 }) === 'stored-text-measure' && sw(`${at}/Trail/Icon.x`, { library: 24, drawn: 29 }) === 'stored-text-measure'
+      && sw(`${at}/Content.w`, { library: 160, drawn: 154 }) === null && sw(`${at}/Content/Label.w`, { library: 160, drawn: 156 }) === null
+      && sw(`${at}/Trail.x`, { library: 180, drawn: 174 }) === null && sw(`${at}/Trail/Icon.x`, { library: 24, drawn: 30 }) === null
+      && sw(`${at}/Lead.x`, { library: 0, drawn: -5 }) === null && sw(`${at}/Trail.w`, { library: 44, drawn: 48 }) === null
+      && row({ textAutoResize: 'HEIGHT' })(`${at}/Content.w`, { library: 160, drawn: 155 }) === null); }
   ok('a reading with no stored spec excuses nothing', storedGap(null, c)('label.height', { library: 8, drawn: 20 }) === null);
 }
 ok('every gap id is met by a fixture', Object.keys(GAPS).every((g) => seenGaps.has(g)), [...Object.keys(GAPS)].filter((g) => !seenGaps.has(g)));
