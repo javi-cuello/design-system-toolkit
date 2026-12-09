@@ -453,6 +453,9 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       refuse(k, v);
       fixing(k, v);
       vals[k] = v;
+      // (a layer's place is its matrix's origin, as Figma's: either written, the other follows)
+      if (Array.isArray(vals.relativeTransform) && (k === 'x' || k === 'y')) vals.relativeTransform = vals.relativeTransform.map((row, i) => (i === (k === 'x' ? 0 : 1) ? [row[0], row[1], v] : row));
+      if (k === 'relativeTransform' && Array.isArray(v)) { vals.x = v[0][2]; vals.y = v[1][2]; written.add('x'); written.add('y'); }
       // (fills set on a layer that carries a colour style detach it, as Figma's do)
       if (k === 'fills' && vals.fillStyleId) { vals.fillStyleId = ''; written.add('fillStyleId'); }
       // (an auto layout's sizing said either way, as Figma keeps it: layoutSizing* is the shorthand for the axis's mode,
@@ -505,6 +508,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       insertChild(i, c) { if (vals.removed) throw new Error(`in insertChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       appendChildAt(c, i) { impl.insertChild(i, c); },
       remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; for (const d of all(proxy).slice(1)) d.__set('removed', true); const up = vals.parent; detach(proxy); vals.parent = null; if (up) rehug(up); },
+      // (Figma's Scale tool: the layer, its layers, their fonts and radii at one ratio)
+      rescale(r) { const by = (x) => { for (const k of ['width', 'height']) { x.__set(k, +(x[k] * r).toFixed(4)); x.__written.add(k); } if (x.type === 'TEXT' && typeof x.fontSize === 'number') { x.__set('fontSize', +(x.fontSize * r).toFixed(4)); x.__written.add('fontSize'); } for (const c of x.children || []) by(c); }; by(proxy); written.add('calls'); data.calls.push(`rescale(${r})`); },
       resize(w, h) { sized(w, h); }, resizeWithoutConstraints(w, h) { sized(w, h); },
       setBoundVariable(f, v) { if (v) { refuse(f, 0); typed(f, v); } written.add('bound'); vals.boundVariables = { ...vals.boundVariables, [f]: v ? { type: 'VARIABLE_ALIAS', id: v.id } : undefined }; },
       setExplicitVariableModeForCollection(col, mode) { written.add('modes'); data.modes = { ...(data.modes || {}), [typeof col === 'string' ? col : col.name || col.id]: mode }; },

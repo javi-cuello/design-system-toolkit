@@ -397,7 +397,7 @@ try {
   const f = figma.createFrame(), kid = figma.createFrame();
   f.appendChild(kid);
   const thrown = (fn) => { try { fn(); return null; } catch (e) { return e.message; } };
-  ok('…a method the stand-in does not act out throws, naming it', /does not act out FRAME\.rescale/.test(thrown(() => f.rescale(2)) || ''));
+  ok('…a method the stand-in does not act out throws, naming it', /does not act out FRAME\.outlineStroke/.test(thrown(() => f.outlineStroke()) || ''));
   ok('…a FILL where the parent has no auto layout throws, as in Figma; in one with it, it holds', /FILL can only be set/.test(thrown(() => { kid.layoutSizingHorizontal = 'FILL'; }) || '') && thrown(() => { f.layoutMode = 'VERTICAL'; kid.layoutSizingHorizontal = 'FILL'; }) === null);
   ok('…a HUG on a frame with no auto layout throws', /HUG can only be set/.test(thrown(() => { figma.createFrame().layoutSizingVertical = 'HUG'; }) || ''));
 }

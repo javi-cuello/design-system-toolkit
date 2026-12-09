@@ -4147,6 +4147,37 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const exposed = await draw(row({ exposed: true }, {}, { figma: { id: '1:1' } })), plain = await draw(row({}, {}, { figma: { id: '1:1' } }));
   ok('an instance a walk records as exposed is exposed, and one it does not is left unexposed', exposed.at('Btn').isExposedInstance === true && plain.at('Btn').isExposedInstance === undefined);
 }
+{ // a layer mirrored and turned, and an instance the library scaled (Scale tool), both drawn offline against the stand-in
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const lib = { 'k-tag': { name: 'Tag', own: { width: 14, height: 19.08 }, layers: [{ type: 'FRAME', name: 'flag', width: 14, height: 24 }, { type: 'TEXT', name: 'AI', width: 12, height: 13, fontSize: 10 }] } };
+  const tag = (inner, e = {}) => ({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 60, height: 40 },
+    t: { kind: 'instance', parent: 'root', order: 0, component: 'Tag', key: 'k-tag', width: 10.5, height: 14.31, absolute: { x: 0, y: 0 }, ...e }, ...Object.fromEntries(Object.entries(inner).map(([id, x]) => [id, { parent: 't', ...x }])) } });
+  const drawTag = async (c) => { const r = await runOffline(pluginCode(c, { variants: { Tag: { Tag: 'k-tag' } } }), fakeFigma({ known: lib, families: ['Inter'] })); if (r.error) throw new Error(r.error); return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
+  const kids = { flag: { kind: 'graphic', name: 'flag', width: 10.5, height: 18, order: 0 }, ai: { kind: 'text', name: 'AI', width: 9, height: 10, typography: 'literal 7.5/9.75 bold Inter', content: 'AI', order: 1 } };
+  const scaled = await drawTag(tag(kids)), rescaled = (r) => (r.at('T').calls || []).some((c) => /^rescale\(0\.75\)$/.test(c));
+  // covers to-figma: size-fixed
+  ok('an instance at one ratio of its main\'s whose literal text is its main\'s font at that ratio is rescaled, as Scale does, never resized', rescaled(scaled) && scaled.at('T').width === 10.5 && scaled.at('T').height === 14.31, JSON.stringify(scaled.at('T')));
+  const resized = await drawTag(tag({ ...kids, ai: { ...kids.ai, typography: 'literal 10/13 bold Inter' } }));
+  ok('…a text at its main\'s own font says a resize (never guessed)', !rescaled(resized) && resized.at('T').width === 10.5, JSON.stringify(resized.at('T')));
+  const bare = await drawTag(tag({ flag: kids.flag }));
+  ok('…and with no text to say the ratio is a scale\'s, a resize too', !rescaled(bare));
+  const skew = await drawTag(tag(kids, { width: 10.5, height: 19.08 }));
+  ok('…and a ratio that is not the same on both axes is a resize', !rescaled(skew));
+  // the mirror: Figma's matrix [[a, c, tx], [b, d, ty]], the flip in the layer's frame then the turn; the snapshot reads the turn back as atan2(b, -a)
+  const turnedFlip = (more = {}, parent = null) => ({ contract: 1, component: 'Mark', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 120, height: 120 },
+    ...(parent ? { g: { kind: 'container', parent: 'root', order: 0, name: 'Cluster', width: 80, height: 80, absolute: { x: 30.78, y: 46.98 } } } : {}),
+    f: { kind: 'container', parent: parent ? 'g' : 'root', order: 0, name: 'Wing', width: 20.36, height: 26.84, rotation: 75, flip: 'x', absolute: { x: 8, y: 85.97 }, ...more } } });
+  const drawFlip = async (c, groups) => { const r = await runOffline(pluginCode(c, groups ? { groups } : {}), fakeFigma()); if (r.error) throw new Error(r.error); return r; };
+  const readBack = (m) => ({ det: m[0][0] * m[1][1] - m[0][1] * m[1][0], deg: Math.round(Math.atan2(m[1][0], -m[0][0]) * 18000 / Math.PI) / 100 });
+  const wing = (await drawFlip(turnedFlip())).shape;
+  const mw = wing[Object.keys(wing).find((k) => k.endsWith('/Wing'))].relativeTransform;
+  // covers to-figma: position-xy
+  ok('a layer mirrored across x and turned is drawn with the matrix of both, read back as mirrored and turned by the snapshot\'s own reading', readBack(mw).det < 0 && Math.abs(readBack(mw).deg - 75) < 0.1, JSON.stringify(mw));
+  ok('…its x the turned box\'s near edge less the matrix\'s reach left of its origin (8 + 5.27), its y the origin as stated', Math.abs(mw[0][2] - (8 + 20.36 * Math.cos(75 * Math.PI / 180))) < 0.01 && mw[1][2] === 85.97, JSON.stringify(mw));
+  const gw = (await drawFlip(turnedFlip({}, true), { '': ['g'] })).shape;
+  const mg = gw[Object.keys(gw).find((k) => k.endsWith('/Wing'))].relativeTransform;
+  ok('…in a group, whose box its x is stated in, the group\'s own point is added (30.78 + 8 + 5.27)', Math.abs(mg[0][2] - (30.78 + 8 + 20.36 * Math.cos(75 * Math.PI / 180))) < 0.01 && readBack(mg).det < 0, JSON.stringify(mg));
+}
 { // DELIBERATE: wiring the drawing cannot show offline, each held as one named clause of the source (a result would need a live Figma)
   const src = toFigmaSource();
   ok('DELIBERATE (the own-file lookup runs in the library\'s file, ownFile off in the stand-in): the keys of what other libraries lent are taken from the copies its own component uses, never a drawing\'s',

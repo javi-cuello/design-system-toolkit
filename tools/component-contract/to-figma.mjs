@@ -1614,7 +1614,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // placed at a point and sized, then how it follows its parent's size, once its parent has its own: a constraint
   // set while the parent was still shrinking to hug what it holds stretched the part past nothing, and Figma
   // flipped it (a focus ring mirrored, off its box)
-  const toPlace = [];
+  const toPlace = [], groupX = new Map();
   // a size Figma hugs at while holding only layers placed out of its flow (derive's hugHeld): drawn fixed at it while
   // its layers are added (a hugging frame takes the size of a layer in its flow, and keeps it once that layer is placed
   // absolutely: figma-fact:hug-follows-flow-child), then hugging again once they are all placed, before they are sized
@@ -2307,6 +2307,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // a size said as intent, set once the part has its parent: fill the parent's flow, hug what it holds, a fixed
       // number, or a token's value, bound
       const flows = (x) => x && 'layoutMode' in x && x.layoutMode !== 'NONE';
+      // an instance the library scaled with Figma's Scale tool (every length and font at one ratio of its main's): rescaled,
+      // which a resize is not (it scales no font, radius or inner size). Told from a resize by the stored data alone: both
+      // axes at one ratio, and a literal text inside it whose font is its main's at that ratio (a resize never changes a
+      // font); none such, or one at another ratio, stays a resize
+      if (n.type === 'INSTANCE' && 'rescale' in n && typeof e.width === 'number' && typeof e.height === 'number' && n.width > 0 && n.height > 0) {
+        const r = (e.width / n.width + e.height / n.height) / 2;
+        if (Math.abs(r - 1) > 0.005 && r > 0.01 && r < 100 && Math.abs(n.width * r - e.width) <= 0.02 && Math.abs(n.height * r - e.height) <= 0.02) {
+          const fonts = ids.filter((x) => { for (let u = variant.anatomy[x].parent; u; u = (variant.anatomy[u] || {}).parent) if (u === id) return true; return false; }).filter((x) => variant.anatomy[x].kind === 'text' && /^literal \d/.test(variant.anatomy[x].typography || ''))
+            .map((x) => { const t = n.findAll((c) => c.type === 'TEXT' && c.name === variant.anatomy[x].name); return t.length === 1 && typeof t[0].fontSize === 'number' && t[0].fontSize > 0 ? +/^literal (\d+(?:\.\d+)?)/.exec(variant.anatomy[x].typography)[1] / t[0].fontSize : null; })
+            .filter((s) => s != null);
+          if (fonts.length && fonts.every((s) => Math.abs(s - r) <= 0.02 * r)) { try { n.rescale(r); } catch { /* refused: resized below */ } }
+        }
+      }
       for (const [k, axis] of sizingAxes(e, P.turned.includes(id))) {
         const sz = e[k];
         if (sz === 'fill') { if (id !== 'root' && flows(nodes[e.parent]) && !e.absolute && e.position !== 'absolute') n[axis] = SIZE.fill; }
@@ -2330,8 +2343,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       else if (id !== 'root' && e.absolute) { n.x = e.absolute.x; n.y = e.absolute.y; }
       // a mirror about the layer's own point, as Figma's matrix keeps it (its x stays where the snapshot read it)
       // (the contract's x and y are the box's near edge, as CSS's; Figma's matrix takes the far one as its origin)
+      // (mirrored and turned: the matrix of a flip in the layer's own frame, then the turn, as the snapshot reads it back (its
+      // rotation is the matrix's atan2(b, -a)); the origin is where the layer stands now, set at its point once placed, placeOf)
+      if (e.flip === 'x' && e.rotation && 'relativeTransform' in n) { const t = e.rotation * Math.PI / 180; try { n.relativeTransform = [[-Math.cos(t), Math.sin(t), n.x], [Math.sin(t), Math.cos(t), n.y]]; } catch { missing.add(`${e.name || id} (its mirror)`); } }
       if (e.flip && !e.rotation && 'relativeTransform' in n) { try { n.relativeTransform = e.flip === 'x' ? [[-1, 0, n.x + n.width], [0, 1, n.y]] : [[1, 0, n.x], [0, -1, n.y + n.height]]; } catch { missing.add(`${e.name || id} (its mirror)`); } }
       if (e.modes) setModes(n, e, id);
+      // (a mirrored, turned layer's x is stated in the box of the group holding it: that group's own x, kept for placeOf)
+      if (id !== 'root' && e.flip === 'x' && e.rotation && variant.anatomy[e.parent].group) groupX.set(n, (variant.anatomy[e.parent].absolute || {}).x || 0);
       if (id !== 'root' && (e.absolute || e.constraints)) toPlace.push([n, e]);
       nodes[id] = n;
     }
@@ -2461,6 +2479,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const c = e.constraints || {}, up = frameOf(n), at = e.absolute;
     const x = c.horizontal === 'center' && P.fromCode ? Math.round((up.width - n.width) / 2) : c.horizontal === 'max' && at.end != null ? up.width - at.end - n.width : at.x;
     const y = c.vertical === 'center' && P.fromCode ? Math.round((up.height - n.height) / 2) : c.vertical === 'max' && at.bottom != null ? up.height - at.bottom - n.height : at.y;
+    // a layer mirrored across x and turned: its x is its turned box's near edge (the snapshot's `visual`, in the box of the
+    // group holding it, whose own point is added), its y the matrix's origin; the origin's x is that edge less the least the
+    // matrix's own x reaches over the box
+    if (e.flip === 'x' && e.rotation) {
+      const t = e.rotation * Math.PI / 180;
+      return [x + (n.parent && n.parent.type === 'GROUP' ? groupX.get(n) || 0 : 0) - (Math.min(0, -Math.cos(t) * n.width) + Math.min(0, Math.sin(t) * n.height)), y];
+    }
     // a mirrored layer's x (or y) is its matrix's origin, its box's far edge
     return [e.flip === 'x' && !e.rotation ? x + n.width : x, e.flip === 'y' && !e.rotation ? y + n.height : y];
   };
