@@ -208,6 +208,14 @@ const before1 = svc.live.get('quiet').child.pid, qr = forksOf('quiet').length;
 r = await via('GET', '/_restart');
 ok('its address restarts the dashboard and sends the page to its site', r.code === 302 && r.headers.location === `http://quiet.localhost:${front}/` && svc.live.get('quiet') && svc.live.get('quiet').child.pid !== before1 && forksOf('quiet').length === qr + 1, `${r.code} ${r.t} ${JSON.stringify(forksOf('quiet'))}`);
 ok('the dashboard it stopped is not brought back as well', (await sleep(500), forksOf('quiet').length === qr + 1));
+// two asked at once (a double click): one restart, both sent to the site
+const qd = forksOf('quiet').length;
+const [d1, d2] = await Promise.all([via('GET', '/_restart'), via('GET', '/_restart')]);
+ok('two restarts asked at once make one, and both are sent to the site', d1.code === 302 && d2.code === 302 && forksOf('quiet').length === qd + 1, `${d1.code} ${d2.code} ${JSON.stringify(forksOf('quiet'))}`);
+// the always-on one: restarted once, never brought back a second time by its exit
+const pf = forksOf('pub').length;
+r = await via('GET', '/_restart', { label: 'pub' });
+ok('an always-on dashboard restarted is started once', r.code === 302 && (await sleep(600), forksOf('pub').length === pf + 1), `${r.code} ${JSON.stringify(forksOf('pub'))}`);
 r = await via('GET', '/_restart', { site: 'cross-site', mode: 'navigate' });
 ok('a restart another site asks, even by a link, is refused', r.code === 403);
 await via('GET', '/echo', { label: 'busy' });
@@ -288,5 +296,17 @@ ok('the dashboard refuses a request meant for another project', wrong.code === 4
 const code = await Promise.race([new Promise((res) => real.on('exit', (c) => res(c))), sleep(60000).then(() => 'timeout')]);
 ok('server.mjs --idle-exit tells its parent, then exits with the idle code', said && code === 75 && /idle \d+ min: stopping/.test(log), `${code} ${said}\n${log}`);
 
+// a dashboard stopped by a signal ends through its exit (so its docs build is stopped with it), with the signal's code
+{
+  const port2 = await freePort();
+  const d2 = fork(path.join(HERE, 'server.mjs'), ['--data', path.join(dir, 'audit'), '--port', String(port2), '--key-file', path.join(dir, 'no-key'), '--openai-key-file', path.join(dir, 'no-key')],
+    { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, FIGMA_TOKEN: '', FIGMA_TOKEN_FILE: path.join(dir, 'no-figma-token'), ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', FIGMA_AUDIT_TEST_PORT: '1', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'projects') } });
+  kids.add(d2);
+  let out = ''; d2.stdout.on('data', (c) => { out += c; }); d2.stderr.on('data', (c) => { out += c; });
+  await until(() => /figma audit\s+http/.test(out), 20000);
+  d2.kill('SIGTERM');
+  const c2 = await Promise.race([new Promise((r2) => d2.on('exit', (c) => r2(c))), sleep(10000).then(() => 'timeout')]);
+  ok('a dashboard sent SIGTERM ends through its exit, code 143', c2 === 143, `${c2}\n${out}`);
+}
 console.log(`${n} passed`);
 process.exit(0);

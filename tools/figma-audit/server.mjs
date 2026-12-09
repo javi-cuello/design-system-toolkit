@@ -227,6 +227,9 @@ if (TRANSIENT) {
   if (ours) process.on("exit", () => { try { rmSync(dirname(real), { recursive: true, force: true }); } catch { /* gone */ } });
   for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => process.exit(0));
 }
+// a project's dashboard stopped by a signal ends through process.exit, so what it started (a docs build) is stopped with
+// it; the code a signal's own death gives (128 + 15), so its parent reads it as stopped, never as a restart (0)
+else process.on("SIGTERM", () => process.exit(143));
 /** The record file for a library key, or the legacy single record. */
 const recordFor = (lib) => {
   if (LEGACY) return DATA_ARG;
@@ -1929,6 +1932,10 @@ if (!TRANSIENT) {
     const env = { ...process.env, DOCS_PROJECT: label };
     delete env.DOCS_OUT;
     const child = spawn(process.execPath, [join(docs, "build.mjs")], { cwd: docs, env, stdio: ["ignore", "ignore", "pipe"] });
+    // a dashboard stopped (a restart from its address, ?now) stops its build too: left, it raced the next one's
+    const stopBuild = () => { try { child.kill(); } catch { /* gone */ } };
+    process.on("exit", stopBuild);
+    child.on("exit", () => process.off("exit", stopBuild));
     let err = "";
     child.stderr.on("data", (d) => { err += d; });
     let finished = false;

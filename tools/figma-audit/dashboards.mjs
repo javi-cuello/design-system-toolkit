@@ -229,23 +229,40 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
      site. Only one the front door started: another was started elsewhere, and is restarted there. One with work in
      progress (an audit's plugin call, a build) is refused, saying so, unless the address says ?now. Never from another
      site, not even by a link. */
+  // one restart at a time per project: a second asked meanwhile (a double click) waits for the first and shares its end
+  const restarting = new Map(); // label → Promise of { status, error } or null
   const restart = async (req, res, p, self) => {
     if (req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, { error: 'cross_site' });
     const now = /[?&]now(=|&|$)/.test(req.url);
-    const e = live.get(p.label);
-    if (!e && adopted.has(p.label)) return send(res, 409, { error: `${p.label}'s dashboard was not started by the front door: restart it where it was started` });
-    if (e && e.child && e.port && !e.trying && !e.going) {
-      let busy = false;
-      try { busy = await new Promise((ok) => { const q = http.get({ host: '127.0.0.1', port: e.port, path: '/alive', timeout: 3000, headers: { Origin: `http://127.0.0.1:${e.port}` } }, (r) => { let t = ''; r.on('data', (c) => { t += c; }); r.on('end', () => { try { ok(!!JSON.parse(t).busy); } catch { ok(false); } }); }); q.on('timeout', () => q.destroy()); q.on('error', () => ok(false)); }); } catch { /* not answering: restarted */ }
-      if (busy && !now) return send(res, 409, { error: `${p.label}'s dashboard has work in progress (an audit or a build): wait for it, or restart it anyway at ${self}/_restart?now` });
-      // let go first, so its exit is neither said as a crash nor brought back by the exit handler
-      const c = e.child; e.child = null; live.delete(p.label);
-      c.kill();
-      await new Promise((r) => (c.exitCode !== null || c.signalCode !== null ? r() : c.once('exit', r)));
-      log(`dashboard ${p.label} restarted from its address`);
-    }
-    try { await start(p); } catch (err2) { return send(res, 502, { error: err2.message }); }
+    if (!restarting.has(p.label)) restarting.set(p.label, restartOnce(p, self, now).finally(() => restarting.delete(p.label)));
+    const refused = await restarting.get(p.label);
+    if (refused) return send(res, refused.status, { error: refused.error });
     res.writeHead(302, { Location: `${self}/` }); return res.end();
+  };
+  // what busy says: true, false, or null where it did not answer in time (a blocked loop mid-audit is not idle)
+  const busyOf = (port) => new Promise((ok) => {
+    const q = http.get({ host: '127.0.0.1', port, path: '/alive', timeout: 3000, headers: { Origin: `http://127.0.0.1:${port}` } }, (r) => { let t = ''; r.on('data', (c) => { t += c; }); r.on('end', () => { try { ok(!!JSON.parse(t).busy); } catch { ok(false); } }); });
+    q.on('timeout', () => { q.destroy(); ok(null); }); q.on('error', (e) => ok(e.code === 'ECONNREFUSED' ? false : null));
+  });
+  const restartOnce = async (p, self, now) => {
+    const kept = adopted.get(p.label);
+    if (!live.get(p.label) && kept && Date.now() - kept.at < 30000) return { status: 409, error: `${p.label}'s dashboard was not started by the front door: restart it where it was started` };
+    const e = live.get(p.label);
+    if (e && e.child && e.port && !e.trying && !e.going) {
+      const busy = await busyOf(e.port);
+      if (busy !== false && !now) return { status: 409, error: `${p.label}'s dashboard ${busy ? 'has work in progress (an audit or a build)' : 'did not say in time whether it is busy'}: wait for it, or restart it anyway at ${self}/_restart?now` };
+      // looked at again after the wait: it may have stopped, or been replaced, meanwhile; only the one asked about is stopped
+      const c = e.child;
+      if (live.get(p.label) === e && c && !e.trying && !e.going) {
+        // let go first, so its exit is neither said as a crash nor brought back by the exit handler
+        e.child = null; live.delete(p.label);
+        c.kill();
+        await new Promise((r) => (c.exitCode !== null || c.signalCode !== null ? r() : c.once('exit', r)));
+        log(`dashboard ${p.label} restarted from its address`);
+      }
+    }
+    try { await start(p); } catch (err2) { return { status: 502, error: err2.message }; }
+    return null;
   };
   // the headers that belong to one connection, never passed on (RFC 9110 §7.6.1), with any the Connection header names
   const HOP = ['connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
