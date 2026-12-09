@@ -848,7 +848,22 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     if (held.length && held.every((c) => byBoolean(base(i)).has(c)) && !placed.has(k)) { Object.assign(x, x.hugKept); x.whileEmpty = Object.keys(x.hugKept); }
     delete x.hugKept;
   } });
-  flat.forEach((f, i) => { for (const [k, x] of Object.entries(f.anatomy)) if (x && x.emptyKept) { if (filled.get(base(i)).has(k) || within(f.anatomy, k) || (!slotty(f.anatomy, x) && anywhere.has(k))) for (const m of x.emptyKept) delete x[m]; else x.whileEmpty = x.emptyKept; delete x.emptyKept; } });
+  flat.forEach((f, i) => { for (const [k, x] of Object.entries(f.anatomy)) if (x && x.emptyKept) {
+    const fills = filled.get(base(i)).has(k), inside = within(f.anatomy, k);
+    if (fills || inside || (!slotty(f.anatomy, x) && anywhere.has(k))) {
+      // a frame empty here that a layer fills in another variant keeps this size here all the same, as Figma hugs it (a hug
+      // frame whose layers are all hidden keeps its size): said as hugHeld at this combination, never as a minimum that
+      // would hold where the frame is filled (a status frame 40 by 16 in 10 of padding holding two hidden instances); not
+      // inside an instance, whose frame is its component's (alike where it matches)
+      if (!fills && !inside) {
+        const ax = { minWidth: 'width', minHeight: 'height' }, held = HELD.get(f) || new Map();
+        for (const m of x.emptyKept) x[ax[m]] = x[m];
+        held.set(k, x.emptyKept.map((m) => ax[m])); HELD.set(f, held);
+      }
+      for (const m of x.emptyKept) delete x[m];
+    } else x.whileEmpty = x.emptyKept;
+    delete x.emptyKept;
+  } });
   // an instance that clears its component's colour style or stroke says so (cleared), before its own styling is held to
   // its component's
   if (mains) for (const f of flat) cleared(f.anatomy, mains);
