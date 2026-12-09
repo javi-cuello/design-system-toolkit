@@ -144,8 +144,8 @@ async function main() {
   createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite(path.resolve(out));
   fs.mkdirSync(out, { recursive: true });
   for (const f of fs.readdirSync(out)) if (f.endsWith('.png') && (!args.length || args.some((a) => f.startsWith(`${a}--`)))) fs.unlinkSync(path.join(out, f));
-  const { serviceFor, figmaExec } = await import('../figma-audit/services.mjs');
-  const svc = serviceFor(where.audit);
+  const { ensureServiceFor, figmaExec } = await import('../figma-audit/services.mjs');
+  let svc; try { svc = await ensureServiceFor(where.audit); } catch (e) { console.error(e.message); process.exit(1); }
   const rows = [];
   for (const folder of folders) {
     let spec; try { spec = JSON.parse(fs.readFileSync(path.join(dir, folder, 'figma.json'), 'utf8')); } catch { continue; }

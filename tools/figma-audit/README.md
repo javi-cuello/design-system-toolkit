@@ -19,7 +19,7 @@ The key rules are under [Running it](REFERENCE.md#running-it).
 ```sh
 # from a toolkit branch not on origin/main, the commands here that write refuse a real project; run them on a copy:
 # node tools/shared/trial.cjs copy <label>, then under the TOOLKIT_PROJECTS_ROOT it prints (tools/shared/trial.cjs)
-node tools/figma-audit/server.mjs --all                                   # every project with a port
+node tools/figma-audit/server.mjs --all                                   # every project with a port, on demand
 node tools/figma-audit/server.mjs --data ~/Projects/acme/figma-design-system/audit --port 9231   # one project
 bin/set-key audit                                                         # macOS: store the Anthropic key (audit-openai: an OpenAI key; GitHub Copilot, Codex or any other service: REFERENCE.md)
 ```
@@ -30,7 +30,7 @@ To add a project, give its context document a free port from 9223 to 9232:
 {"name": "Acme", "phase": "design", "port": 9232}
 ```
 
-The service picks it up within a minute. Open `http://127.0.0.1:9232/audits/`.
+Open it from `http://127.0.0.1:9220/`, which lists the projects. A dashboard starts when it is opened or a tool needs it. It stops after 10 idle minutes, which keeps the bridge's ports free for drawing. A project whose block says `publish` stays on.
 
 Then open Figma, run the Desktop Bridge plugin in the library, and press **Audit**. A plugin already running finds a service started after it within 10 s, through its `/health` discovery. The port rules are under [Adding a project](REFERENCE.md#adding-a-project-the-port).
 
@@ -55,6 +55,7 @@ node tools/figma-audit/check-services.mjs
 | File | Job |
 |---|---|
 | `server.mjs` | the service: API, Figma bridge, docs build |
+| `dashboards.mjs` | `--all`: each dashboard started on demand, through the front door on port 9220 |
 | `providers.mjs` | the model providers the chat and judgement call: Anthropic, else OpenAI |
 | `frames.mjs` | the WebSocket transport |
 | `rows.mjs` | the record's one writer |

@@ -28,6 +28,8 @@ export function launchedAs(argv0 = process.argv0, env = process.env) {
 }
 
 let open = 0;
+// how many pieces of work are in progress now (hold, held): a dashboard started on demand stops only at none
+export const inProgress = () => open;
 // a piece of work the service must not be cut out of: call what it returns when the work ends
 export function hold() { open++; let over = false; return () => { if (!over) { over = true; open--; } }; }
 // a request handler whose returned promise is work until it settles

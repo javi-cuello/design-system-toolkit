@@ -230,9 +230,8 @@ if (isMain && process.argv[2] === '--live') {
   const { libraryKey } = await import('../snapshot/mcp.mjs');
   const lib = libraryKey(entries(w.files && w.files.library), file);
   if (lib.error) { console.error(`${label}: ${lib.error}`); process.exit(1); }
-  const { serviceFor, call } = await import('../figma-audit/services.mjs');
-  const svc = serviceFor(w.audit || join(dirname(w.doc), 'audit'));
-  if (!svc) { console.error(`${label}: its audit service is not running. Start it (bin/audit ${label}), then run this again.`); process.exit(1); }
+  const { ensureServiceFor, call } = await import('../figma-audit/services.mjs');
+  let svc; try { svc = await ensureServiceFor(w.audit || join(dirname(w.doc), 'audit')); } catch (e) { console.error(`${label}: ${e.message}`); process.exit(1); }
   let r;
   try { r = await call(svc, '/table-rows', { fileKey: lib.key, pages }); }
   catch (e) {

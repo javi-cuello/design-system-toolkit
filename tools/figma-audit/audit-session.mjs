@@ -22,7 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { serviceFor, call as serve, figmaExec } from './services.mjs';
+import { ensureServiceFor, call as serve, figmaExec } from './services.mjs';
 import { applyRows, isOpen } from './rows.mjs';
 import { LIBRARY_MEASURES, bucketFor, findingOf, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines } from './stages.mjs';
 import { lucideVersion } from './lucide.mjs';
@@ -36,10 +36,10 @@ const die = (m) => { console.error(m); process.exit(2); };
 process.on('uncaughtException', (e) => die(e && e.message || e));
 const args = process.argv.slice(2);
 
-function serviceOf(project) {
+// started if stopped (the dashboards run on demand, dashboards.mjs)
+async function serviceOf(project) {
   const data = contract.layout(null, project).audit;
-  const s = serviceFor(data);
-  if (!s) die(`no dashboard service is serving ${project}; start it (install.sh loads them) and open the plugin in Figma`);
+  let s; try { s = await ensureServiceFor(data); } catch (e) { die(e.message); }
   return { port: s.port, data };
 }
 const call = (port, route, body) => serve({ port }, route, body);
@@ -50,7 +50,7 @@ if (args[0] === '--file') {
   const { project, fileKey, stages, at, measures } = JSON.parse(fs.readFileSync(file, 'utf8'));
   // A scan is a reading of the file at one moment; filed later, it closes rows a newer audit raised.
   if (!at || Date.now() - Date.parse(at) > 60 * 60 * 1000) die(`this payload was scanned ${at ? 'at ' + at : 'at an unknown time'}, over an hour ago; scan again with bin/audit ${project} ${fileKey}`);
-  const { port, data } = serviceOf(project);
+  const { port, data } = await serviceOf(project);
   // An icons library's run that read no icon is a walk of nothing, never a clean run: an older payload's measures
   // (the components scanner's alone, sets 0 off the icon page) or a read that missed the icon page are refused here.
   const routedAs = ((contract.auditRecords(contract.layout(null, project)) || []).find((r) => r.key === fileKey) || {}).roles || [];
@@ -107,7 +107,7 @@ const keys = Object.keys(ctx.libraries).concat(routed.map((r) => r.key));
 const fileKey = keyArg || (keys.length === 1 ? keys[0] : null);
 const lib = ctx.libraries[fileKey] || ((r) => r && Object.assign({}, others[r.key], { name: nameOf(r) }))(routed.find((r) => r.key === fileKey));
 if (!fileKey || !lib) die(`name the library: ${keys.map((k) => `${k} (${ctx.libraries[k] ? ctx.libraries[k].name : nameOf(routed.find((r) => r.key === k))})`).join(', ')}`);
-const { port } = serviceOf(project);
+const { port } = await serviceOf(project);
 // the bridge is probed before the first stage (probe.mjs, through a trivial call): a console MCP on the port's other
 // loopback half (mode 4) or a stalled plugin made every stage sit out its whole timeout, 20 minutes in all (2026-11-26)
 {

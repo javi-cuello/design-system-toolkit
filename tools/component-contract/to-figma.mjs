@@ -4249,12 +4249,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // an entry's published key, as its stored figma.json has it (entryOf)
   const keyAt = (k) => { try { return JSON.parse(fs.readFileSync(path.join(where.paths.components, k, 'figma.json'), 'utf8')).key; } catch { return null; } };
   // (or the one a run started for every library it draws, TOOLKIT_BRIDGE_PORT: drawServiceFor)
-  const { drawServiceFor, figmaExec } = await import('../figma-audit/services.mjs');
+  const { drawServiceFor, ensureServiceFor, figmaExec } = await import('../figma-audit/services.mjs');
   // or, by default, Figma's cloud, with no Figma app open: the same code, carried by cloud-draw.mjs, each scratch file's
   // parts kept once (drawRoute; the bridge is the default, TOOLKIT_DRAW_ROUTE=cloud the opt-in)
   const route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
   const cloud = route === 'cloud';
-  const svc = cloud ? null : drawServiceFor(where.audit);
+  // (the project's dashboard started if it is stopped, as the dashboards run on demand; never with a run's port named)
+  const svc = cloud ? null : drawServiceFor(where.audit) || (process.env.TOOLKIT_BRIDGE_PORT ? null : await ensureServiceFor(where.audit).catch(() => null));
   if (!cloud && !svc) { console.error(`refused: the bridge route, and no Desktop Bridge service runs for ${label}: draw through node tools/component-contract/eval.mjs --projects ${label} --draw, or leave TOOLKIT_DRAW_ROUTE unset to draw through Figma's cloud`); process.exit(2); }
   // (one cloud session per file, shared with the lend and the readback's names: lend.mjs cloudRunner)
   const cloudFor = async (fileKey) => {

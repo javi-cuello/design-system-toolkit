@@ -10,7 +10,9 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { resolve, sep, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { samePath, realPath } from '../shared/real-path.mjs';
+import { FRONT } from './dashboards.mjs';
 
 // this checkout's root, which a service is asked to be running (call)
 const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/[\\/]$/, '');
@@ -92,6 +94,29 @@ export function pick(services, auditDir, server = SERVER) {
   return on.find((x) => x.server && samePath(x.server, server)) || on.find((x) => !x.server) || on[0] || null;
 }
 export const serviceFor = (auditDir) => pick(running(), auditDir);
+
+/* A project's service, started if it is stopped: the dashboards are started on demand (dashboards.mjs, server.mjs
+   --all), so a tool that needs one asks the front door for it by the project's label, and then finds it as ever. */
+export async function ensureServiceFor(auditDir, { list = running, front = FRONT, projects = () => createRequire(import.meta.url)('../snapshot/projects.cjs') } = {}) {
+  const found = pick(list(), auditDir);
+  if (found) return found;
+  const contract = projects();
+  const home = contract.homes().find((h) => { const w = contract.layout(null, h.name); return w && !w.error && w.audit && samePath(w.audit, auditDir); });
+  if (!home) throw new Error(`no project keeps its records in ${auditDir}`);
+  const route = `/start/${encodeURIComponent(home.name)}`;
+  const j = await new Promise((ok, fail) => {
+    const req = http.request({ host: '127.0.0.1', port: front, path: route, method: 'POST', timeout: 60000 }, (res) => {
+      let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => { try { ok(JSON.parse(t)); } catch { fail(new Error(`the dashboards front door answered ${res.statusCode}`)); } });
+    });
+    req.on('timeout', () => req.destroy(new Error('no answer in 60 s')));
+    req.on('error', (e) => fail(e.code === 'ECONNREFUSED' ? new Error(`no dashboard serves ${home.name}, and the dashboards service (the toolkit's login item) is not running to start one: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist`) : e));
+    req.end();
+  });
+  if (j.error) throw new Error(`${home.name}'s dashboard did not start: ${j.error}`);
+  const s = pick(list(), auditDir);
+  if (!s) throw new Error(`${home.name}'s dashboard started on port ${j.port}, and no process serving ${auditDir} is listed`);
+  return s;
+}
 
 /* The service a drawing runs its code through: the one on the port TOOLKIT_BRIDGE_PORT names, where a run set it, else
    the project's own (serviceFor). The bridge plugin in each open file dials every service in its range, and /exec

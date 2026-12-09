@@ -17,7 +17,7 @@
 // and it can run as a login agent with no terminal. (The docs site it builds
 // has packages of its own: pnpm install in tools/docs-site.)
 //
-//   node server.mjs --all                                   every project whose context document states a port
+//   node server.mjs --all                                   every project with a port, each started on demand (dashboards.mjs)
 //   node server.mjs --data <project home>/audit [--port 9231]
 //   node server.mjs --data <a>/audit --port 9231 --data <b>/audit --port 9232
 //
@@ -61,7 +61,8 @@ import contract from "../snapshot/projects.cjs";
 import { createRequire } from "node:module";
 import { isFigmaOrigin } from "../shared/origin.mjs";
 import { kbConstant } from "../shared/kb-facts.mjs";
-import { askIdle, hold, held, restartWhenStale } from "../shared/stale-self.mjs";
+import { askIdle, hold, held, inProgress, restartWhenStale } from "../shared/stale-self.mjs";
+import { onDemand } from "./dashboards.mjs";
 import { boundBy } from "./bound.mjs";
 import { decoder, MAX_MESSAGE } from "./frames.mjs";
 // The store's own resolver, so a stored spec becomes a tree here exactly as
@@ -139,12 +140,23 @@ const discover = () => {
     if (w.error || !w.port || w.design === 'none') { if (w.error) console.error(`figma audit    ${h.name}: ${w.error}`); continue; }
     if (taken.has(w.port)) { console.error(`figma audit    ${h.name}: port ${w.port} is already ${taken.get(w.port)}'s; give it another in its project block`); continue; }
     taken.set(w.port, h.name);
-    found.push({ data: w.audit, port: w.port, label: h.name });
+    found.push({ data: w.audit, port: w.port, label: h.name, publish: !!w.publish });
   }
   return found;
 };
-if (ALL) pairs.push(...discover());
-if (pairs.length > 1 || ALL) {
+// --all: each project's dashboard on demand (dashboards.mjs), started when opened or needed and stopped when idle,
+// so the Desktop Bridge's ports are free for a run's drawing otherwise
+if (ALL) {
+  const { fork } = await import("node:child_process");
+  const passthrough = args.filter((a) => a !== "--all");
+  const service = onDemand({ discover, fork: (p, extra) => fork(fileURLToPath(import.meta.url), ["--data", p.data, "--port", String(p.port), ...passthrough, ...extra], { stdio: "inherit" }) });
+  if (!discover().length) console.error("figma audit    no project states a port in its project block: nothing to serve yet");
+  restartWhenStale(boundBy(HERE), { busy: askIdle(service.kids), exit: (code) => process.exit(code) });
+  process.on("exit", () => service.stop());
+  process.on("SIGTERM", () => process.exit(0));
+  await new Promise(() => {});
+}
+if (pairs.length > 1) {
   const { fork } = await import("node:child_process");
   let next = 9231;
   for (const p of pairs) { if (!p.port) p.port = next; next = p.port + 1; }
@@ -152,7 +164,7 @@ if (pairs.length > 1 || ALL) {
   // --key-file used to be passed on, so a --scanner given in multi-project
   // mode was silently dropped and every child fell back to the default.
   const perChild = new Set(["--data", "--port"]);
-  const passthrough = args.filter((a, i) => a !== "--all" && !(perChild.has(a) || perChild.has(args[i - 1])));
+  const passthrough = args.filter((a, i) => !(perChild.has(a) || perChild.has(args[i - 1])));
   const kids = new Set();
   const run = (p) => {
     const child = fork(fileURLToPath(import.meta.url), ["--data", p.data, "--port", String(p.port), ...passthrough], { stdio: "inherit" });
@@ -170,15 +182,18 @@ if (pairs.length > 1 || ALL) {
   process.on("exit", () => { for (const c of kids) c.kill(); });
   process.on("SIGTERM", () => process.exit(0));
   for (const p of pairs) run(p);
-  if (ALL) {
-    const serving = new Set(pairs.map((p) => p.data));
-    if (!pairs.length) console.error("figma audit    no project states a port in its project block: nothing to serve yet");
-    setInterval(() => { for (const p of discover()) if (!serving.has(p.data)) { serving.add(p.data); console.log(`figma audit    ${p.label}: new project, serving on ${p.port}`); run(p); } }, 60_000);
-  }
   await new Promise(() => {});
 }
 
 const PORT = Number(arg("--port", 9231));
+/*
+ * `--idle-exit <ms>`: a dashboard started on demand (dashboards.mjs) exits once that long has passed with no request
+ * but the plugin's /health, no plugin call waiting and no work in progress, saying so to its parent first, so its port
+ * is free for a run's drawing. A connected plugin does not keep it up: the plugin dials every service in its range,
+ * and an open Figma file would hold every dashboard. The page asks /alive while it is shown (api.js).
+ */
+const IDLE_EXIT = Number(arg("--idle-exit", 0));
+let lastAsked = Date.now();
 /*
  * `--data` is the project's audit folder, and there is one record in it per
  * library, named for its Figma file key. A project's libraries are different
@@ -880,6 +895,8 @@ const server = createServer(held(async (req, res) => {
     // Access-Control-Allow-Origin (the console MCP sends `*`; this says only status, port, pid and a count). Without
     // them a plugin already running never dialled a service started or restarted after it, only its launch scan did,
     // so every restart meant rerunning the plugin in each file (2026-11-30: four files stranded all evening).
+    if (url.pathname !== "/health") lastAsked = Date.now();
+    if (url.pathname === "/alive") return json(res, 200, { ok: true });
     if (url.pathname === "/health") {
       res.setHeader("Access-Control-Allow-Origin", "*");
       return json(res, 200, { status: "ok", service: "figma-console-mcp", version: "dashboard-1", serverVersion: "dashboard-1", clients: [...plugins.values()].filter((e) => !e.socket.destroyed).length, port: PORT, pid: process.pid });
@@ -1556,6 +1573,14 @@ server6.on("listening", () => {
 });
 // (a transient service is never restarted onto new files: nothing would start it again, and its run would lose its bridge)
 const selfRestart = restartWhenStale(boundBy(HERE), { servers: [server, server6], busy: () => pending.size > 0 || plugged(), ...(TRANSIENT && { supervised: false }) });
+if (IDLE_EXIT > 0) setInterval(() => {
+  // (inProgress counts this tick's own nothing: a request in flight is held work)
+  if (Date.now() - lastAsked < IDLE_EXIT || pending.size > 0 || inProgress() > 0) return;
+  console.log(`figma audit      idle ${Math.round(IDLE_EXIT / 60000)} min: stopping, port ${PORT} free until the dashboard is opened again`);
+  // the message sent before the exit, or the parent reads it as a crash and starts it again
+  try { if (process.send && process.connected) return process.send({ idleExit: true }, () => process.exit(0)); } catch { /* parent gone */ }
+  process.exit(0);
+}, Math.min(IDLE_EXIT, 30000)).unref();
 server.listen(PORT, "127.0.0.1", () => {
   // [::1] once 127.0.0.1 is held: an older copy of this service holding both is 127.0.0.1's clash, said there
   server6.listen(PORT, HOST6);

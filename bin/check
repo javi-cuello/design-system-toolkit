@@ -716,6 +716,7 @@ tools/figma-audit/test-breaking.mjs                              -
 tools/figma-audit/test-stored-components.mjs                     -
 tools/figma-audit/test-check-services.mjs                        -
 tools/figma-audit/test-claude.mjs                                -
+tools/figma-audit/test-dashboards.mjs                            -
 tools/figma-audit/test-fix-queue.mjs                             -
 tools/figma-audit/test-frames.mjs                                -
 tools/figma-audit/test-judge-rules.mjs                           -

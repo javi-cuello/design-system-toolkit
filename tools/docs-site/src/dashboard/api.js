@@ -233,3 +233,7 @@ const statusOnce = () => (_statusOnce = _statusOnce || api.status().catch(() => 
 export const claudeReady = async () => !!(await statusOnce()).claude;
 // A rejected key means no Claude for the rest of the session.
 export function forgetClaude() { _statusOnce = Promise.resolve({ claude: false }); }
+
+// A dashboard started on demand stops once idle (server.mjs --idle-exit): asked while it is shown, it stays up for as
+// long as someone has the page open, and a page left in a background tab lets it go.
+setInterval(() => { if (!readOnly() && document.visibilityState === "visible") fetch("/alive", { cache: "no-store" }).catch(() => {}); }, 120000);
