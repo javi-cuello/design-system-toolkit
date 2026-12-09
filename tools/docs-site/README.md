@@ -17,7 +17,7 @@ DOCS_PROJECT=<label> pnpm build         # → <project home>/site/
 DOCS_OUT=/tmp/<label>-site …            # build somewhere else
 ```
 
-You rarely need to. The dashboard service in [tools/figma-audit](../figma-audit/README.md) builds every project's site when it starts. It builds again whenever the inputs change, and serves the site.
+You rarely need to. The dashboard service in [tools/figma-audit](../figma-audit/README.md) builds a project's site when its dashboard starts, which is on demand. It builds again whenever the inputs change, and serves the site.
 
 Every build runs through `build.mjs`. It waits for any other build to finish, using the lock in `lock.mjs`. It then builds beside the live site and swaps it in. A failed build never leaves the site empty.
 

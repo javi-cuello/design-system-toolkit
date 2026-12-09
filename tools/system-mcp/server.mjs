@@ -23,7 +23,8 @@ const LOCAL = (() => { try { return /^(127\.0\.0\.1|localhost)$/.test(new URL(BA
 // (DOCS_DOOR: the front door's address, for a test)
 const DOOR = process.env.DOCS_DOOR || "http://127.0.0.1:9220";
 let base = LOCAL ? BASE.replace("//localhost", "//127.0.0.1") : BASE, label = process.env.DOCS_PROJECT || null, checked = 0;
-const location = async (url) => { try { return (await fetch(url, { redirect: "manual" })).headers.get("location"); } catch { return null; } };
+// where the front door sends a request, or why it would not (its 502's error, said)
+const location = async (url) => { try { const r = await fetch(url, { redirect: "manual" }); const at = r.headers.get("location"); if (at) return at; let why = null; try { why = (await r.json()).error; } catch { /* not JSON */ } if (why) throw new Error(why); return null; } catch (e) { if (e.message && !/fetch failed/.test(e.message)) throw e; return null; } };
 async function ours() {
   if (!LOCAL || Date.now() - checked < 60000) return;
   if (!label) {
@@ -31,10 +32,11 @@ async function ours() {
     if (at && at !== "/") label = decodeURIComponent(at.replace(/^\/open\//, ""));
     if (!label) return; // no front door, or nothing owns that port: DOCS_URL read as it is
   }
-  let said = null, answered = false; try { said = (await (await fetch(base + "/alive")).json()).label; answered = true; } catch { /* gone */ }
+  // (answered: a 200 with { ok: true }, as the service's own /alive; an error page or another JSON body is not an answer)
+  let said = null, answered = false; try { const r = await fetch(base + "/alive"); const j = await r.json(); if (r.ok && j && j.ok === true) { said = j.label; answered = true; } } catch { /* gone */ }
   // (one answering without a label runs older code, or was started by hand: read as it is)
   if (said !== label && !(answered && !said)) {
-    const page = await location(`${DOOR}/open/${encodeURIComponent(label)}?to=`);
+    let page; try { page = await location(`${DOOR}/open/${encodeURIComponent(label)}?to=`); } catch (e) { throw new Error(`${label}'s dashboard did not start: ${e.message}`); }
     if (!page) throw new Error(`${label}'s dashboard is not running, and the dashboards' front door (${DOOR}) did not start it`);
     base = new URL(page).origin;
   }

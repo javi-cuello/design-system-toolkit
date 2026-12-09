@@ -181,6 +181,15 @@ try {
     const data = JSON.parse(r.content[0].text);
     ok("another project's service on DOCS_URL's port is passed over, and the project's own read through the front door", !r.isError && data.count > 0 && opened === "/open/proj-a?to=", `${opened} ${r.content[0].text.slice(0, 200)}`);
   } finally { await c2.close(); wrong.close(); door.close(); }
+  // the front door refusing to start it: its reason said, not a bare "not running"
+  const refusing = await listen((q, res) => { res.writeHead(502, { "Content-Type": "application/json" }); res.end('{"error":"a service (pid 4242) serves proj-a\'s records on port 9 and does not say it is proj-a\'s"}'); });
+  const wrong2 = await listen((q, res) => res.end(q.url === "/alive" ? '{"ok":true,"label":"other"}' : '{}'));
+  const c3 = new Client({ name: "system-mcp-test-3", version: "0" });
+  await c3.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL("./server.mjs", import.meta.url))], env: { ...process.env, DOCS_URL: `http://127.0.0.1:${wrong2.address().port}`, DOCS_PROJECT: "proj-a", DOCS_DOOR: `http://127.0.0.1:${refusing.address().port}` }, stderr: "ignore" }));
+  try {
+    const r = await c3.callTool({ name: "overview", arguments: {} }).catch((e) => ({ isError: true, content: [{ text: JSON.stringify({ error: e.message }) }] }));
+    ok("the front door's refusal is said with its reason", r.isError && /proj-a's dashboard did not start: a service \(pid 4242\)/.test(r.content[0].text), r.content[0].text.slice(0, 300));
+  } finally { await c3.close(); wrong2.close(); refusing.close(); }
 }
 site.close();
 console.log(`${n}/${n} passed`);

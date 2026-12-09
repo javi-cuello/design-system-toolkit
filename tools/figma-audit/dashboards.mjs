@@ -209,7 +209,7 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
       // `to`: a page of its site to land on (a component's, from the contract editor), a relative path only
       const to = url.searchParams.get('to');
       // (a path of its site, with its query: never another host, never up out of the site)
-      const page = to === null ? 'audits/' : /^([\w\-][\w\-./]*)?(\?[\w\-=&.%]*)?$/.test(to) && !to.includes('..') ? to : 'audits/';
+      const page = to === null ? 'audits/' : /^([\w\-%][\w\-./%]*)?(\?[\w\-=&.%+,:]*)?$/.test(to) && !to.includes('..') && !/%2e|%2f|%5c/i.test(to) ? to : 'audits/';
       res.writeHead(302, { Location: `http://127.0.0.1:${port}/${page}` }); return res.end();
     } catch (e) { return send(res, 502, { error: e.message }); }
   });
