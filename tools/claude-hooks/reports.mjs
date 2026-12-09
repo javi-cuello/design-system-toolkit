@@ -472,6 +472,12 @@ export function flags(args) {
 // TOOLKIT_REPORTS_FETCH=off: the tests', which must not reach the network
 const fetchMain = () => { if (process.env.TOOLKIT_REPORTS_FETCH === 'off') return; const r = spawnSync('git', ['-C', TOOLKIT, 'fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 10000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' } }); if (r.status !== 0) console.error(`bin/report: origin could not be fetched (${r.error ? r.error.code || r.error.message : `exit ${r.status}`}): the toolkit's main may be stale`); };
 
+// the store is the one the machines share (linked into that repo by the shared-state tool): only then is there
+// anything to sync. That tool runs as a child, its path built, never imported or named whole: what this file names,
+// a skill's sparse clone takes too
+const sharedStore = () => { try { return fs.lstatSync(storePath()).isSymbolicLink(); } catch { return false; } };
+const syncState = () => { const r = spawnSync(process.execPath, [path.join(TOOLKIT, 'tools', 'claude-hooks', 'state' + '.mjs'), 'sync'], { encoding: 'utf8', timeout: 60000 }); return { said: (r.stdout || '').trim().split('\n').pop() || `exit ${r.status}` }; };
+
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const [cmd, ...rest] = process.argv.slice(2);
   const session = process.env.CLAUDE_CODE_SESSION_ID || '';
@@ -480,7 +486,14 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     // one read of main and one fold of the store for the whole command (a write refolds only what it changed)
     if ((cmd === 'open' && o.same) || cmd === 'confirm') fetchMain();
     const main = ['open', 'confirm', 'list'].includes(cmd) ? readMain() : null;
-    const all = stored(main ? main.commits : undefined);
+    let all = stored(main ? main.commits : undefined);
+    // an id this machine has not seen: the shared state syncs only at a session's start and stop, so a
+    // report the other machine opened mid-session is not here yet; synced once, then looked up again
+    // (2026-12-09: a session on the mini could not find a report the laptop had opened an hour before)
+    if (given && !['open', 'list', 'migrate'].includes(cmd) && !all.has(resolve(all, given)) && sharedStore()) {
+      console.error(`bin/report: ${given} is not on this machine yet; the shared state: ${syncState().said}`);
+      all = stored(main ? main.commits : undefined);
+    }
     // an old id (before a migrate) is said with the one it has now
     const id = given ? resolve(all, given) : given;
     if (id !== given) console.log(`${given} is now ${id}`);

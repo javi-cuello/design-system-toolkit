@@ -61,6 +61,15 @@ const lines = (m) => fs.readFileSync(m.log(), 'utf8').split('\n').filter(Boolean
 ok('lines appended on both machines merge without a conflict, and both converge', r.status === 0 && JSON.stringify(lines(A)) === JSON.stringify(lines(B)) && lines(A).length === 5, `${r.stdout}${r.stderr}\nA ${lines(A).length} B ${lines(B).length}`);
 
 // a stop with nothing changed does no network
+// a report the other machine opened after this one's last sync: bin/report syncs once on a miss, never "no report"
+// (2026-12-09: a session on the mini could not find one the laptop had opened an hour before)
+const REPORTS = path.join(path.dirname(STATE), 'reports.mjs');
+fs.appendFileSync(B.log(), '{"kind":"open","id":"b3","at":6}\n'); B.run('sync');
+r = spawnSync(process.execPath, [REPORTS, 'close', 'b3', '--why', 'test'], { env: A.env, encoding: 'utf8' });
+ok('bin/report finds a report the other machine opened since the last sync, syncing once', r.status === 0 && /b3 closed/.test(r.stdout) && /not on this machine yet; the shared state: synced/.test(r.stderr), r.stdout + r.stderr);
+r = spawnSync(process.execPath, [REPORTS, 'close', 'zz', '--why', 'test'], { env: A.env, encoding: 'utf8' });
+ok('(negative) an id no machine has is still "no report", after the one sync', r.status === 1 && /no report zz/.test(r.stderr), r.stdout + r.stderr);
+A.run('sync'); B.run('sync');
 ok('--if-changed with nothing changed says so and does nothing', A.run('sync', '--if-changed').stdout.trim() === 'nothing to sync');
 
 // a note changed on both machines: the sync stops, says which, and leaves no rebase half done
