@@ -487,6 +487,10 @@ function propFacts(op = {}, np = {}) {
  * reference starts with (graph.cjs `nameOf`), since a set's own name may
  * hold " / " (`Table - Cell / Fill / Size=md`).
  */
+/* A layer's size, point, turn and path points at the two decimals a snapshot kept before 0.127.0 (which stores six): a retake
+   that only adds digits to a stored 33.78 is no change, a 33.70 is. Geometry fields only. */
+const GEOMETRY = new Set(['w', 'h', 'x', 'y', 'rotation', 'visual', 'paths']);
+const two = (v) => (typeof v === 'number' ? +v.toFixed(2) + 0 : typeof v === 'string' ? v.replace(/-?\d*\.\d{3,}/g, (m) => String(+(+m).toFixed(2) + 0)) : Array.isArray(v) ? v.map(two) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, two(x)])) : v);
 function layerFacts(rv, nv, names = []) {
   const A = new Map(rv.map((v) => [v.name, v])), B = new Map(nv.map((v) => [v.name, v]));
   const removed = new Map(), added = new Map(), repointed = [], setRenamed = [];
@@ -512,7 +516,7 @@ function layerFacts(rv, nv, names = []) {
       if (pointed) repointed.push({ leaf, from: x.instanceOf, to: y.instanceOf });
       else if (x.instanceOf !== y.instanceOf && setOf(x.instanceOf) !== setOf(y.instanceOf)) setRenamed.push({ leaf, from: setOf(x.instanceOf), to: setOf(y.instanceOf) });
     }
-    if (va.w !== vb.w || va.h !== vb.h) sized = true;
+    if (two(va.w) !== two(vb.w) || two(va.h) !== two(vb.h)) sized = true;
   }
   const parent = (p) => p.split(' > ').slice(0, -1).join(' > '), leaf = (p) => p.split(' > ').pop();
   /*
@@ -1060,7 +1064,7 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
       const tokenish = (v) => v !== undefined && [].concat(v).length > 0 && [].concat(v).every((s) => typeof s === 'string' && s.includes('/'));
       for (const k of new Set([...Object.keys(rx), ...Object.keys(ry)])) {
         // an instance reference both sides have is the detector's (re-pointed, or its set renamed); one that appears or goes is a value
-        if (IDS.has(k) || (k === 'instanceOf' && rx[k] && ry[k]) || j(rx[k]) === j(ry[k])) continue;
+        if (IDS.has(k) || (k === 'instanceOf' && rx[k] && ry[k]) || j(rx[k]) === j(ry[k]) || (GEOMETRY.has(k) && j(two(rx[k])) === j(two(ry[k])))) continue;
         // (an instance's props are values by name: Figma hands them in an order that differs between its desktop app and
         // its cloud, measured on one library's carousel, so their order is no change)
         if (k === 'props' && j(byKey(rx[k])) === j(byKey(ry[k]))) continue;

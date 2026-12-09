@@ -643,3 +643,13 @@ test('a walk release\'s arrival: flipped trees read live (0.111.0) lose detach-m
   const gained = store.grade(of('0.110.0', plain, [check(['fills'], [box])]), of('0.111.0', plain, [check(['fills', 'strokes'], [])]));
   assert.strictEqual(gained.level, 'BREAKING', `an override the later side gained is never taken for the record: ${JSON.stringify(gained.changes)}`);
 });
+
+test('a retake that only adds digits to a size or a point is no change; a hundredth-scale move is one (0.127.0 stores six decimals)', () => {
+  const of = (w, x, kidW) => ({ tokens: TOKENS, specs: { chip: require('./spec.cjs').compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w, h: 20, children: [{ name: 'Label', type: 'FRAME', w: kidW, h: 12, x, y: 4 }] }] }) } });
+  const same = store.grade(of(33.78, 18.66, 10), of(33.7768, 18.6640625, 10.001));
+  assert.equal(same.changes.length, 0, `digits only: ${JSON.stringify(same.changes)}`);
+  const moved = store.grade(of(33.78, 18.66, 10), of(33.7, 18.66, 10));
+  assert.ok(moved.changes.some((c) => c.rule === 'size-changed'), `33.78 to 33.70 is a resize: ${JSON.stringify(moved.changes)}`);
+  const shifted = store.grade(of(33.78, 18.66, 10), of(33.78, 18.7, 10));
+  assert.ok(shifted.changes.length > 0, 'a point 0.04 off is a change');
+});
