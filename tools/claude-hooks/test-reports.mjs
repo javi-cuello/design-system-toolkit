@@ -26,9 +26,12 @@ function repo(name) {
   return dir;
 }
 function commit(dir, file, msg) {
-  fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-  fs.writeFileSync(path.join(dir, file), String(Math.random()));
-  git(dir, 'add', file); git(dir, 'commit', '-q', '-m', msg);
+  for (const f of [file].flat()) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), String(Math.random()));
+    git(dir, 'add', f);
+  }
+  git(dir, 'commit', '-q', '-m', msg);
   git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
 }
 const fresh = () => fs.rmSync(R.storePath(), { force: true });
@@ -123,6 +126,14 @@ test('a trailer on a commit that touches a test settles; one that does not, neve
   const all = R.fold(R.events(), R.settling(tk));
   assert.equal(all.get(a).status, 'settled');
   assert.equal(all.get(b).status, 'open');
+  // prose alone (a knowledge page) settles; prose beside code without a test does not
+  const k = O({ tool: 't', where: 'k', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
+  const m = O({ tool: 't', where: 'm', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
+  commit(tk, 'knowledge/ui/page.md', `fill k\n\nReport: ${k}`);
+  commit(tk, ['tools/x/README.md', 'tools/x/y.mjs'], `fix m\n\nReport: ${m}`);
+  const after = R.fold(R.events(), R.settling(tk));
+  assert.equal(after.get(k).status, 'settled', 'a prose-only commit settles');
+  assert.equal(after.get(m).status, 'open', 'prose beside untested code does not');
   // the settled one waits for its project
   assert.deepEqual(R.forProject(all, 'proj').map((r) => r.id), [a]);
 });

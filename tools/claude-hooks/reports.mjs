@@ -23,7 +23,7 @@
  * The store is one append-only file of events, reports.jsonl in the state
  * folder (state-dir.mjs); a report's state is folded from them on every read
  * and never written down (§D 17). A report is settled by a commit on the
- * toolkit's origin/main that carries `Report: <id>` and touches a test: read
+ * toolkit's origin/main that carries `Report: <id>` and touches a test (or only prose): read
  * from git log, not recorded, because bin/land rewrites SHAs. A reopen
  * records the commits already settling it, which no longer count. Written
  * 2026-12-02, when gaps a project found reached the toolkit only as messages
@@ -158,7 +158,7 @@ const isToolkit = (dir, toolkit) => { const r = rootOf(dir); return !!r && r ===
 const holds = (toolkit, sha) => { try { execFileSync('git', ['-C', toolkit, 'merge-base', '--is-ancestor', sha, 'HEAD'], { stdio: 'ignore' }); return true; } catch { return false; } };
 
 /* The toolkit's main, read for reports: { commits: [{ sha, at, ids, tests }], strays, unread }. Only a commit touching a
-   test settles; a `Report:` line git does not read as a trailer is a stray, said, never counted; a main that cannot be
+   test, or of prose alone, settles; a `Report:` line git does not read as a trailer is a stray, said, never counted; a main that cannot be
    read is said (unread), never taken for "nothing settled". */
 const TEST = /(^|\/)(tests?|__tests__)\/|(^|\/)test-[^/]+$|\.(test|spec)\.[^/]+$/;
 const ID = /^[0-9a-f]{8}$/;
@@ -172,7 +172,10 @@ export function readMain(toolkit = TOOLKIT, ref = 'origin/main') {
     if (!ids.length) { if (/^Report:/m.test(body || '')) strays.push(sha.slice(0, 10)); continue; }
     // the commit's date; the later of it and the author date only for a reopen's time fallback (late)
     const [committed, authored] = ct.split(' ').map(Number);
-    commits.push({ sha: sha.slice(0, 10), at: committed * 1000, late: Math.max(committed, authored || 0) * 1000, ids, tests: (files || '').split('\n').some((f) => TEST.test(f.trim())) });
+    // a commit of prose alone (a knowledge page, a guide) has no code a test could hold, so it settles as a test does
+    // (2026-12-09: a knowledge report and a setup-guide report could only be closed by hand)
+    const changed = (files || '').split('\n').map((f) => f.trim()).filter(Boolean);
+    commits.push({ sha: sha.slice(0, 10), at: committed * 1000, late: Math.max(committed, authored || 0) * 1000, ids, tests: changed.some((f) => TEST.test(f)) || (changed.length > 0 && changed.every((f) => /\.md$/.test(f))) });
   }
   return { commits, strays, unread: null };
 }
