@@ -574,6 +574,10 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
         // noPaintEither; never on Figma's own leg, where an unrecorded paint is the main's own, nor for a main either side's
         // name and key find, a review found)
         if (k === 'background' && layoutUnit && (a.kind || b.kind) === 'instance' && !(mains && ((a.component && mains(a.component, a.key)) || (b.component && mains(b.component, b.key)))) && noPaintEither(a[k], b[k])) continue;
+        // (an instance's border stated `none` against a walk that records none there: the walk records an instance's own stroke
+        // wherever it has one, so a drawing that cleared its component's stroke reads back as no border; Figma's own leg
+        // only, where the paint rule above does not reach)
+        if (k === 'border' && !layoutUnit && (a.kind || b.kind) === 'instance' && noPaintEither(a[k], b[k])) continue;
         // (a cross gap spaces a wrapping stack's lines: on a stack either side does not wrap it draws nothing there, and
         // the wrap row says the difference once; report cd3ae23b)
         if (k === 'crossGap' && /(^|\.)layout$/.test(at) && !(a.wrap === true && b.wrap === true)) continue;

@@ -4162,6 +4162,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const exposed = await draw(row({ exposed: true }, {}, { figma: { id: '1:1' } })), plain = await draw(row({}, {}, { figma: { id: '1:1' } }));
   ok('an instance a walk records as exposed is exposed, and one it does not is left unexposed', exposed.at('Btn').isExposedInstance === true && plain.at('Btn').isExposedInstance === undefined);
 }
+{ // an instance's border stated none, against a walk that records none: the same; a border the walk lacks is still a row
+  const inst = (border) => ({ contract: 1, component: 'Ring', props: {}, variants: [], anatomy: { root: { kind: 'container' }, r: { kind: 'instance', parent: 'root', component: 'Ring', key: 'k', order: 0, ...(border !== undefined && { border }) } } });
+  // covers to-figma: instance-cleared
+  ok('an instance\'s border said none and a walk with none there are the same, either way round; a border the other side lacks is a row', roundTrip(inst('none'), inst(undefined)).rows.length === 0 && roundTrip(inst(undefined), inst('none')).rows.length === 0 && roundTrip(inst({ color: 'C/x' }), inst(undefined)).rows.length > 0, JSON.stringify(roundTrip(inst('none'), inst(undefined)).rows));
+}
 { // a layer mirrored and turned, and an instance the library scaled (Scale tool), both drawn offline against the stand-in
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
   const lib = { 'k-tag': { name: 'Tag', own: { width: 14, height: 24 }, layers: [{ type: 'FRAME', name: 'flag', width: 14, height: 24 }, { type: 'TEXT', name: 'AI', width: 12, height: 13, fontSize: 10 }] } };
