@@ -522,6 +522,15 @@
   "source": "https://developers.figma.com/docs/plugins/api/InstanceNode/"
  },
  {
+  "family": "stroke",
+  "id": "instance-cleared",
+  "figma": "InstanceNode override hiding a paint its main draws (strokes emptied, the main's stroke weights kept)",
+  "css": "border: none on the instance",
+  "relation": "synonym",
+  "note": "A placed instance that hides its component's stroke: the walk records strokes [] with strokeSides, derive says border none, the drawing clears it, and the comparison holds none and absent equal on an instance (seen live 2026-12-09 on a scaled illustration part). (CSS side unverified: MDN page not read)",
+  "source": "https://developers.figma.com/docs/plugins/api/InstanceNode/"
+ },
+ {
   "family": "placement",
   "id": "css-sticky",
   "figma": "—",
