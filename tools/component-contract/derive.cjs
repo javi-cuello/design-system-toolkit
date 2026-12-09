@@ -172,7 +172,10 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   if (n.fillStyle) e.fillStyle = n.fillStyle;
   // a weight bound with no stroke painted is read here too; normalForm then says it as no stroke (nothing draws it), and a
   // variant that paints one states its whole stroke
-  if ((n.strokes && n.strokes.length) || b.strokeWeight) {
+  // an instance whose stroke the design hides (the walk keeps its weights, its paints none: every one hidden) draws none, where its
+  // component, whichever it is, may draw one: said `none`, as cleared() says it for a component the library holds
+  if (n.type === 'INSTANCE' && Array.isArray(n.strokes) && !n.strokes.length && Array.isArray(n.strokeSides) && !b.strokeWeight) e.border = CLEARED;
+  else if ((n.strokes && n.strokes.length) || b.strokeWeight) {
     e.border = n.strokes && n.strokes.length ? { color: n.strokes.length === 1 ? n.strokes[0] : n.strokes } : {};
     if (b.strokeWeight) e.border.width = four(b.strokeWeight, n.strokeSides);
     if (n.strokeSides) e.border.sides = { top: n.strokeSides[0], end: n.strokeSides[1], bottom: n.strokeSides[2], start: n.strokeSides[3] };

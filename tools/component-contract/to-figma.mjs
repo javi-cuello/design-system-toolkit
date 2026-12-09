@@ -2317,18 +2317,18 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // a size said as intent, set once the part has its parent: fill the parent's flow, hug what it holds, a fixed
       // number, or a token's value, bound
       const flows = (x) => x && 'layoutMode' in x && x.layoutMode !== 'NONE';
-      // an instance the library scaled with Figma's Scale tool (every length and font at one ratio of its main's): rescaled,
-      // which a resize is not (it scales no font, radius or inner size). Told from a resize by the stored data alone: both
-      // axes at one ratio, and a literal text inside it whose font is its main's at that ratio (a resize never changes a
-      // font); none such, or one at another ratio, stays a resize
+      // an instance the library scaled with Figma's Scale tool (every length and font at one ratio of its main's), then
+      // sized on one axis by hand where it clips (a flag 24 high, 18 scaled, in an instance 14.31 high): rescaled by the
+      // ratio of an axis it holds to its main's, which a resize is not (it scales no font, radius or inner size). Told from a
+      // resize by the stored data alone: a literal text inside it whose font is its main's at that ratio (a resize never
+      // changes a font), every such text at it; the sizing below then sets the other axis. None such, or one at another
+      // ratio, stays a resize
       if (n.type === 'INSTANCE' && 'rescale' in n && typeof e.width === 'number' && typeof e.height === 'number' && n.width > 0 && n.height > 0) {
-        const r = (e.width / n.width + e.height / n.height) / 2;
-        if (Math.abs(r - 1) > 0.005 && r > 0.01 && r < 100 && Math.abs(n.width * r - e.width) <= 0.02 && Math.abs(n.height * r - e.height) <= 0.02) {
-          const fonts = ids.filter((x) => { for (let u = variant.anatomy[x].parent; u; u = (variant.anatomy[u] || {}).parent) if (u === id) return true; return false; }).filter((x) => variant.anatomy[x].kind === 'text' && /^literal \d/.test(variant.anatomy[x].typography || ''))
-            .map((x) => { const t = n.findAll((c) => c.type === 'TEXT' && c.name === variant.anatomy[x].name); return t.length === 1 && typeof t[0].fontSize === 'number' && t[0].fontSize > 0 ? +/^literal (\d+(?:\.\d+)?)/.exec(variant.anatomy[x].typography)[1] / t[0].fontSize : null; })
-            .filter((s) => s != null);
-          if (fonts.length && fonts.every((s) => Math.abs(s - r) <= 0.02 * r)) { try { n.rescale(r); } catch { /* refused: resized below */ } }
-        }
+        const fonts = ids.filter((x) => { for (let u = variant.anatomy[x].parent; u; u = (variant.anatomy[u] || {}).parent) if (u === id) return true; return false; }).filter((x) => variant.anatomy[x].kind === 'text' && /^literal \d/.test(variant.anatomy[x].typography || ''))
+          .map((x) => { const t = n.findAll((c) => c.type === 'TEXT' && c.name === variant.anatomy[x].name); return t.length === 1 && typeof t[0].fontSize === 'number' && t[0].fontSize > 0 ? +/^literal (\d+(?:\.\d+)?)/.exec(variant.anatomy[x].typography)[1] / t[0].fontSize : null; })
+          .filter((s) => s != null);
+        const r = fonts.length ? [e.width / n.width, e.height / n.height].find((q) => Math.abs(q - 1) > 0.005 && q > 0.01 && q < 100 && fonts.every((s) => Math.abs(s - q) <= 0.02 * q)) : null;
+        if (r) { try { n.rescale(r); } catch { /* refused: resized below */ } }
       }
       for (const [k, axis] of sizingAxes(e, P.turned.includes(id))) {
         const sz = e[k];

@@ -4164,7 +4164,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
 }
 { // a layer mirrored and turned, and an instance the library scaled (Scale tool), both drawn offline against the stand-in
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
-  const lib = { 'k-tag': { name: 'Tag', own: { width: 14, height: 19.08 }, layers: [{ type: 'FRAME', name: 'flag', width: 14, height: 24 }, { type: 'TEXT', name: 'AI', width: 12, height: 13, fontSize: 10 }] } };
+  const lib = { 'k-tag': { name: 'Tag', own: { width: 14, height: 24 }, layers: [{ type: 'FRAME', name: 'flag', width: 14, height: 24 }, { type: 'TEXT', name: 'AI', width: 12, height: 13, fontSize: 10 }] } };
   const tag = (inner, e = {}) => ({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 60, height: 40 },
     t: { kind: 'instance', parent: 'root', order: 0, component: 'Tag', key: 'k-tag', width: 10.5, height: 14.31, absolute: { x: 0, y: 0 }, ...e }, ...Object.fromEntries(Object.entries(inner).map(([id, x]) => [id, { parent: 't', ...x }])) } });
   const drawTag = async (c) => { const r = await runOffline(pluginCode(c, { variants: { Tag: { Tag: 'k-tag' } } }), fakeFigma({ known: lib, families: ['Inter'] })); if (r.error) throw new Error(r.error); return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
@@ -4176,8 +4176,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('…a text at its main\'s own font says a resize (never guessed)', !rescaled(resized) && resized.at('T').width === 10.5, JSON.stringify(resized.at('T')));
   const bare = await drawTag(tag({ flag: kids.flag }));
   ok('…and with no text to say the ratio is a scale\'s, a resize too', !rescaled(bare));
+  // (the library's own: 14 by 24 main, 10.5 by 14.31 instance, its text 7.5 of 10: scaled by 0.75, then its height set by hand)
+  const clipped = await drawTag(tag(kids, { width: 10.5, height: 14.31 }));
+  ok('…one scaled, then sized on the other axis by hand, is rescaled by the axis whose ratio its text\'s font says, and sized after', rescaled(clipped) && clipped.at('T').height === 14.31, JSON.stringify(clipped.at('T')));
   const skew = await drawTag(tag(kids, { width: 10.5, height: 19.08 }));
-  ok('…and a ratio that is not the same on both axes is a resize', !rescaled(skew));
+  ok('…and with the font at no axis\'s ratio it is a resize', !rescaled(await drawTag(tag({ ...kids, ai: { ...kids.ai, typography: 'literal 9/9.75 bold Inter' } }, { width: 10.5, height: 19.08 }))) && !!skew);
   // the mirror: Figma's matrix [[a, c, tx], [b, d, ty]], the flip in the layer's frame then the turn; the snapshot reads the turn back as atan2(b, -a)
   const turnedFlip = (more = {}, parent = null) => ({ contract: 1, component: 'Mark', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 120, height: 120 },
     ...(parent ? { g: { kind: 'container', parent: 'root', order: 0, name: 'Cluster', width: 80, height: 80, absolute: { x: 30.78, y: 46.98 } } } : {}),

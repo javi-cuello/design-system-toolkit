@@ -1884,6 +1884,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('…a cap on a solid stroke stays a difference', kept({ color: 'C/line', width: 1, cap: 'round' }, { color: 'C/line', width: 1 }));
   ok('…and an inside stroke on a shape of no size keeps its alignment', kept({ color: 'C/line', width: 1, align: 'inside' }, { color: 'C/line', width: 1 }));
 }
+// an instance whose stroke is hidden (the walk keeps the weights, no paint) draws none whatever its component draws: said none
+{
+  const two = derive({ name: 'Frame', props: {}, variants: [{ name: 'Frame', type: 'COMPONENT', layout: 'HORIZONTAL', children: [
+    { name: 'Hidden', type: 'INSTANCE', instanceOf: 'Ring', w: 20, h: 20, sizing: 'FIXED/FIXED', strokes: [], strokeSides: [0.5, 0.5, 0.5, 0.5] },
+    { name: 'Plain', type: 'INSTANCE', instanceOf: 'Ring', w: 20, h: 20, sizing: 'FIXED/FIXED' }] }] }, [], { mains: () => null }).anatomy;
+  const at = (name) => Object.entries(two).find(([k]) => k.endsWith(name))[1];
+  // covers derive: instance-cleared
+  ok('an instance with a hidden stroke says no border (the component\'s own would draw), one with none says nothing', at('hidden').border === 'none' && at('plain').border === undefined, JSON.stringify([at('hidden').border, at('plain').border]));
+}
 // an instance of a component the library does not hold is drawn open (layers.mjs openForeign): a scaled layer inside keeps
 // the point it has in its frame, so a share of that frame can say it
 {
