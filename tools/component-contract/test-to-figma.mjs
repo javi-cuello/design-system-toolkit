@@ -4166,7 +4166,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // the mirror: Figma's matrix [[a, c, tx], [b, d, ty]], the flip in the layer's frame then the turn; the snapshot reads the turn back as atan2(b, -a)
   const turnedFlip = (more = {}, parent = null) => ({ contract: 1, component: 'Mark', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 120, height: 120 },
     ...(parent ? { g: { kind: 'container', parent: 'root', order: 0, name: 'Cluster', width: 80, height: 80, absolute: { x: 30.78, y: 46.98 } } } : {}),
-    f: { kind: 'container', parent: parent ? 'g' : 'root', order: 0, name: 'Wing', width: 20.36, height: 26.84, rotation: 75, flip: 'x', absolute: { x: 8, y: 85.97 }, ...more } } });
+    f: { kind: 'container', parent: parent ? 'g' : 'root', order: 0, name: 'Wing', width: 20.36, height: 26.84, rotation: 75, flip: 'x', absolute: { x: parent ? 38.78 : 8, y: 85.97 }, ...more } } });
   const drawFlip = async (c, groups) => { const r = await runOffline(pluginCode(c, groups ? { groups } : {}), fakeFigma()); if (r.error) throw new Error(r.error); return r; };
   const readBack = (m) => ({ det: m[0][0] * m[1][1] - m[0][1] * m[1][0], deg: Math.round(Math.atan2(m[1][0], -m[0][0]) * 18000 / Math.PI) / 100 });
   const wing = (await drawFlip(turnedFlip())).shape;
@@ -4174,9 +4174,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // covers to-figma: position-xy
   ok('a layer mirrored across x and turned is drawn with the matrix of both, read back as mirrored and turned by the snapshot\'s own reading', readBack(mw).det < 0 && Math.abs(readBack(mw).deg - 75) < 0.1, JSON.stringify(mw));
   ok('…its x the turned box\'s near edge less the matrix\'s reach left of its origin (8 + 5.27), its y the origin as stated', Math.abs(mw[0][2] - (8 + 20.36 * Math.cos(75 * Math.PI / 180))) < 0.01 && mw[1][2] === 85.97, JSON.stringify(mw));
+  // a turn alone, the other way: the box's near edges again, both axes (x 10 less the turned box's reach left of the origin, y likewise)
+  const cw = (await drawFlip(turnedFlip({ flip: undefined, rotation: -30, absolute: { x: 10, y: 20 } }))).shape;
+  const mc = cw[Object.keys(cw).find((k) => k.endsWith('/Wing'))];
+  ok('a layer turned alone is placed by its box too: the matrix origin is the box edge less the turned box\'s reach before it, on both axes', Math.abs(mc.x - (10 + 26.84 * 0.5)) < 0.01 && Math.abs(mc.y - 20) < 0.01 && mc.rotation === -30, JSON.stringify(mc));
   const gw = (await drawFlip(turnedFlip({}, true), { '': ['g'] })).shape;
   const mg = gw[Object.keys(gw).find((k) => k.endsWith('/Wing'))].relativeTransform;
-  ok('…in a group, whose box its x is stated in, the group\'s own point is added (30.78 + 8 + 5.27)', Math.abs(mg[0][2] - (30.78 + 8 + 20.36 * Math.cos(75 * Math.PI / 180))) < 0.01 && readBack(mg).det < 0, JSON.stringify(mg));
+  ok('…in a group the same, its box stated in the frame holding the group (38.78 + 5.27)', Math.abs(mg[0][2] - (38.78 + 20.36 * Math.cos(75 * Math.PI / 180))) < 0.01 && readBack(mg).det < 0, JSON.stringify(mg));
 }
 { // DELIBERATE: wiring the drawing cannot show offline, each held as one named clause of the source (a result would need a live Figma)
   const src = toFigmaSource();

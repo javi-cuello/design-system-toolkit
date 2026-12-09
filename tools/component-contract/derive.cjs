@@ -39,14 +39,17 @@ const { alignFromFigma, sizeFromFigma, typeFromFigma, spacingFromFigma, belowZer
 // clearing require.cache never reloads: one without these helpers derives as before them, never a throw (store.cjs
 // deletes a contract whose derive threw)
 const VALUES = typeof typeFromFigma === 'function' && typeof spacingFromFigma === 'function';
-/* Where a layer's box stands in its parent: its x and y, except a mirrored one's, whose x (or y) Figma gives as its
-   matrix's origin, the far edge; its box's near edge is what CSS's left and code's box say (the snapshot's `visual`). */
-// (a vertical mirror carries no visual box: the snapshot writes one only with a turn, and a mirror unturned is its far
-// edge less its size)
-const boxAt = (n) => {
-  if (!n.flip) return { x: n.x, y: n.y };
-  const near = (axis, size) => (n.visual && n.visual[axis] != null ? n.visual[axis] : n[axis] - (n[size] || 0));
-  return { x: n.flip === 'x' ? near('x', 'w') : n.x, y: n.flip === 'y' ? near('y', 'h') : n.y };
+/* Where a layer's box stands: its box's near edges, one rule for both axes, in the frame its x and y are stated in (the
+   frame holding the group, for a group's layer). A turned layer's is the snapshot's `visual` (the box the eye sees, the
+   absolute bounding box, never the turn's origin x and y are), in the group's box, so the group's own point is added; a
+   mirrored one's, whose x (or y) Figma gives as its matrix's origin, the far edge, is its far edge less its size
+   (a vertical mirror carries no visual box: the snapshot writes one only with a turn); any other is its x and y. */
+const boxAt = (n, up = null) => {
+  if (n.visual && n.visual.x != null && n.visual.y != null) {
+    const g = up && up.type === 'GROUP' && up.x != null ? boxAt(up) : { x: 0, y: 0 };
+    return { x: +(n.visual.x + g.x).toFixed(2), y: +(n.visual.y + g.y).toFixed(2) };
+  }
+  return { x: n.flip === 'x' ? n.x - (n.w || 0) : n.x, y: n.flip === 'y' ? n.y - (n.h || 0) : n.y };
 };
 // a turn of a quarter, either way (Figma's degrees, -180 to 180): the one turn whose box the parent lays out with its axes swapped
 const QUARTER = (r) => typeof r === 'number' && Math.abs(Math.abs(r) - 90) < 0.01;
@@ -157,7 +160,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (Object.keys(at).length) e.hugKept = at;
   }
   // placed out of the flow, at its point in its parent
-  if (n.absolute) { e.position = 'absolute'; if (n.x != null) e.absolute = boxAt(n); }
+  if (n.absolute) { e.position = 'absolute'; if (n.x != null) e.absolute = boxAt(n, up); }
   // how it follows its parent's size where no auto layout places it (snapshot 0.61.0 on): a ring stretched round its box
   if (n.constraints) { const [h, v] = n.constraints.toLowerCase().split('/'); e.constraints = { horizontal: h, vertical: v }; }
   // a corner bound to a token is said by it even at 0; per corner, a bound corner's token beside the others' numbers
@@ -480,7 +483,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     const e = element(node, parent == null ? null : idOf(parent), known, up, axes, !!turned && turned.has(idOf(segs)), kinds);
     const inInstance = segs.slice(0, -1).some((_, i) => (nodeAt.get(keyOf(segs.slice(0, i + 1))) || {}).type === 'INSTANCE');
     const place = (e, inInstance) => {
-      if (up && !up.layout && !inInstance && !e.absolute && node.x != null) e.absolute = boxAt(node);
+      if (up && !up.layout && !inInstance && !e.absolute && node.x != null) e.absolute = boxAt(node, up);
       // and inside an instance, a layer its component places in a frame keeps no constraints either: like its position, an
       // instance cannot override them (figma-fact: no-nested-position-override), so they are the component's, and code reads
       // none there (one placed absolutely in an auto layout keeps them, with the position it states)
@@ -512,12 +515,8 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     place(e, inInstance);
     // (a group's child: Figma states its point in the frame that holds the group, its box the group's; the group's own
     // point kept beside it, for an instance drawn open, where the group is a frame of its own: ownInsides)
-    // (mirrored: an axis whose point boxAt took from the snapshot's `visual` is in the group's box already, and the
-    // group's own point is its visible edge, boxAt's, never its transform's origin)
-    if (outside && outside.absolute && up && up.type === 'GROUP' && up.x != null) {
-      const g = boxAt(up), seen = (axis) => node.flip === axis && !!node.visual && node.visual[axis] != null;
-      outside.group = { x: seen('x') ? 0 : g.x, y: seen('y') ? 0 : g.y };
-    }
+    // (every layer's point is its box's near edges in that frame, boxAt's, so the group's own point is its box's too)
+    if (outside && outside.absolute && up && up.type === 'GROUP' && up.x != null) outside.group = boxAt(up);
     if (outside && (outside.absolute || outside.constraints)) aside.set(idOf(segs), outside);
     // a line along its box (a divider, spec.cjs boxOnly) carries no paths where to-figma draws it as its line (a graphic
     // of no height, or no width, along that axis, that no icon names): the box and its stroke say it, as before 0.86.0,

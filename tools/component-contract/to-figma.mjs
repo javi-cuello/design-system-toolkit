@@ -1614,7 +1614,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // placed at a point and sized, then how it follows its parent's size, once its parent has its own: a constraint
   // set while the parent was still shrinking to hug what it holds stretched the part past nothing, and Figma
   // flipped it (a focus ring mirrored, off its box)
-  const toPlace = [], groupX = new Map();
+  const toPlace = [];
   // a size Figma hugs at while holding only layers placed out of its flow (derive's hugHeld): drawn fixed at it while
   // its layers are added (a hugging frame takes the size of a layer in its flow, and keeps it once that layer is placed
   // absolutely: figma-fact:hug-follows-flow-child), then hugging again once they are all placed, before they are sized
@@ -2348,8 +2348,6 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (e.flip === 'x' && e.rotation && 'relativeTransform' in n) { const t = e.rotation * Math.PI / 180; try { n.relativeTransform = [[-Math.cos(t), Math.sin(t), n.x], [Math.sin(t), Math.cos(t), n.y]]; } catch { missing.add(`${e.name || id} (its mirror)`); } }
       if (e.flip && !e.rotation && 'relativeTransform' in n) { try { n.relativeTransform = e.flip === 'x' ? [[-1, 0, n.x + n.width], [0, 1, n.y]] : [[1, 0, n.x], [0, -1, n.y + n.height]]; } catch { missing.add(`${e.name || id} (its mirror)`); } }
       if (e.modes) setModes(n, e, id);
-      // (a mirrored, turned layer's x is stated in the box of the group holding it: that group's own x, kept for placeOf)
-      if (id !== 'root' && e.flip === 'x' && e.rotation && variant.anatomy[e.parent].group) groupX.set(n, (variant.anatomy[e.parent].absolute || {}).x || 0);
       if (id !== 'root' && (e.absolute || e.constraints)) toPlace.push([n, e]);
       nodes[id] = n;
     }
@@ -2479,12 +2477,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const c = e.constraints || {}, up = frameOf(n), at = e.absolute;
     const x = c.horizontal === 'center' && P.fromCode ? Math.round((up.width - n.width) / 2) : c.horizontal === 'max' && at.end != null ? up.width - at.end - n.width : at.x;
     const y = c.vertical === 'center' && P.fromCode ? Math.round((up.height - n.height) / 2) : c.vertical === 'max' && at.bottom != null ? up.height - at.bottom - n.height : at.y;
-    // a layer mirrored across x and turned: its x is its turned box's near edge (the snapshot's `visual`, in the box of the
-    // group holding it, whose own point is added), its y the matrix's origin; the origin's x is that edge less the least the
-    // matrix's own x reaches over the box
-    if (e.flip === 'x' && e.rotation) {
-      const t = e.rotation * Math.PI / 180;
-      return [x + (n.parent && n.parent.type === 'GROUP' ? groupX.get(n) || 0 : 0) - (Math.min(0, -Math.cos(t) * n.width) + Math.min(0, Math.sin(t) * n.height)), y];
+    // a turned layer's point is its box's near edges, as the snapshot's absolute bounding box says them (one rule for both
+    // axes, in the frame holding it): the matrix's origin is that edge less how far the turned box reaches before it
+    // (the matrix of a turn r, a mirror across x first where there is one, over the layer's size)
+    if (e.rotation && !P.fromCode) {
+      const t = e.rotation * Math.PI / 180, a = e.flip === 'x' ? -Math.cos(t) : Math.cos(t), b = e.flip === 'x' ? Math.sin(t) : -Math.sin(t), c = Math.sin(t), d = Math.cos(t);
+      return [x - (Math.min(0, a * n.width) + Math.min(0, c * n.height)), y - (Math.min(0, b * n.width) + Math.min(0, d * n.height))];
     }
     // a mirrored layer's x (or y) is its matrix's origin, its box's far edge
     return [e.flip === 'x' && !e.rotation ? x + n.width : x, e.flip === 'y' && !e.rotation ? y + n.height : y];
