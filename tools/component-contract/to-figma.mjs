@@ -1379,7 +1379,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       for (const m of named1 || sets) {
         // a collection none of whose variables is published cannot be reached by a key from another file
         const hint = (m.key && cols[m.key]) || null;
-        laterModes.push({ id, a, val, m, hint, byName: !!named1, said: hint ? `${e.name || id} (its mode ${m.collection}: ${val})` : m.key ? `${e.name || id} (its mode ${m.collection}: ${val}, not reached)` : `${e.name || id} (its mode ${m.collection}: ${val}; the collection publishes no variable, and none it binds is of it, so another file cannot set it)` });
+        laterModes.push({ id, a, val, m, hint, byName: !!named1, others: named1 ? sets.map((x) => x.collection).filter((x) => x !== m.collection) : [], said: hint ? `${e.name || id} (its mode ${m.collection}: ${val})` : m.key ? `${e.name || id} (its mode ${m.collection}: ${val}, not reached)` : `${e.name || id} (its mode ${m.collection}: ${val}; the collection publishes no variable, and none it binds is of it, so another file cannot set it)` });
       }
     }
   };
@@ -1423,7 +1423,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // collection, and one mode of it, answering, never the first of two. Of two of that name its layers bind, the one
   // holding the mode, else the one the tokens' key reaches; a mode the collection does not hold, said with the ones it does)
   const setLaterModes = async (at, gone) => {
-    for (const { id, a, val, m, hint, said, clear, byName } of laterModes.splice(0)) {
+    for (const { id, a, val, m, hint, said, clear, byName, others } of laterModes.splice(0)) {
       // (the layer as it is now: a sibling's props set since may have rebuilt it; gone, said, never its parent set)
       const n = at(id);
       if (!n) { gone(id); continue; }
@@ -1470,6 +1470,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!modes.length) { fail(`${c.name} holds no mode ${m ? want : val}; it holds ${c.modes.map((x) => x.name).join(', ') || 'none'}`); continue; }
       if (modes.length > 1) { fail(`two modes answer to ${val}`); continue; }
       // (a failure another variant said in the same words stays: nothing set here takes one back)
+      // (the collection the library set, named: its siblings on the axis the layer's main brought, a variant it was made from
+      // holding other modes, are cleared, so the layer holds the one the library does)
+      if (byName) for (const cid of Object.keys(n.explicitVariableModes || {})) { if (cid === c.id) continue; const col = await read(`the collection ${cid}`, () => figma.variables.getVariableCollectionByIdAsync(cid)); if (col && (others || []).includes(col.name)) { try { n.clearExplicitVariableModeForCollection(col); } catch (x) { fail(String(x?.message ?? x)); } } }
       try { if (!hasMode(n, c, modes[0])) n.setExplicitVariableModeForCollection(c, modes[0].modeId); } catch (x) { fail(x?.message ?? x); continue; }
       // (two of that name: which one was set is said, as a reader of the layer's modes by name cannot tell them apart)
       if (shared) fail(`two collections share the name ${c.name}: set on ${c === keyed ? 'the one the tokens\' key reaches' : moved ? 'the one the library\'s own component sets use' : 'the one its layers bind'}`);

@@ -3697,6 +3697,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     binds = ['C:2', 'C:9'];
     out = await drawn({ ...c, anatomy: { ...c.anatomy, i: { ...c.anatomy.i, modes: { tone: 'link' }, modeIn: { tone: 'Hidden helper' } } } }, { modes: tri });
     ok('…a named collection the tokens do not hold is set by its name alone, the axis\'s others left', modesSet.join() === 'C:9 C:9:Link', [modesSet, out.missing]);
+    // (2026-12-09: the instance made from its main already holds the axis's other collections' modes, a default's: cleared, so the layer holds the one the library set)
+    hostModes = { 'C:2': 'C:2:Default', 'C:3': 'C:3:Default' };
+    out = await drawn({ ...c, anatomy: { ...c.anatomy, i: { ...c.anatomy.i, modes: { tone: 'link' }, modeIn: { tone: 'Hidden helper' } } } }, { modes: tri });
+    hostModes = {};
+    ok('…and the others the layer holds on that axis are cleared, the named one set', modesSet.includes('clear C:2') && modesSet.includes('clear C:3') && modesSet.includes('C:9 C:9:Link'), [modesSet, out.missing]);
     figma.variables.importVariableByKeyAsync = importVar0; binds = ['C:h', 'C:x'];
     collections = { 'C:h': col('C:h', 'Colour helper', 'Link'), 'C:x': col('C:x', 'Colour helper', 'Link') };
     out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour helper', names: { link: 'Link' } }] } });
