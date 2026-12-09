@@ -453,9 +453,6 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       refuse(k, v);
       fixing(k, v);
       vals[k] = v;
-      // (a layer's place is its matrix's origin, as Figma's: either written, the other follows)
-      if (Array.isArray(vals.relativeTransform) && (k === 'x' || k === 'y')) vals.relativeTransform = vals.relativeTransform.map((row, i) => (i === (k === 'x' ? 0 : 1) ? [row[0], row[1], v] : row));
-      if (k === 'relativeTransform' && Array.isArray(v)) { vals.x = v[0][2]; vals.y = v[1][2]; written.add('x'); written.add('y'); }
       // (fills set on a layer that carries a colour style detach it, as Figma's do)
       if (k === 'fills' && vals.fillStyleId) { vals.fillStyleId = ''; written.add('fillStyleId'); }
       // (an auto layout's sizing said either way, as Figma keeps it: layoutSizing* is the shorthand for the axis's mode,
