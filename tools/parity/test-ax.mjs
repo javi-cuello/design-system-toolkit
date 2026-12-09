@@ -133,6 +133,20 @@ try {
     const { rows } = await at('<button tabindex="-1">Save</button>', 'button');
     // covers kb: code-a11y.keyboard-access-and-modified-clicks.1
     ok('a button taken out of the Tab order is unreachable: a row axe has no rule for', rules(rows) === 'unreachable', JSON.stringify(rows));
+    {
+      // (2026-12-09: a file input hidden and out of the order, opened by a visible Upload button, read never reached)
+      const { rows: proxy } = await at('<button>Upload</button><input type="file" tabindex="-1" style="position:absolute;width:1px;height:1px;opacity:0">', null);
+      ok('a control hidden from sight and taken out of the order is a proxy\'s, reached through the button: no row', proxy.every((r) => r.rule !== 'unreachable'), JSON.stringify(proxy));
+      // (2026-12-09: Tab in an open menu closes it and hands focus back to its trigger; the controls after it were "never reached")
+      const menu = '<button id="t">Menu</button><div id="m"><button>One</button></div><button>After</button>'
+        + '<script>document.getElementById("m").addEventListener("keydown", (e) => { if (e.key === "Tab") { e.preventDefault(); document.getElementById("m").remove(); document.getElementById("t").focus(); } });</script>';
+      const { r: mr, rows: mrows } = await at(menu, null);
+      ok('one met again once (a menu Tab closes, focus handed back) does not end the walk: the control after it is reached', mrows.every((x) => x.rule !== 'unreachable') && mr.tab.length >= 3, JSON.stringify(mr.tab));
+      const trap = '<button id="a1">A</button><button id="a2">B</button><button>Out</button>'
+        + '<script>document.getElementById("a2").addEventListener("keydown", (e) => { if (e.key === "Tab") { e.preventDefault(); document.getElementById("a1").focus(); } });</script>';
+      const { rows: trows } = await at(trap, null);
+      ok('…but a trap that cycles still ends it: what it keeps out is unreachable', rules(trows) === 'unreachable', JSON.stringify(trows));
+    }
   }
   {
     const { rows } = await at('<button style="min-inline-size:0;min-block-size:0;inline-size:12px;block-size:12px;padding:0" aria-label="Close"></button><button>Save</button>', 'button');

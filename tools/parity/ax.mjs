@@ -135,22 +135,24 @@ export async function readAx(tab, scope) {
     const r = await tab.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true, arguments: [{ objectId: result.objectId }],
       functionDeclaration: `function (scope) { const pathIn = ${pathIn}; return { path: pathIn(this, scope), text: (this.innerText || '').replace(/\\s+/g, ' ').trim(),
         group: this.type === 'radio' && this.name ? 'radio:' + this.name + ':' + (this.form ? pathIn(this.form, document.body) : '') : null,
+        proxied: (() => { if (!(this.getAttribute && /^-\\d+$/.test((this.getAttribute('tabindex') || '').trim()))) return false; const b = this.getBoundingClientRect(), cs = getComputedStyle(this); return b.width <= 1 || b.height <= 1 || cs.opacity === '0' || cs.visibility === 'hidden' || cs.clipPath === 'inset(50%)' || /rect\\(0/.test(cs.clip); })(),
         aria: this.hasAttribute && this.hasAttribute('role') && !/^(INPUT|SELECT|OPTION|TEXTAREA)$/.test(this.tagName) ? [...this.attributes].map((a) => a.name).filter((a) => a.startsWith('aria-')) : null }; }` });
-    const { path, text, group, aria } = r.result.value || {};
+    const { path, text, group, aria, proxied } = r.result.value || {};
     const states = Object.fromEntries(STATES.filter((s) => s in props).map((s) => [s, stateOf(props[s])]));
-    read.push({ path, role: ROLE_OF[n.role.value] || n.role.value, name: (n.name && n.name.value) || '', text: text || '', states, focusable: props.focusable === true, ...(group && { group }), ...(aria && { aria }) });
+    read.push({ path, role: ROLE_OF[n.role.value] || n.role.value, name: (n.name && n.name.value) || '', text: text || '', states, focusable: props.focusable === true, ...(group && { group }), ...(aria && { aria }), ...(proxied && { proxied }) });
   }
   return { nodes: read };
 }
 
 /* In the page: the element focus is on, its place under the scope (null outside it), its place in the scope's document
-   order and whether the tree hides it; `end` where focus left the page or came round to one already met. */
+   order and whether the tree hides it; `end` where focus left the page, `again` where it came round to one already met. */
 function activeIn(scopeSel, pathSrc) {
   const pathIn = new Function(`return ${pathSrc}`)();
   let a = document.activeElement;
   while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
   const seen = window.__axSeen || (window.__axSeen = new WeakSet());
-  if (!a || a === document.body || a === document.documentElement || seen.has(a)) return { end: true };
+  if (!a || a === document.body || a === document.documentElement) return { end: true };
+  if (seen.has(a)) return { again: true };
   seen.add(a);
   const scope = document.querySelector(scopeSel);
   // (in the light DOM, the element itself or the outermost host whose shadow holds it)
@@ -191,9 +193,14 @@ export async function tabOrder(tab, scope) {
   if (!start) return { stops: [], ahead: [] };
   const stops = start.own ? [start.own] : [];
   try {
-    for (let i = 0; i < Math.min(400, start.max); i++) {
+    // (one already met ends the walk only twice running: Tab in an open menu closes it and hands focus back to its
+    // trigger, and the next press goes on past it; a trap that cycles meets only met ones, 2026-12-09: a sidebar's
+    // open menus left every control after the trigger "never reached")
+    for (let i = 0, again = 0; i < Math.min(400, start.max); i++) {
       await key('keyDown'); await key('keyUp');
       const a = await tab.evaluate(`(${activeIn})(${JSON.stringify(scope)}, ${JSON.stringify(String(pathIn))})`);
+      if (a.again) { if (++again >= 2) break; continue; }
+      again = 0;
       if (a.end || a.out) break;
       if (a.before) continue;
       stops.push({ path: a.path, dom: a.dom, hidden: a.hidden });
@@ -328,7 +335,9 @@ export function judge(read, block, combo = {}, aside = null) {
   // (a native control's own parts, in its user-agent shadow root, are reached where the control is: focus stays on it)
   for (const n of nodes) { const h = voidHost(n.path); if (h && reached.has(h)) reached.add(n.path); }
   const byRole = new Map();
-  for (const n of nodes.filter((x) => x.focusable && x.states.disabled !== true && widgets.has(x.role))) {
+  // (a control its author took out of the order, tabindex -1, and hid from sight is a proxy's: a file input a visible
+  // Upload button opens is reached through that button, 2026-12-09; one in sight with tabindex -1 is still owed a stop)
+  for (const n of nodes.filter((x) => x.focusable && !x.proxied && x.states.disabled !== true && widgets.has(x.role))) {
     // (a composite widget's item with no context inside the scope, a tab rendered alone: its roving tabindex is its
     // container's to give, judged in the container's render)
     if (composite.has(n.role) && !contextIn(n.path) && (reached.has(n.path) || outside(n.path, n.role, 'unreachable', `a focusable ${n.role} Tab never reaches`, RULES.unreachable))) continue;
