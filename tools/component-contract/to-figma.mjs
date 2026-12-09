@@ -1300,7 +1300,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const names = new Set();
   // (and the variables the library's set binds its stroke's weight to, setStroke's `bound`)
   for (const t of ((P.setSize || {}).stroke || {}).bound || []) if (typeof t === 'string') names.add(t);
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && (t.includes('/') || (K.vars && t in K.vars))) names.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && (t.includes('/') || (K.vars && t in K.vars))) names.add(t);
   // in the library's own file, each variable its own component binds, by name: the one to draw with, over the snapshot's
   // key, which can name another variable of that name (two collections of one name, from two copies of a library)
   // and, where it is hidden from publishing, one no import reaches
@@ -1888,6 +1888,21 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   // a value the contract gives a layer inside an instance, set only where the instance draws another: a value it
   // already draws is no override
+  // a variable the layer already binds that is the one the contract names, or another of its name that holds the same value
+  // in the layer's modes (the file holds the library's tokens twice, a main binding its own library's `Spacing` copy where the
+  // drawing binds the `🌮 Spacing` one): the library made no override there, and one written would be one it never had
+  // (unless its part names the collection, and the layer's is another: that is the override)
+  const sameVar = async (n, curId, v) => {
+    if (!curId || !v) return false;
+    if (curId === v.id) return true;
+    const o = await read(`the variable ${curId} bound on ${n.name}`, () => figma.variables.getVariableByIdAsync(curId));
+    if (!o || o.name !== v.name) return false;
+    // (a part that names the collection its token is of (`held`) says an override that moves a layer from one collection to another)
+    const want = held && typeof held[v.name] === 'string' ? held[v.name] : null;
+    if (want) { const col = await collectionOf(o.name, o); if (!col || col.name !== want) return false; }
+    const a = o.resolveForConsumer(n), b = v.resolveForConsumer(n);
+    return a.resolvedType === b.resolvedType && JSON.stringify(a.value) === JSON.stringify(b.value);
+  };
   const boundTo = (paints) => (Array.isArray(paints) && paints[0] && paints[0].boundVariables && paints[0].boundVariables.color ? paints[0].boundVariables.color.id : null);
   // a paint the contract names on a layer inside an instance is set even where the main already has it: the library
   // read it as an override (set there by hand), and one left unset reads back as no override, so as the part gone
@@ -1941,12 +1956,22 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // layer the drawing makes takes it (paints), else the layer's own left as it is, said, never a solid painted grey)
   const paintIf = async (n, field, token, force = false) => { if (token === P.cleared) { if (field in n && n[field].length) n[field] = []; return; } if (typeof token !== 'string' || !(field in n)) return;
     if (/^IMAGE/.test(token)) { const img = await paints(token, n); if (img.length) n[field] = img; return; }
-    const v = await V(token); if (v && boundTo(n[field]) === v.id) { if (!force) return; n[field] = [{ type: 'SOLID', color: { r: 1, g: 0, b: 1 } }]; } n[field] = [await solid(token)]; };
+    const v = await V(token); if (v && await sameVar(n, boundTo(n[field]), v)) { if (!force) return; n[field] = [{ type: 'SOLID', color: { r: 1, g: 0, b: 1 } }]; } n[field] = [await solid(token)]; };
   // an instance's own layout where the design overrides it there (a pill's content centred in one block): its
   // alignment, gap and padding, on the auto layout its component gives it; a frame inside a placed instance too
   // (`inside`), whose layout the contract states as walked (a resize handle's frame padded 2.5 at its bottom, read back 2)
+  // (a raw number where a variable is bound differs, though the number is the same: the library overrode the binding
+  // with it, an icon's `space/0` padding set to a literal 0, which a drawing that kept the binding holds no override
+  // of; a reading from code states numbers, never bindings, so there the binding stands)
+  const differs = async (n, f, t) => { const v = await V(t); const on = n.boundVariables && n.boundVariables[f]; if (v) return !(on && await sameVar(n, on.id, v)); const raw = typeof t === 'number' ? t : K.values && K.values[t]; return raw == null || n[f] !== raw || (typeof t === 'number' && !!on && !P.fromCode); };
+  const SIDES = [['top', 'paddingTop'], ['end', 'paddingRight'], ['bottom', 'paddingBottom'], ['start', 'paddingLeft']];
+  // the padding of a frame with no auto layout (derive's `padding`, the sides bound to a token): Figma keeps it there,
+  // read back from the frame as the library holds it
+  const padNone = async (n, e) => { if (e.padding && n.layoutMode === 'NONE') for (const [side, f] of SIDES) if (e.padding[side] != null && f in n && await differs(n, f, e.padding[side])) await num(n, f, e.padding[side]); };
   const layoutOver = async (n, e, inside = false) => {
-    if ((n.type !== 'INSTANCE' && !inside) || !e.layout || !n.layoutMode || n.layoutMode === 'NONE') return;
+    if (n.type !== 'INSTANCE' && !inside) return;
+    if (n.layoutMode === 'NONE') { await padNone(n, e); return; }
+    if (!e.layout || !n.layoutMode) return;
     // only what differs from what the instance already has: a value written again would stand as an override where the
     // design made none, and a raw number over a bound token would lose the token
     const dir = e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
@@ -1958,20 +1983,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // component's last. Only that way: a contract that says none cannot tell false from a walk before the snapshot
     // recorded stacking (0.62.0), so a component's own first-on-top is left as it is)
     if (e.layout.firstOnTop && 'itemReverseZIndex' in n && !n.itemReverseZIndex) { try { n.itemReverseZIndex = true; } catch (err) { missing.add(`${n.name}'s first layer on top (refused: ${String(err && err.message || err).split('\n')[0]})`); } }
-    // (a raw number where a variable is bound differs, though the number is the same: the library overrode the binding
-    // with it, an icon's `space/0` padding set to a literal 0, which a drawing that kept the binding holds no override
-    // of; a reading from code states numbers, never bindings, so there the binding stands)
-    const differs = async (f, t) => { const v = await V(t); const on = n.boundVariables && n.boundVariables[f]; if (v) return !(on && on.id === v.id); const raw = typeof t === 'number' ? t : K.values && K.values[t]; return raw == null || n[f] !== raw || (typeof t === 'number' && !!on && !P.fromCode); };
-    if (e.layout.gap != null && await differs('itemSpacing', e.layout.gap)) await num(n, 'itemSpacing', e.layout.gap);
+    if (e.layout.gap != null && await differs(n, 'itemSpacing', e.layout.gap)) await num(n, 'itemSpacing', e.layout.gap);
     const pad = e.layout.padding || {};
-    for (const [side, f] of [['top', 'paddingTop'], ['end', 'paddingRight'], ['bottom', 'paddingBottom'], ['start', 'paddingLeft']]) if (pad[side] != null && await differs(f, pad[side])) await num(n, f, pad[side]);
+    for (const [side, f] of SIDES) if (pad[side] != null && await differs(n, f, pad[side])) await num(n, f, pad[side]);
   };
   // a placed layer's own look where the design overrides it there (a focus ring's stroke on a placed checkbox, a field's
   // bottom border on a menu's inner box): its stroke's weights, side by side, and where it is drawn, its corners, its
   // shadow and whether it clips, each only where it differs from what the layer already has. A stroke's colour alone
   // left the main's weight (a 2 px focus read back 1, one bottom side read back all four)
   // (a token named that the drawing neither reaches nor has a value for is never the same: num says it)
-  const sameNum = async (n, f, t) => { const v = await V(t); if (v) return !!(n.boundVariables && n.boundVariables[f] && n.boundVariables[f].id === v.id); const raw = typeof t === 'number' ? t : K.values && K.values[t]; return raw == null ? typeof t !== 'string' : n[f] === raw; };
+  const sameNum = async (n, f, t) => { const v = await V(t); if (v) return !!(n.boundVariables && n.boundVariables[f] && await sameVar(n, n.boundVariables[f].id, v)); const raw = typeof t === 'number' ? t : K.values && K.values[t]; return raw == null ? typeof t !== 'string' : n[f] === raw; };
   // (an instance as walked (plan's `walked`) that says none does not clip: the walk records every clip; one whose clip
   // derive's ownGlyph folded in (plan's `folded`) clips)
   // whether a placed layer clips, where the contract says (hidden, or UNCLIPPED's visible) and it differs: a reading from
@@ -1981,7 +2002,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // it differs, as its other looks are, a value written again standing as an override the design never made; unsaid, its
   // component's stands (a token's percent compared as num draws it, a fraction; compared at the two decimals the walk
   // records an opacity to, so a part at 0.333 read 0.33 is the same, never overridden to what the library never set)
-  const opacityOver = async (n, e) => { if (e.opacity == null || !('opacity' in n)) return; const v = await V(e.opacity); const at2 = (x) => Math.round(x * 100); const has = v ? !!(n.boundVariables && n.boundVariables.opacity && n.boundVariables.opacity.id === v.id) : at2(typeof e.opacity === 'number' ? e.opacity : ((K.values || {})[e.opacity] ?? NaN) / 100) === at2(n.opacity); if (!has) await num(n, 'opacity', e.opacity); };
+  const opacityOver = async (n, e) => { if (e.opacity == null || !('opacity' in n)) return; const v = await V(e.opacity); const at2 = (x) => Math.round(x * 100); const has = v ? !!(n.boundVariables && n.boundVariables.opacity && await sameVar(n, n.boundVariables.opacity.id, v)) : at2(typeof e.opacity === 'number' ? e.opacity : ((K.values || {})[e.opacity] ?? NaN) / 100) === at2(n.opacity); if (!has) await num(n, 'opacity', e.opacity); };
   const lookOver = async (n, e) => {
     const b = e.border;
     clearedLook(n, { border: b }, P.cleared);
@@ -2017,8 +2038,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // style, 2026-12-01); not a nested instance, whose style is its own component's
   const unstyleOpen = (n, e) => { if (e.fillStyle === undefined && e.kind !== 'instance' && n.type !== 'INSTANCE' && 'fillStyleId' in n && typeof n.fillStyleId === 'string' && n.fillStyleId) toFill.push([n, { id: '' }, 'an open layer\'s colour style']); };
   const override = async (n, e) => {
-    await layoutOver(n, e, true);
+    // (the swap first: a layout written before it lands on the old main, then the new main's own values show through it)
     if (e.kind === 'instance' && e.component && n.type === 'INSTANCE') { await swapTo(n, e); await withProps(n, e); }
+    await layoutOver(n, e, true);
     if (e.kind === 'text' && n.type === 'TEXT') {
       await paintIf(n, 'fills', e.color);
       const words = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
@@ -2381,6 +2403,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // a vector drawn with its own paths at a size that is not theirs (a variant's larger dot): sized to it, which
         // scales its paths
         else if (n.type === 'VECTOR' && e.paths && px(e.width) > 0 && px(e.height) > 0 && (apart(px(e.width), n.width) || apart(px(e.height), n.height))) n.resize(px(e.width), px(e.height));
+        await padNone(n, e);
         // (a line has no fill to show: Figma offers it none)
         if (n.type !== 'LINE') {
           n.fills = e.background && e.background !== P.cleared ? await paints(e.background, { place: { variant: cellOf(variant.name), ...contractPath(variant.anatomy, id) } }) : [];
@@ -3184,7 +3207,7 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
     return Object.entries(e.with || {}).filter(([k, v]) => typeof v === 'string' && (!typed || typed.has(low(bareProp(k))))).map(([, v]) => v);
   };
   const vars = new Set();
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
   // (and the variables the library's set binds its stroke's weight to, as arrangementOf gives the set: setStroke's `bound`)
   for (const t of ((set && set.stroke) || {}).bound || []) if (isVar(t)) vars.add(t);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)

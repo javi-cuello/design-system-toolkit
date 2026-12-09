@@ -90,6 +90,11 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (n.wrap) { e.layout.wrap = true; if (n.crossGap != null) e.layout.crossGap = b.crossGap ?? n.crossGap; }
     // canvas stacking first on top (snapshot 0.62.0 on): which of two overlapping children paints over the other
     if (n.firstOnTop) e.layout.firstOnTop = true;
+  } else if (Array.isArray(b.pad) && b.pad.some((t) => typeof t === 'string')) {
+    // no auto layout, a padding the walk records only by its tokens: Figma keeps a frame's padding where its layout is none
+    // (probed 2026-12-09), so each bound side is said, the others not (a cross glyph's frame bound at its two sides)
+    e.padding = {};
+    for (const [i, k] of ['top', 'end', 'bottom', 'start'].entries()) if (typeof b.pad[i] === 'string') e.padding[k] = b.pad[i];
   }
   if (n.sizing) {
     // a node turned a quarter keeps its own width and height (n.w, n.h: 169 by 16) while its parent lays out its turned

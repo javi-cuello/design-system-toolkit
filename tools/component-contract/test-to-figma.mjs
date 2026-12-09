@@ -1383,7 +1383,7 @@ delete globalThis.figma;
   const src = toFigmaSource();
   const lineOf = (name) => src.split('\n').find((l) => new RegExp(`^\\s*const ${name} = async \\(`).test(l));
   const vars = { 'Opacity/disabled': { id: 'V:dis' } }, set = [];
-  const opacityOver = lineOf('opacityOver') && new Function('V', 'K', `${lineOf('num').trim()} ${lineOf('opacityOver').trim()} return opacityOver;`)(async (t) => vars[t] || null, { values: { 'Opacity/disabled': 38, 'Opacity/raw': 38 } });
+  const opacityOver = lineOf('opacityOver') && new Function('V', 'K', 'sameVar', `${lineOf('num').trim()} ${lineOf('opacityOver').trim()} return opacityOver;`)(async (t) => vars[t] || null, { values: { 'Opacity/disabled': 38, 'Opacity/raw': 38 } }, async (n, cur, v) => cur === v.id);
   const after = async (n, e) => { const node = { opacity: 1, boundVariables: {}, setBoundVariable(f, v) { set.push([f, v.id]); this.boundVariables[f] = v; }, ...n }; await opacityOver(node, e); return node; };
   // covers to-figma: opacity var-float
   ok('a kept layer\'s own opacity is set where it differs: a number, a token bound, an unbound token\'s percent as a fraction; the same, or unsaid, leaves it',
@@ -1449,15 +1449,34 @@ delete globalThis.figma;
   // written unbound; a contract read from code, whose numbers are never bindings, leaves a binding as it is
   const src = toFigmaSource();
   const lineOf = (name) => src.split('\n').find((l) => new RegExp(`^\\s*const ${name} = async \\(`).test(l));
-  const vars = { 'space/0': { id: 'V:s0' } };
-  const make = (P) => lineOf('differs') && new Function('V', 'K', 'P', 'n', `${lineOf('num').trim()} ${lineOf('differs').trim()} return { differs, num };`);
-  const node = (bound) => { const calls = []; return { calls, paddingTop: 0, boundVariables: bound ? { paddingTop: { id: bound } } : {}, setBoundVariable(f, v) { calls.push([f, v && v.id]); if (v) this.boundVariables[f] = { id: v.id }; else delete this.boundVariables[f]; } }; };
-  const at = (P, n) => make(P)(async (t) => vars[t] || null, { values: { 'space/0': 0 } }, P, n);
+  const vars = {};
+  const sameVarSrc = (src.match(/^ *const sameVar = async [\s\S]*?\n {2}\};/m) || [''])[0];
+  const make = (P) => lineOf('differs') && sameVarSrc && new Function('V', 'K', 'P', 'read', 'figma', 'held', 'collectionOf', `${lineOf('num').trim()} ${sameVarSrc} ${lineOf('differs').trim()} return { differs, num };`);
+  // a copy of a variable under another id, of its name and value (the file holds the library's tokens twice)
+  const val = (name, value) => ({ name, resolveForConsumer: () => ({ resolvedType: 'FLOAT', value }) });
+  const copies = { 'V:copy': val('space/0', 0), 'V:other': val('space/0', 4), 'V:named': val('space/025', 0) };
+  vars['space/0'] = { id: 'V:s0', ...val('space/0', 0) };
+  const node = (bound) => { const calls = []; return { calls, name: 'n', paddingTop: 0, boundVariables: bound ? { paddingTop: { id: bound } } : {}, setBoundVariable(f, v) { calls.push([f, v && v.id]); if (v) this.boundVariables[f] = { id: v.id }; else delete this.boundVariables[f]; } }; };
+  const at = (P, held = null) => make(P)(async (t) => vars[t] || null, { values: { 'space/0': 0 } }, P, (w, f) => f(), { variables: { getVariableByIdAsync: async (id) => copies[id] || null } }, held, async (name, v) => ({ name: v.collection || 'Spacing' }));
   const walked = {}, coded = { fromCode: true };
   const bound = node('V:s0'), plain = node(null), codeBound = node('V:s0');
-  const f = make(walked) && at(walked, bound), g = make(walked) && at(walked, plain), h = make(coded) && at(coded, codeBound);
-  const results = f && [await f.differs('paddingTop', 0), await f.differs('paddingTop', 'space/0'), await g.differs('paddingTop', 0), await h.differs('paddingTop', 0)];
+  const f = make(walked) && at(walked), g = make(walked) && at(walked), h = make(coded) && at(coded);
+  const results = f && [await f.differs(bound, 'paddingTop', 0), await f.differs(bound, 'paddingTop', 'space/0'), await g.differs(plain, 'paddingTop', 0), await h.differs(codeBound, 'paddingTop', 0)];
   if (f) await f.num(bound, 'paddingTop', 0);
+  const dups = f && [await f.differs(node('V:copy'), 'paddingTop', 'space/0'), await f.differs(node('V:other'), 'paddingTop', 'space/0'), await f.differs(node('V:named'), 'paddingTop', 'space/0')];
+  copies['V:copy'].collection = 'Spacing'; vars['space/0'].collection = '🌮 Spacing';
+  const named = at(walked, { 'space/0': '🌮 Spacing' }), same = at(walked, { 'space/0': 'Spacing' });
+  const byCol = [await named.differs(node('V:copy'), 'paddingTop', 'space/0'), await same.differs(node('V:copy'), 'paddingTop', 'space/0')];
+  ok('a copy of the token in another collection than the one the part names is an override (moved from one collection to another); in the one it names, none',
+    JSON.stringify(byCol) === '[true,false]', byCol);
+  ok('a variable bound that is another copy of the token (its name, its value in the layer\'s modes) is no override; another value or another name is',
+    !!f && JSON.stringify(dups) === '[false,true,true]', dups);
+  // the padding of a frame with no auto layout: only the sides it names, only where the layer differs, only where no layout flows
+  const written = [];
+  const padNone = lineOf('padNone') && new Function('differs', 'num', 'SIDES', `${lineOf('padNone').trim()} return padNone;`)(async (n, field, t) => n[field] !== t, async (n, field, t) => { written.push([field, t]); n[field] = t; }, [['top', 'paddingTop'], ['end', 'paddingRight'], ['bottom', 'paddingBottom'], ['start', 'paddingLeft']]);
+  if (padNone) { await padNone({ layoutMode: 'NONE', paddingRight: 0, paddingLeft: 'space/025' }, { padding: { end: 'space/025', start: 'space/025' } }); await padNone({ layoutMode: 'HORIZONTAL', paddingRight: 0 }, { padding: { end: 'space/025' } }); await padNone({ layoutMode: 'NONE', paddingRight: 0 }, {}); }
+  ok('a frame with no auto layout is given the sides its contract binds where they differ; one that flows, or a contract with none, is left',
+    !!padNone && JSON.stringify(written) === '[["paddingRight","space/025"]]', written);
   // covers to-figma: var-float
   ok('a raw number where a variable is bound differs, and is written unbound; the same variable, or the same number unbound, does not; a reading from code keeps the binding',
     !!f && JSON.stringify(results) === '[true,false,false,false]' && !bound.boundVariables.paddingTop && JSON.stringify(bound.calls) === '[["paddingTop",null]]', results);

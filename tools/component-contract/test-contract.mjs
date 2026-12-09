@@ -1087,6 +1087,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 }
 
 
+// a frame with no auto layout whose padding is bound keeps it (Figma holds a frame's padding there): each bound side is said
+{
+  const v = { name: 'Size=Large', id: '9:1', type: 'COMPONENT', w: 12, h: 12, layout: 'NONE', sizing: 'FIXED/FIXED', bindings: { pad: [null, 'space/025', null, 'space/025'] }, children: [] };
+  const root = derive({ name: 'Cross', id: '9:0', props: { Size: ['Large'] }, variants: [v] }).anatomy.root;
+  // covers derive: padding var-float
+  ok('a frame with no auto layout says the sides its padding binds, and no layout', root.layout === undefined && JSON.stringify(root.padding) === JSON.stringify({ end: 'space/025', start: 'space/025' }), root);
+}
+
+
 {
   // a placed instance's own styling equal to its component's root, at the instance's props, is the component's
   const button = { component: 'Button', props: { size: { type: 'enum', values: ['sm', 'lg'], figmaValues: ['Sm', 'Lg'], default: 'sm', figma: 'Size' } },
