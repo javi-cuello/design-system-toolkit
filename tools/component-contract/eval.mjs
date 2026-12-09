@@ -2177,13 +2177,15 @@ export function exitOnSignals(run = null, proc = process) {
   for (const [sig, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]]) proc.on(sig, () => { try { if (run && run.kill) run.kill('SIGTERM'); } catch { /* gone */ } proc.exit(128 + n); });
 }
 
-/* The ports a run's service must not take: every registered project's, under this run's projects root and the default
-   one (the login item serves the default root's), and every running service's but a test's. A registered service
-   restarting has nothing listening for a few seconds, and a run that took its port then would leave it failing to bind
-   until the run ends. `projects` and `list` are the tests'. */
+/* The ports a run's service must not take: every running service's but a test's, and every always-on project's (one
+   whose block says `publish`), under this run's projects root and the default one (the login item serves the default
+   root's): an always-on service restarting has nothing listening for a few seconds, and a run that took its port then
+   would leave it failing to bind until the run ends. Any other project's dashboard runs on demand (dashboards.mjs), so
+   its port is free while it is stopped; opened during the run, it says its port is held. `projects` and `list` are
+   the tests'. */
 export function claimedPorts(projects = req('../snapshot/projects.cjs'), list = null) {
   const out = new Set();
-  const read = () => { for (const h of projects.homes()) { const w = projects.layout(null, h.name); if (w && !w.error && w.port) out.add(Number(w.port)); } };
+  const read = () => { for (const h of projects.homes()) { const w = projects.layout(null, h.name); if (w && !w.error && w.port && w.publish) out.add(Number(w.port)); } };
   read();
   const was = process.env.TOOLKIT_PROJECTS_ROOT;
   if (was !== undefined) { delete process.env.TOOLKIT_PROJECTS_ROOT; try { read(); } finally { process.env.TOOLKIT_PROJECTS_ROOT = was; } }

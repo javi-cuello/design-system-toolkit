@@ -1,6 +1,6 @@
 # Snapshot standard — how a design file reaches a project's snapshot, and how readers find it
 
-**Version 2.29.4** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
+**Version 2.29.5** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
 
 Governs the chain from a Figma file to a project's stored snapshot: the
 **plugin** (`plugins/design-system-snapshot`), the **router**
@@ -314,7 +314,7 @@ through `bin/deploy` after every build; absent, nothing is published but by
 hand. An optional `port` (9223–9232, the range the Desktop
 Bridge plugin scans) is where the figma-audit service serves the project's
 docs site and audit; the service started with `--all` serves every project
-that has one, so a new project needs no change to the service. An optional
+that has one, each started on demand and stopped when idle (a project with `publish` kept on), so a new project needs no change to the service. An optional
 `design`, whose one value is `"none"`, is a project with no Figma design
 (code only): its routing block names its repo and `"files": {}`, its phase is
 `build` or `maintenance`, every gate and closing item that reads a snapshot or

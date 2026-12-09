@@ -14,19 +14,33 @@ import http from 'node:http';
 
 export const FRONT = 9220;
 export const IDLE_MS = 10 * 60000;
+// the exit code of a dashboard that stopped because it was idle (server.mjs --idle-exit): not a crash, not a restart (0)
+export const IDLE_CODE = 75;
 
-// whether the dashboard `child` answers on `port`: its /health says its pid, so another process holding the port is not it
-export function answers(port, pid, { within = 30000, every = 300, exited = () => null } = {}) {
+/* Whether the dashboard `pid` answers on `port`, on 127.0.0.1 and on [::1]: its /health says its pid, so another
+   process holding the port is not it. The Desktop Bridge dials `localhost`, [::1] first, and a console MCP started while
+   the dashboard was stopped may hold [::1] on its port (REFERENCE.md, the port): the plugin would reach the MCP, and
+   every call through the dashboard time out, so that is a refusal naming it. A machine with no IPv6 loopback answers
+   nothing there, and is taken on 127.0.0.1 alone once `v6grace` has passed. */
+export function answers(port, pid, { within = 30000, every = 300, v6grace = 3000, exited = () => null } = {}) {
   const t0 = Date.now();
-  const ask = () => new Promise((ok) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/health', timeout: 2000 }, (res) => {
-      let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => { try { ok(JSON.parse(t).pid === pid); } catch { ok(false); } });
+  let v4at = null;
+  // the pid answering, 'other' for a process that is not a dashboard, or null for none
+  const ask = (host) => new Promise((ok) => {
+    const req = http.get({ host, port, path: '/health', timeout: 2000 }, (res) => {
+      let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => { try { ok(JSON.parse(t).pid ?? 'other'); } catch { ok('other'); } });
     });
-    req.on('timeout', () => req.destroy()); req.on('error', () => ok(false));
+    req.on('timeout', () => req.destroy()); req.on('error', () => ok(null));
   });
   return new Promise((ok, fail) => {
     const look = async () => {
-      if (await ask()) return ok(port);
+      if ((await ask('127.0.0.1')) === pid) {
+        v4at ??= Date.now();
+        const six = await ask('::1');
+        if (six === pid) return ok(port);
+        if (six != null) return fail(new Error(`[::1]:${port} is held by another process, which the Desktop Bridge dials first (a console MCP?): end it, or move this project's port (lsof -nP -iTCP@[::1]:${port} -sTCP:LISTEN)`));
+        if (Date.now() - v4at >= v6grace) return ok(port);
+      }
       const code = exited();
       if (code != null) return fail(new Error(`the dashboard on port ${port} exited (${code}) before it answered: is the port another process's? (lsof -nP -iTCP:${port} -sTCP:LISTEN)`));
       if (Date.now() - t0 >= within) return fail(new Error(`the dashboard on port ${port} did not answer in ${within / 1000} s`));
@@ -37,34 +51,50 @@ export function answers(port, pid, { within = 30000, every = 300, exited = () =>
 }
 
 // `discover()`: [{ label, data, port, publish }]; `fork(project, extraArgs)`: a child process with an IPC channel
-export function onDemand({ discover, fork, front = FRONT, idle = IDLE_MS, every = 60000, pause = 5000, ready = answers,
+export function onDemand({ discover, fork, root = null, front = FRONT, idle = IDLE_MS, every = 60000, pause = 5000, ready = answers,
   log = console.log, err = console.error }) {
   let projects = discover();
   const live = new Map(); // label → { child, up }
   const kids = new Set();
   let stopping = false;
   const start = (p) => {
-    if (live.has(p.label)) return live.get(p.label).up;
+    const was = live.get(p.label);
+    if (was) {
+      // stopping because idle: started again once it has gone, never handed out dying
+      if (was.going) return was.gone.then(() => start(p));
+      // it did not answer in time, or answered wrongly, but still runs: asked again, not refused from memory
+      if (was.failed) { was.failed = false; was.up = was.ask(); }
+      return was.up;
+    }
     const always = !!p.publish;
     const child = fork(p, always ? [] : ['--idle-exit', String(idle)]);
-    let code = null, idled = false;
-    const entry = { child };
+    let code = null, gone;
+    const entry = { child, going: false, failed: false, gone: new Promise((r) => { gone = r; }) };
     live.set(p.label, entry); kids.add(child);
     child.on('error', (e) => err(`dashboard ${p.label}: ${e.message}`));
-    child.on('message', (m) => { if (m && m.idleExit) idled = true; });
+    child.on('message', (m) => { if (m && m.idleExit) entry.going = true; });
     child.on('exit', (c, signal) => {
       code = c ?? signal; kids.delete(child);
       if (live.get(p.label) === entry) live.delete(p.label);
+      gone();
       if (stopping) return;
-      if (idled) return log(`dashboard ${p.label} idle: stopped, port ${p.port} free`);
+      if (c === IDLE_CODE) return log(`dashboard ${p.label} idle: stopped, port ${p.port} free`);
       // always on: back after a pause; on demand: only a restart onto changed files (exit 0) comes back, a clash or a
       // crash waits for the next open, which says why
       if (!always && c !== 0) return err(`dashboard ${p.label} on ${p.port} exited (${code}); it starts again when opened`);
       err(`dashboard ${p.label} on ${p.port} exited (${code}); starting it again in ${pause / 1000} s`);
       setTimeout(() => { const q = projects.find((x) => x.label === p.label); if (q && !stopping && !live.has(q.label)) start(q).catch((e) => err(e.message)); }, pause);
     });
-    entry.up = ready(p.port, child.pid, { exited: () => code });
-    entry.up.catch(() => {}); // said to whoever asked
+    entry.ask = () => {
+      const up = ready(p.port, child.pid, { exited: () => code });
+      up.catch((e) => {
+        entry.failed = true;
+        // a dashboard the plugin cannot reach ([::1] another's) holds its port for nothing: stopped, and said
+        if (/\[::1\]/.test(e.message) && code == null) child.kill();
+      });
+      return up;
+    };
+    entry.up = entry.ask();
     return entry.up;
   };
   const startAlways = () => { for (const p of projects) if (p.publish && !live.has(p.label)) start(p).catch((e) => err(e.message)); };
@@ -79,6 +109,8 @@ export function onDemand({ discover, fork, front = FRONT, idle = IDLE_MS, every 
     const host = req.headers.host || '';
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return send(res, 421, { error: 'wrong_host' });
     const url = new URL(req.url, 'http://localhost');
+    // which checkout's dashboards these are: a tool in another checkout (a worktree) asks before starting one it would refuse
+    if (url.pathname === '/checkout') return send(res, 200, { root });
     if (url.pathname === '/') {
       projects = discover();
       const rows = projects.map((p) => `<li><a href="/open/${encodeURIComponent(p.label)}">${esc(p.label)}</a> · ${p.port}${live.has(p.label) ? ' · running' : ''}</li>`).join('');
@@ -87,8 +119,10 @@ export function onDemand({ discover, fork, front = FRONT, idle = IDLE_MS, every 
     const m = url.pathname.match(/^\/(open|start)\/([^/]+)\/?$/);
     if (!m) return send(res, 404, { error: 'not_found' });
     if (m[1] === 'start' && req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-    // a start from a page on another site is refused (a plain link to /open is not: it only starts a dashboard)
+    // a start from a page on another site is refused; so is an /open a browser says another site made (an image's
+    // address), which would hold a port for nothing; one typed, bookmarked or linked from this machine's pages is not
     if (m[1] === 'start' && req.headers.origin && req.headers.origin !== `http://${host}`) return send(res, 403, { error: 'cross_origin' });
+    if (req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, { error: 'cross_site' });
     let label; try { label = decodeURIComponent(m[2]); } catch { return send(res, 400, { error: 'bad label' }); }
     projects = discover();
     const p = projects.find((x) => x.label === label);

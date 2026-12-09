@@ -62,7 +62,7 @@ import { createRequire } from "node:module";
 import { isFigmaOrigin } from "../shared/origin.mjs";
 import { kbConstant } from "../shared/kb-facts.mjs";
 import { askIdle, hold, held, inProgress, restartWhenStale } from "../shared/stale-self.mjs";
-import { onDemand } from "./dashboards.mjs";
+import { onDemand, IDLE_CODE } from "./dashboards.mjs";
 import { boundBy } from "./bound.mjs";
 import { decoder, MAX_MESSAGE } from "./frames.mjs";
 // The store's own resolver, so a stored spec becomes a tree here exactly as
@@ -149,7 +149,7 @@ const discover = () => {
 if (ALL) {
   const { fork } = await import("node:child_process");
   const passthrough = args.filter((a) => a !== "--all");
-  const service = onDemand({ discover, fork: (p, extra) => fork(fileURLToPath(import.meta.url), ["--data", p.data, "--port", String(p.port), ...passthrough, ...extra], { stdio: "inherit" }) });
+  const service = onDemand({ discover, root: resolve(HERE, "../.."), fork: (p, extra) => fork(fileURLToPath(import.meta.url), ["--data", p.data, "--port", String(p.port), ...passthrough, ...extra], { stdio: "inherit" }) });
   if (!discover().length) console.error("figma audit    no project states a port in its project block: nothing to serve yet");
   restartWhenStale(boundBy(HERE), { busy: askIdle(service.kids), exit: (code) => process.exit(code) });
   process.on("exit", () => service.stop());
@@ -1574,12 +1574,16 @@ server6.on("listening", () => {
 // (a transient service is never restarted onto new files: nothing would start it again, and its run would lose its bridge)
 const selfRestart = restartWhenStale(boundBy(HERE), { servers: [server, server6], busy: () => pending.size > 0 || plugged(), ...(TRANSIENT && { supervised: false }) });
 if (IDLE_EXIT > 0) setInterval(() => {
-  // (inProgress counts this tick's own nothing: a request in flight is held work)
-  if (Date.now() - lastAsked < IDLE_EXIT || pending.size > 0 || inProgress() > 0) return;
+  // work in progress (a held request, a plugin call, a build) moves the idle clock on, so the wait counts from its end,
+  // never from its start: a 12-minute audit stage is followed by a full idle wait before the port is let go
+  if (pending.size > 0 || inProgress() > 0) { lastAsked = Date.now(); return; }
+  if (Date.now() - lastAsked < IDLE_EXIT) return;
   console.log(`figma audit      idle ${Math.round(IDLE_EXIT / 60000)} min: stopping, port ${PORT} free until the dashboard is opened again`);
-  // the message sent before the exit, or the parent reads it as a crash and starts it again
-  try { if (process.send && process.connected) return process.send({ idleExit: true }, () => process.exit(0)); } catch { /* parent gone */ }
-  process.exit(0);
+  // its own exit code (IDLE_CODE), which the parent reads as stopped, never as a restart onto changed files (0); the
+  // message first marks it as going, so a start meanwhile waits for the exit rather than take a dying dashboard
+  const bye = () => process.exit(IDLE_CODE);
+  try { if (process.send && process.connected) return process.send({ idleExit: true }, bye); } catch { /* parent gone */ }
+  bye();
 }, Math.min(IDLE_EXIT, 30000)).unref();
 server.listen(PORT, "127.0.0.1", () => {
   // [::1] once 127.0.0.1 is held: an older copy of this service holding both is 127.0.0.1's clash, said there

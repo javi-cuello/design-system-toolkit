@@ -1031,11 +1031,11 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   ok('startService: a service answering with [::1] held by another is stopped, and the next port tried', c.r && c.r.port === 9224 && c.killed.includes(9223));
   const d = await go({ 9223: 'exits', 9224: 'clash', 9225: 'exits', 9226: 'exits' });
   ok('startService: at most three ports lost, each said, then refused', !d.r && d.spawned.length === 3 && /9223 exited.*\[::1\]:9224 is another's.*9225 exited.*no other port/.test(d.err), d.err);
-  const root = (env) => (env === 'run' ? [{ name: 'a', port: 9229 }, { name: 'b', port: null }] : [{ name: 'c', port: 9231 }]);
-  const projects = { homes: () => root(process.env.TOOLKIT_PROJECTS_ROOT ? 'run' : 'default').map((x) => ({ name: x.name })), layout: (_, n) => ({ port: [...root('run'), ...root('default')].find((x) => x.name === n).port }) };
+  const root = (env) => (env === 'run' ? [{ name: 'a', port: 9229, publish: 'cloudflare' }, { name: 'b', port: null }, { name: 'd', port: 9230 }] : [{ name: 'c', port: 9231, publish: 'cloudflare' }]);
+  const projects = { homes: () => root(process.env.TOOLKIT_PROJECTS_ROOT ? 'run' : 'default').map((x) => ({ name: x.name })), layout: (_, n) => { const x = [...root('run'), ...root('default')].find((y) => y.name === n); return { port: x.port, publish: x.publish }; } };
   const wasRoot = process.env.TOOLKIT_PROJECTS_ROOT; process.env.TOOLKIT_PROJECTS_ROOT = '/scratch-root'; // projects-path: none
   const cl = claimedPorts(projects, () => [{ port: '9227' }, { port: '9300', test: true }]);
-  ok('claimedPorts: the ports the projects claim under the run\'s root and the default one, and every running service\'s but a test\'s; the root put back', [...cl].sort().join() === '9227,9229,9231' && process.env.TOOLKIT_PROJECTS_ROOT === '/scratch-root');
+  ok('claimedPorts: the always-on (publishing) projects\' ports under the run\'s root and the default one, not an on-demand one\'s, and every running service\'s but a test\'s; the root put back', [...cl].sort().join() === '9227,9229,9231' && process.env.TOOLKIT_PROJECTS_ROOT === '/scratch-root');
   if (wasRoot === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = wasRoot;
 }
 // (re-review of 4f2afd5d9) [::1] in another's hands is a clash, said the moment the bind fails; [::1] not served for any

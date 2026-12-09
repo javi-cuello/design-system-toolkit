@@ -97,21 +97,24 @@ export const serviceFor = (auditDir) => pick(running(), auditDir);
 
 /* A project's service, started if it is stopped: the dashboards are started on demand (dashboards.mjs, server.mjs
    --all), so a tool that needs one asks the front door for it by the project's label, and then finds it as ever. */
-export async function ensureServiceFor(auditDir, { list = running, front = FRONT, projects = () => createRequire(import.meta.url)('../snapshot/projects.cjs') } = {}) {
+export async function ensureServiceFor(auditDir, { list = running, front = FRONT, root = ROOT, projects = () => createRequire(import.meta.url)('../snapshot/projects.cjs') } = {}) {
   const found = pick(list(), auditDir);
   if (found) return found;
   const contract = projects();
   const home = contract.homes().find((h) => { const w = contract.layout(null, h.name); return w && !w.error && w.audit && samePath(w.audit, auditDir); });
   if (!home) throw new Error(`no project keeps its records in ${auditDir}`);
-  const route = `/start/${encodeURIComponent(home.name)}`;
-  const j = await new Promise((ok, fail) => {
-    const req = http.request({ host: '127.0.0.1', port: front, path: route, method: 'POST', timeout: 60000 }, (res) => {
+  // asked first which checkout's dashboards it starts: one this checkout would refuse (vouch) is not started for nothing
+  const ask = (route, method) => new Promise((ok, fail) => {
+    const req = http.request({ host: '127.0.0.1', port: front, path: route, method, timeout: 60000 }, (res) => {
       let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => { try { ok(JSON.parse(t)); } catch { fail(new Error(`the dashboards front door answered ${res.statusCode}`)); } });
     });
     req.on('timeout', () => req.destroy(new Error('no answer in 60 s')));
     req.on('error', (e) => fail(e.code === 'ECONNREFUSED' ? new Error(`no dashboard serves ${home.name}, and the dashboards service (the toolkit's login item) is not running to start one: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist`) : e));
     req.end();
   });
+  const at = await ask('/checkout', 'GET');
+  if (at.root && !samePath(at.root, root)) throw new Error(`no dashboard serves ${home.name}, and the dashboards service runs the toolkit at ${at.root}, not this checkout (${root}): run this from there, or start one from here (node tools/figma-audit/server.mjs --data ${auditDir} --port <a free port in 9223–9232>)`);
+  const j = await ask(`/start/${encodeURIComponent(home.name)}`, 'POST');
   if (j.error) throw new Error(`${home.name}'s dashboard did not start: ${j.error}`);
   const s = pick(list(), auditDir);
   if (!s) throw new Error(`${home.name}'s dashboard started on port ${j.port}, and no process serving ${auditDir} is listed`);
