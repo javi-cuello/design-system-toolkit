@@ -39,7 +39,10 @@ export const LEGS = ['figma', 'self', 'second', 'browser'];
 /* The stages whose measure the ledger holds: which legs, and which count. Every other stage is "not measured" until its
    own stored source exists (coverage.mjs, the battery, the land log). */
 export const MEASURES = {
-  S1: { legs: ['figma'], count: 'same', label: 'Figma leg same', target: 95 },
+  // (S1's exit counts the library tier: Figma-refused rows set aside, each by its figma-fact, the strict share shown
+  // beside it: the person's ruling of 2026-12-08, the plan's Rulings; a ledger line from before set-asides were
+  // recorded has none, so its set-aside share is its strict one)
+  S1: { legs: ['figma'], count: 'setAside', strict: 'same', label: 'Figma leg same', target: 95 },
   S2: { legs: ['self', 'second'], count: 'strictly', label: 'self+second strict' },
   S2b: { legs: ['browser'], count: 'same', label: 'browser leg same' },
 };
@@ -88,7 +91,8 @@ export function ledgers({ set, registered } = {}) {
   return out;
 }
 // a leg is read where its last line measured something with its inputs checked; a stale reading counts as not the same
-const read = (x, count = 'same') => !!x && x.measured > 0 && Number.isFinite(x[count]) && !(Array.isArray(x.unchecked) && x.unchecked.length);
+const valueOf = (x, count) => (count === 'setAside' && !Number.isFinite(x[count]) ? x.same : x[count]);
+const read = (x, count = 'same') => !!x && x.measured > 0 && Number.isFinite(valueOf(x, count)) && !(Array.isArray(x.unchecked) && x.unchecked.length);
 
 /* One stage's measure from the ledgers: { pct, label, at } or null (not measured). */
 export function measure(id, all) {
@@ -98,7 +102,7 @@ export function measure(id, all) {
   for (const p of all) for (const leg of m.legs) {
     const x = p.last[leg];
     if (!read(x, m.count)) continue;
-    num += x[m.count]; den += x.of; got++;
+    num += valueOf(x, m.count); den += x.of; got++;
     if (!oldest || x.date < oldest) oldest = x.date;
   }
   if (!den) return null;
@@ -115,7 +119,7 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null) {
   const found = (label) => panelLedgers.filter((p) => p.label === label && (!root || real(p.root) === real(root)));
   const of = (all, home, leg) => all.find((p) => p.home === home)?.last[leg];
   const staleOf = (xs) => xs.reduce((a, x) => a + (x?.stale || 0), 0);
-  const share = (xs) => (xs.every((x) => read(x, m.count)) ? { pct: Math.floor((1000 * xs.reduce((a, x) => a + x[m.count], 0)) / xs.reduce((a, x) => a + x.of, 0)) / 10, pass: 100 * xs.reduce((a, x) => a + x[m.count], 0) >= m.target * xs.reduce((a, x) => a + x.of, 0) } : null);
+  const share = (xs) => (xs.every((x) => read(x, m.count)) ? { pct: Math.floor((1000 * xs.reduce((a, x) => a + valueOf(x, m.count), 0)) / xs.reduce((a, x) => a + x.of, 0)) / 10, pass: 100 * xs.reduce((a, x) => a + valueOf(x, m.count), 0) >= m.target * xs.reduce((a, x) => a + x.of, 0) } : null);
   const rows = projects.map((label) => {
     const at = found(label);
     // a label under several roots is never picked by file order: --root says which
@@ -126,7 +130,11 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null) {
     const older = !!a && !!b && pb.some((x, i) => (Number(x.definition) || 0) !== (Number(pa[i].definition) || 0));
     const stale = staleOf(pa) + staleOf(pb), pass = !!a && !!b && a.pass && b.pass && !stale && !older;
     const why = [!a && 'no panel', !b && 'no held-out', a && !a.pass && 'panel low', b && !b.pass && 'held-out low', older && 'held-out on another definition', stale && 'stale'].filter(Boolean).join(', ');
-    return { row: [label, a ? `${a.pct}%` : 'not measured', b ? `${b.pct}%` : 'not measured', String(stale), pass ? 'pass' : why], pass };
+    // (the strict share beside the gated one, where the stage keeps both)
+    const strictOf = (xs, got) => { if (!m.strict || !got || !xs.every((x) => read(x, m.strict))) return '';
+      const pct = Math.floor((1000 * xs.reduce((s, x) => s + x[m.strict], 0)) / xs.reduce((s, x) => s + x.of, 0)) / 10;
+      return pct === got.pct ? '' : ` (strict ${pct}%)`; };
+    return { row: [label, a ? `${a.pct}%${strictOf(pa, a)}` : 'not measured', b ? `${b.pct}%${strictOf(pb, b)}` : 'not measured', String(stale), pass ? 'pass' : why], pass };
   });
   return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row) };
 }

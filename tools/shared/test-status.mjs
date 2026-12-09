@@ -181,6 +181,12 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   const dup = meets('S1', ['x'], two, two);
   ok('--meets: a label under two roots is not met, both roots named', !dup.ok && /found under 2 roots \(\/r1, \/r2\)/.test(dup.rows[0][4]), JSON.stringify(dup));
   ok('--meets: --root says which', meets('S1', ['x'], two, two, '/r2').ok);
+  // (the person's ruling 2026-12-08: S1's exit counts the library tier, Figma-refused rows set aside, the strict share beside it)
+  const tier = (same, setAside) => [{ label: 't', home: 'ht', root: '/rt', last: { figma: { same, setAside, of: 20, measured: 20, stale: 0, definition: 1 } } }];
+  const met = meets('S1', ['t'], tier(17, 19), tier(17, 19)), short = meets('S1', ['t'], tier(17, 18), tier(17, 19));
+  ok('--meets: S1 passes on the set-aside share (19 of 20) with the strict one shown beside it (85%), fails at 18 of 20',
+    met.ok && /95% \(strict 85%\)/.test(met.rows[0][1]) && !short.ok && /panel low/.test(short.rows[0][4]), JSON.stringify([met, short]));
+  ok('--meets: a ledger line with no set-aside count reads its strict one', meets('S1', ['x'], two, two, '/r2').ok);
   ok('--meets: no projects named is refused', spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S1'], { encoding: 'utf8', env: menv }).status === 2);
 }
 const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { encoding: 'utf8', env });
