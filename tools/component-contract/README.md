@@ -127,6 +127,7 @@ The round trip judges the machinery; components are only references. Every findi
 - One measure command, from a pinned worktree: `eval.mjs --projects <label,label…>`. Re-read only what moved (`eval --changed`).
 - Each multi-library run appends one line per leg to each library's `round-trip/rounds.jsonl` (`--diff --round`); REFERENCE.md says what a line holds. Accepting refuses stale readings unless `--accept-stale`.
 - Every land redraws the Figma leg and re-reads the self legs (REFERENCE). A `Reading:` trailer excuses its component on every leg, from any commit.
+- After every land touching the drawer, the comparison or the snapshot, the libraries are redrawn (`eval.mjs --projects <all> --draw`); a component flipped from the same against the last round from main fails the draw by name, and blocks the next land until it is fixed or reverted.
 - A push judges a reading by the project's own inputs only, never by the toolkit moving since (`--pinned`).
 - Rank causes across all libraries, the biggest shared one first; read refusals before rows, and rank by components flipped.
 - At most four fixes per review batch. Before a push, re-measure the touched libraries and projects against their baselines.

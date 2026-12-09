@@ -695,7 +695,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('figmaRoundLines: a line says the route it was drawn by', figmaRoundLines('lib', { legs: { figma: { x: { rows: [] } } } }, { commit: 'c', date: 'd', at: 'draw', route: 'cloud' })[0].route === 'cloud');
   ok('routeMoved: a reading drawn on another route than today\'s is stale; one before the route was recorded was the bridge\'s', /drawn through the Desktop Bridge, today's route Figma's cloud/.test(routeMoved({ spec: 'a' }, { route: 'cloud' }) || '')
     && /drawn through Figma's cloud, today's route the Desktop Bridge/.test(routeMoved({ route: 'cloud' }, { route: 'bridge' }) || '') && routeMoved({ route: 'cloud' }, { route: 'cloud' }) === null && routeMoved({}, { route: 'bridge' }) === null);
-  ok('figmaRoundLines: a held-out line says its set and names no component; the panel\'s line is as before', line.set === 'held-out' && line.mechanisms.every((g) => !('components' in g)) && !('set' in plain));
+  ok('figmaRoundLines: a held-out line says its set and names no component in its mechanisms, its sets kept; the panel\'s line is as before', line.set === 'held-out' && line.mechanisms.every((g) => !('components' in g)) && JSON.stringify(line.sameSet) === '["x"]' && !('set' in plain));
   const { reportScope, unknownNames } = await import('./eval.mjs');
   { const { checkOutcome, scoped } = await import('./eval.mjs');
     const was = { figma: { a: 0, h: 0 } }, legs = { figma: { a: { rows: [] } } };
@@ -1157,6 +1157,26 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const lib = roundLines('lib', { legs: { figma: { a: { rows: [], assisted: {}, left: [{ at: 'x.h', gap: 'stored-text-measure' }, { at: 'y', gap: 'unexposed-override' }, { at: 'z', gap: 'unexposed-override' }] }, b: { rows: [], assisted: {}, left: [{ at: 'w', gap: 'exposed-unforwarded' }] }, c: { rows: [], assisted: {} }, d: { rows: [], assisted: {}, stale: 'its inputs changed since', left: [{ at: 'v', gap: 'stored-text-measure' }] } } } }, { commit: 'c0', date: 'd' })[0];
   ok('roundLines: the components the same with the library tier set aside, and its rows by gap, over the readings `same` counts (a stale one in none); a gap of ours never among them',
     lib.setAside === 2 && lib.same === 1 && lib.stale === 1 && JSON.stringify(lib.setAsideRows) === JSON.stringify({ 'stored-text-measure': 1, 'unexposed-override': 2 }), lib);
+  ok('roundLines: the components counted the same and set aside are named by folder, sorted; a stale one in neither',
+    JSON.stringify(lib.sameSet) === '["c"]' && JSON.stringify(lib.setAsideSet) === '["a","c"]' && JSON.stringify(self.sameSet) === '["a","b"]', lib);
+  // (a later round names which component flipped: made-up rounds, base from origin/main only)
+  const { roundFlips, figmaBase } = await import('./eval.mjs');
+  const onMain = (c) => c !== 'branch';
+  const rounds = [{ leg: 'figma', commit: 'old', sameSet: ['z'] }, { leg: 'figma', commit: 'main1', sameSet: ['a', 'b'], setAsideSet: ['a', 'b', 'c'] }, { leg: 'figma', commit: 'main2', set: 'held-out', sameSet: ['h'] }, { leg: 'self', commit: 'main3', sameSet: [] }, { leg: 'figma', commit: 'branch', sameSet: [] }];
+  ok('figmaBase: the last Figma round of the same set from origin/main; a branch\'s line and another set\'s never',
+    figmaBase(rounds, null, onMain).commit === 'main1' && figmaBase(rounds, 'held-out', onMain).commit === 'main2' && figmaBase(rounds.slice(0, 0), null, onMain) === null);
+  const now = { library: 'lib', leg: 'figma', sameSet: ['a'], setAsideSet: ['a'] }, base = figmaBase(rounds, null, onMain);
+  const rowsOf = (c) => ({ b: { rows: [{ at: 'icon.width' }, { at: 'icon.width' }, { at: 'root.height' }] }, c: { rows: [], stale: 'its inputs changed since' } })[c];
+  const f = roundFlips(now, base, { drawn: new Set(['a', 'b', 'c']), rowsOf });
+  ok('roundFlips: a component the same (or set aside) at the base and neither now is a flip, named with its rows and their top place',
+    f.flipped.length === 2 && f.flipped[0] === 'flipped: lib/b: the same at main1, now 3 rows (icon.width)' && /^flipped: lib\/c: .*\(stale: its inputs changed since\)$/.test(f.flipped[1]), f);
+  const e = roundFlips(now, base, { drawn: new Set(['a', 'b', 'c']), rowsOf, excused: new Map([['lib/b', 'meant'], ['lib/c', 'meant']]) });
+  ok('roundFlips: a component a Figma-shape trailer since the base names is no flip, and said', !e.flipped.length && e.said.some((x) => /moved on purpose: lib\/b/.test(x)), e);
+  const d = roundFlips(now, base, { drawn: new Set(['a', 'c']), rowsOf });
+  ok('roundFlips: a component not drawn this round is said not drawn, never a flip', d.flipped.length === 1 && /lib\/c/.test(d.flipped[0]) && JSON.stringify(d.notDrawn) === '["b"]' && d.said.some((x) => /^not drawn: lib\/b/.test(x)), d);
+  const o = roundFlips(now, rounds[0].sameSet && { leg: 'figma', commit: 'oldline', same: 3 }, { rowsOf });
+  ok('roundFlips: a base with no sets (written before them) says it cannot name a flip, once, and fails nothing',
+    !o.flipped.length && o.said.length === 1 && /recorded no sets, so it cannot name a flip/.test(o.said[0]) && !roundFlips(now, null).flipped.length, o);
   ok('roundsFile: beside accepted.json in the project\'s home, a nested home included', roundsFile('/r/lib/figma-design-system') === '/r/lib/figma-design-system/round-trip/rounds.jsonl' && roundsFile('/r/repo/figma-design-system/sys') === '/r/repo/figma-design-system/sys/round-trip/rounds.jsonl');
   const u = roundLines('lib', { legs }, { commit: 'c0', date: 'd', unchecked: uncheckedLegs({ selfUnchecked: 'no Chrome', browserUnchecked: 'x' }) });
   ok('roundLines: a leg whose inputs could not be checked today says so; one checked says nothing', JSON.stringify(u.find((x) => x.leg === 'self').unchecked) === '["no Chrome"]' && !u.find((x) => x.leg === 'figma').unchecked

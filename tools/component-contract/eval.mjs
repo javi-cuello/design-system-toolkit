@@ -1211,7 +1211,35 @@ export function checkOutcome(was, now, legs) {
 
 /* The Figma leg's ledger line(s) for a measure (roundLines, its leg alone), marked with what wrote it (`at`: draw or
    accept), so a fall in the leg can be bisected by the toolkit commit each was measured on. */
-// (a held-out set's line, `set`, keeps its counts and mechanism keys and names no component: it is watched, never worked)
+// (a held-out set's line, `set`, keeps its counts and mechanism keys and names no component in them: it is watched, never
+// worked; its sameSet and setAsideSet stay, so a flip in it is named as one on the panel is: roundFlips)
+/* The Figma round a draw is held to: the last line of the leg and set (null, the panel; 'held-out') whose commit is on
+   origin/main (onMain), so a round drawn from a branch or a trial copy is never the base. lines → line or null. */
+export const figmaBase = (lines, set, onMain) => [...lines].reverse().find((l) => l.leg === 'figma' && (l.set || null) === (set || null) && l.commit && onMain(l.commit)) || null;
+/* What a draw lost against its base: each component the same, or the same with what the library holds back set aside,
+   there and neither now (sameSet, setAsideSet), but one a Figma-shape trailer since the base names (`excused`,
+   <library>/<component>) and one not drawn this round (`drawn`, a Set; a timeout or a refusal keeps its last reading,
+   which is neither a flip nor the same). `now` is the draw's own line; `rowsOf(component)` gives its reading, { rows,
+   left, stale }, for the said line. A base written before the sets cannot name a flip: said once, no failure.
+   → { flipped: [said line], notDrawn: [component], said: [line] }. Pure. */
+export function roundFlips(now, base, { excused = new Map(), drawn = null, rowsOf = () => null } = {}) {
+  const set = now.set ? `the ${now.set} set` : 'the panel';
+  if (!base) return { flipped: [], notDrawn: [], said: [`${now.library}: no Figma round of ${set} from origin/main to hold this one to`] };
+  if (!Array.isArray(base.sameSet)) return { flipped: [], notDrawn: [], said: [`${now.library}: the last Figma round of ${set} from origin/main (${String(base.commit).slice(0, 8)}) recorded no sets, so it cannot name a flip`] };
+  const was = new Set([...base.sameSet, ...(base.setAsideSet || [])]), is = new Set([...(now.sameSet || []), ...(now.setAsideSet || [])]);
+  const gone = [...was].filter((c) => !is.has(c)).sort(byCodePoint);
+  const notDrawn = gone.filter((c) => drawn && !drawn.has(c)), flipped = [], said = [];
+  for (const c of notDrawn) said.push(`not drawn: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, not drawn this round`);
+  for (const c of gone.filter((x) => !notDrawn.includes(x))) {
+    if (excused.has(`${now.library}/${c}`)) { said.push(`moved on purpose: ${now.library}/${c} (Figma-shape: ${excused.get(`${now.library}/${c}`)})`); continue; }
+    const x = rowsOf(c) || {}, rows = [...(x.rows || []), ...(x.left || [])];
+    // (the place most of its rows are at, its element and field: where to look first)
+    const at = new Map(); for (const r of rows) if (r.at) at.set(r.at, (at.get(r.at) || 0) + 1);
+    const top = [...at].sort((a, b) => b[1] - a[1] || byCodePoint(a[0], b[0]))[0];
+    flipped.push(`flipped: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, now ${rows.length} rows (${x.stale ? `stale: ${x.stale}` : top ? top[0] : x.skipped || 'no rows read'})`);
+  }
+  return { flipped, notDrawn, said };
+}
 export const figmaRoundLines = (label, m, { commit, date, at, set = null, route = null }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map((l) => ({ ...l, at, ...(route && { route }), ...(set && { set, mechanisms: l.mechanisms.map(({ components, ...g }) => g) }) }));
 
 /* A fixed panel of components to measure a library on, so a trend compares the same components run to run: those
@@ -1394,7 +1422,7 @@ const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(
    that reading, unless it is stale, lacks geometry, or places (at any depth) a component drawn again in this run. Opt-in:
    the library file itself is not keyed (the plugin API gives no version of it), so a change made there since is seen
    only by drawing again. `run` is to-figma (a fake in the tests). */
-export function draw(where, label, into, only, { retry = true, keepUnchanged = false, run = toFigma, looked = null, settings = drawSettings(libraryOf(label)), runLookup = null } = {}) {
+export function draw(where, label, into, only, { retry = true, keepUnchanged = false, run = toFigma, looked = null, settings = drawSettings(libraryOf(label)), runLookup = null, drawnNow = null } = {}) {
   const dir = path.join(where.projectDir, 'round-trip');
   fs.mkdirSync(dir, { recursive: true });
   let fails = 0;
@@ -1436,7 +1464,8 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   try { for (const f of fs.readdirSync(dir)) if (/\.tmp$/.test(f)) fs.rmSync(path.join(dir, f), { force: true }); } catch { /* none */ }
   const todo = [];
   for (const { folder, contract } of asked) {
-    if (kept.has(folder)) { console.log(`${folder}: unchanged since ${(drawnAt[folder] || taken[folder]).at || 'its last drawing'}`); continue; }
+    // (a kept one's reading is today's, so it counts as drawn this round: drawnNow, which roundFlips reads)
+    if (kept.has(folder)) { if (drawnNow) drawnNow.add(folder); console.log(`${folder}: unchanged since ${(drawnAt[folder] || taken[folder]).at || 'its last drawing'}`); continue; }
     todo.push({ folder, contract, file: path.join(dir, `${folder}.json`) });
   }
   for (const { contract, file } of todo) fs.writeFileSync(file, JSON.stringify(contract, null, 2) + '\n');
@@ -1517,9 +1546,10 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       const said = (k) => ((d.out.match(new RegExp(`^lookup ${k}: (.*)$`, 'm')) || [])[1]);
       noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: { ...from[folder], ...(said('unanswered') && { lookup: said('unanswered') }) }, into, unfound: said('unfound'), toolkit: toolkitCommit() });
       noteTimes(where.projectDir, 'figma', folder, { at: new Date().toISOString(), times: { ...times, ...(runLookup != null && { runLookup }) } });
+      if (drawnNow) drawnNow.add(folder);
     }
     inFlight = null;
-    if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, run, looked, settings, runLookup });
+    if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, run, looked, settings, runLookup, drawnNow });
   } catch (e) {
     // (a drawing cut off by a throw leaves its last reading whole, as a refused one does; taken.json still describes it)
     if (inFlight && inFlight.last && !fs.existsSync(reading(inFlight.folder))) writeKept(reading(inFlight.folder), inFlight.last);
@@ -1915,7 +1945,8 @@ async function readTwice(where, label, only, opts) {
 /* The rounds ledger: each --projects run appends, per library, one line per leg it measured to the projects root's
    <home>/round-trip/rounds.jsonl, beside accepted.json and committed with it, the trend of the Aim across rounds. A line: { commit (the toolkit's), date, library, leg, same, strictly (null where no
    reading is tagged), measured (not stale), stale, of (components on the leg), definition (the strict rule's version),
-   mechanisms (the top five by roundMechanisms: key, strict, same, components) }. Pure: lines from a measure. */
+   mechanisms (the top five by roundMechanisms: key, strict, same, components), sameSet and setAsideSet (the components
+   counted in same and setAside, by folder) }. Pure: lines from a measure. */
 export const roundsFile = (projectDir) => path.join(projectDir, 'round-trip', 'rounds.jsonl');
 /* The legs today's inputs could not be checked for, with why: { leg: why }. A line for such a leg says so (`unchecked`). */
 export const uncheckedLegs = (today = {}) => ({ ...(today.selfUnchecked && { self: today.selfUnchecked, second: today.selfUnchecked }), ...(today.browserUnchecked && { browser: today.browserUnchecked }), ...(today.figmaUnchecked && { figma: today.figmaUnchecked }) });
@@ -1930,7 +1961,9 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
     // over the same readings, a stale one in none, as isSame and isSameApartFromLibrary count it)
     const aside = {};
     for (const x of fresh) for (const r of x.left || []) if (LIBRARY.has(r.gap)) aside[r.gap] = (aside[r.gap] || 0) + 1;
-    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, setAside: m.filter(isSameApartFromLibrary).length, setAsideRows: aside, measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
+    // (and which components those are, by folder, so a later round names the one that flipped: roundFlips)
+    const named = (test) => Object.entries(cs).filter(([, x]) => x.rows && test(x)).map(([c]) => c).sort(byCodePoint);
+    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, setAside: m.filter(isSameApartFromLibrary).length, setAsideRows: aside, sameSet: named(isSame), setAsideSet: named(isSameApartFromLibrary), measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
       mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })), ...(unchecked[leg] && { unchecked: [unchecked[leg]] }) }];
   });
 }
@@ -2487,8 +2520,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     }
   }
   if (into) {
-    const t0 = Date.now();
-    draw(where, label, into, argv, { keepUnchanged });
+    const t0 = Date.now(), drawnNow = new Set();
+    draw(where, label, into, argv, { keepUnchanged, drawnNow });
     // (what the cloud's turns cost, for the run: its line, per component drawn)
     if (broker) {
       const x = await broker.spent();
@@ -2500,12 +2533,30 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     try {
       // (the held-out set measured apart: its own line, `set: held-out`, its counts alone, no component named in it)
       const own = held ? argv.filter((c) => !held.includes(c)) : argv, apart = held ? argv.filter((c) => held.includes(c)) : [];
-      const lineOf = (names, set) => { const fm = measure(where, names, { figma: figmaToday(where, label, names) }); return figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw', set, route: drawRoute() }); };
+      const figmaOf = {};
+      const lineOf = (names, set) => { const fm = measure(where, names, { figma: figmaToday(where, label, names) }); Object.assign(figmaOf, (fm.legs || {}).figma || {}); return figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw', set, route: drawRoute() }); };
       const lines = [...lineOf(own, null), ...(apart.length ? lineOf(apart, 'held-out') : [])];
+      // (each line held to the last round of its set from origin/main, read before this one is appended: roundFlips)
+      let before = [];
+      try { before = fs.readFileSync(roundsFile(where.projectDir), 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); } catch { /* none yet */ }
       fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join(''));
       // (per library: the same, strictly where known, and the same with what the library holds back set aside, its rows by fact)
       const asideOf = (l) => { const r = Object.entries(l.setAsideRows || {}).sort(([a], [b]) => byCodePoint(a, b)); return `, ${l.setAside} with what the library holds back set aside${r.length ? ` (${r.map(([g, n]) => `${g} ${n}`).join(', ')})` : ''}`; };
       for (const l of lines) console.log(`round: ${l.library}: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}, ${l.same} the same of ${l.of}${l.strictly == null ? '' : `, ${l.strictly} strictly`}${asideOf(l)} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
+      // a component that was the same at the last round from origin/main and is not now fails the draw, by name, unless a
+      // Figma-shape trailer since that round names it (offline-figma.mjs shapeExcuses, a private library by its alias)
+      const onMain = (c) => spawnSync('git', ['-C', HERE, 'merge-base', '--is-ancestor', c, 'origin/main'], { stdio: 'ignore' }).status === 0;
+      for (const l of lines) {
+        const base = figmaBase(before, l.set, onMain);
+        let excused = new Map();
+        if (base && Array.isArray(base.sameSet)) {
+          const O = await import('./offline-figma.mjs'), open = O.publicRoot(req('../snapshot/projects.cjs').root());
+          excused = O.shapeExcuses(O.TOOLKIT, base.commit, () => held || [], (lib) => (!open && lib === O.aliasOf(label) ? label : lib), (lib) => !open && lib === label).excused;
+        }
+        const r = roundFlips(l, base, { excused, drawn: drawnNow, rowsOf: (c) => figmaOf[c] });
+        for (const x of [...r.said, ...r.flipped]) console.log(x);
+        if (r.flipped.length) { console.log(`${l.library}: ${r.flipped.length} component(s) the same at the last round are not now: fix the drawing or revert the change, or name a meant move in a Figma-shape trailer`); process.exitCode = 1; }
+      }
     } catch (e) { console.log(`round: no ledger line for the Figma leg (${String(e.message).split('\n')[0]})`); }
     process.exit();
   }
