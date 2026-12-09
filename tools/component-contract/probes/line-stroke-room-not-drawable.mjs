@@ -4,7 +4,8 @@
    file that holds a frame on the legacy version (a library's): a clone of it, emptied, hugging a column including strokes in
    layout, gives a fresh 1 px centre-stroked line 1 px of room; in a file without one (the probe file) that part does not
    run, and says so. Run by probe.mjs. */
-import { LEGACY_SEED } from './probe.mjs';
+import seed from './legacy-seed.cjs';
+const { LEGACY_SEED } = seed;
 export const code = `${LEGACY_SEED}
 const frame = () => { const f = figma.createFrame(); page.appendChild(f); f.layoutMode = 'VERTICAL'; f.primaryAxisSizingMode = 'AUTO'; f.counterAxisSizingMode = 'AUTO'; f.strokesIncludedInLayout = true; f.fills = []; return f; };
 const stroke = (n, align, w) => { n.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; n.strokeWeight = w; n.strokeAlign = align; };

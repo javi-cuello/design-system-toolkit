@@ -5,7 +5,8 @@
    and sized 8 by 8, reads 8 by 8, a clone of that clone too, and so does one turned to a column; taken off auto layout and
    laid out again, it is new and reads 20 by 20; in a file without one (the probe file) that part does not run, and says so.
    Run by probe.mjs. */
-import { LEGACY_SEED } from './probe.mjs';
+import seed from './legacy-seed.cjs';
+const { LEGACY_SEED } = seed;
 export const code = `${LEGACY_SEED}
 const pads = (f, t, r, b, l) => { f.paddingTop = t; f.paddingRight = r; f.paddingBottom = b; f.paddingLeft = l; };
 const auto = (dir, other) => { const f = figma.createFrame(); page.appendChild(f); f.layoutMode = dir; f.primaryAxisSizingMode = 'FIXED'; f.counterAxisSizingMode = other; return f; };

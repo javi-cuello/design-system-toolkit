@@ -4,7 +4,8 @@
    be on, centred it (help.figma.com/hc/articles/42031586813719). The legacy route, in a file that holds a frame on the legacy
    version (a library's): a clone of it, emptied, spacing a lone 32 px child between in 48, centres it at 8; in a file without
    one (the probe file) that part does not run, and says so. Run by probe.mjs. */
-import { LEGACY_SEED } from './probe.mjs';
+import seed from './legacy-seed.cjs';
+const { LEGACY_SEED } = seed;
 export const code = `${LEGACY_SEED}
 const out = {};
 for (const dir of ['HORIZONTAL', 'VERTICAL']) {
