@@ -2453,19 +2453,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     }
     // and a container inside an instance kept whole that lists no layer (the walk drops a hidden one, and a container whose
     // layers are all hidden lists none: a status frame holding two hidden instances): each of its layers hidden, as the
-    // instance's own are, where the library's main shows them
+    // instance's own are, where the library's main shows them. Figma then hugs the frame again, at its padding, where the
+    // library holds the size it had (figma-fact:hidden-children-keep-size): its stored gap, stored-state.mjs
     if (Array.isArray(variant.whole)) for (const id of ids) {
       const e = variant.anatomy[id];
       if (!inner.has(id) || e.kind !== 'container' || !wholeAt(id) || levels.has(id) || ids.some((x) => variant.anatomy[x].parent === id) || lost.has(id)) continue;
       const up = live(id);
       if (!up) { gone(id); continue; }
       if (up.type !== 'FRAME') continue;
-      // (it keeps the size its library gave it, which its layers made while showing: a hug frame whose layers are hidden here
-      // is measured again by Figma, at its padding, seen live 40 wide drawn 16, so it stays fixed at that size, said)
-      const sized = ['width', 'height'].filter((k) => up.layoutMode && up.layoutMode !== 'NONE' && up[k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical'] === SIZE.hug).map((k) => [k, up[k]]);
       for (const c of up.children) c.visible = false;
-      for (const [k, at] of sized) if (apart(up[k], at)) resizeKeeping(up, k, at);
-      if (sized.length) { for (const [k] of sized) up[k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical'] = 'FIXED'; missing.add(`${e.name || id}'s ${sized.map(([k]) => k).join(' and ')} hugging (its layers are hidden here, which Figma hugs at its padding: drawn fixed at the size it had)`); }
     }
     await setLaterModes(live, gone);
     // (found again, as setting props may have rebuilt it; sized first, as toHold, though only its hug is overridden; one

@@ -3518,12 +3518,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // (a container inside an instance kept whole that lists no layer: its layers, all hidden where the library read it, are
     // hidden; where the instance is not kept whole they stay as its component has them)
     const { 'i/held/dot': _dot, ...noDot } = c.anatomy;
-    const closed = await drawn({ ...c, anatomy: noDot }, {}, { whole: { [name]: ['i'] } });
+    await drawn({ ...c, anatomy: noDot }, {}, { whole: { [name]: ['i'] } });
     const kidsShown = (n) => lastHost.find(n).children.map((x) => x.visible !== false);
-    const closedHeld = kidsShown('Held'), heldHug = lastHost.find('Hug').layoutSizingVertical === 'FIXED' && closed.missing.some((x) => /^Hug's height hugging \(its layers are hidden here/.test(x));
+    const closedHeld = kidsShown('Held');
     await drawn({ ...c, anatomy: noDot }, {}, { whole: { [name]: ['j'] } });
     // covers to-figma: hidden-layer
-    ok('…a container listed with no layer inside an instance kept whole has its layers hidden, and only there', closedHeld.length === 3 && closedHeld.every((x) => !x) && kidsShown('Held').every((x) => x) && kidsShown('Pad').every((x) => x) && heldHug, [closedHeld, kidsShown('Held'), kidsShown('Pad'), closed.missing]);
+    ok('…a container listed with no layer inside an instance kept whole has its layers hidden, and only there', closedHeld.length === 3 && closedHeld.every((x) => !x) && kidsShown('Held').every((x) => x) && kidsShown('Pad').every((x) => x), [closedHeld, kidsShown('Held'), kidsShown('Pad')]);
     // (kept whole, Held lost before the hide pass: the host's other layers are left showing, said apart from Held's line)
     rebuilds = true;
     const shown = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 },

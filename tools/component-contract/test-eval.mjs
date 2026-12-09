@@ -2179,7 +2179,9 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('stored-below-padding: a fixed frame stored below its padding, drawn at it, is the library\'s, holding a layer or none; drawn at any other size it is ours',
     g('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding' && g('State=A/Label.h', { library: 8, drawn: 12 }) === null
     && storedGap(spec([{ ...empty, children: [{ name: 'x', type: 'RECTANGLE' }] }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding'
-    && storedGap(spec([{ ...empty, sizing: 'FIXED/HUG' }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null
+    // (hugging, holding none: not a clamp's, the hidden-hug frame's, below)
+    && storedGap(spec([{ ...empty, sizing: 'FIXED/HUG' }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-hidden-hug'
+    && storedGap(spec([{ ...empty, sizing: 'FIXED/HUG', children: [{ name: 'x', type: 'RECTANGLE' }] }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null
     && storedGap(spec([{ ...empty, layout: undefined }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null && g('State=A/Label.h', { library: null, drawn: 20 }) === null
     && storedGap(spec([{ ...empty, sizing: 'FILL/FIXED' }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding');
   const c = { anatomy: { root: { kind: 'container' }, label: { kind: 'container', parent: 'root', layout: { direction: 'row', padding: { top: 10, end: 10, bottom: 10, start: 10 } }, width: 40, height: 8 } } };
@@ -2193,6 +2195,20 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.height': 12 } }] })('label.height', { library: 8, drawn: 20 }) === null
     && storedGap(spec([]), { anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 'hug' } } })('label.height', { library: 8, drawn: 20 }) === null
     && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.layout.padding.top': 2 } }] })('label.height', { library: 8, drawn: 20 }) === null);
+  // (a frame hugging whose layers the library stores all hidden, drawn measured again by Figma at its padding or more: the
+  // library's stale size; and what moves by it, exactly: a frame hugging it, a layer filling beside it, a later layer in the flow)
+  { const hollow = { name: 'Status', type: 'FRAME', w: 40, h: 16, x: 100, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], sizing: 'HUG/HUG', children: [] }, fill = { name: 'Text', type: 'FRAME', w: 176, h: 16, x: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], sizing: 'FILL/HUG', children: [] }, tail = { name: 'Chev', type: 'FRAME', w: 16, h: 16, x: 140, sizing: 'FIXED/FIXED' };
+    const row = (k) => spec([{ name: 'Box', type: 'FRAME', layout: 'HORIZONTAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', w: 300, h: 16, x: 0, children: k }]);
+    const at = (r) => storedGap(row([fill, { ...hollow, ...r }, tail]), { anatomy: {} }, { rows: [{ at: 'State=A/Box/Status.w', library: 40, drawn: 16 }] });
+    const hh = at({});
+    ok('stored-hidden-hug: a hugging frame stored with no layer shown, drawn smaller at its padding or more, is the library\'s stale size, and what moves by it exactly; any other delta is ours',
+      hh('State=A/Box/Status.w', { library: 40, drawn: 16 }) === 'stored-hidden-hug' && hh('State=A/Box/Status.w', { library: 40, drawn: 40 }) === null
+      && hh('State=A/Box/Text.w', { library: 176, drawn: 200 }) === 'stored-hidden-hug' && hh('State=A/Box/Text.w', { library: 176, drawn: 190 }) === null
+      && hh('State=A/Box/Status.x', { library: 100, drawn: 124 }) === 'stored-hidden-hug' && hh('State=A/Box/Status.x', { library: 100, drawn: 110 }) === null
+      && storedGap(row([{ ...hollow, pad: [0, 30, 0, 30] }]), { anatomy: {} }, { rows: [] })('State=A/Box/Status.w', { library: 40, drawn: 16 }) === null
+      && storedGap(row([{ ...hollow, children: [{ name: 'k', type: 'FRAME', w: 16, h: 16 }] }]), { anatomy: {} })('State=A/Box/Status.w', { library: 40, drawn: 16 }) === null
+      && storedGap(row([{ ...hollow, sizing: 'FIXED/HUG' }]), { anatomy: {} })('State=A/Box/Status.w', { library: 40, drawn: 16 }) === null);
+  }
   // (the clamp's knock-ons: a frame hugging the clamped one grows by its excess, a later layer in the flow moves by it, a layer
   // directly inside it placed from the far edge moves by it; any other delta is ours)
   { const clamped = { ...empty, name: 'Label', h: 8, pad: [15, 10, 15, 10], sizing: 'FIXED/FIXED', y: 0 }, next = { name: 'Menu', type: 'FRAME', w: 40, h: 20, y: 8 },

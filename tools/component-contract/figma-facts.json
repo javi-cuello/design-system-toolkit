@@ -81,10 +81,10 @@
     },
     {
       "id": "hidden-children-keep-size",
-      "fact": "An auto-layout frame that hugs its contents keeps its size when every child it holds is hidden.",
-      "status": "believed",
-      "source": "forum.figma.com 'Empty auto layout frame keeps the size of last hidden child' (t/22129): Figma staff say a hug frame whose children are all hidden keeps the size it had",
-      "settles": "hide every child of a hugging auto-layout frame through the bridge and read its size"
+      "fact": "An auto-layout frame that hugs its contents is measured again, at its padding, when every child it holds is hidden through the plugin API: it does not keep the size it had. A library file can still hold the larger size such a frame had when its children were hidden by hand (stale).",
+      "status": "checked",
+      "source": "live draw through the bridge on a trial copy, 2026-12-09 (logs ~/Projects/temp/s1-select-probe*.log): one library's select, a status frame hugging two shown 16 by 16 layers in its main, 40 by 16 in no padding; the library holds it 40 by 16 with both layers hidden, and the drawing, which hides them the same way, reads it 16 wide in 128 combinations (resized back to 40 first and hugged again: 16 too); and an empty one with padding 10 a side, library 40 by 16, drawn 20 by 20. The forum thread (forum.figma.com t/22129, Figma staff: a hug frame whose children are all hidden keeps the size it had) holds for a hide by hand, not for one through the API; no script kept",
+      "on": "2026-12-09"
     },
     {
       "id": "emptied-instance-takes-main-size",
