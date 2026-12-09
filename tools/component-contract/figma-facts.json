@@ -361,6 +361,13 @@
         "figma": "126.13.4",
         "on": "2026-12-09"
       }
+    },
+    {
+      "id": "absolute-needs-auto-layout-parent",
+      "fact": "A layer cannot be set to layoutPositioning ABSOLUTE under a parent whose layoutMode is NONE (the plugin API throws \"Can only set layoutPositioning = ABSOLUTE if the parent node has layoutMode !== NONE\"); set ABSOLUTE while its parent has auto layout, it keeps ABSOLUTE, at the same x and y, once the parent's layoutMode is set to NONE. A library holds such layers (one library's range slider stores its stops so).",
+      "status": "checked",
+      "source": "a probe in the fresh \"Toolkit probes\" file on 2026-12-10 (the direct write refused with the message quoted; the route kept ABSOLUTE at x 20, y 20 with the parent NONE)",
+      "on": "2026-12-10"
     }
   ]
 }
