@@ -14,7 +14,7 @@ export const STORED_GAPS = {
   'stored-lone-centred': 'a lone child a frame spacing its children between stores centred, which Figma now places at the start of any frame drawn (figma-fact:space-between-lone-child-stored-centred): the library\'s stored layout',
   'stored-text-measure': 'an auto-width text an instance stores at a width its words no longer take, which Figma measures anew, as the component\'s own layers store the same words, once a drawing sets them (figma-fact:instance-text-keeps-stale-measure): the library\'s stored measure',
   'stored-unexposable': 'a nested instance the library stores exposed whose main references none of its own properties and exposes no instance, which Figma refuses to expose (figma-fact:expose-needs-property-reference): the library\'s stored exposure',
-  'stored-hidden-hug': 'a frame hugging an axis whose children the library stores all hidden (none recorded: the walk drops them), at the size it had while they showed, which Figma measures again, at its padding or less, once a drawing hides them through the plugin API (figma-fact:hidden-children-keep-size): the library\'s stale size, and what moves by it',
+  'stored-hidden-hug': 'a frame hugging an axis whose children the library stores all hidden (none recorded: the walk drops them), at the size it had while they showed, which Figma measures again, at exactly the size of its padding, once a drawing hides them through the plugin API (figma-fact:hidden-children-keep-size): the library\'s stale size, and what moves by it',
   'stored-slot-link': 'a text inside a slot linked to a text property, which Figma refuses on a slot\'s sublayer and drops on a move into one (figma-fact:slot-sublayer-refuses-links, figma-fact:slot-property-on-frame-drops-links), so the drawing holds the property\'s default words, and a part a boolean shows there its default visibility (with the slot\'s hug and centred place that move by it)',
 };
 
@@ -65,10 +65,10 @@ const elementsOf = (contract) => Object.assign({}, ...[contract.anatomy || {}, .
 export function storedGap(spec, contract, { textWidth = () => null, mainOf = () => null, linksKnown = false, rows = [] } = {}) {
   if (!spec || !contract) return () => null;
   const places = placesOf(spec), els = elementsOf(contract), measured = new Map();
-  // (a hidden-hug frame's own change, as its row says it, held to Figma measuring it at its padding or more, and the stored size the library's:
+  // (a hidden-hug frame's own change, as its row says it, held to Figma measuring it at its padding's size exactly, and the stored size the library's:
   // what the layers around it grow or move by is held to exactly that, with the clamp's own)
   const rowOf = new Map(rows.map((r) => [r.at, r])), atOf = new Map([...places].map(([k, v]) => [v.node, k]));
-  const hidden = (n, f, r) => !!r && hollowHug(n, f) && typeof r.library === 'number' && typeof r.drawn === 'number' && close(r.library, n[f]) && !close(r.library, r.drawn) && r.drawn >= (padSum(n.pad, AXIS[f].pad) ?? Infinity) - 0.01;
+  const hidden = (n, f, r) => !!r && hollowHug(n, f) && typeof r.library === 'number' && typeof r.drawn === 'number' && close(r.library, n[f]) && !close(r.library, r.drawn) && close(r.drawn, padSum(n.pad, AXIS[f].pad));
   const extra = (n, f) => { const r = rowOf.get(`${atOf.get(n)}.${f}`); return hidden(n, f, r) ? r.drawn - r.library : undefined; };
   // (the stored layers a boolean shows or hides inside a slot, by the place a geometry row names them, and a slot's
   // own place: the walk's links, a layer path from each variant's root)
@@ -135,8 +135,12 @@ export function storedGap(spec, contract, { textWidth = () => null, mainOf = () 
         const shiftE = before.reduce((t, c) => t + clampGrowth(c, size, extra, up), 0);
         if (shiftE !== 0 && close(row.drawn - row.library, shiftE)) return 'stored-hidden-hug';
       }
-      // (a layer directly inside a clamped frame, placed from its far edge: moved by exactly the frame's excess)
-      if (up && !p.node.absolute && clampGrowth(up, size) > 0 && !up.wrap && String(up.sizing || '').split('/')[AXIS[size].sizing] === 'FIXED' && close(row.drawn - row.library, clampGrowth(up, size))) return 'stored-below-padding';
+      // (a layer directly inside a clamped frame: moved by what the frame's alignment on that axis gives the excess, all of it
+      // from the far edge (MAX), half centred, none from the near one; any other delta is not the clamp's)
+      if (up && !p.node.absolute && clampGrowth(up, size) > 0 && !up.wrap && String(up.sizing || '').split('/')[AXIS[size].sizing] === 'FIXED') {
+        const align = String(up.align || '').split('/')[(up.layout === 'HORIZONTAL') === (size === 'w') ? 0 : 1], k = align === 'MAX' ? 1 : align === 'CENTER' ? 0.5 : 0;
+        if (k > 0 && close(row.drawn - row.library, clampGrowth(up, size) * k)) return 'stored-below-padding';
+      }
     }
     // (a lone child of a frame spacing between, stored centred on that axis, drawn at the start)
     if (p && (field === 'x' || field === 'y')) {
