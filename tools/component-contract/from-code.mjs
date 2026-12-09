@@ -52,7 +52,7 @@ export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
 import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
 import { swapKeysOf } from './to-markup.mjs';
-import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, smoothingFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -425,7 +425,7 @@ export function alignedOf(n, s) {
 /* What a mark (to-markup's data-icon, a component the library does not hold) keeps of its own box's styling as read: its
    corners, stroke, ring, clipping, shadow and layout (the room about its glyph its frame keeps, which to-code writes on
    the mark). Read in the page, so passed in by name; tested by test-from-code.mjs. */
-export const MARK_FIELDS = ['radius', 'full', 'cornerShape', 'outline', 'ownOutline', 'border', 'overflow', 'shadow', 'shadowAll', 'ringsUsed', 'layout', 'rtl'];
+export const MARK_FIELDS = ['radius', 'full', 'outline', 'ownOutline', 'border', 'overflow', 'shadow', 'shadowAll', 'ringsUsed', 'layout', 'rtl'];
 /* Whether a mark draws no glyph of its own: no child element, no text of its own (an icon font's ligature, home), and no
    pseudo-element with content (`pseudo` each one's computed content), so the colour it is read at is no glyph's. `text`
    its own text content. Tested by test-from-code.mjs. */
@@ -1779,7 +1779,7 @@ export function stateModes(keys, doc = document, style = getComputedStyle) {
 export const INSTANCE_CSS = {
   background: ['background-color', 'background-image', 'background'], paint: ['background-image', 'background'],
   layout: ['justify-content', 'align-items', 'flex-direction', 'gap', 'row-gap', 'column-gap', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'padding', 'padding-block', 'padding-inline', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'],
-  radius: ['border-top-left-radius', 'border-radius'], full: ['border-top-left-radius', 'border-radius'], cornerShape: ['corner-top-left-shape', 'corner-shape'],
+  radius: ['border-top-left-radius', 'border-radius'], full: ['border-top-left-radius', 'border-radius'],
   border: ['border-top-width', 'border-top-color', 'border-top', 'border', 'border-width', 'border-color', 'box-shadow'],
   shadow: ['box-shadow'], shadowAll: ['box-shadow'], ringsUsed: ['box-shadow'], overflow: ['overflow'], opacity: ['opacity'], mixBlend: ['mix-blend-mode'],
   ownOutline: ['outline-color', 'outline-width', 'outline-style', 'outline'],
@@ -4316,9 +4316,6 @@ async function main() {
             // its background's layers above the colour (a gradient, a colour laid over another): read back as Figma's fills below
             if (s.backgroundImage && s.backgroundImage !== 'none') { const r = n.getBoundingClientRect(); e.paint = { image: s.backgroundImage, size: s.backgroundSize, repeat: s.backgroundRepeat, w: r.width, h: r.height }; }
             { const r = n.getBoundingClientRect(); Object.assign(e, corners([s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius], r.width, r.height, corner)); }
-            // a corner's shape where it is not the plain circle, on whichever corner says one (rules.mjs reads it back as
-            // smoothing; to-code writes it on all four, a square corner included)
-            { const sh = ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map((c) => s.getPropertyValue(`corner-${c}-shape`)).find((v) => v && v !== 'round'); if (sh) e.cornerShape = sh; }
             // an arc drawn as a mask (css.mjs): a conic sweep from the top, back to Figma's angle from the x axis, and a
             // radial cut's ratio as its inner radius
             { const m = String(s.maskImage || s.webkitMaskImage || '').replace(/rgba?\([^)]*\)/g, 'C');
@@ -4903,7 +4900,6 @@ async function main() {
           x.radius = await Promise.all(x.radius.map(async (c, i) => (typeof c === 'object' ? (await roundOf(c.radius, id, [CORNER[i], 'border-radius'])) || c.radius : c === 0 ? 0 : await tok('radius', c, `${id}.radius`, [CORNER[i], 'border-radius']))));
         } else if (x.radius) x.radius = x.full ? (await roundOf(x.radius, id, ['border-top-left-radius', 'border-radius'])) || x.radius : await tok('radius', x.radius, `${id}.radius`, ['border-top-left-radius', 'border-radius']);
         delete x.full;
-        if (x.cornerShape) { const sm = smoothingFromCss(x.cornerShape); if (sm) x.smoothing = sm; delete x.cornerShape; }
         if (x.clipBox) { const d = figmaContract && [figmaContract.anatomy || {}, ...(figmaContract.variants || []).map((v) => v.add || {})].map((a) => a[id]).find(Boolean), p = pathsOfBox(x.clipBox, d && d.kind); if (p) x.paths = p; delete x.clipBox; }
         if (x.mixBlend) { if (x.blend === undefined) x.blend = blendFromCss(x.mixBlend); delete x.mixBlend; }
         if (x.border) {

@@ -124,6 +124,13 @@
       "settles": "per-corner radii, each corner with its own radius: export one through the bridge"
     },
     {
+      "id": "smoothing-drawn-closest-by-radius",
+      "fact": "Against Figma's own smoothed outline, a plain border-radius at the design's radius is the CSS drawing closest to it at every smoothing up to 0.6 and off by at most 2.41 pixels per edge pixel at 1.0, against 0.012 to 0.46 for the raised superellipse where the box leaves room; corner-shape: superellipse(K) at that radius is the farthest in every case measured, and with the radius raised to r(1 + s) it beats the plain radius only at smoothing near 1 where the box leaves room, and fails where the radius is capped by the box (400×120, radius 40, smoothing 1.0: 6.22 against 0.58). The cap depends on the box, which a stylesheet cannot know, so smoothing is written to CSS as nothing.",
+      "status": "checked",
+      "source": "measured 2026-12-09 in headless Chrome at 4×, the pixels whose coverage differs by more than a quarter from Figma's outline, per pixel of its edge (a ratio, not a share: 0.49 is 0.49 differing pixels per edge pixel) (the construction of figma-squircle, checked against Figma's own export of a 56×32 radius 12 smoothing 0.6 tag, scores within 0.04): a project's 21 smoothed shapes (smoothing 0.6, radius 4 to 16, 999 pills): plain 0 to 0.49, superellipse at the radius 1.37 to 6.87; a grid of 320×200, 200×200 and 400×120 at radius 8, 16, 24, 40 and smoothing 0.3, 0.6, 1.0: the superellipse at the radius worst in all 36, plain best at every 0.3 and 0.6. Kept as a test: test-from-code.mjs, 'smoothing is written to CSS as nothing'",
+      "on": "2026-12-09"
+    },
+    {
       "id": "smoothing-not-superellipse",
       "fact": "Figma's corner smoothing is not a superellipse, so CSS can only approximate it.",
       "status": "believed",

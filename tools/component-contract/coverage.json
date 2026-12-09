@@ -844,7 +844,6 @@
     "parity:css-transition",
     "parity:css-cursor",
     "parity:radius-per-corner",
-    "parity:corner-smoothing",
     "parity:css-elliptical-radius",
     "parity:css-percent-radius",
     "parity:css-corner-shape-other",

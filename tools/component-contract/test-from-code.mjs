@@ -3808,4 +3808,47 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   ok('…a hidden child\'s child shown again is read; and the edge is the padding box, inside the border',
     drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], { visibility: 'hidden' }, [el([-8, 0, 20, 24], { visibility: 'visible' })])]), style)
     && drawsPast(el([0, 0, 24, 24], { borderLeftWidth: '2px' }, [el([1, 0, 20, 24])]), style)); }
+// smoothing is written to CSS as nothing (figma-fact:smoothing-drawn-closest-by-radius): Figma's smoothed outline (the
+// construction of figma-squircle, checked against Figma's own export of a 56×32 radius 12 smoothing 0.6 tag) against what
+// Chrome draws for a plain radius, a superellipse at the radius (smooth-corners' K) and one with the radius raised to
+// r(1 + s): the share of edge pixels, at 4×, whose coverage differs by more than a quarter
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate } = await import('../shared/cdp.mjs');
+  const rad = (x) => x * Math.PI / 180;
+  const figmaPath = (w, h, r, s) => {
+    r = Math.min(r, Math.min(w, h) / 2); const budget = Math.min(w, h) / 2; let p = (1 + s) * r; s = Math.max(0, Math.min(s, budget / r - 1)); p = Math.min(p, budget);
+    const arc = 90 * (1 - s), al = Math.sin(rad(arc / 2)) * r * Math.SQRT2, alpha = (90 - arc) / 2, p34 = r * Math.tan(rad(alpha / 2)), beta = 45 * s,
+      c = p34 * Math.cos(rad(beta)), d = c * Math.tan(rad(beta)), b = (p - al - c - d) / 3, a = 2 * b, t = a + b + c;
+    return [`M ${w - p} 0`, `c ${a} 0 ${a + b} 0 ${t} ${d}`, `a ${r} ${r} 0 0 1 ${al} ${al}`, `c ${d} ${c} ${d} ${b + c} ${d} ${t}`, `L ${w} ${h - p}`, `c 0 ${a} 0 ${a + b} ${-d} ${t}`,
+      `a ${r} ${r} 0 0 1 ${-al} ${al}`, `c ${-c} ${d} ${-(b + c)} ${d} ${-t} ${d}`, `L ${p} ${h}`, `c ${-a} 0 ${-(a + b)} 0 ${-t} ${-d}`, `a ${r} ${r} 0 0 1 ${-al} ${-al}`, `c ${-d} ${-c} ${-d} ${-(b + c)} ${-d} ${-t}`,
+      `L 0 ${p}`, `c 0 ${-a} 0 ${-(a + b)} ${d} ${-t}`, `a ${r} ${r} 0 0 1 ${al} ${-al}`, `c ${c} ${-d} ${b + c} ${-d} ${t} ${-d}`, 'Z'].join(' ');
+  };
+  const kOf = (s) => Math.log2(Math.LN2 / Math.log(1 / (1 - (1 - 1 / Math.SQRT2) / (1 + s))));
+  // (a project's tag, button and checkbox sizes; a grid of box and radius; the 400×120 radius 40 box caps the radius)
+  const shapes = [[56, 32, 12, 0.6], [16, 16, 4, 0.6], [134, 44, 12, 0.6], [320, 200, 16, 0.3], [320, 200, 24, 0.6], [320, 200, 40, 0.6], [400, 120, 40, 0.3], [400, 120, 40, 0.6], [320, 200, 16, 1], [320, 200, 40, 1], [400, 120, 40, 1]];
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw smoothing in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await tab.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1400, deviceScaleFactor: 4, mobile: false });
+      const rows = [];
+      for (const [w, h, r, s] of shapes) {
+        const W = w * 4, H = h * 4, K = kOf(s), rc = Math.min(r * (1 + s), Math.min(w, h) / 2), row = { w, h, r, s };
+        for (const [k, st] of Object.entries({ plain: `border-radius:${r}px`, superellipse: `border-radius:${r}px;corner-shape:superellipse(${K})`, raised: `border-radius:${rc}px;corner-shape:superellipse(${K})` })) {
+          await navigate(tab, 'http://smoothing.test/', { html: `<!doctype html><body style="margin:0;background:#fff"><canvas id=c width=${W} height=${H} style="width:${w}px;height:${h}px;display:block"></canvas><div style="position:absolute;left:0;top:${h + 20}px;width:${w}px;height:${h}px;background:#000;${st}"></div><script>const c=document.getElementById('c').getContext('2d');c.scale(4,4);c.fill(new Path2D(${JSON.stringify(figmaPath(w, h, r, s))}));window.ref=c.getImageData(0,0,${W},${H}).data</script>` });
+          const { data } = await tab.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: h + 20, width: w, height: h, scale: 1 } });
+          row[k] = await tab.evaluate(`(async () => { const img = new Image(); img.src = 'data:image/png;base64,${data}'; await img.decode(); const cv = document.createElement('canvas'); cv.width = ${W}; cv.height = ${H};
+            const x = cv.getContext('2d'); x.drawImage(img, 0, 0, ${W}, ${H}); const a = x.getImageData(0, 0, ${W}, ${H}).data; let diff = 0, edge = 0;
+            for (let i = 0; i < a.length; i += 4) { const css = 1 - a[i] / 255, fig = window.ref[i + 3] / 255; if (fig > 0.02 && fig < 0.98) edge++; if (Math.abs(css - fig) > 0.25) diff++; }
+            return diff / Math.max(edge, 1); })()`);
+        }
+        rows.push(row);
+      }
+      const show = JSON.stringify(rows.map((r) => [r.w, r.h, r.r, r.s, +r.plain.toFixed(3), +r.superellipse.toFixed(3), +r.raised.toFixed(3)]));
+      ok('a superellipse at the design\'s radius never draws Figma\'s smoothed corner closer than the plain radius', rows.every((r) => r.plain < r.superellipse), show);
+      ok('…the plain radius is the closest at every smoothing up to 0.6, and off by under 1 pixel per edge pixel', rows.filter((r) => r.s <= 0.6).every((r) => r.plain <= r.raised && r.plain < 1), show);
+      ok('…and at 1.0 off by under 2.5, where raising the radius wins only where the box leaves room and loses where it caps it (400×120, radius 40)', rows.filter((r) => r.s === 1).every((r) => r.plain < 2.5) && rows.some((r) => r.s === 1 && r.raised < r.plain) && rows.some((r) => r.s === 1 && r.raised > r.plain), show);
+    } finally { await browser.close(); }
+  }
+}
 console.log(`${n}/${n} passed`);

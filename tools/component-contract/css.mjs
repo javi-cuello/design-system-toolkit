@@ -18,12 +18,12 @@
  * The mapping is figma-handoff's (knowledge/code/figma-handoff.md, auto layout to flex and grid; strokes) and
  * code-standard's: a length in rem and a radius, stroke or shadow offset in px (code-standard rule 54), a stroke in the CSS
  * that takes the room Figma's takes (code-standard rule 63), a literal carrying its reason (code-standard rule 22). What the contract says
- * that CSS cannot (a corner's smoothing, an image fill) is returned in `unread`, never dropped quietly.
+ * that CSS cannot (an image fill) is returned in `unread`, never dropped quietly.
  */
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder } from '../parity/values.mjs';
-import { alignToCss, centreOffset, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, smoothingToCss, pathsToCss, pathsToMask, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { alignToCss, centreOffset, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, pathsToCss, pathsToMask, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -302,11 +302,9 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   const flip = take('flip');
   if (flip === 'x' || flip === 'y') put('scale', flip === 'x' ? '-1 1' : '1 -1');
   if (take('mask')) unread.push('mask');
-  // corner smoothing as corner-shape (rules.mjs: an approximation of Figma's curve; a browser without corner-shape draws
-  // the plain circle), written whatever the radius: on a square corner it draws nothing, as in Figma, and keeps the value
-  const smoothing = take('smoothing'), shapeCss = smoothingToCss(smoothing);
-  if (shapeCss) put('corner-shape', shapeCss);
-  else if (smoothing !== undefined && smoothing !== 0) unread.push(`smoothing (${smoothing}: no corner-shape says it)`);
+  // corner smoothing is a design-only finish (rules.mjs): the radius alone draws the corner, so none is written, and none is
+  // unread either: capabilities.json says it figma-only, a field the design keeps
+  take('smoothing');
 
   // a part out of its parent's flow, pinned as its constraints say (an edge, both edges, or the centre)
   const position = take('position'), at = take('absolute'), cons = take('constraints'), unplaced = take('placeUnrecorded');

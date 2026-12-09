@@ -1957,6 +1957,8 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const radii = [[7.5, 0, 2]], bar = { kind: 'container', parent: 'root', strokesInLayout: true };
   ok('a path\'s vertex radii are path-radius where the reading drew none; strokes in layout on a part painting no stroke is no gap', gapOf({ ...c, anatomy: { ...c.anatomy, bar } })('bar.strokesInLayout', { library: true, drawn: null }) === null
     && g('tip.vertexRadii', { library: radii, drawn: null }) === 'path-radius' && g('tip.vertexRadii', { library: radii, drawn: [[7.5, 0, 4]] }) === null && g('root.vertexRadii', { library: radii, drawn: null }) === null);
+  // a corner smoothing the design keeps, which CSS draws as the radius alone (figma-fact:smoothing-drawn-closest-by-radius): a gap where the reading has none, a difference where it drew one
+  ok('a design\'s corner smoothing, which the reading has none of, is design-only-finish; one the reading drew is a difference', g('root.smoothing', { library: 0.6, drawn: null }) === 'design-only-finish' && leftToCode(c)('root.smoothing', { library: 0.6, drawn: null }) === true && g('root.smoothing', { library: 0.6, drawn: 0.3 }) === null);
   // the gaps that hang on what the snapshot recorded, held to it: tokens as the snapshot's tokens.json holds them
   const tokens = (second) => ({ collections: {
     Space: { modes: ['Compact', 'Roomy'], values: { Compact: { Space025: 2, '⚠️ Space025': 2, Space050: 4 }, Roomy: { Space025: 4, '⚠️ Space025': second, Space050: 8 } } },
@@ -2009,7 +2011,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && gd('root.modes', { library: { theme: 'a', density: 'b' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gb('root.modes', { library: { theme: 'a' }, drawn: { theme: 'z' }, pointer: true, rest: null }) === null); }
-  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
+  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-visibility', 'design-only-finish', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
   ok('leftToCode is gapOf said as yes or no', leftToCode(c)('picker/hint') === true && leftToCode(c)('root.width') === false); }
 
 // a count derived from an accepted leg (`self strict`) that accepted.json does not hold yet is said, never failed on: it

@@ -297,25 +297,13 @@ export function autoResizeOf(width, height, nowrap = false, grows = false) {
    percentage of the parent's size (css.mjs writes it so where the parent's size is a number), and a percentage offset
    beside a percentage size reads back as scale.
    Null where it is in the flow. */
-/* Corner smoothing (Figma's 0–1, iOS-like at 0.6) as CSS corner-shape: superellipse(K), Chromium 139 on; a browser
-   without it ignores the declaration and draws the circular corner the radius alone gives. Figma's smoothed corner is
-   believed not to be a superellipse (figma-fact:smoothing-not-superellipse: an arc joined to its sides by Bézier
-   curves, after figma.com/blog/desperately-seeking-squircles), so the look is an approximation; the value round-trips exactly. K by smooth-corners' mapping
-   (lixiaolin94.github.io/smooth-corners-web), its radius compensation left out so the radius stays the design's:
-   d = 1 − 1/√2, u = 1 − d/(1 + s), n = ln 2 / ln(1/u), K = log₂ n. */
-const SMOOTH_D = 1 - 1 / Math.SQRT2;
-export function smoothingToCss(s) {
-  if (typeof s !== 'number' || !(s > 0) || s > 1) return null;
-  const u = 1 - SMOOTH_D / (1 + s), n = Math.LN2 / Math.log(1 / u);
-  return `superellipse(${+Math.log2(n).toFixed(4)})`;
-}
-export function smoothingFromCss(v) {
-  // squircle is superellipse(2), CSS's own keyword for it
-  const m = /^\s*squircle\s*$/.test(String(v || '')) ? [, '2'] : /superellipse\(\s*([\d.]+(?:e[-+]?\d+)?)\s*\)/i.exec(String(v || ''));
-  if (!m) return null;
-  const n = 2 ** +m[1], u = Math.exp(-Math.LN2 / n), s = SMOOTH_D / (1 - u) - 1;
-  return s > 0.005 ? +s.toFixed(2) : null;
-}
+/* Corner smoothing (Figma's 0–1, iOS-like at 0.6) is written to CSS as nothing: the corner is the radius alone, its token.
+   Figma's smoothed corner is an arc joined to its sides by Bézier curves (figma-fact:smoothing-not-superellipse), and
+   measured against that outline (figma-fact:smoothing-drawn-closest-by-radius) a plain border-radius is the closest CSS
+   draws it at every smoothing up to 0.6 and is off by at most 2.41 pixels per edge pixel at 1.0, the superellipse (corner-shape) never
+   beating it except at smoothing near 1 where the box leaves room, which a stylesheet cannot know (the cap depends on
+   the box, figma-fact:smoothing-capped-by-side). So smoothing is a design-only finish (capabilities.json corner-smoothing,
+   figma-only): to-code writes none, from-code reads none back, and the library keeps the design's value. */
 
 /* A vector's own outline (derive's paths: Figma's vectorPaths, snapshot 0.86.0 on) as clip-path: path(), the box's fill
    cut to it (css-masking-1 §5.1, path() from css-shapes-1, in the box's own pixels as Figma's are the vector's). Its fill

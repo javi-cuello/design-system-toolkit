@@ -9,7 +9,7 @@ import { declarations, outlineOf } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
-import { fillCss, fillsFromCss, smoothingToCss } from './rules.mjs';
+import { fillCss, fillsFromCss } from './rules.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -299,12 +299,10 @@ ok('one inside edge is one inset shadow shifted from that edge, beside the effec
 const centred = decl({ position: 'absolute', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'center', vertical: 'center' } });
 // covers to-code: constraint-center
 ok('a part centred out of the flow is pinned at the middle and moved back by half its size', centred['inset-inline-start'] === '50%' && centred.translate === '-50% -50%');
-// covers to-code: corner-smoothing
-ok('smoothing is corner-shape on any corner (a square or mixed one keeps the value), none at 0', decl({ radius: 8, smoothing: 0.6 })['corner-shape'] === smoothingToCss(0.6) && decl({ smoothing: 0.6 })['corner-shape'] === smoothingToCss(0.6) && decl({ radius: [0, 8, 8, 0], smoothing: 0.6 })['corner-shape'] === smoothingToCss(0.6) && !('corner-shape' in decl({ radius: 8, smoothing: 0 })));
-ok('smoothing CSS cannot say is named, not dropped', declarations({ smoothing: 2 }, {}, names).unread.some((f) => /smoothing/.test(f)));
+ok('smoothing is written to CSS as nothing, and is not unread either: a design-only finish (figma-fact:smoothing-drawn-closest-by-radius)', !('corner-shape' in decl({ radius: 8, smoothing: 0.6 })) && !('corner-shape' in decl({ smoothing: 0.6 })) && !declarations({ radius: 8, smoothing: 0.6 }, {}, names).unread.some((f) => /smoothing/.test(f)) && decl({ radius: 8, smoothing: 0.6 })['border-radius'] === decl({ radius: 8 })['border-radius']);
 // covers to-code: absolute-in-auto-layout
 ok('a box holding a part out of the flow is its containing block', decl({}, { anchors: true }).position === 'relative');
-const { unread } = declarations({ smoothing: 0.6, background: 'GRADIENT_RADIAL', mystery: 1, parent: 'root', order: 2 }, {}, names);
+const { unread } = declarations({ background: 'GRADIENT_RADIAL', mystery: 1, parent: 'root', order: 2 }, {}, names);
 ok('what CSS cannot say is named, the markup\'s own fields are not', unread.some((f) => /radial/.test(f)) && unread.includes('mystery') && !unread.includes('parent') && !unread.includes('order'));
 // covers to-code: fill-image-fill fill-image-fit fill-image-tile
 ok('an image fill is the project\'s --image, sized as Figma fits it, over its colour; a clear pixel until it is given',

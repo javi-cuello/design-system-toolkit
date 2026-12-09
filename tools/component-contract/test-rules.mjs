@@ -2,7 +2,7 @@
 // tools/component-contract/rules.mjs: the translation table, each row read both ways.
 import assert from 'node:assert/strict';
 import { declarations } from './css.mjs';
-import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, ALIGN_ROWS, smoothingToCss, smoothingFromCss, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, rawColour } from './rules.mjs';
+import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, rawColour } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
 
 let n = 0;
@@ -155,11 +155,6 @@ ok('a blend goes to mix-blend-mode in CSS\'s spelling and back in Figma\'s; norm
 ok('a size a variant takes back (unset, initial, revert) is no size of its own: pinned at both edges, the box stretches between them, as css.mjs writes a stretch over a sized base',
   ['unset', 'initial', 'revert', 'revert-layer', 'auto'].every((w) => placeFromCss({ position: 'absolute', 'inset-block-start': '0', 'inset-block-end': '0', 'block-size': w }).constraints.vertical === 'stretch')
   && placeFromCss({ position: 'absolute', 'inset-block-start': '0', 'inset-block-end': '0', 'block-size': '10rem' }).constraints.vertical === 'min');
-
-// covers to-code,from-code: corner-smoothing
-ok('corner smoothing goes to corner-shape and back the same, 0.1 to 1; none, 0 and the plain circle say no smoothing',
-  [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].every((v) => smoothingFromCss(smoothingToCss(v)) === v)
-  && smoothingToCss(0) === null && smoothingToCss(undefined) === null && smoothingFromCss('round') === null && smoothingFromCss('superellipse(1)') === null && smoothingFromCss('squircle') === smoothingFromCss('superellipse(2)') && smoothingFromCss('superellipse(2e0)') === smoothingFromCss('superellipse(2)'));
 
 { // a vector's own outline (derive's paths) as a clip-path, its fill rule kept, read back as Chrome computes it
   const one = [{ windingRule: 'NONZERO', data: 'M 84 3.12 L 84 28 L 0 28 C 0 12.54 25.77 0 57.56 0 Z' }], odd = [{ windingRule: 'EVENODD', data: 'M 0 0 L 4 0 L 4 4 Z' }];

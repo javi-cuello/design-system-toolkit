@@ -1191,10 +1191,10 @@
   "family": "corner",
   "id": "corner-smoothing",
   "figma": "cornerSmoothing (0..1)",
-  "css": "corner-shape: superellipse(n) / squircle",
-  "relation": "synonym",
-  "note": "corner-shape is experimental, not Baseline; mapping of 0..1 to n unverified.",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/corner-shape"
+  "css": null,
+  "relation": "figma-only",
+  "note": "A design-only finish: code draws the radius alone, which is the closest CSS draws Figma's smoothed corner (figma-fact:smoothing-drawn-closest-by-radius); corner-shape: superellipse(n) is no closer and is not written or read back.",
+  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/"
  },
  {
   "family": "corner",
