@@ -72,7 +72,7 @@ function project(label) {
   const facts = read(where.paths || {}, plain, o.of);
   const late = behind(where);
   for (const d of late) if (d.kind === 'gone') facts.contracts.push(d.official);
-  return { ...facts, source: o.held ? o.source : 'figma', pending: o.source === 'contract' && !o.held ? PENDING : '', behind: late.map((d) => ({ kind: d.kind, component: d.component, key: (d.official || d.figma).figma.key, figma: d.figma, brief: figmaBrief(d) })), project: where.name || label, settings: lib.tokens || plain.settings, optionOrder: lib.optionOrder || plain.optionOrder, hasCode: !!mode.mode, codeOnly: codeOnlyOf(mode, facts.contracts), toFigma: true, settingsDoc: !!libKey, scratch: (lib.draw && lib.draw.scratch) || null, docs: docsOf(where), code: codeOf(where) };
+  return { ...facts, source: o.held ? o.source : 'figma', pending: o.source === 'contract' && !o.held ? PENDING : '', behind: late.map((d) => ({ kind: d.kind, component: d.component, key: (d.official || d.figma).figma.key, figma: d.figma, brief: figmaBrief(d) })), project: where.name || label, settings: lib.tokens || plain.settings, optionOrder: lib.optionOrder || plain.optionOrder, hasCode: !!mode.mode, codeOnly: codeOnlyOf(mode, facts.contracts), toFigma: true, settingsDoc: !!libKey, scratch: (lib.draw && lib.draw.scratch) || null, docs: docsOf(where, label), code: codeOf(where) };
 }
 // the code repo the project routes to, and where Push to code writes a component's stylesheet and how it names it
 function codeOf(where) {
@@ -96,12 +96,13 @@ function codeOnlyOf(mode, contracts) {
 
 /* The project's docs site, where the figma-audit service serves it (its project block's `port`), and each component's
    page there by its name, read from the site's last build (api/index.json): the page a library component links to. */
-function docsOf(where) {
+function docsOf(where, label) {
   const index = path.join(where.site || '', 'api', 'index.json');
   if (!where.port || !fs.existsSync(index)) return null;
   const pages = {};
   for (const p of JSON.parse(fs.readFileSync(index, 'utf8')).components || []) for (const s of p.sets || []) if (s.path) pages[s.name] = `components/${s.path}/`;
-  return { url: `http://localhost:${where.port}/`, pages };
+  // through the dashboards' front door, which starts the project's dashboard and sends the page to it (dashboards.mjs)
+  return { url: `http://127.0.0.1:9220/open/${encodeURIComponent(label)}?to=`, pages };
 }
 
 /* What a snapshot holds, by its paths: the contracts, the tokens a part may take, the icons, and each component's preview. */

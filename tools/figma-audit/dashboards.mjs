@@ -55,12 +55,15 @@ export function answers(port, pid, { within = 30000, every = 300, v6grace = 3000
 export const RANGE = Array.from({ length: 10 }, (_, i) => 9223 + i);
 
 /* `discover()`: [{ label, data, port, publish }]; `fork(project, extraArgs)`: a child process with an IPC channel.
-   An on-demand dashboard takes its own port when that is free on every loopback, else one no project names, else a
-   stopped on-demand project's, never an always-on one's: a stopped dashboard's port is anyone's (a console MCP takes
-   the first free [::1] in the range, a drawing run's service the first unclaimed), and holding it for the dashboard
-   would hold it from them. An always-on one takes its own alone. `free` and `range` are the tests'. */
+   An on-demand dashboard takes its own port when that is free on every loopback, else one no project names: a stopped
+   dashboard's port is anyone's (a console MCP takes the first free [::1] in the range, a drawing run's service the
+   first unclaimed), and holding it for the dashboard would hold it from them. Never another project's, so a port that
+   is a project's is that project's whenever anything of the dashboards' answers there. An always-on one takes its own
+   alone. A project already served by a service this did not start (one started by hand, or another checkout's) is
+   sent to that, never given a second writer on its records (`serving(data)` → { port } or null). `free`, `range` and
+   `serving` are the tests'. */
 export function onDemand({ discover, fork, root = null, front = FRONT, idle = IDLE_MS, every = 60000, pause = 5000, ready = answers,
-  range = RANGE, free = isFree, tries = 3, log = console.log, err = console.error }) {
+  range = RANGE, free = isFree, serving = () => null, tries = 3, log = console.log, err = console.error }) {
   let projects = discover();
   const live = new Map(); // label → { child, port, up, going, failed, trying, gone, code }
   const kids = new Set();
@@ -69,7 +72,7 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
     if (p.publish) return [p.port];
     const named = new Map(projects.map((x) => [x.port, x]));
     const taken = new Set([...live.values()].map((e) => e.port));
-    const order = [...new Set([p.port, ...range.filter((n) => !named.has(n)), ...range.filter((n) => named.has(n) && !named.get(n).publish)])];
+    const order = [...new Set([p.port, ...range.filter((n) => !named.has(n))])];
     const out = [];
     for (const n of order) if (n && !taken.has(n) && (await free(n))) out.push(n);
     return out;
@@ -106,9 +109,15 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
       // stopping because idle: started again once it has gone, never handed out dying
       if (was.going) return was.gone.then(() => start(p));
       // it did not answer in time but still runs: asked again, not refused from memory
-      if (was.failed) { was.failed = false; was.up = was.ask(); was.up.catch(() => { was.failed = true; }); }
+      if (was.failed) {
+        was.failed = false; was.up = was.ask();
+        // ([::1] another's by now: stopped, and the next start tries another port)
+        was.up.catch((e) => { was.failed = true; if (/\[::1\]/.test(e.message) && was.code == null) { was.child.kill(); live.delete(p.label); } });
+      }
       return was.up;
     }
+    let other = null; try { other = serving(p.data); } catch { /* no listing: started as if none */ }
+    if (other && other.port) return Promise.resolve(Number(other.port));
     const entry = { trying: true, failed: false, going: false, port: null, gone: Promise.resolve() };
     live.set(p.label, entry);
     entry.up = (async () => {
@@ -172,7 +181,9 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
     try {
       const port = await start(p);
       if (m[1] === 'start') return send(res, 200, { port });
-      res.writeHead(302, { Location: `http://127.0.0.1:${port}/audits/` }); return res.end();
+      // `to`: a page of its site to land on (a component's, from the contract editor), a relative path only
+      const to = url.searchParams.get('to');
+      res.writeHead(302, { Location: `http://127.0.0.1:${port}/${to && /^[\w\-][\w\-./]*$/.test(to) && !to.includes('..') ? to : 'audits/'}` }); return res.end();
     } catch (e) { return send(res, 502, { error: e.message }); }
   });
   server.on('error', (e) => {

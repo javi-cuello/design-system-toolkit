@@ -102,7 +102,8 @@ export async function heal(stale, { ask = (r) => Promise.race([call(r, '/restart
     else if (a.plugin === true) held.push(s);
     else waiting.push(s);
   }
-  const back = (s, now) => now.some((x) => x.data === s.r.data && x.port === s.r.port && x.started instanceof Date && x.started > newest.mtime);
+  // (by its folder alone: a dashboard started on demand may come back on another port, dashboards.mjs)
+  const back = (s, now) => now.some((x) => x.data === s.r.data && x.started instanceof Date && x.started > newest.mtime);
   const end = Date.now() + timeout;
   let wait = waiting;
   while (wait.length) {

@@ -149,7 +149,8 @@ const discover = () => {
 if (ALL) {
   const { fork } = await import("node:child_process");
   const passthrough = args.filter((a) => a !== "--all");
-  const service = onDemand({ discover, root: resolve(HERE, "../.."), fork: (p, extra) => fork(fileURLToPath(import.meta.url), ["--data", p.data, "--port", String(p.port), ...passthrough, ...extra], { stdio: "inherit" }) });
+  const { running, pick } = await import("./services.mjs");
+  const service = onDemand({ discover, root: resolve(HERE, "../.."), serving: (d) => { const s = pick(running(), d); return s && !s.onDemand ? s : null; }, fork: (p, extra) => fork(fileURLToPath(import.meta.url), ["--data", p.data, "--port", String(p.port), ...passthrough, ...extra], { stdio: "inherit" }) });
   if (!discover().length) console.error("figma audit    no project states a port in its project block: nothing to serve yet");
   restartWhenStale(boundBy(HERE), { busy: askIdle(service.kids), exit: (code) => process.exit(code) });
   process.on("exit", () => service.stop());
@@ -896,7 +897,8 @@ const server = createServer(held(async (req, res) => {
     // them a plugin already running never dialled a service started or restarted after it, only its launch scan did,
     // so every restart meant rerunning the plugin in each file (2026-11-30: four files stranded all evening).
     if (url.pathname !== "/health") lastAsked = Date.now();
-    if (url.pathname === "/alive") return json(res, 200, { ok: true });
+    // (which project, and whether it runs on demand: a page shown again checks it is still its own dashboard, api.js)
+    if (url.pathname === "/alive") return json(res, 200, { ok: true, label: LABEL, onDemand: IDLE_EXIT > 0 });
     if (url.pathname === "/health") {
       res.setHeader("Access-Control-Allow-Origin", "*");
       return json(res, 200, { status: "ok", service: "figma-console-mcp", version: "dashboard-1", serverVersion: "dashboard-1", clients: [...plugins.values()].filter((e) => !e.socket.destroyed).length, port: PORT, pid: process.pid });

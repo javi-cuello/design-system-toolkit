@@ -115,11 +115,11 @@ import frameScript from '../../../../stock-ui/frame.js?raw';
       <header class="masthead" data-masthead>
         {systems.length ? (
           /* A repo of several design systems: one docs site each, and this switch between
-             them in place of the name. A sibling's address is its local dashboard (127.0.0.1: the Figma Desktop Bridge holds the same ports on ::1, where `localhost` may land);
+             them in place of the name. A sibling's address is its local dashboard, opened through the dashboards' front door, which starts it (127.0.0.1:9220, tools/figma-audit/dashboards.mjs);
              on a published site the script swaps it for the sibling's Worker. */
           <nav class="masthead__systems segmented" aria-label="Design system" data-systems>
             {systems.map((s) => (s.current || s.port
-              ? <a class="seg" href={s.current ? base + '/' : `http://127.0.0.1:${s.port}/`} data-system={s.label} aria-current={s.current ? 'true' : undefined}>{s.system}</a>
+              ? <a class="seg" href={s.current ? base + '/' : `http://127.0.0.1:9220/open/${encodeURIComponent(s.label)}`} data-system={s.label} aria-current={s.current ? 'true' : undefined}>{s.system}</a>
               : <span class="seg" data-system={s.label}>{s.system}</span>))}
           </nav>
         ) : <a class="masthead__brand" href={base + '/'}>{project.name}</a>}
