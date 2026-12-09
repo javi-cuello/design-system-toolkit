@@ -1372,11 +1372,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const sets = (K.modes || {})[a];
       if (!sets || !sets.length) { laterModes.push({ id, a, val, m: null, said: `${e.name || id} (its ${a} mode ${val}: no collection the tokens hold, nor one a variable it binds is of)` }); continue; }
       // (the collection the library set, where the contract names one the tokens hold: only that one; else every one of the axis)
-      const named1 = e.modeIn && e.modeIn[a] && sets.filter((m) => m.collection === e.modeIn[a]);
-      for (const m of named1 && named1.length ? named1 : sets) {
+      // (a collection the tokens do not hold, its variables hidden from publishing: the one the library set, reached by its
+      // name alone, takes the mode names its axis shares)
+      const want = e.modeIn && e.modeIn[a];
+      const named1 = want ? (sets.some((m) => m.collection === want) ? sets.filter((m) => m.collection === want) : [{ collection: want, names: sets[0].names }]) : null;
+      for (const m of named1 || sets) {
         // a collection none of whose variables is published cannot be reached by a key from another file
         const hint = (m.key && cols[m.key]) || null;
-        laterModes.push({ id, a, val, m, hint, said: hint ? `${e.name || id} (its mode ${m.collection}: ${val})` : m.key ? `${e.name || id} (its mode ${m.collection}: ${val}, not reached)` : `${e.name || id} (its mode ${m.collection}: ${val}; the collection publishes no variable, and none it binds is of it, so another file cannot set it)` });
+        laterModes.push({ id, a, val, m, hint, byName: !!named1, said: hint ? `${e.name || id} (its mode ${m.collection}: ${val})` : m.key ? `${e.name || id} (its mode ${m.collection}: ${val}, not reached)` : `${e.name || id} (its mode ${m.collection}: ${val}; the collection publishes no variable, and none it binds is of it, so another file cannot set it)` });
       }
     }
   };
@@ -1420,7 +1423,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // collection, and one mode of it, answering, never the first of two. Of two of that name its layers bind, the one
   // holding the mode, else the one the tokens' key reaches; a mode the collection does not hold, said with the ones it does)
   const setLaterModes = async (at, gone) => {
-    for (const { id, a, val, m, hint, said, clear } of laterModes.splice(0)) {
+    for (const { id, a, val, m, hint, said, clear, byName } of laterModes.splice(0)) {
       // (the layer as it is now: a sibling's props set since may have rebuilt it; gone, said, never its parent set)
       const n = at(id);
       if (!n) { gone(id); continue; }
@@ -1442,7 +1445,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // library's to set, the layer's modes name one collection of the axis, not all; where they reach none, all are set)
       const reaches = (s) => under.some((cs) => cs.some((x) => x.name === s.collection));
       const axisSets = (K.modes || {})[a] || [];
-      if (m && axisSets.length > 1 && !reaches(m) && axisSets.some(reaches)) continue;
+      if (m && !byName && axisSets.length > 1 && !reaches(m) && axisSets.some(reaches)) continue;
       if (m && want === undefined) { fail(`the tokens' ${m.collection} holds no mode ${val}`); continue; }
       // (the key's collection only where it is of the name the tokens give: one of another name is said, never set)
       const keyed = hint && named(hint) ? hint : null;

@@ -3692,6 +3692,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     binds = [];
     out = await drawn({ ...c, anatomy: { ...c.anatomy, i: { ...c.anatomy.i, modes: { tone: 'link' }, modeIn: { tone: 'Tile colour' } } } }, { modes: tri });
     ok('…and where the contract names the collection the library set, that one alone, whatever the layer binds', modesSet.join() === 'C:2 C:2:Link', [modesSet, out.missing]);
+    // (2026-12-09: the collection the library set holds no published variable, so the tokens do not list it: reached by its name through what the layer binds, set alone, a sibling the layer also binds left)
+    collections = { ...collections, 'C:9': col('C:9', 'Hidden helper', 'Default', 'Link') };
+    binds = ['C:2', 'C:9'];
+    out = await drawn({ ...c, anatomy: { ...c.anatomy, i: { ...c.anatomy.i, modes: { tone: 'link' }, modeIn: { tone: 'Hidden helper' } } } }, { modes: tri });
+    ok('…a named collection the tokens do not hold is set by its name alone, the axis\'s others left', modesSet.join() === 'C:9 C:9:Link', [modesSet, out.missing]);
     figma.variables.importVariableByKeyAsync = importVar0; binds = ['C:h', 'C:x'];
     collections = { 'C:h': col('C:h', 'Colour helper', 'Link'), 'C:x': col('C:x', 'Colour helper', 'Link') };
     out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour helper', names: { link: 'Link' } }] } });
