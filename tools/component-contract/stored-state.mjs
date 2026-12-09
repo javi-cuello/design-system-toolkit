@@ -20,6 +20,18 @@ export const STORED_GAPS = {
 const close = (a, b) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 0.01;
 const AXIS = { h: { sizing: 1, pad: [0, 2] }, w: { sizing: 0, pad: [3, 1] }, height: { pad: ['top', 'bottom'] }, width: { pad: ['start', 'end'] } };
 
+/* How far Figma's clamp of fixed frames below their padding (stored-below-padding) grows a layer on one axis ('h' or 'w'): a
+   clamped frame by its excess; a laid-out layer hugging that axis by the sum of its layers' growth along its own flow, or the
+   most of them across it; any other, none. */
+const clampGrowth = (n, f) => {
+  const ax = AXIS[f], sum = padSum(n.pad, ax.pad), sizing = String(n.sizing || '').split('/')[ax.sizing];
+  if (!n.layout) return 0;
+  if (sizing === 'FIXED') return sum !== null && typeof n[f] === 'number' && n[f] < sum ? sum - n[f] : 0;
+  if (sizing !== 'HUG') return 0;
+  const kids = (n.children || []).filter((c) => c.visible !== false && !c.absolute).map((c) => clampGrowth(c, f));
+  return (n.layout === 'HORIZONTAL') === (f === 'w') ? kids.reduce((t, g) => t + g, 0) : Math.max(0, ...kids);
+};
+const padSum = (pad, ix) => (Array.isArray(pad) && ix.every((i) => typeof pad[i] === 'number') ? pad[ix[0]] + pad[ix[1]] : null);
 /* The stored layers by the place a geometry row names them (geometry.mjs `at`), each with its ancestors. */
 function placesOf(spec) {
   // (a place two variants share a name for is ambiguous: it excuses nothing)
@@ -40,7 +52,6 @@ const elementsOf = (contract) => Object.assign({}, ...[contract.anatomy || {}, .
 export function storedGap(spec, contract, { textWidth = () => null, mainOf = () => null, linksKnown = false } = {}) {
   if (!spec || !contract) return () => null;
   const places = placesOf(spec), els = elementsOf(contract);
-  const padSum = (pad, ix) => (Array.isArray(pad) && ix.every((i) => typeof pad[i] === 'number') ? pad[ix[0]] + pad[ix[1]] : null);
   // (the stored layers a boolean shows or hides inside a slot, by the place a geometry row names them, and a slot's
   // own place: the walk's links, a layer path from each variant's root)
   // (each held to the boolean the contract declares for that link, by its Figma name: only where that boolean's default
@@ -85,6 +96,23 @@ export function storedGap(spec, contract, { textWidth = () => null, mainOf = () 
       if (n.layout && sizing === 'FIXED' && sum !== null && typeof row.library === 'number' && row.library < sum && close(row.drawn, sum)) return 'stored-below-padding';
       // (a frame including strokes, every layer of it a centre-stroked line along the other axis: drawn with no room)
       if (field === 'h' && lineRoom(n) && row.drawn === 0 && row.library > 0 && row.library <= ROOM) return 'stored-line-room';
+    }
+    // (the knock-ons of that clamp: a layer hugging along the axis, drawn larger by exactly what its clamped layers grow;
+    // and a layer later in the flow of a frame, moved by exactly what the layers before it grow. A delta of any other size
+    // is not the clamp's)
+    if (p && (field === 'h' || field === 'w') && typeof row.library === 'number' && typeof row.drawn === 'number') {
+      const g = clampGrowth(p.node, field);
+      if (g > 0 && p.node.layout && String(p.node.sizing || '').split('/')[AXIS[field].sizing] === 'HUG' && close(row.drawn - row.library, g)) return 'stored-below-padding';
+    }
+    if (p && (field === 'x' || field === 'y') && typeof row.library === 'number' && typeof row.drawn === 'number') {
+      const up = p.up.at(-1), size = field === 'x' ? 'w' : 'h', flow = field === 'x' ? 'HORIZONTAL' : 'VERTICAL';
+      if (up && up.layout === flow && !up.wrap && !p.node.absolute) {
+        const before = (up.children || []).slice(0, (up.children || []).indexOf(p.node)).filter((c) => c.visible !== false && !c.absolute);
+        const shift = before.reduce((t, c) => t + clampGrowth(c, size), 0);
+        if (shift > 0 && close(row.drawn - row.library, shift)) return 'stored-below-padding';
+      }
+      // (a layer directly inside a clamped frame, placed from its far edge: moved by exactly the frame's excess)
+      if (up && !p.node.absolute && clampGrowth(up, size) > 0 && !up.wrap && String(up.sizing || '').split('/')[AXIS[size].sizing] === 'FIXED' && close(row.drawn - row.library, clampGrowth(up, size))) return 'stored-below-padding';
     }
     // (a lone child of a frame spacing between, stored centred on that axis, drawn at the start)
     if (p && (field === 'x' || field === 'y')) {
@@ -177,4 +205,4 @@ const lineRoom = (n) => !!n.layout && String(n.sizing || '').split('/')[1] === '
 // (the walk records no stroke weight it does not bind: the room is held to Figma's default 1 px, never more)
 const ROOM = 1.01;
 /* Every predicate's own text, for the measure's definition hash (eval.mjs definitionSource). */
-export const STORED_SOURCE = [storedGap, atDefault, unexposable, lineRoom, inSlot, placesOf, elementsOf, close, textSig, textWidths, staleTexts].map(String).concat(String(ROOM), JSON.stringify(AXIS));
+export const STORED_SOURCE = [storedGap, clampGrowth, padSum, atDefault, unexposable, lineRoom, inSlot, placesOf, elementsOf, close, textSig, textWidths, staleTexts].map(String).concat(String(ROOM), JSON.stringify(AXIS));

@@ -2193,6 +2193,18 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.height': 12 } }] })('label.height', { library: 8, drawn: 20 }) === null
     && storedGap(spec([]), { anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 'hug' } } })('label.height', { library: 8, drawn: 20 }) === null
     && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.layout.padding.top': 2 } }] })('label.height', { library: 8, drawn: 20 }) === null);
+  // (the clamp's knock-ons: a frame hugging the clamped one grows by its excess, a later layer in the flow moves by it, a layer
+  // directly inside it placed from the far edge moves by it; any other delta is ours)
+  { const clamped = { ...empty, name: 'Label', h: 8, pad: [15, 10, 15, 10], sizing: 'FIXED/FIXED', y: 0 }, next = { name: 'Menu', type: 'FRAME', w: 40, h: 20, y: 8 },
+      inner = { name: 'Inner', type: 'FRAME', w: 5, h: 5, y: -4 };
+    const kn = storedGap(spec([{ name: 'Box', type: 'FRAME', layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'HUG/HUG', w: 40, h: 28, y: 0, children: [{ ...clamped, children: [inner] }, next] }], { sizing: 'FIXED/HUG' }), { anatomy: {} });
+    ok('stored-below-padding knock-ons: the hugging parent\'s size, a later sibling\'s place and a child\'s place move by the excess alone',
+      kn('State=A/Box.h', { library: 28, drawn: 50 }) === 'stored-below-padding'    // 30 - 8 = 22
+      && kn('State=A/Box/Menu.y', { library: 8, drawn: 30 }) === 'stored-below-padding'
+      && kn('State=A/Box/Label/Inner.y', { library: -4, drawn: 18 }) === 'stored-below-padding'
+      && kn('State=A/Box.h', { library: 28, drawn: 49 }) === null && kn('State=A/Box/Menu.y', { library: 8, drawn: 31 }) === null
+      && kn('State=A/Box/Label.y', { library: 0, drawn: 22 }) === null && kn('State=A/Box/Label/Inner.y', { library: -4, drawn: 17 }) === null
+      && kn('State=A/Box.w', { library: 40, drawn: 62 }) === null); }
   const line = { name: 'Divider', type: 'LINE', w: 320, h: 0, strokeAlign: 'CENTER' };
   const hug = { strokesInLayout: true, sizing: 'FIXED/HUG' }, ls = storedGap(spec([{ ...line, y: 1 }], hug), { anatomy: {} });
   ok('stored-line-room: a frame including strokes whose layers are all centre-stroked lines, stored with room, drawn with none, is the library\'s; not including strokes, or with another layer, ours',
