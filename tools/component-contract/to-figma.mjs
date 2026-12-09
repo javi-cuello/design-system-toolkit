@@ -1981,8 +1981,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // gone; found again by its name and number below its parent
     const alive = (n) => { try { return !!n && n.removed !== true && (!('children' in n) || Array.isArray(n.children)); } catch { return false; } };
     const nthOf = (id) => +((/_(\d+)$/.exec(id.split('/').pop()) || [])[1] || 1) - 1;
-    // a layer inside a placed instance Figma hugs at the size the design gives it (derive's hugHeld): [id, its size's
-    // field], hugging only once the layers this drawing hides are hidden (a hug takes a layer in its flow that still
+    // a layer inside a placed instance Figma hugs at the size the design gives it (derive's hugHeld), or a container whose
+    // layers the drawing hides: [id, its size's field, the size where the hide pass gives it], hugging only once the layers this drawing hides are hidden (a hug takes a layer in its flow that still
     // shows, figma-fact:hug-follows-flow-child; with none, it keeps its size, figma-fact:empty-hug-keeps-size)
     const heldInside = [];
     // (a layer inside an instance not found there, or not found again: its parent stands in its place in nodes, for the
@@ -2458,26 +2458,32 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     }
     // and a container inside an instance kept whole that lists no layer (the walk drops a hidden one, and a container whose
     // layers are all hidden lists none: a status frame holding two hidden instances): each of its layers hidden, as the
-    // instance's own are, where the library's main shows them. Figma then hugs the frame again, at its padding, where the
-    // library holds the size it had (figma-fact:hidden-children-keep-size): its stored gap, stored-state.mjs
+    // instance's own are, where the library's main shows them. A hugging axis is fixed first at the size its layers give it
+    // while they show, and hugs again once they are hidden (heldInside), keeping that size as the library stores it: hidden
+    // one after another while it hugs, it would keep only the size its last one gave (figma-fact:hidden-children-keep-size)
     if (Array.isArray(variant.whole)) for (const id of ids) {
       const e = variant.anatomy[id];
       if (!inner.has(id) || e.kind !== 'container' || !wholeAt(id) || levels.has(id) || ids.some((x) => variant.anatomy[x].parent === id) || lost.has(id)) continue;
       const up = live(id);
       if (!up) { gone(id); continue; }
       if (up.type !== 'FRAME') continue;
+      if (up.layoutMode && up.layoutMode !== 'NONE') for (const k of ['width', 'height']) {
+        const axis = k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical';
+        if (up[axis] === SIZE.hug) { up[axis] = 'FIXED'; heldInside.push([id, k, up[k]]); }
+      }
       for (const c of up.children) c.visible = false;
     }
     await setLaterModes(live, gone);
     // (found again, as setting props may have rebuilt it; sized first, as toHold, though only its hug is overridden; one
     // with no auto layout of its own, or a layer in its flow still showing, stays fixed at that size, said; not one
     // override leaves unsized: a text, a line, a turned layer, an axis its constraints stretch or scale)
-    for (const [id, k] of heldInside) {
+    // (an entry may carry its size: a container whose layers the hide pass above hid, at the size they gave it)
+    for (const [id, k, given] of heldInside) {
       const e = variant.anatomy[id], axis = k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical';
       if (e.rotation || ['stretch', 'scale'].includes((e.constraints || {})[k === 'width' ? 'horizontal' : 'vertical'])) continue;
       const n = live(id);
       if (!n) { gone(id); continue; }
-      const at = typeof e[k] === 'number' ? px(e[k]) : (K.values || {})[e[k]];
+      const at = typeof given === 'number' ? given : typeof e[k] === 'number' ? px(e[k]) : (K.values || {})[e[k]];
       if (n.type === 'TEXT' || n.type === 'LINE' || !(axis in n) || typeof at !== 'number') continue;
       if (!n.layoutMode || n.layoutMode === 'NONE') { missing.add(`${e.name || id}'s ${k} hugging (no auto layout of its own: Figma hugs none there; drawn fixed)`); continue; }
       if ((n.children || []).some((x) => x.visible !== false && x.layoutPositioning !== 'ABSOLUTE')) { missing.add(`${e.name || id}'s ${k} hugging (a layer in its flow still shows, which it would take: drawn fixed)`); continue; }

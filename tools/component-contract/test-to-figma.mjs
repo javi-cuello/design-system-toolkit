@@ -3406,12 +3406,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // the variables the main binds, each of a collection: a mode's collections are reached through them
   let binds = [], collections = {};
   const host = mk('COMPONENT', { name: 'Host', key: 'k-host' }), base = mk('COMPONENT', { name: 'Base', key: 'k-base' });
+  const hidAt = [];
   const lastHost = { inst: null, find: (n) => lastHost.inst.children.find((x) => x.name === n) }, lastBase = { inst: null, find: (n) => lastBase.inst.children.find((x) => x.name === n) };
   const layers = () => [(() => { const pad = mk('FRAME', { name: 'Pad', layoutMode: 'HORIZONTAL', paddingBottom: 2 }); pad.appendChild(subOf()); return pad; })(), mk('FRAME', { name: 'Ring', width: 16, height: 16 }),
     mk('FRAME', { name: 'Hug', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }),
     mk('FRAME', { name: 'Scaled', width: 16, height: 16 }), mk('FRAME', { name: 'Filler', width: 16, height: 16 }), mk('TEXT', { name: 'Words', width: 16, height: 16 }), mk('LINE', { name: 'Rule', width: 16, height: 0 }), mk('FRAME', { name: 'Turned', width: 16, height: 16, rotation: 90 }),
     mk('VECTOR', { name: 'Glyph', fills: [paint()] }), mk('VECTOR', { name: 'Unseen', fills: [paint({ visible: false })] }), mk('VECTOR', { name: 'Stated', fills: [paint()] }), mk('VECTOR', { name: 'Unlisted', fills: [paint()] }),
-    (() => { const h = mk('FRAME', { name: 'Held', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }); h.appendChild(mk('FRAME', { name: 'Kid', width: 8, height: 8 })); h.appendChild(mk('FRAME', { name: 'Dot', layoutPositioning: 'ABSOLUTE' })); h.appendChild(mk('VECTOR', { name: 'Spot', layoutPositioning: 'ABSOLUTE', fills: [paint()] })); return h; })(),
+    (() => { const h = mk('FRAME', { name: 'Held', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }); const kid = mk('FRAME', { name: 'Kid', width: 8, height: 8 }); let shown = true;
+      // (Held's sizing when its flow layer is hidden: a hug then would keep only what is left, figma-fact:hidden-children-keep-size)
+      Object.defineProperty(kid, 'visible', { configurable: true, get: () => shown, set: (x) => { if (!x) hidAt.push(`${h.layoutSizingHorizontal}/${h.layoutSizingVertical}`); shown = x; } }); h.appendChild(kid); h.appendChild(mk('FRAME', { name: 'Dot', layoutPositioning: 'ABSOLUTE' })); h.appendChild(mk('VECTOR', { name: 'Spot', layoutPositioning: 'ABSOLUTE', fills: [paint()] })); return h; })(),
     mk('FRAME', { name: 'Flat', width: 16, height: 16 }), mk('FRAME', { name: 'Snug', layoutMode: 'HORIZONTAL', width: 30, height: 16 }),
     mk('FRAME', { name: 'Stretched', layoutMode: 'HORIZONTAL', width: 16, height: 16 }),
     // (a resize to the size it has leaves its sizing as it was: figma-fact:resize-pins-fixed-sizing, the evidence conflicting)
@@ -3526,10 +3529,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // (a container inside an instance kept whole that lists no layer: its layers, all hidden where the library read it, are
     // hidden; where the instance is not kept whole they stay as its component has them)
     const { 'i/held/dot': _dot, ...noDot } = c.anatomy;
+    hidAt.length = 0;
     await drawn({ ...c, anatomy: noDot }, {}, { whole: { [name]: ['i'] } });
     const kidsShown = (n) => lastHost.find(n).children.map((x) => x.visible !== false);
-    const closedHeld = kidsShown('Held');
+    const closedHeld = kidsShown('Held'), closedHug = ((h) => [h.layoutSizingHorizontal, h.layoutSizingVertical, h.width])(lastHost.find('Held')), hidWhile = [...hidAt];
     await drawn({ ...c, anatomy: noDot }, {}, { whole: { [name]: ['j'] } });
+    // covers to-figma: size-hug
+    ok('…its hugging axes fixed at their size while its layers are hidden, and hugging again after, at that size', JSON.stringify(hidWhile) === '["FIXED/FIXED"]' && JSON.stringify(closedHug) === '["HUG","HUG",30]', [hidWhile, closedHug]);
     // covers to-figma: hidden-layer
     ok('…a container listed with no layer inside an instance kept whole has its layers hidden, and only there', closedHeld.length === 3 && closedHeld.every((x) => !x) && kidsShown('Held').every((x) => x) && kidsShown('Pad').every((x) => x), [closedHeld, kidsShown('Held'), kidsShown('Pad')]);
     // (kept whole, Held lost before the hide pass: the host's other layers are left showing, said apart from Held's line)
