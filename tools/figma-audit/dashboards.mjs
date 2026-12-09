@@ -16,6 +16,8 @@
 import http from 'node:http';
 import { isFree } from '../shared/free-port.mjs';
 
+// chosen 2026-12-09: the front door just below the Desktop Bridge's 9223–9232, so it never takes a bridge port, and
+// ten idle minutes, long enough to read a page without its dashboard going
 export const FRONT = 9220;
 export const IDLE_MS = 10 * 60000;
 // the exit code of a dashboard that stopped because it was idle (server.mjs --idle-exit): not a crash, not a restart (0)
