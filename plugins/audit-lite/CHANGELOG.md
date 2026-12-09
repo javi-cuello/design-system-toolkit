@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.26] - 2026-12-09
+### Changed
+- The code it shares with the snapshot plugin (0.127.0) is regenerated: a layer's size, point and turn are kept at six decimals, not two.
+
 ## [0.25.25] - 2026-12-09
 ### Changed
 - The tokens it shares with the snapshot plugin (0.126.0) keep another library's collection under a local one's name, and read a bound variable its collection's list leaves out.

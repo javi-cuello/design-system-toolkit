@@ -47,7 +47,7 @@ const VALUES = typeof typeFromFigma === 'function' && typeof spacingFromFigma ==
 const boxAt = (n, up = null) => {
   if (n.visual && n.visual.x != null && n.visual.y != null) {
     const g = up && up.type === 'GROUP' && up.x != null ? boxAt(up) : { x: 0, y: 0 };
-    return { x: +(n.visual.x + g.x).toFixed(2), y: +(n.visual.y + g.y).toFixed(2) };
+    return { x: +(n.visual.x + g.x).toFixed(6), y: +(n.visual.y + g.y).toFixed(6) };
   }
   return { x: n.flip === 'x' ? n.x - (n.w || 0) : n.x, y: n.flip === 'y' ? n.y - (n.h || 0) : n.y };
 };
@@ -499,7 +499,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
       // (in the frame its point is stated in: a group's child's is the frame holding the group, framesAbove)
       const frame = up && up.type === 'GROUP' ? framesAbove(byKey, segs)[0] : up;
       if (e.absolute && e.constraints && frame && frame.w != null && node.w != null) {
-        const at = (v) => Math.round(v * 100) / 100;
+        const at = (v) => +v.toFixed(6);
         for (const [axis, far, from, size, own] of [['horizontal', 'end', 'x', 'width', 'w'], ['vertical', 'bottom', 'y', 'height', 'h']]) {
           const c = e.constraints[axis];
           if (c !== 'stretch' && c !== 'max' && c !== 'center') continue;
@@ -634,7 +634,7 @@ function read(stored) {
    the part in the variant and in the tree (the root last); `node`: the part's in the tree; `was`: its element in the
    variant; `wraps`: whether a text in the tree wraps. Returns { at, size }, or null. */
 function flipPoint(at, cons, wasUp, nowUp, node, was = {}, wraps = false) {
-  const out = { ...at }, size = {}, r = (v) => Math.round(v * 100) / 100, eq = (a, b) => Math.abs(a - b) <= 0.05, upWas = wasUp[0], upNow = nowUp[0];
+  const out = { ...at }, size = {}, r = (v) => +v.toFixed(6), eq = (a, b) => Math.abs(a - b) <= 0.05, upWas = wasUp[0], upNow = nowUp[0];
   if (!upWas || !upNow) return null;
   const rootWas = wasUp[wasUp.length - 1], rootNow = nowUp[nowUp.length - 1];
   const D = (dim) => (typeof rootWas[dim] === 'number' && typeof rootNow[dim] === 'number' ? rootNow[dim] - rootWas[dim] : null);
@@ -1224,7 +1224,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
         for (const f of ['absolute', 'constraints']) if (p[f] !== undefined) e[f] = p[f];
         // (in a group, its point taken in the group, which the instance drawn open draws as a frame of its own; a held
         // instance's layers keep Figma's, as the rest of the drawing reads them)
-        if (p.group && e.absolute) e.absolute = { ...e.absolute, x: +(e.absolute.x - p.group.x).toFixed(2), y: +(e.absolute.y - p.group.y).toFixed(2) };
+        if (p.group && e.absolute) e.absolute = { ...e.absolute, x: +(e.absolute.x - p.group.x).toFixed(6), y: +(e.absolute.y - p.group.y).toFixed(6) };
       }
       continue;
     }

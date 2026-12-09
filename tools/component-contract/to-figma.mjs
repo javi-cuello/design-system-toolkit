@@ -86,6 +86,26 @@ function room(x) {
   return { ...x, root };
 }
 
+/* An anatomy's geometry at the two decimals a reading keeps (oracle-figma's r2, which every drawn value is read at): the
+   walk stores what places and sizes a layer at six (code.js `exact`), so the library's 33.7768 and a drawing's read 33.78
+   are held at the same digits, and what is worked out from edges (a centred part's offset) is worked out from the digits
+   each side holds, not from the library's finer ones. The sizes, a part's point and edges, its turn and the points of
+   its paths; nothing else is touched. */
+const r2 = (v) => (typeof v === 'number' ? +v.toFixed(2) + 0 : v);
+const pathsAtRead = (paths) => (Array.isArray(paths) ? paths.map((p) => (p && typeof p.data === 'string' ? { ...p, data: p.data.replace(/-?\d*\.?\d+(e-?\d+)?/g, (x) => String(r2(+x))) } : p)) : paths);
+function atRead(x) {
+  const out = {};
+  for (const [id, e] of Object.entries(x)) {
+    if (!e || typeof e !== 'object') { out[id] = e; continue; }
+    const o = { ...e };
+    for (const k of ['width', 'height', 'rotation']) if (typeof o[k] === 'number') o[k] = r2(o[k]);
+    for (const k of ['absolute', 'group']) if (o[k] && typeof o[k] === 'object') o[k] = Object.fromEntries(Object.entries(o[k]).map(([f, v]) => [f, r2(v)]));
+    if (o.paths) o.paths = pathsAtRead(o.paths);
+    out[id] = o;
+  }
+  return out;
+}
+
 /* A placed part's position by what pins it: Figma stores x, y, end and bottom for every part, but only the pinned
    edge is a value: pinned to the far edge (max), the distance to it, x or y following from the parent's size; to the
    near edge (min), the distance from it. Centred in a parent that hugs, the offset follows from what the parent holds
@@ -718,7 +738,13 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code' }), mains)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
       emptyOnly(a, b);
-      return [unswapped(pinned(ranked(a, b), b, design), b), unswapped(pinned(ranked(b, a), a), a)];
+      // (each side at the two decimals a reading keeps, atRead, before the centred offsets are worked out from the edges;
+      // not against a browser's reading, whose own units the tolerances below hold the library's finer digits to)
+      const ra = layoutUnit ? a : atRead(a), rb = layoutUnit ? b : atRead(b);
+      // (a centred offset on Figma's pixel grid is the design's on either side: a drawing is read back from Figma too, and
+      // an odd room put at 134 and 133 reads one pixel apart there as in the library, never half a pixel off the middle;
+      // only code's reading (`layoutUnit`, or marked code) lays out on no such grid)
+      return [unswapped(pinned(ranked(ra, rb), rb, design), rb), unswapped(pinned(ranked(rb, ra), ra, !layoutUnit && drawn.code?.from !== 'code'), ra)];
     };
     diff(...sidesOf(A, listedWholeAt[i]), '');
   }

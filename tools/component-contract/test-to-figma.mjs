@@ -1795,10 +1795,23 @@ delete globalThis.figma;
     ok('centred in an odd room on the pixel grid (19 and 18) compares as centred; two units of room off the middle does not',
       !roundTrip(placed('fill', mid, { x: 19, y: 4, end: 18, bottom: 4 }), placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 })).rows.length
       && roundTrip(placed('fill', mid, { x: 20, y: 4, end: 17, bottom: 4 }), placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 })).rows.length === 1);
+    // (a drawing read back from Figma is on the pixel grid as the library is: an odd room put at 134 and 133 is centred in both,
+    // never 0 on one side and half a pixel on the other; a slot-component's centred text, material3, 2026-12-09)
+    ok('a drawing read back from Figma is on the pixel grid too: 134 and 133 in an odd room is the middle on both sides, the half pixel off it a row',
+      !roundTrip(placed('fill', mid, { x: 134, y: 4, end: 133, bottom: 4 }), placed('fill', mid, { x: 134, y: 4, end: 133, bottom: 4 })).rows.length
+      && !roundTrip(placed('fill', mid, { x: 134, y: 4, end: 133, bottom: 4 }), placed('fill', mid, { x: 133.5, y: 4, end: 133.5, bottom: 4 })).rows.length
+      && roundTrip(placed('fill', mid, { x: 134, y: 4, end: 133, bottom: 4 }), placed('fill', mid, { x: 135, y: 4, end: 132, bottom: 4 })).rows.length === 1);
     ok('only the design is on the pixel grid: code that draws the half pixel, or a reading of code it is compared with, keeps it',
-      roundTrip(placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 }), placed('fill', mid, { x: 19, y: 4, end: 18, bottom: 4 })).rows.length === 1
+      roundTrip(placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 }), { ...placed('fill', mid, { x: 19, y: 4, end: 18, bottom: 4 }), code: { from: 'code' } }).rows.length === 1
       && roundTrip({ ...placed('fill', mid, { x: 19, y: 4, end: 18, bottom: 4 }), code: { from: 'code' } }, placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 })).rows.length === 1
       && roundTrip(placed('fill', mid, { x: 18, y: 4, end: 19, bottom: 4 }), placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 })).rows.length === 1);
+    // (the walk stores a layer's point and size at six decimals, the drawing is read at two: held at the two a reading keeps, a
+    // point 18.6640625 drawn and read 18.66 is the same, and a centre worked out from the fine edges is the drawn one's)
+    { const rows = (a, b) => roundTrip(placed(100, { horizontal: 'min', vertical: 'min' }, a), placed(100, { horizontal: 'min', vertical: 'min' }, b)).rows.map((r) => r.at);
+      ok('a point or size the library holds finer than the two decimals a drawing is read at is the same read, a hundredth off it a row',
+        rows({ x: 18.6640625, y: 4 }, { x: 18.66, y: 4 }).length === 0 && rows({ x: 18.6640625, y: 4 }, { x: 18.67, y: 4 }).length === 1
+        && roundTrip({ ...placed(33.776800, mid, { x: 1, y: 1 }) }, { ...placed(33.78, mid, { x: 1, y: 1 }) }).rows.length === 0
+        && JSON.stringify(roundTrip(placed('fill', mid, { x: 18.664, y: 4, end: 10.336, bottom: 4 }), placed('fill', mid, { x: 18.66, y: 4, end: 10.34, bottom: 4 })).rows.map((r) => r.at)) === '[]'); }
     ok('a part centred in a parent of fixed size is one row where it moves, its far edge following from the sizes (not a second)', roundTrip(placed(100, mid, { x: 40, y: 4, end: 40, bottom: 4 }), placed(100, mid, { x: 30, y: 4, end: 50, bottom: 4 })).rows.length === 1);
     ok('a part centred in a parent of fixed size, or one that fills, keeps its offset', roundTrip(placed(100, mid, { x: 40, y: 4 }), placed(100, mid, { x: 30, y: 4 })).rows.length === 1 && roundTrip(placed('fill', mid, { x: 10, y: 4 }), placed('fill', mid, { x: 60, y: 4 })).rows.length === 1);
     const foot = { horizontal: 'min', vertical: 'max' };

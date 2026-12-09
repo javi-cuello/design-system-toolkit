@@ -39,6 +39,17 @@ ok("a frame stacked first on top says so; one stacked last on top does not", (aw
 
 const box = (name, type, children = [], visible = true) => ({ name, type, visible, width: 10, height: 10, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children });
 
+// 0.127.0: what places and sizes a layer was stored at two decimals, which drew the last digit of everything a turn or an
+// offset moved (a group 33.7768 high drawn 33.7722 for a turn stored -2.16 against -2.16467; a ripple at 18.6640625 drawn 18.66)
+{
+  const fine = await walk({ ...box("Ripple", "FRAME"), width: 33.7768, height: 11.123456789, x: 18.6640625, y: 4.46497, rotation: -2.16467,
+    absoluteBoundingBox: { x: 118.6640625, y: 4.4651, width: 10.5, height: 12.3456 }, parent: { absoluteBoundingBox: { x: 100, y: 0, width: 50, height: 50 } } }, 1);
+  ok("a layer's size, point and turn are kept at six decimals, not two", fine.w === 33.7768 && fine.h === 11.123457 && fine.x === 18.664063 && fine.y === 4.46497 && fine.rotation === -2.16467);
+  ok("…and a turned layer's visible box with them", JSON.stringify(fine.visual) === JSON.stringify({ x: 18.664063, y: 4.4651, w: 10.5, h: 12.3456 }));
+  const none = await walk({ ...box("Hair", "FRAME"), x: 3.00000001, rotation: 0.004 }, 1);
+  ok("…a turn under a hundredth of a degree still reads as none, and a float's noise is no digit", !("rotation" in none) && !("visual" in none) && none.x === 3);
+}
+
 // 0.111.0: a boolean-flipped variant was walked from a detached instance, and after a snapshot Figma's publish dialog
 // counted two components modified (lone components whose nested instances hold filled
 // slots). The instance is now walked live, as the frame it would detach to, and nothing is detached. A fake library
@@ -359,7 +370,7 @@ ok("an ellipse's arc is kept where it is not whole, in degrees, and a stroke's r
   ok("…and a layer that is not a vector records none", !("outline" in (await walk(box("Frame", "FRAME"), 1))));
   // 0.86.0: the paths themselves, so a drawing can draw the dot it was given, not its box
   // covers walk: vector-shape
-  ok("a vector records its paths at the walk's rounding, with their fill rule", JSON.stringify(circle.paths) === JSON.stringify([{ windingRule: "NONE", data: "M 8 4 C 8 6.21 6.21 8 4 8 C 1.79 8 0 6.21 0 4 C 0 1.79 1.79 0 4 0 C 6.21 0 8 1.79 8 4 Z" }]));
+  ok("a vector records its paths at six decimals (0.127.0), with their fill rule", JSON.stringify(circle.paths) === JSON.stringify([{ windingRule: "NONE", data: "M 8 4 C 8 6.209139 6.209139 8 4 8 C 1.790861 8 0 6.209139 0 4 C 0 1.790861 1.790861 0 4 0 C 6.209139 0 8 1.790861 8 4 Z" }]));
   const inside = await walk({ ...box("Dot", "VECTOR"), vectorPaths: [{ windingRule: "NONZERO", data: "M 0 0 L 8 0 L 8 8 Z" }] }, 2, undefined, true);
   ok("…but not inside an instance, whose drawing is its component's", !("paths" in inside) && typeof inside.outline === "string");
   const glyph = await walk({ ...box("Glyph", "VECTOR"), vectorPaths: [{ windingRule: "NONZERO", data: "M 0 0" + " L 1.25 2.5".repeat(1200) + " Z" }] }, 1);

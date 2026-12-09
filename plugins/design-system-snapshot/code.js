@@ -1,4 +1,4 @@
-// Design system snapshot — v0.126.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.127.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -143,8 +143,14 @@ const unescaped = (t) => t.replace(/&(lt|gt|amp|quot|#39);/g, (m, e) => ({ lt: '
 const clean = (v) => (typeof v === 'symbol' ? 'mixed' : v);
 /** @param {unknown} v */
 const round = (v) => (typeof v === 'number' ? +v.toFixed(2) : v);
-/** A layer's rotation at the walk's rounding, 0 where that reads none. @param {any} n */
-const turned = (n) => ('rotation' in n && typeof n.rotation === 'number' ? round(n.rotation) + 0 : 0);
+/** What drives a layer's place or size (its x, y, width, height, turn and path points), kept to six decimals: two
+ *  decimals drew the last digit of every layer a turn or an offset moved (a group 33.7768 high drawn 33.7722 for a turn of
+ *  -2.16 stored against -2.16467), and the comparison reads two as it always did. Six is below Figma's own float (a
+ *  float32 holds seven digits; a double's noise past the sixth, 1e-14 left over from a turn and back, is not a value). @param {unknown} v */
+const exact = (v) => (typeof v === 'number' ? +v.toFixed(6) + 0 : v);
+/** A layer's rotation, 0 where the walk's two decimals read none (a turn under a hundredth of a degree is the matrix's
+ *  rounding), else at `exact`. @param {any} n */
+const turned = (n) => ('rotation' in n && typeof n.rotation === 'number' && round(n.rotation) ? exact(n.rotation) : 0);
 // the most characters of path data a vector's `paths` keep: a dot or a chevron, never a glyph's kilobytes
 const PATHS_CAP = 12000;
 /** FNV-1a, eight hex digits: a short, stable name for a long string (a vector's paths). @param {string} s */
@@ -1170,7 +1176,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.126.0';
+const VERSION = '0.127.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1415,7 +1421,7 @@ function autoLayout(n) {
 /** @param {SceneNode} n @param {number} depth @param {number} [at] its place among all its parent's children, none inside an instance @param {boolean} [inInstance] @param {boolean} [asFrame] an instance walked as the frame it would detach to (flippedWalk) @returns {Promise<Record<string, unknown>>} */
 async function walk(n, depth, at, inInstance = false, asFrame = false) {
   /** @type {Record<string, unknown>} */
-  const o = { name: n.name, type: asFrame ? 'FRAME' : n.type, w: round(n.width), h: round(n.height) };
+  const o = { name: n.name, type: asFrame ? 'FRAME' : n.type, w: exact(n.width), h: exact(n.height) };
   // where the layer sits in its parent: alignment inside a box is what a
   // size-only comparison cannot see (a menu centred instead of packed right)
   // n.x/n.y is the origin of the node's own transform, which for a rotated
@@ -1427,7 +1433,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // the eye sees, in the same coordinates, and nothing downstream has to
   // derive it. absoluteBoundingBox is Figma's own answer for that box.
   if (depth > 0) {
-    o.x = round(n.x); o.y = round(n.y);
+    o.x = exact(n.x); o.y = exact(n.y);
     // Its place among all its parent's children, hidden ones counted (0.83.0), handed down by the parent's loop: two
     // layers two booleans show, both hidden by default, are each walked alone at the same visible place, and only this
     // says which comes first. None inside an instance, whose hidden children Figma does not hand over
@@ -1451,7 +1457,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // rotation 0 and a visual box, 2026-11-30)
     if (turned(n) && n.absoluteBoundingBox && n.parent && 'absoluteBoundingBox' in n.parent && n.parent.absoluteBoundingBox) {
       const b = n.absoluteBoundingBox, p = n.parent.absoluteBoundingBox;
-      o.visual = { x: round(b.x - p.x), y: round(b.y - p.y), w: round(b.width), h: round(b.height) };
+      o.visual = { x: exact(b.x - p.x), y: exact(b.y - p.y), w: exact(b.width), h: exact(b.height) };
     }
   }
   Object.assign(o, autoLayout(n));
@@ -1523,9 +1529,12 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // not its box (0.86.0). Not inside an instance, whose drawing is its component's, and not past PATHS_CAP characters (a
   // large glyph's kilobytes): there only the outline is kept, and a drawing has its box to draw.
   if (n.type === 'VECTOR' && Array.isArray(n.vectorPaths) && n.vectorPaths.length) {
-    const paths = n.vectorPaths.map((p) => ({ windingRule: p.windingRule, data: String(p.data).replace(/-?\d*\.?\d+(e-?\d+)?/g, (x) => String(round(+x) + 0)) }));
-    o.outline = digest(paths.map((p) => p.data).join('|'));
-    if (!inInstance && paths.reduce((s, p) => s + p.data.length, 0) <= PATHS_CAP) o.paths = paths;
+    // (the outline and the cap read the paths at two decimals, as before: a digest and a cap that moved with the extra digits
+    // would call every stored vector changed, and keep fewer; the paths themselves are kept at `exact`)
+    const at = (p, f) => String(p.data).replace(/-?\d*\.?\d+(e-?\d+)?/g, (x) => String(f(+x) + 0));
+    const flat = n.vectorPaths.map((p) => at(p, round));
+    o.outline = digest(flat.join('|'));
+    if (!inInstance && flat.reduce((s, d) => s + d.length, 0) <= PATHS_CAP) o.paths = n.vectorPaths.map((p) => ({ windingRule: p.windingRule, data: at(p, exact) }));
   }
   // A mirror is not a turn. Figma keeps a flip in the matrix and reports it as
   // a rotation (a horizontal mirror reads -180), so a mirrored layer was
@@ -1534,11 +1543,11 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   if ('relativeTransform' in n && n.relativeTransform) {
     const [[a, c], [b, d]] = n.relativeTransform;
     if (a * d - b * c < 0) {
-      const deg = round((Math.atan2(b, -a) * 180) / Math.PI) + 0;
+      const deg = (Math.atan2(b, -a) * 180) / Math.PI, read = round(deg) + 0;
       // a horizontal mirror turned 180 is a vertical one, which is how a
       // stylesheet says it (scaleY(-1))
-      o.flip = Math.abs(deg) === 180 ? 'y' : 'x';
-      if (deg && Math.abs(deg) !== 180) o.rotation = deg;
+      o.flip = Math.abs(read) === 180 ? 'y' : 'x';
+      if (read && Math.abs(read) !== 180) o.rotation = exact(deg) + 0;
     } else if (turned(n)) o.rotation = turned(n);
   } else if (turned(n)) o.rotation = turned(n);
   if ('fills' in n && Array.isArray(n.fills) && n.fills.length) { const f = await paintNames(n.fills); if (f.length) o.fills = f; }
