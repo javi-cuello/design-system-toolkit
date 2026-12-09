@@ -1474,7 +1474,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // that component's layers there
   const placedElse = spec([]); placedElse.props.Size = ['md', 'lg']; placedElse.variants[0].children = [{ name: 'Menu', type: 'FRAME', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([], 'FRAME')] }];
   placedElse.variants.push({ name: 'Size=lg', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [{ name: 'Menu', type: 'INSTANCE', instanceOf: 'Menu', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([], 'FRAME')] }] });
-  ok('a plain frame placed inside an instance in another variant keeps no empty size', !JSON.stringify(derive(placedElse)).includes('whileEmpty'));
+  // (per variant: the one that places it inside the instance keeps none, the one that detaches it keeps the size
+  // its library left the empty frame at, 200 high)
+  const pe = derive(placedElse), pc = pe.anatomy['menu/content'], lg = pe.variants.find((v) => v.when.size === 'lg').set;
+  // covers derive: min-width
+  ok('a plain frame placed inside an instance in one variant keeps no empty size there, and keeps its size in the variant that detaches it', pc.minHeight === 200 && JSON.stringify(pc.whileEmpty) === '["minHeight"]' && lg['menu/content.minHeight'] === null && lg['menu/content.whileEmpty'] === null, JSON.stringify(pe.variants));
   // a size below its padding is still the size Figma left it at (a status frame 16 high in 20 of padding); one at its
   // padding says nothing the padding does not
   const tight = spec([]); tight.variants[0].children = [{ name: 'Status', type: 'FRAME', w: 40, h: 16, layout: 'HORIZONTAL', pad: [10, 10, 10, 10], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [] }];

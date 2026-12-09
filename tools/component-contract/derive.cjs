@@ -829,8 +829,8 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
   // (kept, the sizes say they hold only while the part is empty, `whileEmpty`: Figma's empty frame keeps the size it (figma-fact:empty-hug-keeps-size)
   // last had, and the same frame filled hugs what it holds, which a minimum would not: a dialog's content 172 empty, 146
   // filled on a screen)
-  // (nor where any variant places it inside an instance, whose component's own layers code draws there, hidden ones
-  // among them; and a frame no slot holds, where any variant fills it: code draws every variant's layers in it, hidden
+  // (nor where this variant places it inside an instance, whose component's own layers code draws there, hidden ones
+  // among them; a variant that detaches it keeps its size, the library's own; and a frame no slot holds, where any variant fills it: code draws every variant's layers in it, hidden
   // where another shows them, so it is never empty there. A caller fills a slot, so a slot's stands)
   const within = (a, k) => { for (let p = a[k] && a[k].parent; p; p = a[p] && a[p].parent) if (a[p] && a[p].kind === 'instance') return true; return false; };
   const placed = new Set(flat.flatMap((f) => Object.keys(f.anatomy).filter((k) => within(f.anatomy, k))));
@@ -846,7 +846,7 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     if (held.length && held.every((c) => byBoolean(base(i)).has(c)) && !placed.has(k)) { Object.assign(x, x.hugKept); x.whileEmpty = Object.keys(x.hugKept); }
     delete x.hugKept;
   } });
-  flat.forEach((f, i) => { for (const [k, x] of Object.entries(f.anatomy)) if (x && x.emptyKept) { if (filled.get(base(i)).has(k) || placed.has(k) || (!slotty(f.anatomy, x) && anywhere.has(k))) for (const m of x.emptyKept) delete x[m]; else x.whileEmpty = x.emptyKept; delete x.emptyKept; } });
+  flat.forEach((f, i) => { for (const [k, x] of Object.entries(f.anatomy)) if (x && x.emptyKept) { if (filled.get(base(i)).has(k) || within(f.anatomy, k) || (!slotty(f.anatomy, x) && anywhere.has(k))) for (const m of x.emptyKept) delete x[m]; else x.whileEmpty = x.emptyKept; delete x.emptyKept; } });
   // an instance that clears its component's colour style or stroke says so (cleared), before its own styling is held to
   // its component's
   if (mains) for (const f of flat) cleared(f.anatomy, mains);
