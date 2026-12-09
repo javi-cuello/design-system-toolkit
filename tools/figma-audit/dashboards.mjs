@@ -9,6 +9,8 @@
  *   http://<label>.localhost:9220/       the project's site at an address that never moves: relayed to its dashboard
  *                                        wherever it runs, started if stopped (macOS, browsers and node resolve
  *                                        *.localhost to this machine; each project is its own origin)
+ *   http://<label>.localhost:9220/_restart  its dashboard restarted (onto the files on disk), then its site; refused
+ *                                        while it has work in progress, unless ?now
  *   http://127.0.0.1:9220/               the projects, each a link to its address
  *   http://127.0.0.1:9220/open/<label>   started if stopped, then sent to its Audits page, or with ?to=<page> to that
  *                                        page of its site (?to= alone: the site's home)
@@ -191,6 +193,7 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
     let p = projects.find((x) => x.label === label);
     if (!p) p = (projects = discover()).find((x) => x.label === label);
     if (!p) return send(res, 404, { error: `no project ${label} with a port in its project block` });
+    if (req.url === '/_restart' || req.url.startsWith('/_restart?')) return restart(req, res, p, self);
     let port; try { port = await start(p); } catch (e) { return send(res, 502, { error: e.message }); }
     const target = `http://127.0.0.1:${port}`;
     const headers = { ...req.headers, host: `127.0.0.1:${port}` };
@@ -205,6 +208,28 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
     up.on('error', (e) => { if (!res.headersSent) send(res, 502, { error: `${label}'s dashboard on port ${port}: ${e.message}` }); else res.destroy(); });
     req.pipe(up);
   };
+  /* A dashboard restarted from its address: stopped and started again (on the files on disk), then the page sent to its
+     site. Only one the front door started: another was started elsewhere, and is restarted there. One with work in
+     progress (an audit's plugin call, a build) is refused, saying so, unless the address says ?now. Never from another
+     site, not even by a link. */
+  const restart = async (req, res, p, self) => {
+    if (req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, { error: 'cross_site' });
+    const now = /[?&]now(=|&|$)/.test(req.url);
+    const e = live.get(p.label);
+    if (!e && adopted.has(p.label)) return send(res, 409, { error: `${p.label}'s dashboard was not started by the front door: restart it where it was started` });
+    if (e && e.child && e.port && !e.trying && !e.going) {
+      let busy = false;
+      try { busy = await new Promise((ok) => { const q = http.get({ host: '127.0.0.1', port: e.port, path: '/alive', timeout: 3000, headers: { Origin: `http://127.0.0.1:${e.port}` } }, (r) => { let t = ''; r.on('data', (c) => { t += c; }); r.on('end', () => { try { ok(!!JSON.parse(t).busy); } catch { ok(false); } }); }); q.on('timeout', () => q.destroy()); q.on('error', () => ok(false)); }); } catch { /* not answering: restarted */ }
+      if (busy && !now) return send(res, 409, { error: `${p.label}'s dashboard has work in progress (an audit or a build): wait for it, or restart it anyway at ${self}/_restart?now` });
+      // let go first, so its exit is neither said as a crash nor brought back by the exit handler
+      const c = e.child; e.child = null; live.delete(p.label);
+      c.kill();
+      await new Promise((r) => (c.exitCode !== null || c.signalCode !== null ? r() : c.once('exit', r)));
+      log(`dashboard ${p.label} restarted from its address`);
+    }
+    try { await start(p); } catch (err2) { return send(res, 502, { error: err2.message }); }
+    res.writeHead(302, { Location: `${self}/` }); return res.end();
+  };
   const handle = async (req, res) => {
     // only requests addressed to this machine: a site rebinding its name to 127.0.0.1 sends its own Host
     const host = (req.headers.host || '').toLowerCase();
@@ -217,7 +242,8 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
     if (url.pathname === '/') {
       projects = discover();
       const state = (e) => (!e ? '' : e.going ? ' · stopping' : e.trying ? ' · starting' : e.failed ? ' · not answering' : ` · running on ${e.port}`);
-      const rows = projects.map((p) => `<li><a href="${esc(addressOf(p.label, host) ? `${addressOf(p.label, host)}/` : `/open/${encodeURIComponent(p.label)}`)}">${esc(p.label)}</a> · ${p.port}${state(live.get(p.label))}</li>`).join('');
+      const restartOf = (p) => (live.get(p.label) && addressOf(p.label, host) ? ` · <a href="${esc(`${addressOf(p.label, host)}/_restart`)}">restart</a>` : '');
+      const rows = projects.map((p) => `<li><a href="${esc(addressOf(p.label, host) ? `${addressOf(p.label, host)}/` : `/open/${encodeURIComponent(p.label)}`)}">${esc(p.label)}</a> · ${p.port}${state(live.get(p.label))}${restartOf(p)}</li>`).join('');
       return send(res, 200, `<!doctype html><meta charset="utf-8"><title>Dashboards</title><ul>${rows}</ul>`, 'text/html; charset=utf-8');
     }
     // the system MCP, its dashboard gone, comes back here by DOCS_URL's port: the project whose own port it is

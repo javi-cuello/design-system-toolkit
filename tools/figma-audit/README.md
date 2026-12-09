@@ -30,7 +30,7 @@ To add a project, give its context document a free port from 9223 to 9232:
 {"name": "Acme", "phase": "design", "port": 9232}
 ```
 
-Open it at its address, `http://<label>.localhost:9220/`, which stays put. `http://127.0.0.1:9220/` lists the projects. A dashboard starts when it is opened or a tool needs it. It stops after 10 idle minutes, which keeps the bridge's ports free for drawing. A project whose block says `publish` stays on.
+Open it at its address, `http://<label>.localhost:9220/`, which stays put. `http://127.0.0.1:9220/` lists the projects. To restart one, open `http://<label>.localhost:9220/_restart`; while an audit or a build is in progress it says so, unless you add `?now`. A dashboard starts when it is opened or a tool needs it. It stops after 10 idle minutes, which keeps the bridge's ports free for drawing. A project whose block says `publish` stays on.
 
 Then open Figma, run the Desktop Bridge plugin in the library, and press **Audit**. A plugin already running finds a service started after it within 10 s, through its `/health` discovery. The port rules are under [Adding a project](REFERENCE.md#adding-a-project-the-port).
 

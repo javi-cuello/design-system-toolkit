@@ -33,6 +33,7 @@ const a = process.argv.slice(2), port = Number(a[a.indexOf('--port') + 1]), idle
 const slow = Number(process.env.FAKE_SLOW || 0), born = Date.now();
 const h = (q, r) => {
   if (Date.now() - born < slow) { q.socket.destroy(); return; }
+  if (q.url === '/alive') return r.end(JSON.stringify({ ok: true, busy: process.env.FAKE_BUSY === '1' }));
   if (q.url === '/echo') return r.end(JSON.stringify({ host: q.headers.host, origin: q.headers.origin || null, method: q.method }));
   if (q.url === '/redir') { r.writeHead(302, { Location: 'http://127.0.0.1:' + port + '/x' }); return r.end(); }
   r.end(JSON.stringify({ status: 'ok', pid: process.pid }));
@@ -59,6 +60,7 @@ const projects = [
   { label: 'stale', data: path.join(dir, 'stale'), port: s3 },
   { label: 'older', data: path.join(dir, 'older'), port: s3 },
   { label: 'hung', data: path.join(dir, 'hung'), port: s3 },
+  { label: 'busy', data: path.join(dir, 'busy'), port: s3, busy: true },
 ];
 // a service started by hand for byhand, answering /alive for it; and a listed one that answers for nothing (dying)
 const hand = http.createServer((q, res) => res.end(q.url === '/alive' ? '{"label":"byhand"}' : '{}'));
@@ -82,7 +84,7 @@ const svc = onDemand({
   range: [pa, pb, pc, pd, pe, s1, s2, s3], free: async (n) => n === liar || isFree(n),
   serving: (d) => (d === path.join(dir, 'byhand') ? { port: String(handPort) } : d === path.join(dir, 'stale') ? { port: String(deadPort) } : d === path.join(dir, 'older') ? { port: String(olderPort), pid: 4242 } : d === path.join(dir, 'hung') ? { port: String(hungPort), pid: 4343 } : null),
   ready: (port, pid, o) => { asked.push([port, o.v6]); return answers(port, pid, { ...o, within: 1000, v6grace: 300 }); },
-  fork: (p, extra) => { forks.push([p.label, p.port, ...extra]); const c = fork(FAKE, ['--port', String(p.port), ...extra], { stdio: 'ignore', env: { ...process.env, FAKE_SLOW: String(p.slow || 0) } }); kids.add(c); return c; },
+  fork: (p, extra) => { forks.push([p.label, p.port, ...extra]); const c = fork(FAKE, ['--port', String(p.port), ...extra], { stdio: 'ignore', env: { ...process.env, FAKE_SLOW: String(p.slow || 0), FAKE_BUSY: p.busy ? '1' : '0' } }); kids.add(c); return c; },
 });
 await new Promise((r) => (svc.server.listening ? r() : svc.server.once('listening', r)));
 const forksOf = (label) => forks.filter((f) => f[0] === label);
@@ -189,7 +191,24 @@ r = await via('GET', '/redir');
 ok('a redirect the dashboard answers comes back under the address', r.code === 302 && r.headers.location === `http://quiet.localhost:${front}/x`, r.headers.location);
 r = await via('GET', '/echo', { label: 'nope' });
 ok('an address no project has is refused by name', r.code === 404 && /no project nope/.test(r.j.error));
+// a restart from the address: stopped, started again, the page sent to its site
+const before1 = svc.live.get('quiet').child.pid, qr = forksOf('quiet').length;
+r = await via('GET', '/_restart');
+ok('its address restarts the dashboard and sends the page to its site', r.code === 302 && r.headers.location === `http://quiet.localhost:${front}/` && svc.live.get('quiet') && svc.live.get('quiet').child.pid !== before1 && forksOf('quiet').length === qr + 1, `${r.code} ${r.t} ${JSON.stringify(forksOf('quiet'))}`);
+ok('the dashboard it stopped is not brought back as well', (await sleep(500), forksOf('quiet').length === qr + 1));
+r = await via('GET', '/_restart', { site: 'cross-site', mode: 'navigate' });
+ok('a restart another site asks, even by a link, is refused', r.code === 403);
+await via('GET', '/echo', { label: 'busy' });
+const bpid = svc.live.get('busy').child.pid;
+r = await via('GET', '/_restart', { label: 'busy' });
+ok('one with work in progress is not restarted, and the page says how to anyway', r.code === 409 && /work in progress[^]*_restart\?now/.test(r.j.error) && svc.live.get('busy').child.pid === bpid, r.t);
+r = await via('GET', '/_restart?now', { label: 'busy' });
+ok('?now restarts it anyway', r.code === 302 && svc.live.get('busy').child.pid !== bpid, r.t);
+await via('GET', '/echo', { label: 'byhand' });
+r = await via('GET', '/_restart', { label: 'byhand' });
+ok('one the front door did not start is not restarted from here, and says where', r.code === 409 && /not started by the front door/.test(r.j.error), r.t);
 r = await ask('GET', '/');
+ok('the front page offers a restart for each running one', r.t.includes(`href="http://quiet.localhost:${front}/_restart"`), r.t);
 ok('the front page links each project to its address', r.t.includes(`href="http://quiet.localhost:${front}/"`), r.t);
 ok('another host is refused', (await ask('GET', '/open/quiet', { host: 'evil.example' })).code === 421);
 ok('an unknown project is refused by name', ((x) => x.code === 404 && /no project nope/.test(x.j.error))(await ask('POST', '/start/nope')));

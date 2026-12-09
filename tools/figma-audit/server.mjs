@@ -899,7 +899,8 @@ const server = createServer(held(async (req, res) => {
     // so every restart meant rerunning the plugin in each file (2026-11-30: four files stranded all evening).
     if (url.pathname !== "/health") lastAsked = Date.now();
     // (which project, and whether it runs on demand: a page shown again checks it is still its own dashboard, Base.astro)
-    if (url.pathname === "/alive") return json(res, 200, { ok: true, label: LABEL, onDemand: IDLE_EXIT > 0 });
+    // (busy: work in progress besides this request, a plugin call or a build: a restart asked from the address waits for it)
+    if (url.pathname === "/alive") return json(res, 200, { ok: true, label: LABEL, onDemand: IDLE_EXIT > 0, busy: pending.size > 0 || inProgress() > 1 });
     if (url.pathname === "/health") {
       res.setHeader("Access-Control-Allow-Origin", "*");
       return json(res, 200, { status: "ok", service: "figma-console-mcp", version: "dashboard-1", serverVersion: "dashboard-1", clients: [...plugins.values()].filter((e) => !e.socket.destroyed).length, port: PORT, pid: process.pid });
