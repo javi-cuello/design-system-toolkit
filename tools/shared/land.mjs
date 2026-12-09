@@ -10,6 +10,8 @@
  * pause between, never a whole batch's retries, and a branch red at the same commit is not queued again.
  *
  *   bin/land [<branch or worktree folder>]     default: the branch checked out where it is run
+ *   bin/land --again [<branch or folder>]       a commit red before, checked once more: a red a rerun passes (a flake)
+ *                                              cost an empty rebase or a dummy commit to land (2026-12-09)
  *
  * After a landing, best effort and never a failed landing: the main checkout is fast-forwarded (git refuses when
  * uncommitted files there overlap: said), and each landed worktree whose branch has not moved since it was queued is
@@ -599,7 +601,7 @@ function healServices(main) {
   });
 }
 
-export async function land(from, target) {
+export async function land(from, target, { again = false } = {}) {
   const main = mainOf(from);
   const asDir = target && fs.existsSync(target) ? path.resolve(target) : null;
   const branch = target && !asDir ? target : git(asDir || from, 'rev-parse', '--abbrev-ref', 'HEAD');
@@ -614,8 +616,9 @@ export async function land(from, target) {
   const was = readJSON(path.join(outcomes(main), `${encodeURIComponent(branch)}@${sha}`));
   if (was?.outcome === 'red') {
     const at = new Date(was.at).toTimeString().slice(0, 5);
-    if (was.outside && was.outside === outsidePrint()) { say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}: commit a fix, or rebase on origin/main, then land again`); return 1; }
-    say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}, and a project it reads has moved since: checked again`);
+    if (again) say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}: checked again, as asked (--again)`);
+    else if (was.outside && was.outside === outsidePrint()) { say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}: commit a fix, or rebase on origin/main, then land again; a red you believe a flake: bin/land --again`); return 1; }
+    else say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}, and a project it reads has moved since: checked again`);
   }
   // its commit messages before anything is run: the quick check below runs check-cache.mjs, past bin/check's own scan,
   // so a bad trailer was first read under the lock (2026-12-04)
@@ -668,5 +671,5 @@ export async function land(from, target) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   if (process.argv[2] === '--queue') { for (const q of queued(mainOf(process.cwd()))) console.log(`${q.branch} ${q.sha.slice(0, 8)} queued ${new Date(q.at).toTimeString().slice(0, 5)}`); }
-  else process.exitCode = await land(process.cwd(), process.argv[2]);
+  else { const args = process.argv.slice(2); process.exitCode = await land(process.cwd(), args.find((a) => a !== '--again'), { again: args.includes('--again') }); }
 }

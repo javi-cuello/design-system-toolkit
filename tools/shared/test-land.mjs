@@ -200,6 +200,11 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   assert.match(r.out, /was red on main at .*: commit a fix/, r.out);
   assert.equal(runs(), n0, 'no check');
   assert.equal(queued(main).length, 0, 'not queued');
+  assert.match(r.out, /a red you believe a flake: bin\/land --again/, 'the refusal names the way to check it once more');
+  // (m1) the same red commit, asked again (--again: a red a rerun may pass), is checked again
+  r = await quiet(() => land(dirs[5], undefined, { again: true }));
+  assert.match(r.out, /was red on main at .*: checked again, as asked \(--again\)/, r.out);
+  assert.ok(runs() > n0, 'checked again');
   // (m2) the same red commit, once a project the check reads has moved since (its print differs), is checked again
   const kept = path.join(main, '.git', 'land-queue', '.outcomes', `${encodeURIComponent('worktree-n6')}@${git(dirs[5], 'rev-parse', 'HEAD')}`);
   fs.writeFileSync(kept, JSON.stringify({ ...JSON.parse(fs.readFileSync(kept, 'utf8')), outside: 'a print the projects no longer have' }));
