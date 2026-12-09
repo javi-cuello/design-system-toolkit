@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.64.4 (2026-12-09): one size, one height compares only sets whose KB kind is known, so a chart's Size (its chart's height) is not asked to match a control's (report feba7fb1, the maintainer's choice; case A155).
 - 2.64.3 (2026-12-09): the fix prompt (scanner/fix.txt) writes a description to descriptionMarkdown, never description, and names no property, state, size or variant the component lacks, read from its definitions first (report 82d64247, case A154).
 - 2.64.2 (2026-12-09): references name `bin/audit` among the callers that send the KB pages (it did not until today, report 1d610f86), and the session's own `KBLOCKS` line comes from kb-facts.mjs kbConstant, the one builder.
 - 2.64.1 (2026-12-08): rule 62's Name check also reads a Name line naming a nested part, and raises it where the set no longer contains that part (judged only where the instances' mains resolve, or the set has none); kind and part from the name and Component kinds row. A153.

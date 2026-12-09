@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.24] - 2026-12-09
+### Changed
+- The components audit's one-size-one-height check compares only sets whose kind the knowledge base knows (figma-components-audit 2.64.4).
+
 ## [0.25.23] - 2026-12-09
 ### Changed
 - The components scan's cap, from the audit's stages, is 20 minutes, not 10: a real library's scan took 601 s and was stopped.

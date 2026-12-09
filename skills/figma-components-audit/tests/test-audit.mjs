@@ -282,7 +282,11 @@ expect("a layer that is the same in every variant still fires when some forget i
   chip.children.forEach((v, i) => { const o = i % 2 ? "32" : "16"; v.name += ", Icon size=" + o; v.width = 24; v.height = o === "16" ? 16 : 24; if (o === "16") v.width = 16; });
   const sized = (name, h) => { const s = find(fx, name); s.componentPropertyDefinitions = { Size: { type: "VARIANT", variantOptions: ["md"] } }; s.children.forEach((v) => { v.name = "Size=md"; v.height = h; v.width = 80; }); };
   sized("Button - CTA", 40); sized("Menu button", 40); sized("Tab bar - Tab item", 36);
-  const TK = Object.assign({}, fx.settings.tokens, { sizeAxis: "Size", sizeAxisMatch: "[Ss]ize", sizeShared: true });
+  // the size comparison reads only sets whose KB kind is known (report feba7fb1): the three controls are given one
+  const btnKind = { kind: "button", part: null, name: null, states: [] };
+  const TK = Object.assign({}, fx.settings.tokens, { sizeAxis: "Size", sizeAxisMatch: "[Ss]ize", sizeShared: true,
+    componentKinds: { "Button - CTA": btnKind, "Menu button": btnKind, "Tab bar - Tab item": btnKind } });
+  fx.file = Object.assign({}, fx.file, { kb: { button: { kind: "button", parts: [{ part: "button", element: "button", role: "button" }] } } });
   const r27 = await run(fx, { scales: SC, tokens: TK });
   expect("figma-standard rule 6: a size property not named Size, values off the scale, and a numeric size that draws another size",
     rows(r27, "Chip").filter((x) => /size/i.test(x)),
@@ -304,6 +308,11 @@ expect("a layer that is the same in every variant still fires when some forget i
     t.componentPropertyDefinitions.Size.variantOptions = ["lg", "md", "sm", "xs"]; t.children.forEach((v, i) => { v.name = "Size=" + ["lg", "md", "sm", "xs"][i % 4]; });
     const run2 = await run(fx, { scales: SC, tokens: TK });
     expect("and an unbroken run is not", run2.audited.flatMap((e) => e.candidates.filter((c) => /size-gap/.test(c.key))).length, 0); }
+  // a chart's Size is its chart's height: a set with no KB kind is left out, never asked to match a control (feba7fb1)
+  sized("Progress bar", 312);
+  const chart = await run(fx, { scales: SC, tokens: TK });
+  expect("a set whose kind the KB does not know is not compared: no size-shared review on it, the controls still compared",
+    chart.audited.flatMap((e) => e.candidates.filter((c) => c.key === "schema|size-shared|md").map((c) => e.set)), ["Tab bar - Tab item"]);
   const noShare = await run(fx, { scales: SC, tokens: Object.assign({}, TK, { sizeShared: false }) });
   expect("without sizeShared, the shared-value review is not raised", noShare.audited.flatMap((e) => e.candidates.filter((c) => /size-shared/.test(c.key))).length, 0);
 }

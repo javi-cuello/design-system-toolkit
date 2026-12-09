@@ -2144,3 +2144,9 @@ Fixture: the dashboard's "Fix all" on description findings for a chart set and a
 Assert: the fix prompt (scanner/fix.txt) tells the code to write `node.descriptionMarkdown`, never `node.description`, and to read `componentPropertyDefinitions` before naming any property, state, size or variant.
 Negative: a prompt that only says "match the structure" fails: it let a fix write "## Usage" as literal text and name props a chart never had (report 82d64247).
 Runs: node tools/docs-site/test-dashboard-logic.mjs — "the fix prompt writes a description to descriptionMarkdown"; control: without the paragraph, it fails.
+
+## A155 · One size, one height compares only sets whose kind the KB knows — WALKED 2026-12-09
+Fixture: three controls with the KB kind `button` at Size=md (40, 40, 36px), and a `Progress bar` with no kind drawn at 312px.
+Assert: only `Tab bar - Tab item` gets `schema|size-shared|md`; the 312px set is not compared.
+Negative: without the scope, the 312px set is asked to match the controls (report feba7fb1: four charts, eight findings). Without the KB's pages no set has a kind and nothing is compared, as the other kind checks skip.
+Runs: node tests/test-audit.mjs — "a set whose kind the KB does not know is not compared"; control: without the scope, it fails.

@@ -1399,7 +1399,10 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
             text:axis+"="+o+" draws "+drawn.join("/")+"px, so its name promises a size it does not have",
             advice:"Resize those variants to "+o+"px, or rename the option to the size drawn."});
         }
-        if(axis===SZA&&SIZES&&TOK.sizeShared) for(const o of opts){ if(SIZES.indexOf(o)<0) continue;
+        // Only a set the knowledge base knows the kind of (a button, an input, a chip): a chart's size is its
+        // chart's height, not a control's, and drew "312px here and 44px elsewhere" (report feba7fb1, 2026-12-08).
+        // Without the KB's pages no set has a kind, so nothing is compared, as the other kind checks skip.
+        if(axis===SZA&&SIZES&&TOK.sizeShared&&A11Y_KIND(set)) for(const o of opts){ if(SIZES.indexOf(o)<0) continue;
           const hs=vs.filter(v=>(v.name||"").split(", ").some(x=>x===SZA+"="+o)).map(v=>Math.round(v.height||0));
           if(hs.length){ const h=hs.sort((a,b)=>a-b)[Math.floor(hs.length/2)]; (sizeSeen[o]=sizeSeen[o]||[]).push({set:set.name,h}); } }
       }
