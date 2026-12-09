@@ -192,7 +192,7 @@
       "on": "2026-12-09",
       "probe": "tools/component-contract/probes/line-stroke-room-not-drawable.mjs",
       "probed": {
-        "result": "holds: strokes in layout on, a 1 px centre-stroked line: the frame 100 by 0; a 20 by 20 rectangle with a 4 px outside stroke: 20 by 20 (inside: 20 by 20)",
+        "result": "holds: strokes in layout on, a 1 px centre-stroked line: the frame 100 by 0; a 20 by 20 rectangle with a 4 px outside stroke: 20 by 20 (inside: 20 by 20); in a clone of the file's legacy frame \"Skeleton label\", 1 tall",
         "figma": "126.13.4",
         "on": "2026-12-09"
       },
@@ -227,7 +227,7 @@
       "on": "2026-12-09",
       "probe": "tools/component-contract/probes/space-between-lone-child-stored-centred.mjs",
       "probed": {
-        "result": "holds: a 32 px child in a 48 px SPACE_BETWEEN frame sits at 0 across (0 with a hidden sibling) and 0 down (0), not centred at 8",
+        "result": "holds: a 32 px child in a 48 px SPACE_BETWEEN frame sits at 0 across (0 with a hidden sibling) and 0 down (0), not centred at 8; in a clone of the file's legacy frame \"Skeleton label\", at 8",
         "figma": "126.13.4",
         "on": "2026-12-09"
       },
@@ -254,7 +254,7 @@
       "on": "2026-12-09",
       "probe": "tools/component-contract/probes/fixed-size-clamped-to-padding.mjs",
       "probed": {
-        "result": "holds: padding 10 a side resized to 8 by 8 reads 20 by 20 (padding set after: 20 by 20; the other axis hugging: 20 by 20); a 50 by 30 layer in its flow, paddingBottom 8, resized to 0.01 reads 0.01 by 8; no auto layout, 8 by 8; held at 40 by 16 with its layers hidden, then hugging, 40 by 20",
+        "result": "holds: padding 10 a side resized to 8 by 8 reads 20 by 20 (padding set after: 20 by 20; the other axis hugging: 20 by 20); a 50 by 30 layer in its flow, paddingBottom 8, resized to 0.01 reads 0.01 by 8; no auto layout, 8 by 8; held at 40 by 16 with its layers hidden, then hugging, 40 by 20; a clone of the file's legacy frame \"Skeleton label\", padded 10 a side and sized 8 by 8, reads 8 by 8 (its clone 8 by 8, turned to a column 8 by 8; off auto layout and on again 20 by 20)",
         "figma": "126.13.4",
         "on": "2026-12-09"
       },
