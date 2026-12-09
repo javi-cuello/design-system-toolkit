@@ -237,8 +237,15 @@ function copy(label, { into = null } = {}) {
   // where each repo lands: one inside the project's folder at its place there, one outside it under _repos/<label>/, so
   // two projects' repos of one name never land on each other
   const landing = (top) => (inside(src, top) ? path.join(dest, path.relative(real(src), real(top))) : path.join(root, '_repos', label, path.basename(top)));
+  // every "repo" the routing block names, nested ones included (code.repo): each is copied and pointed at its copy, never
+  // left at the real checkout (2026-12-09: a project whose code repo is its own folder kept code.repo at the real one)
+  const ROUTING = /(```json snapshot-routing\s*\n)([\s\S]*?)(\n```)/;
+  const routed = [];
+  { const m = ROUTING.exec(fs.readFileSync(where.doc, 'utf8')); let json = null; try { json = m && JSON.parse(m[2]); } catch { /* read by layout already */ }
+    const walk = (o) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'repo' && typeof v === 'string' && path.isAbsolute(v)) routed.push(v); else walk(v); } };
+    walk(json); }
   const tops = new Map();
-  for (const p of [src, ...pathsOf(where)]) {
+  for (const p of [src, ...pathsOf(where), ...routed]) {
     let at = p; while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
     const t = git(fs.statSync(at).isDirectory() ? at : path.dirname(at), 'rev-parse', '--show-toplevel');
     if (t.status !== 0) throw new Error(`${p} is in no git repo: a copy takes tracked files only, and this has none to take`);
@@ -261,13 +268,15 @@ function copy(label, { into = null } = {}) {
   }
   const doc = path.join(dest, path.relative(real(src), real(where.doc)));
   if (!fs.existsSync(doc)) throw new Error(`the copy of ${label} holds no context document (${doc}): its home's files are not tracked in any repo, so a copy cannot stand in for it`);
-  // (the routing block's own repo key, never another "repo" in the document)
-  if (where.repo) {
-    const top = [...tops.keys()].find((t) => inside(t, where.repo));
-    const to = top && path.join(tops.get(top), path.relative(top, real(where.repo)));
-    const md = fs.readFileSync(doc, 'utf8');
-    fs.writeFileSync(doc, md.replace(/(```json snapshot-routing\s*\n)([\s\S]*?)(\n```)/, (all, a, body, z) => a + body.replace(/("repo"\s*:\s*)"[^"]*"/, (_, k) => `${k}${JSON.stringify(to)}`) + z));
-  }
+  // (the routing block's repo keys, never another "repo" in the document): each absolute one to its copy
+  const md = fs.readFileSync(doc, 'utf8');
+  fs.writeFileSync(doc, md.replace(ROUTING, (all, a, body, z) => a + body.replace(/("repo"\s*:\s*)("(?:[^"\\]|\\.)*")/g, (k0, k, v) => {
+    const at = JSON.parse(v);
+    if (!path.isAbsolute(at)) return k0;
+    const top = [...tops.keys()].find((t) => inside(t, at));
+    if (!top) throw new Error(`the copy of ${label} would still route to ${at}, a real checkout: refused`);
+    return `${k}${JSON.stringify(path.join(tops.get(top), path.relative(top, real(at))))}`;
+  }) + z));
   return { root, dest };
 }
 

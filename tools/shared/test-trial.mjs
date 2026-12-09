@@ -210,6 +210,11 @@ try {
   project(tmp, 'pd', { routing: { repo: code2, files: { library: { key: 'DdDdDdDdDd12', id: 'DdDdDdDdDd12', roles: ['components'] } } } });
   const cd = node([trialCjs, 'copy', 'pd']);
   ok('copy: two projects\' outside repos of one name land apart, neither over the other', cd.status === 0 && fs.existsSync(path.join(root, '_repos', 'pd', 'code', 'snapshot.config.json')) && fs.existsSync(path.join(root, '_repos', 'pc', 'code', 'design', 'components', 'button', 'contract.json')), said(cd));
+  // a code repo routed nested (code.repo), the project's own folder: pointed at its copy, never the real checkout (e1ed79e5)
+  const pe = project(tmp, 'pe', { routing: { code: { repo: path.join(tmp, 'pe') }, files: lib } });
+  const ce = node([trialCjs, 'copy', 'pe']);
+  const peDoc = ce.status === 0 && fs.readFileSync(path.join(root, 'pe', 'figma-design-system', 'design-system-context.md'), 'utf8');
+  ok('copy: a nested code.repo is pointed at the copy, never left at the real checkout', !!peDoc && peDoc.includes(JSON.stringify(path.join(root, 'pe'))) && !peDoc.includes(JSON.stringify(pe.repo)), said(ce) + (peDoc || ''));
   ok('branch, the copy: the real projects are untouched', status() === '' && status(pc.repo) === '' && status(code) === '', status(code));
   // libraries kept side by side in one repo (a round-trip root): a copy into a folder named (`into`, the reading gate's)
   // takes the project's own folder, not its neighbours'
