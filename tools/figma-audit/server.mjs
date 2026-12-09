@@ -60,7 +60,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import contract from "../snapshot/projects.cjs";
 import { createRequire } from "node:module";
 import { isFigmaOrigin } from "../shared/origin.mjs";
-import { componentBlocks } from "../shared/kb-facts.mjs";
+import { kbConstant } from "../shared/kb-facts.mjs";
 import { askIdle, hold, held, restartWhenStale } from "../shared/stale-self.mjs";
 import { boundBy } from "./bound.mjs";
 import { decoder, MAX_MESSAGE } from "./frames.mjs";
@@ -958,9 +958,7 @@ const server = createServer(held(async (req, res) => {
       }
       // the knowledge base's component pages travel ahead of the scanner (`const KBLOCKS`), so a live scan checks what a
       // component's kind asks (a form control's border, its Accessibility section) as a stored one does
-      let kblocks = null;
-      try { kblocks = componentBlocks(join(HERE, "..", "..")); } catch { kblocks = null; }
-      const auditServed = kblocks ? "const KBLOCKS = " + JSON.stringify(kblocks) + ";\n" + audit : audit;
+      const auditServed = kbConstant(join(HERE, "..", "..")) + audit;
       return json(res, 200, { sweep, audit: auditServed, judge, fix, buckets: JSON.parse(buckets), checks: JSON.parse(checks), scoring: JSON.parse(scoring), measures: JSON.parse(measures),
                               foundations, walker, validator: true, links, snapshot: served, pairing, stages: stages ? JSON.parse(stages) : null, descriptions, ...forFile });
     }

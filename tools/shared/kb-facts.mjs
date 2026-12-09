@@ -91,6 +91,14 @@ function blocksOf(text) {
   return [...text.matchAll(FENCE)].map((m) => m[1]);
 }
 
+/* The scanner's optional constant, `const KBLOCKS = {…};` ahead of its script, so a live scan checks what a component's
+   kind needs (skills/figma-components-audit/scanner/audit.js); "" where the pages cannot be read, and the scanner says
+   so. One builder for the dashboard's service and a session's audit: the session's had none, and its scans skipped
+   the kind checks (2026-12-09). */
+export function kbConstant(root) {
+  try { return `const KBLOCKS = ${JSON.stringify(componentBlocks(root))};\n`; } catch { return ''; }
+}
+
 export function componentBlocks(root) {
   const out = {};
   for (const f of pages(root)) {

@@ -419,7 +419,7 @@ These run where two things hold. The description carries the `## Accessibility` 
 
 Both `review`. No section, or no page for the kind, is skipped quietly.
 
-The pages reach the scanner as `file.kb`. A stored snapshot, the dashboard's service and Audit lite always send them. In a session, prepend `const KBLOCKS` ([scan-and-probes.md](scan-and-probes.md)). Without them the run's `settings` note says so.
+The pages reach the scanner as `file.kb`. A stored snapshot, the dashboard's service, `bin/audit` and Audit lite always send them. In a session's own scan, prepend `const KBLOCKS` ([scan-and-probes.md](scan-and-probes.md)). Without them the run's `settings` note says so.
 
 ## 3.8 Text property coverage, and the overflow question
 

@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.64.2 (2026-12-09): references name `bin/audit` among the callers that send the KB pages (it did not until today, report 1d610f86), and the session's own `KBLOCKS` line comes from kb-facts.mjs kbConstant, the one builder.
 - 2.64.1 (2026-12-08): rule 62's Name check also reads a Name line naming a nested part, and raises it where the set no longer contains that part (judged only where the instances' mains resolve, or the set has none); kind and part from the name and Component kinds row. A153.
 - 2.64.0 (2026-12-07): a set's KB kind is the project's Component kinds row, else its name's page, as figma-component-descriptions gives it: kb-facts.mjs slugOf, kindRow and kindOf copied, held to it always (case A152).
 - 2.63.0 (2026-12-07): review round 1 of the WCAG checks: opacity counted, a ring past its parent, State=Disabled exempt, labelled icons skipped, unfound page surfaces named, private text skipped, KB pages always sent; minTarget stated is an error (case A151).

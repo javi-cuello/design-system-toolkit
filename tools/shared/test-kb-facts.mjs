@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validate, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole } from './kb-facts.mjs';
+import { validate, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole, kbConstant } from './kb-facts.mjs';
 import { axeStandards } from '../ui-check/axe-standards.mjs';
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -121,4 +121,11 @@ ok('implicitRole: HTML-AAM\'s role for a kb-facts element, the most specific ent
   ok('kb-facts.mjs loads under require(): no top-level await in its graph', !err || (console.error(err.code), false));
 }
 for (const d of made) fs.rmSync(d, { recursive: true, force: true });
+// the scanner's KBLOCKS constant, as the dashboard and a session's audit both prepend it
+{
+  const c = kbConstant(TK);
+  const m = /^const KBLOCKS = (.*);\n$/s.exec(c);
+  ok('kbConstant is one const line the scanner reads, holding every component page', !!m && Object.keys(JSON.parse(m[1])).length === Object.keys(componentBlocks(TK)).length && Object.keys(JSON.parse(m[1])).length > 0);
+  ok('(negative) pages that cannot be read give no constant, never a broken one', kbConstant(path.join(os.tmpdir(), 'no-such-toolkit')) === '');
+}
 console.log(`${n} passed`);

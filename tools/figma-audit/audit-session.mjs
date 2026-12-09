@@ -27,6 +27,7 @@ import { applyRows, isOpen } from './rows.mjs';
 import { LIBRARY_MEASURES, bucketFor, findingOf, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines } from './stages.mjs';
 import { lucideVersion } from './lucide.mjs';
 import { withSettings } from '../snapshot/mcp.mjs';
+import { kbConstant } from '../shared/kb-facts.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
@@ -170,7 +171,9 @@ const HANDLERS = {
     file(stage, { scope: fnd.reach, ran: fnd.rules || fnd.ran, unseen: fnd.unseen, findings: findings(fnd, stage) });
   },
   components: async (stage) => {
-    scan = await exec(port, fileKey, gatherCode(stage, read(stage.gather.script), { TARGETS: [], SCALES: lib.optionOrder, TOKENS: lib.tokens }), gatherTimeout(stage));
+    // the knowledge base's component pages ahead of the scanner, as the dashboard's service sends them: without them
+    // its kind checks (form-control borders, the Accessibility section) skip (2026-12-09)
+    scan = await exec(port, fileKey, kbConstant(TOOLKIT) + gatherCode(stage, read(stage.gather.script), { TARGETS: [], SCALES: lib.optionOrder, TOKENS: lib.tokens }), gatherTimeout(stage));
     if (!scan || !scan.audited) throw new Error('the components scanner answered, but not with a scan');
     file(stage, { scope: scan.audited.map((e) => e.set), ran: scan.ran, findings: findings(scan, stage, JSON.parse(read(stage.buckets.from))),
       ...(!scan.measures && { full: false, exhaustive: false }) });

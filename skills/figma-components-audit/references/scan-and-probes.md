@@ -25,7 +25,7 @@ It prints the library's settings merged over the house defaults, flat, with the 
 A fourth constant is optional: `const KBLOCKS`, the knowledge base's component pages. The checks that read a component's kind need it: a form control's border, the Accessibility section. Without it they skip and the result's `settings` note says so; a stored run, the dashboard's service and Audit lite always send them. Print it with:
 
 ```sh
-node --input-type=module -e "import { componentBlocks } from './tools/shared/kb-facts.mjs'; console.log('const KBLOCKS = ' + JSON.stringify(componentBlocks('.')) + ';')"
+node --input-type=module -e "import { kbConstant } from './tools/shared/kb-facts.mjs'; process.stdout.write(kbConstant('.'))"
 ```
 
 - **Batch the calls per page group**, every variant, about 100–150 variants per call, with a timeout of 20000–30000.
