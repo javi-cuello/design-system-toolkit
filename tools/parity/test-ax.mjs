@@ -60,6 +60,13 @@ ok('what axe could not decide is an unmeasured row, never a pass', rules(judge({
   const { blocking, look } = splitRows(judge({ nodes: [], tab: [], axe: [{ id: 'button-name', paths: ['b'] }], incomplete: [{ id: 'duplicate-id-aria', paths: ['i'] }] }, null));
   ok('what axe could not decide needs a look and fails no run; a violation does (the person\'s ruling 2026-12-08)', blocking.length === 1 && blocking[0].rule === 'axe:button-name' && look.length === 1 && look[0].rule === 'unmeasured', JSON.stringify({ blocking, look }));
 }
+{
+  // (report 5198258e's sibling: rows the contrast criterion's inactive-component exception does not ask for)
+  const cc = (n) => ({ nodes: n, tab: [], axe: [{ id: 'color-contrast', paths: ['button:nth-of-type(1) > span:nth-of-type(1)'] }] });
+  ok('colour contrast under a node the tree says is disabled is no row (SC 1.4.3: inactive component)', judge(cc([node({ states: { disabled: true }, focusable: false })]), null).length === 0);
+  ok('a combination drawn disabled with the node saying so: no contrast row; with no node saying so, only the state row', judge(cc([node({ states: { disabled: true } })]), B.button, { State: 'Disabled' }).length === 0 && rules(judge(cc([node()]), B.button, { State: 'Disabled' })) === 'state');
+  ok('an enabled component\'s contrast row stands', rules(judge(cc([node({ path: 'a:nth-of-type(1)' })]), null)) === 'axe:color-contrast' && rules(judge(cc([node()]), null, { State: 'Rest' })) === 'axe:color-contrast');
+}
 ok('the read cache\'s question carries the rules axe is asked by value: another TAGS is another question', A11Y_SOURCE.includes(JSON.stringify(TAGS)) && a11ySource([...TAGS, 'best-practice']) !== A11Y_SOURCE);
 
 const CHROME = findChrome();
@@ -115,6 +122,14 @@ try {
     ok('a heading and a dialog focusable by script only are no unreachable widgets', script.length === 0, JSON.stringify(script));
     const { rows: radios } = await at('<fieldset><legend>Size</legend><label><input type="radio" name="s" checked> S</label><label><input type="radio" name="s"> M</label></fieldset>', null);
     ok('a native radio group is one stop: its other radios are no unreachable rows', radios.every((r) => r.rule !== 'unreachable'), JSON.stringify(radios));
+    {
+      // (report 5198258e: fragments of one page, radios of one name outside a form are one group; the other fragment's checked one)
+      await navigate(tab, 'http://fixture.invalid/', { html: '<!doctype html><html lang="en"><body><section id="a"><label><input type="radio" name="x"> A</label><label><input type="radio" name="x"> B</label></section><section id="b"><label><input type="radio" name="x" checked> C</label></section></body></html>' });
+      const first = await a11yRead(tab, '#a');
+      ok('radios of one name in another fragment, the other checked: this fragment\'s radios are reached, no unreachable row', first.tab.length >= 1 && judge(first, null).every((r) => r.rule !== 'unreachable'), JSON.stringify(first.tab));
+      const after = await tab.evaluate('[...document.querySelectorAll("input")].map((i) => i.name + ":" + i.checked).join()');
+      ok('and the page is put back as it was: names and checkedness', after === 'x:false,x:false,x:true', after);
+    }
     const { rows } = await at('<button tabindex="-1">Save</button>', 'button');
     // covers kb: code-a11y.keyboard-access-and-modified-clicks.1
     ok('a button taken out of the Tab order is unreachable: a row axe has no rule for', rules(rows) === 'unreachable', JSON.stringify(rows));

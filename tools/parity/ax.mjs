@@ -178,6 +178,11 @@ export async function tabOrder(tab, scope) {
     // (a scope with no box, display: contents, takes no focus: its nearest ancestor with one is held instead)
     let at = scope;
     while (at && at !== document.body && at.getClientRects().length === 0) at = at.parentElement;
+    // (a page of many fragments: radios of one name outside a form are one document-wide group, so a checked one in another
+    // fragment would keep this scope's radios out of the Tab order; those outside are renamed for the walk, put back after)
+    const names = new Set([...scope.querySelectorAll('input[type=radio][name]')].map((r) => r.name + '\0' + (r.form ? 1 : 0)));
+    const was = window.__axRadio = new WeakMap();
+    for (const r of document.querySelectorAll('input[type=radio][name]')) if (!scope.contains(r) && !r.form && names.has(r.name + '\0' + 0)) { was.set(r, r.name); r.name = '__ax_' + r.name; }
     window.__axAt = at; window.__axHad = at.getAttribute('tabindex');
     at.setAttribute('tabindex', '-1'); at.focus({ preventScroll: true });
     const ahead = [...scope.querySelectorAll('[tabindex]')].filter((e) => e.tabIndex > 0).map((e) => ({ path: pathIn(e, scope), tabindex: e.tabIndex }));
@@ -196,7 +201,8 @@ export async function tabOrder(tab, scope) {
   } finally {
     // the scope's tabindex as it was, and focus let go, so what is read after is read as rendered
     await tab.evaluate(`(() => { const s = window.__axAt; if (s) { if (window.__axHad == null) s.removeAttribute('tabindex'); else s.setAttribute('tabindex', window.__axHad); }
-      delete window.__axAt; delete window.__axHad; delete window.__axSeen; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); return true; })()`);
+      if (window.__axRadio) for (const r of document.querySelectorAll('input[type=radio][name]')) if (window.__axRadio.has(r)) r.name = window.__axRadio.get(r);
+      delete window.__axRadio; delete window.__axAt; delete window.__axHad; delete window.__axSeen; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); return true; })()`);
   }
   return { stops, ahead: start.ahead };
 }
@@ -289,7 +295,15 @@ export function judge(read, block, combo = {}, aside = null) {
   };
   const roleAt = (p) => (nodes.find((n) => n.path === p) || {}).role;
   // the spec's: axe's rules, then Tab and the combination's states
+  // (colour contrast of an inactive component is exempt, WCAG 2.2 SC 1.4.3: "Text or images of text that are part of an
+  // inactive user interface component ... have no contrast requirement". axe skips only a natively disabled element, so
+  // one drawn disabled (aria-disabled, or a combination the design names disabled) shows rows the criterion does not ask
+  // for: a node of the tree exposing disabled at or above the path, or a combination saying disabled. A combination
+  // saying it with no node exposing it is the state row below, so a component not disabled at all is not excused here.
+  // The knowledge base's fact: design-a11y.colour-independence-and-contrast.9)
+  const inactive = (p) => statesSaid(combo).includes('disabled') || nodes.some((n) => n.states.disabled === true && n.path && (n.path === ':scope' || n.path === p || (p || '').startsWith(`${n.path} > `)));
   for (const v of read.axe || []) for (const p of v.paths) {
+    if (v.id === 'color-contrast' && inactive(p)) continue;
     if (CONTEXT_RULES.includes(v.id) && outside(p, roleAt(p), `axe:${v.id}`, `axe-core ${v.id}`, factOfAxe(v.id))) continue;
     row(`axe:${v.id}`, p, `axe-core ${v.id}`, factOfAxe(v.id));
   }
