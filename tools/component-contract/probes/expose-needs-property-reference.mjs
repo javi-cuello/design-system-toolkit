@@ -10,7 +10,7 @@ const outer = figma.createComponent(); page.appendChild(outer); const n = inner.
 const out = { unreferenced: tried(() => { n.isExposedInstance = true; }) };
 t.componentPropertyReferences = { characters: k };
 out.referenced = tried(() => { n.isExposedInstance = true; });
-const a = figma.createComponent(), b = figma.createComponent(); a.name = 'State=A'; b.name = 'State=B';
+const a = figma.createComponent(), b = figma.createComponent(); a.name = 'Probe=A'; b.name = 'Probe=B';
 for (const v of [a, b]) { const x = figma.createText(); x.characters = 'x'; v.appendChild(x); page.appendChild(v); }
 const set = figma.combineAsVariants([a, b], page); set.addComponentProperty('Label', 'TEXT', 'x');
 const outer2 = figma.createComponent(); page.appendChild(outer2); const m = a.createInstance(); outer2.appendChild(m);

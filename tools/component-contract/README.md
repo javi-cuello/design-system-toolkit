@@ -105,8 +105,7 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `contract-rows.mjs` | a component's properties table, from its contract |
 | `analyze.mjs` | finds where a library disagrees with itself |
 | `capabilities.json` | what Figma and CSS each say |
-| `figma-facts.json` | the facts about Figma the translation rests on |
-| `probes/` | a probe per fact a set-aside rests on, run in a fresh Figma file (`probes/probe.mjs`) |
+| `figma-facts.json`, `probes/` | the facts about Figma the translation rests on, probed |
 | `coverage.mjs` | counts what the tests cover |
 | `probe-dash.mjs` | measures Chrome's dashes |
 
