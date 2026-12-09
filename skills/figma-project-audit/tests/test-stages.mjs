@@ -180,6 +180,8 @@ ok("gatherTimeout: the whole-library scan waits at least four minutes, the most 
   gatherTimeout(comps) > 240000);
 let threw = false; try { gatherTimeout({ id: "x", gather: {} }); } catch { threw = true; }
 ok("gatherTimeout: a stage with no timeout is refused, never given a default", threw);
+// a real library's components scan took 601 s and was stopped at 600 (report 2bd91b1b, 2026-12-08): its cap leaves twice that
+ok("the components scan's cap is at least 20 minutes", sent.find((s) => s.id === "components").gather.timeout >= 1200000);
 let named = ""; try { stageById({}, "components"); } catch (e) { named = e.message; }
 ok("stageById: finds a stage by id, and an old service's missing list is said, not a crash", stageById(registry, "components") === comps && /restart/.test(named));
 // Every call a runner sends to Figma for a stage waits by the list: its arguments name gatherTimeout (or `wait`, read

@@ -31,7 +31,7 @@
       "description": "Tokens, layers, variants, states.",
       "owner": "figma-components-audit",
       "target": null,
-      "gather": { "script": "skills/figma-components-audit/scanner/audit.js", "set": ["TARGETS", "SCALES", "TOKENS"], "served": "audit", "timeout": 600000 },
+      "gather": { "script": "skills/figma-components-audit/scanner/audit.js", "set": ["TARGETS", "SCALES", "TOKENS"], "served": "audit", "timeout": 1200000 },
       "checks": null,
       "buckets": { "from": "skills/figma-components-audit/scanner/buckets.json" },
       "applies": { "fact": "componentSets" },

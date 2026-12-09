@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.23] - 2026-12-09
+### Changed
+- The components scan's cap, from the audit's stages, is 20 minutes, not 10: a real library's scan took 601 s and was stopped.
+
 ## [0.25.22] - 2026-12-08
 ### Changed
 - The walk it shares with the snapshot plugin (0.124.0) walks inside an instance whose main lives in another library, override or none.
