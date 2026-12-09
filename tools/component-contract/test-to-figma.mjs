@@ -3678,6 +3678,17 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…one the tokens name, by that name exactly, though another answers to its spelling', modesSet.join() === 'C:h C:h:Link', [modesSet, out.missing]);
     out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour Helper!', names: { link: 'Link' } }] } });
     ok('…and never by its spelling: a name the tokens give that none has is said', !modesSet.length && out.missing.some((x) => /Colour Helper!: link/.test(x)), [modesSet, out.missing]);
+    // (2026-12-09: an axis of three collections sharing one mode set, the layer binding one: only that one is set; binding none, all)
+    const tri = { tone: ['Helper', 'Tile colour', 'Tile'].map((c, i) => ({ collection: c, key: `k-t${i + 1}`, name: `t${i + 1}`, names: { link: 'Link' } })) };
+    const importVar0 = figma.variables.importVariableByKeyAsync; figma.variables.importVariableByKeyAsync = async (k) => (/^k-t\d$/.test(k) ? { id: `V:C:${k[3]}`, key: k, name: `t${k[3]}`, variableCollectionId: `C:${k[3]}` } : importVar0(k));
+    collections = { 'C:1': col('C:1', 'Helper', 'Default', 'Link'), 'C:2': col('C:2', 'Tile colour', 'Default', 'Link'), 'C:3': col('C:3', 'Tile', 'Default', 'Link') };
+    binds = ['C:1'];
+    out = await drawn(moded({ tone: 'link' }), { modes: tri });
+    const boundOne = [...modesSet];
+    binds = [];
+    out = await drawn(moded({ tone: 'link' }), { modes: tri });
+    figma.variables.importVariableByKeyAsync = importVar0; binds = ['C:h', 'C:x'];
+    ok('…an axis of three collections: the one the layer binds is set alone; where it binds none, all three', boundOne.join() === 'C:1 C:1:Link' && modesSet.filter((x) => / C:\d:Link$/.test(x)).length === 3, [boundOne, modesSet, out.missing]);
     collections = { 'C:h': col('C:h', 'Colour helper', 'Link'), 'C:x': col('C:x', 'Colour helper', 'Link') };
     out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour helper', names: { link: 'Link' } }] } });
     ok('…two collections of that name: neither set, said', !modesSet.length && out.missing.some((x) => /two collections answer to Colour helper/.test(x)), [modesSet, out.missing]);

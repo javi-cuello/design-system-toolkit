@@ -1428,7 +1428,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       }
       const want = m ? m.names[val] : null;
       const modesOf = (c) => c.modes.filter((x) => (m ? x.name === want : loose(x.name) === loose(val)));
-      const [own, main] = (await collectionsUnder(n)).map((cs) => cs.filter(named));
+      const under = await collectionsUnder(n);
+      const [own, main] = under.map((cs) => cs.filter(named));
+      // (an axis of several collections, the layer's own bindings reaching one of them and not this: this one is not the
+      // library's to set, the layer's modes name one collection of the axis, not all; where they reach none, all are set)
+      const reaches = (s) => under.some((cs) => cs.some((x) => x.name === s.collection));
+      const axisSets = (K.modes || {})[a] || [];
+      if (m && axisSets.length > 1 && !reaches(m) && axisSets.some(reaches)) continue;
       if (m && want === undefined) { fail(`the tokens' ${m.collection} holds no mode ${val}`); continue; }
       // (the key's collection only where it is of the name the tokens give: one of another name is said, never set)
       const keyed = hint && named(hint) ? hint : null;
