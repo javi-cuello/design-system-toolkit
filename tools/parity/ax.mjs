@@ -334,21 +334,30 @@ export function judge(read, block, combo = {}, aside = null) {
   for (const n of nodes) if (n.group && groupReached.has(n.group)) reached.add(n.path);
   // (a native control's own parts, in its user-agent shadow root, are reached where the control is: focus stays on it)
   for (const n of nodes) { const h = voidHost(n.path); if (h && reached.has(h)) reached.add(n.path); }
-  const byRole = new Map();
+  const byRole = new Map(), ctxOf = new Map();
   // (a control its author took out of the order, tabindex -1, and hid from sight is a proxy's: a file input a visible
   // Upload button opens is reached through that button, 2026-12-09; one in sight with tabindex -1 is still owed a stop)
   for (const n of nodes.filter((x) => x.focusable && !x.proxied && x.states.disabled !== true && widgets.has(x.role))) {
     // (a composite widget's item with no context inside the scope, a tab rendered alone: its roving tabindex is its
     // container's to give, judged in the container's render)
     if (composite.has(n.role) && !contextIn(n.path) && (reached.has(n.path) || outside(n.path, n.role, 'unreachable', `a focusable ${n.role} Tab never reaches`, RULES.unreachable))) continue;
-    (byRole.get(n.role) || byRole.set(n.role, []).get(n.role)).push(n);
+    // (a composite widget's items are grouped by the container that is their context, whatever their roles: a menu's
+    // choices (menuitemradio) and its actions (menuitem) are one tab stop, 2026-12-09: a menu's actions read never reached)
+    const ctx = composite.has(n.role) ? nodes.filter((m) => m.path && m.path !== n.path && n.path.startsWith(`${m.path} > `) && ((ROLES[n.role] || {}).context || []).includes(m.role)).pop() : null;
+    const key = ctx ? `${n.role}@${ctx.path}` : n.role;
+    if (ctx) ctxOf.set(key, ctx.path);
+    (byRole.get(key) || byRole.set(key, []).get(key)).push(n);
   }
-  for (const [role, ns] of byRole) {
+  // (the container's items of any role, reached as one)
+  const reachedIn = (cp) => [...byRole].some(([k, ns]) => ctxOf.get(k) === cp && ns.some((x) => reached.has(x.path)));
+  for (const [key, ns] of byRole) {
+    const role = ns[0].role;
     const hit = ns.filter((n) => reached.has(n.path));
     // (a composite widget's items are one stop: one of them reached is all of them reachable)
     // (or the widget holding them is the stop, its items reached through it: aria-activedescendant)
     const through = composite.has(role) && ns.some((n) => [...reached].some((p) => p && n.path.startsWith(`${p} > `)));
-    if (composite.has(role) ? !hit.length && !through : hit.length < ns.length) for (const n of composite.has(role) ? [ns[0]] : ns.filter((x) => !reached.has(x.path))) row('unreachable', n.path, `a focusable ${role} Tab never reaches`);
+    const together = ctxOf.has(key) && reachedIn(ctxOf.get(key));
+    if (composite.has(role) ? !hit.length && !through && !together : hit.length < ns.length) for (const n of composite.has(role) ? [ns[0]] : ns.filter((x) => !reached.has(x.path))) row('unreachable', n.path, `a focusable ${role} Tab never reaches`);
     if (composite.has(role) && hit.length > 1) row('stops', hit[1].path, `${hit.length} ${role}s each a tab stop, where arrows move between them`);
   }
   if (!block) return rows;

@@ -146,6 +146,11 @@ try {
         + '<script>document.getElementById("a2").addEventListener("keydown", (e) => { if (e.key === "Tab") { e.preventDefault(); document.getElementById("a1").focus(); } });</script>';
       const { rows: trows } = await at(trap, null);
       ok('…but a trap that cycles still ends it: what it keeps out is unreachable', rules(trows) === 'unreachable', JSON.stringify(trows));
+      // (2026-12-09: a menu's choices and actions, two item roles in one menu, one tab stop; the actions read never reached)
+      const { rows: mixed } = await at('<div role="menu" aria-label="Workspaces"><button role="menuitemradio" aria-checked="true" tabindex="0">One</button><button role="menuitem" tabindex="-1">New</button></div>', null);
+      ok('a menu\'s items of two roles are one tab stop: one reached is all reachable, no unreachable row', mixed.every((x) => x.rule !== 'unreachable'), JSON.stringify(mixed));
+      const { rows: apart } = await at('<div role="menu" aria-label="A"><button role="menuitem" tabindex="0">One</button></div><div role="menu" aria-label="B"><button role="menuitem" tabindex="-1">Two</button></div>', null);
+      ok('…but another menu\'s items are not reached through this one\'s', rules(apart) === 'unreachable', JSON.stringify(apart));
     }
   }
   {
