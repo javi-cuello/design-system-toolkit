@@ -1308,11 +1308,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (two copies or more and not exactly one of the name asked for: the one of the lowest id, its numbers compared as
   // numbers, whatever order the file lists them in, and said: which copy the library means is not known, §D 15)
   const idOrder = (a, b) => { const x = String(a.id).match(/\d+/g) || [], y = String(b.id).match(/\d+/g) || []; for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = Number(x[i] ?? -1) - Number(y[i] ?? -1); if (d) return d; } return 0; };
+  // (said where a part takes the name's copy by the lowest id, V: a part that names its collection takes that collection's copy instead, heldVars)
+  const copyNote = new Map();
   const named = (n) => {
     const xs = sameKey.get(lib[n]) || [], hits = xs.filter((x) => x.name === n);
     if (hits.length === 1 || (!hits.length && xs.length < 2)) return hits[0];
     const pool = hits.length ? hits : xs, pick = [...pool].sort(idOrder)[0];
-    missing.add(`${n} (${xs.length} copies in this file under its key, ${hits.length ? `${hits.length} of that name` : `none of that name (${xs.map((x) => x.name).join(', ')})`}: bound to the lowest id, ${pick.id})`);
+    copyNote.set(n, `${n} (${xs.length} copies in this file under its key, ${hits.length ? `${hits.length} of that name` : `none of that name (${xs.map((x) => x.name).join(', ')})`}: bound to the lowest id, ${pick.id})`);
     return pick;
   };
   const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : named(n) ? Promise.resolve(named(n)) : own(lib[n], () => importVar(lib[n])));
@@ -1340,10 +1342,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (the file's, by its collection's name), else imported by its key; one not reached falls back to the name's, said
   const heldVars = {};
   const ofHolding = async (c, n) => { for (const v of (boundAll.get(n) || new Map()).values()) { const col = await collectionOf(n, v); if (col && col.name === c) return v; } return null; };
-  await Promise.all(Object.entries(K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || await Promise.race([own(key, () => importVar(key)).catch(() => null), __after(8000).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
+  // (or, of the copies the file holds under that key, the one in that collection: two collections of the library's tokens
+  // hold one key, and the file a copy in each; of several in it, the lowest id, as named)
+  const copyIn = async (c, key) => { const hit = []; for (const x of sameKey.get(key) || []) { const col = await collectionOf(x.name, x); if (col && col.name === c) hit.push(x); } return hit.sort(idOrder)[0] || null; };
+  await Promise.all(Object.entries(K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await Promise.race([own(key, () => importVar(key)).catch(() => null), __after(8000).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
   let held = null;
   // (a part that binds the name from several collections (a list) cannot say which field took which: bound by its name, said)
-  const V = async (n) => { if (typeof n !== 'string' || !(n.includes('/') || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); return vars[n] || null; };
+  const V = async (n) => { if (typeof n !== 'string' || !(n.includes('/') || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); else if (copyNote.has(n)) missing.add(copyNote.get(n)); return vars[n] || null; };
   // a layer's variable modes, set on every collection of its axis (K.modes: { axis: [{ collection, key, names }] },
   // `key` one variable of that collection, imported to reach it; `names` its modes by the contract's spelling)
   const cols = {};
@@ -3128,7 +3133,9 @@ export function storeKeys(want, tokenFile, components, container = null, specsOf
   const vars = {};
   for (const col of Object.values(tokenFile.collections || {})) for (const [n, k] of Object.entries(col.keys || {})) if (want.vars.includes(n) && !vars[n]) vars[n] = k;
   // (a name a part binds from a named collection, where that collection's variable is another than the one by name)
-  const held = Object.fromEntries((want.held || []).map((h) => { const [c, n] = h.split('\0'), k = (((tokenFile.collections || {})[c] || {}).keys || {})[n]; return k && k !== vars[n] ? [h, k] : null; }).filter(Boolean));
+  // (or one key two collections of the tokens both hold: the file then holds a copy of it in each, told apart by their collection)
+  const shared = (n, k) => Object.values(tokenFile.collections || {}).filter((col) => ((col || {}).keys || {})[n] === k).length > 1;
+  const held = Object.fromEntries((want.held || []).map((h) => { const [c, n] = h.split('\0'), k = (((tokenFile.collections || {})[c] || {}).keys || {})[n]; return k && (k !== vars[n] || shared(n, k)) ? [h, k] : null; }).filter(Boolean));
   const variants = variantKeys(components, want.components, want.swaps, specsOf);
   return { styles, vars, held, variants, missing: { styles: want.styles.filter((n) => !styles[n]), fillStyles: want.fillStyles, icons: want.icons, container, vars: want.vars.filter((n) => !vars[n]), components: want.components,
     swaps: (want.swaps || []).filter((t) => !Object.keys(variants).some((n) => n === t || n.endsWith('/' + t))) } };

@@ -1234,7 +1234,7 @@ delete globalThis.figma;
   // own file: its paint is bound to that collection's variable, never the first by name (a stand-in for Figma's file
   // that draws the set as far as its parts, every paint bound recorded)
   const painted = [];
-  const drawHeld = async (collections, twins) => {
+  const drawHeld = async (collections, twins, heldKey = 'k-b') => {
     let ids = 0; painted.length = 0;
     const node = (type, extra = {}) => new Proxy({ id: `N:${++ids}`, type, name: type, children: [], fills: [], strokes: [], effects: [], removed: false, layoutMode: 'NONE', width: 10, height: 10, x: 0, y: 0, ...data(),
       appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); }, remove() { this.removed = true; }, resize(w, h) { this.width = w; this.height = h; },
@@ -1252,7 +1252,7 @@ delete globalThis.figma;
       variables: { getLocalVariablesAsync: async () => Object.values(vars), getVariableByIdAsync: async (id) => vars[id] || null, importVariableByKeyAsync: async (k) => { painted.push(`import ${k}`); throw new Error('no'); },
         getVariableCollectionByIdAsync: async (id) => ({ id, name: cols[id], modes: [] }), setBoundVariableForPaint: (p, f, x) => { painted.push(x.id); return { ...p, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: x.id } } }; } } };
     const c = { contract: 1, component: 'Chip', props: {}, anatomy: { root: { kind: 'container' }, tag: { kind: 'instance', parent: 'root', component: 'Tag', background: 'Surface/x', ...(collections && { collections: { 'Surface/x': collections } }) } }, variants: [] };
-    const keys = { ownFile: true, vars: { 'Surface/x': 'k-a' }, variants: { Tag: 'tagkey' }, values: { 'Surface/x': '#ff0000' }, ...(typeof collections === 'string' && { held: { [`${collections}\0Surface/x`]: 'k-b' } }) };
+    const keys = { ownFile: true, vars: { 'Surface/x': 'k-a' }, variants: { Tag: 'tagkey' }, values: { 'Surface/x': '#ff0000' }, ...(typeof collections === 'string' && { held: { [`${collections}\0Surface/x`]: heldKey } }) };
     await run('const __token = 1;\n' + pluginCode(c, keys)).catch(() => null);
     return [...painted];
   };
@@ -1283,6 +1283,14 @@ delete globalThis.figma;
     // (one copy under the key, of another name: the file's own copy of the key, as before, and nothing said)
     const r1 = twin('V:r', 'Surface/x (renamed)'), one = await drawHeld(null, { 'V:r': r1 }), mr = JSON.stringify(await said([r1]));
     ok('…one copy of another name: the key\'s one copy, nothing said', JSON.stringify(one) === '["V:r"]' && !mr.includes('copies in this file'), JSON.stringify([one, mr])); }
+  // 2026-12-09: one key in two collections of the library's tokens, the file holding a copy in each: the part that names its
+  // collection binds that collection's copy, the lowest id never (a glyph read back in its colour helper, not its own collection)
+  { const twin = (id, col) => ({ id, key: 'k-a', name: 'Surface/x', variableCollectionId: col, remote: false, resolvedType: 'COLOR', valuesByMode: {} });
+    const two = { 'V:a': twin('V:a', 'C:a'), 'V:b': twin('V:b', 'C:b') };
+    const size = await drawHeld('Size', two, 'k-a'), brand = await drawHeld('Brand', two, 'k-a'), none = await drawHeld(null, two);
+    ok('…one key in two collections: the part binds the copy of the collection it names, in either', JSON.stringify(size) === '["V:b"]' && JSON.stringify(brand) === '["V:a"]', JSON.stringify([size, brand]));
+    ok('…and the copy chosen by the name alone, no collection named, is the lowest id as before', JSON.stringify(none) === '["V:a"]', JSON.stringify(none));
+  }
   { const part = (collections) => bare({ t: { kind: 'text', parent: 'root', color: 'Text/inverse', collections: { 'Text/inverse': collections } } });
     const names = { 'k-brand': 'Brand:Text/inverse', 'k-color': 'Color:Text/inverse' }, keys = { vars: { 'Text/inverse': 'k-brand' }, held: { 'Color\0Text/inverse': 'k-color' } };
     const listed = await drawnOffline(part(['Brand', 'Color']), keys, { names }), named = await drawnOffline(part('Color'), keys, { names });
