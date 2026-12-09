@@ -214,6 +214,18 @@ try {
   const pe = project(tmp, 'pe', { routing: { code: { repo: path.join(tmp, 'pe') }, files: lib } });
   const ce = node([trialCjs, 'copy', 'pe']);
   const peDoc = ce.status === 0 && fs.readFileSync(path.join(root, 'pe', 'figma-design-system', 'design-system-context.md'), 'utf8');
+  // a repo written with ~ (as projects.cjs reads it) is pointed at its copy too: a land's reading gate read a project's
+  // "~/Projects/…" as the real checkout once only absolute paths were rewritten (2026-12-09)
+  const homeTmp = fs.mkdtempSync(path.join(os.homedir(), '.trial-tilde-'));
+  try {
+    const pg = project(homeTmp, 'pg', { routing: { repo: '~/' + path.relative(os.homedir(), path.join(homeTmp, 'pg')), files: lib } });
+    fs.writeFileSync(path.join(pg.repo, 'snapshot.config.json'), JSON.stringify({ toolkit: '~/x', project: 'pg', paths: {} }));
+    git(pg.repo, 'add', '.'); git(pg.repo, 'commit', '-qm', 'config');
+    const cg = node([trialCjs, 'copy', 'pg'], { TOOLKIT_PROJECTS_ROOT: homeTmp });
+    const gDest = (/copied pg's tracked files to (.+)/.exec(cg.stdout || '') || [])[1];
+    const gDoc = gDest ? fs.readFileSync(path.join(gDest, 'figma-design-system', 'design-system-context.md'), 'utf8') : '';
+    ok('copy: a repo written with ~ is pointed at the copy too', cg.status === 0 && !/"repo":\s*"~/.test(gDoc) && gDoc.includes(JSON.stringify(gDest)), said(cg) + gDoc);
+  } finally { fs.rmSync(homeTmp, { recursive: true, force: true }); }
   ok('copy: a nested code.repo is pointed at the copy, never left at the real checkout', !!peDoc && peDoc.includes(JSON.stringify(path.join(root, 'pe'))) && !peDoc.includes(JSON.stringify(pe.repo)), said(ce) + (peDoc || ''));
   ok('branch, the copy: the real projects are untouched', status() === '' && status(pc.repo) === '' && status(code) === '', status(code));
   // libraries kept side by side in one repo (a round-trip root): a copy into a folder named (`into`, the reading gate's)
