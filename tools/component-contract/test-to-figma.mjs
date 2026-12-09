@@ -450,6 +450,9 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
       !slotRows(slotted([]), slotted([], full)).length && !slotRows(slotted([], null), slotted([], full)).length && !slotRows(slotted([], {}), slotted([], full)).length
       && JSON.stringify(roundTrip(slotted([], null), slotted([], full)).notCompared) === '["props.Items.settings (the library states none)"]'
       && roundTrip(slotted([]), slotted([], full)).notCompared === undefined, JSON.stringify(roundTrip(slotted([], null), slotted([], full))));
+    // (2026-12-09: a slot the library never set, drawn from a contract stating none, was refused as not compared)
+    ok('…a slot neither side states settings for is the same: no row, nothing said not compared',
+      !slotRows(slotted([], null), slotted([], null)).length && roundTrip(slotted([], null), slotted([], {})).notCompared === undefined, JSON.stringify(roundTrip(slotted([], null), slotted([], null))));
     const corner = (r) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', radius: r } }, variants: [] });
     const k = (a, b, o = { layoutUnit: true }) => roundTrip(corner(a), corner(b), o).rows.length;
     ok('any number a browser read to two decimals is the same within half its last digit (a corner stored 7.800317, read 7.8); one a hundredth off is not, nor between Figma\'s own',

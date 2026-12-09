@@ -719,15 +719,16 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   // each slot both sides have, by its settings and its preferred instances (keys sorted: Figma keeps their order, the
   // panel does not show it): a drawing that left a preferred instance out reads the same by kind alone. Settings by the
   // keys the library states only: Figma reports none on a slot never set, and all five, defaults filled, once one is
-  // set (figma-fact:slot-settings-all-or-none), so a key the library leaves out is no claim; one stating none is said
-  // not compared, never read as null
+  // set (figma-fact:slot-settings-all-or-none), so a key the library leaves out is no claim; one stating none beside a
+  // drawing stating some is said not compared, never read as null; both stating none are the same, each slot never set
+  // (2026-12-09: three slots of one library, drawn from a contract with no settings, were refused as not compared)
   const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma || k, q]));
   const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
   for (const [name, q] of ls) {
     const d = ds.get(name);
     if (!d) continue;
     const stated = Object.keys(q.settings || {});
-    if (!stated.length) notCompared.push(`props.${name}.settings (the library states none)`);
+    if (!stated.length) { if (Object.keys(d.settings || {}).length) notCompared.push(`props.${name}.settings (the library states none)`); }
     else { const of = (x) => restKey(Object.fromEntries(stated.map((k) => [k, (x || {})[k] ?? null]))); if (of(q.settings) !== of(d.settings)) add(`props.${name}.settings`, of(q.settings), of(d.settings)); }
     const preferred = (x) => JSON.stringify([...(x.preferred || [])].sort());
     if (preferred(q) !== preferred(d)) add(`props.${name}.preferred`, preferred(q), preferred(d));
