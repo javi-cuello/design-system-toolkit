@@ -1372,14 +1372,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const sets = (K.modes || {})[a];
       if (!sets || !sets.length) { laterModes.push({ id, a, val, m: null, said: `${e.name || id} (its ${a} mode ${val}: no collection the tokens hold, nor one a variable it binds is of)` }); continue; }
       // (the collection the library set, where the contract names one the tokens hold: only that one; else every one of the axis)
-      // (a collection the tokens do not hold, its variables hidden from publishing: the one the library set, reached by its
-      // name alone, takes the mode names its axis shares)
       const want = e.modeIn && e.modeIn[a];
-      const named1 = want ? (sets.some((m) => m.collection === want) ? sets.filter((m) => m.collection === want) : [{ collection: want, names: sets[0].names }]) : null;
-      for (const m of named1 || sets) {
+      const named1 = want ? sets.filter((m) => m.collection === want) : null;
+      for (const m of named1 && named1.length ? named1 : sets) {
         // a collection none of whose variables is published cannot be reached by a key from another file
         const hint = (m.key && cols[m.key]) || null;
-        laterModes.push({ id, a, val, m, hint, byName: !!named1, others: named1 ? sets.map((x) => x.collection).filter((x) => x !== m.collection) : [], said: hint ? `${e.name || id} (its mode ${m.collection}: ${val})` : m.key ? `${e.name || id} (its mode ${m.collection}: ${val}, not reached)` : `${e.name || id} (its mode ${m.collection}: ${val}; the collection publishes no variable, and none it binds is of it, so another file cannot set it)` });
+        laterModes.push({ id, a, val, m, hint, byName: !!(named1 && named1.length), others: named1 && named1.length ? sets.map((x) => x.collection).filter((x) => x !== m.collection) : [], said: hint ? `${e.name || id} (its mode ${m.collection}: ${val})` : m.key ? `${e.name || id} (its mode ${m.collection}: ${val}, not reached)` : `${e.name || id} (its mode ${m.collection}: ${val}; the collection publishes no variable, and none it binds is of it, so another file cannot set it)` });
       }
     }
   };
