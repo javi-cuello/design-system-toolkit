@@ -14,7 +14,8 @@
  * only says who holds it; whether anyone does is asked of the lock itself. A child of a holder (TOOLKIT_LOCK_HELD in
  * its environment) never waits: bin/check's suites run from-code. The lock lives in the toolkit's common .git, one
  * path for a sandboxed session, a terminal and a linked worktree; TOOLKIT_LOCK_DIR moves it (the tests). Where it
- * cannot be taken (no python3, a folder it cannot write) the run goes ahead unlocked and says so.
+ * cannot be taken (no python3, a folder it cannot write) the run goes ahead unlocked and says so. Apart from the slots, a
+ * lock per key (holdKey): a draw holds its Figma file's, so two draws into one file run in turn and others side by side.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -147,6 +148,43 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
           // the child must not keep this process alive: when this process ends, its pipe closes and the lock goes
           child.removeAllListeners('close'); child.unref(); child.stdin.unref?.(); child.stdout.destroy();
           lostAt = 0; const mine = child; mine.on('close', () => { if (child === mine) lostAt = Date.now(); }); // release() clears child first
+          finish(true);
+        }
+      }
+    });
+  });
+}
+/* A lock on one thing by its key, apart from the slots: a draw into a Figma file holds the file's (kind 'draw', the file
+   key), so two draws into one file run in turn while draws into different files run side by side. The same kernel
+   lock and helper as the slots, one file per key (toolkit-<kind>-<key>.flock in the lock dir, its note beside it), held
+   until this process ends: the system lets it go however the process ends. A waiter says who holds it, then each
+   minute. Resolves true once held, false where it cannot be taken (said: the run goes ahead without it). */
+const keyHolds = new Map();
+export const keyFile = (kind, key) => path.join(lockDir(), `toolkit-${kind}-${String(key).replace(/[^\w.-]/g, '_')}.flock`);
+export function holdKey(kind, key, what, { say = (l) => console.error(l), every = 60000 } = {}) {
+  const file = keyFile(kind, key), info = file.replace(/\.flock$/, '.holder.json');
+  if (keyHolds.has(file)) return Promise.resolve(true);
+  try { fs.mkdirSync(lockDir(), { recursive: true }); } catch { /* the open says it */ }
+  return new Promise((resolve) => {
+    let timer = null, buf = '', done = false;
+    const finish = (ok, why) => { if (done) return; done = true; clearInterval(timer); if (!ok) say(`${kind} lock on ${key}: ${why}; running without it`); resolve(ok); };
+    const note = JSON.stringify({ pid: process.pid, what, session: process.env.CLAUDE_CODE_SESSION_ID || '', at: Date.now() });
+    // (no slot 0 kept for anyone: the helper's landing check is off, D and Z empty)
+    const c = spawn('python3', ['-c', HOLD, note, '', '', file, info], { stdio: ['pipe', 'pipe', 'ignore'] });
+    c.on('error', (e) => finish(false, `python3 could not run (${e.code || e.message})`));
+    c.on('close', () => finish(false, 'the lock holder stopped before taking it'));
+    c.stdout.on('data', (d) => {
+      buf += d;
+      for (let i; (i = buf.indexOf('\n')) >= 0;) {
+        const l = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (l === 'busy') {
+          const tell = () => { let h = null; try { h = JSON.parse(fs.readFileSync(info, 'utf8')); } catch { /* not written yet */ } say(`${kind} lock on ${key}: waiting for ${h ? describe(h) : 'a run'}`); };
+          tell(); timer = setInterval(tell, every);
+        } else if (l === 'nolock') finish(false, `cannot open ${file}`);
+        else if (l.startsWith('held')) {
+          // kept until this process ends: its pipe closes then, and the helper lets go
+          c.removeAllListeners('close'); c.unref(); c.stdin.unref?.(); c.stdout.destroy();
+          keyHolds.set(file, c);
           finish(true);
         }
       }

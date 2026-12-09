@@ -33,7 +33,7 @@
  *   node tools/component-contract/eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]   every stale reading read again, each said by whether its rows came back the same (refresh)
  *   node tools/component-contract/eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]
  *   node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top 25] [--near 15]   the panels' rows by mechanism, across libraries, and the components nearest the same: what to fix first
- *   node tools/component-contract/eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library's panel drawn into its draw.scratch, through one service started for the run and stopped after (drawAll)
+ *   node tools/component-contract/eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--jobs N] [--log <file>]   each library's panel drawn into its draw.scratch, through one service started for the run and stopped after, up to N libraries at once (3 unless said, 4 at most), each into its own file (drawAll)
  *   node tools/component-contract/eval.mjs --project <label> --adopt-legacy <scratch fileKey>   (or --projects <label,label…> --adopt-legacy: each draw.scratch) what the Desktop Bridge kept in private plugin data of this tool's records (page records, node marks, the file's owner claim) copied to shared, so Figma's cloud reads them; through a service started for it, idempotent, copies nothing else
  *   node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg's drawing run in Node, no Figma: each panel component's drawn shape; --check, the land's gate, red where this change moves one unsaid (offline-figma.mjs)
  *
@@ -1964,11 +1964,13 @@ export async function runAll(projects, legs, { run, say, jobs = 4, now = () => n
    Desktop Bridge plugin in each open file dials every service in 9223–9232, a running one within 10 s of it appearing
    (its /health discovery), and /exec routes a call by its file, so one service on one free port serves every library,
    with no service swapped and no plugin rerun between them. Each draw is its own eval.mjs (--project <p> --draw <scratch>
-   --panel), told the service by TOOLKIT_BRIDGE_PORT, taking the lock and letting it go, its probe refusing a file that is
-   not fit; the service is stopped at the end, whatever happened, unless borrowed (serviceForDraw), which is left
-   running. targets [{ label, scratch }]; start() → { port, stop, borrowed? }
-   or throws; files(port) → the file keys connected there; run(args, env) → exit code; say(line) logs. 0 when every draw
-   ended 0, 1 otherwise; three failures in a row (rc 2 or more) stop the run. */
+   --panel), told the service by TOOLKIT_BRIDGE_PORT, holding its file's lock, its probe refusing a file that is not fit;
+   up to `jobs` at once through the bridge (each file is its own plugin, its own socket and its own renderer in Figma),
+   one at a time in the cloud. The service is stopped at the end, whatever happened, unless borrowed (serviceForDraw),
+   which is left running. targets [{ label, scratch }]; start() → { port, stop, borrowed? } or throws; files(port) → the
+   file keys connected there; run(args, env, apart) → exit code; apart(label) → a file for a draw's output while others
+   run (asyncStepRunner); say(line) logs. 0 when every draw ended 0, 1 otherwise; three failures in a row (rc 2 or more,
+   in the order they end) stop the run: no draw is started after, those running end on their own. */
 /* drawAll's service: a running one every scratch file is already connected to, borrowed and left running (the plugin
    never dials one started after it), else one started for the run (startService). → { port, stop, borrowed } */
 export async function serviceForDraw(keys, { connected, start }) {
@@ -2012,31 +2014,42 @@ export async function adoptAll(targets, { start, files, exec, say, wait = 60000,
   return failed ? 1 : 0;
 }
 
-export async function drawAll(targets, { start, files, run, say, extra = [], wait = 60000, poll = 1000, now = () => new Date(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+export async function drawAll(targets, { start, files, run, say, extra = [], jobs = 3, apart = null, wait = 60000, poll = 1000, now = () => new Date(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   const hhmm = () => now().toTimeString().slice(0, 5);
   let svc;
   try { svc = await start(); } catch (e) { say(`== no service for the run: ${e.message}`); return 1; }
-  let failed = false;
+  let failed = false, stopped = null;
   try {
     say(svc.cloud ? `== ${hhmm()} drawing through Figma's cloud: no service, no Figma app` : svc.borrowed ? `== ${hhmm()} the service on port ${svc.port}, every file already connected to it, borrowed (left running)` : `== ${hhmm()} a service for the run on port ${svc.port}`);
     // every file waited for until it is connected or the wait is out; one still missing then is its draw's probe's to refuse
     // (in the cloud, none is waited for: each draw asks the cloud's sign-in itself)
-    const { want, missing } = await connectedFiles(svc, targets, { files, say, wait, poll, sleep });
+    await connectedFiles(svc, targets, { files, say, wait, poll, sleep });
+    // up to `jobs` libraries drawn at once through the bridge, each into its own file (drawTargets refuses two on one, and
+    // each draw holds its file's lock besides): the service routes each call by its file and each file's plugin answers
+    // its own; each draw's output goes to a log of its own (apart(label)) while it runs, whole into the run's when it ends.
+    // In the cloud, one at a time: each draw is its own session there, never run side by side
+    const width = svc.cloud ? 1 : Math.max(1, Math.min(jobs, targets.length)), queue = [...targets];
     let fails = 0;
-    for (const t of targets) {
-      const args = ['--project', t.label, '--draw', t.scratch, '--panel', '--held-out', ...extra];
-      say(`== ${hhmm()} ${args.join(' ')}`);
-      const rc = await run(args, svc.cloud ? {} : { TOOLKIT_BRIDGE_PORT: String(svc.port) });
-      say(`== rc ${rc}`);
-      if (rc !== 0) failed = true;
-      if (rc === ACCOUNT_RC) { say(`== ${ACCOUNT_SPENT}: stopped`); return 1; }
-      if (rc < 2) { fails = 0; continue; }
-      if (++fails >= 3) { say('== three failures in a row: stopped'); return 1; }
-    }
+    const lane = async () => {
+      for (let t; !stopped && (t = queue.shift());) {
+        const args = ['--project', t.label, '--draw', t.scratch, '--panel', '--held-out', ...extra];
+        const own = width > 1 && apart ? apart(t.label) : null;
+        say(`== ${hhmm()} ${args.join(' ')}${own ? ` (its output in ${own} until it ends)` : ''}`);
+        const rc = await run(args, svc.cloud ? {} : { TOOLKIT_BRIDGE_PORT: String(svc.port) }, own);
+        say(`== rc ${rc}${width > 1 ? ` (${t.label})` : ''}`);
+        if (rc !== 0) failed = true;
+        // (a stop lets the draws running end on their own: one killed mid-drawing would leave its file held)
+        if (rc === ACCOUNT_RC) { if (!stopped) say(`== ${ACCOUNT_SPENT}: stopped`); stopped = true; continue; }
+        if (rc < 2) { fails = 0; continue; }
+        if (++fails >= 3 && !stopped) { stopped = true; say('== three failures in a row: stopped'); }
+      }
+    };
+    await Promise.all(Array.from({ length: width }, lane));
   } finally {
     await svc.stop();
     if (!svc.borrowed && !svc.cloud) say(`== service on port ${svc.port} stopped`);
   }
+  if (stopped) return 1;
   say(`== done ${hhmm()}`);
   return failed ? 1 : 0;
 }
@@ -2132,23 +2145,36 @@ export function sweepScratch(tmp, list, { minAge = 60000, now = Date.now(), aliv
 }
 
 /* A step of --projects … --draw, run without blocking (drawAll awaits it), so the signal handlers stay live while a
-   draw runs. Each step leads a process group of its own (detached), and kill() signals the group: a step's own
-   children (to-figma, run by execFileSync) are stopped with it, never left drawing with the lock let go. */
+   draw runs, and several run at once. Each step leads a process group of its own (detached), and kill() signals every
+   running step's group: a step's own children (to-figma, run by execFileSync) are stopped with it, never left drawing
+   with the lock let go. `apart`: a file of the step's own, its output written there as it runs (steps side by side never
+   interleave), then appended whole to the run's log (fd, else the terminal) and removed when it ends. */
 export const asyncStepRunner = (fd, spawn = spawnChild) => {
-  const r = (args, env = null) => new Promise((ok) => {
-    const c = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { cwd: path.resolve(HERE, '../..'), stdio: ['ignore', fd ?? 'inherit', fd ?? 'inherit'], detached: true, ...(env && { env: { ...process.env, ...env } }) });
-    r.current = c;
-    c.on('exit', (code) => { r.current = null; ok(code ?? 2); });
-    c.on('error', () => { r.current = null; ok(2); });
+  const running = new Set();
+  const r = (args, env = null, apart = null) => new Promise((ok) => {
+    const own = apart ? fs.openSync(apart, 'a') : null, out = own ?? fd ?? 'inherit';
+    const c = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { cwd: path.resolve(HERE, '../..'), stdio: ['ignore', out, out], detached: true, ...(env && { env: { ...process.env, ...env } }) });
+    running.add(c);
+    let ended = false;
+    const end = (code) => {
+      if (ended) return; ended = true; running.delete(c);
+      if (own != null) {
+        fs.closeSync(own);
+        try { const text = fs.readFileSync(apart); if (fd == null) process.stdout.write(text); else fs.writeSync(fd, text); fs.rmSync(apart, { force: true }); } catch { /* left where it is, named in the run's log */ }
+      }
+      ok(code);
+    };
+    c.on('exit', (code) => end(code ?? 2));
+    c.on('error', () => end(2));
   });
-  r.kill = (sig = 'SIGTERM') => { const c = r.current; if (!c) return; try { process.kill(-c.pid, sig); } catch { try { c.kill(sig); } catch { /* gone */ } } };
+  r.kill = (sig = 'SIGTERM') => { for (const c of running) { try { process.kill(-c.pid, sig); } catch { try { c.kill(sig); } catch { /* gone */ } } } };
   return r;
 };
 
 /* SIGINT, SIGTERM and SIGHUP end the run through process.exit, so its exit handlers stop the service and remove its
-   folder (without a handler a signal ends node with no 'exit'), the step running stopped first. */
+   folder (without a handler a signal ends node with no 'exit'), every step running stopped first. */
 export function exitOnSignals(run = null, proc = process) {
-  for (const [sig, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]]) proc.on(sig, () => { try { if (run && run.kill) run.kill('SIGTERM'); else if (run && run.current) run.current.kill('SIGTERM'); } catch { /* gone */ } proc.exit(128 + n); });
+  for (const [sig, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]]) proc.on(sig, () => { try { if (run && run.kill) run.kill('SIGTERM'); } catch { /* gone */ } proc.exit(128 + n); });
 }
 
 /* The ports a run's service must not take: every registered project's, under this run's projects root and the default
@@ -2185,7 +2211,7 @@ export function drawTargets(labels, targetOf) {
    Figma and spends next to no CPU here (2.3 CPU-seconds over 44 minutes, 2026-12-06), takes none: it held one of the
    machine's slots for hours while two other draws queued. Its file is guarded in Figma itself (one drawing at a time). */
 export const holdsLock = ({ into, self, second, browser, refreshing, route }) => !!(self || second || browser || refreshing || (into && route !== 'cloud'));
-export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run\n       eval.mjs --projects <label,label…> --adopt-legacy   what the Desktop Bridge kept privately copied to shared, in each draw.scratch\n       eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg\'s drawing run in Node; --check, the land\'s gate against the base\'s\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
+export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--jobs N] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run, N at once (3 unless said, 4 at most)\n       eval.mjs --projects <label,label…> --adopt-legacy   what the Desktop Bridge kept privately copied to shared, in each draw.scratch\n       eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg\'s drawing run in Node; --check, the land\'s gate against the base\'s\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
 /* --projects' options checked before any step runs: every label a project (labelError(p) → why not, or nothing), the
    legs known, jobs a whole number, the log made absolute against cwd. { error } or { projects, legs, jobs, log }. */
 export function projectsOptions({ projects, legs, jobs, log, rest = [] }, { cwd, labelError }) {
@@ -2294,10 +2320,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(await adoptAll(targets, { start: () => serviceForDraw(targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), exec: (svc, key, code) => figmaExec(svc, key, code, 120000), say }));
   }
   if (all && argv.includes('--draw')) {
-    // each library's panel into its draw.scratch, through one service started here and stopped at the end (drawAll); no
-    // lock here: each draw is its own eval.mjs, which takes it
+    // each library's panel into its draw.scratch, through one service started here and stopped at the end (drawAll), up
+    // to --jobs (3 unless said, 4 at most) at once, each its own eval.mjs holding its file's lock
     flag('--draw');
-    const keep = flag('--keep-unchanged'), log = opt('--log');
+    const keep = flag('--keep-unchanged'), log = opt('--log'), jobsAt = argv.indexOf('--jobs'), jobs = jobsAt < 0 ? 3 : Number(opt('--jobs'));
+    if (!Number.isInteger(jobs) || jobs < 1 || jobs > 4) { console.error(`--jobs takes the number of libraries drawn at once, 1 to 4 (they share one measuring slot, four cores)\n${PROJECTS_USAGE}`); process.exit(2); }
     if (argv.length) { console.error(`${argv[0].startsWith('-') ? `${argv[0]} is not taken with --projects … --draw` : `--draw under --projects takes no file key: each library draws into its own draw.scratch (${argv[0]})`}\n${PROJECTS_USAGE}`); process.exit(2); }
     const projects = req('../snapshot/projects.cjs');
     const t = drawTargets(all.split(',').filter(Boolean), (label) => {
@@ -2318,12 +2345,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const { running } = await import('../figma-audit/services.mjs');
     const step = asyncStepRunner(fd);
     exitOnSignals(step);
+    // (each draw's own output while it runs beside others: beside the run's log, else in the temp folder)
+    const tmp = (await import('node:os')).tmpdir();
+    const apart = (label) => (log ? path.resolve(process.cwd(), log).replace(/(\.log)?$/, `.${label}.part.log`) : path.join(tmp, `eval-draw-${process.pid}-${label}.log`));
     // a running service every scratch file is already connected to is used as it is (connectedService): the plugin never
     // dials one started after it
     const { connectedService } = await import('../figma-audit/services.mjs');
     // (the bridge's service only on the bridge route, the default: the cloud, TOOLKIT_DRAW_ROUTE=cloud, needs none)
     const cloudRoute = (() => { try { return drawRoute() === 'cloud'; } catch (e) { console.error(e.message); process.exit(2); } })();
-    process.exit(await drawAll(t.targets, { start: cloudRoute ? async () => ({ cloud: true, stop: async () => {} }) : () => serviceForDraw(t.targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`== the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
+    // the run's draws through the bridge share one measuring slot, held here for the run, each draw under it taking none:
+    // a draw spends about one core, nearly all of it in Figma's renderer for its file, so up to four side by side are
+    // one measure's load (lock.mjs: four cores a slot). Measured 2026-12-09, three libraries' panels drawn one at a time
+    // (1154 s): Node 321 CPU-s, the three files' renderers 441, 174 and 137 CPU-s while each drew, 0.93 cores in all
+    if (!cloudRoute) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`, { say });
+    process.exit(await drawAll(t.targets, { start: cloudRoute ? async () => ({ cloud: true, stop: async () => {} }) : () => serviceForDraw(t.targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`== the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), run: step, say, jobs, apart, extra: keep ? ['--keep-unchanged'] : [] }));
   }
   if (all) {
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps
@@ -2411,6 +2446,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the tokens the code is read with, as the snapshot builds them today: refused as a stale store is, for the same reason
   { const t = await staleTokens(where.repo);
     if (t) { if (t.refuse && (into || self || second || browser || refreshing)) { console.error(t.said); process.exit(2); } console.log(`warning: ${t.said}`); } }
+  // a draw holds its file's lock first (shared/lock.mjs holdKey, by the file key): a second draw into the same file waits
+  // for it, saying for whom, while draws into other files go on side by side; it is let go with the process
+  if (into) await (await import('../shared/lock.mjs')).holdKey('draw', into, `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
   // the long legs hold the one measuring lock, niced (tools/shared/lock.mjs); from-code, run under it, does not wait
   if (holdsLock({ into, self, second, browser, refreshing, route: into ? (() => { try { return drawRoute(); } catch { return null; } })() : null })) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
   let broker = null;
@@ -2418,8 +2456,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
     const { libraryOf } = await import('../parity/project.mjs');
     if (route === 'bridge') {
-      // the bridge, the default route, proved fit once the lock is held (figma-audit/probe.mjs), so no
-      // other draw is using it and a draw that would fail an hour in is refused in seconds; what it could not check is said
+      // the bridge, the default route, proved fit once the file's lock is held (figma-audit/probe.mjs), so no
+      // other draw is using the file and a draw that would fail an hour in is refused in seconds; what it could not check is said
       const { probe, world } = await import('../figma-audit/probe.mjs');
       // the library's own file draws its components from itself, so no import is asked of the bridge there
       // (a project that states no port has no service of its own: the one fix is the run that starts one for its draw)

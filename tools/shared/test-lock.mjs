@@ -117,4 +117,26 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   assert.equal(m3.stdout.trim(), 'three', 'and a stale note does not keep slot 0 from a measure');
   landPid.kill(); fs.rmSync(note, { force: true });
   await new Promise((r) => (m1.exitCode !== null ? r() : m1.on('close', r))); }
-console.log('test-lock: 35 assertions passed');
+// a draw's file lock (holdKey): two holders of one key run in turn, the second saying whom it waits for; two keys side
+// by side; none touches the slots, and the holder's end lets it go
+{ const holdIn = (key, what, ms) => spawn('node', ['--input-type=module', '-e', `const { holdKey } = await import(${JSON.stringify(path.join(HERE, 'lock.mjs'))}); const t = Date.now(); await holdKey('draw', ${JSON.stringify(key)}, ${JSON.stringify(what)}, { say: (l) => console.log(l) }); console.log('held after ' + (Date.now() - t)); await new Promise((r) => setTimeout(r, ${ms}));`], { env });
+  const outOf = (c) => { let o = ''; c.stdout.on('data', (d) => { o += d; }); return () => o; };
+  const ended = (c) => new Promise((r) => (c.exitCode !== null ? r() : c.on('close', r)));
+  const a1 = holdIn('FILE-A', 'draw one into A', 2500), a1o = outOf(a1);
+  await until(() => a1o().includes('held after'));
+  const t6 = Date.now();
+  const a2 = holdIn('FILE-A', 'draw two into A', 0), a2o = outOf(a2), b1 = holdIn('FILE-B', 'draw into B', 0), b1o = outOf(b1);
+  await ended(b1);
+  assert.ok(Date.now() - t6 < 2000 && /held after/.test(b1o()), 'a draw into another file holds its own at once');
+  assert.equal(holder(), null, 'and a file lock takes no measuring slot');
+  await ended(a2);
+  assert.ok(Date.now() - t6 > 1500, 'a second draw into the same file waits for the first');
+  assert.match(a2o(), /draw lock on FILE-A: waiting for draw one into A \(pid \d+/, 'and says whom it waits for');
+  await ended(a1);
+  const k = holdIn('FILE-A', 'killed', 30000), ko = outOf(k);
+  await until(() => ko().includes('held after'));
+  k.kill('SIGKILL');
+  const a3 = holdIn('FILE-A', 'after the kill', 0), a3o = outOf(a3);
+  await ended(a3);
+  assert.match(a3o(), /held after/, 'a holder killed outright lets its file go'); }
+console.log('test-lock: 40 assertions passed');

@@ -754,12 +754,12 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
 {
   const { drawAll, drawTargets } = await import('./eval.mjs');
   const T = [{ label: 'lib-a', scratch: 'KA' }, { label: 'lib-b', scratch: 'KB' }, { label: 'lib-c', scratch: 'KC' }];
-  const go = async ({ rcs = () => 0, have = ['KA', 'KB', 'KC'], startFails = null, throwsAt = 0 } = {}) => {
+  const go = async ({ rcs = () => 0, have = ['KA', 'KB', 'KC'], startFails = null, throwsAt = 0, jobs = 3 } = {}) => {
     const ran = [], log = []; let stopped = 0, started = 0;
     const start = async () => { started++; if (startFails) throw new Error(startFails); return { port: 9229, stop: async () => { stopped++; } }; };
     let rc, threw = null;
     try {
-      rc = await drawAll(T, { start, files: async () => have, run: (a, env) => { ran.push({ args: a.join(' '), env }); if (throwsAt === ran.length) throw new Error('boom'); return rcs(ran.length); }, say: (l) => log.push(l), wait: 30, poll: 5, now: () => new Date(2026, 10, 30, 9, 5) });
+      rc = await drawAll(T, { start, files: async () => have, run: (a, env) => { ran.push({ args: a.join(' '), env }); if (throwsAt === ran.length) throw new Error('boom'); return rcs(ran.length); }, say: (l) => log.push(l), jobs, wait: 30, poll: 5, now: () => new Date(2026, 10, 30, 9, 5) });
     } catch (e) { threw = e.message; }
     return { ran, log, rc, stopped, started, threw };
   };
@@ -775,12 +775,30 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const d = await go({ rcs: (k) => (k === 2 ? 1 : 0) });
   ok('drawAll: a draw that fails fails the run, which goes on to the next library', d.rc === 1 && d.ran.length === 3 && d.stopped === 1);
   // (2026-12-06 live) the Claude account's usage limit stops a run of libraries at once: every one after would fail alike
-  const lim = await go({ rcs: (k) => (k === 1 ? ACCOUNT_RC : 0) });
+  const lim = await go({ rcs: (k) => (k === 1 ? ACCOUNT_RC : 0), jobs: 1 });
   ok("drawAll: a library stopped by the Claude account's usage limit stops the run, the rest not drawn, the service stopped", lim.rc === 1 && lim.ran.length === 1 && lim.stopped === 1 && lim.log.some((l) => /usage limit is reached: stopped/.test(l)), JSON.stringify(lim));
   const e = await go({ rcs: () => 2 });
   ok('drawAll: three failures in a row stop the run, and the service is still stopped', e.rc === 1 && e.ran.length === 3 && e.stopped === 1 && e.log.includes('== three failures in a row: stopped'));
   const f = await go({ throwsAt: 1 });
   ok('drawAll: a step that throws still stops the service', f.threw === 'boom' && f.stopped === 1);
+  // (2026-12-09) libraries drawn side by side, one per file, at most `jobs` at once; each draw's output apart while it runs
+  { const side = async ({ jobs, n = 4, cloud = false, rcs = () => 0 }) => {
+      const T4 = Array.from({ length: n }, (_, i) => ({ label: `lib-${i}`, scratch: `K${i}` })), ran = [], log = [], aparts = [];
+      let now = 0, most = 0;
+      const rc = await drawAll(T4, { start: async () => (cloud ? { cloud: true, stop: async () => {} } : { port: 9229, stop: async () => {} }), files: async () => T4.map((t) => t.scratch), jobs, apart: (l) => `/tmp/${l}.part.log`,
+        run: async (a, env, apart) => { ran.push(a[1]); aparts.push(apart); most = Math.max(most, ++now); await new Promise((ok) => setTimeout(ok, 20)); now--; return rcs(ran.length); }, say: (l) => log.push(l), wait: 10, poll: 5 });
+      return { rc, ran, log, aparts, most };
+    };
+    const p = await side({ jobs: 3 });
+    ok('drawAll: libraries drawn side by side, at most jobs at once, every one drawn, each with its own output file',
+      p.rc === 0 && p.most === 3 && p.ran.join() === 'lib-0,lib-1,lib-2,lib-3' && p.aparts.join() === '/tmp/lib-0.part.log,/tmp/lib-1.part.log,/tmp/lib-2.part.log,/tmp/lib-3.part.log'
+      && p.log.includes('== rc 0 (lib-2)') && p.log.some((l) => / --project lib-1 --draw K1 .*\(its output in \/tmp\/lib-1\.part\.log until it ends\)$/.test(l)), JSON.stringify(p));
+    const one = await side({ jobs: 1 });
+    ok('drawAll: --jobs 1 draws one at a time, its output in the run\'s log as it comes', one.most === 1 && one.aparts.every((x) => x == null) && one.log.includes('== rc 0'), JSON.stringify(one));
+    const cl = await side({ jobs: 3, cloud: true });
+    ok('drawAll in the cloud: one at a time, whatever jobs says', cl.most === 1 && cl.ran.length === 4, JSON.stringify(cl));
+    const st = await side({ jobs: 2, n: 5, rcs: () => 2 });
+    ok('drawAll side by side: three failures in a row stop the run, no draw started after, those running ended on their own', st.rc === 1 && st.ran.length === 4 && st.most === 2 && st.log.filter((l) => l === '== three failures in a row: stopped').length === 1 && !st.log.some((l) => /done/.test(l)), JSON.stringify(st)); }
   { const { serviceForDraw } = await import('./eval.mjs');
     let started = 0, asked;
     const b = await serviceForDraw(['KA', 'KB'], { connected: async (k) => { asked = k; return { port: 9225, data: '/x/audit' }; }, start: async () => { started++; return { port: 9229, stop: async () => {} }; } });
@@ -935,6 +953,14 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   let gone = false;
   for (let i = 0; i < 100 && !gone; i++) { gone = !alive(g); if (!gone) await new Promise((ok) => setTimeout(ok, 50)); }
   ok('a signal to the run stops the step and the child it ran, the run exiting 143', code === 143 && rc === 2 && gone);
+  // (2026-12-09) a step run beside others: its output in a file of its own while it runs, then whole in the run's log
+  { const say = path.join(dir, 'say.mjs'), runLog = path.join(dir, 'run.log'), part = path.join(dir, 'lib.part.log');
+    fs.writeFileSync(say, "console.log('one'); setTimeout(() => console.log('two'), 50);\n");
+    const fd = fs.openSync(runLog, 'a');
+    const rr = asyncStepRunner(fd, (cmd, args, o) => real(process.execPath, [say], o));
+    const rc2 = await rr(['--project', 'p'], null, part);
+    fs.closeSync(fd);
+    ok("asyncStepRunner: a step's own output file, appended whole to the run's log when it ends and removed", rc2 === 0 && fs.readFileSync(runLog, 'utf8') === 'one\ntwo\n' && !fs.existsSync(part)); }
   if (!gone) try { process.kill(g); } catch { /* gone */ }
   fs.rmSync(dir, { recursive: true, force: true });
 }
