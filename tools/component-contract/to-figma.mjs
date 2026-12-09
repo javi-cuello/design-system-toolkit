@@ -2426,7 +2426,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // at the same point, once its parent's auto layout is turned off: set under a layout, then the parent's back to none, its size
         // and its other layers' places as they were)
         const up = nodes[e.parent];
-        if (e.position === 'absolute' && up && 'layoutMode' in up && up.layoutMode === 'NONE' && 'layoutPositioning' in n) {
+        // (only where the contract gives the parent no layout, a frame or component the drawing makes, never an instance or a
+        // layer inside one: a parent whose layout is set later in the drawing reads none here though the design lays it out,
+        // and an instance takes its layout from its main, 2026-12-10)
+        const pe = variant.anatomy[e.parent] || {}, own = up && (up.type === 'FRAME' || up.type === 'COMPONENT') && pe.kind !== 'instance' && !pe.layout && !(() => { for (let a = up.parent; a; a = a.parent) if (a.type === 'INSTANCE') return true; return false; })();
+        if (e.position === 'absolute' && own && 'layoutMode' in up && up.layoutMode === 'NONE' && 'layoutPositioning' in n) {
           const was = (up.children || []).filter((c) => c !== n).map((c) => [c, c.x, c.y, c.width, c.height]), w = up.width, h = up.height;
           try { up.layoutMode = 'HORIZONTAL'; n.layoutPositioning = 'ABSOLUTE'; } catch { missing.add(`${e.name || id} (placed absolutely: Figma refused it in its parent)`); } finally { up.layoutMode = 'NONE'; }
           if (apart(up.width, w) || apart(up.height, h)) up.resize(w, h);
