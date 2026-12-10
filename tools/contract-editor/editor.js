@@ -1665,7 +1665,7 @@ function renderInspector() {
   if (e && kind === 'text') look.push(
     pick('Text style', tokens.textStyles.map((n) => ({ group: n.split('/')[0], name: n })), 'typography'),
     pick('Colour', tokensFor('colours', 'color'), 'color'),
-    mark(seg('Align', 'text', [['start', 'Left'], ['center', 'Centre'], ['end', 'Right']].map(([v, t]) => [v, t, glyph(`text-${v}`)]), e.textAlign || 'start', (v) => write([[at, 'textAlign', v === 'start' ? null : v]], `[data-choice="text-${v}"]`)), 'textAlign', at),
+    mark(seg('Align', 'text', [['start', 'Left'], ['center', 'Centre'], ['end', 'Right']].map(([v, t]) => [v, t, glyph(`text-${v}`)]), e.textAlign || 'start', (v) => write([[at, 'textAlign', v]], `[data-choice="text-${v}"]`)), 'textAlign', at),
     size('Width', 'width'), size('Height', 'height'));
   if (e && kind === 'instance') {
     // an icon's colour is its glyph's fill, inside it; an icon's size, one it is drawn at, never hugged or stretched

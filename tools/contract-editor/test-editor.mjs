@@ -548,7 +548,7 @@ try {
   await js(`${insp('[data-choice="text-center"]')}.click()`);
   ok('a text\'s words are aligned in their box, written to the contract and drawn so', (await json()).anatomy['content/label'].textAlign === 'center' && await js(`getComputedStyle(document.querySelector('.ce-stage [data-pv][data-selected]')).textAlign === 'center'`));
   await js(`${insp('[data-choice="text-start"]')}.click()`);
-  ok('and back to the start, the field left out', !('textAlign' in (await json()).anatomy['content/label']));
+  ok('and back to the start, said as start as the design says it (a text left out takes its host\'s, a <button>\'s centre)', (await json()).anatomy['content/label'].textAlign === 'start');
   await js(`document.querySelector('[data-zoom="100"]').click()`);
   ok('the stage draws the part at its own size, or as large as it fits', await js(`document.querySelector('.ce-stage__zoom').style.getPropertyValue('--z') === '1'`));
   ok('and the zoom chosen shows as chosen', await js(`(() => { const bg = (v) => getComputedStyle(document.querySelector('[data-zoom="' + v + '"]').closest('.seg')).backgroundColor; return bg('100') !== bg('fit'); })()`));
