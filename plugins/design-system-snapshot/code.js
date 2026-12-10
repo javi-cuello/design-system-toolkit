@@ -1,4 +1,4 @@
-// Design system snapshot — v0.130.4 · plugin-standard v1.1.0
+// Design system snapshot — v0.130.5 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -835,14 +835,16 @@ const aliasesOn = (/** @type {any} */ n, /** @type {Set<string>} */ ids) => {
   for (const x of [n, ...[n.fills, n.strokes, n.effects].flatMap((l) => (Array.isArray(l) ? l : []))]) take(x && x.boundVariables);
   return ids;
 };
-/* Every variable the components on `pages` bind, by id: on the component, its layers, and their fills, strokes and effects. */
+/* Every variable the components on `pages` bind, by id: on the component, its layers, and their fills, strokes and effects;
+   and, as `effectStyles` on the set, every effect style they use, read in the same pass (a second walk of every layer,
+   by findAll, ran Figma's cloud out of memory in a library's tokens call, 2 runs of 2, 2026-12-10). */
 // (each layer read as it is reached, none held: a list of every layer under every component, as findAll() gives, ran
 // Figma's cloud out of memory on a library of 233 sets, "in findAll: InternalError: out of memory", 2026-12-07)
 const boundOn = (/** @type {readonly PageNode[]} */ pages) => {
-  const ids = new Set();
+  const ids = /** @type {Set<string> & { effectStyles: Set<string> }} */ (Object.assign(new Set(), { effectStyles: new Set() }));
   // (and each collection a layer sets a mode on, by its id: a collection whose variables nothing here binds, an icon's colour helper
   // or a tile's, is otherwise missing from the tokens, so no axis names it and a drawing cannot set its mode)
-  const under = (/** @type {any} */ n) => { aliasesOn(n, ids); try { for (const c of Object.keys(n.explicitVariableModes || {})) ids.add(c); } catch {} if ('children' in n) for (const c of n.children) under(c); };
+  const under = (/** @type {any} */ n) => { aliasesOn(n, ids); try { for (const c of Object.keys(n.explicitVariableModes || {})) ids.add(c); } catch {} try { const s = n.effectStyleId; if (typeof s === 'string' && s) ids.effectStyles.add(s); } catch {} if ('children' in n) for (const c of n.children) under(c); };
   for (const p of pages) for (const c of p.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] })) if (c.type === 'COMPONENT_SET' || !c.parent || c.parent.type !== 'COMPONENT_SET') under(c);
   return ids;
 };
@@ -1134,8 +1136,7 @@ async function collectTokens() {
   const localFx = await figma.getLocalEffectStylesAsync(), fxNames = new Set(localFx.map((e) => e.name));
   // (read off the components on the pages a snapshot stores, as the variables they bind are: a whole-file search of
   // every layer, the round trip's drawing pages with it, crashed Figma on a large library, 2026-11-26)
-  const fxIds = new Set();
-  for (const p of storedPages()) for (const c of p.findAllWithCriteria({ types: ['COMPONENT'] })) for (const n of [c, ...c.findAll((x) => 'effectStyleId' in x && !!x.effectStyleId)]) if (typeof n.effectStyleId === 'string' && n.effectStyleId) fxIds.add(n.effectStyleId);
+  const fxIds = boundVariableIds().effectStyles;
   const remoteFx = /** @type {EffectStyle[]} */ ((await Promise.all([...fxIds].map((i) => bounded('style', i, () => figma.getStyleByIdAsync(i)).catch(() => null)))).filter((e) => e && e.type === 'EFFECT' && e.remote && !fxNames.has(e.name) && fxNames.add(e.name)));
   for (const e of [...localFx, ...remoteFx]) {
     const layers = [];
@@ -1194,7 +1195,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.130.4';
+const VERSION = '0.130.5';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

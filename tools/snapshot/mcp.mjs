@@ -77,8 +77,11 @@ const HOLDER = 'Snapshot payload';
 /* The payload, left as ASCII (so a character is a byte) in entries of CHUNK, PER_NODE to a frame, under one holder
    that says how many there are. `expr` is the payload's expression; `extra` adds to what the call returns. */
 const written = (expr, extra = '', after = '') => `
+globalThis.__step = (globalThis.__step || 'writing') + ': its value';
 const __payload = ${expr};
+globalThis.__step = globalThis.__step.replace(/: its value$/, ': its text');
 const __text = JSON.stringify(__payload).replace(/[^ -~]/g, (c) => String.fromCharCode(92) + 'u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+globalThis.__step = globalThis.__step.replace(/: its text$/, ': its frames');
 const __holder = figma.createFrame();
 __holder.name = ${JSON.stringify(HOLDER)};
 // (the run and call that wrote it, as the call said them when it began (TAG): bridged finds a call's holder by them)
@@ -318,11 +321,16 @@ ${HANDOVER}
 ${TAG}
 figma.skipInvisibleInstanceChildren = true;
 const __t0 = Date.now();
+globalThis.__step = 'loading pages';
 await loadPages(true);
+globalThis.__step = 'reading tokens';
 const tokens = await collectTokens();
+globalThis.__step = 'keeping what it read';
 __put('shared', [...sharedNames]); __put('read', Object.values(varCache).filter(Boolean).map((v) => ({ id: v.id, name: v.name, remote: v.remote, variableCollectionId: v.variableCollectionId, valuesByMode: v.valuesByMode })));
 ${LEAVE}
+globalThis.__step = 'reading the icon pages';
 %ICONS%
+globalThis.__step = 'writing the answer';
 ${written(`{ tokens, unanswered, unread, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, ...(Object.keys(iconGroups).length && { iconGroups }), ...(Object.keys(iconDescriptions).length && { iconDescriptions }) }`, ', sets: __payload.sets.length')}}`;
 /* A part's time for its walks: past it, the part stops before its next walk and says where, and bridged makes the rest
    a part of its own. Figma's cloud ends a call at about 200 s (measured 2026-12-07); what is left covers writing the

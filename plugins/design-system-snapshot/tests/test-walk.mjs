@@ -892,7 +892,8 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const bound = { boundVariables: { paddingLeft: { type: "VARIABLE_ALIAS", id: "va" }, itemSpacing: { type: "VARIABLE_ALIAS", id: "vb" }, paddingTop: { type: "VARIABLE_ALIAS", id: "vc" }, paddingBottom: { type: "VARIABLE_ALIAS", id: "vd" } } };
   const shadow = { type: "EFFECT", name: "Raised", key: "e1", remote: true, effects: [{ type: "DROP_SHADOW", visible: true, offset: { x: 0, y: 1 }, radius: 2, spread: 0, color: { r: 0, g: 0, b: 0, a: 0.1 }, boundVariables: { spread: { type: "VARIABLE_ALIAS", id: "vs" } } }] };
   const label = { type: "TEXT", name: "Label", effectStyleId: "S:e1", characters: "" };
-  const comp = { type: "COMPONENT", name: "Box", parent: null, ...bound, findAll: (f) => [label].filter(f || (() => true)) };
+  // (its layers reached as children, in the one walk the variables take: a second, by findAll, ran the cloud out of memory, 2026-12-10)
+  const comp = { type: "COMPONENT", name: "Box", parent: null, ...bound, children: [label], findAll: () => { throw new Error("a second walk of every layer, by findAll"); } };
   label.parent = comp;
   const page = { type: "PAGE", name: "Page", children: [comp], findAll: () => [comp], findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [comp] : []) };
   // (a round trip's drawing page, whose layers are never searched: one holds a shadow no component uses)

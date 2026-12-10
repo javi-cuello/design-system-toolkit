@@ -69,7 +69,10 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   let big2 = null; try { answerOf(await inFile(file, callsFor('return { n: 1n };', new Set(), 'r7').at(-1).code)); } catch (e) { big2 = e.message; }
   ok('an answer JSON cannot hold is refused by name', /^its answer cannot be made text: /.test(big2 || ''), big2);
   let mute = null; try { answerOf(await inFile(file, callsFor("throw { get message() { throw 1; }, toString() { throw 1; } };", new Set(), 'r8').at(-1).code)); } catch (e) { mute = e.message; }
-  ok('…and a throw that cannot be said is named by its type', mute === 'a value that cannot be said (object)', mute);
+  ok('…and a throw that cannot be said is named by its type, tag and keys', mute === 'a value that cannot be said (object; [object Object]; keys message,toString; name undefined)', mute);
+  let stepped = null; try { answerOf(await inFile(file, callsFor("globalThis.__step = 'reading tokens'; throw { get message() { throw 1; }, toString() { throw 1; } };", new Set(), 'r9').at(-1).code)); } catch (e) { stepped = e.message; }
+  ok('…and the step the code had reached, where it names one', /\(at reading tokens\)$/.test(stepped || ''), stepped);
+  delete globalThis.__step;
   // code holding a comment's end (a regex, a string) is carried whole
   const ender = "const s = '/* a */'; const r = /x*/; return s + r.source;";
   ok('code that holds a comment\'s end is cut around it and carried whole', JSON.stringify(answerOf(await inFile(file, callsFor(ender, new Set(), 'r6').at(-1).code))) === JSON.stringify({ value: '/* a */x*' }));

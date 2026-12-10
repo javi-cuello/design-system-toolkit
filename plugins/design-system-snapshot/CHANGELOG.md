@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.130.5] - 2026-12-10
+### Fixed
+- The tokens read finds the effect styles the components use in the walk that finds the variables they bind, not in a second walk of every layer by findAll: the second ran Figma's cloud out of memory in a library's tokens call (a value Figma could not say, 2 runs of 2). Report c04670ba.
+
 ## [0.130.4] - 2026-12-10
 ### Changed
 - The window says what the file's project routes it for (its roles: tokens, components, icons), and hides "Export icons" (icons, graphics and previews) on a library whose roles say neither components nor icons, as a tokens-only Foundations file: it offered icons it has none of. The router sends the roles with its answer (rolesOfFile); a file whose block says none keeps the general sentence and the switch. The plugin decides at the click from the router's answer then, not from the window's first state.

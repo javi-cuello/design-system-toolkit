@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.34] - 2026-12-10
+### Changed
+- The code it shares with the snapshot plugin (0.130.5) is regenerated: effect styles found in the one walk that finds bound variables.
+
 ## [0.25.33] - 2026-12-10
 ### Changed
 - The code it shares with the snapshot plugin (0.130.4) is regenerated: the snapshot window's roles sentence and icons row, not used by Audit lite's facts mode.
