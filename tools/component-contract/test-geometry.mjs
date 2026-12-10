@@ -2,7 +2,7 @@
 // geometry.mjs: the drawn set's reading held to the library's stored one, per variant and per layer path. A made-up
 // reading with one change seeded per kind gives exactly its row; identical readings give none; a reading is read the
 // same twice; the walk's rounding is no difference, one step past it is.
-import { geometry, TOLERANCE, knownOf, mainsIn, openedAs } from './geometry.mjs';
+import { geometry, TOLERANCE, knownOf, mainsIn, openedAs, collectionAliases } from './geometry.mjs';
 import { mechanisms } from './eval.mjs';
 import { createRequire } from 'node:module';
 
@@ -467,6 +467,16 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const at = (a, b) => geometry({ ...library, set: { w: 480, h: 771.5, sizing: a } }, { ...library, set: { w: 480, h: 771.5, sizing: b } }).filter((r) => /\.set$/.test(r.at)).length;
   ok('a set filling its documentation frame against a fixed drawn one of its size: no row', at('FILL/HUG', 'FIXED/HUG') === 0);
   ok('…a hug against a fixed one still is, and a fill of another size too', at('HUG/HUG', 'FIXED/HUG') === 1 && geometry({ ...library, set: { w: 480, h: 40, sizing: 'FILL/HUG' } }, { ...library, set: { w: 400, h: 40, sizing: 'FIXED/HUG' } }).some((r) => /\.set$/.test(r.at)));
+}
+{
+  // two collections of the tokens holding one variable key are one collection to Figma: a mode set on one reads back as the other
+  const tokens = { collections: { 'Icon tile color helper': { keys: { 'color/icon': 'K1' } }, 'Color/Icon tile': { keys: { 'color/icon (Legacy)': 'K1' } }, Other: { keys: { x: 'K2' } } } };
+  const aliases = collectionAliases(tokens);
+  const withModes = (m) => { const l = copy(library); l.variants[0].children[0].modes = m; return l; };
+  const at = (a, b, al = aliases) => geometry(withModes(a), withModes(b), { aliases: al }).length;
+  ok('a mode set on one of two collections holding a key reads as the other: no row, with the tokens', at({ 'Icon tile color helper': 'blueBold' }, { 'Color/Icon tile': 'blueBold' }) === 0);
+  ok('…the same pair is a row without them', at({ 'Icon tile color helper': 'blueBold' }, { 'Color/Icon tile': 'blueBold' }, null) === 1);
+  ok('…another mode, or a collection of another key, is still a row', at({ 'Icon tile color helper': 'blueBold' }, { 'Color/Icon tile': 'red' }) === 1 && at({ 'Icon tile color helper': 'blueBold' }, { Other: 'blueBold' }) === 1);
 }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

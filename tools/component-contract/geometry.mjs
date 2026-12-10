@@ -314,7 +314,31 @@ export const DRAWN_LAYOUTS = ['HORIZONTAL', 'VERTICAL'];
    (mainsIn), so one side's unrecorded layers are its main's where the other side recorded them (openInsides).
    libraryRelease: the release that walked the library (releaseOf), so what an older walk never recorded is not read as
    absent; unsaid, the walk's own (the drawing is always walked by today's). */
-export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, mainOf = null, libraryRelease } = {}) {
+/* Collections the file holds as two that Figma treats as one: those the tokens give a variable key in common (a library's
+   collection imported twice under two names, "Icon tile color helper" and "Color/Icon tile": a mode set on one reads back as
+   the other, whichever the walk names). name → the one name each is read as, the first of the group by name; collections
+   alone with their keys are left out. Another key, or another mode, stays a row. (A collection's own key is not in the
+   tokens: the variable keys it holds are what the two copies share.) */
+export function collectionAliases(tokens) {
+  const cols = Object.entries((tokens && tokens.collections) || {}), byKey = new Map(), up = new Map();
+  const find = (x) => { while (up.get(x) !== x) { up.set(x, up.get(up.get(x))); x = up.get(x); } return x; };
+  for (const [name, c] of cols) { up.set(name, name); for (const k of Object.values((c && c.keys) || {})) { if (byKey.has(k)) up.set(find(name), find(byKey.get(k))); else byKey.set(k, name); } }
+  const groups = new Map();
+  for (const [name] of cols) { const r = find(name); groups.set(r, [...(groups.get(r) || []), name]); }
+  const out = new Map();
+  for (const names of groups.values()) if (names.length > 1) { const first = [...names].sort()[0]; for (const n of names) out.set(n, first); }
+  return out;
+}
+/* A spec with each layer's `modes` keyed by the name its collection is read as (collectionAliases); a copy, unchanged where none is aliased. */
+export function aliasModes(spec, aliases) {
+  if (!aliases || !aliases.size || !spec) return spec;
+  return JSON.parse(JSON.stringify(spec), (k, v) => {
+    if (k === 'modes' && v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).some((c) => aliases.has(c))) return Object.fromEntries(Object.entries(v).map(([c, m]) => [aliases.get(c) || c, m]));
+    return v;
+  });
+}
+export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, mainOf = null, libraryRelease, aliases = null } = {}) {
+  library = aliasModes(library, aliases); drawn = aliasModes(drawn, aliases);
   const rows = [];
   const row = (at, l, d, why) => rows.push({ at, library: l ?? null, drawn: d ?? null, ...(why && { why }) });
   // (a loose vector the walk recorded an outline for and no paths, past its cap: the drawing had only its box to draw)
