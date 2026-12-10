@@ -2879,6 +2879,21 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (every place read, then every one set: a size read after each write lays the set out again for each, and a set of
   // 120 variants places hundreds. A part placed out of the flow moves nothing its parent's size reads)
   step('placing parts at their points', true);
+  // a part stretched between its parent's edges is sized once more by the parent as it settled: placed while a layer the
+  // booleans hide afterwards still counted in its hugging parent (a select's label row 0.001 high with its toggletip,
+  // the library's 24), it kept that size once the parent was left at its own, and a flip that shrank the parent then left
+  // it 0.001 where the library's, exactly 24, stays (Figma gives a stretched layer no size of 0 on a resize: 2026-12-10)
+  for (const [n, e] of toPlace) {
+    if (!e.absolute || n.removed || !['FRAME', 'RECTANGLE', 'INSTANCE', 'ELLIPSE'].includes(n.type)) continue;
+    const c = e.constraints || {}, up = frameOf(n), at = e.absolute;
+    const w = c.horizontal === 'stretch' && at.end != null ? up.width - at.x - at.end : n.width, h = c.vertical === 'stretch' && at.bottom != null ? up.height - at.y - at.bottom : n.height;
+    if (w > 0 && h > 0 && (Math.abs(w - n.width) > 0.0001 || Math.abs(h - n.height) > 0.0001)) {
+      // (a resize by less than a thousandth is ignored, figma-fact:resize-ignores-a-thousandth: a layer left that far off is
+      // taken a unit off first, then to its size)
+      if (Math.abs(w - n.width) < 0.001 && Math.abs(h - n.height) < 0.001) n.resize(px(w) + 1, px(h) + 1);
+      n.resize(px(w), px(h));
+    }
+  }
   for (const [n, [x, y]] of toPlace.filter(([n, e]) => e.absolute && !n.removed).map(([n, e]) => [n, placeOf(n, e)])) { n.x = x; n.y = y; }
   placed(set);
   return { set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions), missing: [...missing] };
@@ -4147,11 +4162,21 @@ const SIZED = ['fontSize', 'fontFamily', 'fontStyle'];
    (geometry's openedAs: an instance the library recorded the layers of and the drawing left bare, opened from its main
    at the instance's text props before it is derived, 2026-12-01). */
 export function heldToLibrary(held, comp, snap, { names, deriveOptions, mains, known, mainOf = null, libraryRelease }) {
-  const walked = walkedAs(comp, known);
+  // (a library walked before 0.127.0 stored what places and sizes a layer at two decimals: the drawing's layers held at
+  // those two before they are derived, as the geometry pass holds them, or a layer Figma keeps 0.001 wide, which the
+  // library stored 0, was no longer its main's own and read as a layer of the instance: a slider's rail, 2026-12-10)
+  const walked = atWalked(walkedAs(comp, known), libraryRelease !== undefined && (!libraryRelease || req('../snapshot/spec.cjs').versionLess(libraryRelease, '0.127.0')));
   const read = mainOf && snap ? openedAs(snap, walked, mainOf) : walked;
   const now = req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(read), names, deriveOptions);
   return { rt: roundTrip(held, now, { mains }), geo: snap ? geometry(snap, walked, { known, mainOf, libraryRelease }) : null };
 }
+const atWalked = (comp, two) => (!two ? comp : JSON.parse(JSON.stringify(comp), (k, v) => {
+  if (v && typeof v === 'object' && typeof v.type === 'string') {
+    for (const f of ['w', 'h', 'x', 'y', 'rotation']) if (typeof v[f] === 'number') v[f] = r2(v[f]);
+    if (v.visual && typeof v.visual === 'object') for (const f of ['x', 'y', 'w', 'h']) if (typeof v.visual[f] === 'number') v.visual[f] = r2(v.visual[f]);
+  }
+  return v;
+}));
 export function walkedAs(comp, known) {
   if (!known) return comp;
   const keep = (f) => known.has(f);

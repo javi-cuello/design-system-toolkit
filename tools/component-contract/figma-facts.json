@@ -371,6 +371,20 @@
       "status": "checked",
       "source": "a probe in the fresh \"Toolkit probes\" file on 2026-12-10 (the direct write refused with the message quoted; the route kept ABSOLUTE at x 20, y 20 with the parent NONE)",
       "on": "2026-12-10"
+    },
+    {
+      "id": "resize-ignores-a-thousandth",
+      "fact": "resize() sets no size on a layer it would change by less than a thousandth of a pixel: a layer 24.000999 high resized to 24 stays 24.000999, and one taken to 25 first then 24 reads 24. So a layer left a thousandth off (a stretched border sized while a hidden layer still counted in its hugging parent) is brought to its size in two steps.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-10, Figma 126.13.4; the select drawn live the same day, whose stretched border kept 24.000999 through resize(…, 24)",
+      "on": "2026-12-10",
+      "probe": "tools/component-contract/probes/resize-ignores-a-thousandth.mjs",
+      "refuses": false,
+      "probed": {
+        "result": "holds: a layer 24.000999 high resized to 24 reads 24.000999450683594; taken to 25 first, then 24, it reads 24; a further resize to 24.0005 reads 24 (ignored too)",
+        "figma": "126.13.4",
+        "on": "2026-12-09"
+      }
     }
   ]
 }
