@@ -4,7 +4,7 @@
 
 ## R1 · The four questions come before any run
 Fixture: a request to rebuild a product file's screens, with nothing recorded in the context document.
-Assert: the source library, the reference, the target and custom overrides are each asked once; a production file is drawn into a copy unless its owner says otherwise.
+Assert: the source library, the reference, the target and custom overrides are each asked once; the target is a copy unless the person asks in so many words for that file itself.
 Traced: SKILL.md "Ask first".
 
 ## R2 · The skill never draws, compares or reads
