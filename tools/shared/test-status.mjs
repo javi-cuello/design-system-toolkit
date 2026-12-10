@@ -171,25 +171,50 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   const miss = meet('exact', 'ghost');
   ok('--meets: a project with no ledger fails as not measured, the others still shown', miss.status === 1 && /ghost\s+│ not measured\s+│ not measured/.test(miss.stdout) && /exact\s+│ 95%/.test(miss.stdout), miss.stdout);
   const oh = meet('olderheld');
-  ok('--meets: a held-out set on an older definition than the panel fails', oh.status === 1 && /another definition/.test(oh.stdout), oh.stdout);
+  ok('--meets: a held-out set on an older definition than the panel fails', oh.status === 1 && /another defini/.test(oh.stdout), oh.stdout);
   const rd = meet('redraw');
   ok('--meets: a later redraw of 2 components at 100% does not replace the 10-component set at 50%', rd.status === 1 && /held-out\s*│|50%/.test(rd.stdout) && /held-out low/.test(rd.stdout), rd.stdout);
   const part = meet('part');
   ok('--meets: a draw of part of a set (`partial`) is never its reading: 95% stays, not 100%', part.status === 0 && /part\s+│ 95%/.test(part.stdout) && !/100%/.test(part.stdout), part.stdout);
   // a label under two roots, by the pure function (the sandbox root reads only its own)
   ok('--meets: control, the label under one root passes', meet('exact').status === 0);
-  const { meets } = await import('./status.mjs');
+  const { meets, figmaStaleNow } = await import('./status.mjs');
   const rows = (o) => ({ last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1 } }, ...o });
   const two = [rows({ label: 'x', home: 'h1', root: '/r1' }), rows({ label: 'x', home: 'h2', root: '/r2' })];
   const dup = meets('S1', ['x'], two, two);
-  ok('--meets: a label under two roots is not met, both roots named', !dup.ok && /found under 2 roots \(\/r1, \/r2\)/.test(dup.rows[0][4]), JSON.stringify(dup));
+  ok('--meets: a label under two roots is not met, both roots named', !dup.ok && /found under 2 roots \(\/r1, \/r2\)/.test(dup.rows[0][5]), JSON.stringify(dup));
   ok('--meets: --root says which', meets('S1', ['x'], two, two, '/r2').ok);
   // (the person's ruling 2026-12-08: S1's exit counts the library tier, Figma-refused rows set aside, the strict share beside it)
   const tier = (same, setAside) => [{ label: 't', home: 'ht', root: '/rt', last: { figma: { same, setAside, of: 20, measured: 20, stale: 0, definition: 1 } } }];
   const met = meets('S1', ['t'], tier(17, 19), tier(17, 19)), short = meets('S1', ['t'], tier(17, 18), tier(17, 19));
   ok('--meets: S1 passes on the set-aside share (19 of 20) with the strict one shown beside it (85%), fails at 18 of 20',
-    met.ok && /95% \(strict 85%\)/.test(met.rows[0][1]) && !short.ok && /panel low/.test(short.rows[0][4]), JSON.stringify([met, short]));
+    met.ok && /95% \(strict 85%\)/.test(met.rows[0][1]) && !short.ok && /panel low/.test(short.rows[0][5]), JSON.stringify([met, short]));
   ok('--meets: a ledger line with no set-aside count reads its strict one', meets('S1', ['x'], two, two, '/r2').ok);
+  // staleness by today's inputs (eval.mjs figmaStaleToday), never the count a line froze at its draw: a library drawn under
+  // one walk reads 0 stale in its ledger after the walk moved, while --check calls every reading stale
+  { const fresh = [{ label: 'w', home: 'hw', root: '/rw', last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1 } } }];
+    const today = (panel, held = {}) => () => ({ unchecked: null, sets: [{ set: null, stale: panel }, { set: 'held-out', stale: held }] });
+    const moved = meets('S1', ['w'], fresh, fresh, null, { staleNow: today({ a: 'the walk changed since', b: 'the walk changed since' }) });
+    ok('--meets: a reading stale by today\'s inputs fails though its line froze 0 stale, counted in the Stale column',
+      !moved.ok && moved.rows[0][3] === '2' && /stale/.test(moved.rows[0][5]), JSON.stringify(moved));
+    ok('--meets: control, nothing stale today passes', meets('S1', ['w'], fresh, fresh, null, { staleNow: today({}) }).ok);
+    const held = meets('S1', ['w'], fresh, fresh, null, { staleNow: today({}, { z: 'its contract changed since' }) });
+    ok('--meets: a held-out reading stale today fails too', !held.ok && held.rows[0][3] === '1', JSON.stringify(held));
+    const unk = meets('S1', ['w'], fresh, fresh, null, { staleNow: () => ({ error: 'eval.mjs --figma-stale exit 2: no context document' }) });
+    ok('--meets: today\'s inputs not checked fails, never read as none stale', !unk.ok && /today's inputs not checked \(eval\.mjs --figma-stale exit 2/.test(unk.rows[0][5]), JSON.stringify(unk));
+    const un2 = meets('S1', ['w'], fresh, fresh, null, { staleNow: () => ({ unchecked: 'no store', sets: [] }) });
+    ok('--meets: inputs eval could not compute fail', !un2.ok && /not checked \(no store\)/.test(un2.rows[0][5]), JSON.stringify(un2));
+    // what the CLI asks: eval.mjs --figma-stale under the project's own root, its last stdout line
+    let asked = null;
+    const said = figmaStaleNow({ label: 'w', root: '/rw' }, (bin, args, o) => { asked = { args, root: o.env.TOOLKIT_PROJECTS_ROOT }; return { status: 0, stdout: 'settings: x\n{"unchecked":null,"sets":[{"set":null,"stale":{"a":"why"}}]}\n' }; });
+    ok('figmaStaleNow: eval.mjs --project <label> --figma-stale under the project\'s root, its last line read',
+      asked.root === '/rw' && asked.args.slice(-3).join(' ') === '--project w --figma-stale' && said.sets[0].stale.a === 'why', JSON.stringify([asked, said]));
+    ok('figmaStaleNow: a failing run is an error, never none stale', /exit 2: boom/.test(figmaStaleNow({ label: 'w', root: '/rw' }, () => ({ status: 2, stdout: '', stderr: 'boom\n' })).error || '')); }
+  // a line that still owes its base a component (flipped, or not drawn) never passes silently
+  { const owing = (owed) => [{ label: 'o', home: 'ho', root: '/ro', last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1, ...(owed && { owed }) } } }];
+    const o = meets('S1', ['o'], owing(['card', 'badge']), owing(null));
+    ok('--meets: a line that owes components fails, the count shown and each named', !o.ok && o.rows[0][4] === '2' && /owes badge, card/.test(o.rows[0][5]), JSON.stringify(o));
+    ok('--meets: control, nothing owed passes', meets('S1', ['o'], owing([]), owing(null)).ok); }
   ok('--meets: no projects named is refused', spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S1'], { encoding: 'utf8', env: menv }).status === 2);
 }
 const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { encoding: 'utf8', env });

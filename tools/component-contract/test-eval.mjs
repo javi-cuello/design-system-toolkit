@@ -1193,6 +1193,44 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const o = roundFlips(now, rounds[0].sameSet && { leg: 'figma', commit: 'oldline', same: 3 }, { rowsOf });
   ok('roundFlips: a base with no sets (written before them) says it cannot name a flip, once, and fails nothing',
     !o.flipped.length && o.said.length === 1 && /recorded no sets, so it cannot name a flip/.test(o.said[0]) && !roundFlips(now, null).flipped.length, o);
+  ok('figmaBase: a line whose own flips were not judged (`unjudged`) is never the base, so no flip is forgotten through it',
+    figmaBase([...rounds, { leg: 'figma', commit: 'main9', unjudged: 'boom', sameSet: [] }], null, onMain).commit === 'main1');
+  // the ledger sets: by the library's own files, never the flags; the draw's lines and the accept's both
+  { const { ledgerSets, setLines, drawLedger, librarySets } = await import('./eval.mjs');
+    const lib = { panel: ['a', 'b', 'c'], held: ['h1', 'h2'] };
+    const names = (ss) => JSON.stringify(ss.map(({ set, names: n, whole }) => [set, n, whole]));
+    ok('ledgerSets: a component to the set its library\'s files put it in, one in neither in none; a set measured whole is whole',
+      names(ledgerSets(['a', 'b', 'c', 'h1', 'h2', 'x'], lib)) === '[[null,["a","b","c"],true],["held-out",["h1","h2"],true]]', ledgerSets(['a', 'b', 'c', 'h1', 'h2', 'x'], lib));
+    ok('ledgerSets: a set measured in part is not whole; a held-out component drawn by name is never a panel line\'s',
+      names(ledgerSets(['a', 'h1'], lib)) === '[[null,["a"],false],["held-out",["h1"],false]]' && names(ledgerSets(['h2'], lib)) === '[["held-out",["h2"],false]]');
+    // (an accept of the whole library: its components off the panel and the held-out set are in no line, so the line
+    // is the panel's reading, never the whole library's taken for it)
+    const lineOf = (n, set) => [{ library: 'lib', leg: 'figma', set, of: n.length, sameSet: n }];
+    const acc = setLines(ledgerSets(['a', 'b', 'c', 'x', 'y'], lib), lineOf);
+    ok('setLines: an accept of the whole library writes the panel\'s line over the panel alone, whole; a part is partial',
+      acc.length === 1 && acc[0].of === 3 && !acc[0].partial && !acc[0].set && setLines(ledgerSets(['a'], lib), lineOf)[0].partial === true, acc);
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-sets-'));
+    fs.mkdirSync(path.join(home, 'round-trip'));
+    ok('librarySets: a library with no panel or held-out file is measured whole', JSON.stringify(librarySets(home, ['a', 'b', 'h'], ['h'])) === '{"panel":["a","b","h"],"held":[]}');
+    fs.writeFileSync(path.join(home, 'round-trip', 'panel.json'), JSON.stringify({ components: ['a'] })); fs.writeFileSync(path.join(home, 'round-trip', 'held-out.json'), JSON.stringify({ components: ['b'] }));
+    ok('librarySets: the panel and held-out files where there are', JSON.stringify(librarySets(home, ['a', 'b', 'c'])) === '{"panel":["a"],"held":["b"]}');
+    fs.rmSync(path.join(home, 'round-trip', 'panel.json'));
+    ok('librarySets: a held-out file and no panel: the panel is every component off the held-out set', JSON.stringify(librarySets(home, ['a', 'b', 'c'])) === '{"panel":["a","c"],"held":["b"]}');
+    fs.rmSync(home, { recursive: true, force: true });
+    // a draw's ledger: owed set before the append, the append once, in a finally
+    const appended = [], append = (ls) => appended.push(...ls.map((l) => JSON.parse(JSON.stringify(l))));
+    const base = { library: 'lib', leg: 'figma', commit: 'main1', sameSet: ['a', 'b', 'c'], setAsideSet: [] };
+    const sameNow = (n, set) => [{ library: 'lib', leg: 'figma', set, of: n.length, sameSet: n.filter((c) => c !== 'b'), setAsideSet: [] }];
+    const r = await drawLedger(ledgerSets(['a', 'b', 'c'], lib), { lineOf: sameNow, baseOf: () => base, drawn: new Set(['a', 'b', 'c']), append });
+    ok('drawLedger: a flip is owed on the line before it is appended, once, and said', r.flipped === 1 && appended.length === 1 && JSON.stringify(appended[0].owed) === '["b"]' && r.said.some((x) => /^flipped: lib\/b/.test(x)), [r, appended]);
+    appended.length = 0;
+    let threw = null;
+    try { await drawLedger(ledgerSets(['a', 'b', 'c', 'h1', 'h2'], lib), { lineOf: sameNow, baseOf: (set) => { if (set) throw new Error('the ancestry check failed'); return base; }, drawn: new Set(['a', 'b', 'c', 'h1', 'h2']), append }); } catch (e) { threw = e; }
+    ok('drawLedger: a throw in the flip check still appends the draw\'s lines, those judged with what they owe, the rest unjudged, and is thrown on',
+      threw && /ancestry/.test(threw.message) && appended.length === 2 && JSON.stringify(appended[0].owed) === '["b"]' && !appended[0].unjudged && appended[1].set === 'held-out' && /ancestry check failed/.test(appended[1].unjudged) && threw.ledger.flipped === 1, [appended, threw && threw.message]);
+    appended.length = 0;
+    try { await drawLedger(ledgerSets(['a'], lib), { lineOf: () => { throw new Error('no measure'); }, baseOf: () => base, append }); } catch { /* said by the caller */ }
+    ok('drawLedger: no line measured, nothing appended', appended.length === 0); }
   ok('roundsFile: beside accepted.json in the project\'s home, a nested home included', roundsFile('/r/lib/figma-design-system') === '/r/lib/figma-design-system/round-trip/rounds.jsonl' && roundsFile('/r/repo/figma-design-system/sys') === '/r/repo/figma-design-system/sys/round-trip/rounds.jsonl');
   const u = roundLines('lib', { legs }, { commit: 'c0', date: 'd', unchecked: uncheckedLegs({ selfUnchecked: 'no Chrome', browserUnchecked: 'x' }) });
   ok('roundLines: a leg whose inputs could not be checked today says so; one checked says nothing', JSON.stringify(u.find((x) => x.leg === 'self').unchecked) === '["no Chrome"]' && !u.find((x) => x.leg === 'figma').unchecked
@@ -1420,6 +1458,21 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify({ ...c, anatomy: { ...c.anatomy, root: { ...c.anatomy.root, width: 41 } } }));
   ok('figma, walked: a contract changed since is stale, and moves what it would draw', said(fig).stale === 'its contract changed since' && today().tag.drawing !== now.tag.drawing);
   fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(c));
+  // status.mjs --meets holds a ledger's sets to today's inputs by the rule the report reads (figmaStale), never the
+  // stale count the line froze at its draw: a library drawn under walk 0.130.1 is stale once the walk moved
+  { const { figmaStaleToday, figmaToday, figmaStale } = await import('./eval.mjs');
+    const t0 = figmaToday(where, 'no-such-label').tag;
+    taken({ drawnFrom: t0 });
+    const cur = await figmaStaleToday(where, 'no-such-label');
+    taken({ drawnFrom: { ...t0, walk: '0.130.1' } });
+    const moved = await figmaStaleToday(where, 'no-such-label'), viaMeasure = said(() => measure(where, [], { figma: figmaToday(where, 'no-such-label') })).legs.figma.tag.stale;
+    ok('figmaStaleToday: a reading drawn by another walk than today\'s is stale in its ledger set, said as the report says it; one of today\'s inputs is not; a component never drawn back is not counted',
+      !cur.unchecked && cur.sets.length === 1 && cur.sets[0].set === null && cur.sets[0].names.join() === 'pill,tag' && !Object.keys(cur.sets[0].stale).length
+      && moved.sets[0].stale.tag === 'the walk changed since' && viaMeasure === moved.sets[0].stale.tag && !('pill' in moved.sets[0].stale), JSON.stringify([cur, moved, viaMeasure]));
+    const tk = JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).figma.tag, rt = JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8'));
+    ok('figmaStale: a library walked behind today\'s plugin comes first, as measure says it', figmaStale(tk, 'tag', c, rt, { libraryBehind: 'library walked by 0.86.0', figma: { tag: t0 } }) === 'library walked by 0.86.0'
+      && said(() => measure(where, [], { libraryBehind: 'library walked by 0.86.0', figma: { tag: t0 } })).legs.figma.tag.stale === 'library walked by 0.86.0');
+    taken({ drawnFrom: now.tag }); }
   ok('figmaInputs: the draw settings move what it would draw', figmaInputs(where, [], drawSettings({ libKey: 'L', lib: { tokens: { axisOrder: ['Size'] } } })).tag.drawing !== now.tag.drawing);
   ok('figmaInputs: with no stored tokens, what it would draw is not computed, said', /no stored tokens/.test(figmaInputs({ ...where, paths: { ...where.paths, tokens: path.join(home, 'none.json') } }, [], S).tag.drawingUnchecked || ''));
   // a walked drawing that cannot be read is not measured, said why
@@ -1996,6 +2049,10 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('apart from what the library holds back: foreign rows and overrides no prop carries; one on an exposed instance is ours',
     isSameApartFromLibrary({ rows: [], left: [f('inside-foreign'), f('unexposed-override')] }) && !isSameApartFromForeign({ rows: [], left: [f('unexposed-override')] })
     && !isSameApartFromLibrary({ rows: [], left: [f('exposed-unforwarded')] }) && !isSameApartFromLibrary({ rows: [{ at: 'x' }], left: [f('unexposed-override')] }));
+  // (combinations the mapping skips were not compared: the same apart from them is its own line, never a tier's)
+  ok('apart from what the library holds back, or from foreign insides: never with combinations the mapping skips, as isSame',
+    !isSameApartFromLibrary({ rows: [], left: [f('unexposed-override')], skippedCombinations: 3 }) && !isSameApartFromLibrary({ rows: [], skippedCombinations: 1 })
+    && !isSameApartFromForeign({ rows: [], left: [f('foreign-own')], skippedCombinations: 3 }) && isSameApartFromLibrary({ rows: [], left: [f('unexposed-override')], skippedCombinations: 0 }) && !isSame({ rows: [], skippedCombinations: 1 }));
   const said = []; const log = console.log; console.log = (l) => said.push(l);
   try { (await import('./eval.mjs')).report('lib', { legs: { self: { a: { rows: [], left: [f('inside-foreign')], assisted: {}, foreign: { open: 1, closed: 2 } }, b: { rows: [], assisted: {}, foreign: { open: 0, closed: 1 } }, c: { rows: [], left: [f('pointer-only-part')], assisted: {} } } } }); } finally { console.log = log; }
   ok('the headline says the weaker tier beside the same and the strict', said.some((l) => /^lib self: strictly 1 of 3 the same; 1 counting guesses; 2 the same apart from another library's insides; 2 the same apart from what the library holds back; measured/.test(l)), said);

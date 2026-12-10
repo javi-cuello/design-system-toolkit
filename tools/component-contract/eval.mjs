@@ -781,13 +781,13 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    numbers measured by different rules: { version: hash of definitionSource }. What it hashes, by source text: the inputs
    and the complement, the guess rule (partAt, fits, assistClass, classified, tagsOf), what is left to code (GAPS, gapOf,
    leftToCode, splitLeft, the foreign and library tiers), the verdicts (isSame, isStrict and the tiers) and the stale
-   rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
+   rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
+  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -902,6 +902,20 @@ const drawingMoved = (was, today, pin = null) => {
   return pin && !mine ? pin(`${changed.join(', ')} changed since`) : `${changed.join(', ')} changed since`;
 };
 
+/* Why a Figma reading is stale against today's inputs, or null: the one rule measure reads every Figma reading by and
+   status.mjs --meets holds a ledger's sets to (figmaStaleToday). `t` its taken.json entry, `back` its
+   <folder>.roundtrip.json, `now` today's (figmaNow: libraryBehind, libraryBehindAt, figma), `pin` a push's (measure's
+   `pinned`), else null. A library walked behind today's plugin makes it no measure; under a push, one whose own drawing's
+   walk (drawnFrom.walk) the library was not behind is the toolkit's to have moved: pinned, said, read on as before. One
+   that kept its walked drawing (`back.walked`) is stale by what it would draw and the walk alone (drawingMoved); one that
+   did not, by all its inputs (drawnMoved), and by the geometry it was not compared on. */
+export function figmaStale(t, folder, contract, back, now = {}, pin = null) {
+  const at = t && t.drawnFrom && t.drawnFrom.walk;
+  const behind = !t || !now.libraryBehind ? null : pin && at && now.libraryBehindAt && !now.libraryBehindAt(at) ? pin(now.libraryBehind) : now.libraryBehind;
+  const why = !t ? 'taken before readings were fingerprinted' : behind ? behind : t.failed ? `its last read failed (${t.failed}): this one is older` : t.kept ? 'kept from an earlier drawing (an import went unanswered)' : t.hash !== hashOf(contract) ? 'its contract changed since' : (back.walked ? drawingMoved : drawnMoved)(t.drawnFrom, now.figma && now.figma[folder], pin);
+  return (back.walked ? why : [!back.geometry && 'taken before geometry was compared, draw again', why].filter(Boolean).join('; ')) || null;
+}
+
 /* A contract with the values a reading from code did not render (`skipped`, { prop: [values] }: from-code joinsOf) added to
    the combinations it does not draw, so the round trip leaves them out as it leaves out the library's own invalid ones.
    Tested by test-eval.mjs. */
@@ -938,11 +952,9 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   const pinOr = (leg, folder, own, why) => { const t = (taken[leg] || {})[folder]; return pinned && t && t.own && own && t.own === own ? pin(leg, folder)(why) : why; };
   const pinnedOf = (leg, folder, st) => (!st && pins[leg] && pins[leg][folder] ? { pinned: pins[leg][folder] } : {});
   const ownNow = (folder) => now.own && now.own[folder];
-  // (a library walked behind today's plugin makes a Figma reading no measure; under a push, a reading whose own drawing's
-  // walk, drawnFrom.walk, the library was not behind is the toolkit's to have moved: pinned, said, read on as before)
-  const behindOf = (folder, t) => { if (!t || !now.libraryBehind) return null; const at = t.drawnFrom && t.drawnFrom.walk; return pinned && at && now.libraryBehindAt && !now.libraryBehindAt(at) ? pin('figma', folder)(now.libraryBehind) : now.libraryBehind; };
-  // (a Figma reading that kept its walked drawing, `walked`, by what it would draw and the walk alone: drawingMoved)
-  const stale = (leg, folder, contract, walked = false) => { const t = (taken[leg] || {})[folder]; const behind = leg === 'figma' ? behindOf(folder, t) : null; return !t ? 'taken before readings were fingerprinted' : behind ? behind : t.failed ? `its last read failed (${t.failed}): this one is older` : unchecked(leg) ? unchecked(leg) : t.kept ? 'kept from an earlier drawing (an import went unanswered)' : t.hash !== hashOf(contract) ? 'its contract changed since' : leg === 'self' ? moved(t, now.inputs && now.inputs[folder], 'self', folder, ownNow(folder)) : leg === 'figma' ? (walked ? drawingMoved : drawnMoved)(t.drawnFrom, now.figma && now.figma[folder], pinned ? pin('figma', folder) : null) : null; };
+  // (a Figma reading's own rule is figmaStale's, which --meets reads too: one owner)
+  const stale = (leg, folder, contract) => { const t = (taken[leg] || {})[folder]; return !t ? 'taken before readings were fingerprinted' : t.failed ? `its last read failed (${t.failed}): this one is older` : unchecked(leg) ? unchecked(leg) : t.kept ? 'kept from an earlier drawing (an import went unanswered)' : t.hash !== hashOf(contract) ? 'its contract changed since' : leg === 'self' ? moved(t, now.inputs && now.inputs[folder], 'self', folder, ownNow(folder)) : null; };
+  const figmaStaleOf = (folder, contract, back) => figmaStale((taken.figma || {})[folder], folder, contract, back, now, pinned ? pin('figma', folder) : null);
   // a reading from code of another pinned build than today's (its tag or its stories), or of none recorded, is stale
   const builtMoved = (was) => (!now.built ? null : !was ? 'taken before its build was recorded' : was.tag !== now.built.tag ? `read from the build of ${was.tag}, ${now.built.tag} pinned now` : was.index !== now.built.index ? 'its build\'s stories changed since' : null);
   // a reading from code taken under another Chrome major, or before its Chrome was recorded, is stale
@@ -1073,7 +1085,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
     if (back && back.walked) {
       // (a run that does not ask for the Figma leg, --mechanisms on the self leg, never compares it)
       if (asked && !asked.includes('figma')) { legs.figma[folder] = { skipped: 'the Figma leg was not asked' }; continue; }
-      const st = stale('figma', folder, contract, true);
+      const st = figmaStaleOf(folder, contract, back);
       let r;
       try { r = comparedOnce(folder, contract, back.walked, () => { figmaCtx ||= storeContext(where, { mains, walkVersion: walkVersion() }); return heldInStore(figmaCtx, folder, contract, unpackWalked(back.walked)); }); } catch (e) { legs.figma[folder] = { skipped: `its walked drawing could not be measured (${String(e.message).split('\n')[0]})` }; continue; }
       // (no stored figma.json: its geometry not compared, never the same by what it lacks, and not stale by it)
@@ -1083,7 +1095,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
     // one that did not (stored before it was kept) is its stored rows: a reading whose geometry was not compared (taken
     // before it was kept, or with no stored figma.json) is stale, as one taken before fingerprints is, and never the
     // same (isSame) by the geometry it lacks
-    const st = back && [!back.geometry && 'taken before geometry was compared, draw again', stale('figma', folder, contract)].filter(Boolean).join('; ');
+    const st = back && figmaStaleOf(folder, contract, back);
     legs.figma[folder] = back ? { ...splitLeft([...back.rows, ...(back.geometry || [])], storedOf(folder, contract)), untagged: true, combinations: back.combinations, ...(back.cut && { cut: back.cut }), ...(back.notCompared && { notCompared: back.notCompared }), ...(st && { stale: st }), ...pinnedOf('figma', folder, st), ...(!back.geometry && { lacks: 'geometry' }) } : { skipped: 'not drawn and read back (eval.mjs --draw)' };
   }
   return { home, legs };
@@ -1109,14 +1121,15 @@ export const isStrict = (x) => isSame(x) && !!x.assisted && !Object.keys(x.assis
 /* A weaker tier, said beside the same and never instead: the same, or held back only by rows left to code inside or on a
    component another library holds (inside-foreign, foreign-own), which the markup marks and does not draw. */
 const FOREIGN = new Set(['inside-foreign', 'foreign-own']);
-export const isSameApartFromForeign = (x) => compared(x) && (x.left || []).every((r) => FOREIGN.has(r.gap));
+export const isSameApartFromForeign = (x) => compared(x) && (x.left || []).every((r) => FOREIGN.has(r.gap)) && !x.skippedCombinations;
 /* A third tier, beside the other two: held back only by what the library itself holds back, another library's insides
    and an override no prop of the placed component carries (one on an instance it exposes is ours, exposed-unforwarded,
    and holds a component out of this tier), and a prop a placed component declares and binds to nothing (unbound-prop).
    The user's ruling, 2026-11-26: what Figma allows and no code can express is counted apart, never among the toolkit's
-   differences. */
+   differences. Never with combinations the mapping skips (`skippedCombinations`), as isSame: what was not compared is no
+   tier's. */
 const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop', ...Object.keys(STORED_GAPS)]);
-export const isSameApartFromLibrary = (x) => compared(x) && (x.left || []).every((r) => LIBRARY.has(r.gap));
+export const isSameApartFromLibrary = (x) => compared(x) && (x.left || []).every((r) => LIBRARY.has(r.gap)) && !x.skippedCombinations;
 /* A component's strict count: its rows, its rows left to code and its fields guessed from the design. */
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
 const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x);
@@ -1227,8 +1240,8 @@ export function checkOutcome(was, now, legs) {
 // worked; its sameSet and setAsideSet stay, so a flip in it is named as one on the panel is: roundFlips)
 /* The Figma round a draw is held to: the last line of the leg and set (null, the panel; 'held-out') whose commit is on
    origin/main (onMain), so a round drawn from a branch or a trial copy is never the base, nor a draw of part of the set
-   (`partial`). lines → line or null. */
-export const figmaBase = (lines, set, onMain) => [...lines].reverse().find((l) => l.leg === 'figma' && !l.partial && (l.set || null) === (set || null) && l.commit && onMain(l.commit)) || null;
+   (`partial`), nor a line whose own flips were not judged (`unjudged`). lines → line or null. */
+export const figmaBase = (lines, set, onMain) => [...lines].reverse().find((l) => l.leg === 'figma' && !l.partial && !l.unjudged && (l.set || null) === (set || null) && l.commit && onMain(l.commit)) || null;
 /* What a draw lost against its base: each component the same, or the same with what the library holds back set aside,
    there and neither now (sameSet, setAsideSet), but one a Figma-shape trailer since the base names (`excused`,
    <library>/<component>) and one not drawn this round (`drawn`, a Set; a timeout or a refusal keeps its last reading,
@@ -1256,6 +1269,56 @@ export function roundFlips(now, base, { excused = new Map(), drawn = null, rowsO
     flipped.push(`flipped: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, now ${rows.length} rows (${x.stale ? `stale: ${x.stale}` : top ? top[0] : x.skipped || 'no rows read'})`);
   }
   return { flipped, notDrawn, said, owed: [...lost, ...notDrawn].sort(byCodePoint) };
+}
+/* What a draw says of a ledger line it appended: per library the same, strictly where known, and the same with what the
+   library holds back set aside, its rows by fact. */
+export const roundSaid = (l, file) => { const r = Object.entries(l.setAsideRows || {}).sort(([a], [b]) => byCodePoint(a, b));
+  return `round: ${l.library}: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}${l.partial ? ' (part of it: never a base or a reading)' : ''}, ${l.same} the same of ${l.of}${l.strictly == null ? '' : `, ${l.strictly} strictly`}, ${l.setAside} with what the library holds back set aside${r.length ? ` (${r.map(([g, n]) => `${g} ${n}`).join(', ')})` : ''} (${l.stale} stale), appended to ${file}`; };
+/* The library's own sets, from its files: `panel`, its panel.json, else every component off the held-out set (a library
+   with no panel is measured whole), and `held`, its held-out.json (`heldGiven` where that does not read). Never the run's
+   flags: a held-out component drawn by name is never a panel line's. */
+export function librarySets(home, folders, heldGiven = []) {
+  let held = heldGiven || []; try { held = readHeldOut(home) || []; } catch { /* unreadable: what the run was given */ }
+  let panel = null; try { panel = readPanel(home); } catch { /* unreadable: none, as a draw reads it */ }
+  return { panel: panel || folders.filter((c) => !held.includes(c)), held };
+}
+/* The ledger sets a run's components go to (librarySets: the panel, `set` null, and the held-out set), each component
+   in the one its library's files put it in, one in neither in none; `whole` where the run measured all of its set, else
+   its line is `partial`: held to its base for what it measured, never a base or a set's reading (figmaBase, status.mjs
+   ledgers). The draw's lines and the accept's both, so they never drift. Pure. → [{ set, names, whole }] */
+export function ledgerSets(names, { panel = [], held = [] }) {
+  const own = names.filter((c) => !held.includes(c) && panel.includes(c)), apart = names.filter((c) => held.includes(c));
+  const whole = (ns, all) => all.length > 0 && all.every((c) => ns.includes(c));
+  return [...(own.length ? [{ set: null, names: own, whole: whole(own, panel) }] : []), ...(apart.length ? [{ set: 'held-out', names: apart, whole: whole(apart, held) }] : [])];
+}
+/* A set's Figma ledger lines (lineOf, figmaRoundLines') marked `partial` where the set was not measured whole. Pure. */
+export const setLines = (sets, lineOf) => sets.flatMap(({ set, names, whole }) => lineOf(names, set).map((l) => (whole ? l : { ...l, partial: true })));
+/* A draw's Figma ledger: each set's line (setLines), held to the last round of its set from origin/main (`baseOf(set)`,
+   figmaBase over the ledger read before this draw) by roundFlips, so a line names what it `owed` before it is
+   appended, and appended once (`append(lines)`) in a finally: a throw in the flip check (a git merge-base that fails)
+   never loses a completed draw's line; a line whose flips were not judged says so (`unjudged`, why) and is never a
+   base, so no flip is forgotten through it (figmaBase). `excusedOf(line, base)` gives the trailers' excuses, `rowsOf`
+   and `drawn` are roundFlips'. Pure but for what it is given. → { lines, flipped (count), said: [line] } */
+export async function drawLedger(sets, { lineOf, baseOf, excusedOf = async () => new Map(), drawn = null, rowsOf = () => null, append }) {
+  const lines = setLines(sets, lineOf), said = [];
+  let flipped = 0, judged = 0;
+  try {
+    for (const l of lines) {
+      const base = baseOf(l.set);
+      const r = roundFlips(l, base, { excused: await excusedOf(l, base), drawn, rowsOf });
+      said.push(...r.said, ...r.flipped);
+      if (r.owed && r.owed.length) l.owed = r.owed;
+      if (r.flipped.length) { flipped += r.flipped.length; said.push(`${l.library}: ${r.flipped.length} component(s) the same at the last round are not now: fix the drawing or revert the change, or name a meant move in a Figma-shape trailer`); }
+      judged++;
+    }
+  } catch (e) {
+    for (const l of lines.slice(judged)) l.unjudged = String((e && e.message) || e).split('\n')[0];
+    throw Object.assign(e instanceof Error ? e : new Error(String(e)), { ledger: { lines, flipped, said } });
+  } finally {
+    // (appended once each line knows what it owes: a flipped round never becomes a base that forgets the flip)
+    if (lines.length) append(lines);
+  }
+  return { lines, flipped, said };
 }
 export const figmaRoundLines = (label, m, { commit, date, at, set = null, route = null }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map((l) => ({ ...l, at, ...(route && { route }), ...(set && { set, mechanisms: l.mechanisms.map(({ components, ...g }) => g) }) }));
 
@@ -1734,12 +1797,42 @@ export async function todayBuilt(label, where, only = [], log = console.log) {
   if (host && host.dir) { const { tag, index } = (await import('../parity/project.mjs')).pinnedBuild(host, where.doc); today.built = { tag, index }; }
   return today;
 }
-async function todayOfAll(label, where, only, log) {
-  const today = { chrome: chromeMajor() };
-  try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
+/* What a Figma reading is held to today (figmaStale's `now`): whether the library is walked behind today's plugin
+   (libraryBehind, libraryBehindAt) and each component's drawing inputs (figmaToday), or why those could not be checked
+   (`figmaUnchecked`). */
+export function figmaNow(where, label, only = [], log = console.log) {
+  const today = {};
   try { const tokens = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')); today.libraryBehind = libraryBehind(tokens, walkVersion()); today.libraryBehindAt = (plugin) => libraryBehind(tokens, plugin); } catch { /* no stored tokens: the Figma leg says so itself */ }
   // (each reading's drawing keyed into the file it was drawn into, as taken.json says)
   try { today.figma = figmaToday(where, label, only); } catch (e) { today.figmaUnchecked = String(e.message).split('\n')[0]; log(`warning: the Figma leg's inputs not checked (${today.figmaUnchecked}): a reading drawn from other ones is not said stale`); }
+  return today;
+}
+/* Each ledger set's Figma readings stale today, as a report or --check calls them (figmaStale over figmaNow): the sets
+   the library's own files make (ledgerSets over every component), each { set, names, stale: { folder: why } }, and
+   `unchecked` (why today's inputs could not be computed, every set then unjudged) or null. A component never drawn back
+   is not counted here: the ledger line says what it measured. What status.mjs --meets reads (eval.mjs --figma-stale). */
+export async function figmaStaleToday(where, label) {
+  const all = contracts(where), folders = all.map(({ folder }) => folder);
+  const sets = ledgerSets(folders, librarySets(where.projectDir, folders));
+  const now = await quietGuesses(async () => figmaNow(where, label, folders, () => {}));
+  if (now.figmaUnchecked) return { sets: sets.map(({ set, names }) => ({ set, names, stale: {} })), unchecked: now.figmaUnchecked };
+  const taken = readTaken(where.projectDir).figma || {}, byFolder = new Map(all.map(({ folder, contract }) => [folder, contract]));
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+  return { unchecked: null, sets: sets.map(({ set, names }) => {
+    const stale = {};
+    for (const folder of names) {
+      const back = read(path.join(where.projectDir, 'round-trip', `${folder}.roundtrip.json`));
+      if (!back || back.unmeasured) continue;
+      const why = figmaStale(taken[folder], folder, byFolder.get(folder), back, now);
+      if (why) stale[folder] = why;
+    }
+    return { set, names, stale };
+  }) };
+}
+async function todayOfAll(label, where, only, log) {
+  const today = { chrome: chromeMajor() };
+  try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
+  Object.assign(today, figmaNow(where, label, only, log));
   try { const k = await selfKeys(label, where, only); Object.assign(today, { inputs: k.inputs, own: k.own, reader: readerCode() }); } catch (e) { today.selfUnchecked = String(e.message).split('\n')[0]; log(`warning: the self leg's inputs not checked (${today.selfUnchecked}): every self and second reading is said stale`); }
   return today;
 }
@@ -2424,6 +2517,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const say = (l) => (fd == null ? console.log(l) : fs.writeSync(fd, l + '\n'));
     process.exit(await runAll(o.projects, legs, { run: stepRunner(fd), say, jobs }));
   }
+  const figmaStaleAsked = flag('--figma-stale');
   const outcomesFile = opt('--outcomes'), refusalsOnly = flag('--refusals'), label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
   const browser = flag('--browser'), refreshing = flag('--refresh'), legsAsked = opt('--legs');
   const pinned = flag('--pinned'), acceptStale = flag('--accept-stale'), round = flag('--round'), fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
@@ -2444,9 +2538,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --figma-stale\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
+  // (read only: each ledger set's Figma readings stale today, one JSON line last, for status.mjs --meets: figmaStaleToday)
+  if (figmaStaleAsked) { console.log(JSON.stringify(await figmaStaleToday(where, label))); process.exit(0); }
   if (makePanel || makeHeld || into || self || second || browser || refreshing || accept || round) req('../shared/trial.cjs').refuseProjectWrite(where);
   if (makePanel) {
     // fixed once made: a panel that moved would make the trend it exists for compare other components
@@ -2551,42 +2647,32 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     }
     // the leg's count as the run leaves it, a ledger line with the toolkit's commit (figmaRoundLines), so a fall between two
     // draws is bisected by commit; measured on the Figma leg's own inputs alone, as the report reads them (figmaToday)
+    // (the held-out set measured apart: its own line, `set: held-out`, its counts alone, no component named in it; each
+    // component to the set the library's own files put it in, whatever the flags: ledgerSets, drawLedger)
+    const file = roundsFile(where.projectDir), figmaOf = {};
     try {
-      // (the held-out set measured apart: its own line, `set: held-out`, its counts alone, no component named in it)
-      // (each component to the set the library's own files put it in, whatever the flags: a held-out one drawn by name is
-      // never a panel line's; one in neither set is measured and ledgered in neither; a line of a set not drawn whole is
-      // `partial`, held to its base for what it drew and never a base or a reading itself: figmaBase, status.mjs ledgers)
-      const panelAll = (() => { try { return readPanel(where.projectDir); } catch { return null; } })(), heldAll = (() => { try { return readHeldOut(where.projectDir) || []; } catch { return held || []; } })();
-      const own = argv.filter((c) => !heldAll.includes(c) && (!panelAll || panelAll.includes(c))), apart = argv.filter((c) => heldAll.includes(c));
-      const whole = (names, all) => !!all && all.every((c) => names.includes(c));
-      const figmaOf = {};
+      const folders = contracts(where).map(({ folder }) => folder);
+      const sets = ledgerSets(argv.length ? argv : folders, librarySets(where.projectDir, folders, held));
       const lineOf = (names, set) => { const fm = measure(where, names, { figma: figmaToday(where, label, names) }); Object.assign(figmaOf, (fm.legs || {}).figma || {}); return figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw', set, route: drawRoute() }); };
-      const part = (ls, w) => ls.map((l) => (w ? l : { ...l, partial: true }));
-      const lines = [...(own.length ? part(lineOf(own, null), whole(own, panelAll)) : []), ...(apart.length ? part(lineOf(apart, 'held-out'), whole(apart, heldAll)) : [])];
       // (each line held to the last round of its set from origin/main, read before this one is appended: roundFlips)
       let before = [];
-      try { before = fs.readFileSync(roundsFile(where.projectDir), 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); } catch { /* none yet */ }
-      // (per library: the same, strictly where known, and the same with what the library holds back set aside, its rows by fact)
-      const asideOf = (l) => { const r = Object.entries(l.setAsideRows || {}).sort(([a], [b]) => byCodePoint(a, b)); return `, ${l.setAside} with what the library holds back set aside${r.length ? ` (${r.map(([g, n]) => `${g} ${n}`).join(', ')})` : ''}`; };
-      for (const l of lines) console.log(`round: ${l.library}: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}${l.partial ? ' (part of it: never a base or a reading)' : ''}, ${l.same} the same of ${l.of}${l.strictly == null ? '' : `, ${l.strictly} strictly`}${asideOf(l)} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
+      try { before = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); } catch { /* none yet */ }
       // a component that was the same at the last round from origin/main and is not now fails the draw, by name, unless a
       // Figma-shape trailer since that round names it (offline-figma.mjs shapeExcuses, a private library by its alias)
       const onMain = (c) => spawnSync('git', ['-C', HERE, 'merge-base', '--is-ancestor', c, 'origin/main'], { stdio: 'ignore' }).status === 0;
-      for (const l of lines) {
-        const base = figmaBase(before, l.set, onMain);
-        let excused = new Map();
-        if (base && Array.isArray(base.sameSet)) {
-          const O = await import('./offline-figma.mjs'), open = O.publicRoot(req('../snapshot/projects.cjs').root());
-          excused = O.shapeExcuses(O.TOOLKIT, base.commit, () => held || [], (lib) => (!open && lib === O.aliasOf(label) ? label : lib), (lib) => !open && lib === label).excused;
-        }
-        const r = roundFlips(l, base, { excused, drawn: drawnNow, rowsOf: (c) => figmaOf[c] });
-        for (const x of [...r.said, ...r.flipped]) console.log(x);
-        if (r.owed && r.owed.length) l.owed = r.owed;
-        if (r.flipped.length) { console.log(`${l.library}: ${r.flipped.length} component(s) the same at the last round are not now: fix the drawing or revert the change, or name a meant move in a Figma-shape trailer`); process.exitCode = 1; }
-      }
-      // (appended once each line knows what it owes: a flipped round never becomes a base that forgets the flip)
-      fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join(''));
-    } catch (e) { console.log(`round: no ledger line for the Figma leg (${String(e.message).split('\n')[0]})`); }
+      const excusedOf = async (l, base) => {
+        if (!base || !Array.isArray(base.sameSet)) return new Map();
+        const O = await import('./offline-figma.mjs'), open = O.publicRoot(req('../snapshot/projects.cjs').root());
+        return O.shapeExcuses(O.TOOLKIT, base.commit, () => held || [], (lib) => (!open && lib === O.aliasOf(label) ? label : lib), (lib) => !open && lib === label).excused;
+      };
+      const r = await drawLedger(sets, { lineOf, baseOf: (set) => figmaBase(before, set, onMain), excusedOf, drawn: drawnNow, rowsOf: (c) => figmaOf[c], append: (lines) => { fs.appendFileSync(file, lines.map((l) => JSON.stringify(l) + '\n').join('')); for (const l of lines) console.log(roundSaid(l, file)); } });
+      for (const x of r.said) console.log(x);
+      if (r.flipped) process.exitCode = 1;
+    } catch (e) {
+      const why = String(e.message).split('\n')[0];
+      if (e.ledger) { for (const x of e.ledger.said) console.log(x); console.log(`round: the flip check stopped (${why}): its line(s) appended, marked unjudged, never a base`); process.exitCode = 1; }
+      else console.log(`round: no ledger line for the Figma leg (${why})`);
+    }
     process.exit();
   }
   if ([self, second, browser, refreshing].filter(Boolean).length > 1) { console.error('--self, --second, --browser and --refresh are each a run of their own'); process.exit(2); }
@@ -2660,7 +2746,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     console.log(`accepted: ${path.relative(process.cwd(), file)}`);
     for (const l of out.given) console.log(`  given up as the same: ${l.leg} ${l.component} (${l.why})`);
     // (and the Figma leg's count as accepted, a ledger line of its own: the round's line, where this run wrote one, already is)
-    if (!round) { const lines = figmaRoundLines(label, m, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'accept' }); if (lines.length) { fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: the Figma leg as accepted, appended to ${roundsFile(where.projectDir)}`); } }
+    // (split into the library's sets as a draw's lines are, ledgerSets: a panel accept is the panel's line, an accept of
+    // the whole library is the panel's, whole, where it has none; a set measured in part is `partial`)
+    if (!round) { const folders = contracts(where).map(({ folder }) => folder), legF = (m.legs || {}).figma || {};
+      const lines = setLines(ledgerSets(Object.keys(legF), librarySets(where.projectDir, folders, heldAll)), (names, set) => figmaRoundLines(label, { legs: { figma: Object.fromEntries(names.map((c) => [c, legF[c]])) } }, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'accept', set })); if (lines.length) { fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: the Figma leg as accepted, appended to ${roundsFile(where.projectDir)}`); } }
     if (Object.keys(out.kept).length) console.log(`kept ${Object.values(out.kept).reduce((a, n) => a + n, 0)} accepted count(s) not measured now (${Object.entries(out.kept).map(([l, n]) => `${l} ${n}`).join(', ')}): read them to replace them`);
   } else if (check) {
     if (!fs.existsSync(file)) { console.log(`no accepted counts at ${file}: run with --accept once`); process.exit(1); }
