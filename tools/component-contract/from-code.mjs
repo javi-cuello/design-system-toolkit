@@ -2551,13 +2551,14 @@ export function drawsPast(box, style, clips = clipsOverflow) {
 
 /* Stacking first on top as the design does, where the code draws the box one child or none at a combination: then no
    code can say the order they paint in (to-code says it by z-index for two or more, restacked), so the reading takes the
-   design's there; at a combination of two or more the stacking read is kept. A box laid out with a gap below 0 at any
+   design's there; at a combination of two or more the stacking read is kept on the toolkit's own page (`ownPage`, the self
+   and second legs), and on a project's only where the page drew them meeting (`overlap`). A box laid out with a gap below 0 at any
    combination (read by the number it leads with: 16px, a token written 16px (1rem)) is left as read. Held per combination the design draws, on what each combination expands to,
    so a part a variant adds, a layout a variant sets whole and one the design stacks at some props only all take the
    design's there and no other: each layout the contract writes takes what its combinations want, and a combination
    that wants otherwise than the rest of its layout's gets a layer of its own. `code` is changed in place. `settings`:
-   the library's, which state is focus (the house's unless given). */
-export function stackLikeDesign(code, design, value, mains = null, settings = undefined) {
+   the library's, which state is focus (the house's unless given). `ownPage`: the page is the toolkit's own drawing. */
+export function stackLikeDesign(code, design, value, mains = null, settings = undefined, { ownPage = false } = {}) {
   const val = (t) => (isToken(t, value) ? value(t) : t);
   // (no more combinations than derive draws, 4096: past that the layouts are left as written, said by the rows)
   const axes = Object.entries(design.props || {}).filter(([, q]) => q.type === 'enum' || q.type === 'boolean').map(([k, q]) => [k, q.type === 'enum' ? q.values : [true, false]]);
@@ -2608,11 +2609,14 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
     C.forEach((x, i) => {
       const l = x[id] && x[id].layout, dl = D[i][id] && D[i][id].layout;
       if (!l || !dl || l.__src == null) return;
-      // (a combination where the box draws two children or more keeps the stacking read there, even where its layout is
-      // one the others share: the code says it by their z-index wherever the design stacks them first on top, and by
-      // their paint where it does not (to-code restacked, 2026-12-10), so the design's never stands in for it there;
-      // only a combination of one child or none, whose stacking no code can say, wants the design's)
-      if (several(x, id, i)) { kept.set(l.__src, [...(kept.get(l.__src) || []), [i, id, !!l.firstOnTop]]); return; }
+      // (a combination where the page drew them meeting there, `overlap`, spills included, keeps the stacking read there,
+      // even where its layout is one the others share: a menu one prop opens past its box, the box apart at the rest)
+      // (and on the toolkit's own page, `ownPage`, any combination where the box draws two children or more: to-code says
+      // the stacking there by their z-index wherever the design stacks them first on top, and by their paint where it does
+      // not (restacked, 2026-12-10), so the design's never stands in for it; a project's code need say none where its
+      // children cannot meet, so there the design's is taken, a guess: only a combination of one child or none, whose
+      // stacking no code can say, wants the design's on the toolkit's page)
+      if (several(x, id, i) && (ownPage || (x[id] || {}).overlap)) { kept.set(l.__src, [...(kept.get(l.__src) || []), [i, id, !!l.firstOnTop]]); return; }
       wants.set(l.__src, [...(wants.get(l.__src) || []), [i, id, !!dl.firstOnTop]]);
     });
   }
@@ -5695,7 +5699,7 @@ async function main() {
       });
       // stacking first on top, as the design does, at each combination where the box draws one child or none
       // (tagged by stackPaths: a layout the code draws but for its stacking, by that one field)
-      { const was = JSON.parse(JSON.stringify(fromCode)); stackLikeDesign(fromCode, figmaContract, L.value, mainOf, settings); A.add('stack-like-design', ...stackPaths(was, JSON.parse(JSON.stringify(fromCode)))); }
+      { const was = JSON.parse(JSON.stringify(fromCode)); stackLikeDesign(fromCode, figmaContract, L.value, mainOf, settings, { ownPage: !!L.self }); A.add('stack-like-design', ...stackPaths(was, JSON.parse(JSON.stringify(fromCode)))); }
       // an opacity the code writes raw (0.5 when disabled) takes the design's opacity token that holds it, where exactly
       // one the design uses does (its tokens hold percentages: 50 is 0.5, never 0.5%)
       const opacities = new Set();

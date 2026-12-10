@@ -814,7 +814,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   const kids = { label: { kind: 'text', parent: 'root' } };
   const design = { props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, ...kids }, variants: [{ when: { state: 'keyboard' }, set: { 'root.layout': { direction: 'row', gap: 0, firstOnTop: true } } }] };
   const ring = { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -2, y: -2, end: -2, bottom: -2 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Ring', width: 2, align: 'inside' } };
-  const read = (settings) => { const c = { props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, ...JSON.parse(JSON.stringify(kids)) }, variants: [{ when: { state: 'keyboard' }, add: { focusRing: ring } }] }; stackLikeDesign(c, design, (t) => t, null, settings); return c; };
+  const read = (settings) => { const c = { props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, ...JSON.parse(JSON.stringify(kids)) }, variants: [{ when: { state: 'keyboard' }, add: { focusRing: ring } }] }; stackLikeDesign(c, design, (t) => t, null, settings, { ownPage: true }); return c; };
   const topAt = (c, state) => !!(expand(c, { state }).root.layout || {}).firstOnTop;
   const lib = read({ pseudoClasses: { keyboard: ':focus-visible' } }), house = read();
   ok('a ring stacks with nothing under the library\'s settings: the box of one child takes the design\'s stacking at that state; under the house\'s, the ring a child, the stacking read is kept',
@@ -1621,15 +1621,18 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       free: { kind: 'container', parent: 'root', overlap: true, layout: { direction: 'row' } }, dot: { kind: 'container', parent: 'free' }, ring: { kind: 'container', parent: 'free', position: 'absolute' } },
     variants: [{ when: { size: 'sm' }, set: { 'root.layout': { direction: 'row', gap: 4 } } },
       { when: { open: true }, add: { pop: { kind: 'container', parent: 'root', layout: { direction: 'column', firstOnTop: true } }, tip: { kind: 'container', parent: 'root', layout: { direction: 'row' } } } }] };
-  stackLikeDesign(code, design, (t) => t);
+  const project = structuredClone(code);
+  stackLikeDesign(code, design, (t) => t, null, undefined, { ownPage: true });
+  stackLikeDesign(project, design, (t) => t);
   const combos = ['md', 'sm'].flatMap((size) => [true, false].map((open) => ({ size, open })));
   const fot = (c, w, id) => { const x = expand(c, w)[id]; return x && x.layout ? !!x.layout.firstOnTop : undefined; };
   // covers from-code: reverse-z-index
-  // (2026-12-10: a box of two children or more keeps the stacking the code says, to-code writing it by z-index wherever
-  // the design stacks them first on top: root here, as read, never the design's)
+  // (2026-12-10: on the toolkit's own page a box of two children or more keeps the stacking the code says, to-code
+  // writing it by z-index wherever the design stacks them first on top: root here, as read; on a project's, whose code
+  // need say none where they cannot meet, the design's, as before)
   ok('stacking first on top is the design\'s at every combination where the box draws one child or none: a layout a variant sets whole, a part only a variant adds, and none where the design stacks none there; a box of two or more keeps its own',
     combos.every((w) => ['bar', 'tip', 'pop'].every((id) => fot(code, w, id) === undefined || fot(code, w, id) === fot(design, w, id)))
-    && combos.every((w) => fot(code, w, 'root') === false) && fot(code, { size: 'md', open: true }, 'tip') === true && fot(code, { size: 'sm', open: true }, 'pop') === false
+    && combos.every((w) => fot(code, w, 'root') === false) && fot(project, { size: 'sm', open: false }, 'root') === true && fot(code, { size: 'md', open: true }, 'tip') === true && fot(code, { size: 'sm', open: true }, 'pop') === false
     && combos.every((w) => fot(code, w, 'free') === false)); }
 { // 2026-11-29: a self leg's Style read as styleOption (style is the story's own word), joined by an arg alone where
   // its values are the design's words (external.mjs effectiveProps since 2a2396396): the prop still takes the design's key,
@@ -1712,7 +1715,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // stacking taken at the rest never stands for the combination where they meet; that one keeps what the page painted)
   const opens = { props: { open: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0, firstOnTop: true } }, head: { kind: 'container', parent: 'root', order: 0 }, body: { kind: 'container', parent: 'root', order: 1 } }, variants: [] };
   const opened = { ...structuredClone(opens), anatomy: { ...structuredClone(opens.anatomy), root: { kind: 'container', layout: { direction: 'column', gap: 0 } } }, variants: [{ when: { open: true }, set: { 'root.overlap': true } }] };
-  stackLikeDesign(opened, opens, (t) => t);
+  stackLikeDesign(opened, opens, (t) => t, null, undefined, { ownPage: true });
   const layerAt = (on) => opened.variants.find((v) => v.when && v.when.open === on && v.set && v.set['root.layout']);
   // (2026-12-10: a box of two children keeps the stacking read at every combination, apart or meeting: to-code says it
   // by z-index wherever the design stacks them first on top, so the design's never stands in for it)
@@ -1726,7 +1729,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const shy = { props: { muted: { type: 'boolean', default: false }, picked: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0, firstOnTop: true } }, row: { kind: 'container', parent: 'root', layout: lay }, 'row/icon': { kind: 'graphic', parent: 'row' }, 'row/label': { kind: 'text', parent: 'row' } }, variants: [] };
   const shyRead = { ...structuredClone(shy), anatomy: { ...structuredClone(shy.anatomy), root: { kind: 'container', layout: { direction: 'column', gap: 0 } }, row: { kind: 'container', parent: 'root', layout: { direction: 'row', gap: 8 } },
     'row/hidden': { kind: 'container', parent: 'row', position: 'absolute', overflow: 'hidden', width: 0, height: 0, absolute: { x: 12, y: 22 } } }, variants: [{ when: { muted: true }, remove: ['row/hidden'] }] };
-  stackLikeDesign(shyRead, shy, (t) => t);
+  stackLikeDesign(shyRead, shy, (t) => t, null, undefined, { ownPage: true });
   // (2026-12-10: the row draws two children or more at every combination, so the stacking read is kept, none here)
   ok('a box of two or more keeps the stacking read, an absolute child meeting none of its siblings included: no layer, and the design\'s never taken',
     !shyRead.anatomy.row.layout.firstOnTop && !shyRead.variants.some((v) => Object.keys(v.set || {}).some((k) => k.endsWith('.layout'))), JSON.stringify(shyRead));
@@ -1734,7 +1737,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // two, so the stacking read is kept there, never the design's taken at the rest standing for it)
   const solo = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, a: { kind: 'text', parent: 'root' } }, variants: [] };
   const extra = { props: { icon: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, a: { kind: 'text', parent: 'root' } }, variants: [{ when: { icon: true }, add: { i: { kind: 'graphic', parent: 'root' } } }] };
-  stackLikeDesign(extra, solo, (t) => t);
+  stackLikeDesign(extra, solo, (t) => t, null, undefined, { ownPage: true });
   ok('a box a code-only prop gives a second child keeps the stacking read at that prop, and takes the design\'s at the rest',
     !!(expand(extra, { icon: false }).root.layout || {}).firstOnTop && !(expand(extra, { icon: true }).root.layout || {}).firstOnTop, JSON.stringify(extra));
   const { spilledBoxes } = await import('./from-code.mjs');
