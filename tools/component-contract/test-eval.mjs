@@ -1992,6 +1992,16 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       at({ more: { b: { kind: 'container', parent: 'root' } } }) === 'guess' && at({ add: { b: { kind: 'container', parent: 'root' } } }, D, v) === 'guess'
       && at({ more: { b: { kind: 'container', parent: 'a' } }, set: { 'b.parent': 'root' } }) === 'guess' && at({}, { design: box({ more: { b: { kind: 'container', parent: 'root' } } }) }) === 'guess'
       && at({}, { design: [box(), box({ add: { b: { kind: 'container', parent: 'root' } } })] }, v, 'second') === 'guess' && at({}, { design: [box(), box()] }, v, 'second') === 'complement');
+    // (taken at a variant layer, one child at every combination the layer covers, though two at others: a box that
+    // holds a part only some props draw, the stacking said nowhere there)
+    const some = (o = {}) => ({ ...box({ more: { b: { kind: 'container', parent: 'root' } } }), props: { on: { type: 'boolean', default: false }, big: { type: 'boolean', default: false } },
+      variants: [{ when: { on: true }, remove: ['b'] }, { when: { on: true }, set: { 'root.layout': { direction: 'row', gap: 2, firstOnTop: true } } }, { when: { big: true }, set: { 'root.layout': { direction: 'row', gap: 2, firstOnTop: true } }, ...o.big }] });
+    const v1 = 'variants.1.set.root.layout.firstOnTop', v2 = 'variants.2.set.root.layout.firstOnTop';
+    ok('…a variant layer whose every combination draws the box one child: the complement, in the reading and the design; one covering a combination of two, a prop the design lacks, or the base: guesses',
+      assistClass(r, v1, some(), 'self', { design: some() }) === 'complement' && assistClass(r, v1, some(), 'second', { design: [some(), some()] }) === 'complement'
+      && assistClass(r, v2, some(), 'self', { design: some() }) === 'guess' && assistClass(r, f, some(), 'self', { design: some() }) === 'guess'
+      && assistClass(r, v1, some(), 'self', { design: { ...some(), props: { big: { type: 'boolean', default: false } } } }) === 'guess'
+      && assistClass(r, v1, some(), 'self', { design: { ...some(), variants: some().variants.slice(1) } }) === 'guess');
     ok('…a layout taken whole, a placed instance\'s, and a design missing the box: guesses',
       at({}, D, 'variants.0.set.root.layout') === 'guess' && at({}, D, 'anatomy.tip.layout.firstOnTop') === 'guess' && at({}, { design: { ...box(), anatomy: { x: { kind: 'container' } } } }) === 'guess'); }
   const cl = classified({ 'design-room': ['anatomy.root.canvas.width', 'anatomy.root.width'], 'design-shape': ['anatomy.bar.kind', 'anatomy.bar.shape'] }, vec, 'self');
@@ -2034,7 +2044,10 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
         anatomy: { root: { kind: 'container', layout: lay(inLayer == null && top, gap) }, ...(two && { a: { kind: 'container', parent: 'root', order: 0, width: 8, height: 8, background: 'Bg/x' } }),
           b: { kind: 'container', parent: 'root', order: 1, width: 8, height: 8, background: 'Bg/y' } },
         variants: inLayer != null ? [{ when: { dense: true }, set: { 'root.layout': lay(inLayer, 2) } }] : [] });
-      const pairs = [[pile(true), pile(false)], [pile(false, 4, false, true), pile(false, 4, false, false)]];
+      // (and a box of two whose one-child combination alone a layer stacks: a variant that takes a child away, 2026-12-10)
+      const some = (top) => ({ ...pile(true, 4, true), props: { dense: { type: 'boolean', default: false }, label: { type: 'boolean', default: true } },
+        variants: [{ when: { label: false }, remove: ['a'] }, { when: { label: false }, set: { 'root.layout': lay(top, 4) } }] });
+      const pairs = [[pile(true), pile(false)], [pile(false, 4, false, true), pile(false, 4, false, false)], [some(true), some(false)]];
       return pairs.every(([x, y]) => isDeepStrictEqual(draw(x), draw(y))) && draw(pile(true, 4, true))[1] !== draw(pile(false, 4, true))[1] && draw(pile(true, -4, true))[1] !== draw(pile(false, -4, true))[1] ? pairs : null;
     },
   };
