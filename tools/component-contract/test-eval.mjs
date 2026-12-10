@@ -269,9 +269,19 @@ ok('a component measured since the accept is held until accepted; one that came 
       !s.stale['self tag'] && /fingerprinted/.test(s.stale['second tag'] || '') && JSON.stringify(s.unrepeated) === '["tag"]', JSON.stringify(s));
     s = (await at({ ...cur, reader: 'r2' })).sets[0];
     ok('staleToday: a reading by other reader code is counted stale with why, never left out of the count', s.stale['self tag'] === 'read by other reader code than today\'s' && !s.unread['self tag'], JSON.stringify(s));
-    markRepeated(home, ['tag', 'gone']);
+    const { readingKey } = await import('./eval.mjs');
+    markRepeated(home, ['tag', 'gone'], selfDir);
     s = (await at(cur)).sets[0];
-    ok('staleToday: a self reading marked read twice the same is not named; a folder with no entry gets none', !s.unrepeated.length && !JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).self.gone, JSON.stringify(s));
+    ok('staleToday: a self reading marked read twice the same is not named; a folder with no entry gets none; each reading\'s own key given',
+      !s.unrepeated.length && !JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).self.gone
+      && s.readings['self tag'] === readingKey(JSON.parse(fs.readFileSync(path.join(selfDir, 'tag.json'), 'utf8'))) && !!s.readings['second tag'], JSON.stringify(s));
+    // (the mark is the reading's own key: one read again by any route, from-code by hand too, is no longer the one marked)
+    const was = fs.readFileSync(path.join(selfDir, 'tag.json'), 'utf8');
+    fs.writeFileSync(path.join(selfDir, 'tag.json'), JSON.stringify({ ...JSON.parse(was), at: 'later', seconds: 9 }));
+    ok('staleToday: a reading that differs only by its date and seconds keeps its mark', !(await at(cur)).sets[0].unrepeated.length);
+    fs.writeFileSync(path.join(selfDir, 'tag.json'), JSON.stringify({ ...JSON.parse(was), selfCheck: 'read again by hand' }));
+    ok('staleToday: a reading read again since its mark (another content, its taken entry kept) is unrepeated', JSON.stringify((await at(cur)).sets[0].unrepeated) === '["tag"]');
+    fs.writeFileSync(path.join(selfDir, 'tag.json'), was);
     const keep = fs.readFileSync(path.join(home, 'round-trip', 'self2', 'from-code', 'tag.json'));
     fs.rmSync(path.join(home, 'round-trip', 'self2', 'from-code', 'tag.json'));
     s = (await at(cur)).sets[0];
@@ -772,7 +782,33 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   { // --held-out goes beside --panel: refused alone, taken beside it for a self reading (the label then asked for)
     const e = spawnSync(process.execPath, [path.join(HERE_W, 'eval.mjs'), '--self', '--held-out'], { encoding: 'utf8' });
     const f = spawnSync(process.execPath, [path.join(HERE_W, 'eval.mjs'), '--self', '--panel', '--held-out'], { encoding: 'utf8' });
-    ok('--held-out without --panel is refused, said; beside --panel for --self it passes that check', e.status === 2 && /--held-out goes beside --panel/.test(e.stderr) && !/--held-out goes beside/.test(f.stderr), e.stderr + f.stderr); }
+    ok('--held-out without --panel is refused, said; beside --panel for --self it passes that check', e.status === 2 && /--held-out goes beside --panel/.test(e.stderr) && !/--held-out goes beside/.test(f.stderr), e.stderr + f.stderr);
+    // (only a draw, a self or second read, and a round take it: a plain report, a diff with no round, --browser, --refresh,
+    // --fields and --causes would fold the held-out set into the panel's headline)
+    const run = (...a) => spawnSync(process.execPath, [path.join(HERE_W, 'eval.mjs'), '--panel', '--held-out', ...a], { encoding: 'utf8' });
+    const refused = [[], ['--diff'], ['--browser'], ['--refresh'], ['--fields'], ['--causes']].filter((a) => !/--held-out goes beside --panel/.test(run(...a).stderr));
+    const taken = [['--second'], ['--diff', '--round'], ['--draw', 'K']].filter((a) => /--held-out goes beside --panel/.test(run(...a).stderr));
+    ok('--held-out is refused beside a plain report, --diff without --round, --browser, --refresh, --fields and --causes; taken by --second, --diff --round and --draw',
+      !refused.length && !taken.length, JSON.stringify({ refused, taken })); }
+  { // the main path's round: --held-out's set given, each set its lines by the library's own files; none given, as before
+    const { reportRound } = await import('./eval.mjs');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-round-')), comps = path.join(home, 'components');
+    for (const f of ['a', 'h']) { fs.mkdirSync(path.join(comps, f), { recursive: true }); fs.writeFileSync(path.join(comps, f, 'contract.json'), JSON.stringify({ component: f.toUpperCase(), props: {}, anatomy: { root: { kind: 'container' } } })); }
+    fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(home, 'round-trip', 'held-out.json'), JSON.stringify({ components: ['h'] }));
+    const where = { projectDir: home, paths: { components: comps } };
+    const { readingKey } = await import('./eval.mjs'), sd = path.join(home, 'round-trip', 'self', 'from-code'); fs.mkdirSync(sd, { recursive: true });
+    for (const f of ['a', 'h']) fs.writeFileSync(path.join(sd, `${f}.json`), JSON.stringify({ asFigma: { component: f }, at: 'now' }));
+    const ka = readingKey({ asFigma: { component: 'a' } }), kh = readingKey({ asFigma: { component: 'h' } });
+    const r = () => ({ rows: [], combinations: 1 });
+    const m = { legs: { self: { a: r(), h: r() }, second: { a: r() }, figma: { a: r() } } };
+    const split = reportRound(where, 'L', m, { commit: 'c', date: 'd' }, ['a', 'h'], ['h']);
+    const plain = reportRound(where, 'L', m, { commit: 'c', date: 'd' }, ['a', 'h'], null);
+    const sl = (set) => split.find((l) => l.leg === 'self' && (l.set || null) === set);
+    ok('reportRound: with the held-out set given, the panel line counts a alone, the held-out line h, each naming the readings it counted; none given, one line over both',
+      sl(null).of === 1 && JSON.stringify(sl(null).read) === JSON.stringify({ a: ka }) && sl('held-out').of === 1 && JSON.stringify(sl('held-out').read) === JSON.stringify({ h: kh })
+      && JSON.stringify(split.find((l) => l.leg === 'second' && !l.set).read) === '{"a":null}'
+      && plain.find((l) => l.leg === 'self').of === 2 && !plain.some((l) => l.set) && !plain.find((l) => l.leg === 'figma').read, JSON.stringify({ split, plain }));
+    fs.rmSync(home, { recursive: true, force: true }); }
   const go = async (projects, legs, rcs = () => 0) => { const ran = [], log = []; const rc = await runAll(projects, legs, { run: (a) => { ran.push(a.join(' ')); return rcs(ran.length); }, say: (l) => log.push(l), now: () => new Date(2026, 10, 20, 9, 5) }); return { ran, log, rc }; };
   const a = await go(['lib-a', 'lib-c'], ['self', 'second']);
   ok('runAll: per project, self then second on the panel and the held-out set, each reading only what changed (--changed), then its diff, project by project', JSON.stringify(a.ran) === JSON.stringify(['--project lib-a --self --panel --held-out --changed --jobs 4', '--project lib-a --second --panel --held-out --changed --jobs 4', '--project lib-a --panel --held-out --diff --round', '--project lib-c --self --panel --held-out --changed --jobs 4', '--project lib-c --second --panel --held-out --changed --jobs 4', '--project lib-c --panel --held-out --diff --round']) && a.rc === 0);

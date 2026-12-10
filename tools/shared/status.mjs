@@ -129,7 +129,10 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
   const found = (label) => panelLedgers.filter((p) => p.label === label && (!root || real(p.root) === real(root)));
   const of = (all, home, leg) => all.find((p) => p.home === home)?.last[leg];
   const staleOf = (xs) => xs.reduce((a, x) => a + (x?.stale || 0), 0);
-  const share = (xs) => (xs.every((x) => read(x, m.count)) ? { pct: Math.floor((1000 * xs.reduce((a, x) => a + valueOf(x, m.count), 0)) / xs.reduce((a, x) => a + x.of, 0)) / 10, pass: 100 * xs.reduce((a, x) => a + valueOf(x, m.count), 0) >= m.target * xs.reduce((a, x) => a + x.of, 0) } : null);
+  // (each leg its own share, each held to the target: pooled, a leg at 100% carried one under it; shown leg by leg)
+  const legShare = (x) => ({ pct: Math.floor((1000 * valueOf(x, m.count)) / x.of) / 10, pass: 100 * valueOf(x, m.count) >= m.target * x.of });
+  const share = (xs) => { if (!xs.every((x) => read(x, m.count))) return null; const each = xs.map(legShare);
+    return { pct: Math.min(...each.map((e) => e.pct)), shown: each.map((e) => `${e.pct}%`).join(' / '), pass: each.every((e) => e.pass) }; };
   const rows = projects.map((label) => {
     const at = found(label);
     // a label under several roots is never picked by file order: --root says which
@@ -146,14 +149,23 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
     const owed = [...new Set([...pa, ...pb].flatMap((x) => (Array.isArray(x?.owed) ? x.owed : [])))].sort();
     const listOf = (field) => [...new Set((today?.sets || []).flatMap((s) => (Array.isArray(s[field]) ? s[field] : Object.keys(s[field] || {}))))].sort();
     const unread = listOf('unread'), unrepeated = m.repeats ? listOf('unrepeated') : [];
-    const pass = !!a && !!b && a.pass && b.pass && !stale && !older && !owed.length && !unchecked && !unread.length && !unrepeated.length;
+    // (under a stage that repeats, each line holds the readings judged today: every reading it counted (`read`, by its own
+    // key) is the one there now, and none there now is left out of it; a line that names none is bound to nothing)
+    const unbound = !m.repeats || !today || today.error ? [] : [...new Set(m.legs.flatMap((leg, i) => [[pa[i], null], [pb[i], 'held-out']].flatMap(([x, set]) => {
+      if (!x) return [];
+      const now = Object.fromEntries(Object.entries(((today.sets || []).find((s) => (s.set || null) === set) || {}).readings || {}).filter(([k]) => k.startsWith(`${leg} `)).map(([k, v]) => [k.slice(leg.length + 1), v]));
+      if (!x.read || typeof x.read !== 'object') return [`${leg}${set ? ` ${set}` : ''}: its line names no readings`];
+      return [...new Set([...Object.keys(x.read), ...Object.keys(now)])].filter((c) => !x.read[c] || x.read[c] !== now[c]).map((c) => `${leg} ${c}`);
+    })))].sort();
+    const pass = !!a && !!b && a.pass && b.pass && !stale && !older && !owed.length && !unchecked && !unread.length && !unrepeated.length && !unbound.length;
     const why = [!a && 'no panel', !b && 'no held-out', a && !a.pass && 'panel low', b && !b.pass && 'held-out low', older && 'held-out on another definition', stale && 'stale', unchecked && `today's inputs not checked (${unchecked})`, owed.length && `owes ${owed.join(', ')}`,
-      unread.length && `not read today: ${unread.join(', ')}`, unrepeated.length && `not read twice the same (eval.mjs --self --twice): ${unrepeated.join(', ')}`].filter(Boolean).join(', ');
+      unread.length && `not read today: ${unread.join(', ')}`, unrepeated.length && `not read twice the same (eval.mjs --self --twice): ${unrepeated.join(', ')}`,
+      unbound.length && `read since its round line (eval.mjs --panel --held-out --diff --round): ${unbound.join(', ')}`].filter(Boolean).join(', ');
     // (the strict share beside the gated one, where the stage keeps both)
     const strictOf = (xs, got) => { if (!m.strict || !got || !xs.every((x) => read(x, m.strict))) return '';
       const pct = Math.floor((1000 * xs.reduce((s, x) => s + x[m.strict], 0)) / xs.reduce((s, x) => s + x.of, 0)) / 10;
       return pct === got.pct ? '' : ` (strict ${pct}%)`; };
-    return { row: [label, a ? `${a.pct}%${strictOf(pa, a)}` : 'not measured', b ? `${b.pct}%${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass };
+    return { row: [label, a ? `${a.shown}${strictOf(pa, a)}` : 'not measured', b ? `${b.shown}${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass };
   });
   return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row) };
 }

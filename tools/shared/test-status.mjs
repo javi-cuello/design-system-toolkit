@@ -213,13 +213,13 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     let legsAsked = null; meets('S1', ['w'], fresh, fresh, null, { staleNow: (p, legs) => { legsAsked = legs; return { unchecked: null, sets: [] }; } });
     ok('--meets: S1 asks today\'s staleness of the Figma leg alone', JSON.stringify(legsAsked) === '["figma"]', JSON.stringify(legsAsked)); }
   // --meets S2: the self and second legs strict, panel and held-out, at 95% exact; stale, unread or unrepeated today fails
-  { const s2 = (strictly, of = 20, o = {}) => [{ label: 's', home: 'hs', root: '/rs', last: { self: { same: of, strictly, of, measured: of, stale: 0, definition: 1, ...o }, second: { same: of, strictly, of, measured: of, stale: 0, definition: 1 } } }];
+  { const s2 = (strictly, of = 20, o = {}, o2 = {}) => [{ label: 's', home: 'hs', root: '/rs', last: { self: { same: of, strictly, of, measured: of, stale: 0, definition: 1, read: {}, ...o }, second: { same: of, strictly, of, measured: of, stale: 0, definition: 1, read: {}, ...o2 } } }];
     const fig = [{ label: 'w', home: 'hw', root: '/rw', last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1 } } }];
     const clean = () => ({ unchecked: null, sets: [{ set: null, stale: {}, unread: {}, unrepeated: [] }, { set: 'held-out', stale: {}, unread: {}, unrepeated: [] }] });
     const at = (o) => () => { const t = clean(); Object.assign(t.sets[0], o); return t; };
     let legs2 = null;
     const ok2 = meets('S2', ['s'], s2(19), s2(19), null, { staleNow: (p, legs) => { legs2 = legs; return clean(); } });
-    ok('--meets S2: exactly 95% strict on both legs, panel and held-out, nothing stale, unread or unrepeated, passes; the self and second legs asked', ok2.ok && ok2.rows[0][1] === '95%' && JSON.stringify(legs2) === '["self","second"]', JSON.stringify([ok2, legs2]));
+    ok('--meets S2: exactly 95% strict on both legs, panel and held-out, nothing stale, unread or unrepeated, passes, each leg shown; the self and second legs asked', ok2.ok && ok2.rows[0][1] === '95% / 95%' && JSON.stringify(legs2) === '["self","second"]', JSON.stringify([ok2, legs2]));
     const low = meets('S2', ['s'], s2(19), s2(949, 1000), null, { staleNow: clean });
     ok('--meets S2: 94.9% strict on the held-out set fails', !low.ok && /held-out low/.test(low.rows[0][5]), JSON.stringify(low));
     const loose = meets('S2', ['s'], s2(15, 20, { same: 20 }), s2(19), null, { staleNow: clean });
@@ -231,6 +231,18 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     const rp = meets('S2', ['s'], s2(20), s2(20), null, { staleNow: at({ unrepeated: ['card', 'avatar'] }) });
     ok('--meets S2: a self reading not read twice the same fails, named', !rp.ok && /not read twice the same \(eval\.mjs --self --twice\): avatar, card/.test(rp.rows[0][5]), JSON.stringify(rp));
     ok('--meets S1: unrepeated is S2\'s alone (S1 does not repeat)', meets('S1', ['w'], fig, fig, null, { staleNow: at({ unrepeated: ['card'] }) }).ok);
+    const uneq = meets('S2', ['s'], s2(20, 20, {}, { strictly: 18 }), s2(20), null, { staleNow: clean });
+    ok('--meets S2: each leg held to the target alone: self 20/20 and second 18/20 fails (pooled it would be 95%)', !uneq.ok && /panel low/.test(uneq.rows[0][5]) && uneq.rows[0][1] === '100% / 90%', JSON.stringify(uneq));
+    // each line bound to the readings judged today (its `read`, each reading's own key, against staleToday's `readings`)
+    const today2 = (readings, held = {}) => () => { const t = clean(); t.sets[0].readings = readings; t.sets[1].readings = held; return t; };
+    const bound = meets('S2', ['s'], s2(20, 20, { read: { a: 'k1' } }, { read: { a: 'j1' } }), s2(20), null, { staleNow: today2({ 'self a': 'k1', 'second a': 'j1' }) });
+    ok('--meets S2: a line whose readings are the ones there today passes', bound.ok, JSON.stringify(bound));
+    const reread = meets('S2', ['s'], s2(20, 20, { read: { a: 'k0' } }, { read: { a: 'j1' } }), s2(20), null, { staleNow: today2({ 'self a': 'k1', 'second a': 'j1' }) });
+    ok('--meets S2: a reading read again since its round line (another key today) fails, named', !reread.ok && /read since its round line .*: self a/.test(reread.rows[0][5]), JSON.stringify(reread));
+    const extra = meets('S2', ['s'], s2(20), s2(20), null, { staleNow: today2({}, { 'second h': 'j9' }) });
+    ok('--meets S2: a reading there today that the held-out line did not count fails', !extra.ok && /second h/.test(extra.rows[0][5]), JSON.stringify(extra));
+    const bare = meets('S2', ['s'], s2(20, 20, { read: undefined }), s2(20), null, { staleNow: clean });
+    ok('--meets S2: a line that names no readings is bound to nothing and fails', !bare.ok && /self: its line names no readings/.test(bare.rows[0][5]), JSON.stringify(bare));
     const no2 = meets('S2', ['s'], [{ label: 's', home: 'hs', root: '/rs', last: { self: s2(20)[0].last.self } }], s2(20), null, { staleNow: clean });
     ok('--meets S2: no second-leg line is not measured, never a pass', !no2.ok && /no panel/.test(no2.rows[0][5]), JSON.stringify(no2)); }
   // a line that still owes its base a component (flipped, or not drawn) never passes silently
