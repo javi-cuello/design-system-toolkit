@@ -108,6 +108,9 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     const [w, h] = (QUARTER(n.rotation) && flows ? String(n.sizing).split('/').reverse() : String(n.sizing).split('/'));
     e.width = sizeFromFigma(w) || (b.w ?? n.w);
     e.height = sizeFromFigma(h) || (b.h ?? n.h);
+    // a size bound to a token while the layer hugs or fills (an instance that hugs at its minimum's token): said beside the
+    // word, which the drawing's sizing keeps
+    for (const [k, word, t] of [['width', w, b.w], ['height', h, b.h]]) if (typeof t === 'string' && sizeFromFigma(word)) (e.bound = e.bound || {})[k] = t;
     // an auto layout that hugs but holds only layers placed out of its flow has nothing to hug: Figma keeps the size it
     // last had (a status icon's frame 16 high in 8 of padding, its icon scaled to it), so that size is the part's, where
     // it differs from its padding; hugging in CSS it would be its padding, and a placed layer's share of it unwritable

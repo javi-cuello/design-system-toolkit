@@ -1096,6 +1096,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 }
 
 
+// a size bound to a token while the layer hugs keeps the word and says the token beside it (an instance hugging at its minimum's variable)
+{
+  const kid = { name: 'End', type: 'INSTANCE', instanceOf: 'Slot', w: 300, h: 32, sizing: 'HUG/HUG', bindings: { w: 'Min width' }, children: [] };
+  const v = { name: 'Default', id: '9:1', type: 'COMPONENT', w: 400, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [kid] };
+  const a = derive({ name: 'Bar', id: '9:0', props: {}, variants: [v] }).anatomy;
+  const e = Object.values(a).find((x) => x.component === 'Slot');
+  // covers derive: size var-float
+  ok('a hugging layer whose width is bound to a token says hug and the token beside it', e && e.width === 'hug' && JSON.stringify(e.bound) === JSON.stringify({ width: 'Min width' }), e);
+}
+
+
 {
   // a placed instance's own styling equal to its component's root, at the instance's props, is the component's
   const button = { component: 'Button', props: { size: { type: 'enum', values: ['sm', 'lg'], figmaValues: ['Sm', 'Lg'], default: 'sm', figma: 'Size' } },

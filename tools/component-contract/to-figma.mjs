@@ -1300,7 +1300,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const names = new Set();
   // (and the variables the library's set binds its stroke's weight to, setStroke's `bound`)
   for (const t of ((P.setSize || {}).stroke || {}).bound || []) if (typeof t === 'string') names.add(t);
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && (t.includes('/') || (K.vars && t in K.vars))) names.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && (t.includes('/') || (K.vars && t in K.vars))) names.add(t);
   // in the library's own file, each variable its own component binds, by name: the one to draw with, over the snapshot's
   // key, which can name another variable of that name (two collections of one name, from two copies of a library)
   // and, where it is hidden from publishing, one no import reaches
@@ -1766,6 +1766,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // set while the parent was still shrinking to hug what it holds stretched the part past nothing, and Figma
   // flipped it (a focus ring mirrored, off its box)
   const toPlace = [];
+  // a size an instance binds while it hugs or fills (derive's `bound`): bound once everything has its size, as Figma keeps a bound
+  // width on an instance that hugs only when it is set after its sizing (a frame loses it, probed 2026-12-10)
+  const toBound = [];
   // a size Figma hugs at while holding only layers placed out of its flow (derive's hugHeld): drawn fixed at it while
   // its layers are added (a hugging frame takes the size of a layer in its flow, and keeps it once that layer is placed
   // absolutely: figma-fact:hug-follows-flow-child), then hugging again once they are all placed, before they are sized
@@ -2007,12 +2010,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const b = e.border;
     clearedLook(n, { border: b }, P.cleared);
     if (b && typeof b === 'object' && 'strokes' in n) {
+      // (a stroke painted on a layer that had none, its main's weights read but unset: a side written alone then zeroes all four on an
+      // instance, 1,1,1,1 read back 0,0,0,0 for one side 0 (probed 2026-12-10); written together they hold, as the library's own do)
+      const bare = Array.isArray(n.strokes) && !n.strokes.length;
       if (b.color) await paintIf(n, 'strokes', b.color);
+      const fresh = bare && Array.isArray(n.strokes) && n.strokes.length > 0;
       const align = (b.align || 'inside').toUpperCase();
       if ('strokeAlign' in n && n.strokeAlign !== align) n.strokeAlign = align;
       const side = (i) => (Array.isArray(b.width) ? b.width[i] : b.width ?? (b.sides || {})[['top', 'end', 'bottom', 'start'][i]] ?? 1);
       const fields = 'strokeTopWeight' in n ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'] : ['strokeWeight'];
-      for (const [i, f] of fields.entries()) if (!(await sameNum(n, f, side(i)))) await num(n, f, side(i));
+      for (const [i, f] of fields.entries()) if (fresh || !(await sameNum(n, f, side(i)))) await num(n, f, side(i));
       if (b.dash && 'dashPattern' in n) { const d = Array.isArray(b.dash) ? b.dash : dashedFor(Math.max(...[0, 1, 2, 3].map(side))); if (JSON.stringify(n.dashPattern) !== JSON.stringify(d)) n.dashPattern = d; }
     }
     if (e.radius != null && 'topLeftRadius' in n) for (const [i, f] of ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].entries()) { const t = Array.isArray(e.radius) ? e.radius[i] : e.radius; if (!(await sameNum(n, f, t))) await num(n, f, t); }
@@ -2546,6 +2553,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (e.flip && !e.rotation && 'relativeTransform' in n) { try { n.relativeTransform = e.flip === 'x' ? [[-1, 0, n.x + n.width], [0, 1, n.y]] : [[1, 0, n.x], [0, -1, n.y + n.height]]; } catch { missing.add(`${e.name || id} (its mirror)`); } }
       if (e.modes) setModes(n, e, id);
       if (id !== 'root' && (e.absolute || e.constraints)) toPlace.push([n, e]);
+      if (e.bound && n.type === 'INSTANCE') toBound.push([n, e]);
       nodes[id] = n;
     }
     // a layer the library drew as a group (`group`): drawn as a frame to hold its layers, then made a group of them where
@@ -2734,6 +2742,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (e.constraints && 'constraints' in n) n.constraints = { horizontal: (e.constraints.horizontal || 'min').toUpperCase(), vertical: (e.constraints.vertical || 'min').toUpperCase() };
   }
   for (const [n, up] of toCentre) { n.x = Math.round((up.width - n.width) / 2); n.y = Math.round((up.height - n.height) / 2); }
+  // (the variable alone: a value written in its place would fix the size it is meant to leave hugging; one not reached is said by V)
+  for (const [n, e] of toBound) for (const [k, t] of Object.entries(e.bound)) { const v = await V(t); if (v && await differs(n, k, t)) n.setBoundVariable(k, v); }
   // one variant is a component, unless the library gave the contract an axis: its enum of one value is its set of one
   // variant (P.asSet: spelt by the library, not read from code), drawn as a set; one Figma refuses to combine stays a component, and is said
   step('combineAsVariants', true);
@@ -3229,7 +3239,7 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
     return Object.entries(e.with || {}).filter(([k, v]) => typeof v === 'string' && (!typed || typed.has(low(bareProp(k))))).map(([, v]) => v);
   };
   const vars = new Set();
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
   // (and the variables the library's set binds its stroke's weight to, as arrangementOf gives the set: setStroke's `bound`)
   for (const t of ((set && set.stroke) || {}).bound || []) if (isVar(t)) vars.add(t);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)
