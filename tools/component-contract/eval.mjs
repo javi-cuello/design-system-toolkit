@@ -2166,6 +2166,10 @@ export const reportRoundLines = (label, m, at, sets = null) => (!sets ? roundLin
 /* The round a report appends (--diff --round): reportRoundLines over the sets the library's files put the scope in
    (ledgerSets, librarySets) where the run took --held-out (`held`), else one line per leg as before. */
 export const reportRound = (where, label, m, at, scope, held, before = null) => reportRoundLines(label, withReadings(where.projectDir, m, before), at, held ? ledgerSets(scope, librarySets(where.projectDir, contracts(where).map(({ folder }) => folder), held)) : null);
+/* Whether --held-out is refused: it goes beside --panel, and only on a draw, a self or second read, or a round
+   (--diff --round); a plain report, a diff with no round, --browser or --refresh would fold the held-out set into the
+   panel's headline. Pure. */
+export const heldOutRefused = ({ heldOut, panel, into, self, second, showDiff, round }) => !!heldOut && !(panel && (into || self || second || (showDiff && round)));
 /* The toolkit's commit a round was measured on, or null outside a checkout. */
 const toolkitCommit = () => { try { return execFileSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
 
@@ -2626,7 +2630,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (pinned && !check) { console.error('--pinned is the push gate\'s, beside --check: a report or an accept is measured on today\'s toolkit'); process.exit(2); }
   if (heldOut && (accept || check)) { console.error('the held-out set is reported, never accepted or checked: run --accept or --check without --held-out'); process.exit(2); }
   // (a draw's, and the self and second legs' reads and their round: each set on its own ledger line, never accepted or checked)
-  if (heldOut && !(panel && (into || self || second || (showDiff && round)))) { console.error('--held-out goes beside --panel (--draw <scratch> --panel --held-out, --self/--second --panel --held-out, --panel --diff --round --held-out): its readings are reported on their own line, never in an accept'); process.exit(2); }
+  if (heldOutRefused({ heldOut, panel, into, self, second, showDiff, round })) { console.error('--held-out goes beside --panel (--draw <scratch> --panel --held-out, --self/--second --panel --held-out, --panel --diff --round --held-out): its readings are reported on their own line, never in an accept'); process.exit(2); }
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }

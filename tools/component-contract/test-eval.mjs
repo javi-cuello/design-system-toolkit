@@ -779,24 +779,24 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     ok('reportRoundLines: the panel\'s lines count the panel alone; the held-out set\'s are its own, marked, partial where not whole, and carry no Figma line',
       p('self', null).of === 2 && p('self', null).same === 1 && p('self', 'held-out').of === 1 && p('self', 'held-out').same === 1 && p('second', 'held-out').same === 0
       && p('self', 'held-out').partial === true && !p('self', null).partial && !!p('figma', null) && !p('figma', 'held-out'), JSON.stringify(split)); }
-  { // --held-out goes beside --panel: refused alone, taken beside it for a self reading (the label then asked for)
-    const e = spawnSync(process.execPath, [path.join(HERE_W, 'eval.mjs'), '--self', '--held-out'], { encoding: 'utf8' });
-    const f = spawnSync(process.execPath, [path.join(HERE_W, 'eval.mjs'), '--self', '--panel', '--held-out'], { encoding: 'utf8' });
-    ok('--held-out without --panel is refused, said; beside --panel for --self it passes that check', e.status === 2 && /--held-out goes beside --panel/.test(e.stderr) && !/--held-out goes beside/.test(f.stderr), e.stderr + f.stderr);
-    // (only a draw, a self or second read, and a round take it: a plain report, a diff with no round, --browser, --refresh,
-    // --fields and --causes would fold the held-out set into the panel's headline)
-    const run = (...a) => spawnSync(process.execPath, [path.join(HERE_W, 'eval.mjs'), '--panel', '--held-out', ...a], { encoding: 'utf8' });
-    const refused = [[], ['--diff'], ['--browser'], ['--refresh'], ['--fields'], ['--causes']].filter((a) => !/--held-out goes beside --panel/.test(run(...a).stderr));
-    const taken = [['--second'], ['--diff', '--round'], ['--draw', 'K']].filter((a) => /--held-out goes beside --panel/.test(run(...a).stderr));
-    ok('--held-out is refused beside a plain report, --diff without --round, --browser, --refresh, --fields and --causes; taken by --second, --diff --round and --draw',
-      !refused.length && !taken.length, JSON.stringify({ refused, taken })); }
+  { // --held-out goes beside --panel, and only on a draw, a self or second read, or a round (--diff --round): a plain
+    // report, a diff with no round, --browser, --refresh, --fields and --causes would fold it into the panel's headline
+    const { heldOutRefused } = await import('./eval.mjs');
+    const at = (o) => heldOutRefused({ heldOut: true, panel: true, ...o });
+    ok('--held-out without --panel is refused, even on a self read', heldOutRefused({ heldOut: true, self: true }) && !heldOutRefused({ heldOut: false }));
+    ok('--held-out is refused beside a plain report, --diff without --round, --browser, --refresh, --fields and --causes (none of those a read or a round)',
+      at({}) && at({ showDiff: true }) && at({ round: true }));
+    ok('--held-out is taken beside --panel by --self, --second, --diff --round and --draw', !at({ self: true }) && !at({ second: true }) && !at({ showDiff: true, round: true }) && !at({ into: 'K' })); }
   { // the main path's round: --held-out's set given, each set its lines by the library's own files; none given, as before
     const { reportRound } = await import('./eval.mjs');
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-round-')), comps = path.join(home, 'components');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-round-'));
+    const comps = path.join(home, 'components');
     for (const f of ['a', 'h']) { fs.mkdirSync(path.join(comps, f), { recursive: true }); fs.writeFileSync(path.join(comps, f, 'contract.json'), JSON.stringify({ component: f.toUpperCase(), props: {}, anatomy: { root: { kind: 'container' } } })); }
     fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(home, 'round-trip', 'held-out.json'), JSON.stringify({ components: ['h'] }));
     const where = { projectDir: home, paths: { components: comps } };
-    const { readingKey } = await import('./eval.mjs'), sd = path.join(home, 'round-trip', 'self', 'from-code'); fs.mkdirSync(sd, { recursive: true });
+    const { readingKey } = await import('./eval.mjs');
+    const sd = path.join(home, 'round-trip', 'self', 'from-code');
+    fs.mkdirSync(sd, { recursive: true });
     for (const f of ['a', 'h']) fs.writeFileSync(path.join(sd, `${f}.json`), JSON.stringify({ asFigma: { component: f }, at: 'now' }));
     const ka = readingKey({ asFigma: { component: 'a' } }), kh = readingKey({ asFigma: { component: 'h' } });
     const r = () => ({ rows: [], combinations: 1 });
