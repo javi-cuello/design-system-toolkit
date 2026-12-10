@@ -253,7 +253,12 @@
       "source": "the kept probe (probe, probed); an unscripted probe on one library's own file, 2026-12-10: its code snippet's skeleton column (Button overflow) re-laid out in a clone keeps 0, 4, 142 (and 0, 142 with its first layer hidden), a fresh frame alike in every layout property the API reads lays the same layers at 0, 48, 230, and a clone of the file's legacy frame (Skeleton label) at 0, 4, 142",
       "on": "2026-12-10",
       "probe": "tools/component-contract/probes/space-between-overrun-stored-overlapped.mjs",
-      "refuses": false
+      "refuses": false,
+      "probed": {
+        "result": "holds: 48, 182 and 40 px children spaced between in a 182 px column sit at 0, 48, 230, stacked from the start; in a clone of the file's legacy frame \"Skeleton label\", at 0, 4, 142",
+        "figma": "126.13.4",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "fill-share-counts-inside-stroke",
@@ -262,7 +267,12 @@
       "source": "the kept probe (probe, probed); an unscripted probe on one library's own file, 2026-12-10: its content switcher's drawn row shared 159.75 ×3 and 160.75 (the right-hand item stroked right, not left), the same with that stroke's right weight set 0 shared 160 each, the library's own row cloned and resized shared 160 each, and the same four instances in a clone of the file's legacy frame (Skeleton label) 160 each",
       "on": "2026-12-10",
       "probe": "tools/component-contract/probes/fill-share-counts-inside-stroke.mjs",
-      "refuses": false
+      "refuses": false,
+      "probed": {
+        "result": "holds: four fills of a 640 px row, the last stroked inside right 1 and left 0, share 159.75, 159.75, 159.75, 160.75; in a clone of the file's legacy frame \"Skeleton label\", 160, 160, 160, 160",
+        "figma": "126.13.4",
+        "on": "2026-12-10"
+      }
     },
     {
       "id": "instance-text-keeps-stale-measure",
