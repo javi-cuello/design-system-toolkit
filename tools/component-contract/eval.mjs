@@ -1226,14 +1226,17 @@ export const figmaBase = (lines, set, onMain) => [...lines].reverse().find((l) =
    <library>/<component>) and one not drawn this round (`drawn`, a Set; a timeout or a refusal keeps its last reading,
    which is neither a flip nor the same). `now` is the draw's own line; `rowsOf(component)` gives its reading, { rows,
    left, stale }, for the said line. A base written before the sets cannot name a flip: said once, no failure.
-   → { flipped: [said line], notDrawn: [component], said: [line] }. Pure. */
+   What the base owed (`owed`: flipped or not drawn at its own draw) counts as the same there, so a flip stays named at
+   every later draw until it reads the same or a trailer excuses it. → { flipped: [said line], notDrawn: [component],
+   said: [line], owed: [component] (the line's own `owed`) }. Pure. */
 export function roundFlips(now, base, { excused = new Map(), drawn = null, rowsOf = () => null } = {}) {
   const set = now.set ? `the ${now.set} set` : 'the panel';
   if (!base) return { flipped: [], notDrawn: [], said: [`${now.library}: no Figma round of ${set} from origin/main to hold this one to`] };
   if (!Array.isArray(base.sameSet)) return { flipped: [], notDrawn: [], said: [`${now.library}: the last Figma round of ${set} from origin/main (${String(base.commit).slice(0, 8)}) recorded no sets, so it cannot name a flip`] };
-  const was = new Set([...base.sameSet, ...(base.setAsideSet || [])]), is = new Set([...(now.sameSet || []), ...(now.setAsideSet || [])]);
+  // (what the base still owed, a flip or a component not drawn then, is owed again until it reads the same: `owed`)
+  const was = new Set([...base.sameSet, ...(base.setAsideSet || []), ...(base.owed || [])]), is = new Set([...(now.sameSet || []), ...(now.setAsideSet || [])]);
   const gone = [...was].filter((c) => !is.has(c)).sort(byCodePoint);
-  const notDrawn = gone.filter((c) => drawn && !drawn.has(c)), flipped = [], said = [];
+  const notDrawn = gone.filter((c) => drawn && !drawn.has(c)), flipped = [], said = [], lost = [];
   for (const c of notDrawn) said.push(`not drawn: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, not drawn this round`);
   for (const c of gone.filter((x) => !notDrawn.includes(x))) {
     if (excused.has(`${now.library}/${c}`)) { said.push(`moved on purpose: ${now.library}/${c} (Figma-shape: ${excused.get(`${now.library}/${c}`)})`); continue; }
@@ -1241,9 +1244,10 @@ export function roundFlips(now, base, { excused = new Map(), drawn = null, rowsO
     // (the place most of its rows are at, its element and field: where to look first)
     const at = new Map(); for (const r of rows) if (r.at) at.set(r.at, (at.get(r.at) || 0) + 1);
     const top = [...at].sort((a, b) => b[1] - a[1] || byCodePoint(a[0], b[0]))[0];
+    lost.push(c);
     flipped.push(`flipped: ${now.library}/${c}: the same at ${String(base.commit).slice(0, 8)}, now ${rows.length} rows (${x.stale ? `stale: ${x.stale}` : top ? top[0] : x.skipped || 'no rows read'})`);
   }
-  return { flipped, notDrawn, said };
+  return { flipped, notDrawn, said, owed: [...lost, ...notDrawn].sort(byCodePoint) };
 }
 export const figmaRoundLines = (label, m, { commit, date, at, set = null, route = null }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map((l) => ({ ...l, at, ...(route && { route }), ...(set && { set, mechanisms: l.mechanisms.map(({ components, ...g }) => g) }) }));
 
@@ -2550,7 +2554,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // (each line held to the last round of its set from origin/main, read before this one is appended: roundFlips)
       let before = [];
       try { before = fs.readFileSync(roundsFile(where.projectDir), 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); } catch { /* none yet */ }
-      fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join(''));
       // (per library: the same, strictly where known, and the same with what the library holds back set aside, its rows by fact)
       const asideOf = (l) => { const r = Object.entries(l.setAsideRows || {}).sort(([a], [b]) => byCodePoint(a, b)); return `, ${l.setAside} with what the library holds back set aside${r.length ? ` (${r.map(([g, n]) => `${g} ${n}`).join(', ')})` : ''}`; };
       for (const l of lines) console.log(`round: ${l.library}: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}${l.partial ? ' (part of it: never a base or a reading)' : ''}, ${l.same} the same of ${l.of}${l.strictly == null ? '' : `, ${l.strictly} strictly`}${asideOf(l)} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
@@ -2566,8 +2569,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         }
         const r = roundFlips(l, base, { excused, drawn: drawnNow, rowsOf: (c) => figmaOf[c] });
         for (const x of [...r.said, ...r.flipped]) console.log(x);
+        if (r.owed && r.owed.length) l.owed = r.owed;
         if (r.flipped.length) { console.log(`${l.library}: ${r.flipped.length} component(s) the same at the last round are not now: fix the drawing or revert the change, or name a meant move in a Figma-shape trailer`); process.exitCode = 1; }
       }
+      // (appended once each line knows what it owes: a flipped round never becomes a base that forgets the flip)
+      fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join(''));
     } catch (e) { console.log(`round: no ledger line for the Figma leg (${String(e.message).split('\n')[0]})`); }
     process.exit();
   }

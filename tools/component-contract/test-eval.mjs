@@ -1163,6 +1163,12 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const { roundFlips, figmaBase } = await import('./eval.mjs');
   const onMain = (c) => c !== 'branch';
   const rounds = [{ leg: 'figma', commit: 'old', sameSet: ['z'] }, { leg: 'figma', commit: 'main1', sameSet: ['a', 'b'], setAsideSet: ['a', 'b', 'c'] }, { leg: 'figma', commit: 'main2', set: 'held-out', sameSet: ['h'] }, { leg: 'self', commit: 'main3', sameSet: [] }, { leg: 'figma', commit: 'branch', sameSet: [] }];
+  { const b = { library: 'lib', leg: 'figma', commit: 'main1', sameSet: ['a'], setAsideSet: ['a'] };
+    const one = roundFlips({ library: 'lib', sameSet: [], setAsideSet: [] }, { ...b, sameSet: ['a', 'b'], setAsideSet: ['a', 'b'] }, { drawn: new Set(['a']) });
+    const two = roundFlips({ library: 'lib', sameSet: ['a'], setAsideSet: ['a'] }, { ...b, owed: ['b', 'c'] }, { drawn: new Set(['a', 'b', 'c']) });
+    const three = roundFlips({ library: 'lib', sameSet: ['a', 'b', 'c'], setAsideSet: ['a', 'b', 'c'] }, { ...b, owed: ['b', 'c'] }, { drawn: new Set(['a', 'b', 'c']) });
+    ok('roundFlips: a flip and a component not drawn are owed by the line; a base\'s owed one still not the same flips again; once the same, nothing owed',
+      JSON.stringify(one.owed) === '["a","b"]' && two.flipped.length === 2 && JSON.stringify(two.owed) === '["b","c"]' && three.flipped.length === 0 && three.owed.length === 0, { one, two, three }); }
   ok('figmaBase: a draw of part of the set is never the base',
     figmaBase([...rounds, { leg: 'figma', commit: 'main9', partial: true, sameSet: [] }], null, onMain).commit === 'main1');
   ok('figmaBase: the last Figma round of the same set from origin/main; a branch\'s line and another set\'s never',
