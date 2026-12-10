@@ -36,6 +36,7 @@ The skills follow the Agent Skills format. Claude Code, GitHub Copilot (VS Code 
 | [figma-component-pass](figma-component-pass/SKILL.md) | Runs the audit, properties table and descriptions on one component, in order. |
 | [figma-component-descriptions](figma-component-descriptions/SKILL.md) | Writes and applies component descriptions in the house structure. |
 | [figma-properties-table](figma-properties-table/SKILL.md) | Inserts a Properties table documenting every axis, boolean, swap and slot. |
+| [figma-prose-spacing](figma-prose-spacing/SKILL.md) | Sets each prose block's space-above variant (e.g. After) from the element above it, from the project's settings. |
 | [figma-doc-generator](figma-doc-generator/SKILL.md) | Generates documentation pages that mirror variable collections, effects and text styles. |
 | [figma-tokens-examples](figma-tokens-examples/SKILL.md) | Builds or repairs the tokens-mapping example tables on a page. |
 | [figma-contrast-matrix](figma-contrast-matrix/SKILL.md) | Fills a WCAG contrast-ratio grid between colour-scale steps. |

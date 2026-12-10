@@ -342,6 +342,7 @@
       "modes": "how each multi-mode collection's modes switch on a page, by Figma collection name: `colorScheme` ({ light, dark }: the mode the system's colour scheme picks when nothing is chosen) or `breakpoints` ({ mode: breakpoint name, the base mode null }); a collection with neither switches by its attribute only. Absent for a collection, a Light/Dark or Mobile/Tablet/Desktop one is read by those names and the build says it guessed (tools/tokens/build-tokens.mjs switchesOf; project)"
     },
     "components": {
+      "prose": "the prose components a long-form article is built from and the variant that spaces them: `axis` (the variant property, After), `first` (its option on a stack's first child) `after` (each prose set by name, and the option an instance takes with that set straight above it) and, optionally, `levels` (a heading set's level, for sets not named h1 to h6); no house default (figma-prose-spacing)",
       "elements": "the native element each component is drawn in, by component name: `{ \"Icon button\": \"button\", \"Split button\": null }` (null for a box); absent, one whose own name has the word Button is a <button> by its name, said as a guess (to-code controlOf)",
       "descriptionPlaceholder": "regular expression for a description that is a placeholder (figma-standard rule 25)",
       "minDescription": "fewest characters a real description has (figma-standard rule 25)",

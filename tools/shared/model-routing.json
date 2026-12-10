@@ -262,6 +262,22 @@
   },
   {
     "keys": [
+      "figma-prose-spacing"
+    ],
+    "task": "Article spacing from prose components (each block's space-above variant)",
+    "skills": [
+      "figma-prose-spacing"
+    ],
+    "model": "Sonnet",
+    "effort": "Low",
+    "agent": {
+      "model": "sonnet",
+      "effort": "low"
+    },
+    "why": "One fixed script sets the variants and lists the problems; what is left is reading them back"
+  },
+  {
+    "keys": [
       "figma-screens-audit"
     ],
     "task": "Screens audit (detaches, hand-drawn layers, component use on a product file)",
