@@ -207,6 +207,7 @@ Variant axes, `State=Rest|Hover|Focus|Press`, `Disabled=True` and an axis named 
 
 **What good looks like**
 - [weak] An axis that differs in kind, not appearance, is a separate component.
+- [moderate] **A set may leave combinations out; no system read documents leaving out ones the code allows.** Figma: "You don't need to have a component for every possible combination of properties and values" ([Create and use variants](https://help.figma.com/hc/en-us/articles/360056440594-Create-and-use-variants)); what an instance does when switched to a missing combination is not in Figma's help or the plugin API's `setProperties` docs. The cuts found mirror a restriction in code: Carbon's Code Connect folds Expressive into Size because the code says it "only applies to the large/default button size", and `isSelected` "only applies to the icon only Ghost variant" ([`Button.tsx`](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Button/Button.tsx)). Polaris keeps its kit to what the code has ([Figma UI kit contributing](https://github.com/Shopify/polaris/blob/main/polaris.shopify.com/content/contributing/figma-ui-kit.mdx)). So a combination the code renders but a design never needs (an empty section's heading order, say) is left out as a project's recorded choice, not as impossible.
 
 **How**
 - [required] `Size=sm|md|lg`, `Appearance=primary|outline` → `size="sm"`, `appearance="primary"`, selected as `[size=sm]`. The default value is the bare element (code-standard rule 9).
@@ -229,7 +230,7 @@ Variant axes, `State=Rest|Hover|Focus|Press`, `Disabled=True` and an axis named 
 - *Script:* `tools/css-lint/check.mjs` gates "a state is a pseudo-class, disabled the control's own" (code-standard rule 9) and "no presentational attribute as a variant" (code-standard rule 10); the parity run measures every variant the set declares or names it (code-standard rule 33).
 - *Judgement:* for each axis, does it change appearance or kind, and is it something the template may decide or something only the control knows?
 
-**Sources:** WHATWG as linked; W3C *Using ARIA* (cited in [candidates.md](candidates.md)) for preferring native states.
+**Sources:** Figma's help, Carbon and Polaris as linked, read 2026-12-10; the Figma grids of Carbon, Material 3, Atlassian, Primer, USWDS and Figma's Simple Design System were not read (community files refuse a script; Code Connect files show the axes, not which combinations exist). WHATWG as linked; W3C *Using ARIA* (cited in [candidates.md](candidates.md)) for preferring native states.
 
 ## States the design lacks
 
