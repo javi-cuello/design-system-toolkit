@@ -1582,23 +1582,6 @@
   },
   {
    "date": "2026-12-05",
-   "reason": "stage S1: no test reads a variant or a prop added or removed in Figma through the snapshot into the official contract yet",
-   "cells": [
-    "figma:add-variant",
-    "figma:remove-variant",
-    "figma:add-prop",
-    "figma:remove-prop"
-   ]
-  },
-  {
-   "date": "2026-12-05",
-   "reason": "stage S1: no test drives a re-snapshot of a changed library through to the contracts and the code it feeds",
-   "cells": [
-    "library:update"
-   ]
-  },
-  {
-   "date": "2026-12-05",
    "reason": "stage S4b: a contract-start change does not yet propagate to Figma and code; rename and delete have no editor action",
    "cells": [
     "contract:create",
@@ -1745,6 +1728,30 @@
    "measure": "node tools/contract-editor/test-serve.mjs --count",
    "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
   },
+  "figma:add-variant": {
+   "rule": "toolkit-standard §D 5",
+   "test": "tools/component-contract/test-resnapshot.mjs \"a Size value added in Figma, snapshotted again, is in the official contract: the value, its variant layer, the default kept, and nothing else\"",
+   "measure": "node tools/component-contract/test-resnapshot.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
+  },
+  "figma:remove-variant": {
+   "rule": "toolkit-standard §D 5",
+   "test": "tools/component-contract/test-resnapshot.mjs \"a Size value removed in Figma is gone from the official contract, its variant layer with it, and nothing else moved\"",
+   "measure": "node tools/component-contract/test-resnapshot.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
+  },
+  "figma:add-prop": {
+   "rule": "toolkit-standard §D 5",
+   "test": "tools/component-contract/test-resnapshot.mjs \"a ${p.kind} property added in Figma is in the official contract with its default and what it drives, and nothing else moved\"",
+   "measure": "node tools/component-contract/test-resnapshot.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
+  },
+  "figma:remove-prop": {
+   "rule": "toolkit-standard §D 5",
+   "test": "tools/component-contract/test-resnapshot.mjs \"a ${p.kind} property removed in Figma is gone from the official contract, and nothing else moved\"",
+   "measure": "node tools/component-contract/test-resnapshot.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
+  },
   "figma:rename": {
    "rule": "toolkit-standard §D 5",
    "test": "tools/component-contract/test-official.mjs \"a component renamed in Figma keeps its official contract, by its key\"",
@@ -1852,6 +1859,12 @@
    "test": "tools/contract-editor/test-serve.mjs \"a part removed from the anatomy is gone from the official contract\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
    "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+  },
+  "library:update": {
+   "rule": "toolkit-standard §D 23",
+   "test": "tools/component-contract/test-resnapshot.mjs \"to-code --check reports the sheet stale before it is regenerated\"",
+   "measure": "node tools/component-contract/test-resnapshot.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
   }
  }
 }
