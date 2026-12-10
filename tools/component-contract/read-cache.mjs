@@ -55,8 +55,9 @@ export const pageCodeFiles = () => [path.join(HERE, '..', 'shared', 'cdp.mjs'), 
 /* A page's key: its served files (a font's by its bytes), the Chrome it runs in (its major: a release within one lays
    text out alike, an assumption, not measured), the system, the locale and time zone it is pinned to (`env`) and the
    node code that drives it (`code`: pageCodeFiles' contents and whatever else the caller renders with). No font
-   installed here is in it: the reader serves the project's faces and refuses any text they do not draw, a character
-   that would fall through to another face included (site.mjs facesMissing). Not in it either: on Linux, how the text
+   installed here is in it: the reader serves the project's faces and refuses any text they do not draw, save a
+   character no served face has a glyph for (site.mjs facesMissing `lacks`), which the system's fallback face draws: that
+   face is the system's (`system`), and a font installed by hand that takes the fallback over is not in the key. Not in it either: on Linux, how the text
    is rasterised (hinting, antialiasing, subpixel positioning) follows the machine's fontconfig settings, unread here. */
 export function pageKey({ files, chrome, system, code, env = '' }) {
   const served = Object.keys(files).sort().map((f) => `${f}\0${Buffer.isBuffer(files[f]) ? hash(files[f].toString('base64')) : files[f]}`).join('\0');

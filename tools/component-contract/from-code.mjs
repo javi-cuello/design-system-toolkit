@@ -107,6 +107,8 @@ export function showsNothing(value, others, at) {
   return others.some((o) => Object.keys(at(o)).some((id) => !here.has(id)));
 }
 export const slotMark = (code) => `slot·${code}·here`;
+/* Whether a text is a slot's stand-in (slotMark): the reader's own words, never the project's text. */
+export const isSlotMark = (text) => /^slot·[^·]+·here$/.test(text);
 /* A paired element's path without its positions: its anchor (the path's first step, a class of its own) and its own tag,
    any depth apart. The path is taken from one render, so a prop that adds a wrapper between them (a label wrapped in a
    stack where an info icon is set, report 40323c22) loses it; this finds it again, where it alone matches. Null where
@@ -3534,7 +3536,9 @@ async function selfSource(project, name, { second = false } = {}) {
     // (those of them the page draws as their pseudo-class does, drawnAsSeen: one question of the rendered page's, kept by
     // the read cache as any other)
     seenAs: (targets) => (src.cache ? src.cache.step('drawn-as', `${drawnAsSeen}\0${JSON.stringify(targets)}`, (t) => drawnAsSeen(t, targets)) : drawnAsSeen(src.tab, targets)),
-    render: (all) => src.draw(planOf(all)),
+    // (each render's glyphs the project's faces lack, gathered for the reading's notes: draw sets them)
+    lacking: new Set(),
+    render: async (all) => { await src.draw(planOf(all)); for (const x of src.lacks) src.lacking.add(x); },
     // a render as planned (selfPlan): the args the story is given, the pointer state forced and the placed components
     // forced with it
     async draw({ args, at, also }) {
@@ -3567,7 +3571,9 @@ async function selfSource(project, name, { second = false } = {}) {
         await H.settled(tab, what); }
       const { missed } = await forceAt(tab, at, also);
       // (asked with the state held: a pointer state's rules can set another family)
-      const unserved = await facesMissing(tab, container, faces);
+      const unserved = await facesMissing(tab, container, faces, { own: isSlotMark });
+      // (a glyph the project's faces lack is the project's, said on the reading, never refused: site.mjs facesMissing)
+      src.lacks = unserved.lacks;
       // (a finding about the project's faces, exit 3, not a broken run: fonts are per component, and no number of them stops a run)
       if (unserved.length) throw Object.assign(new Error(`${name}: text the project's faces do not draw (an @font-face with a url() in a stylesheet snapshot.config.json's paths.stylesheets names, or, with none listed, in the stylesheet the site serves: styles.compiled, else its sass build's output), so not measured in this machine's: ${unserved.join('; ')}`), { refusal: true, kind: 'faces-unserved' });
       for (const { selector } of also) { const t = forwardTried.get(selector) || { tried: 0, hit: 0 }; t.tried++; if (!missed.includes(selector)) t.hit++; forwardTried.set(selector, t); }
@@ -3595,7 +3601,8 @@ async function selfSource(project, name, { second = false } = {}) {
   const rec = recorder({ key, live, pool: (o) => Array.isArray(o.cssProperties) });
   const draw = src.draw, close = src.close;
   // each render kept by what it draws (selfPlan), so a contract change that alters it misses
-  src.render = cachedRender(rec, planOf, draw);
+  // (and what it lacks a question kept with it: a render the cache answers is never drawn, so draw sets nothing then)
+  src.render = async (all) => { await cachedRender(rec, planOf, draw)(all); for (const x of await rec.step('faces-lack', '', () => src.lacks)) src.lacking.add(x); };
   src.tab = { evaluate: (expr) => rec.step('eval', expr, (t) => t.evaluate(expr)), send: (method, params) => rec.send(method, params) };
   src.cache = rec;
   src.close = async () => { await rec.close(); await close(); };
@@ -5807,6 +5814,9 @@ async function main() {
     const propsCompare = figmaContract ? compareProps(figmaContract, side.map, side.code, side.framework, side.fw || {}) : [];
     // a check that read nothing the layers were not built from cannot fail: said, not passed
     const heldOut = readBeyond;
+    // (a glyph the project's faces lack, drawn in a face of this machine's: the project's fact, said; the sizes of the text
+    // around it are this machine's face's)
+    for (const x of L.lacking || []) { const said = `a glyph the project's faces lack, so drawn in this machine's face, and the text around it sized by that face: ${x}`; if (!notes.includes(said)) notes.push(said); }
     const report = { at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), ...(figmaContract && { of: (await import('./official.mjs')).hashOf(figmaContract) }), chrome: (await import('../shared/cdp.mjs')).chromeMajor(), ...(!L.self && READER && { reader: READER }),
       // (the combinations left unread, as a number: none now, every one the design draws is read; eval.mjs holds any predicted)
       unread: 0, selfCheck: bad.length ? { notRebuilt: bad } : heldOut ? `every render rebuilt, ${heldOut} combination(s) of four props or more among them, each read: ${heldOut - fourLayers} rebuilt by the layers, ${fourLayers} kept as layers of their own, each from one read` : 'every render rebuilt, but fewer than four props vary: nothing was left unread to check the layers against',

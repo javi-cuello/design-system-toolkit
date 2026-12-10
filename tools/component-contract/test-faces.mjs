@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { projectFaces, facesOf, facesMissing, fontNames, serveSite } from './site.mjs';
+import { projectFaces, facesOf, facesMissing, fontNames, cmapCovers, serveSite } from './site.mjs';
 import { face, wrap, collection } from './fixtures/face.mjs';
 import { findChrome, launch, pool, navigate, call, waitFor } from '../shared/cdp.mjs';
 
@@ -30,6 +30,8 @@ fs.writeFileSync(path.join(dir, 'type', 'inst.woff2'), wrap(face('Synthetic Inst
 fs.writeFileSync(path.join(dir, 'type', 'duo400.ttf'), face('Synthetic Duo'));
 fs.writeFileSync(path.join(dir, 'type', 'duo700.ttf'), face('Synthetic Duo', { weight: 700 }));
 fs.writeFileSync(path.join(dir, 'type', 'broken.woff2'), 'not a font');
+// (a face whose names and cmap read, but whose head table's magic number is wrong, so Chrome's font sanitiser refuses it)
+{ const r = face('Synthetic Reject'), h = Array.from({ length: r.readUInt16BE(4) }, (_, i) => 12 + 16 * i).find((o) => r.toString('latin1', o, o + 4) === 'head'); r.writeUInt32BE(0, r.readUInt32BE(h + 8) + 12); fs.writeFileSync(path.join(dir, 'type', 'reject.ttf'), r); }
 fs.writeFileSync(path.join(dir, 'type', 'pair.ttc'), collection(face('Synthetic Pair'), face('Synthetic Second', { weight: 700 })));
 fs.writeFileSync(path.join(dir, 'public', 'f', 'wide.ttf'), face('Synthetic Wide', { advance: 1000 }));
 fs.writeFileSync(path.join(base, 'outside.ttf'), face('Synthetic Wide'));
@@ -119,6 +121,26 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
     said.every((x) => [...x.family].join() === 'Synthetic Named' && [...x.ps].join() === 'SyntheticNamed-600') && fontNames(Buffer.from('not a font')) === null, JSON.stringify(said.map((x) => [[...x.family], [...x.ps]])));
 }
 
+// the characters a font file has a glyph for, from its cmap: what tells a glyph the project's faces lack (a project's
+// fact) from text its faces should have drawn
+{
+  const ttf = face('Synthetic Cover', { cover: [[0x61, 0x7a]] }), said = [ttf, wrap(ttf, 'woff'), wrap(ttf, 'woff2')].map((b) => fontNames(b));
+  ok('a font file\'s cmap says which characters it draws, read from TrueType, WOFF and WOFF2 alike', said.every((x) => x.covers && x.covers(0x61) && x.covers(0x7a) && !x.covers(0x25cf) && !x.covers(0x41)));
+  // (format 4, segments: a run by delta, a run by the glyph array with a 0 in it, and the closing 0xFFFF segment)
+  const f4 = Buffer.alloc(16 + 4 * 2 * 3 + 2 * 2); const w = (o, ...v) => v.forEach((x, i) => f4.writeUInt16BE(x & 0xffff, o + 2 * i));
+  w(0, 4, f4.length, 0, 6); w(14, 0x42, 0x2001, 0xffff); w(22, 0x41, 0x2000, 0xffff); w(28, 10, 0, 1); w(34, 0, 4, 0); w(40, 7, 0);
+  const c4 = Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 3, 0, 1, 0, 0, 0, 12]), f4]);
+  const g = cmapCovers(c4);
+  ok('a format 4 cmap: a segment by delta draws its run, one by the glyph array draws where the array is not 0', g(0x41) && g(0x42) && g(0x2000) && !g(0x2001) && !g(0x43) && !g(0x25cf));
+  // (format 12, groups each a run of glyphs from its first)
+  const c12 = Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 3, 0, 10, 0, 0, 0, 12]), Buffer.from([0, 12, 0, 0, 0, 0, 0, 28, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0x25, 0xcf, 0, 0, 0x25, 0xd0, 0, 0, 0, 5])]);
+  ok('a format 12 cmap draws each group\'s run', cmapCovers(c12)(0x25cf) && cmapCovers(c12)(0x25d0) && !cmapCovers(c12)(0x25d1));
+  { const bad = Buffer.from(ttf), n = Array.from({ length: bad.readUInt16BE(4) }, (_, i) => 12 + 16 * i).find((o) => bad.toString('latin1', o, o + 4) === 'cmap'); bad.writeUInt16BE(0xffff, bad.readUInt32BE(n + 8) + 2);
+    let r = null; try { r = fontNames(bad); } catch (e) { r = e.message; }
+    ok('a cmap whose subtables run past its end leaves the names read and says nothing of the characters (covers null)', r && typeof r === 'object' && r.covers === null && [...r.family].join() === 'Synthetic Cover', JSON.stringify(r && r.family ? [...r.family] : r)); }
+  ok('a cmap with no Unicode subtable, or none of a format read, says nothing (null)', cmapCovers(Buffer.from([0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 12, 0, 6, 0, 6, 0, 0])) === null);
+}
+
 // a variable face's names: its PostScript name, its variations prefix and its named instances'
 {
   const v = fontNames(face('Synthetic Flex', { axes: [['wght', 100, 400, 900]], prefix: 'SyntheticFlexVar' }));
@@ -151,6 +173,7 @@ if (!fs.existsSync(findChrome())) console.log('skip: no Chrome for the rendered 
 else {
   const more = projectFaces([sheet('more.css', [
     '@font-face { font-family: "Synthetic Broken"; src: url(type/broken.woff2) format("woff2"); }',
+    '@font-face { font-family: "Synthetic Reject"; src: url(type/reject.ttf); }',
     '@font-face { font-family: "Synthetic Subset"; src: url(type/subset.ttf); }',
     '@font-face { font-family: "Synthetic Euro"; src: url(type/euro.ttf); }',
     '@font-face { font-family: "Synthetic Slant"; font-style: oblique 0deg 20deg; src: url(type/wide.ttf); }',
@@ -202,10 +225,24 @@ else {
       // 2026-12-01: either is the served face)
       const want = process.platform === 'darwin' ? 'SyntheticInst-400_Semi-Bold' : 'SyntheticInst-400';
       ok(`a variable face drawn at a named instance with no PostScript name of its own is the served face, Chrome naming it ${want}`, m.length === 0 && named.includes(want), JSON.stringify([m, named])); }
+    // a character no face the project serves for the text has a glyph for is the project's fact: Chrome draws it in a face
+    // of the machine's, as CSS Fonts 4 §5.2 has every browser do (system font fallback), and it is said so, apart
+    // (lacks), never refused as a face the page failed to serve
     m = await draw('<span style="font-family:\'Synthetic Subset\'">é</span>');
-    ok('an accented letter a subset face cannot draw is named with the machine\'s face that drew it', said(m, /^.+: not a face the project serves, drew \d+ glyphs? in span "e\u0301", asked for /), JSON.stringify(m));
+    ok('an accent a subset face has no glyph for is said as a glyph the project\'s faces lack, not refused', m.length === 0 && said(m.lacks, /^.+: drew \d+ glyphs? in span "e\u0301", where no face the project serves of "Synthetic Subset" has a glyph for "\u0301" \(U\+0301\)$/), JSON.stringify([m, m.lacks]));
     m = await draw('<span style="font-family:\'Synthetic Wide\'">a❤️</span>');
-    ok('an emoji is named: the system\'s emoji font drew it', said(m, /: not a face the project serves, drew \d+ glyphs? in span/), JSON.stringify(m));
+    ok('an emoji is said as a glyph the faces lack (the system\'s emoji font drew it), its variation selector no character of its own', m.length === 0 && said(m.lacks, /: drew \d+ glyphs? in span "a❤️", where no face the project serves of "Synthetic Wide" has a glyph for "❤" \(U\+2764\)$/), JSON.stringify([m, m.lacks]));
+    m = await draw('<span style="font-family:\'Synthetic Wide\'">ab ● ●</span>');
+    ok('a password\'s dot the face lacks is said once, the letters and spaces it has no lack', m.length === 0 && said(m.lacks, /: drew \d+ glyphs? in span "ab ● ●", where no face the project serves of "Synthetic Wide" has a glyph for "●" \(U\+25CF\)$/), JSON.stringify([m, m.lacks]));
+    m = await draw('<span style="font-family:\'Synthetic Reject\'">ab ●</span>');
+    ok('a stack whose served face drew nothing (Chrome refused its file) is refused as before, though the text holds a glyph the faces lack', m.length >= 1 && m.lacks.length === 0, JSON.stringify([m, m.lacks]));
+    m = await draw('<input type="password" value="●●" style="font-family:\'Synthetic Wide\'">');
+    ok('a masked field draws its mask, not its value: never excused by its value\'s characters', m.lacks.length === 0, JSON.stringify([m, m.lacks]));
+    { await call(tab, () => { document.getElementById('stage').innerHTML = '<div style="font-family:\'Synthetic Absent\'">slot·content·here</div><b style="font-family:\'Synthetic Absent\'">x</b>'; return document.fonts.ready.then(() => 1); });
+      const own = await facesMissing(tab, '#stage', served, { own: (t) => t === 'slot·content·here' });
+      ok('text the reader says is its own (a slot\'s stand-in) is passed over; the project\'s beside it is not', own.length === 1 && /drew 1 glyph in b "x"/.test(own[0]), JSON.stringify(own)); }
+    m = await draw('<span style="font-family:\'Synthetic Absent\'">●</span>');
+    ok('a character in a family the project serves no face of is refused as before: no served face to lack it', said(m, /: not a face the project serves, drew 1 glyph in span "●", asked for /) && m.lacks.length === 0, JSON.stringify([m, m.lacks]));
     m = await draw('<style>#fl::first-line { font-family: serif }</style><p id="fl" style="font-family:\'Synthetic Wide\'">ab</p>');
     ok('a ::first-line in the machine\'s serif is named, though no node is its own', said(m, /: not a face the project serves, drew 2 glyphs in p "ab", asked for /), JSON.stringify(m));
     m = await draw('<div style="width: 30px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 10px \'Synthetic Subset\'">abcdefghij</div>');

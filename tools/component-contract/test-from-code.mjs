@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, metOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, metOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -747,6 +747,7 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
 ok('a paired path without its positions keeps its anchor and its own tag, any depth apart', looseSelector('body .MuiFormControl-root > div > div:nth-of-type(1) > label') === 'body .MuiFormControl-root label');
 ok('…and a path of one step has none to drop', looseSelector('#storybook-root .MuiButton-root') === null);
 ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark('children') !== slotMark('footer') && !/\s/.test(slotMark('children')));
+ok('a slot\'s stand-in is known for the reader\'s own words (its faces never asked of the project), and no other text is', isSlotMark(slotMark('content')) && !isSlotMark('slot content here') && !isSlotMark(`${slotMark('a')} b`));
 
 // another component's instance: its words are the props that put words in its texts, a word one for one
 {
@@ -2601,6 +2602,32 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'tag', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
       ok('the self leg refuses text the project\'s faces do not draw as a finding: exit 3, its kind last (faces-unserved)', r.status === 3 && /faces do not draw.*\[refused: faces-unserved\]\s*$/.test(r.stderr), JSON.stringify([r.status, r.stderr.slice(-400)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// (2026-12-10: a glyph the project's served face lacks, a password field's "●" in carbon's IBM Plex Sans, refused the whole
+// component as faces-unserved, so the self leg read twice came back 39 of 40: the project's fact is read and said on the
+// reading, the same whether the page drew it or the read cache answered)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'faces-lack-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n');
+    put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(comps, 'tag', 'contract.json'), { contract: 1, component: 'Tag', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, background: '#000000' }, label: { kind: 'text', parent: 'root', content: 'Tag ●', typography: 'literal 12/16 regular Kit Sans' } }, variants: [{ when: { on: true }, set: { 'root.background': '#ff0000' } }] });
+    put(path.join(comps, 'tag', 'figma.json'), { name: 'Tag', id: '1:2', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k2', default: { name: 'On=False', type: 'COMPONENT', children: [{ name: 'Label', type: 'TEXT', characters: 'Tag ●' }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a glyph the project\'s face lacks in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'tag.json');
+      const read = (cache) => { const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'tag', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_LOCK_DIR: path.join(home, 'lock'), TOOLKIT_READ_CACHE: cache } }); const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null; fs.rmSync(out, { force: true }); return { r, notes: ((j && j.notes) || []).filter((x) => /glyph the project's faces lack/.test(x)) }; };
+      const live = read('off'), first = read('on'), kept = read('on');
+      ok('a glyph the project\'s served face lacks is read, not refused, and said on the reading by the character it lacks', live.r.status === 0 && live.notes.length === 1 && /no face the project serves of .*Kit Sans.* has a glyph for "●" \(U\+25CF\)/.test(live.notes[0]), JSON.stringify([live.r.status, live.notes, live.r.stderr.slice(-400)]));
+      ok('…said the same where the read cache answered the render and the page never drew it', first.r.status === 0 && kept.r.status === 0 && /0 combination\(s\) asked of the page/.test(kept.r.stdout) && JSON.stringify(kept.notes) === JSON.stringify(live.notes) && JSON.stringify(first.notes) === JSON.stringify(live.notes), JSON.stringify([first.notes, kept.notes, kept.r.stdout.slice(-300)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }

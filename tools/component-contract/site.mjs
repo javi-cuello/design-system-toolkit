@@ -285,10 +285,44 @@ export const facesOf = (where) => {
   return projectFaces(sheets, { root: where.repo || path.dirname(where.projectDir), publicDir: typeof where.paths.public === 'string' ? where.paths.public : null, served });
 };
 
+/* Which characters a font's cmap table gives a glyph: a function of a code point, true where a Unicode subtable (platform
+   0, or Windows' encodings 1 and 10) of format 4, 12 or 13 maps it to a glyph other than 0 (.notdef); null where the
+   table has no such subtable, so nothing is known (OpenType cmap,
+   https://learn.microsoft.com/en-us/typography/opentype/spec/cmap). Tested by test-faces.mjs. */
+export function cmapCovers(cmap) {
+  const cut = (at, len) => { if (at < 0 || at + len > cmap.length) throw new Error(`the cmap runs past its end (${at}+${len} of ${cmap.length} bytes)`); return cmap.subarray(at, at + len); };
+  const subs = [];
+  for (let i = 0, o = 4; i < cut(0, 4).readUInt16BE(2); i++, o += 8) {
+    const r = cut(o, 8), platform = r.readUInt16BE(0), encoding = r.readUInt16BE(2), at = r.readUInt32BE(4);
+    if (!(platform === 0 || (platform === 3 && (encoding === 1 || encoding === 10)))) continue;
+    const format = cut(at, 2).readUInt16BE(0);
+    if (format === 4) {
+      const seg = cut(at, 14).readUInt16BE(6) / 2, u = (k, i2) => cut(at + 14 + (k * seg + (k ? 1 : 0)) * 2 + i2 * 2, 2).readUInt16BE(0);
+      // (endCode, startCode, idDelta, idRangeOffset, each segCount long, a pad after endCode; a range offset counts from its own place)
+      subs.push((cp) => {
+        if (cp > 0xffff) return false;
+        for (let i2 = 0; i2 < seg; i2++) {
+          if (cp > u(0, i2)) continue;
+          if (cp < u(1, i2)) return false;
+          const off = u(3, i2), delta = u(2, i2);
+          if (!off) return ((cp + delta) & 0xffff) !== 0;
+          const g = cut(at + 14 + (3 * seg + 1) * 2 + i2 * 2 + off + 2 * (cp - u(1, i2)), 2).readUInt16BE(0);
+          return g !== 0 && ((g + delta) & 0xffff) !== 0;
+        }
+        return false;
+      });
+    } else if (format === 12 || format === 13) {
+      const n = cut(at, 16).readUInt32BE(12), groups = Array.from({ length: n }, (_, k) => { const g = cut(at + 16 + 12 * k, 12); return [g.readUInt32BE(0), g.readUInt32BE(4), g.readUInt32BE(8)]; });
+      subs.push((cp) => groups.some(([a, b, g]) => cp >= a && cp <= b && (format === 13 ? g : g + cp - a) !== 0));
+    }
+  }
+  return subs.length ? (cp) => subs.some((f) => f(cp)) : null;
+}
+
 /* The names a font file gives itself, as Chrome reports a web font that drew (CSS.getPlatformFontsForNode's familyName
    and postScriptName): its family (name IDs 1 and 16), its PostScript names (6; and for a variable font, one with an
    fvar table, the variations prefix, 25, and each named instance's), each named instance's subfamily (`instances`), its
-   axes' tags (`axes`), and whether it is variable, from a TrueType or
+   axes' tags (`axes`), whether it is variable, and which characters it has a glyph for (`covers`, cmapCovers), from a TrueType or
    OpenType file, a WOFF (each table deflated) or a WOFF2 (one Brotli stream; name and fvar are never transformed, W3C
    WOFF2 §5); null for a file that is none of these, or a WOFF2 collection. Of a TrueType or OpenType collection
    (.ttc, .otc, header version 1.0 or 2.0) its first font's alone: the one Chrome draws from a collection served by
@@ -303,26 +337,26 @@ export function fontNames(buf) {
   if (tag === 'wOFF') {
     for (let i = 0, o = 44; i < buf.readUInt16BE(12); i++, o += 20) {
       const t = buf.toString('latin1', o, o + 4), len = buf.readUInt32BE(o + 8), orig = buf.readUInt32BE(o + 12);
-      if (t === 'name' || t === 'fvar') tables[t] = len < orig ? zlib.inflateSync(cut(buf, buf.readUInt32BE(o + 4), len), { maxOutputLength: orig }) : cut(buf, buf.readUInt32BE(o + 4), len);
+      if (t === 'name' || t === 'fvar' || t === 'cmap') tables[t] = len < orig ? zlib.inflateSync(cut(buf, buf.readUInt32BE(o + 4), len), { maxOutputLength: orig }) : cut(buf, buf.readUInt32BE(o + 4), len);
     }
   } else if (tag === 'wOF2') {
     if (buf.toString('latin1', 4, 8) === 'ttcf') return null;
     let o = 48;
     const base128 = () => { let v = 0, b; do { b = cut(buf, o++, 1)[0]; v = v * 128 + (b & 127); } while (b & 128); return v; };
     const list = Array.from({ length: buf.readUInt16BE(12) }, () => {
-      const flags = cut(buf, o++, 1)[0], known = flags & 63, t = known === 63 ? cut(buf, (o += 4) - 4, 4).toString('latin1') : ({ 5: 'name', 10: 'glyf', 11: 'loca', 47: 'fvar' })[known] || '';
+      const flags = cut(buf, o++, 1)[0], known = flags & 63, t = known === 63 ? cut(buf, (o += 4) - 4, 4).toString('latin1') : ({ 0: 'cmap', 5: 'name', 10: 'glyf', 11: 'loca', 47: 'fvar' })[known] || '';
       const orig = base128(), v = flags >> 6, transformed = t === 'glyf' || t === 'loca' ? v !== 3 : v !== 0;
       return { t, len: transformed ? base128() : orig };
     });
     const total = list.reduce((n, x) => n + x.len, 0), data = zlib.brotliDecompressSync(cut(buf, o, buf.readUInt32BE(20)), { maxOutputLength: Math.min(total, buf.readUInt32BE(16)) });
     let at = 0;
-    for (const x of list) { if (x.t === 'name' || x.t === 'fvar') tables[x.t] = cut(data, at, x.len); at += x.len; }
+    for (const x of list) { if (x.t === 'name' || x.t === 'fvar' || x.t === 'cmap') tables[x.t] = cut(data, at, x.len); at += x.len; }
   } else if (tag === '\0\x01\0\0' || tag === 'OTTO' || tag === 'true' || tag === 'ttcf') {
     // (a collection's first font: its table directory at the header's first offset, its tables' offsets from the file's
     // start; a header of another version than 1.0 or 2.0, or a first font that is no TrueType or OpenType font, is none)
     const d = tag !== 'ttcf' ? 0 : ![0x10000, 0x20000].includes(cut(buf, 4, 4).readUInt32BE(0)) || !cut(buf, 8, 4).readUInt32BE(0) ? -1 : cut(buf, 12, 4).readUInt32BE(0);
     if (d < 0 || !['\0\x01\0\0', 'OTTO', 'true'].includes(cut(buf, d, 4).toString('latin1'))) return null;
-    for (let i = 0, o = d + 12; i < cut(buf, d, 12).readUInt16BE(4); i++, o += 16) { const t = cut(buf, o, 16).toString('latin1', 0, 4); if (t === 'name' || t === 'fvar') tables[t] = cut(buf, buf.readUInt32BE(o + 8), buf.readUInt32BE(o + 12)); }
+    for (let i = 0, o = d + 12; i < cut(buf, d, 12).readUInt16BE(4); i++, o += 16) { const t = cut(buf, o, 16).toString('latin1', 0, 4); if (t === 'name' || t === 'fvar' || t === 'cmap') tables[t] = cut(buf, buf.readUInt32BE(o + 8), buf.readUInt32BE(o + 12)); }
   } else return null;
   const name = tables.name;
   if (!name) return null;
@@ -335,7 +369,9 @@ export function fontNames(buf) {
     byId.get(id).add(wide ? Buffer.from(raw).swap16().toString('utf16le') : raw.toString('latin1'));
   }
   const of = (...ids) => new Set(ids.flatMap((id) => [...(byId.get(id) || [])]));
-  const names = { family: of(1, 16), ps: of(6), variable: !!tables.fvar, axes: [], instances: new Set() };
+  const names = { family: of(1, 16), ps: of(6), variable: !!tables.fvar, axes: [], instances: new Set(), covers: null };
+  // (a cmap that cannot be read says nothing of its characters, never fails the names read before it)
+  try { names.covers = tables.cmap ? cmapCovers(tables.cmap) : null; } catch { names.covers = null; }
   if (tables.fvar) {
     // (fvar: its axes, then its instances, each a PostScript name ID after its coordinates where the record has room)
     const f = tables.fvar, axesAt = f.readUInt16BE(4), axes = f.readUInt16BE(8), axisSize = f.readUInt16BE(10), count = f.readUInt16BE(12), size = f.readUInt16BE(14);
@@ -371,8 +407,15 @@ export function fontNames(buf) {
    of them fitting is a face the browser made up; some fitting and some not, none traced, or a file of no known names
    beside another, is refused as not known. A stack that starts with a generic family is named. Not seen: a served face
    drawing its .notdef (tofu) for a character it lacks. Runs on the page as it stands, a forced state held. Takes the
-   tab (cdp.mjs attach) and the faces served (projectFaces). Tested by test-faces.mjs. */
-export async function facesMissing(tab, sel, faces) {
+   tab (cdp.mjs attach) and the faces served (projectFaces); `own(text)` says a text node is the reader's own (a slot's
+   stand-in), passed over. Tested by test-faces.mjs.
+   A machine's face that drew a text holding a character no served face of its stack has a glyph for (by the files'
+   cmaps, fontNames covers) is the project's fact, not the page's fault: its faces lack the glyph, and every browser
+   then draws it in a face of the machine's (CSS Fonts 4 §5.2, system font fallback,
+   https://www.w3.org/TR/css-fonts-4/#font-matching-algorithm). It is said apart, on the list's `lacks`, never in it.
+   Its limit: the rest of that text drawn by the machine's face beside the lacking character (Chrome keeps a run's
+   neighbours in one face) is taken in with it, unweighed. */
+export async function facesMissing(tab, sel, faces, { own = () => false } = {}) {
   // (the faces the page asks for loaded, as every read waits for them (parity/hosts.mjs fontsAnswered: one still loading
   // after 5 s stops the read, as it would draw the fallback meanwhile), and layout brought up to date, a forced state's
   // included)
@@ -393,13 +436,13 @@ export async function facesMissing(tab, sel, faces) {
   })(node, null);
   const { nodeIds } = await tab.send('DOM.pushNodesByBackendIdsToFrontend', { backendNodeIds: all.map((n) => n.backendNodeId) });
   const label = (n, text = '') => `${n.pseudoType ? `::${n.pseudoType}` : n.localName}${text.trim() ? ` "${text.trim().slice(0, 24)}"` : ''}`;
-  const missing = new Set();
+  const missing = new Set(), lacks = new Set();
   all.forEach((n, i) => { n.nodeId = nodeIds[i]; if (!n.nodeId && (n.nodeType === 1 || n.nodeType === 3)) missing.add(`${n.nodeType === 3 ? label(n.owner, n.nodeValue) : label(n)}: Chrome gave it no node id, so what drew there is not known`); });
   const asked = all.filter((n) => n.nodeId && (n.nodeType === 1 || n.nodeType === 3) && (n.nodeType === 1 || n.owner.nodeId));
   const F = ['font-family', 'font-weight', 'font-style', 'font-stretch'];
   await Promise.all(asked.map(async (n) => {
     n.fonts = (await tab.send('CSS.getPlatformFontsForNode', { nodeId: n.nodeId })).fonts.filter((f) => f.glyphCount > 0);
-    if (n.nodeType === 1) n.cs = Object.fromEntries((await tab.send('CSS.getComputedStyleForNode', { nodeId: n.nodeId })).computedStyle.filter((p) => F.includes(p.name)).map((p) => [p.name, p.value]));
+    if (n.nodeType === 1) n.cs = Object.fromEntries((await tab.send('CSS.getComputedStyleForNode', { nodeId: n.nodeId })).computedStyle.filter((p) => F.includes(p.name) || p.name === '-webkit-text-security').map((p) => [p.name, p.value]));
   }));
   // (each font at the deepest nodes reporting it: a text node, or an element no descendant of which reports it; keyed
   // by the font alone, as an element's count takes in its children's glyphs at their own style, so a child bold in a
@@ -407,7 +450,7 @@ export async function facesMissing(tab, sel, faces) {
   const key = (f) => [f.isCustomFont, f.familyName, f.postScriptName].join('\0');
   const at = (n) => (n.nodeType === 3 ? n.owner : n);
   (function below(n) { n.below = new Set(); for (const k of n.kids) { below(k); for (const x of [...(k.fonts || []).map(key), ...k.below]) n.below.add(x); } })(node);
-  const drawn = asked.flatMap((n) => n.fonts.filter((f) => n.nodeType === 3 || !n.below.has(key(f))).map((f) => ({ at: at(n), text: n.nodeType === 3 ? n.nodeValue : '', f })));
+  const drawn = asked.flatMap((n) => n.fonts.filter((f) => n.nodeType === 3 || !n.below.has(key(f))).map((f) => ({ at: at(n), text: n.nodeType === 3 ? n.nodeValue : '', f, served: n.fonts.some((x) => x.isCustomFont) })));
   // (the styles its text is drawn in: its element's, and each a ::first-line or ::first-letter of it or an ancestor
   // sets otherwise, in the element's own values elsewhere, with how many steps up that ancestor is)
   const lines = new Map(await Promise.all([...new Set(drawn.map((d) => d.at))].map(async (n) => {
@@ -457,8 +500,9 @@ export async function facesMissing(tab, sel, faces) {
   const drawnAt = (n, rest) => n.axes.some((t) => rest.startsWith(t)) || [...n.instances].some((x) => rest === x.trim().replace(/\s+/g, '-'));
   const is = (f, n) => (f.postScriptName ? [...n.ps].some((p) => f.postScriptName === p || (f.postScriptName.startsWith(`${p}_`) && drawnAt(n, f.postScriptName.slice(p.length + 1)))) : n.family.has(f.familyName));
   // (a font in a style: null where no served face of the stack is that font, else whether one fits and why not)
+  const familiesOf = (family) => [...family.matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,]+)\s*(,|$)/g)].map((m) => m[1].trim()).filter(Boolean);
   const judge = (f, cs) => {
-    const entries = [...cs['font-family'].matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,]+)\s*(,|$)/g)].map((m) => m[1].trim()).filter(Boolean);
+    const entries = familiesOf(cs['font-family']);
     if (entries.length && !/^["']/.test(entries[0]) && /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[\w-]+|emoji|math|fangsong|-webkit-[\w-]+)$/i.test(entries[0])) return { why: `${entries[0]}: a generic family, the machine's own` };
     // (the served rules of this stack whose file is the font that drew; a file of no known names could be it)
     const stack = entries.map(unquote), want = `${cs['font-weight']} ${cs['font-style']} ${cs['font-stretch']}`, font = `${f.familyName} (${f.postScriptName})`;
@@ -471,11 +515,31 @@ export async function facesMissing(tab, sel, faces) {
   };
   // (each font fits a style it is drawn in: one of its rows; and each ::first-line or ::first-letter style is drawn by
   // a font that fits it somewhere under the element it is of, or outside `sel` anywhere in it)
+  // (the characters of a text no served face of its stack has a glyph for, by their files' cmaps; none where the stack
+  // has no served face, or one whose file says nothing of its characters: then nothing is known to be the project's lack.
+  // A character drawn as nothing by default (a soft hyphen, a joiner, a variation selector) is no lack)
+  const lacking = (text, family) => {
+    const stack = familiesOf(family).map(unquote), files = rules.filter((r) => stack.includes(unquote(r.family))).flatMap((r) => r.names);
+    if (!files.length || files.some((n) => !n || !n.covers)) return [];
+    try { return [...new Set([...text].filter((c) => !/\p{Default_Ignorable_Code_Point}/u.test(c)))].filter((c) => !files.some((n) => n.covers(c.codePointAt(0)))); } catch { return []; }
+  };
   const under = (e, o) => { for (let x = e; x; x = x.owner) if (x === o) return true; return !o; };
   const pseudos = new Map();
-  for (const { at: el, text, f } of drawn) {
+  for (const { at: el, text, f, served } of drawn) {
+    // (text the reader put there itself, a slot's stand-in, is not the project's: no face of its is asked of it)
+    if (text && own(text.trim())) continue;
     const where = label(el, text), glyphs = `${f.glyphCount} glyph${f.glyphCount === 1 ? '' : 's'}`;
-    if (!f.isCustomFont) { missing.add(`${f.familyName}: not a face the project serves, drew ${glyphs} in ${where}, asked for ${el.cs['font-family']}`); continue; }
+    if (!f.isCustomFont) {
+      // (only text drawn as it is written: a masked field draws its mask, not its value; and only where a served face drew
+      // the rest of it, or every grapheme of it holds one the faces lack (Chrome falls back a whole cluster, an accented
+      // letter's base with its accent): a node all in the machine's face for want of one glyph would hide a face never served)
+      const chars = text && !/^(none)?$/.test(el.cs['-webkit-text-security'] || '') ? [] : text ? lacking(text, el.cs['font-family']) : [];
+      const graphemes = text ? [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(text)].map((x) => x.segment).filter((g) => /[^\s\p{Default_Ignorable_Code_Point}]/u.test(g)) : [];
+      const lack = chars.length && (served || graphemes.every((g) => [...g].some((c) => chars.includes(c)))) ? chars : [];
+      if (lack.length) lacks.add(`${f.familyName}: drew ${glyphs} in ${where}, where no face the project serves of ${el.cs['font-family']} has a glyph for ${lack.map((c) => `"${c}" (U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')})`).join(', ')}`);
+      else missing.add(`${f.familyName}: not a face the project serves, drew ${glyphs} in ${where}, asked for ${el.cs['font-family']}`);
+      continue;
+    }
     const rows = lines.get(el), said = rows.map((r) => judge(f, r.cs));
     for (const r of rows.filter((x) => x.pseudo)) { let o = el; for (let i = 0; i < r.up && o; i++) o = o.owner; const k = `${r.pseudo}\0${JSON.stringify(r.cs)}`; if (!pseudos.has(o)) pseudos.set(o, new Map()); pseudos.get(o).set(k, r); }
     if (said.some((v) => v && v.ok)) continue;
@@ -486,7 +550,7 @@ export async function facesMissing(tab, sel, faces) {
     const said = drawn.filter((d) => d.f.isCustomFont && under(d.at, o)).map((d) => judge(d.f, r.cs)).filter(Boolean);
     if (said.length && !said.some((v) => v.ok)) for (const v of new Set(said.map((x) => x.why))) missing.add(`${v}, in the ${r.pseudo} of ${o ? label(o) : `what holds ${sel}`}`);
   }
-  return [...missing];
+  return Object.assign([...missing], { lacks: [...lacks] });
 }
 
 /* Served from memory on a free local port. */
