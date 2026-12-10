@@ -119,6 +119,9 @@ function deliver(project, kind, payload, options = {}) {
     try {
       // Every project through the one path (deliver.cjs): the store writes,
       // the project's own steps run after.
+      // each delivery a run of its own (shared/trial.cjs newRun): the router lives for days, and a grace earned on
+      // main at its start must not let it write with code main has since left behind
+      require('../shared/trial.cjs').newRun();
       const result = await load().deliver(project, kind, payload, options);
       /* A refusal already said why. Only a FAILURE needs the payload pointed
          at, because that is the one you re-run. */

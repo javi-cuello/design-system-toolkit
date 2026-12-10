@@ -190,6 +190,9 @@ const byKey = (list, c) => (!c ? null : c.figma && c.figma.key ? list.find((x) =
    from-code, init) ask it themselves. */
 const treeRefusal = (where, opts) => { const why = require('../shared/trial.cjs').projectWriteRefusal(where && !where.error ? where : null, opts); return why ? { status: 409, ok: false, output: why } : null; };
 async function sync(body) {
+  // each request a run of its own (shared/trial.cjs newRun): the editor lives for days, and a grace earned on main at
+  // its start must not let it write with code main has since left behind
+  require('../shared/trial.cjs').newRun();
   const { action, label, component, contract, base } = body;
   /* A project made for an editor started on none: its home and context document, by the registry's one maker
      (projects.create), so every tool reads it as any other project; this server serves it from then on. */

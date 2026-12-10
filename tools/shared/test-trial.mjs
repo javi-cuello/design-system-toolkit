@@ -372,6 +372,21 @@ try {
     let got = null; try { got = JSON.parse(r.stdout.trim().split('\n').pop()); } catch { /* said below */ }
     ok('a run found on main stays on when main moves on mid-run, and an edit to what it reads still refuses', got && got.a && got.b && got.moved && got.c === false, r.stdout + r.stderr);
     git(tk, 'pull', '-q', '--ff-only', 'origin', 'main'); }
+  // the grace is one run's: a long-running server (the router, the contract editor) calls newRun() as each delivery
+  // starts, so a delivery after main moved on is refused, never written by code days behind main (2026-12-10)
+  { const script = `const t = require(${JSON.stringify(trialCjs)}); const { execFileSync } = require('node:child_process');
+      const at = ${JSON.stringify(compsOf(repo))};
+      const fresh = () => { globalThis.__toolkitTrialStanding.at = 0; return t.standing(); };
+      const a = fresh().on;
+      require('node:fs').appendFileSync(${JSON.stringify(settingsFile)}, ' ');
+      execFileSync('git', ['-C', ${JSON.stringify(behind)}, 'commit', '-qam', 'main moves on between deliveries']); execFileSync('git', ['-C', ${JSON.stringify(behind)}, 'push', '-q', 'origin', 'HEAD:refs/heads/main']);
+      fresh(); const kept = t.projectWriteRefusal(at);
+      t.newRun(); const next = t.projectWriteRefusal(at);
+      console.log(JSON.stringify({ a, kept, next: next && next.split('\\n')[0] }));`;
+    const r = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', env });
+    let got = null; try { got = JSON.parse(r.stdout.trim().split('\n').pop()); } catch { /* said below */ }
+    ok('a delivery after newRun(), with main moved on, is refused: the grace never outlives its run', got && got.a && got.kept === null && /is behind origin\/main/.test(got.next || ''), r.stdout + r.stderr);
+    git(tk, 'pull', '-q', '--ff-only', 'origin', 'main'); }
   git(tk, 'worktree', 'remove', '--force', behind);
   // HEAD on origin/main (bin/land's re-derive runs after its push, from the clean tree it pushed): written as before
   git(tk, 'checkout', '-q', 'main');

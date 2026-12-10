@@ -83,6 +83,10 @@ const held = (globalThis.__toolkitTrialStanding = globalThis.__toolkitTrialStand
    moved, or no main to hold it to still refuse. */
 const clean = () => { const d = git(TOOLKIT, 'status', '--porcelain', '--', ...readPaths()); return d.status === 0 && !d.stdout.trim(); };
 const headOf = () => (git(TOOLKIT, 'rev-parse', 'HEAD').stdout || '').trim();
+/* A long-running server (the snapshot router, the contract editor) is not one run: it calls newRun() as each delivery or
+   write request starts, so each is judged afresh and the grace above never outlives the run that earned it. A router
+   started on main would otherwise write projects for days with code main had left behind. A CLI is one run for its life. */
+function newRun() { held.onAt = null; held.at = 0; held.value = null; }
 function standing() {
   if (held.value && held.of === TOOLKIT && Date.now() - held.at < 2000) return held.value;
   let value = readStanding();
@@ -292,7 +296,7 @@ function copy(label, { into = null } = {}) {
   return { root, dest };
 }
 
-module.exports = { refuseProjectWrite, projectWriteRefusal, refuseLabelWrite, labelRefusal, standing, copy, real, underTemp, DEFAULT_ROOT };
+module.exports = { refuseProjectWrite, projectWriteRefusal, refuseLabelWrite, labelRefusal, standing, newRun, copy, real, underTemp, DEFAULT_ROOT };
 
 if (require.main === module) {
   const [cmd, label] = process.argv.slice(2);
