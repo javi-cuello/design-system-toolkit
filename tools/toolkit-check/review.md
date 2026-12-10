@@ -65,7 +65,8 @@ change, and the run reports how many rules are still *Reviewed:* only.
    kind, do the same job. Each knowledge line changed since the last review
    says how a rule applies and cites it, never restates what a spec or a
    standard owns, and cites no research article however it is worded (§D 21);
-   `tools/shared/kb-restated.mjs` lists the restatement candidates, and
+   `node tools/shared/kb-restated.mjs --since <the last review's commit>`
+   lists the restatement candidates on those lines, and
    check-standards only the wordings already seen.
 8. **Parts stand alone and compose** (§D 4).
 9. **Project-agnostic** (§D 6): no project named in examples or tests; with

@@ -25,6 +25,7 @@ node tools/shared/kb-quotes.mjs <page.md> --no-render              # the same, r
 node tools/shared/kb-quotes.mjs <page.md> --fresh                  # fetch again instead of using the week-old cache
 node tools/shared/kb-facts.mjs                                     # check the component pages' facts blocks and the accessibility ids
 node tools/shared/kb-restated.mjs --check                         # every [required] knowledge line names an owner: a spec: pointer, a rule handle or a link
+node tools/shared/kb-restated.mjs --since <rev> [--root <dir>]    # the restatement candidates on knowledge lines changed since <rev> (review.md point 7)
 node tools/shared/kb-facts.mjs --spec                              # check each fact's spec pointer resolves in the pinned sources
 ```
 

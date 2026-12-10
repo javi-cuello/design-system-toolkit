@@ -53,5 +53,19 @@ const other = fixture({
 });
 ok('lines without [required] never fail, however they match a pattern; fences, headings and README are left out', check(other).status === 0 && candidates(other).length >= 2);
 ok('without --check it lists the candidates and exits 0', spawnSync('node', [here, '--root', bare], { encoding: 'utf8' }).status === 0);
+{ const r = spawnSync('node', [here, '--root', bare, '--help'], { encoding: 'utf8' });
+  ok('an option it does not know is refused with its usage, never read as a bare run', r.status === 2 && /usage:/.test(r.stderr) && r.stdout === ''); }
+// --since: only the candidates on lines changed since a revision (review.md point 7)
+{
+  const page = 'knowledge/ui/page.md';
+  const before = '# Page\n\n- [strong] Uses WCAG AA contrast.\n- [strong] Cites code-standard rule 1.\n';
+  const repo = fixture({ [page]: before });
+  const git = (...a) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'base');
+  fs.writeFileSync(path.join(repo, page), before.replace('Cites code-standard rule 1.', 'Cites code-standard rule 2.') + '- [strong] New, per WCAG 1.4.3.\n');
+  const listed = spawnSync('node', [here, '--root', repo, '--since', 'HEAD'], { encoding: 'utf8' }).stdout.trim().split('\n').map((l) => l.split(' ')[0]);
+  ok('--since lists the changed and added candidate lines, never an unchanged one', listed.join() === `${page}:4,${page}:5` && candidates(repo).length === 3);
+  ok('--since with no revision, or one git does not know, exits 2', spawnSync('node', [here, '--root', repo, '--since'], { encoding: 'utf8' }).status === 2 && spawnSync('node', [here, '--root', repo, '--since', 'no-such-rev'], { encoding: 'utf8' }).status === 2);
+}
 for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 console.log(`${n} passed`);

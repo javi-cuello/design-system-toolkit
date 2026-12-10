@@ -10,12 +10,17 @@
  *                            rule handle ("<x>-standard rule N", "toolkit-standard §D 21"), or a link,
  *                            or a bare WCAG success-criterion number that resolves in vendor/wcag-sc.json
  *
+ *   changedSince(root, rev)  → Map(file → Set(line)): the knowledge/ lines added or changed since the git revision
+ *
  *   node tools/shared/kb-restated.mjs           list the candidates
+ *   node tools/shared/kb-restated.mjs --since <rev>   only those on lines changed since <rev> (the review's point 7)
  *   node tools/shared/kb-restated.mjs --check   exit 1 listing each `[required]` line that names no owner, as file:line
+ *   (and --root <dir> for another checkout; any other option is refused with this usage, exit 2)
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 export const PATTERNS = {
   wcag_sc: /\b(?:SC\s*)?[1-4]\.[0-9]{1,2}\.[0-9]{1,2}\b/,
@@ -51,12 +56,37 @@ export function candidates(root) {
   return out;
 }
 
+/* The lines of knowledge/ that a commit since `rev` added or changed, as file → Set(line), read from git: the review's
+   point 7 reads only these (all candidates ran to 4,280 lines on 2026-12-09, more than a review can judge). */
+export function changedSince(root, rev) {
+  const out = new Map();
+  const diff = execFileSync('git', ['-C', root, 'diff', '-U0', '--no-color', '--no-ext-diff', rev, '--', 'knowledge'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  let file = null;
+  for (const l of diff.split('\n')) {
+    const f = l.match(/^\+\+\+ (?:b\/(.+)|\/dev\/null)$/);
+    if (f) { file = f[1] || null; if (file && !out.has(file)) out.set(file, new Set()); continue; }
+    const h = file && l.match(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/);
+    if (h) for (let i = 0, n = h[2] === undefined ? 1 : Number(h[2]); i < n; i++) out.get(file).add(Number(h[1]) + i);
+  }
+  return out;
+}
+
 export const ownerless = (root) => candidates(root).filter((c) => c.patterns.includes('required_weight') && !hasOwner(c.text));
 
 function main(args) {
+  // an option it does not know is refused: --since and --help once listed every candidate, as a bare run does (2026-12-10)
+  const unknown = args.filter((a, i) => a.startsWith('-') && !['--root', '--since', '--check'].includes(a) && !['--root', '--since'].includes(args[i - 1]));
+  if (unknown.length) { console.error(`kb-restated: no such option ${unknown.join(', ')}\nusage: node tools/shared/kb-restated.mjs [--since <rev> | --check] [--root <dir>]`); process.exitCode = 2; return; }
   const ri = args.indexOf('--root');
   const root = ri >= 0 ? path.resolve(args[ri + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-  if (!args.includes('--check')) { for (const c of candidates(root)) console.log(`${c.file}:${c.line} ${c.patterns.join(',')}`); return; }
+  if (!args.includes('--check')) {
+    const si = args.indexOf('--since');
+    if (si >= 0 && !args[si + 1]) { console.error('kb-restated: --since needs a revision (a commit, a tag or a branch)'); process.exitCode = 2; return; }
+    let changed = null;
+    if (si >= 0) { try { changed = changedSince(root, args[si + 1]); } catch { console.error(`kb-restated: git cannot diff knowledge/ against ${args[si + 1]}`); process.exitCode = 2; return; } }
+    for (const c of candidates(root)) if (!changed || changed.get(c.file)?.has(c.line)) console.log(`${c.file}:${c.line} ${c.patterns.join(',')}`);
+    return;
+  }
   const bad = ownerless(root);
   if (!bad.length) { console.log('every [required] line names its owner'); return; }
   console.log(`${bad.length} [required] line${bad.length === 1 ? '' : 's'} name no owner (a spec: pointer, a standard's rule handle, a link or a WCAG number)`);
