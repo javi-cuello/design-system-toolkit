@@ -206,6 +206,16 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
     const found = await (async () => { asked.length = 0; const t2 = await flippedWalk(root, comp2); return t2.children[0].children[0].children[0]; })();
     ok("…and a slot's content at its bare id, inside a nested instance's slot, is found there, never asked of Figma (its composite address, which no layer holds, is asked as before)",
       found.overrides.some((o) => o.includes("width")) && !asked.includes("6:5"), JSON.stringify([found.overrides, asked])); }
+  // 0.130.2: a slot's content placed in a nested instance keeps the slot in its id there (I6:1;6:2;6:5), where the
+  // instance names it without (I9:1;6:1;6:5), probed live on a library's page header; read as no layer, its counterpart
+  // and its own layers were asked of Figma by id, which never answered, and the snapshot was refused for 921 lookups
+  { const label = { id: "I6:1;6:2;6:5;8:1", type: "TEXT", name: "Label" };
+    const held = { ...cps.get("6:5"), id: "I6:1;6:2;6:5", overrides: [{ id: "I6:1;6:2;6:5", overriddenFields: ["width", "height", "name"] }, { id: "I6:1;6:2;6:5;8:1", overriddenFields: ["characters"] }], children: [label] };
+    const comp3 = { ...comp, children: [{ ...cps.get("6:1"), children: [{ id: "I6:1;6:2", type: "SLOT", name: "Tabs slot", children: [held] }] }] };
+    asked.length = 0;
+    const t3 = await flippedWalk(root, comp3), got = t3.children[0].children[0].children[0];
+    ok("a slot's content in a nested instance, its id holding the slot where the instance's address does not, is found among the component's own layers, its layers too, never asked of Figma",
+      JSON.stringify(got.overrides) === JSON.stringify(["height,name,width", "characters,fills"]) && !asked.length, JSON.stringify([got.overrides, asked])); }
   figma.getNodeByIdAsync = findById; delete figma.skipInvisibleInstanceChildren;
 }
 // review of report bf60b4b6: with the slot's host two levels down (A's component puts C in B's slot), the counterpart is

@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.130.2] - 2026-12-10
+### Fixed
+- **A slot's content placed in a nested instance is found at its component's own address.** The component holds it with the slot in its id (`I<host>;<slot>;<item>`), where an instance of the component names it without (`I<inst>;<host>;<item>`), probed live on a library's page header. The walk read it as no layer there and asked Figma for it by id, which never answered: 921 lookups gave up and the snapshot was refused. The counterpart, its layers and its overrides are now found among the component's own layers, said at the component's address, and Figma is never asked.
+
 ## [0.130.1] - 2026-12-10
 ### Fixed
 - **A nested instance one of the instance's own instance-swap properties sets is not held to its main's copy (swappedInside).** Its `componentPropertyReferences.mainComponent` names a property the instance's props already record, and a reader applies that swap; 0.130.0 opened such an instance, override or none, so a drawing's icon button swapped to another icon by property read with its layers at the instance's size against the main's at its own (one library's list item's reveal button, 2 rows and 3 geometry rows, in the drawing alone, its library's walk kept from before), and a navigation rail's nav items each opened, its drawing's readback past its 120 s. A swap no property of the instance's own sets (a variant switched on a nested instance, a swap bound to a nested instance's own property) is still walked inside.

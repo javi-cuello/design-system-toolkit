@@ -1,4 +1,4 @@
-// Design system snapshot — v0.130.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.130.2 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1194,7 +1194,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.130.1';
+const VERSION = '0.130.2';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1254,8 +1254,32 @@ const ownLayer = (within, id) => {
   if (within.id === id) return within;
   const seg = id.startsWith('I') ? id.slice(1).split(';') : [id];
   let at = amongOwn(within, seg[0]) || amongOwn(within, seg[0], true);
-  for (let i = 1; at && i < seg.length; i++) { const want = `I${seg.slice(0, i + 1).join(';')}`; at = at.type === 'INSTANCE' ? amongOwn(at, want) || amongOwn(at, want, true) : null; }
+  // (the address as the component holds it: a slot's content placed in a nested instance there keeps the slot in its id,
+  // I<host>;<slot>;<item>, where an instance of the component names it without, I<inst>;<host>;<item>, probed live on
+  // a library's page header, 2026-12-10; read as no layer, it was asked of Figma by id, which never answered)
+  const real = [seg[0]];
+  for (let i = 1; at && i < seg.length; i++) {
+    if (at.type !== 'INSTANCE') { at = null; break; }
+    const want = `I${[...real, seg[i]].join(';')}`;
+    let next = amongOwn(at, want) || amongOwn(at, want, true);
+    if (!next) { const s = slotted(at, seg[i]); if (s) { real.push(s.slot); next = s.node; } }
+    real.push(seg[i]); at = next;
+  }
   return at;
+};
+/* A slot's content in instance `inst`'s own layers (no instance below it entered) whose id is its slot's and `last`:
+   { node, slot (the slot's own last segment) }, or null. */
+/** @param {any} inst @param {string} last */
+const slotted = (inst, last) => {
+  /** @param {any} n @returns {any} */
+  const look = (n) => {
+    for (const c of ('children' in n && n.children) || []) {
+      if (c.type === 'SLOT') { const k = (c.children || []).find((/** @type {any} */ x) => x.id === `${c.id};${last}`); if (k) return { node: k, slot: c.id.split(';').pop() }; }
+      if (c.type !== 'INSTANCE') { const h = look(c); if (h) return h; }
+    }
+    return null;
+  };
+  return look(inst);
 };
 /** @param {string} id */
 const counterpartById = async (id) => (liveWithin && ownLayer(liveWithin, id)) || nodeById(id);
@@ -1298,10 +1322,11 @@ async function overridesOf(n) {
     const rest = pick.map((i) => segs[i]), at = rest.length === 1 ? rest[0] : 'I' + rest.join(';');
     /** @type {any} */ let hit = null;
     try { hit = await counterpartById(at); } catch (e) { /* none there: the next address */ }
-    if (hit && hit.type === 'INSTANCE' && (pick.length === segs.length || hit.name === n.name)) { cp = hit; self = at; break; }
+    if (hit && hit.type === 'INSTANCE' && (pick.length === segs.length || hit.name === n.name)) { cp = hit; self = typeof hit.id === 'string' ? hit.id : at; break; }
   }
   const fromRoot = (liveRoot.overrides || []).filter((/** @type {any} */ ov) => ov.id === n.id || ov.id.startsWith(n.id + ';'));
-  // every live id at or below this instance is said at the counterpart's address, so one layer is one entry
+  // every live id at or below this instance is said at the counterpart's address, so one layer is one entry (its own id,
+  // which holds a slot the instance's address leaves out, ownLayer: the address the component's own walk records)
   const here = (/** @type {string} */ id) => (id === n.id ? self
     : id.startsWith(n.id + ';') ? 'I' + self.replace(/^I/, '') + ';' + id.slice(n.id.length + 1) : back(id));
   /** @type {Map<string, Set<string>>} */ const by = new Map();

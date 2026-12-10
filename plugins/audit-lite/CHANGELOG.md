@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.31] - 2026-12-10
+### Changed
+- The code it shares with the snapshot plugin (0.130.2) is regenerated: a slot's content in a nested instance is found at its component's own address, never asked of Figma by id.
+
 ## [0.25.30] - 2026-12-10
 ### Changed
 - The code it shares with the snapshot plugin (0.130.1) is regenerated: a nested instance the instance's own instance-swap property sets no longer opens the instance (its props already say the swap).
