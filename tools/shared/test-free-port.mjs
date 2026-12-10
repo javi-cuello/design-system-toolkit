@@ -39,4 +39,17 @@ ok('no port that would do: null', (await onFreePort([a], async () => { throw new
 let thrown = null;
 try { await onFreePort([a, b], async () => { throw new Error('the service never started'); }); } catch (e) { thrown = e; }
 ok('any other failure is thrown, never retried', thrown && /never started/.test(thrown.message));
+// and it is the one probe: a server made with no handler, outside a test, is a port probe written again, bound on one
+// interface only (the review of 2026-12-09 found skill-evals' run.mjs and project-check's check.mjs each with its own)
+{
+  const { execFileSync } = await import('node:child_process');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const REPO = path.resolve(path.dirname((await import('node:url')).fileURLToPath(import.meta.url)), '../..');
+  const code = execFileSync('git', ['-C', REPO, 'ls-files', 'tools', 'bin', 'skills', 'plugins'], { encoding: 'utf8' }).split('\n')
+    .filter((f) => /\.(mjs|cjs|js)$/.test(f) && !/(^|\/)test-[^/]*$|\/tests?\/|node_modules\/|\/vendor\//.test(f) && f !== 'tools/shared/free-port.mjs');
+  ok(`the repo's code is read (${code.length} files)`, code.length > 200);
+  const probes = code.filter((f) => /\bnet\.createServer\(\s*\)/.test(fs.readFileSync(path.join(REPO, f), 'utf8')));
+  ok(`no port probe but this one: ${probes.join(', ') || 'none'} (import freePort from tools/shared/free-port.mjs)`, probes.length === 0);
+}
 console.log(`${n}/${n} passed`);

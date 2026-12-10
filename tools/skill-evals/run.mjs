@@ -48,6 +48,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { expandHome } from '../shared/real-path.mjs';
+import { freePort } from '../shared/free-port.mjs';
 import { fileURLToPath } from 'node:url';
 import { taskProblems, parseParity, score, styleCount, compare, contamination, inputs, changed, comparable, gradingPaths, gradingOutputs, inside, opened, knowledgeRead, agentTools, DATA_RULE, lock, unlock, voided, codeFiles, validateScore, chromeFinding, SYSTEM, pinOf, COMMIT, sameCommit, baselineOf, configDrift, summarise, compareSummary } from './eval.mjs';
 import { CODE, unwaived } from '../system-mcp/validate.mjs';
@@ -114,7 +115,6 @@ if (tasks.some((t) => t.grade === 'validate' || (contextOf(t) === 'on' && !NO_AG
 // off for the agent and the grade alike
 if ((E.link || []).includes('node_modules')) process.env.pnpm_config_verify_deps_before_run = 'false';
 
-const freePort = () => new Promise((done) => { const s = net.createServer(); s.listen(0, () => { const { port } = s.address(); s.close(() => done(port)); }); });
 const up = (port) => new Promise((done) => { const s = net.connect(port, 'localhost', () => { s.end(); done(true); }); s.on('error', () => done(false)); });
 const TOOLKIT_COMMIT = execFileSync('git', ['-C', TOOLKIT, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
 // the agent run without blocking this process: with the context on, the site the agent's MCP asks is served from here
