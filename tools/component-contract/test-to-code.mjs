@@ -362,6 +362,13 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
     ok('…a group apart stacked first on top says it by z-index all the same, the first highest; a box of one child says none, its stacking named unwritten',
       rule(apart, '.ds-pile > .ds-pile__a')['z-index'] === '3' && rule(apart, '.ds-pile > .ds-pile__c')['z-index'] === '1' && rule(apart, '.ds-pile').isolation === 'isolate' && !sets(apart, 'firstOnTop')
       && !sets(lone, 'z-index') && /layout\.firstOnTop on root\b/.test(lone)); }
+  // (review of 2026-12-10: two layers that each add one child draw both at once, so the box is restacked by its children
+  // in any form, never by one layer's count)
+  { const g = (o) => ({ kind: 'graphic', parent: 'root', order: o, width: 8, height: 8 });
+    const pair = { contract: 1, component: 'Pile', props: { a: { type: 'boolean', default: false }, b: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, firstOnTop: true } } },
+      variants: [{ when: { a: true }, add: { x: g(0) } }, { when: { b: true }, add: { y: g(1) } }] };
+    const { restacked } = await import('./to-code.mjs');
+    ok('…a box whose two children two layers add, drawn together at one combination, is restacked', restacked(pair).has('root')); }
   // 2026-11-30: a gap bound to a token is read by its value, the token build's (settings belowZero), never by its name:
   // one below 0 restacks the group as a number would, its name saying no number (space/negative-100); one the build does
   // not give below 0 does not; and derive's overlaps reads it the same way, by the names given or the contract's library's

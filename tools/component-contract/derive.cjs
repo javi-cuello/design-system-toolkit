@@ -1188,7 +1188,7 @@ function unsayable(x, y, reading, overlap = true) {
   // (and which child paints on top, a layout's firstOnTop, where its children cannot overlap (`overlap` false: no gap
   // below 0, none placed absolutely): there the order they paint in shows nowhere, and a reading says none when it cuts,
   // from-code's stackLikeDesign taking the design's after by the same rule (a menu item's content). Where they can
-  // overlap the code says it by z-index (to-code restacked) and the reading reads it back, so a difference stays one)
+  // overlap the code says it by z-index (to-code restacked, as it does for every box of two or more stacked first on top) and the reading reads it back, so a difference stays one)
   if (!overlap && r.layout && r.layout.firstOnTop !== undefined && y.layout && y.layout.firstOnTop === undefined) { const { firstOnTop: _, ...l } = r.layout; r.layout = l; }
   if (r.kind === 'text' && r.verticalAlign !== undefined && y.verticalAlign === undefined && textGrows(r)) delete r.verticalAlign;
   return r;

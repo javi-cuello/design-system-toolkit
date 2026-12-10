@@ -709,8 +709,9 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
         // stackLikeDesign takes a box of one child as apart)
         // (a box of two or more the design stacks first on top is restacked though they cannot meet: its children's
         // z-index is the one way the code says the stacking, so the reading reads it rather than take it from the design,
-        // rules.mjs stackedFirst; a box of one has no order to say it by)
-        if (!(L.firstOnTop && here.length > 1) && !here.some((p) => outOf(asAt(p)) || (here.length > 1 && spills(p)))) continue;
+        // rules.mjs stackedFirst; two or more in any form, as two layers that each add one draw both at once, eval.mjs
+        // lone's count; a box of one has no order to say it by)
+        if (!(L.firstOnTop && (here.length > 1 || list.filter((p) => !p.ring).length > 1)) && !here.some((p) => outOf(asAt(p)) || (here.length > 1 && spills(p)))) continue;
         const at = (p) => (W ? W[p.id].order ?? 0 : set[`${p.id}.order`] ?? (add[p.id] || {}).order ?? orderAt(p) ?? p.e.order ?? 0);
         // (it holds a part out of the flow here, not a ring: positioned, its containing block)
         // (in a copy read whole, what that combination draws: a part another variant adds there too)

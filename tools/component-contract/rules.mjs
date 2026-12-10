@@ -604,7 +604,7 @@ export function siblingOrder(xs) {
   return res.map((x) => x.e);
 }
 
-/* Whether a box's children paint first on top (Figma's firstOnTop), as to-code says it where they can overlap: two or more
+/* Whether a box's children paint first on top (Figma's firstOnTop), as to-code says it for every box of two or more stacked so: two or more
    children, every one carrying a z-index (a flex item takes one unpositioned, CSS Flexbox 4.3; one placed absolutely
    too, to-code giving every child its place), the z-index falling strictly along the design's order of them. That order
    is read where the code says it: every child's CSS order (to-code writes it where the flow holds one child or none),

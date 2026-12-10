@@ -4495,8 +4495,8 @@ async function main() {
         // (one inside a placed component keeps its place among that component's own, most of which are not read here)
         // placed as the browser paints them (rules.mjs siblingOrder): the flow by CSS order before the markup's (a variant
         // that reverses its parts, to-code's `order`), ties as written; a part out of the flow where it paints, never by an order
-        // (a box whose children say by z-index that the first paints on top, as to-code writes firstOnTop where they can
-        // overlap: rules.mjs stackedFirst; each child's order the reverse of its paint, the box's layout first on top)
+        // (a box whose children say by z-index that the first paints on top, as to-code writes firstOnTop for a box of two
+        // or more: rules.mjs stackedFirst; each child's order the reverse of its paint, the box's layout first on top)
         const [siblingOrder, stackedFirst, childOrder] = new Function(`return ${siblingOrderSrc}`)();
         // (taken before any box is cleared from the parts below)
         const spills = spilledBoxes(out, spillingParts, clipsOverflow), spilled = (e) => spills.get(e) || [];
