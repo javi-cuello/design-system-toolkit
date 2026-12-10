@@ -463,7 +463,8 @@ function assetOf(list, ids) {
 
 /* The roles a project's routing block gives this library file, for the snapshot plugin's window: what it says it takes
    and whether it offers "Export icons" (a Foundations file offered icons it has none of). null where no project lists
-   the file as a library with roles: the plugin keeps its general sentence. */
+   the file as a library with roles: the plugin keeps its general sentence. The first project listing it wins, as a
+   file two projects list is refused at routing (route). */
 function rolesOfFile(list, ids) {
   for (const p of list) for (const e of entries(p.files.library)) {
     if (names(e).some((n) => ids.includes(n)) && Array.isArray(e.roles) && e.roles.length) return e.roles.filter((r) => ROLES.includes(r));

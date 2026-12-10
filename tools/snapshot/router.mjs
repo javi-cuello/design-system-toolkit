@@ -210,7 +210,7 @@ const server = (req, res) => {
     // (and the file's own settings the plugin reads, fileSettings: its project's conventions, never another's)
     // (`audit` only where the file's project has an audit service, auditOf: the plugin's "Update audit" box shows then)
     // (`roles`, the library's roles in its project's block, rolesOfFile: the window's sentence and its icons row)
-    return res.end(JSON.stringify({ ok: true, projects: list.length, kind, asset, ...(roles && { roles }), settings, ...(audit && { audit: true }) }));
+    return res.end(JSON.stringify({ ok: true, projects: list.length, kind, asset, ...(roles && roles.length && { roles }), settings, ...(audit && { audit: true }) }));
   }
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
   // refused before a byte is held, routed or kept: a page that posts gets this and nothing else

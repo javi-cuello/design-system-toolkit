@@ -2,7 +2,8 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.130.4] - 2026-12-10
-- The window says what the file's project routes it for (its roles: tokens, components, icons) and offers "Export icons" only on a library whose roles include icons; a Foundations file offered icons it has none of. The router sends the roles with its answer (rolesOfFile); a file whose block says none keeps the general sentence.
+### Changed
+- The window says what the file's project routes it for (its roles: tokens, components, icons), and hides "Export icons" (icons, graphics and previews) on a library whose roles say neither components nor icons, as a tokens-only Foundations file: it offered icons it has none of. The router sends the roles with its answer (rolesOfFile); a file whose block says none keeps the general sentence and the switch. The plugin decides at the click from the router's answer then, not from the window's first state.
 
 ## [0.130.3] - 2026-12-10
 ### Fixed

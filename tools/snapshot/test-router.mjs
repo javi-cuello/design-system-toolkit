@@ -159,7 +159,7 @@ test('only the paired plugin may post or ask about a file: no code, a wrong code
     assert.equal((await fetch(at, { headers: { Origin: 'null' } })).status, 200);
     // and with the code, the same post is routed and written
     assert.equal((await fetch(`${at}${paired('/library')}`, { method: 'POST', headers: { Origin: 'null' }, body: JSON.stringify(lib('IDA')) })).status, 200);
-    { const said = await (await fetch(`${at}/${paired('?file=KEYA')}`)).json(); assert.equal(said.kind, 'library'); assert.equal(said.asset, false, 'a file no project lists as an asset library is not one'); }
+    { const said = await (await fetch(`${at}/${paired('?file=KEYA')}`)).json(); assert.equal(said.kind, 'library'); assert.equal(said.asset, false, 'a file no project lists as an asset library is not one'); assert.equal(said.roles, undefined, 'a block that says no roles sends none: the window keeps its general sentence and the switch'); }
   });
 });
 

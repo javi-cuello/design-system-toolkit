@@ -3644,6 +3644,10 @@ let auditService = false;
 // "Export icons" only where icons is among them. null unrouted or unsaid: the general sentence and the row stay.
 /** @type {string[] | null} */
 let fileRoles = null;
+// Whether the file holds what "Export icons" sends (icons, graphics, component previews): a library whose roles say
+// neither components nor icons (tokens alone, a Foundations file) holds none; unsaid, it may. Read again at the click,
+// so a router that came up or a block edited since the window opened decides, not the window's first state.
+const withAssets = () => fileRoles === null || fileRoles.some((r) => r === 'components' || r === 'icons');
 // (and what the router refused in its answer, a setting of the file that is no pattern among them: a snapshot stops on
 // it, said, rather than read names in its place)
 let refusedKind = '';
@@ -4175,7 +4179,7 @@ async function reachable() {
 
 if (!HEADLESS) {
   const ready = () => Promise.all([kind(), reachable()]).then(([mode, up]) =>
-    figma.ui.postMessage({ type: 'ready', mode, up, unpaired: up ? unpaired : '', audit: up && auditService, roles: fileRoles, server: SERVER, file: figma.root.name, version: VERSION }));
+    figma.ui.postMessage({ type: 'ready', mode, up, unpaired: up ? unpaired : '', audit: up && auditService, roles: fileRoles, assets: withAssets(), server: SERVER, file: figma.root.name, version: VERSION }));
   figma.clientStorage.getAsync('pairingCode').then((c) => { pairingCode = typeof c === 'string' ? c : ''; }, () => {}).then(ready);
 
 
@@ -4197,7 +4201,7 @@ if (!HEADLESS) {
         /** @type {any} */ let payload;
         timing = {}; const began = Date.now();
         try {
-          payload = mode === 'library' ? await collectLibrary(msg.icons !== false) : await collectScreens();
+          payload = mode === 'library' ? await collectLibrary(msg.icons !== false && withAssets()) : await collectScreens();
         } catch (e) {
           if (e instanceof Cancelled) throw e;
           // Figma's own message alone ("Cannot read properties of null") names no
