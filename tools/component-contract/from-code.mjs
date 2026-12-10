@@ -643,8 +643,8 @@ export function shadowOnlyRings(bs) {
 /* A placed component the page draws no stroke on (no border, ring or outline read: `strokeless`) where its component's
    root has one at its props has had it cleared, as to-code writes a contract's `none` (rules.mjs CLEARED): read back so.
    Its fill likewise. The mark goes from every part. (A colour style code has none of: never read.) */
-export function readCleared(anatomy, mains, valueOf = () => undefined) {
-  const { atProps, placedAs, placedMatch, dims } = req('./derive.cjs');
+export function readCleared(anatomy, mains, valueOf = () => undefined, { squared = false } = {}) {
+  const { atProps, placedAs, placedMatch, dims, cornered } = req('./derive.cjs');
   const painted = (v) => typeof v === 'string' && v !== CLEARED && !clearValue(v) && !clearValue(valueOf(v));
   // (a layer inside a placed component: that component's part it is drawn as, at the nearest instance's props, by
   // derive's own match, once per instance)
@@ -659,9 +659,9 @@ export function readCleared(anatomy, mains, valueOf = () => undefined) {
     return mk ? M[mk] : null;
   };
   for (const [k, e] of Object.entries(anatomy)) {
-    if (!e || (!e.strokeless && !e.fillless && !e.shadowless && !e.clipless && !e.blendless && !e.opaque)) continue;
-    const stroke = !!e.strokeless, fill = !!e.fillless, shade = !!e.shadowless, clip = !!e.clipless, blend = !!e.blendless, opaque = !!e.opaque;
-    delete e.strokeless; delete e.fillless; delete e.shadowless; delete e.clipless; delete e.blendless; delete e.opaque;
+    if (!e || (!e.strokeless && !e.fillless && !e.shadowless && !e.clipless && !e.blendless && !e.opaque && !e.squared)) continue;
+    const stroke = !!e.strokeless, fill = !!e.fillless, shade = !!e.shadowless, clip = !!e.clipless, blend = !!e.blendless, opaque = !!e.opaque, square = !!e.squared;
+    delete e.strokeless; delete e.fillless; delete e.shadowless; delete e.clipless; delete e.blendless; delete e.opaque; delete e.squared;
     // a layer inside a placed component the page paints clear (`fillless`) where that component's part has a fill: cleared,
     // as to-code writes a contract's background none there (a read-only field's emptied background)
     if (e.kind !== 'instance') { const x = fill && e.background === undefined && !e.paint && partOf(k); if (x && x.kind === e.kind && painted(x.background)) e.background = CLEARED; continue; }
@@ -681,6 +681,11 @@ export function readCleared(anatomy, mains, valueOf = () => undefined) {
     // (and an opacity the page draws at 1, `opaque`, where its root is below it: set back, said 1, as derive's cleared()
     // says it; the reading records every opacity below 1, so this is no opacity merely unread)
     if (opaque && R && dims(R.opacity) && e.opacity === undefined) e.opacity = 1;
+    // (and corners the page computes square, `squared` (cornersOf read none), where its root rounds them: squared off, 0,
+    // as derive's cleared() says it and css.mjs writes it, border-radius: 0)
+    // (only where the page is the toolkit's own, `squared`, whose sheet writes the placed component's corners on it: a
+    // project's own sheet squaring a root the design rounds is no override by this placement)
+    if (squared && square && R && cornered(R.radius) && e.radius === undefined) e.radius = 0;
   }
   return anatomy;
 }
@@ -2552,6 +2557,22 @@ export const combosFor = (t) => {
    its kind as its one row, never a padding and a corner more). Tested by test-from-code.mjs. */
 const BOXES = new Set(['container', 'slot']);
 export const zeroKin = (a, b) => a === b || (BOXES.has(a) && BOXES.has(b));
+
+/* Whether a variant layer (`when`) holds only combinations the design draws none of: each one its axes reach is one of
+   the design's invalid ones (`design.invalid`), which the round trip leaves out (eval roundTrip). The design has no
+   value there for a reader to take; no more than 4096 combinations are walked (stackLikeDesign's bound), past that
+   false. Tested by test-from-code.mjs. */
+export function undrawnLayer(when, design) {
+  const invalid = (design && design.invalid) || [];
+  if (!invalid.length) return false;
+  // (over the axes an invalid entry names, the only ones that decide it)
+  const named = new Set(invalid.flatMap((w) => Object.keys(w)));
+  const axes = Object.entries(design.props || {}).filter(([k, q]) => named.has(k) && !(k in (when || {})) && (q.type === 'enum' || q.type === 'boolean')).map(([k, q]) => [k, q.type === 'enum' ? q.values || [] : [true, false]]);
+  if (axes.reduce((n, [, vs]) => n * vs.length, 1) > 4096) return false;
+  let combos = [{ ...when }];
+  for (const [k, vs] of axes) combos = combos.flatMap((c) => vs.map((v) => ({ ...c, [k]: v })));
+  return combos.length > 0 && combos.every((c) => invalid.some((w) => Object.entries(w).every(([k, v]) => String(c[k]) === String(v))));
+}
 
 export function zeroTokens(e, fe, value, { fill = false } = {}) {
   const token = (t) => isToken(t, value);
@@ -4485,7 +4506,7 @@ async function main() {
             if (childrenMeet(bx, getComputedStyle)) ie.overlap = true;
             // (and what of its own spills past it, as its parts out of the flow: spilledBoxes; its box clipping by any value too)
             { const sp = placedSpills(bx, getComputedStyle, spillingParts, clipsOverflow); if (sp.length) ie.spill = sp; if (clipsOverflow(getComputedStyle(bx).overflow)) ie.clipped = true; }
-            boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
+            boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } if (ie.radius === undefined && !pb.unread && getComputedStyle(bx).display !== 'contents') ie.squared = true; delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
             // (each at its place among the component's own drawn children, which this reading does not all read)
@@ -5269,7 +5290,7 @@ async function main() {
         const { M } = placedAs(anatomy, hid, hm, mainOf), match = placedMatch(M, inner);
         for (const [rel, e] of Object.entries(inner)) if (match[rel] && M[match[rel]].kind === e.kind) A.take('placed-main-token', { anatomy: { [`${hid}/${rel}`]: e } }, () => zeroTokens(e, M[match[rel]], L.value, { fill: true }));
       }
-      readCleared(anatomy, mainOf, L.value); normalForm(anatomy); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true });
+      readCleared(anatomy, mainOf, L.value, { squared: !!L.self }); normalForm(anatomy); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true });
       Object.defineProperty(anatomy, 'drawn', { value: drawn });
       // what assistive technology is told at this combination and what Tab reaches (parity/ax.mjs), once per combination,
       // last (it presses Tab); a question the read cache keeps as any other, by the reader's source and the container.
@@ -5815,6 +5836,7 @@ async function main() {
       };
       A.take('design-zero-token', fromCode, () => {
       for (const v of fromCode.variants || []) {
+        if (undrawnLayer(v.when, figmaContract)) continue;
         for (const [id, e] of Object.entries(v.add || {})) { const fe = designOf(id, v.when); if (fe && zeroKin(fe.kind, e.kind)) zeroFill(e, fe); }
         for (const [k, val] of Object.entries(v.set || {})) {
           // a corner a variant takes away (null), where the design binds a zero corner: that token (the one the design's

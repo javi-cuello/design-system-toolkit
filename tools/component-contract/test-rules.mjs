@@ -87,7 +87,7 @@ ok('Figma\'s rotation (counter-clockwise) is CSS\'s rotate the other way: 90 →
     const css = declarations({ kind: 'instance', position: 'absolute', constraints: { horizontal: 'center', vertical: 'center' }, absolute: { x: 8.3, y: 7.75, end: 7.7, bottom: 8.25 }, width: 'hug', height: 24 }, { holds: false, row: true, box: { width: 'fill', height: 'fill' } }, names).decls;
     const left = (css.find(([p]) => p === 'inset-inline-start') || [])[1], top = (css.find(([p]) => p === 'inset-block-start') || [])[1];
     // covers to-code: constraint-center
-    ok('centred off the middle where neither size is a number: (x - end) / 2 from the middle, as its far edges say it', left === "calc(50% + 0.0187rem)" && top === "calc(50% - 0.0156rem)");
+    ok('centred off the middle where neither size is a number: (x - end) / 2 from the middle, as its far edges say it', left === "calc(50% + 0.01875rem)" && top === "calc(50% - 0.015625rem)");
   }
   {
     // an odd room on Figma's pixel grid (a 24 spinner in a button 61 wide: 19 and 18) is centred, by either way of saying it
@@ -95,8 +95,8 @@ ok('Figma\'s rotation (counter-clockwise) is CSS\'s rotate the other way: 90 →
     // covers to-code: constraint-center
     ok('centred in an odd room, the pixel Figma rounds up to is the middle; rounded the other way, said by sizes alone, a pixel off or no whole edge, it is kept',
       at({ x: 19, y: -4, end: 18, bottom: -5 })['inset-inline-start'] === '50%' && at({ x: 19, y: -4, end: 18, bottom: -5 })['inset-block-start'] === '50%'
-      && at({ x: 18, y: 8, end: 19, bottom: 8 })['inset-inline-start'] === 'calc(50% - 0.0313rem)'
-      && at({ x: 19, y: 8 }, { width: 61, height: 41 })['inset-inline-start'] === 'calc(50% + 0.0313rem)'
+      && at({ x: 18, y: 8, end: 19, bottom: 8 })['inset-inline-start'] === 'calc(50% - 0.03125rem)'
+      && at({ x: 19, y: 8 }, { width: 61, height: 41 })['inset-inline-start'] === 'calc(50% + 0.03125rem)'
       && at({ x: 20, y: 8, end: 18, bottom: 8 })['inset-inline-start'] === 'calc(50% + 0.0625rem)' && at({ x: 19.5, y: 8, end: 18.5, bottom: 8 })['inset-inline-start'] !== '50%');
   }
   const s = back({ horizontal: 'stretch', vertical: 'max' }, { x: 0, y: 228, end: 0, bottom: 0 });

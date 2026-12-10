@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -864,6 +864,21 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   const none = zeroTokens({ kind: 'graphic', width: 0, height: 0 }, { kind: 'graphic', radius: 'None' }, value);
   const edged = zeroTokens({ kind: 'graphic', width: 0, height: 0, border: { color: 'C/x', width: 1 } }, { kind: 'graphic', radius: 'None' }, value);
   ok('…but a part whose corners draw nothing (0 by 0, no stroke, no shadow) takes no corner: the code says none, and normalForm drops one either side', none.radius === undefined && edged.radius === 'None');
+}
+{
+  // a layer the reading holds at combinations the design draws none of (its invalid ones, which the round trip leaves out,
+  // eval roundTrip) has no design value to take: designOf fell back to the base and a tooltip's side layer took its gap
+  // (2026-12-10: Icon button at Left and Start, a combination the library leaves out)
+  const design = { props: { type: { type: 'enum', values: ['standard', 'icon'] }, side: { type: 'enum', values: ['top', 'left'] }, align: { type: 'enum', values: ['center', 'start'] }, on: { type: 'boolean' } },
+    invalid: [{ side: 'left', align: 'start' }, { type: 'standard', side: 'top', align: 'start' }] };
+  ok('a layer wholly inside the design\'s invalid combinations is undrawn; one reaching a drawn combination is not, nor any where none is invalid',
+    undrawnLayer({ type: 'icon', side: 'left', align: 'start' }, design) && undrawnLayer({ side: 'left', align: 'start', on: true }, design)
+    && !undrawnLayer({ side: 'left' }, design) && !undrawnLayer({ align: 'start' }, design) && undrawnLayer({ type: 'standard', align: 'start' }, design)
+    && !undrawnLayer({ side: 'left', align: 'start' }, { ...design, invalid: [] })
+    // (an axis with no values listed reaches no combination: never said undrawn on nothing)
+    && !undrawnLayer({}, { props: { side: { type: 'enum' } }, invalid: [{ side: 'left' }] }));
+  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  ok('…and design-zero-token takes nothing for such a layer', src.includes("for (const v of fromCode.variants || []) {\n        if (undrawnLayer(v.when, figmaContract)) continue;"));
 }
 {
   // one test of what a token is, for every reader of one: a see-through fill and a gap named with no group
@@ -2100,7 +2115,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     a.b.border === 'none' && a.p.border === undefined && a.s.border.color === 'x' && !Object.values(a).some((x) => 'strokeless' in x));
   const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
   ok('…its stroke read as drawn, before its outline is left to its component (the browser\'s own auto ring no stroke of it)', src.includes("boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true;")
-    && src.includes('readCleared(anatomy, mainOf, L.value); normalForm(anatomy); colourKept('));
+    && src.includes('readCleared(anatomy, mainOf, L.value, { squared: !!L.self }); normalForm(anatomy); colourKept('));
   ok('…and a part Figma says cleared that code draws nothing for is the same: both draw nothing',
     src.includes("if (verdict === 'differs' && f[fid][k] === CLEARED && noPaintEither(f[fid][k], cv) && (k === 'background' || k === 'border')) verdict = 'same token';"));
   // its fill likewise, only where the page paints it clear (fillless): a fill merely unread says nothing
@@ -2172,6 +2187,21 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // covers from-code: opacity instance-overrides
   ok('…and a layer inside it read at 1 where its component\'s part is dimmed says 1; one read dimmed as its part is left to it',
     read({ background: 'Dot/off' })['it/dot'].opacity === 1 && !('it/dot' in read({ background: 'Dot/on', opacity: 0.38 })));
+}
+{
+  // a placed component computing four square corners where its component's root rounds them reads back as squared off,
+  // radius 0, as derive's cleared() says Figma's and css.mjs writes it (border-radius: 0); one whose component rounds
+  // none, or that rounds its own, reads nothing of it (a slider's track placed square inside its rounded holder)
+  const C = { component: 'Track', props: {}, anatomy: { root: { kind: 'container', radius: [16, 2, 2, 16] } }, variants: [] };
+  const P = { component: 'Plain', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const read = (squared) => readCleared({ root: { kind: 'container' }, c: { kind: 'instance', component: 'Track', squared: true }, p: { kind: 'instance', component: 'Plain', squared: true }, d: { kind: 'instance', component: 'Track', radius: 4 } }, (n) => (n === 'Track' ? C : n === 'Plain' ? P : null), undefined, { squared });
+  const a = read(true), project = read(false);
+  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  ok('a placed component computing square corners its component rounds reads as squared off, 0; nothing else does, and the mark is gone',
+    a.c.radius === 0 && a.p.radius === undefined && a.d.radius === 4 && !Object.values(a).some((x) => 'squared' in x)
+    && src.includes("if (ie.radius === undefined && !pb.unread && getComputedStyle(bx).display !== 'contents') ie.squared = true;"));
+  // (a project's own sheet may square a root the design rounds: no override by the placement, so only the self leg's page)
+  ok('…on the toolkit\'s own page only: a project\'s reading takes no squared corner as an override', project.c.radius === undefined && !('squared' in project.c));
 }
 {
   // a control a disabled host places, passed `disabled` in code and drawn with no dim of its own (the host's one dim,

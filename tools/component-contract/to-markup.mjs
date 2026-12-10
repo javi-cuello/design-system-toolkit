@@ -494,6 +494,23 @@ const detaches = (c, id) => (c.variants || []).some((v) => !pointerWords(c, v.wh
 // the kind a variant gives a part: the one it sets, else the one it adds the part again with (an add replaces the part
 // whole, as expand applies it, so a narrower re-add of the instance places the component there again)
 const kindIn = (v, id) => (v.set || {})[`${id}.kind`] ?? ((v.add || {})[id] || {}).kind;
+/* Whether a frame is a drawing: some variant draws it as a shape (a graphic), and it and every layer inside it are a frame
+   or a shape in every variant, never words, a placed component or a slot: a field's divider, a frame holding a line
+   that becomes the line at read-only. The markup says it as it says a graphic (aria-hidden), so a reading takes the
+   shape from the page (from-code drawnShape) where it holds no layer; never the root, and only where every combination
+   drawing it as a frame holds a layer there or lays out. Tested by test-to-markup.mjs. */
+export function redrawnAsShape(c, id) {
+  const vs = c.variants || [], inside = (k) => k === id || k.startsWith(`${id}/`);
+  const kinds = [...Object.entries(c.anatomy || {}).filter(([k]) => inside(k)).map(([, e]) => e && e.kind),
+    ...vs.flatMap((v) => [...Object.entries(v.add || {}).filter(([k]) => inside(k)).map(([, e]) => e && e.kind), ...Object.entries(v.set || {}).filter(([k]) => /\.kind$/.test(k) && inside(k.slice(0, -'.kind'.length))).map(([, x]) => x)])];
+  if (id === 'root' || !vs.some((v) => kindIn(v, id) === 'graphic') || !kinds.every((k) => k === 'container' || k === 'graphic')) return false;
+  // (and at every combination drawing it as a frame, it holds a layer or lays out: an empty frame with no layout is the
+  // markup's to say, a div, never a drawing, so it is read as one; past 4096 combinations, not said)
+  const all = combinations(c);
+  if (all.length > 4096) return false;
+  const dflt = variantDefaults(c);
+  return all.every((m) => { const M = expand(c, { ...dflt, ...m }), e = M[id]; return !e || e.kind !== 'container' || !!e.layout || Object.values(M).some((x) => x && x.parent === id); });
+}
 function detachedWhere(c, n, id, { settings, mains, library }) {
   const whenSel = (w) => Object.entries(w || {}).map(([k, v]) => condition(c, n, k, v, settings, mains, library)).join('');
   let out = '';
@@ -916,7 +933,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     } else {
       // (another library's instance drawn open: its glyphs boxes of their size and colour, no path data being recorded)
       if (e.foreign) { const gap = `${partName(id)}: ${e.component}, another library's, drawn from the layers the design records (a glyph as a box of its size and colour): draw it as the project draws that library's`; if (!gaps.includes(gap)) gaps.push(gap); }
-      out = { tag, attrs: hook(id), children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
+      // (a frame of shapes a variant draws as a shape itself, a field's divider drawn as one line at read-only: a drawing,
+      // said as a graphic is, so a reader takes its kind there from the page: redrawnAsShape)
+      out = { tag, attrs: [...hook(id), ...(redrawnAsShape(c, id) ? [['aria-hidden', { lit: 'true' }]] : [])], children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
       // (props a pointer state gives it: a frame per such state beside the rest's, each saying its state's, the sheet
       // showing the one its state draws, to-code's pointerWithOf)
       if (e.foreign && copied.has(id)) { const kidsOut = out.children; const all = ['rest', ...copied.get(id).at].map((u) => ({ tag, attrs: hook(id, u), children: kidsOut })); return when ? all.map((x) => ({ when, node: x })) : all; }

@@ -1757,4 +1757,19 @@ else {
   const said = (x, settings) => JSON.stringify(insideOf(x, 'in', mainOf, { sheet: false, settings }));
   ok('insideOf: an override of a placed part, and a layer added there, say a gap token below 0 by the settings given: no gap line; unknown, a gap line',
     !/gap: var/.test(said(a, below)) && !/gap: var/.test(said(b, below)) && /gap: var\(--space-neg\)/.test(said(a, HOUSE)) && /gap: var\(--space-neg\)/.test(said(b, HOUSE))); }
+// and the other way: a frame holding only shapes that a variant draws as a shape itself (a field's divider, a line at
+// read-only) is a drawing, said by the markup (aria-hidden, as a graphic is), so the self leg reads its kind from the
+// page there (from-code drawnShape), never from the design; a frame that holds words or a placed component is not
+{ const field = (inside) => ({ component: 'Field', props: { ro: { type: 'boolean', default: false, figma: 'Read-only' } }, anatomy: { root: { kind: 'container' }, sep: { kind: 'container', parent: 'root', width: 1, height: 16 }, 'sep/line': { kind: inside, parent: 'sep', width: 16, height: 0, ...(inside === 'text' && { content: 'x' }) } },
+    variants: [{ when: { ro: true }, set: { 'sep.kind': 'graphic', 'sep.shape': 'line', 'sep.width': 16, 'sep.height': 0 } }] });
+  const sepOf = (html) => (/h\("div", \{ "data-part": "sep"[^}]*\}/.exec(html) || [''])[0];
+  ok('a frame of shapes a variant draws as a shape is a drawing (aria-hidden); one holding words is not',
+    /"aria-hidden": "true"/.test(sepOf(toElement(field('graphic'), 'field', { naming: ELEMENT, library: {} }))) && sepOf(toElement(field('text'), 'field', { naming: ELEMENT, library: {} })) !== '' && !/"aria-hidden"/.test(sepOf(toElement(field('text'), 'field', { naming: ELEMENT, library: {} }))),
+    sepOf(toElement(field('graphic'), 'field', { naming: ELEMENT, library: {} })));
+  // (nor one holding a slot, whose caller's content the mark would hide; nor one a combination draws as an empty frame
+  // with no layout, which the markup says is a frame, a div, so the reading reads one there)
+  const emptied = { ...field('graphic'), props: { ...field('graphic').props, bare: { type: 'boolean', default: false, figma: 'Bare' } }, variants: [...field('graphic').variants, { when: { bare: true }, remove: ['sep/line'] }] };
+  const hidden = (x) => /"aria-hidden": "true"/.test(sepOf(toElement(x, 'field', { naming: ELEMENT, library: {} })));
+  ok('…nor one holding a slot, nor one some combination draws as an empty frame with no layout', !hidden(field('slot')) && !hidden(emptied)); }
+
 console.log(`${n} passed`);

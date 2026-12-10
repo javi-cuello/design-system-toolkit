@@ -279,6 +279,12 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
   ok('…a value no form parses (a weight with no name) is said unread, never written as a style no token defines', !odd.decls.length && odd.unread.some((u) => /^typography \(literal 12\/16 450/.test(u))); }
 // covers to-code: radius-uniform css-relative-units
 ok('a radius stays px, a length goes rem (code-standard rule 54)', decl({ radius: 6 })['border-radius'] === '6px' && decl({ width: 8 })['inline-size'] === '0.5rem');
+// a design length of six decimals is written whole: rounded to four rem decimals (0.0008px) it crossed the reader's
+// two-decimal px at 127.405167 (7.9628rem renders 127.4048, read 127.40, more than half a hundredth off the design's)
+ok('…a length goes rem whole, every decimal the design gives it (127.405167 is 7.9628229375rem), and px whole too',
+  decl({ width: 127.405167 })['inline-size'] === '7.9628229375rem' && decl({ width: 14.666667 })['inline-size'] === '0.9166666875rem' && decl({ width: 11.375 })['inline-size'] === '0.7109375rem' && decl({ radius: 6.123456 })['border-radius'] === '6.123456px'
+  // (never in exponent form, which the readers' length patterns do not take)
+  && decl({ width: 0.00001 })['inline-size'] === '0.000000625rem' && decl({ width: 1e-12 })['inline-size'] === '0rem' && decl({ width: -8 })['inline-size'] === '-0.5rem');
 // covers to-code: stroke-inside stroke-outside stroke-per-side strokes-in-layout
 ok('an inside stroke out of layout is an inset ring; in layout, a border per side; outside, an outline taking no room (rule 63)',
   decl({ border: { color: 'C/line', width: 'Stroke/1' } })['box-shadow'] === 'inset 0 0 0 var(--stroke-1) var(--c-line)'

@@ -34,7 +34,10 @@ const TEXT_NOTE = 'no text style in the design';
 // what a text with no style says by leaving it out, each inherited in CSS, so written or it takes its host's
 const UNSAID = [['font-style', 'normal'], ['letter-spacing', 'normal'], ['text-transform', 'none'], ['font-variant-caps', 'normal']];
 
-export const rem = (n) => `${+(n / 16).toFixed(4)}rem`;
+// (whole: a design length holds six decimals, so its rem ten; rounded shorter, the sheet said another number than the
+// design's, and a reader keeping two px decimals read 127.405167 written 7.9628rem as 127.40. Tested by test-to-code.mjs)
+// (written out, never in exponent form, which the readers' own length patterns do not take: 0.00001 is 0.000000625rem)
+export const rem = (n) => `${(n / 16).toFixed(10).replace(/\.?0+$/, '').replace(/^-0$/, '0')}rem`;
 /* Whether a stroke's width is a number Chrome draws otherwise as an outline or a border, which it snaps to whole px (a
    1.4933 outline painted and computed 1px, measured 2026-11-28), than as a shadow's spread, which it paints as written. */
 export const fractional = (v) => typeof v === 'number' && v > 0 && v % 1 !== 0;
@@ -91,7 +94,7 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   const decls = [], unread = [];
   const put = (prop, value, note) => { if (value !== undefined && value !== null && !/\bundefined\b/.test(String(value))) decls.push(note ? [prop, value, note] : [prop, value]); };
   // a value as a length: a token by its custom property, a number in rem (or px where it must not scale)
-  const len = (v, px = false) => (typeof v === 'string' ? names.token(v) : typeof v === 'number' ? (v === 0 ? '0' : names.number ? names.number(v) : px ? `${+v.toFixed(4)}px` : rem(v)) : undefined);
+  const len = (v, px = false) => (typeof v === 'string' ? names.token(v) : typeof v === 'number' ? (v === 0 ? '0' : names.number ? names.number(v) : px ? `${+v.toFixed(6)}px` : rem(v)) : undefined);
   const literal = (v) => (typeof v === 'number' && v !== 0 ? NOTE : undefined);
   const done = new Set();
   const take = (k) => { done.add(k); return e[k]; };
