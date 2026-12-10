@@ -1102,7 +1102,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const v = { name: 'Default', id: '9:1', type: 'COMPONENT', w: 400, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [kid] };
   const a = derive({ name: 'Bar', id: '9:0', props: {}, variants: [v] }).anatomy;
   const e = Object.values(a).find((x) => x.component === 'Slot');
-  // covers derive: size var-float
+  // covers derive: size-hug var-float
   ok('a hugging layer whose width is bound to a token says hug and the token beside it', e && e.width === 'hug' && JSON.stringify(e.bound) === JSON.stringify({ width: 'Min width' }), e);
 }
 
