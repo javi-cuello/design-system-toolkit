@@ -1783,7 +1783,23 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('a slot\'s placeholder drawing, drawn as a mark, is laid out as its instance states', v('display') === 'flex' && v('flex-direction') === 'row' && v('justify-content') === 'flex-start' && v('align-items') === 'center', JSON.stringify([...d]));
   const placed = { ...host, props: {} };
   const d2 = drawn(placed, {}, byComponentName([slot, placed])).slot.decls;
-  ok('a drawing placed by no swap is its own component, laid out by its own sheet: no layout written on the instance', !d2.has('display'), JSON.stringify([...d2])); }
+  ok('a drawing placed by no swap is its own component, laid out by its own sheet: no layout written on the instance', !d2.has('display'), JSON.stringify([...d2]));
+  // (its own colour, the drawing's glyph: said on a rule keyed to its mark, never on the part's own rule, so a reading
+  // tells the drawing's own colour from an override this component writes on the part; 2026-12-10, a library's Slot in
+  // eight components' slots read back as the holder's colour)
+  const sheet = toCss(host, 'banner', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: byComponentName([slot, host]) });
+  ok('a swapped drawing\'s own glyph colour is written on a rule keyed to its mark (data-icon), not on the part\'s own rule',
+    has(sheet, /> \.ds-banner__slot:where\(\[data-icon="Slot"\]\)$/, { color: 'var(--c-slot)' }) && !sets(sheet, 'color', /> \.ds-banner__slot$/) && selfCheck(host, undefined, byComponentName([slot, host])).length === 0, sheet);
+  // (an override of that colour, the design's own glyph colour recorded on the part, stays on the part's rule)
+  const over = { ...host, anatomy: { ...host.anatomy, 'slot/background': { kind: 'graphic', parent: 'slot', background: 'C/other' } } };
+  const sheetO = toCss(over, 'banner', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: byComponentName([slot, over]) });
+  ok('…and an override of it stays on the part\'s own rule', has(sheetO, /> \.ds-banner__slot$/, { color: 'var(--c-other)' }) && !/data-icon/.test(sheetO), sheetO);
+  // (a variant's override of it on the part beats the drawing's own, its key weighing nothing: review of 2026-12-10)
+  { const toned = { ...host, props: { ...host.props, tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } }, variants: [{ when: { tone: 'b' }, add: { 'slot/background': { kind: 'graphic', parent: 'slot', background: 'C/other' } } }] };
+    const css = toCss(toned, 'banner', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: byComponentName([slot, toned]) });
+    const rules = sheetRules(css), own = rules.findIndex((r) => /data-icon/.test(r.sel) && r.d.color === 'var(--c-slot)'), over = rules.findIndex((r) => /data-tone="b"/.test(r.sel) && r.d.color === 'var(--c-other)');
+    ok('…and a variant\'s override, written after the drawing\'s own colour, wins over it: the mark\'s key adds no weight',
+      own >= 0 && over > own && /:where\(\[data-icon="Slot"\]\)/.test(rules[own].sel), css); } }
 // an icon of another library inside a held component, its room about the glyph changed by this one (a split button's
 // chevron padded 6 where the icon button pads it 4): that room is the mark's layout, which the held component's sheet
 // writes on it, so the override is written too, never dropped as the placed instance's own look (2026-11-28)

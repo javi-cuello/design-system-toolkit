@@ -278,7 +278,11 @@ ok('each layer draws the swap that drives it, handed over where a variant says',
   const toHeld = { ...card, anatomy: { ...card.anatomy, bg: { ...card.anatomy.bg, component: 'Status/Info', key: 'k-Info' } }, variants: [{ when: { style: 'elevated' }, set: { 'bg.component': card.anatomy.bg.component, 'bg.key': card.anatomy.bg.key ?? null } }] };
   const rh = toReact(toHeld, 'card', { naming: CLASS, library: { ...lib, Card: toHeld } });
   ok('a base the library does not hold, swapped for one it holds, draws the held one where its variant holds, the mark elsewhere',
-    /!\(styleOption === "elevated"\) && \(\s*<span[^>]*data-icon="Status\/Info"/.test(rh) && /styleOption === "elevated" && \(\s*<Outlined/.test(rh), rh); }
+    /!\(styleOption === "elevated"\) && \(\s*<span[^>]*data-icon="Status\/Info"/.test(rh) && /styleOption === "elevated" && \(\s*<Outlined/.test(rh), rh);
+  // (its mark says the props it is given too, as any such mark: data-with; review of 2026-12-10)
+  const toHeldW = { ...toHeld, anatomy: { ...toHeld.anatomy, bg: { ...toHeld.anatomy.bg, with: { Size: 'Small' } } } };
+  const rw = toReact(toHeldW, 'card', { naming: CLASS, library: { ...lib, Card: toHeldW } });
+  ok('…its mark saying the props it is given (data-with)', /data-icon="Status\/Info"[^>]*data-with="\{&quot;Size&quot;:&quot;Small&quot;\}"|data-icon="Status\/Info"[^>]*data-with=\{"\{\\"Size\\":\\"Small\\"\}"\}|data-icon="Status\/Info"[^>]*data-with=/.test(rw), rw); }
 const two = { component: 'Find', props: { placeholderText: { type: 'string', figma: 'Placeholder text', sets: ['label'] }, valueText: { type: 'string', default: 'Value', figma: 'Value text', sets: ['label'] }, value: { type: 'boolean', default: false, figma: 'Value' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Search' } }, variants: [{ when: { value: true }, set: { 'label.content': '{valueText}' } }], folder: 'find' };
 { const out = toElement(two, 'find', { naming: ELEMENT, library: {} });
   ok('one text two strings set is the one a variant swaps in where drawn, else the other, which draws its layer\'s words', /value \? valueText : placeholderText/.test(out) && /placeholderText = "Search"/.test(out)); }
@@ -531,6 +535,15 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
     const swapped = toElement({ ...cb, props: { glyph: { type: 'instance', figma: 'Glyph', swaps: ['mark'] } } }, 'check', { naming: ELEMENT, library: { Check: cb } });
     ok('a glyph drawn at another size than its own, in any combination, says its own (data-icon-size); one drawn at its own, or an icon a prop swaps, does not',
       /"data-icon-size": "16"/.test(out) && !/data-icon-size/.test(even) && /"data-icon-size": "16"/.test(smaller) && !/data-icon-size/.test(swapped)); }
+  // (a component the library does not hold, placed with props of its own: the mark says them (data-with), as each
+  // combination gives them, so the reading reads them from the code; a search's base at Large and Expanded, 2026-12-10)
+  { const host = { component: 'Find', folder: 'find', props: { size: { type: 'enum', values: ['large', 'medium'], default: 'large', figmaValues: ['Large', 'Medium'], figma: 'Size' } },
+      anatomy: { root: { kind: 'container' }, base: { kind: 'instance', parent: 'root', component: '_Base', with: { Size: 'Large', Expanded: 'True' } } },
+      variants: [{ when: { size: 'medium' }, set: { 'base.with': { Size: 'Medium', Expanded: 'True' } } }] };
+    const out = toElement(host, 'find', { naming: ELEMENT, library: { Find: host } });
+    const bare = toElement({ ...host, anatomy: { ...host.anatomy, base: { ...host.anatomy.base, with: undefined } }, variants: [] }, 'find', { naming: ELEMENT, library: { Find: host } });
+    ok('a placed component the library does not hold says the props it is given on its mark (data-with), each combination its own; one given none says none',
+      /"data-with": /.test(out) && out.includes('{\\"Size\\":\\"Large\\",\\"Expanded\\":\\"True\\"}') && out.includes('{\\"Size\\":\\"Medium\\",\\"Expanded\\":\\"True\\"}') && !/data-with/.test(bare), out); }
   { const el = toElement(org, 'org', { naming: ELEMENT, library: { Switcher: sw, Org: org } });
     ok('an override a placed component has no prop for is drawn through its parts by a web component, and named as a gap where React cannot pass it, never dropped without a word',
       /Icon: drawn here inside Sw, which has no prop for it/i.test(toReact(org, 'org', { naming: CLASS, library: { Switcher: sw, Org: org } })) && !/drawn here inside/.test(el) && /"": \{ add: \[\{ at: 0, node: h\("span", \{ "data-part": "icon", "data-icon": "Icon\/case"/.test(el), el); } }

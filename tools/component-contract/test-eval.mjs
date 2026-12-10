@@ -629,20 +629,22 @@ ok('a component measured since the accept is held until accepted; one that came 
     && !leftToCode({ ...holder, anatomy: { ...holder.anatomy, 'list/item': { ...holder.anatomy['list/item'], with: { Size: 'S' } } } }, (n) => ({ List: list, Item: item })[n] || null)('list/item.with.Size', { library: 'S' })); }
 { const c = { contract: 1, component: 'Tile', props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Glyph', width: 'fill', with: { size: 'S' } }, 'icon/glyph': { kind: 'graphic', parent: 'icon' } }, variants: [] };
   const left = leftToCode(c, () => null), known = leftToCode(c, (n) => (n === 'Glyph' ? { contract: 1, component: n, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] } : null));
-  ok('a placed component the library does not hold (marked, data-icon) leaves its insides, props, layout and clipping to code; its size and place stay measured, and a held one\'s are not left',
-    left('icon/glyph', { library: {}, drawn: null }) && left('icon/glyph.width', { library: 12 }) && left('icon.with', { library: { size: 'S' } }) && left('icon.with.size', { library: 'S' }) && left('icon.layout', { library: {} })
+  // (2026-12-10: its props too are measured where its mark says them, data-with: placed by no prop and in no placed component)
+  ok('a placed component the library does not hold (marked, data-icon) leaves its insides, layout and clipping to code; its size, place and the props its mark says stay measured, and a held one\'s are not left',
+    left('icon/glyph', { library: {}, drawn: null }) && left('icon/glyph.width', { library: 12 }) && !left('icon.with', { library: { size: 'S' } }) && !left('icon.with.size', { library: 'S' }) && left('icon.layout', { library: {} })
     && !left('icon.with.Size', { library: '16' }) && !left('icon.width', { library: 'fill' }) && !left('icon.minWidth', { library: 24 }) && !left('root.layout', { library: {} })
     && !known('icon.with.size', { library: 'S' }));
   // (second review of 2026-11-27: only where the reading drew that component's own as the snapshot knows it, the
   // instance's own fields at the default combination, or no prop, as the markup passes none; a layout or a prop code
   // drew of its own is a difference)
   const tl = { ...c, anatomy: { ...c.anatomy, icon: { ...c.anatomy.icon, layout: { direction: 'row' } } } };
-  ok('a foreign component\'s own props, layout and clipping are left to code only where the reading drew its own as the snapshot holds it',
-    left('icon.with.size', { library: 'S', drawn: null }) && !left('icon.with.size', { library: 'S', drawn: 'M' }) && !left('icon.layout', { library: null, drawn: { direction: 'column' } })
+  const swappedC = { ...c, props: { glyph: { type: 'instance', figma: 'Glyph', swaps: ['icon'] } } }, lsw = leftToCode(swappedC, () => null);
+  ok('a foreign component\'s own props (a prop\'s swap, no data-with), layout and clipping are left to code only where the reading drew its own as the snapshot holds it',
+    lsw('icon.with.size', { library: 'S', drawn: null }) && !lsw('icon.with.size', { library: 'S', drawn: 'M' }) && !left('icon.with.size', { library: 'S', drawn: null }) && !left('icon.layout', { library: null, drawn: { direction: 'column' } })
     && leftToCode(tl, () => null)('icon.layout.direction', { library: 'column', drawn: 'row' }) && !leftToCode(tl, () => null)('icon.layout.direction', { library: 'column', drawn: 'wrap' }));
   // (third review of 2026-11-27: held at the row's own combinations, a size l giving it M; and where the instance is not
   // drawn, no own to hold it to, so no excuse. A part the design leaves out that the reading draws is readable: a row)
-  const sized = { ...c, props: { size: { type: 'enum', values: ['s', 'l'], default: 's' } }, variants: [{ when: { size: 'l' }, set: { 'icon.with': { size: 'M' } } }] };
+  const sized = { ...c, props: { size: { type: 'enum', values: ['s', 'l'], default: 's' }, glyph: { type: 'instance', figma: 'Glyph', swaps: ['icon'] } }, variants: [{ when: { size: 'l' }, set: { 'icon.with': { size: 'M' } } }] };
   const late = { ...c, props: { size: { type: 'enum', values: ['s', 'l'], default: 's' } }, anatomy: { root: c.anatomy.root }, variants: [{ when: { size: 'l' }, add: { icon: c.anatomy.icon } }] };
   ok('a foreign component\'s own is the one at the row\'s own combinations, none where it is not drawn; a part the design leaves out inside it that the reading draws is a row',
     leftToCode(sized, () => null)('icon.with.size', { library: 'M', drawn: 'M', whens: [{ size: 'l' }] }) && !leftToCode(sized, () => null)('icon.with.size', { library: 'M', drawn: 'S', whens: [{ size: 'l' }] })
@@ -1422,10 +1424,12 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon', with: { '<icon>': 'Status warning', size: 'medium' } }, 'icon/statusWarning': { kind: 'instance', parent: 'icon', component: 'Status warning' } },
     variants: [{ when: { tone: 'error' }, set: { 'icon.with': { '<icon>': 'Status error', size: 'medium' }, 'icon/statusWarning.component': 'Status error' } }] };
   const left = leftToCode(c, () => null);
-  ok('a foreign instance\'s swap key (its value a component placed in it) stays a difference; its other props are still left',
-    !left('icon.with.<icon>', { library: 'Status warning', drawn: null }) && !left('icon.with.<icon>', { library: 'Status error', drawn: null }) && left('icon.with.size', { library: 'medium', drawn: null })
-    && !left('icon.with', { library: { '<icon>': 'Status warning', size: 'medium' }, drawn: null }) && left('icon.with', { library: { size: 'medium' }, drawn: null })
-    && left('icon.with', { library: { '<icon>': 'Status warning', size: 'medium' }, drawn: { '<icon>': 'Status warning' } })); }
+  // (2026-12-10: its other props too are measured now, its mark saying them, data-with; under a prop's swap, still left)
+  const sw = leftToCode({ ...c, props: { ...c.props, glyph: { type: 'instance', figma: 'Glyph', swaps: ['icon'] } } }, () => null);
+  ok('a foreign instance\'s swap key (its value a component placed in it) stays a difference; its other props are measured where its mark says them, left under a prop\'s swap',
+    !left('icon.with.<icon>', { library: 'Status warning', drawn: null }) && !left('icon.with.<icon>', { library: 'Status error', drawn: null }) && !left('icon.with.size', { library: 'medium', drawn: null })
+    && !left('icon.with', { library: { '<icon>': 'Status warning', size: 'medium' }, drawn: null }) && !left('icon.with', { library: { size: 'medium' }, drawn: null })
+    && sw('icon.with.size', { library: 'medium', drawn: null }) && sw('icon.with', { library: { '<icon>': 'Status warning', size: 'medium' }, drawn: { '<icon>': 'Status warning' } })); }
 
 // a Figma reading is held to what it was drawn from: the stored figma.json, the walk's version, and the drawing's code
 // every measure of the Figma leg reads its inputs as the report does, each drawing keyed into the file it was drawn into
@@ -2402,9 +2406,9 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
       tag: { kind: 'instance', parent: 'root', component: 'Tag' }, 'tag/mark': { kind: 'instance', parent: 'tag', component: 'Glyph', with: { Size: 'small' } }, 'tag/mark/vector': { kind: 'graphic', parent: 'tag/mark' } }, variants: [] };
   const mains = (nm) => (nm === 'Tag' ? tag : null), library = { Tag: tag, Chip: c };
   const open = gapOf(c, mains, undefined, { library }), closed = gapOf(c, mains);
-  ok('another library\'s instance drawn open: its insides and props are held to the design; without the library they stay excused as before',
+  ok('another library\'s instance drawn open: its insides and props are held to the design; without the library its insides stay excused, its props said on its mark (data-with) measured',
     open('icon/glyph', { library: { kind: 'graphic' }, drawn: null }) === null && open('icon.with', { library: { Size: 'small' }, drawn: null }) === null && open('icon.layout', { library: { direction: 'row' }, drawn: null }) === null
-      && closed('icon/glyph', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign' && closed('icon.with', { library: { Size: 'small' }, drawn: null }) === 'foreign-own');
+      && closed('icon/glyph', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign' && closed('icon.with', { library: { Size: 'small' }, drawn: null }) === null);
   ok('…one the markup leaves closed, a prop\'s swap or inside a held component, keeps its excuse',
     open('swapped/vector', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign' && open('swapped.with', { library: { Size: 'small' }, drawn: null }) === 'foreign-own' && open('tag/mark/vector', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign');
   ok('…a glyph inside scaled, its point kept (a share writes it), read with none, is a difference',

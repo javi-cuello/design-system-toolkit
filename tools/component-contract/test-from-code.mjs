@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid, markOwn } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -22,6 +22,36 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   ok('an inset and an outer ring of one colour and spread are a centred stroke of twice the spread', JSON.stringify(r) === `{"colour":"${C}","width":1.4933,"used":[1,2]}`, JSON.stringify(r));
   ok('…and an inset ring alone, two spreads or two colours are none', !centreRing([`${C} 0px 0px 0px 1px inset`]) && !centreRing([`${C} 0px 0px 0px 1px inset`, `${C} 0px 0px 0px 2px`]) && !centreRing([`${C} 0px 0px 0px 1px inset`, 'rgb(0, 0, 0) 0px 0px 0px 1px']));
   ok('…and a whole inside stroke beside an effect of its colour and spread is none: that stroke and that effect', !centreRing([`${C} 0px 0px 0px 1px inset`, `${C} 0px 0px 0px 1px`]) && !centreRing([`${C} 0px 0px 0px 2px inset`, `${C} 0px 0px 0px 2px`])); }
+// the props a mark says the component it marks is given (to-markup's data-with), read as that instance's, each
+// variant's as its set; a mark that stayed a graphic keeps none (a search's base at Large and Expanded, 2026-12-10)
+{ const { markWithRead } = await import('./from-code.mjs');
+  const r = { anatomy: { root: { kind: 'container' }, base: { kind: 'instance', component: '_Base', with: { Size: 'L' }, markWith: { Size: 'L', Expanded: 'True' } }, g: { kind: 'graphic', markWith: { A: '1' } } },
+    variants: [{ when: { size: 'medium' }, set: { 'base.markWith': { Size: 'M', Expanded: 'True' }, 'g.markWith': { A: '2' } } }] };
+  markWithRead(r);
+  ok('a mark\'s said props are its instance\'s with, a variant\'s its set of them; a graphic\'s go',
+    JSON.stringify(r.anatomy.base.with) === '{"Size":"L","Expanded":"True"}' && !('markWith' in r.anatomy.base) && !('markWith' in r.anatomy.g) && !('with' in r.anatomy.g)
+    && JSON.stringify(r.variants[0].set) === '{"base.with":{"Size":"M","Expanded":"True"}}', JSON.stringify(r));
+  // (a variant's with an earlier step set, a wrapper's glyph, keeps it beside the props the mark says, and one setting
+  // only the glyph keeps the said ones: a set replaces with whole; review of 2026-12-10)
+  const w = { anatomy: { root: { kind: 'container' }, base: { kind: 'instance', component: '_W', with: { Icon: 'Info', Size: 'L' }, markWith: { Size: 'L' } } },
+    variants: [{ when: { a: 1 }, set: { 'base.markWith': { Size: 'S' }, 'base.with': { Icon: 'Warning' } } }, { when: { a: 2 }, set: { 'base.markWith': null, 'base.with': { Icon: 'Error' } } }, { when: { a: 3 }, set: { 'base.with': { Icon: 'Ok' } } }] };
+  markWithRead(w);
+  ok('…merged under what an earlier step set there, never over it',
+    JSON.stringify(w.variants.map((v) => v.set['base.with'])) === '[{"Size":"S","Icon":"Warning"},{"Icon":"Error"},{"Size":"L","Icon":"Ok"}]', JSON.stringify(w.variants));
+  const z = { anatomy: { root: { kind: 'container' }, base: { kind: 'instance', component: '_W', with: { Icon: 'Info', Size: 'L' }, markWith: { Tone: 'A' } } }, variants: [{ when: { a: 1 }, set: { 'base.markWith': null } }] };
+  markWithRead(z);
+  ok('…and a variant whose mark says none keeps the part\'s other said props, its glyph and Size', JSON.stringify(z.variants[0].set) === '{"base.with":{"Icon":"Info","Size":"L"}}', JSON.stringify(z.variants)); }
+// an outside stroke beside an effect, as css.mjs draws one: box-shadow's first layer, an outer ring of the stroke's
+// width, beside a clear outline of that width at offset 0 (for forced colours) — read back as the stroke, never as one
+// more shadow (a library's toggle item at focus read its clear outside stroke as a second ring, 2026-12-10)
+{ const { outsideRing } = await import('./from-code.mjs');
+  const C = 'rgb(15, 98, 254)', T = 'rgba(0, 0, 0, 0)', forced = { style: 'solid', width: '1px', colour: T, offset: '0px' };
+  const r = outsideRing([`${T} 0px 0px 0px 1px`, `${C} 0px 0px 0px 2px`], forced);
+  ok('an outer ring first beside a clear outline of its width at offset 0 is an outside stroke', JSON.stringify(r) === `{"colour":"${T}","width":1,"used":[0]}`, JSON.stringify(r));
+  ok('…at a width not whole too, the outline snapped to whole px (review of 2026-12-10)', (outsideRing([`${T} 0px 0px 0px 1.5px`], { ...forced, width: '1px' }) || {}).width === 1.5);
+  ok('…and not without that outline, at another offset or width, nor an inset or blurred first layer',
+    !outsideRing([`${T} 0px 0px 0px 1px`, `${C} 0px 0px 0px 2px`], null) && !outsideRing([`${T} 0px 0px 0px 1px`], { ...forced, offset: '-1px' }) && !outsideRing([`${T} 0px 0px 0px 2px`], forced)
+    && !outsideRing([`${T} 0px 0px 0px 1px inset`], forced) && !outsideRing([`${T} 0px 0px 4px 1px`], forced) && !outsideRing([`${T} 0px 0px 0px 1px`], { ...forced, colour: C })); }
 // a box-shadow no style draws, read back as the layers css.mjs drew it from (2026-11-28)
 { const { cssShadows } = await import('../parity/external.mjs');
   const s = await shadowLayers(cssShadows('rgba(0, 0, 0, 0.25) 0px 1px 3px 2px inset, rgb(1, 2, 3) 0px 2.5px 6px 0px'), async (c) => (c.startsWith('rgba') ? 'Shadow/inner' : c));
@@ -1896,6 +1926,16 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('a rule reaching the instance through the component read is its override; the instance\'s own sheet\'s is not',
     by('.toggle > .toggle__item') && by('.toggle:where([data-on]) > .toggle__item') && !by('.toggle-item') && !by('.toggle-item:where([data-state="read only"])') && !by('.other > .toggle__item'));
   globalThis.document = was;
+  // (a colour keyed to the mark it colours, to-code's rule of a swapped drawing's own colour, is that drawing's: one on
+  // the part's own rule, or keyed to another mark, is this component's)
+  { const { markOwn } = await import('./from-code.mjs');
+    const mark = { getAttribute: (k) => (k === 'data-icon' ? 'Slot' : null), matches: (q) => ['.b > .b__slot', '.b > .b__slot[data-icon="Slot"]'].includes(q) };
+    const plain = { getAttribute: () => null, matches: () => true };
+    const was2 = globalThis.document; globalThis.document = { querySelector: (q) => (q === 'mark' ? mark : q === 'plain' ? plain : null) };
+    const own = (sel, at = 'mark') => markOwn(selectorParts(sel), at);
+    ok('a colour keyed to the mark it colours (data-icon, its own component) is that drawing\'s; on the part\'s rule, another mark\'s or an element no mark, it is not',
+      own('.b > .b__slot[data-icon="Slot"]') && !own('.b > .b__slot') && !own('.b > .b__slot[data-icon="Other"]') && !own('[data-icon="Slot"] > .x[data-icon="Slot"]') && !own('.b > .b__slot[data-icon="Slot"]', 'plain'));
+    globalThis.document = was2; }
   ok('every field a placed instance\'s styling is read into names the CSS it is read from', ['background', 'layout', 'radius', 'border', 'shadow', 'overflow'].every((f) => INSTANCE_CSS[f] && INSTANCE_CSS[f].length));
   // a padding that differs between start and end is written logically (to-code), so whose rule wrote it is asked of those too
   ok('a placed instance\'s layout names the logical padding to-code writes, block, inline and each start and end', ['padding-block', 'padding-inline', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'].every((p) => INSTANCE_CSS.layout.includes(p)));

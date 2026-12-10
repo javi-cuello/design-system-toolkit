@@ -1225,7 +1225,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   const KIDS = new Map();
   for (const x of Object.values(a)) if (x) { if (!KIDS.has(x.parent)) KIDS.set(x.parent, []); KIDS.get(x.parent).push(x); }
   const kidsOf = (pid) => KIDS.get(pid) || [];
-  const out = {}, extra = [], ringNotes = {}, glyphUp = [], glyphPairs = new Map();
+  const out = {}, extra = [], ringNotes = {}, glyphUp = [], glyphPairs = new Map(), markColours = [];
   // the component at its defaults: what the base rule writes, which every other combination inherits
   const B = known.B || expand(c, variantDefaults(c));
   // every layer any combination records, as chain names it (the base's, and what variants add)
@@ -1245,7 +1245,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const m = e.component && mains(e.component, e.key);
     if (!m) continue;
     const glyph = glyphColour(m, e.with);
-    if (glyph) extra.push([id, [['color', glyphCss(glyph, glyphCollections(m, e.with))]]]);
+    if (!glyph) continue;
+    const colour = ['color', glyphCss(glyph, glyphCollections(m, e.with))];
+    // (a drawing alone a swap takes, drawn as to-markup's mark of it (data-icon, swapOf): no sheet of the drawing's own
+    // draws that mark, so its colour is said here, on a rule of its own keyed to the mark, the drawing's own wherever
+    // it is drawn; an override of it, the part's recorded glyph, goes on the part's own rule, so a reading tells the two
+    // apart: from-code's markOwn)
+    if (swappedDrawing(c, id, e, mains)) markColours.push([id, `${id}::icon=${e.component}`, colour]); else extra.push([id, [colour]]);
   }
   // a gap below 0 is said by pull-backs (rules.mjs): each child's start margin on its own rule (an instance's
   // insides are its own sheet's)
@@ -1454,7 +1460,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx, t)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', undefined, true]));
       // (a placeholder a swap takes, a drawing alone the library holds (a Slot), is the mark to-markup leaves for it
       // (swapOf): no sheet of the drawing's own lays that mark out, so the layout the instance states goes on it whole)
-      if (e.layout && isDrawing(mains(e.component, e.key)) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id))) kept.push(...declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls);
+      if (e.layout && swappedDrawing(c, id, e, mains)) kept.push(...declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls);
     }
     if (sample) kept.push(['inline-size', '100%']);
     // (a button's parts are spans, phrasing inside its <button> (to-markup): a frame of no auto layout, or a mark, in a
@@ -1562,6 +1568,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // copies of one part and a slot's children share one rule, so one pull back cannot be said for all but the first
   for (const id of pulling) if (out[id] && pulls(a[id]) && Object.keys(a).some((k) => a[k].parent === id && (copyOf(c, k) || a[id].kind === 'slot'))) out[id].unread.push('layout.gap below 0 between copies of one part or a slot\'s children (each pulls back on its own rule; theirs is shared)');
   for (const [id, decls] of extra) if (out[id]) for (const [p, v, note, knob] of decls) out[id].decls.set(p, { v, note, knob });
+  for (const [id, key, [p, v]] of markColours) if (out[id]) out[key] = { decls: new Map([[p, { v }]]), unread: [] };
   // an opened icon's glyph inside a held component, as its placer overrides the opacity of either: where the held
   // component's own sheet moved the glyph's opacity onto the icon (glyphOpacityMoves of its own), the placer says the
   // product on the icon where every opacity here is a number, else the icon's and the glyph's each where it is; where
@@ -1900,9 +1907,11 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
 // (`words=<value>`, a text's span of words that pointer value draws, `rest` the one drawn otherwise: pointerWordsOf)
 // (`pointer=<value>`, a placed component's copy that pointer value gives its props, `rest` the one drawn otherwise:
 // pointerWithOf)
+// (`icon=<component>`, the mark of a drawing a swap takes while it draws that component, its own colour's rule: drawn;
+// keyed at no weight, so a variant's override on the part, written later, wins)
 // (the condition a size kept only while empty is written under: the box holding no element; from-code reads it back)
 export const EMPTY_ONLY = ':not(:has(*))';
-const pseudoSel = (p) => (!p || p === 'turn' ? '' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : `::${p}`);
+const pseudoSel = (p) => (!p || p === 'turn' ? '' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : p.startsWith('icon=') ? `:where([data-icon=${JSON.stringify(p.slice(5))}])` : `::${p}`);
 /* A part's selector: the root, then each part on its way down, by child combinators (code-standard rule 5). */
 // (copyOf once per placed component and part: chain names every nested part through it, and a contract does not change)
 const COPIES = new WeakMap();
@@ -1992,6 +2001,9 @@ function chain(c, n, id, rootCond, given = null, library = {}) {
 // the selector the sheet styles a part by, at no condition: what the markup's parity mapping names it by
 /* A part inside a placed component this library holds, by that component's own names under the instance; else null. */
 /* A component that is a drawing alone: no props, nothing but boxes and shapes (a placeholder slot, a mark). */
+/* A placed drawing alone the library holds (isDrawing) that an instance swap of `c`'s takes at `id` (a slot's
+   placeholder): to-markup draws it as a mark (data-icon, swapOf), which no sheet of the drawing's own draws. */
+const swappedDrawing = (c, id, e, mains) => e.kind === 'instance' && isDrawing(mains(e.component, e.key)) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id));
 export const isDrawing = (m) => !!m && !Object.keys(m.props || {}).length && Object.values(m.anatomy || {}).every((x) => x && ['container', 'graphic'].includes(x.kind));
 export const nestedSelector = (c, n, id, mains, library = {}) => (hostIn(c, id, mains) ? chain(c, n, id, '', mains, library) : null);
 /* The same for a part inside a placed component this one draws in its own slot's sample (a card's avatar, a rail's

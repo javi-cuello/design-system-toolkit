@@ -1068,6 +1068,18 @@ export function centreRing(layers) {
   }
   return null;
 }
+/* A stroke all round outside the box beside an effect, as css.mjs draws one: box-shadow's first layer an outer ring of
+   the stroke's width, no offset or blur, beside a clear solid outline of that width at offset 0 (drawn for forced
+   colours, which drop shadows; Chrome snaps an outline's width to whole px, a shadow's spread it keeps: within 1px). `layers`: box-shadow's layers as computed; `o`: the outline's computed { style, width,
+   colour, offset }. → { colour, width (px), used: [0] }, or null. Self-contained: it runs in the page. Tested by
+   test-from-code.mjs. */
+export function outsideRing(layers, o) {
+  if (!o || o.style !== 'solid' || parseFloat(o.offset) !== 0 || !/^(transparent|rgba\(\s*0,\s*0,\s*0,\s*0\s*\))$/i.test(String(o.colour).trim())) return null;
+  const first = String(layers[0] || ''), c = (first.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
+  const len = (first.replace(c, '').match(/-?[\d.]+px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
+  if (/\binset\b/.test(first) || len.length !== 4 || !len.slice(0, 3).every((v) => v === 0) || !(len[3] > 0) || Math.abs(len[3] - parseFloat(o.width)) >= 1) return null;
+  return { colour: c, width: len[3], used: [0] };
+}
 /* A box-shadow no style draws, as the contract says an effect with no style (derive's `{ layers }`, css.mjs's reverse):
    each layer as cssShadows parses it (parity/external.mjs) a shadow's type, offset, blur and spread, its colour as
    `colourOf` names it (the token the code wrote, else the value). Tested by test-from-code.mjs. */
@@ -1897,6 +1909,46 @@ export function writtenByHolder(parts, elSel, rootSel) {
   if (!el || !root) return false;
   const ok = (q, n) => { try { return n.matches(q); } catch { return false; } };
   return parts.some((p) => ok(p.text, el) && p.compounds.slice(0, -1).some((c) => ok(c, root)));
+}
+
+/* The props a mark says the component it marks is given (to-markup's data-with on a component the library does not
+   hold, the walk's `markWith`), read as that instance's `with`, the size it says (data-icon-size, already its Size)
+   kept; a variant's own as its set of them. On a mark that did not become an instance, nothing: the field goes. In
+   place. Tested by test-from-code.mjs. */
+export function markWithRead(fromCode) {
+  const all = everyLayer(fromCode), said = {};
+  for (const [id, e] of [...Object.entries(fromCode.anatomy || {}), ...(fromCode.variants || []).flatMap((v) => Object.entries(v.add || {}))]) {
+    if (!e || !('markWith' in e)) continue;
+    if (e.kind === 'instance' && e.markWith) { said[id] ||= e.markWith; e.with = { ...e.markWith, ...(e.with || {}) }; }
+    delete e.markWith;
+  }
+  // (a variant's set of `with` replaces it whole (layers.mjs setValue): the props its mark says there, else the ones
+  // said where the part is drawn, under what an earlier step set there (a wrapper's glyph, wrapGlyph))
+  for (const v of fromCode.variants || []) {
+    const ids = new Set(Object.keys(v.set || {}).filter((k) => k.endsWith('.markWith') || k.endsWith('.with')).map((k) => k.slice(0, k.lastIndexOf('.'))));
+    for (const id of ids) {
+      const mk = `${id}.markWith`, wk = `${id}.with`, e = ((v.add || {})[id]) || all[id], has = mk in v.set;
+      if (e && e.kind === 'instance' && !(`${id}.kind` in v.set) && (has || said[id])) {
+        // (a mark saying none there keeps what other channels said on the part, its Size and a wrapper's glyph: the
+        // base's with less what its mark said)
+        const rest = has && v.set[mk] == null && !(wk in v.set) ? Object.fromEntries(Object.entries((all[id] || {}).with || {}).filter(([k]) => !(k in (said[id] || {})))) : {};
+        const w = { ...rest, ...(has ? v.set[mk] || {} : said[id]), ...((v.set[wk] && typeof v.set[wk] === 'object') ? v.set[wk] : {}) };
+        if (has || wk in v.set) v.set[wk] = Object.keys(w).length ? w : null;
+      }
+      delete v.set[mk];
+    }
+  }
+}
+
+/* In the page: whether a colour's winning rule (its selector list's `parts`, selectorParts) is keyed to the mark it
+   colours (to-markup's data-icon), its last compound naming the very component the element marks: to-code's rule of
+   a swapped drawing's own colour (`::icon=`), that drawing's own wherever it is drawn, never an override this
+   component writes on the part. Self-contained: it runs in the page. Tested by test-from-code.mjs. */
+export function markOwn(parts, elSel) {
+  const el = document.querySelector(elSel), icon = el && el.getAttribute('data-icon');
+  if (!icon) return false;
+  const ok = (q) => { try { return el.matches(q); } catch { return false; } };
+  return parts.some((p) => ok(p.text) && p.compounds[p.compounds.length - 1].includes(`[data-icon=${JSON.stringify(icon)}]`));
 }
 
 /* A glyph read as the instance of a component this library holds (asIcon) keeps no colour that component draws its glyph
@@ -4220,7 +4272,7 @@ async function main() {
       const raw = await call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, [paintedClearSrc, outlineDrawnSrc, glyphBoxSrc, fillsBoxSrc, listWrapperSrc, repeatIdSrc], childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys, ownRoots]) => {
         const corner = new Function(`return ${cornerSrc}`)(), corners = new Function(`return ${cornersSrc}`)();
         const atState = stateKeys ? new Function(`return ${stateModesSrc}`)()(stateKeys.keys) : null;
-        const shadowOnlyRings = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity, laidOut, laidOutRect, placedBox] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing] = new Function(`return ${strokeShapesSrc}`)();
+        const shadowOnlyRings = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity, laidOut, laidOutRect, placedBox] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing, outsideRing] = new Function(`return ${strokeShapesSrc}`)();
         const insetStroke = new Function(`return ${strokeSrc}`)();
         const sideStrokes = new Function(`return ${sidesSrc}`)(), paddingOf = new Function(`return ${paddingSrc}`)(), flowOf = new Function(`return ${flowSrc}`)();
         // a colour that paints nothing: fully transparent, whatever its channels
@@ -4400,7 +4452,7 @@ async function main() {
             if (opensPlaced(inside, id, n.hasAttribute('data-figma-id'))) { let i = 0; for (const c of n.children) { const cs = getComputedStyle(c); if (cs.display === 'none' || cs.visibility === 'hidden') continue; walk(c, id, i++, id); } }
             return; }
           // an icon set's name for it, where its markup says it (data-icon) or its class carries one (lucide-circle-x), as Figma's swap names it
-          if (kind === 'graphic') { e.width = px(s.width); e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); }
+          if (kind === 'graphic') { e.width = px(s.width); e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
           else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; }
           // an icon mark, a placed component drawn as the empty element to-markup leaves for it (one the store does not hold),
           // is a box to-code styles as the instance's own: its stroke, corners and clipping read as a box's, its fill
@@ -4469,6 +4521,8 @@ async function main() {
             let capped = null;
             // a centred stroke drawn as an inset and an outer ring, half its width each (css.mjs, where an outline would snap it)
             const centred = bw.some(Boolean) ? null : centreRing(layers);
+            // an outside one beside an effect, the first ring beside a clear outline of its width (css.mjs: outsideRing)
+            const outside = bw.some(Boolean) || ss || centred ? null : outsideRing(layers, { style: s.outlineStyle, width: s.outlineWidth, colour: s.outlineColor, offset: s.outlineOffset });
             if (bw.some(Boolean)) {
               const color = s[`border${EDGES[bw.findIndex(Boolean)]}Color`];
               e.border = bw.every((v) => v === bw[0]) ? { color, width: bw[0], inLayout: true } : { color, width: bw, sides: { top: bw[0], end: bw[1], bottom: bw[2], start: bw[3] }, inLayout: true };
@@ -4483,13 +4537,14 @@ async function main() {
             // a stroke drawn as an inset shadow with no offset and no blur is a border (values.mjs insetStroke, as the code audit reads it)
             else if (ss) e.border = { color: ss.colour, width: ['top', 'end', 'bottom', 'start'].map((k) => px(ss.sides[k])), sides: ss.sides, ...(ss.align === 'outside' && { align: 'outside' }), ...(clear(ss.colour) && { clearRing: true }) };
             else if (centred) e.border = { color: centred.colour, width: centred.width, align: 'center' };
+            else if (outside) e.border = { color: outside.colour, width: outside.width, align: 'outside' };
             else { const st = layers.map(insetStroke).find((x) => x && x.width > 0); if (st) e.border = { color: st.colour, width: px(st.width) }; }
             if (s.overflow === 'hidden') e.overflow = 'hidden';
             // (and clipping by any value, read whole for what it holds that spills: spilledBoxes)
             if (clipsOverflow(s.overflow)) e.clipped = true;
             // its shadow: drop shadows and inner ones
             // every shadow but the border read above: an inset one with no offset or blur, or a side's ring
-            const isBorder = (p, i) => !!insetStroke(p) || !!(ss && ss.used.includes(i)) || !!(capped && capped.used.includes(i)) || !!(centred && centred.used.includes(i));
+            const isBorder = (p, i) => !!insetStroke(p) || !!(ss && ss.used.includes(i)) || !!(capped && capped.used.includes(i)) || !!(centred && centred.used.includes(i)) || !!(outside && outside.used.includes(i));
             const drops = layers.filter((p, i) => !isBorder(p, i));
             if (drops.length) e.shadow = drops.join(',');
             // the side rings taken as a border, with the shadow they came from: a style that draws them itself takes them back (below)
@@ -4554,7 +4609,7 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
       if (!raw) throw new Error(`${rootAt} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),
@@ -5005,7 +5060,10 @@ async function main() {
           const at = `[data-contract-id="${id}"]`;
           // (a reset that hands it on, svg { fill: currentColor } or color: inherit, or a stroke icon's fill: none, sets none of its own)
           const sets = (v) => v != null && !/^\s*(currentcolor|inherit|unset|initial|revert|none|transparent)\s*$/i.test(v);
-          const own = sets(await authoredValue(L.tab, at, 'color', styles)) || sets(await authoredValue(L.tab, at, 'fill', styles));
+          // (on the toolkit's own page, a colour its rule keys to the mark, a swapped drawing's own (to-code's `::icon=`),
+          // is that drawing's, no colour this component sets: markOwn)
+          const keyed = async (p) => { const sel = L.self && await authoredSelector(L.tab, at, p, styles); return !!sel && await call(L.tab, markOwn, selectorParts(sel), at); };
+          const own = (sets(await authoredValue(L.tab, at, 'color', styles)) && !(await keyed('color'))) || (sets(await authoredValue(L.tab, at, 'fill', styles)) && !(await keyed('fill')));
           if (own) ownIcon.add(id);
           // (and at a combination where the design leaves a placed icon of another library its own colour, one the code
           // sets none on there either has none read there: the colour around it is no override, unstatedHere)
@@ -5796,6 +5854,8 @@ async function main() {
       }
       });
     }
+    // the props a mark says its component is given (to-markup's data-with), on each that became an instance
+    markWithRead(fromCode);
     // (a size a mark said that did not become an instance's is no field of a graphic's, with a design or without one;
     // a variant's change of it, none)
     for (const e of [...Object.values(fromCode.anatomy), ...fromCode.variants.flatMap((v) => Object.values(v.add || {}))]) if (e) delete e.iconSize;

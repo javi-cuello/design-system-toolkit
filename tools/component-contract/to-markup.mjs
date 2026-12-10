@@ -850,7 +850,14 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // (at any combination: a variant that draws it smaller says the same glyph's size)
       const widths = [e.width, ...(c.variants || []).map((v) => (v.set || {})[`${id}.width`]).filter((w) => w !== undefined)];
       const size = !icon && e.with && e.with.Size !== undefined && widths.some((w) => String(w) !== String(e.with.Size)) && !(c.variants || []).some((v) => `${id}.with` in (v.set || {})) ? String(e.with.Size) : null;
-      out = { tag: 'span', attrs: [...hook(id), ['data-icon', glyph], ...(size ? [['data-icon-size', { lit: size }]] : []), ['aria-hidden', { lit: 'true' }]], children: [] };
+      // the props it is given, each combination's (a component the library does not hold, placed by no prop: a search's
+      // base at Large and Expanded), as the mark says them, so a reading reads them from the code (from-code markWith);
+      // the glyph a wrapper's prop names is its data-icon already
+      const givenW = (w) => { const o = Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).filter(([k]) => k !== wrapped)); return Object.keys(o).length ? JSON.stringify(o) : ''; };
+      const withSets = icon ? [] : (c.variants || []).filter((v) => `${id}.with` in (v.set || {}) || ((v.add || {})[id] || {}).with);
+      const withCode = withSets.length ? byVariant(withSets, (v) => lang.str(givenW(`${id}.with` in (v.set || {}) ? v.set[`${id}.with`] : v.add[id].with)), lang.str(givenW(e.with))) : null;
+      const given = icon ? null : withCode ? { code: withCode } : givenW(e.with) ? { lit: givenW(e.with) } : null;
+      out = { tag: 'span', attrs: [...hook(id), ['data-icon', glyph], ...(size ? [['data-icon-size', { lit: size }]] : []), ...(given ? [['data-with', given]] : []), ['aria-hidden', { lit: 'true' }]], children: [] };
     } else if (slot && slot.swapped && !lang.php) {
       // a swap that takes content (swapOf's `swapped`): what the caller passes stands in the swapped layer's place, as
       // the design swaps that layer for it; a drawing passed by name (a holder's own choice: givenOf), marked by that
@@ -947,7 +954,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     function foreignMark(x) {
       const gap = x === e ? `${partName(id)}: draw the icon ${x.component}, as the project draws icons` : `${partName(id)}: draw ${x.component} where its variant swaps it in, as the project draws icons`;
       if (!gaps.includes(gap)) gaps.push(gap);
-      return { tag: 'span', attrs: [...hook(id), ['data-icon', { lit: x.component }], ['aria-hidden', { lit: 'true' }]], children: [] };
+      // (and the props it is given there, as any such mark says them: data-with, from-code markWithRead)
+      const w = x.with && typeof x.with === 'object' && Object.keys(x.with).length ? JSON.stringify(x.with) : null;
+      return { tag: 'span', attrs: [...hook(id), ['data-icon', { lit: x.component }], ...(w ? [['data-with', { lit: w }]] : []), ['aria-hidden', { lit: 'true' }]], children: [] };
     }
     // a placed instance of the library's: the component, the props it is given and what this one puts in its slots
     function placedItem(e, copy = null) {
