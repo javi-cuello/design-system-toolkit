@@ -2578,12 +2578,13 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   for (const e of Object.values(code.anatomy)) mark(e.layout);
   for (const v of vars) { for (const e of Object.values(v.add || {})) mark(e.layout); for (const [k, l] of Object.entries(v.set || {})) if (k.endsWith('.layout')) mark(l); }
   // each combination in the code's words, as the round trip compares them (rules.mjs's inWordsOf)
-  // (and across each prop the code has and the design none of, every value of it: a part only such a prop draws is a
-  // child at those combinations, so the box is kept as read there, never stood in for by a stacking the design gives
-  // at the rest; review of 2026-12-10)
+  // (and on the toolkit's own page, across each prop the code has and the design none of, every value of it: a part
+  // only such a prop draws is a child at those combinations, so the box is kept as read there, never stood in for by a
+  // stacking the design gives at the rest; review of 2026-12-10. A project's reading takes the design's at combinations
+  // apart either way, so it is walked as before, its layers as many)
   const mapped = combos.map(inWordsOf(design, code)), named = new Set(mapped.flatMap((m) => Object.keys(m)));
   let more = [{}];
-  for (const [k, q] of Object.entries(code.props || {})) if (!named.has(k) && (q.type === 'enum' || q.type === 'boolean')) more = more.flatMap((m) => (q.type === 'enum' ? q.values : [true, false]).map((v) => ({ ...m, [k]: v })));
+  if (ownPage) for (const [k, q] of Object.entries(code.props || {})) if (!named.has(k) && (q.type === 'enum' || q.type === 'boolean')) more = more.flatMap((m) => (q.type === 'enum' ? q.values : [true, false]).map((v) => ({ ...m, [k]: v })));
   if (combos.length * more.length > 4096) { for (const l of sources) delete l.__src; return code; }
   combos = combos.flatMap((c) => more.map(() => c));
   const theirs = mapped.flatMap((m) => more.map((e) => ({ ...m, ...e })));
