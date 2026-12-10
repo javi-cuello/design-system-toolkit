@@ -372,7 +372,7 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const g = [{ name: 'G', type: 'GROUP', w: 10, h: 10, x: 0, y: 0, children: [] }];
   const grouped = mainsIn({ h: main([{ ...chev, children: g }, title]) });
   ok('…a group anywhere below: as before', geometry(set(inst([{ ...chev, children: g }, { ...title, w: 336 }])), set(inst(null)), { mainOf: grouped }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
-  ok('…a layer placed by hand: as before', geometry(set(inst([{ ...chev, absolute: true }, { ...title, w: 336 }])), set(inst(null)), { mainOf: placed }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
+  ok('…a layer placed by hand, pinned top left: where it was, the filling layer at the instance\'s size, no row', geometry(set(inst([{ ...chev, absolute: true }, { ...title, w: 336 }])), set(inst(null)), { mainOf: placed }).length === 0, geometry(set(inst([{ ...chev, absolute: true }, { ...title, w: 336 }])), set(inst(null)), { mainOf: placed }));
   const hug = mainsIn({ h: { ...main([chev, title]), variants: [{ ...main([chev, title]).variants[0], sizing: 'HUG/HUG' }] } });
   ok('…a main hugging its content on that axis: as before', geometry(set(inst(at400)), set(inst(null)), { mainOf: hug }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
   const texty = mainsIn({ h: main([chev, { ...title, type: 'TEXT', text: 'T' }]) });
@@ -387,6 +387,28 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…a gap of its own: as before, at the main\'s', geometry(set({ ...gapped, children: [{ ...chev }, { ...title, x: 40 }], overrides: ['itemSpacing'] }), set(gapped), { mainOf }).some((r) => r.at === 'State=skeleton/Head/Title.x'));
   const inputs = JSON.stringify(main([chev, title])); geometry(set(inst(at400)), set(inst(null)), { mainOf });
   ok('…and the store\'s main is not changed by it', JSON.stringify(mainOf(inst(null))) === JSON.stringify(main([chev, title]).variants[0]) && inputs === JSON.stringify(main([chev, title]))); }
+// a layer placed absolutely follows its constraints against the frame's own box, and a text of a fixed box takes its
+// width from the layout (figma-fact:absolute-follows-constraints-in-instance; 2026-12-10: a list item's divider and
+// value, 256 and 232 in its 288 main, read at the main's size in a 164 item, 132 and 108 drawn)
+{ const check = { name: 'Check', type: 'INSTANCE', w: 16, h: 16, x: 16, y: 8, sizing: 'FIXED/FIXED', instanceOf: 'Check', props: {} };
+  const value = { name: 'Value', type: 'TEXT', w: 232, h: 18, x: 40, y: 7, sizing: 'FILL/FIXED', text: 'Option', textAutoResize: 'TRUNCATE' };
+  const divider = { name: 'Divider', type: 'LINE', w: 256, h: 0, x: 16, y: 0, sizing: 'FIXED/FIXED', absolute: true, constraints: 'STRETCH/MIN', flip: 'y' };
+  const box = { layout: 'HORIZONTAL', pad: [7, 16, 7, 16], gap: 8, wrap: false, align: 'MIN/CENTER' };
+  const main = (kids) => ({ name: '_Item', key: 'ki', props: { Size: ['Small'] }, variants: [{ name: 'Size=Small', type: 'COMPONENT', w: 288, h: 32, ...box, sizing: 'FIXED/HUG', children: kids }] });
+  const inst = (kids, w = 164) => ({ name: 'Item', type: 'INSTANCE', w, h: 32, ...box, sizing: 'FILL/HUG', instanceOf: '_Item / Size=Small', instanceOfKey: 'ki', props: { Size: 'Small' }, ...(kids && { overrides: ['fillStyleId'], children: kids }) });
+  const set = (i) => ({ name: 'Menu', variants: [{ name: 'Open=True', type: 'COMPONENT', w: 164, h: 32, children: [i] }] });
+  const rows = (drawn, kids = [check, value, divider], w = 164) => geometry(set(inst(drawn, w)), set(inst(null, w)), { mainOf: mainsIn({ i: main(kids) }) });
+  const at164 = [{ ...check }, { ...value, w: 108 }, { ...divider, w: 132 }];
+  ok('a bare item narrower than its main: its fixed-box text and its stretched divider at the item\'s size, no row', rows(at164).length === 0, rows(at164));
+  ok('…the other side truly otherwise: its row', JSON.stringify(rows([{ ...check }, { ...value, w: 108 }, { ...divider, w: 120 }])) === JSON.stringify([{ at: 'Open=True/Item/Divider.w', library: 120, drawn: 132 }]), rows([{ ...check }, { ...value, w: 108 }, { ...divider, w: 120 }]));
+  const at = (h, kid, w = 164) => rows([{ ...check }, { ...value, w: w - 56 }, { ...kid, constraints: `${h}/MIN` }], [check, value, { ...divider, constraints: `${h}/MIN`, flip: undefined, w: 100, x: 100 }], w);
+  ok('…MIN stays, MAX moves by the change, CENTER by half of it, SCALE by the ratio', at('MIN', { ...divider, flip: undefined, w: 100, x: 100 }).length === 0 && at('MAX', { ...divider, flip: undefined, w: 100, x: -24 }).length === 0
+    && at('CENTER', { ...divider, flip: undefined, w: 100, x: 38 }).length === 0 && at('SCALE', { ...divider, flip: undefined, w: 56.94, x: 56.94 }).length === 0, [at('MAX', { ...divider, flip: undefined, w: 100, x: -24 }), at('SCALE', { ...divider, flip: undefined, w: 56.94, x: 56.94 })]);
+  const mx = { ...divider, type: 'RECTANGLE', h: 2, flip: 'x', x: 272 };
+  ok('…one mirrored on the axis, its x its far edge, stretched alike', rows([{ ...check }, { ...value, w: 108 }, { ...mx, w: 132, x: 148 }], [check, value, mx]).length === 0, rows([{ ...check }, { ...value, w: 108 }, { ...mx, w: 132, x: 148 }], [check, value, mx]));
+  const grow = { ...value, textAutoResize: 'HEIGHT', sizing: 'FILL/HUG' };
+  ok('…a text whose height follows its words: as before, at the main\'s size', rows([{ ...check }, { ...grow, w: 108 }, { ...divider, w: 132 }], [check, grow, divider]).some((r) => r.at === 'Open=True/Item/Value.w'));
+  ok('…a constraint the walk does not know: as before', rows(at164, [check, value, { ...divider, constraints: 'ODD/MIN' }]).some((r) => r.at === 'Open=True/Item/Divider.w')); }
 // openedAs, the contract compare's opening: only the drawing's bare instances are filled, never its recorded layers taken
 // away, whatever release walked the library (review of 2026-12-01: an older library's bare instance deleted the
 // drawing's override); the result a copy, the store's main untouched

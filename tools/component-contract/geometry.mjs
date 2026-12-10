@@ -138,7 +138,12 @@ export function openInsides(x, y, mainOf, older = { x: false, y: false }, at = {
    its gap a number, its size on a changed axis not its content's (HUG), every layer placed by the layout, unturned and
    unflipped, at most one filling the changed main axis (the rest moved on by its growth, or by the alignment's share
    of it where none fills), and every layer that grows a frame, a rectangle or an instance with no bound of its own,
-   its own layers relaid the same way, none shrunk below nothing and no group anywhere below. Anything else is null:
+   its own layers relaid the same way, none shrunk below nothing and no group anywhere below. A text grows only where its
+   box is fixed (TRUNCATE or NONE), its words reflowing nothing. A layer placed absolutely follows its constraints
+   against the frame's own box, its padding aside: MIN stays, MAX moves by the change, CENTER by half of it, STRETCH
+   grows by it, SCALE scales by the ratio, a mirrored axis's x its far edge
+   (figma-fact:absolute-follows-constraints-in-instance; 2026-12-10: a list item's divider and value, 256 and 232 in its 288 main,
+   read at the main's size in a 164 item). Anything else is null:
    the walk cannot say, and the layers stay at the main's size (2026-11-30: a skeleton's title line 256 wide in its 320
    main, 336 in the 400 instance). The main is left as it is. `pad`, the instance's own padding where it has one: the
    layers laid out in the box inside it, which moves by its leading sides' change and grows by both sides' (2026-12-01:
@@ -146,35 +151,60 @@ export function openInsides(x, y, mainOf, older = { x: false, y: false }, at = {
 const SHARE = { MIN: 0, CENTER: 0.5, MAX: 1 };
 const BOUNDS = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const step = (v) => Math.round(v * 100) / 100;
+// (a layer that can take another size as given, its layers relaid inside it: a text only where its box is fixed)
+const GROWS = new Set(['FRAME', 'RECTANGLE', 'INSTANCE']);
+const grows = (c) => !BOUNDS.some((k) => c[k] != null) && (GROWS.has(c.type) || (c.type === 'TEXT' && (c.textAutoResize === 'TRUNCATE' || c.textAutoResize === 'NONE')));
+const POS = { w: 'x', h: 'y' };
+// (an absolutely placed layer at a frame `D` larger, `r` its ratio: its box by its constraints, or null)
+const constrained = (c, D, r, moved) => {
+  const n = { ...c }, cons = String(c.constraints || 'MIN/MIN').split('/');
+  for (const [i, k] of [[0, 'w'], [1, 'h']]) {
+    if (!moved(k)) continue;
+    const p = POS[k], mirrored = c.flip === p, size = c[k], lead = mirrored ? c[p] - size : c[p];
+    const box = { MIN: [lead, size], MAX: [lead + D[k], size], CENTER: [lead + D[k] / 2, size], STRETCH: [lead, size + D[k]], SCALE: [lead * r[k], size * r[k]] }[cons[i]];
+    if (!box || box[1] < 0) return null;
+    n[p] = step(mirrored ? box[0] + box[1] : box[0]);
+    if (!near(box[1], size, TOLERANCE + 1e-9)) {
+      if (!(grows(c) || c.type === 'LINE')) return null;
+      n[k] = step(box[1]);
+    }
+  }
+  if (Array.isArray(c.children) && (n.w !== c.w || n.h !== c.h)) { const inner = relaid(c, n.w, n.h); if (!inner) return null; n.children = inner; }
+  return n;
+};
 export function relaid(m, w, h, pad = m.pad) {
   const was = Array.isArray(m.pad) ? m.pad : [0, 0, 0, 0], now = Array.isArray(pad) && pad.length === 4 ? pad : was;
   // (the box inside the padding: where it starts, and how much it grew)
   const o = { w: now[3] - was[3], h: now[0] - was[0] };
   const kids = m.children || [], d = { w: w - m.w - (now[1] + now[3] - was[1] - was[3]), h: h - m.h - (now[0] + now[2] - was[0] - was[2]) };
-  const moved = (k) => !near(d[k], 0, TOLERANCE + 1e-9), shifted = (k) => !near(o[k], 0, TOLERANCE + 1e-9);
-  if ((!moved('w') && !moved('h') && !shifted('w') && !shifted('h')) || !kids.length) return kids;
+  // (the frame's own change, what an absolute layer's constraints follow)
+  const D = { w: w - m.w, h: h - m.h }, r = { w: m.w ? w / m.w : 1, h: m.h ? h / m.h : 1 };
+  const moved = (k) => !near(d[k], 0, TOLERANCE + 1e-9), shifted = (k) => !near(o[k], 0, TOLERANCE + 1e-9), resized = (k) => !near(D[k], 0, TOLERANCE + 1e-9);
+  if ((!moved('w') && !moved('h') && !shifted('w') && !shifted('h') && !resized('w') && !resized('h')) || !kids.length) return kids;
   if ((m.layout !== 'HORIZONTAL' && m.layout !== 'VERTICAL') || m.wrap || typeof m.gap !== 'number') return null;
   const axis = (c, k) => String(c.sizing || '').split('/')[k === 'w' ? 0 : 1];
   if (['w', 'h'].some((k) => moved(k) && axis(m, k) === 'HUG')) return null;
-  if (kids.some((c) => c.absolute || c.rotation || c.visual || c.flip || !c.sizing || typeof c.x !== 'number' || typeof c.y !== 'number')) return null;
+  if (kids.some((c) => c.rotation || c.visual || (c.flip && !c.absolute) || !c.sizing || typeof c.x !== 'number' || typeof c.y !== 'number')) return null;
+  const flow = kids.filter((c) => !c.absolute);
   // (a group anywhere below: its box is its layers', which no layout places)
   const grouped = (x) => (x.children || []).some((c) => c.type === 'GROUP' || grouped(c));
   if (grouped(m)) return null;
   const P = m.layout === 'HORIZONTAL' ? 'w' : 'h', C = P === 'w' ? 'h' : 'w';
   const [pa, ca] = String(m.align || '').split('/');
-  const fills = moved(P) ? kids.filter((c) => axis(c, P) === 'FILL') : [];
-  if (fills.length > 1 || (moved(P) && !fills.length && !(pa in SHARE))) return null;
-  if (moved(C) && kids.some((c) => axis(c, C) !== 'FILL') && !(ca in SHARE)) return null;
+  const fills = moved(P) ? flow.filter((c) => axis(c, P) === 'FILL') : [];
+  if (fills.length > 1 || (moved(P) && flow.length && !fills.length && !(pa in SHARE))) return null;
+  if (moved(C) && flow.some((c) => axis(c, C) !== 'FILL') && !(ca in SHARE)) return null;
   const out = [];
   let past = false;
   for (const c of kids) {
+    if (c.absolute) { const n = constrained(c, D, r, resized); if (!n) return null; out.push(n); continue; }
     const grow = { w: 0, h: 0 }, by = { w: 0, h: 0 };
     if (moved(P)) { if (c === fills[0]) grow[P] = d[P]; else by[P] = fills.length ? (past ? d[P] : 0) : d[P] * SHARE[pa]; }
     if (c === fills[0]) past = true;
     if (moved(C)) { if (axis(c, C) === 'FILL') grow[C] = d[C]; else by[C] = d[C] * SHARE[ca]; }
     const n = { ...c, x: step(c.x + o.w + by.w), y: step(c.y + o.h + by.h) };
     if (grow.w || grow.h) {
-      if (!['FRAME', 'RECTANGLE', 'INSTANCE'].includes(c.type) || BOUNDS.some((k) => c[k] != null)) return null;
+      if (!grows(c)) return null;
       if (c.w + grow.w < 0 || c.h + grow.h < 0) return null;
       n.w = step(c.w + grow.w); n.h = step(c.h + grow.h);
       if (Array.isArray(c.children)) { const inner = relaid(c, n.w, n.h); if (!inner) return null; n.children = inner; }

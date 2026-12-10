@@ -465,6 +465,19 @@
         "figma": "126.13.4",
         "on": "2026-12-10"
       }
+    },
+    {
+      "id": "absolute-follows-constraints-in-instance",
+      "fact": "A layer placed absolutely in an auto-layout component keeps to its constraints when an instance of it takes another size (resized, or filling its parent), measured from the frame's own box, its padding aside: MIN stays, MAX moves by the change, CENTER by half of it, STRETCH grows by it, SCALE scales by the ratio; a layer mirrored on that axis, whose x is its far edge, alike. A text of a fixed box (TRUNCATE) filling the row takes the row's change in width and keeps its height. So a bare instance at another size than its main is its main's layers laid out again by these rules, not at the main's size.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-10; seen first on one library's multi-select dropdown, whose list items (288 in their main) fill a 164 menu, their divider stretched and their value truncated",
+      "on": "2026-12-10",
+      "probe": "tools/component-contract/probes/absolute-follows-constraints-in-instance.mjs",
+      "probed": {
+        "result": "holds: main 200: flow 16+168x18, MIN 16+100, MAX 16+100, CENTER 16+100, STRETCH 16+100, SCALE 16+100, line mirrored y, STRETCH 16+168, rect mirrored x, STRETCH 116+100; an instance at 120: flow 16+88x18, MIN 16+100, MAX -64+100, CENTER -24+100, STRETCH 16+20, SCALE 9.6+60, line mirrored y, STRETCH 16+88, rect mirrored x, STRETCH 36+20; filling a 120 column: flow 16+88x18, MIN 16+100, MAX -64+100, CENTER -24+100, STRETCH 16+20, SCALE 9.6+60, line mirrored y, STRETCH 16+88, rect mirrored x, STRETCH 36+20; that column's instance at 150: flow 16+118x18, MIN 16+100, MAX -34+100, CENTER -9+100, STRETCH 16+50, SCALE 12+75, line mirrored y, STRETCH 16+118, rect mirrored x, STRETCH 66+50",
+        "figma": "126.13.4",
+        "on": "2026-12-10"
+      }
     }
   ]
 }
