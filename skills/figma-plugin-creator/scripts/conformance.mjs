@@ -21,7 +21,7 @@ const JS_BLOCK = /\/\* figui3-js generated start[\s\S]*?\/\* figui3-js generated
 
 // §2: each sync API dynamic-page makes throw. `.instances` and `.consumers` are left to the read: a plugin's own
 // arrays and maps carry those names as often as Figma's nodes do, so a hit is not a finding without one.
-export const BANNED = /getNodeById\(|getStyleById\(|getFileThumbnailNode\(|getLocalTextStyles\(|getLocalPaintStyles\(|getLocalEffectStyles\(|getLocalGridStyles\(|getVariableById\(|getVariableCollectionById\(|getLocalVariables\(|getLocalVariableCollections\(|\.mainComponent\b|figma\.currentPage\s*=[^=]|\.masterComponent\b/;
+export const BANNED = /getNodeById\(|getStyleById\(|getFileThumbnailNode\(|getLocalTextStyles\(|getLocalPaintStyles\(|getLocalEffectStyles\(|getLocalGridStyles\(|getVariableById\(|getVariableCollectionById\(|getLocalVariables\(|getLocalVariableCollections\(|(?<!componentPropertyReferences)\.mainComponent\b|figma\.currentPage\s*=[^=]|\.masterComponent\b/;
 // The generated blocks a sync script writes into a plugin's files, by the name in their markers, and the script that
 // writes each; standards/tests/check.sh runs every one of them with --check, so the copy is held to its source
 // (toolkit-standard §D 23; tests/test-conformance.mjs fails when one is not). The one list: tools/toolkit-check/owned-check.mjs

@@ -31,7 +31,7 @@ try {
 
   ok("P2: sync node calls are found by line, never fixed, and gate documentAccess (warned while it is absent)", () => {
     const dir = plant("selection-tools", (out) => {
-      out["code.js"] = out["code.js"].replace("// @ts-check\n", "// @ts-check\nconst a = figma.getNodeById('1:2');\nconst s = figma.getStyleById('S:1');\nconst m = node.mainComponent;\n// figma.getNodeById( in a comment is not a call\n");
+      out["code.js"] = out["code.js"].replace("// @ts-check\n", "// @ts-check\nconst a = figma.getNodeById('1:2');\nconst s = figma.getStyleById('S:1');\nconst m = node.mainComponent;\n// figma.getNodeById( in a comment is not a call\nconst k = node.componentPropertyReferences.mainComponent;\n");
       return manifest(out, (m) => { delete m.documentAccess; });
     });
     const found = checkPlugin(dir);

@@ -1,5 +1,6 @@
 # Changelog — figma-plugin-creator
 
+- 1.20.4 (2026-12-10): `conformance.mjs` §2 no longer reads `componentPropertyReferences.mainComponent`, a property reference's key, as the sync `node.mainComponent` it bans: the snapshot plugin's walk reads that key and the check refused its land. Case P2.
 - 1.20.3 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.20.2 (2026-11-22): the template and assets carry ui-base v5: a `fig-checkbox`'s or `fig-switch`'s own label in text colour unless the control is disabled (FigUI3 greys every `label`). Case P7.
 - 1.20.1 (2026-11-21): `conformance.mjs` leaves out only a generated block whose markers both name a generator in `GENERATORS` (each run with `--check` by `check.sh`); owned-check reads the same list. Cases P2 and P3.

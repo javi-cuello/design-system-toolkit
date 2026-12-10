@@ -1329,7 +1329,7 @@ async function overridesOf(n) {
 async function swappedInside(n, mc, cps = {}) {
   if (!mc || typeof n.id !== 'string') return false;
   const pre = (n.id.startsWith('I') ? n.id : 'I' + n.id) + ';';
-  const byProp = (/** @type {any} */ c) => { try { const r = c.componentPropertyReferences; return !!(r && r.mainComponent && r.mainComponent in cps); } catch (e) { return false; } };
+  const byProp = (/** @type {any} */ c) => { try { const k = c.componentPropertyReferences && c.componentPropertyReferences.mainComponent; return !!(k && k in cps); } catch (e) { return false; } };
   /** @type {Map<string, string | null>} */ const mains = new Map();
   const mainOf = async (/** @type {any} */ x) => {
     if (!mains.has(x.id)) { const m = await bounded('main component', x.id, () => timed('main', x.getMainComponentAsync())); mains.set(x.id, m ? m.id : null); }
