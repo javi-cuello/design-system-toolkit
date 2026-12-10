@@ -1163,6 +1163,8 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const { roundFlips, figmaBase } = await import('./eval.mjs');
   const onMain = (c) => c !== 'branch';
   const rounds = [{ leg: 'figma', commit: 'old', sameSet: ['z'] }, { leg: 'figma', commit: 'main1', sameSet: ['a', 'b'], setAsideSet: ['a', 'b', 'c'] }, { leg: 'figma', commit: 'main2', set: 'held-out', sameSet: ['h'] }, { leg: 'self', commit: 'main3', sameSet: [] }, { leg: 'figma', commit: 'branch', sameSet: [] }];
+  ok('figmaBase: a draw of part of the set is never the base',
+    figmaBase([...rounds, { leg: 'figma', commit: 'main9', partial: true, sameSet: [] }], null, onMain).commit === 'main1');
   ok('figmaBase: the last Figma round of the same set from origin/main; a branch\'s line and another set\'s never',
     figmaBase(rounds, null, onMain).commit === 'main1' && figmaBase(rounds, 'held-out', onMain).commit === 'main2' && figmaBase(rounds.slice(0, 0), null, onMain) === null);
   const now = { library: 'lib', leg: 'figma', sameSet: ['a'], setAsideSet: ['a'] }, base = figmaBase(rounds, null, onMain);

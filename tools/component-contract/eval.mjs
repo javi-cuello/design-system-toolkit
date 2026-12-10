@@ -1218,8 +1218,9 @@ export function checkOutcome(was, now, legs) {
 // (a held-out set's line, `set`, keeps its counts and mechanism keys and names no component in them: it is watched, never
 // worked; its sameSet and setAsideSet stay, so a flip in it is named as one on the panel is: roundFlips)
 /* The Figma round a draw is held to: the last line of the leg and set (null, the panel; 'held-out') whose commit is on
-   origin/main (onMain), so a round drawn from a branch or a trial copy is never the base. lines → line or null. */
-export const figmaBase = (lines, set, onMain) => [...lines].reverse().find((l) => l.leg === 'figma' && (l.set || null) === (set || null) && l.commit && onMain(l.commit)) || null;
+   origin/main (onMain), so a round drawn from a branch or a trial copy is never the base, nor a draw of part of the set
+   (`partial`). lines → line or null. */
+export const figmaBase = (lines, set, onMain) => [...lines].reverse().find((l) => l.leg === 'figma' && !l.partial && (l.set || null) === (set || null) && l.commit && onMain(l.commit)) || null;
 /* What a draw lost against its base: each component the same, or the same with what the library holds back set aside,
    there and neither now (sameSet, setAsideSet), but one a Figma-shape trailer since the base names (`excused`,
    <library>/<component>) and one not drawn this round (`drawn`, a Set; a timeout or a refusal keeps its last reading,
@@ -2536,17 +2537,23 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // draws is bisected by commit; measured on the Figma leg's own inputs alone, as the report reads them (figmaToday)
     try {
       // (the held-out set measured apart: its own line, `set: held-out`, its counts alone, no component named in it)
-      const own = held ? argv.filter((c) => !held.includes(c)) : argv, apart = held ? argv.filter((c) => held.includes(c)) : [];
+      // (each component to the set the library's own files put it in, whatever the flags: a held-out one drawn by name is
+      // never a panel line's; one in neither set is measured and ledgered in neither; a line of a set not drawn whole is
+      // `partial`, held to its base for what it drew and never a base or a reading itself: figmaBase, status.mjs ledgers)
+      const panelAll = (() => { try { return readPanel(where.projectDir); } catch { return null; } })(), heldAll = (() => { try { return readHeldOut(where.projectDir) || []; } catch { return held || []; } })();
+      const own = argv.filter((c) => !heldAll.includes(c) && (!panelAll || panelAll.includes(c))), apart = argv.filter((c) => heldAll.includes(c));
+      const whole = (names, all) => !!all && all.every((c) => names.includes(c));
       const figmaOf = {};
       const lineOf = (names, set) => { const fm = measure(where, names, { figma: figmaToday(where, label, names) }); Object.assign(figmaOf, (fm.legs || {}).figma || {}); return figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw', set, route: drawRoute() }); };
-      const lines = [...lineOf(own, null), ...(apart.length ? lineOf(apart, 'held-out') : [])];
+      const part = (ls, w) => ls.map((l) => (w ? l : { ...l, partial: true }));
+      const lines = [...(own.length ? part(lineOf(own, null), whole(own, panelAll)) : []), ...(apart.length ? part(lineOf(apart, 'held-out'), whole(apart, heldAll)) : [])];
       // (each line held to the last round of its set from origin/main, read before this one is appended: roundFlips)
       let before = [];
       try { before = fs.readFileSync(roundsFile(where.projectDir), 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); } catch { /* none yet */ }
       fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join(''));
       // (per library: the same, strictly where known, and the same with what the library holds back set aside, its rows by fact)
       const asideOf = (l) => { const r = Object.entries(l.setAsideRows || {}).sort(([a], [b]) => byCodePoint(a, b)); return `, ${l.setAside} with what the library holds back set aside${r.length ? ` (${r.map(([g, n]) => `${g} ${n}`).join(', ')})` : ''}`; };
-      for (const l of lines) console.log(`round: ${l.library}: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}, ${l.same} the same of ${l.of}${l.strictly == null ? '' : `, ${l.strictly} strictly`}${asideOf(l)} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
+      for (const l of lines) console.log(`round: ${l.library}: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}${l.partial ? ' (part of it: never a base or a reading)' : ''}, ${l.same} the same of ${l.of}${l.strictly == null ? '' : `, ${l.strictly} strictly`}${asideOf(l)} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
       // a component that was the same at the last round from origin/main and is not now fails the draw, by name, unless a
       // Figma-shape trailer since that round names it (offline-figma.mjs shapeExcuses, a private library by its alias)
       const onMain = (c) => spawnSync('git', ['-C', HERE, 'merge-base', '--is-ancestor', c, 'origin/main'], { stdio: 'ignore' }).status === 0;

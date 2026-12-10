@@ -158,6 +158,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   mk('older', [f(20, 20, { definition: 2 }), f(1, 20, { definition: 1 }), held(20, 20, { definition: 2 })]);
   mk('olderheld', [f(20, 20, { definition: 2 }), held(20, 20, { definition: 1 })]);
   mk('redraw', [f(20, 20), held(5, 10), held(2, 2, { date: '2026-12-03T10:00:00Z' })]);
+  mk('part', [f(19, 20), held(19, 20), f(20, 20, { at: 'draw', partial: true }), held(20, 20, { partial: true })]);
   const meet = (...ps) => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S1', '--projects', ps.join(',')], { encoding: 'utf8', env: menv });
   const pass = meet('exact', 'older');
   ok('--meets: exactly 95% on the panel and the held-out set passes (a newer definition only), exit 0', pass.status === 0 && /S1: met/.test(pass.stdout), pass.stdout + pass.stderr);
@@ -173,6 +174,8 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   ok('--meets: a held-out set on an older definition than the panel fails', oh.status === 1 && /another definition/.test(oh.stdout), oh.stdout);
   const rd = meet('redraw');
   ok('--meets: a later redraw of 2 components at 100% does not replace the 10-component set at 50%', rd.status === 1 && /held-out\s*│|50%/.test(rd.stdout) && /held-out low/.test(rd.stdout), rd.stdout);
+  const part = meet('part');
+  ok('--meets: a draw of part of a set (`partial`) is never its reading: 95% stays, not 100%', part.status === 0 && /part\s+│ 95%/.test(part.stdout) && !/100%/.test(part.stdout), part.stdout);
   // a label under two roots, by the pure function (the sandbox root reads only its own)
   ok('--meets: control, the label under one root passes', meet('exact').status === 0);
   const { meets } = await import('./status.mjs');

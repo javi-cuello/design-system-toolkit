@@ -72,7 +72,7 @@ export function ledgers({ set, registered } = {}) {
   const out = [];
   for (const at of roots) for (const h of homes(at)) {
     let text; try { text = fs.readFileSync(path.join(h.home, 'round-trip', 'rounds.jsonl'), 'utf8'); } catch { continue; }
-    const lines = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && (set ? x.set === set : !x.set) && LEGS.includes(x.leg));
+    const lines = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && (set ? x.set === set : !x.set) && LEGS.includes(x.leg) && !x.partial);
     // a held-out set's size is the floor for its lines: the set's own record (--make-held-out's list) where there is one, else the most
     // components any of its lines measured; a later redraw of a few is never the set's reading
     let floor = 0;
