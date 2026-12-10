@@ -1,0 +1,61 @@
+#!/usr/bin/env node
+// tools/claude-hooks/owners.mjs over fixture transcripts: which session owns a path, a commit, a worktree. The push
+// refusal and the plan gate name the session to message from it, and nothing tested it (review of 2026-12-10).
+// Run: node tools/claude-hooks/test-owners.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { transcripts, ownersOf, lastWrites, commitOwner, worktreeOwner } from './owners.mjs';
+import { commitPaths } from './stop-items.mjs';
+
+// what a commit took, as the house writes it (git commit -- <paths>), from a cd, with -C, or none named
+assert.deepEqual(commitPaths('git commit -q -m "x -- y" -- a.md tools/b.mjs', '/r'), ['/r/a.md', '/r/tools/b.mjs'], 'the paths after --');
+assert.deepEqual(commitPaths('cd /r/sub && git commit -- a.md', '/x'), ['/r/sub/a.md'], 'against a leading cd');
+assert.deepEqual(commitPaths('git -C /r commit -m x -- a.md; ls', '/x'), ['/r/a.md'], 'against -C, the next command not read');
+assert.deepEqual(commitPaths('git commit -am x', '/r'), [], 'a commit naming no path says nothing');
+
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'owners-')));
+try {
+  const root = path.join(tmp, 'projects'), proj = path.join(root, '-repo');
+  fs.mkdirSync(proj, { recursive: true });
+  const A = 'aaaaaaaa-1111-4111-8111-111111111111', B = 'bbbbbbbb-2222-4222-8222-222222222222', OLD = 'cccccccc-3333-4333-8333-333333333333';
+  const file = path.join(tmp, 'repo', 'notes.md'), kept = path.join(tmp, 'repo', 'kept.md');
+  const use = (id, name, input, at) => JSON.stringify({ timestamp: at, cwd: path.join(tmp, 'repo'), message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const said = (text) => JSON.stringify({ message: { content: [{ type: 'tool_result', tool_use_id: 'x', content: text }] } });
+  // A edits notes.md and commits it, then edits kept.md and leaves it; B edits notes.md after A's commit
+  fs.writeFileSync(path.join(proj, `${A}.jsonl`), [
+    use('a1', 'Edit', { file_path: file }, '2026-12-10T10:00:00Z'),
+    use('a2', 'Bash', { command: `git commit -- ${file}` }, '2026-12-10T10:01:00Z'),
+    said('[review/x 1a2b3c4d] a fix'),
+    use('a3', 'Write', { file_path: kept }, '2026-12-10T10:02:00Z'),
+  ].join('\n') + '\n');
+  fs.writeFileSync(path.join(proj, `${B}.jsonl`), use('b1', 'Edit', { file_path: file }, '2026-12-10T11:00:00Z') + '\n');
+  // an old transcript is out of the window, whatever it wrote
+  const old = path.join(proj, `${OLD}.jsonl`);
+  fs.writeFileSync(old, use('c1', 'Edit', { file_path: kept }, '2026-11-01T10:00:00Z') + '\n');
+  const week = (Date.now() - 7 * 864e5) / 1000; fs.utimesSync(old, week, week);
+
+  const ids = transcripts(root).map((t) => t.id).sort();
+  assert.deepEqual(ids, [A, B].sort(), 'the transcripts of the last three days, an old one left out');
+  assert.deepEqual(transcripts(path.join(tmp, 'none')), [], 'no transcripts folder reads as none, never a crash');
+
+  const owners = await ownersOf([file, kept], { root });
+  assert.equal(owners[file]?.length, 1, `notes.md is B's alone: A committed it (${JSON.stringify(owners)})`);
+  assert.match(owners[file][0], /bbbbbbbb/, 'named by its session');
+  assert.match((owners[kept] || [])[0] || '', /aaaaaaaa/, 'kept.md is A\'s, written and not committed');
+  assert.deepEqual(await ownersOf([kept], { root, except: A }), {}, 'the asking session is never its own blocker');
+
+  const last = await lastWrites([file], { root });
+  assert.equal(last[file], Date.parse('2026-12-10T11:00:00Z'), 'the last write of any session is B\'s');
+  assert.equal((await lastWrites([file], { root, except: B }))[file], Date.parse('2026-12-10T10:00:00Z'), 'leaving B out, A\'s');
+
+  assert.match(commitOwner('1a2b3c4d', { root }), /aaaaaaaa/, 'a commit is the session whose transcript shows git printing it');
+  assert.equal(commitOwner('deadbeef', { root }), '', 'a commit no transcript shows is unknown, never guessed');
+
+  fs.mkdirSync(path.join(proj, A, 'subagents'), { recursive: true });
+  fs.writeFileSync(path.join(proj, A, 'subagents', 'agent-a5f00d.jsonl'), '');
+  assert.match(worktreeOwner(path.join(tmp, '.claude', 'worktrees', 'agent-a5f00d'), root), /aaaaaaaa/, 'a worktree is the session whose subagent it is');
+  assert.equal(worktreeOwner(path.join(tmp, 'worktrees', 'piece'), root), '', 'a worktree no agent made has no owner');
+} finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+console.log('ok owners: paths, last writes, commits and worktrees named by the session that made them');

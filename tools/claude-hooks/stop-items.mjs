@@ -75,7 +75,6 @@ export function* transcriptLines(fs, file) {
    still counts, and a missing transcript keeps every file. */
 export async function ownFiles(transcript) {
   const { default: fs } = await import('node:fs');
-  const { targets } = await import('./standards-read.mjs');
   if (!transcript || !fs.existsSync(transcript)) return null;
   const own = new Set();
   for (const line of transcriptLines(fs, transcript)) {
@@ -86,11 +85,28 @@ export async function ownFiles(transcript) {
       if (c.type !== 'tool_use') continue;
       /* A file the session committed is no longer its open work: a later
          change to it is another session's until this one writes it again. */
-      const committed = c.name === 'Bash' && /\bgit\s+commit\b/.test(c.input?.command || '');
-      for (const f of committed ? targets(c.name, c.input || {}, rec.cwd || process.cwd()) : written(c, rec.cwd || process.cwd())) committed ? own.delete(f) : own.add(f);
+      const committed = c.name === 'Bash' && /\bgit\s+(?:-C\s+\S+\s+)?commit\b/.test(c.input?.command || '');
+      // (targets() names no file of a commit, its message being no write: until 2026-12-10 this read it, so nothing
+      // committed ever left the set; the paths a commit names after `--`, the house's form, are what it committed)
+      for (const f of committed ? commitPaths(c.input.command, rec.cwd || process.cwd()) : written(c, rec.cwd || process.cwd())) committed ? own.delete(f) : own.add(f);
     }
   }
   return own;
+}
+
+/* The files a shell command commits, absolute: the paths after `--` of each `git [-C dir] commit … -- <paths>`, against
+   -C's folder, a leading `cd`'s, or the call's own. A commit naming none (`-a`, the index) says nothing here. */
+export function commitPaths(command, cwd) {
+  // a heredoc's or a quoted message's text is no path, a ` -- ` inside it included (a quoted path is lost: said nothing)
+  const cmd = String(command || '').replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\1\b/g, '').replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const cd = (cmd.match(/^\s*cd\s+([^\s;&|]+)\s*&&/) || [])[1];
+  const base = cd ? path.resolve(cwd, expandHome(cd)) : cwd;
+  const out = [];
+  for (const m of cmd.matchAll(/\bgit\s+(?:-C\s+(\S+)\s+)?commit\b[^;&|]*?\s--\s+([^;&|]+)/g)) {
+    const dir = m[1] ? path.resolve(base, expandHome(m[1])) : base;
+    for (const p of m[2].trim().split(/\s+/)) if (p && p !== "''") out.push(path.resolve(dir, expandHome(p)));
+  }
+  return out;
 }
 
 /* Whether the turn since the person's last message wrote anything. A turn
