@@ -5521,6 +5521,13 @@ async function main() {
       // a size the design states that the code renders the same: hug or fill where the code sets no size of its own
       // (an instance hugs what it holds), a number where the code's box is that number
       const boxes = boxesBy;
+      // (a number the reader keeps at two decimals, px(), that is the design's six-decimal one rounded there is that
+      // number, read: the design's taken as it stands, never an assist, as geometry compares at the decimals a reading
+      // keeps; seen: a library retaken at six decimals left every 14.666667 icon its code renders 14.67 assisted)
+      for (const [id, e] of Object.entries(fromCode.anatomy)) {
+        const fe = figmaContract.anatomy[id];
+        if (fe && fe.kind === e.kind) for (const dim of ['width', 'height']) if (typeof e[dim] === 'number' && typeof fe[dim] === 'number' && e[dim] !== fe[dim] && +fe[dim].toFixed(2) === e[dim]) e[dim] = fe[dim];
+      }
       A.take('design-size', fromCode, () => {
       for (const [id, e] of Object.entries(fromCode.anatomy)) {
         const fe = figmaContract.anatomy[id], box = boxes[id] && boxes[id].box;
