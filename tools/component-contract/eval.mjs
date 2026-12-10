@@ -666,17 +666,26 @@ const splitLeft = (rows, gap) => { const out = { rows: [], left: [] }; for (cons
    guess, and only guesses hold a component out of strictly the same. These lists change only through review. */
 export const INPUTS = [
   // the canvas a fill root is placed in: the harness's own width, given the page and the reading (from-code roomTaken);
-  // the root's width taken from that room is still a guess, since the renderer is not given that number
+  // the root's width taken from that room is still a guess, since the renderer is not given that number (but for a
+  // root that lays out at a drawn number, which the renderer writes as 100% of its room whatever the number: COMPLEMENT)
   { rule: 'design-room', field: 'canvas.width', root: true },
   // the words a text inside a placed instance draws, passed down by a code prop no design prop joins (from-code
   // placedEcho): the story's own words, given the renderer and the reader alike; the design fixes them on the instance
   { rule: 'placed-words-echo', field: 'content' },
 ];
 export const COMPLEMENT = [
+  // the width of a root laid out in auto layout at a drawn number (from-code roomTaken): to-code writes such a root
+  // `inline-size: 100%` whatever its number, so a holder's stretch is obeyed (to-code `sample`, a3c9b286), and reads it in
+  // a room that wide: two roots differing only in that number draw one page. Only a root every form of which lays
+  // out at a number or hugs (fit-content, the code's own, read from the sheet and never taken: roomTaken takes only a
+  // width equal to the room's number); one with no layout is written at its own length (rootSaysWidth), and a fill's
+  // width is its canvas's
+  { rule: 'design-room', field: 'width', root: true, legs: ['self', 'second'], holds: (e) => !!(e.layout && e.layout.direction) && (typeof e.width === 'number' || e.width === 'hug') },
   // the self leg names a rectangle by its structure (from-code drawnShape) and takes the name back where the design
   // draws a vector with no path, and names it a line where the design draws Figma's LINE (asShape): a graphic left with
-  // no shape, or a line, no path and no glyph, one box to CSS either way
-  { rule: 'design-shape', field: 'shape', legs: ['self', 'second'], holds: (e) => e.kind === 'graphic' && (!e.shape || e.shape === 'line') && !e.paths && !e.icon },
+  // no shape, a line or the rectangle the code itself named (in a form the design took nothing at: the rule borrows no
+  // rectangle, design-kind does), no path and no glyph, one box to CSS either way
+  { rule: 'design-shape', field: 'shape', legs: ['self', 'second'], holds: (e) => e.kind === 'graphic' && (!e.shape || e.shape === 'line' || e.shape === 'rectangle') && !e.paths && !e.icon },
   // spacing between paragraphs on a text whose words are one paragraph (rules.mjs oneParagraph), taken from the design
   // (from-code one-paragraph-spacing): it draws nothing in the self page (no CSS spaces one element's lines; p + p needs a
   // second paragraph); on the browser leg a guess, as every complement there (REFERENCE, "Strictly the same")
@@ -742,7 +751,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });

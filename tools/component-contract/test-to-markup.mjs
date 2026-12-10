@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys } from './to-markup.mjs';
+import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys } from './to-markup.mjs';
 import { siteFiles, serveSite } from './site.mjs';
 import { plan } from './to-figma.mjs';
 import { codeFigma } from './from-code.mjs';
@@ -179,6 +179,19 @@ ok('the module says the design component\'s key too, where the contract holds on
   ok('the module says a slot by its design name with its settings, preferred instances and their kinds; one with none, by its name',
     slots && JSON.stringify(slots.props.contentSlot) === JSON.stringify({ slot: 'Content slot', settings: { minChildren: null, allowPreferredValuesOnly: false }, preferred: ['k9'], preferredTypes: { k9: 'COMPONENT_SET' } }) && slots.props.extra === 'Extra', JSON.stringify(slots));
   const lib = { Pill: { ...pill, figma: { key: 'k1' } } };
+  { // (2026-12-10, S2 F8) the layer each box draws as its focus ring, which code draws as the box's outline, named in the label
+    const ring = { kind: 'graphic', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus/focus', width: 2 } };
+    const c = (adds) => ({ component: 'Field', props: { state: { type: 'enum', values: ['enabled', 'focus'], default: 'enabled', role: 'interaction' }, size: { type: 'enum', values: ['s', 'l'], default: 's' } },
+      anatomy: { root: { kind: 'container' }, input: { kind: 'container', parent: 'root', order: 0 } }, variants: adds });
+    const one = c([{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root', name: 'Focus border', order: 1 }, 'input/focusBorder': { ...ring, parent: 'input', order: 0 } } }, { when: { state: 'focus', size: 'l' }, add: { focusBorder: { ...ring, parent: 'root', name: 'Focus border', order: 1 } } }]);
+    const two = c([{ when: { state: 'focus', size: 's' }, add: { focusBorder: { ...ring, parent: 'root' } } }, { when: { state: 'focus', size: 'l' }, add: { outerRing: { ...ring, parent: 'root' } } }]);
+    const rest = c([{ when: { size: 'l' }, add: { focusBorder: { ...ring, parent: 'root' } } }]);
+    const half = (named) => c([{ when: { state: 'focus', size: 's' }, add: { focusBorder: { ...ring, parent: 'root', ...(named && { name: 'Focus border' }) } } }, { when: { state: 'focus', size: 'l' }, add: { focusBorder: { ...ring, parent: 'root', ...(!named && { name: 'Focus border' }) } } }]);
+    const named2 = c([{ when: { state: 'focus', size: 's' }, add: { focusBorder: { ...ring, parent: 'root', name: 'A' } } }, { when: { state: 'focus', size: 'l' }, add: { focusBorder: { ...ring, parent: 'root', name: 'B' } } }]);
+    ok('ringKeys: each box\'s one focus ring layer by key and name; a box two layers ring, or a layer no focus variant adds, says none; the label carries them',
+      JSON.stringify(ringKeys(one)) === JSON.stringify({ input: { key: 'input/focusBorder' }, root: { key: 'focusBorder', name: 'Focus border' } })
+      && JSON.stringify(ringKeys(two)) === '{}' && JSON.stringify(ringKeys(rest)) === '{}' && [true, false].every((n) => JSON.stringify(ringKeys(half(n))) === JSON.stringify({ root: { key: 'focusBorder', name: 'Focus border' } })) && JSON.stringify(ringKeys(named2)) === '{}'
+      && /"rings":\{"input":\{"key":"input\/focusBorder"\},"root":\{"key":"focusBorder","name":"Focus border"\}\}/.test(toElement({ ...one, folder: 'field' }, 'field', { library: {} }))); }
   ok('glyphKeys: a component the library holds is no mark; a name under two keys says neither; a name with no key, none',
     JSON.stringify(glyphKeys({ anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Pill', key: 'k1' }, b: { kind: 'instance', parent: 'root', component: 'Icon/x', key: '1' }, c: { kind: 'instance', parent: 'root', component: 'Icon/x', key: '2' }, d: { kind: 'instance', parent: 'root', component: 'Icon/y' } }, variants: [] }, lib)) === '{}');
   // (review of 2026-11-30: a keyless placement beside a keyed one of the same name is two components, so neither is said)

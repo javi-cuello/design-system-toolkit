@@ -1254,6 +1254,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   const answers = Object.fromEntries(t.props.filter((x) => ['boolean', 'string', 'number', 'value', 'node', 'icon'].includes(x.type) && x.p && x.p.figma)
     .map((x) => [x.name, answerOf(x)]).filter(([, v]) => typeof v === 'string' || Array.isArray(v) || (v && (v.slot || (v.swaps || []).length))));
   const glyphs = glyphKeys(c, library);
+  const rings = ringKeys(c, settings);
   // each argument renamed off an HTML attribute's name or a reserved word (propsOf: typeOption for the contract's type), by
   // the contract key it stands for: what a reading keys that argument by (from-code declaredKeys)
   const renamed = Object.fromEntries(t.props.filter((x) => x.renamed && x.name !== x.key).map((x) => [x.name, x.key]));
@@ -1273,7 +1274,28 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     // which design component it draws, by the design's own name and key: what a reading of the code names it, and an
     // instance of it (from-code codeFigma, codeKeys), each prop's (codeFigma's props, propNames) and each renamed argument's
     // contract key (declaredKeys)
-    `export const figma = ${str({ component: c.component, ...(c.figma && c.figma.key && { key: c.figma.key }), ...(Object.keys(answers).length && { props: answers }), ...(Object.keys(glyphs).length && { glyphs }), ...(Object.keys(renamed).length && { renamed }) })};`, ''].join('\n');
+    `export const figma = ${str({ component: c.component, ...(c.figma && c.figma.key && { key: c.figma.key }), ...(Object.keys(answers).length && { props: answers }), ...(Object.keys(glyphs).length && { glyphs }), ...(Object.keys(rings).length && { rings }), ...(Object.keys(renamed).length && { renamed }) })};`, ''].join('\n');
+}
+
+/* The design layer each box draws as its focus ring, where code draws it as the box's outline (to-code's ringOf), which
+   holds no layer, key or name of its own: by box id, that layer's key and its name where it has one, as Code Connect
+   connects a code element to its layer. Found as ringOf finds a ring, among the layers a focus variant adds; a box two
+   layers (or one layer under two names) ring says neither; a name one variant gives and another leaves out is said. What a reading of the code keys and names each ring read
+   from an outline by (from-code placeRings), never the design's. Tested by test-to-markup.mjs. */
+export function ringKeys(c, settings = undefined) {
+  const out = {};
+  for (const v of c.variants || []) {
+    const a = { ...(c.anatomy || {}), ...(v.add || {}) };
+    for (const [k, e] of Object.entries(v.add || {})) {
+      if (!e || !ringOf(c, v.when || {}, k, e, a, settings)) continue;
+      // (one key named in any variant that adds it: that name; two names, or two keys, say nothing)
+      const was = out[e.parent];
+      if (was === null) continue;
+      if (was && (was.key !== k || (was.name && e.name && was.name !== e.name))) { out[e.parent] = null; continue; }
+      out[e.parent] = { key: k, ...((e.name || (was && was.name)) && { name: e.name || was.name }) };
+    }
+  }
+  return Object.fromEntries(Object.entries(out).filter(([, x]) => x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 /* What Figma gives a slot beside its name that code has no word for (its settings, preferred instances and their kinds):

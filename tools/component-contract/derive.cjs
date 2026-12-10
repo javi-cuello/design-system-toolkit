@@ -938,7 +938,10 @@ function effectOf(l) {
   const { bound, ...rest } = l;
   return bound && bound.color ? { ...rest, color: bound.color.name } : rest;
 }
-function normalForm(anatomy) {
+/* Whether a part's corners draw nothing: a box of no size (0 by 0) with no stroke and no shadow, whose radius, any
+   token or none, is drawn alike by Figma and CSS (nothing at all). Tested by test-contract.mjs. */
+const cornerless = (e) => !!e && e.width === 0 && e.height === 0 && !e.border && !e.shadow;
+function normalForm(anatomy, sized = new Set()) {
   for (const [id, e] of Object.entries(anatomy)) {
     const b = e && e.border;
     // a stroke with a weight and no paint draws nothing: no stroke at all, as code and the drawing read it
@@ -952,6 +955,9 @@ function normalForm(anatomy) {
     // sides alone, as Figma says a stroke whose weight no variable binds
     else if (sides && Array.isArray(b.width) && b.width.every((v, i) => typeof v === 'number' && v === (sides[i] || 0))) { const { width: _, ...rest } = b; anatomy[id] = { ...e, border: rest }; }
   }
+  // (a radius on a part whose corners draw nothing says nothing: dropped, as code and the drawing alike leave it unread;
+  // after the strokes, so one with no paint is gone first; never on a part a variant sizes, strokes or shadows, `sized`)
+  for (const [id, e] of Object.entries(anatomy)) if (!sized.has(id) && cornerless(e) && e.radius !== undefined) { const { radius: _, ...rest } = e; anatomy[id] = rest; }
   return anatomy;
 }
 
@@ -2123,4 +2129,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { writtenOf, dims, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };
+module.exports = { writtenOf, dims, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };

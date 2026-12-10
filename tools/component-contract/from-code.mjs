@@ -957,17 +957,20 @@ export function keepsRing(c, id, settings = undefined) {
    (ringKeyOf), at the place the design gives that layer at this render among the box's other children (an outline holds
    no place, as it holds no name: both are the design's), after them where the design names none; the keys listed on the
    reading as `rings` (not enumerable), so delta knows them whatever they are called; `combo` the render's design props.
-   Tested by test-from-code.mjs. */
-export function placeRings(anatomy, ring, design, combo, settings = undefined) {
+   A box the code's module names a ring layer for (`said`, to-markup's label `rings`: { key, name }) takes that key and
+   name from the code, placed after the box's other children, where code paints an outline (over its box's content),
+   never the design's place. Tested by test-from-code.mjs. */
+export function placeRings(anatomy, ring, design, combo, settings = undefined, said = {}) {
   // (the render's props, each it leaves unset at its default: an unset prop never matches another value's variant)
   const when = combo && design && design.props ? { ...variantDefaults(design), ...combo } : combo, rings = [];
   const drawn = when && design && design.props ? expand(design, when) : {};
   for (const [id, e] of ring) {
-    const { key, name } = ringKeyOf(design, id, anatomy, when, settings); rings.push(key);
+    const own = said && Object.hasOwn(said, id) && said[id] && typeof said[id].key === 'string' && !(said[id].key in anatomy) ? said[id] : null;
+    const { key, name } = own || ringKeyOf(design, id, anatomy, when, settings); rings.push(key);
     const sibs = Object.values(anatomy).filter((y) => y.parent === id).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
     // before the first sibling the design draws after the ring here (one the design lacks keeps its place)
     const at = (k) => (drawn[k] && drawn[k].parent === id ? drawn[k].order ?? 0 : null);
-    const mine = at(key), ids = new Map(Object.entries(anatomy).map(([k, y]) => [y, k]));
+    const mine = own ? null : at(key), ids = new Map(Object.entries(anatomy).map(([k, y]) => [y, k]));
     const place = mine == null ? sibs.length : (((i) => (i < 0 ? sibs.length : i))(sibs.findIndex((y) => at(ids.get(y)) != null && at(ids.get(y)) > mine)));
     sibs.forEach((y, i) => { y.order = i < place ? i : i + 1; });
     anatomy[key] = { ...e, ...(name && { name }), order: place };
@@ -2100,6 +2103,14 @@ export function axisNames(props, axes) {
   return props;
 }
 
+/* Whether a length the reader keeps at two decimals (`read`, px()) is the design's longer one (`design`) rounded there:
+   within half a hundredth of it, either way at a tie, as decimal rounding takes 12.225 to 12.23 where binary toFixed
+   gives 12.22 (12.225 is 12.22499… as a double), and a share read back (shareOf) lands on either side. Then the reading
+   holds the design's number, read, never assisted. Tested by test-from-code.mjs. */
+export function roundedFrom(read, design) {
+  return typeof read === 'number' && typeof design === 'number' && read !== design && +read.toFixed(2) === read && Math.abs(read - design) <= 0.005 + 1e-9;
+}
+
 /* The length a part placed out of the flow is written at, where its sheet sizes it as a share of its parent (to-code
    writes a scale constraint so: `block-size: 35.625%` of a 1rem icon is 5.7): that share of the parent's length as the
    reading holds it (`room`), to the reading's two decimals, which is CSS's used value before layout rounds it (CSS 2.1
@@ -2388,7 +2399,7 @@ export function asShape(x, fa, hasChildren, here = null, drawn = false) {
    out (Plugin API, RectangleNode and FrameNode); a box clipped to a path (`clipBox`, read as paths: pathsOfBox) is a
    vector, never a rectangle. A length however long is a rounded box's, so a pill stays a graphic with its radius. Only
    on the toolkit's own page (`self`), whose markup says which parts are drawings: a project's empty aria-hidden spacer
-   or caret is its own convention, read there as the design draws it (asShape, design-shape). The code's word, so no
+   or caret is its own convention, read there as the design draws it (asShape, design-kind). The code's word, so no
    assist; returns whether it read the part as a drawing. Tested by test-from-code.mjs. */
 export function drawnShape(x, { self = false, unspoken = false, ellipse = false } = {}, hasChildren = false) {
   if (!self || x.kind !== 'container' || !unspoken || hasChildren || x.layout) return false;
@@ -2457,7 +2468,10 @@ export function zeroTokens(e, fe, value, { fill = false } = {}) {
   const zeroish = (t) => { const v = val(t); return v === 0 || v === '0'; };
   const at = (o, path) => path.reduce((x, k) => (x == null ? x : x[k]), o);
   const put = (o, path, v) => { let x = o; for (const k of path.slice(0, -1)) x = x[k] = x[k] || {}; x[path.at(-1)] = v; };
-  for (const path of [['radius'], ['layout', 'gap'], ['layout', 'crossGap'], ...['top', 'end', 'bottom', 'start'].map((k) => ['layout', 'padding', k])]) {
+  // (a radius on a part whose corners draw nothing, derive's cornerless, is left as the code says none: normalForm drops it
+  // on both sides)
+  const { cornerless } = req('./derive.cjs');
+  for (const path of [...(cornerless(e) ? [] : [['radius']]), ['layout', 'gap'], ['layout', 'crossGap'], ...['top', 'end', 'bottom', 'start'].map((k) => ['layout', 'padding', k])]) {
     const want = at(fe, path), have = at(e, path);
     if (path[0] === 'layout' && !e.layout) continue;
     // a 0 the design leaves unbound, where the code says none: 0 on that side (a slot's padding), as the code renders it
@@ -4931,9 +4945,11 @@ async function main() {
           if (!mine) delete x[f];
         }
         // (a drawing the code says is one, by its own markup, is read so first, a rectangle by its structure: drawnShape;
-        // the design takes the name back only where it draws a vector with no path)
+        // the design takes the name back only where it draws a vector with no path, or a line: design-shape, whose rectangle
+        // is always the code's own; a box the code does not say is a drawing takes the design's kind, and its shape with
+        // it: design-kind, a guess)
         const hasKids = raw.some((r) => r.parent === id), aDrawing = drawnShape(x, { self: !!L.self, unspoken, ellipse }, hasKids);
-        A.take('design-shape', { anatomy: { [id]: x } }, () => asShape(x, fa, hasKids, fa && (drawnHere()[id] || placedHere(drawnHere(), id, mainOf)), aDrawing));
+        A.take(aDrawing ? 'design-shape' : 'design-kind', { anatomy: { [id]: x } }, () => asShape(x, fa, hasKids, fa && (drawnHere()[id] || placedHere(drawnHere(), id, mainOf)), aDrawing));
         drawn[id] = { background: x.background || x.icon || null, color: x.color || null, under: u, border: x.border ? x.border.color : null, box: x.box, layers: !!x.paint };
         delete x.box;
         if (x.layout) {
@@ -5115,9 +5131,12 @@ async function main() {
       // (the rings and the combination both in the contract the markup was drawn from: drawnFrom is set only on --second,
       // which runs beside a design, from-code exiting without one; code-only reads have neither, and no combination)
       // (the ring as the design keys, names and places it, against what the reading alone would place: taken from the design)
-      { const alone = ring.length && (L.drawnFrom || figmaContract) ? placeRings(JSON.parse(JSON.stringify(anatomy)), ring, null, null, settings) : null;
-        placeRings(anatomy, ring, L.drawnFrom || figmaContract, figmaContract ? comboOf(asked, L.drawnFrom || figmaContract) : null, settings);
-        if (alone) A.add('design-ring-layer', ...changedPaths(alone, JSON.parse(JSON.stringify(anatomy))).map((p) => `anatomy.${p}`)); }
+      // (a ring the module's label names, to-markup's ringKeys, keyed and named by the code: never taken)
+      { const saidRings = L.self && L.figmaOf ? (L.figmaOf(name) || {}).rings || {} : {};
+        const alone = ring.length && (L.drawnFrom || figmaContract) ? placeRings(JSON.parse(JSON.stringify(anatomy)), ring, null, null, settings, saidRings) : null;
+        placeRings(anatomy, ring, L.drawnFrom || figmaContract, figmaContract ? comboOf(asked, L.drawnFrom || figmaContract) : null, settings, saidRings);
+        if (alone) A.add('design-ring-layer', ...changedPaths(alone, JSON.parse(JSON.stringify(anatomy))).map((p) => `anatomy.${p}`));
+        if (ring.some(([id]) => Object.hasOwn(saidRings, id) && anatomy.rings.includes((saidRings[id] || {}).key))) declared.add('ring-keys'); }
       // a placed component not opened (its insides its own audit's) that draws one graphic, coloured by the colour the
       // code writes on the instance (an svg in currentColor): that colour, said as Figma says it, on the glyph inside,
       // named by the token the code wrote (never one guessed by value), keyed as an instance names it (derive asPlaced);
@@ -5654,7 +5673,7 @@ async function main() {
       // keeps; seen: a library retaken at six decimals left every 14.666667 icon its code renders 14.67 assisted)
       for (const [id, e] of Object.entries(fromCode.anatomy)) {
         const fe = figmaContract.anatomy[id];
-        if (fe && fe.kind === e.kind) for (const dim of ['width', 'height']) if (typeof e[dim] === 'number' && typeof fe[dim] === 'number' && e[dim] !== fe[dim] && +fe[dim].toFixed(2) === e[dim]) e[dim] = fe[dim];
+        if (fe && fe.kind === e.kind) for (const dim of ['width', 'height']) if (roundedFrom(e[dim], fe[dim])) e[dim] = fe[dim];
       }
       A.take('design-size', fromCode, () => {
       for (const [id, e] of Object.entries(fromCode.anatomy)) {

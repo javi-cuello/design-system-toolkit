@@ -1958,15 +1958,23 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('classes: only the canvas width of the root, by the reading\'s own contract, is an input; the root\'s width from the same room, a part\'s canvas, or one read with no contract, are guesses',
     assistClass('design-room', 'anatomy.root.canvas.width', vec) === 'input' && assistClass('design-room', 'anatomy.root.width', vec) === 'guess' && assistClass('text-align', 'anatomy.root.canvas.width', vec) === 'guess'
     && assistClass('design-room', 'anatomy.bar.canvas.width', vec) === 'guess' && assistClass('design-room', 'anatomy.root.canvas.width') === 'guess');
+  // 2026-12-10: a root laid out at a drawn number is written 100% of its room (to-code), so its width taken from that room
+  // is the complement on the self and second legs; with no layout in some form, no width stated, or on the browser leg, a guess
+  { const root = (r, set = null) => ({ props: { size: { type: 'enum', values: ['s', 'l'], default: 's' } }, anatomy: { root: { kind: 'container', ...r } }, variants: set ? [{ when: { size: 'l' }, set }] : [] });
+    const laid = { layout: { direction: 'column', gap: 0 } };
+    ok('classes: design-room\'s width of a root laid out at a drawn number is the complement on the self and second legs; a root with no layout in any form, no width, a fill, or the browser leg, a guess',
+      assistClass('design-room', 'anatomy.root.width', root({ ...laid, width: 48 }), 'self') === 'complement' && assistClass('design-room', 'anatomy.root.width', root({ ...laid, width: 'hug' }, { 'root.width': 109 }), 'second') === 'complement'
+      && assistClass('design-room', 'anatomy.root.width', root({ ...laid, width: 48 }), 'browser') === 'guess' && assistClass('design-room', 'anatomy.root.width', root({ width: 48 }), 'self') === 'guess'
+      && assistClass('design-room', 'anatomy.root.width', root({ ...laid, width: 48 }, { 'root.layout': null }), 'self') === 'guess' && assistClass('design-room', 'anatomy.root.width', root(laid), 'self') === 'guess' && assistClass('design-room', 'anatomy.root.width', root({ ...laid, width: 'fill' }, { 'root.width': 48 }), 'self') === 'guess'); }
   // 2026-12-03: a placed Label's words, which a date input's own label passes down, are the story's words echoed
   { const placed = { component: 'Field', props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'instance', parent: 'root', component: '_Label' }, 'label/label': { kind: 'text', parent: 'label', content: 'Label' } }, variants: [] };
     ok('classes: the words a placed instance\'s text draws through a code prop no design prop joins are an input echo',
       assistClass('placed-words-echo', 'anatomy.label/label.content', placed) === 'input' && assistClass('placed-words-echo', 'anatomy.label/label.color', placed) === 'guess'); }
-  ok('classes: design-shape\'s shape name taken back for a pathless vector is the complement on the self and second legs; its kind and full, a name left on the part (a rectangle borrowed, an ellipse), one with a path or a glyph, one read with no contract, or on the browser leg, are guesses',
+  ok('classes: design-shape\'s shape name taken back for a pathless vector, beside the rectangle the code named itself, is the complement on the self and second legs; its kind and full, a rectangle borrowed with the kind (design-kind), an ellipse, one with a path or a glyph, one read with no contract, or on the browser leg, are guesses',
     assistClass('design-shape', 'anatomy.bar.shape', vec, 'self') === 'complement' && assistClass('design-shape', 'anatomy.mark.shape', vec, 'second') === 'complement'
     && assistClass('design-shape', 'anatomy.bar.shape', vec, 'browser') === 'guess' && assistClass('design-shape', 'anatomy.bar.shape', vec) === 'guess'
     && assistClass('design-shape', 'anatomy.bar.kind', vec, 'self') === 'guess' && assistClass('design-shape', 'anatomy.bar.full', vec, 'self') === 'guess'
-    && assistClass('design-shape', 'anatomy.bar.shape', rect, 'self') === 'guess' && assistClass('design-shape', 'anatomy.bar.shape', bar('ellipse'), 'self') === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape', rect, 'self') === 'complement' && assistClass('design-kind', 'anatomy.bar.shape', rect, 'self') === 'guess' && assistClass('design-shape', 'anatomy.bar.shape', bar('ellipse'), 'self') === 'guess'
     && assistClass('design-shape', 'anatomy.bar.shape', { ...vec, anatomy: { ...vec.anatomy, bar: { ...vec.anatomy.bar, paths: [{ d: 'M0 0' }] } } }, 'self') === 'guess'
     && assistClass('design-shape', 'anatomy.bar.shape', { ...vec, anatomy: { ...vec.anatomy, bar: { ...vec.anatomy.bar, icon: 'Check' } } }, 'self') === 'guess'
     && assistClass('design-shape', 'anatomy.bar.shape', null, 'self') === 'guess' && assistClass('joined-names', 'props.x.figma', vec, 'self') === 'guess');
@@ -1975,7 +1983,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && assistClass('design-shape', 'anatomy.bar.shape', withSet(vec, { 'bar.paths': [{ d: 'M0 0' }] }), 'self') === 'guess'
     && assistClass('design-shape', 'anatomy.bar.shape', withSet(vec, { 'bar.icon': 'Check' }), 'self') === 'guess'
     && assistClass('design-shape', 'anatomy.bar.shape', withSet(vec, { 'bar.background': 'Bg/z', 'root.background': 'Bg/y' }), 'self') === 'complement'
-    && assistClass('design-shape', 'anatomy.mark.shape', withSet(vec, { 'mark.shape': 'rectangle' }), 'self') === 'guess'
+    && assistClass('design-shape', 'anatomy.mark.shape', withSet(vec, { 'mark.shape': 'ellipse' }), 'self') === 'guess' && assistClass('design-shape', 'anatomy.mark.shape', withSet(vec, { 'mark.shape': 'rectangle' }), 'self') === 'complement'
     && assistClass('design-shape', 'anatomy.ba.shape', vec, 'self') === 'guess' && assistClass('design-shape', 'anatomy.root/bar.shape', vec, 'self') === 'guess');
   // the stacking alone taken for a box (the reading takes it only where the box draws one child or none, from-code
   // stackLikeDesign, 2026-12-10), at the base or a variant layer, is the complement on the self and second legs; a layout
@@ -2014,6 +2022,13 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const raw = (c) => selfDrawn(c, { library: { [c.component]: c }, mains: () => null, settings: {} }).sheet;
   const { changedPaths } = await import('./from-code.mjs');
   const WITNESSES = {
+    // (2026-12-10) a root laid out at a drawn width, 48 or 52, draws one page: to-code writes it 100% of its room (and the
+    // control: a root with no layout is written at its own length, so the two differ)
+    'design-room width': () => {
+      const box = (width, layout = true) => ({ contract: 1, component: 'Box', folder: 'box', props: {}, anatomy: { root: { kind: 'container', ...(layout && { layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } } }), width, height: 40, background: 'Bg/x' },
+        dot: { kind: 'container', parent: 'root', width: 8, height: 8, background: 'Bg/y' } }, variants: [] });
+      return isDeepStrictEqual(draw(box(48)), draw(box(52))) && draw(box(48, false))[1] !== draw(box(52, false))[1] ? [[box(48), box(52)]] : null;
+    },
     // a rectangle and a pathless vector draw the same page (and the control: an ellipse would not)
     'design-shape shape': () => (isDeepStrictEqual(draw(rect), draw(vec)) && draw(rect)[1] !== draw(bar('ellipse'))[1] ? [[rect, vec]] : null),
     // (2026-11-30) a one-paragraph text drawn with and without its spacing between paragraphs, the same page
@@ -2041,7 +2056,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     const [line, none] = [rule('line'), rule(null)], moved = changedPaths(none, line);
     ok('complement design-shape shape, a line: sheetAndGaps, toElement and toReact draw a line and a box with no shape the same, and the holds admits it',
       moved.length > 0 && moved.every((p) => p.split('.').at(-1) === 'shape') && isDeepStrictEqual(draw(line), draw(none)) && react(line) === react(none)
-      && assistClass('design-shape', 'anatomy.bar.shape', line, 'self') === 'complement' && assistClass('design-shape', 'anatomy.bar.shape', rule('rectangle'), 'self') === 'guess'); }
+      && assistClass('design-shape', 'anatomy.bar.shape', line, 'self') === 'complement' && assistClass('design-shape', 'anatomy.bar.shape', rule('rectangle'), 'self') === 'complement' && assistClass('design-shape', 'anatomy.bar.shape', rule('ellipse'), 'self') === 'guess'); }
   for (const e of COMPLEMENT) {
     // (each of its pairs)
     const w = WITNESSES[`${e.rule} ${e.field}`], pairs = (typeof w === 'function' ? w() : null) || [];

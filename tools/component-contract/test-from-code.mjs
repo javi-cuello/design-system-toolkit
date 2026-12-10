@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -782,6 +782,10 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   const e = zeroTokens({ kind: 'graphic' }, { kind: 'graphic', radius: 'None' }, value);
   const w = zeroTokens({ kind: 'graphic' }, { kind: 'graphic', radius: 'mixed' }, value);
   ok('a zero corner the code leaves unset takes the design\'s token though its name has no group; a word that is no token is not taken', e.radius === 'None' && w.radius === undefined);
+  // (2026-12-10: a tile's 0 by 0 layer, drawn where the design adds none, took another variant's corner token)
+  const none = zeroTokens({ kind: 'graphic', width: 0, height: 0 }, { kind: 'graphic', radius: 'None' }, value);
+  const edged = zeroTokens({ kind: 'graphic', width: 0, height: 0, border: { color: 'C/x', width: 1 } }, { kind: 'graphic', radius: 'None' }, value);
+  ok('…but a part whose corners draw nothing (0 by 0, no stroke, no shadow) takes no corner: the code says none, and normalForm drops one either side', none.radius === undefined && edged.radius === 'None');
 }
 {
   // one test of what a token is, for every reader of one: a see-through fill and a gap named with no group
@@ -1171,6 +1175,16 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     (() => { const d = { props, anatomy: { ...anatomy, icon: { kind: 'graphic', parent: 'root', order: 1 } }, variants: [{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root', order: 1 } }, set: { 'icon.order': 2 } }] };
       const got = placeRings({ root: {}, input: { kind: 'container', parent: 'root', order: 0 }, icon: { kind: 'graphic', parent: 'root', order: 1 } }, [['root', { ...ring, parent: 'root' }]], d, { state: 'focus' });
       return got.input.order === 0 && got.focusBorder.order === 1 && got.icon.order === 2; })());
+  // (2026-12-10, S2 F8: a library's dropdown, tile and text input took their ring's key, name and place from the design)
+  ok('a ring the module\'s label names (to-markup ringKeys) takes that key and name from the code, last among the box\'s children where code paints an outline, with no design or against one; a label key the reading already holds, or another box\'s, is not taken',
+    (() => { const d = { props, anatomy: { ...anatomy, icon: { kind: 'graphic', parent: 'root', order: 1 } }, variants: [{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root', order: 1 } }, set: { 'icon.order': 2 } }] };
+      const read = () => ({ root: {}, input: { kind: 'container', parent: 'root', order: 0 }, icon: { kind: 'graphic', parent: 'root', order: 1 } });
+      const said = { root: { key: 'focusBorder', name: 'Focus border' } };
+      const a = placeRings(read(), [['root', { ...ring, parent: 'root' }]], d, { state: 'focus' }, undefined, said), b = placeRings(read(), [['root', { ...ring, parent: 'root' }]], null, null, undefined, said);
+      const held = placeRings({ ...read(), focusBorder: { kind: 'graphic', parent: 'root', order: 2 } }, [['root', { ...ring, parent: 'root' }]], null, null, undefined, said);
+      const other = placeRings(read(), [['root', { ...ring, parent: 'root' }]], null, null, undefined, { input: { key: 'focusBorder' } });
+      return JSON.stringify(a) === JSON.stringify(b) && a.rings.join() === 'focusBorder' && a.focusBorder.name === 'Focus border' && a.focusBorder.order === 2 && a.icon.order === 1
+        && held.rings.join() === 'focusRing' && other.rings.join() === 'focusRing'; })());
   ok('a design keeps a ring on a box by its focusRing or a ring layer of its own name, and on no other box',
     keepsRing(errored, 'input') && keepsRing({ props, anatomy, variants: [{ when: { state: 'focus' }, add: { 'input/focusRing': { parent: 'input' } } }] }, 'input') && !keepsRing(errored, 'root') && !keepsRing(null, 'input'));
   ok('the rings a render reads reach delta by the design\'s name: the corner shaped for the ring stays the box\'s own',
@@ -1537,10 +1551,11 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       !drawnShape({ kind: 'container' }, { self: true, unspoken: true }, true) && !drawnShape(laid, { self: true, unspoken: true, ellipse: true }, false) && laid.kind === 'container' && laid.layout && laid.full
       && !drawnShape({ kind: 'container' }, { self: true, ellipse: true }, false) && !drawnShape({ kind: 'text' }, { self: true, unspoken: true }, false)); }
   { const x = { kind: 'container' }, A = assistsOf();
-    ok('drawnShape: on a project\'s code (no self) an empty aria-hidden box is its own convention, left to asShape, which takes the design\'s kind under design-shape',
+    ok('drawnShape: on a project\'s code (no self) an empty aria-hidden box is its own convention, left to asShape, which takes the design\'s kind under design-kind (the call site: design-shape only for a drawing the code said is one)',
+      /A\.take\(aDrawing \? 'design-shape' : 'design-kind', /.test((await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8')) &&
       !drawnShape(x, { unspoken: true, ellipse: true }, false) && x.kind === 'container'
-      && A.take('design-shape', { anatomy: { caret: x } }, () => asShape(x, { kind: 'graphic', shape: 'rectangle' }, false, null, false)) && x.kind === 'graphic'
-      && JSON.stringify(A.out()['design-shape']) === JSON.stringify(['anatomy.caret.kind', 'anatomy.caret.shape'])); }
+      && A.take('design-kind', { anatomy: { caret: x } }, () => asShape(x, { kind: 'graphic', shape: 'rectangle' }, false, null, false)) && x.kind === 'graphic'
+      && JSON.stringify(A.out()['design-kind']) === JSON.stringify(['anatomy.caret.kind', 'anatomy.caret.shape'])); }
   ok('asShape: a drawing the code said is one keeps the rectangle it read by structure, but where the design draws a vector with no path (not one with a path); it never borrows a rectangle, nor touches an ellipse',
     asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'rectangle'
     && !asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic' }, false, null, true).shape
@@ -2514,7 +2529,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       // covers from-code: vector-shape
       ok('the self leg reads an empty aria-hidden ellipse and rectangle as graphics from the page, the rectangle by its structure, borrowing nothing of either; a root at 100% takes the room',
         r.status === 0 && a.dot && a.dot.kind === 'graphic' && a.dot.shape === 'ellipse' && a.bar && a.bar.kind === 'graphic' && a.bar.shape === 'rectangle'
-        && !(j.assisted || {})['design-shape'] && JSON.stringify((j.assisted || {})['design-room']) === '["anatomy.root.canvas.width"]',
+        && !(j.assisted || {})['design-shape'] && !(j.assisted || {})['design-kind'] && JSON.stringify((j.assisted || {})['design-room']) === '["anatomy.root.canvas.width"]',
         JSON.stringify([r.status, a.dot, a.bar, a.root && a.root.width, j && j.assisted, r.stderr.slice(-300)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
@@ -3392,18 +3407,24 @@ ok('changedPaths: the leaves that differ, a key added or gone among them', JSON.
   A.add('slot-sample', 'anatomy.s/x');
   ok('assistsOf: a step that changed a field tags it by its rule; one that changed nothing tags none', JSON.stringify(A.out()) === JSON.stringify({ 'component-name': ['component'], 'slot-sample': ['anatomy.s/x'] })); }
 
+// a two-decimal reading of the design's longer length (2026-12-10: a 67.9167% share of 18 read 12.23, the design's
+// 12.225, which toFixed(2) gives as 12.22, so design-size took it)
+ok('roundedFrom: a two-decimal length within half a hundredth of the design\'s is that length rounded, either way at a tie; a third decimal, a hundredth off, or no number, not',
+  roundedFrom(12.23, 12.225) && roundedFrom(12.22, 12.225) && roundedFrom(14.67, 14.666667) && roundedFrom(9.02, 9.01875)
+  && !roundedFrom(12.24, 12.225) && !roundedFrom(12.225, 12.2251) && !roundedFrom(12.23, 12.23) && !roundedFrom(12.23, 'hug') && !roundedFrom(null, 12.225));
+
 // the borrowings in a render's read: a container the design draws as a graphic takes its shape, a placed instance and
 // its insides take their main's tokens for a zero, and a name inside a placed component the markup does not carry is
 // the design's; each tagged by its rule, once per field
 { const A = assistsOf(), x = { kind: 'container', full: true };
-  A.take('design-shape', { anatomy: { dot: x } }, () => asShape(x, { kind: 'graphic', shape: 'ellipse' }, false));
+  A.take('design-kind', { anatomy: { dot: x } }, () => asShape(x, { kind: 'graphic', shape: 'ellipse' }, false));
   const h = { kind: 'instance', layout: { direction: 'row' } }, value = (t) => ({ 'S/0': 0 })[t];
   A.take('placed-main-token', { anatomy: { chip: h } }, () => zeroTokens(h, { layout: { padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/0' } } }, value, { fill: true }));
   const same = { kind: 'instance', layout: { direction: 'row', padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/0' } } };
   A.take('placed-main-token', { anatomy: { kept: same } }, () => zeroTokens(same, { layout: { padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/0' } } }, value, { fill: true }));
   const out = A.out();
   ok('a shape and a main\'s zero tokens taken from the design are tagged; a token already there is not',
-    out['design-shape'].includes('anatomy.dot.kind') && out['design-shape'].includes('anatomy.dot.shape') && out['placed-main-token'].some((q) => q.startsWith('anatomy.chip.layout.padding')) && !out['placed-main-token'].some((q) => q.startsWith('anatomy.kept')));
+    out['design-kind'].includes('anatomy.dot.kind') && out['design-kind'].includes('anatomy.dot.shape') && out['placed-main-token'].some((q) => q.startsWith('anatomy.chip.layout.padding')) && !out['placed-main-token'].some((q) => q.startsWith('anatomy.kept')));
   ok('a name inside a placed component is borrowed where only the design names it; the markup\'s own is not',
     nameInside('chip', 'chip/label', null, { 'chip/label': 'Label' }) !== nameInside('chip', 'chip/label', null, null)
     && nameInside(null, 'label', 'Own', { label: 'Label' }) === nameInside(null, 'label', 'Own', null));

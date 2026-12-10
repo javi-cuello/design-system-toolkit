@@ -1150,6 +1150,16 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     JSON.stringify(nf({ border: { color: 'S/a', width: [0, 0, 1, 0], sides: { top: 0, end: 0, bottom: 1, start: 0 } } }).border) === '{"color":"S/a","sides":{"top":0,"end":0,"bottom":1,"start":0}}'
     && Array.isArray(nf({ border: { color: 'S/a', width: [0, 0, 2, 0], sides: { top: 0, end: 0, bottom: 1, start: 0 } } }).border.width));
   ok('a stroke with a weight and no paint is no stroke', nf({ border: { width: 'S/4' } }).border === undefined);
+  // (2026-12-10) a 0 by 0 part's corners draw nothing: its radius said on either side is dropped; with a stroke, a shadow or a size, kept
+  ok('a radius on a part of no size with no stroke and no shadow is dropped; one with a stroke, a shadow or a size keeps it',
+    nf({ kind: 'graphic', width: 0, height: 0, radius: 'None' }).radius === undefined && nf({ kind: 'graphic', width: 0, height: 0, radius: 4, border: { color: 'S/a', width: 1 } }).radius === 4
+    && nf({ kind: 'graphic', width: 0, height: 0, radius: 4, shadow: 'E/1' }).radius === 4 && nf({ kind: 'graphic', width: 0, height: 4, radius: 4 }).radius === 4 && nf({ kind: 'graphic', width: 'fill', height: 0, radius: 4 }).radius === 4
+    && nf({ kind: 'graphic', width: 0, height: 0, radius: 4, border: { width: 'S/4' } }).radius === undefined && normalForm({ x: { kind: 'graphic', width: 0, height: 0, radius: 4 } }, new Set(['x'])).x.radius === 4);
+  { const { inOneSpelling } = await import('./official.mjs');
+    const c = (set) => ({ anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', width: 0, height: 0, radius: 'R/4' } }, variants: [{ when: { on: true }, set }] });
+    ok('inOneSpelling: a 0 by 0 part keeps its corners where a variant sizes, strokes or shadows it; one no variant touches so loses them',
+      inOneSpelling(c({ 'dot.width': 8, 'dot.height': 8 })).anatomy.dot.radius === 'R/4' && inOneSpelling(c({ 'dot.border': { color: 'C/x', width: 1 } })).anatomy.dot.radius === 'R/4'
+      && inOneSpelling(c({ 'dot.opacity': 0.5 })).anatomy.dot.radius === undefined); }
   // the spelling settled before an instance is held to its component: a stroke recorded by its sides is its component's one weight
   const framed = { component: 'Frame', props: {}, anatomy: { root: { kind: 'container', border: { color: 'c', width: 1 } } }, variants: [] };
   const placed = normalForm({ f: { kind: 'instance', component: 'Frame', border: { color: 'c', sides: { top: 1, end: 1, bottom: 1, start: 1 } } } });
