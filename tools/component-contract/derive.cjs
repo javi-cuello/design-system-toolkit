@@ -1684,7 +1684,9 @@ function groupsOf(trees, out) {
    axis or hugging it with no layer shown, stored smaller than its padding there, which a frame of the new version cannot be
    (figma-fact:fixed-size-clamped-to-padding); or one spacing its children between, one layer shown in its flow, stored
    centred on the flow, which the new version places at the start (figma-fact:space-between-lone-child-stored-centred); or
-   one whose centre-stroked lines the stored height gives room (figma-fact:line-stroke-room-not-drawable).
+   one spacing two or more between that overrun it, stored overlapping, which the new version stacks from the start
+   (figma-fact:space-between-overrun-stored-overlapped); or one sharing its room equally among layers filling it whose inside
+   strokes differ along the flow, which the new version shares unequally (figma-fact:fill-share-counts-inside-stroke); or one whose centre-stroked lines the stored height gives room (figma-fact:line-stroke-room-not-drawable).
    Into `out` (a Map): the variant's `when` as JSON → its ids (a Set), as groupsOf keys them, and under `$seeds` (an array,
    in the order met) each such frame of a variant itself (no boolean's flipped copy, nothing inside an instance) as the
    drawing finds it in the library's file: the variant's name and the place among its parent's children (`index`) of each
@@ -1703,6 +1705,30 @@ function legacyOf(trees, out) {
     const mid = n.pad[a] + (n[f] - n.pad[a] - n.pad[b] - k[f]) / 2;
     return Math.abs(k[xy] - mid) < 0.01 && Math.abs(k[xy] - n.pad[a]) >= 0.01;
   };
+  // (or one spacing its children between, two or more shown in its flow that overrun it there, stored with the first at
+  // its start and the last at its end, overlapping: the new version stacks them from the start, the legacy one spaces them
+  // by the negative room (figma-fact:space-between-overrun-stored-overlapped); a layer's extent there its box as drawn,
+  // a turned line's included)
+  const overrun = (n) => {
+    if (!n.layout || n.wrap || String(n.align || '').split('/')[0] !== 'SPACE_BETWEEN' || !Array.isArray(n.pad)) return false;
+    const kids = shown(n); if (kids.length < 2) return false;
+    const [f, xy, a, b] = n.layout === 'HORIZONTAL' ? ['w', 'x', 3, 1] : ['h', 'y', 0, 2], box = (k) => (k.visual && typeof k.visual[f] === 'number' ? k.visual : k);
+    if (![n[f], n.pad[a], n.pad[b]].every((v) => typeof v === 'number') || !kids.every((k) => typeof box(k)[f] === 'number' && typeof box(k)[xy] === 'number')) return false;
+    const sum = kids.reduce((t, k) => t + box(k)[f], 0), first = box(kids[0]), last = box(kids.at(-1));
+    return sum > n[f] - n.pad[a] - n.pad[b] + 0.01 && Math.abs(first[xy] - n.pad[a]) < 0.01 && Math.abs(last[xy] + last[f] - (n[f] - n.pad[b])) < 0.01;
+  };
+  // (or one sharing its room among two or more layers filling its flow, stored at equal shares, where those layers' inside
+  // strokes, painted and not in layout, are of unequal weights along the flow: the new version adds each layer's to its
+  // share, the legacy one shares the room equally (figma-fact:fill-share-counts-inside-stroke))
+  const strokeAlong = (k, f) => (Array.isArray(k.strokes) && k.strokes.length && k.strokeAlign === 'INSIDE' && k.strokesInLayout !== true && Array.isArray(k.strokeSides) ? (f === 'w' ? k.strokeSides[1] + k.strokeSides[3] : k.strokeSides[0] + k.strokeSides[2]) : 0);
+  const fillShared = (n) => {
+    if (!n.layout || n.layout === 'GRID' || n.wrap) return false;
+    const [f, i] = n.layout === 'HORIZONTAL' ? ['w', 0] : ['h', 1];
+    const fills = shown(n).filter((k) => String(k.sizing || '').split('/')[i] === 'FILL' && typeof k[f] === 'number');
+    if (fills.length < 2 || fills.some((k) => Math.abs(k[f] - fills[0][f]) >= 0.01)) return false;
+    const s = fills.map((k) => strokeAlong(k, f));
+    return s.every((x) => typeof x === 'number' && Number.isFinite(x)) && s.some((x) => Math.abs(x - s[0]) >= 0.01);
+  };
   // (or one hugging its height, including strokes in layout, holding only unturned centre-stroked lines, stored taller than
   // its padding: the new version counts no centre stroke in layout, so it is its padding's height there
   // (figma-fact:line-stroke-room-not-drawable); the legacy one gave the stroke's half room)
@@ -1714,7 +1740,7 @@ function legacyOf(trees, out) {
     let base = t; for (let n = 0; base.from != null && base.from >= 0 && trees[base.from] && n < 50; n++) base = trees[base.from];
     const at = new Map(t.list.map((x) => [keyOf(x.segs), x.node])), key = JSON.stringify(base.when || {}), own = t.from == null || t.from < 0;
     for (const { node, segs } of t.list) {
-      if (!node || node.type !== (segs.length ? 'FRAME' : 'COMPONENT') || !(below(node) || centred(node) || lineRoom(node))) continue;
+      if (!node || node.type !== (segs.length ? 'FRAME' : 'COMPONENT') || !(below(node) || centred(node) || overrun(node) || fillShared(node) || lineRoom(node))) continue;
       const up = segs.slice(0, -1).map((_, i) => at.get(keyOf(segs.slice(0, i + 1))) || {});
       if (up.some((u) => u.type === 'INSTANCE')) continue;
       if (!out.has(key)) out.set(key, new Set());

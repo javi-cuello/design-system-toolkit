@@ -2659,7 +2659,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     && JSON.stringify(kinds({ ...c(), variants: [{ ...c().variants[0], remove: ['icon'] }] })) === JSON.stringify(['', 'Resizer'])
     // (a place its constraints do not bring back, pinned to the start and moved along, keeps the axis: the base's is the one drawn)
     && JSON.stringify(kinds({ ...c(), anatomy: { ...c().anatomy, icon: { ...c().anatomy.icon, constraints: { horizontal: 'min', vertical: 'center' } } } })) === JSON.stringify(['', 'Resizer'])
-    && JSON.stringify(kinds({ ...c(), variants: [{ ...c().variants[0], set: { 'icon.absolute': { x: 128, y: 16, end: 20, bottom: 16 } } }] })) === JSON.stringify(['', 'Resizer']), JSON.stringify([kinds(c()), kinds(c({ code: { from: 'code' } })), kinds(c({}, { axis: true }))])); }
+    && JSON.stringify(kinds({ ...c(), variants: [{ ...c().variants[0], set: { 'icon.absolute': { x: 128, y: 16, end: 20, bottom: 16 } } }] })) === JSON.stringify(['', 'Resizer'])
+    // (kept within the measure's tolerance, a pinned end read at 16.001999; and stretched, both offsets kept: a property)
+    && JSON.stringify(kinds({ ...c(), variants: [{ ...c().variants[0], set: { 'icon.absolute': { x: 128, y: 16, end: 16.001999, bottom: 16 } } }] })) === JSON.stringify(['resizer', ''])
+    && JSON.stringify(kinds({ ...c(), variants: [{ ...c().variants[0], set: { 'icon.absolute': { x: 128, y: 16, end: 16.02, bottom: 16 } } }] })) === JSON.stringify(['', 'Resizer'])
+    && JSON.stringify(kinds({ ...c(), anatomy: { ...c().anatomy, icon: { ...c().anatomy.icon, constraints: { horizontal: 'min', vertical: 'stretch' } } }, variants: [{ ...c().variants[0], set: { 'icon.absolute': { x: 92, y: 16, end: 52, bottom: 16 } } }] })) === JSON.stringify(['resizer', ''])
+    && JSON.stringify(kinds({ ...c(), anatomy: { ...c().anatomy, icon: { ...c().anatomy.icon, constraints: { horizontal: 'min', vertical: 'stretch' } } }, variants: [{ ...c().variants[0], set: { 'icon.absolute': { x: 92, y: 16, end: 52, bottom: 20 } } }] })) === JSON.stringify(['', 'Resizer']), JSON.stringify([kinds(c()), kinds(c({ code: { from: 'code' } })), kinds(c({}, { axis: true }))])); }
 
 // drawRun: the one runner (--run, --patch, the battery), against a file that answers as the bridge does
 {

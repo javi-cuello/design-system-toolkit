@@ -43,7 +43,7 @@ import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, 
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
 import { turnedParts } from './to-code.mjs';
-import { geometry, knownOf, mainsIn, releaseOf, openedAs, oldestRelease, pathsAtRead, collectionAliases } from './geometry.mjs';
+import { geometry, TOLERANCE, knownOf, mainsIn, releaseOf, openedAs, oldestRelease, pathsAtRead, collectionAliases } from './geometry.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
@@ -931,12 +931,14 @@ export function plan(contract, { axisOrder = [] } = {}) {
   const fromFigma = !!(contract.figma && contract.figma.key) && !(contract.code && contract.code.from === 'code');
   // (a place only where the layer's own constraints put it there once drawn: the base's place is the one drawn, and
   // the variant's comes back only by them, its end kept where pinned to the end, its start where pinned to the start, an
-  // independent review found; centred or stretched, or a place taken away, keeps the axis)
+  // independent review found; centred or stretched, both its offsets kept, as Figma holds both there; scaled, or a place
+  // taken away, keeps the axis. Kept within the measure's tolerance (geometry.mjs TOLERANCE): the walk reads a pinned
+  // end at 16.001999 where the base says 16 (one library's Button Resizer, read as an axis again, 2026-12-10))
   const keeps = (f, at) => {
     const [id] = f.split('.'), base = (contract.anatomy || {})[id] || {}, b = base.absolute, con = base.constraints || {};
     if (!b || !at || typeof at !== 'object') return false;
-    const h = { max: ['end'], min: ['x'], undefined: ['x'] }[con.horizontal], v = { max: ['bottom'], min: ['y'], undefined: ['y'], center: ['y', 'bottom'] }[con.vertical];
-    return !!h && !!v && [...h, ...v].every((q) => at[q] === b[q]);
+    const h = { max: ['end'], min: ['x'], undefined: ['x'], center: ['x', 'end'], stretch: ['x', 'end'] }[con.horizontal], v = { max: ['bottom'], min: ['y'], undefined: ['y'], center: ['y', 'bottom'], stretch: ['y', 'bottom'] }[con.vertical];
+    return !!h && !!v && [...h, ...v].every((q) => typeof at[q] === 'number' && typeof b[q] === 'number' ? Math.abs(at[q] - b[q]) <= TOLERANCE + 1e-9 : at[q] === b[q]);
   };
   const placesOnly = (k) => (contract.variants || []).filter((v) => !v.combination && Object.keys(v.when || {}).join() === k)
     .every((v) => !(v.when[k] === true && (v.remove || []).length) && Object.entries(v.set || {}).every(([f, at]) => /\.order$/.test(f) || (/\.absolute$/.test(f) && keeps(f, at))));

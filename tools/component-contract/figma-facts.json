@@ -247,6 +247,24 @@
       "refuses": false
     },
     {
+      "id": "space-between-overrun-stored-overlapped",
+      "fact": "An auto layout frame spacing its children between, whose two or more shown children overrun it along the flow, stacks them from its start, none overlapping, when drawn through the plugin API: every frame made through the API takes Figma's new auto layout version. A library's frame still on the legacy version spaces them by the negative room instead, the first at the start and the last at the end, overlapping (a column of 182 holding 48, 182 and 40 places them at 0, 4 and 142; the new version at 0, 48 and 230), and keeps that layout when cloned and re-laid out. A frame cloned from the library's own legacy frame keeps the legacy version, so to-figma draws such a frame from its legacy seed, as for a lone child spaced between, and Figma does not refuse it (refuses: false).",
+      "status": "checked",
+      "source": "the kept probe (probe, probed); an unscripted probe on one library's own file, 2026-12-10: its code snippet's skeleton column (Button overflow) re-laid out in a clone keeps 0, 4, 142 (and 0, 142 with its first layer hidden), a fresh frame alike in every layout property the API reads lays the same layers at 0, 48, 230, and a clone of the file's legacy frame (Skeleton label) at 0, 4, 142",
+      "on": "2026-12-10",
+      "probe": "tools/component-contract/probes/space-between-overrun-stored-overlapped.mjs",
+      "refuses": false
+    },
+    {
+      "id": "fill-share-counts-inside-stroke",
+      "fact": "An auto layout frame sharing its room among layers filling its flow adds each layer's inside stroke weights along the flow (painted, not included in layout) to that layer's share, when drawn through the plugin API: every frame made through the API takes Figma's new auto layout version. Four fills of a 640 px row whose last is stroked right 1 and left 0 share 159.75, 159.75, 159.75 and 160.75. A library's frame still on the legacy version shares the room equally (160 each), and keeps doing so when cloned, re-laid out or resized; a frame cloned from the library's own legacy frame does too, so to-figma draws such a frame from its legacy seed, and Figma does not refuse it (refuses: false).",
+      "status": "checked",
+      "source": "the kept probe (probe, probed); an unscripted probe on one library's own file, 2026-12-10: its content switcher's drawn row shared 159.75 ×3 and 160.75 (the right-hand item stroked right, not left), the same with that stroke's right weight set 0 shared 160 each, the library's own row cloned and resized shared 160 each, and the same four instances in a clone of the file's legacy frame (Skeleton label) 160 each",
+      "on": "2026-12-10",
+      "probe": "tools/component-contract/probes/fill-share-counts-inside-stroke.mjs",
+      "refuses": false
+    },
+    {
       "id": "instance-text-keeps-stale-measure",
       "fact": "An auto-width text drawn through the plugin API always takes the width its words take: resized inside an instance it stays at its measure, resized in its main after turning fixed and turned auto-width again it measures anew, resized while auto-width it turns HEIGHT, and its words set again in an instance read its main's width. So an auto-width text a library's instance stores at a width its words no longer take (read from the library's stored state, not made on a fresh file) cannot be drawn.",
       "status": "checked",

@@ -1762,20 +1762,28 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: group variant
   ok('…a part a group in one variant only is that variant\'s group alone', flat(perVariant) === mdOnly, flat(perVariant)); }
 { // the frames only Figma's legacy auto layout holds, beside the contract (derive's `legacy`): below its padding, a lone layer
-  // spaced between stored centred, centre-stroked lines given room; each library frame to clone named by variant and place
+  // spaced between stored centred, layers overrunning a frame spaced between stored overlapping, fills stored at equal shares whose strokes differ, centre-stroked lines given room; each library frame to clone named by variant and place
   const fr = (name, o, kids = []) => ({ name, type: 'FRAME', layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'FIXED/FIXED', align: 'MIN/MIN', w: 40, h: 40, x: 0, y: 0, ...o, children: kids });
   const tree = (name, kids, top = {}) => ({ name, type: 'COMPONENT', layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', w: 200, h: 100, ...top, children: kids });
   const av = { name: 'Avatar', type: 'RECTANGLE', w: 32, h: 32, x: 8, y: 8, index: 0 };
   const spec = { name: 'L', id: '5:5', props: { Size: ['md', 'lg'] }, variants: [
-    tree('Size=md', [fr('Label', { h: 8, index: 0 }), fr('Trail', { w: 48, h: 48, pad: [8, 0, 8, 0], align: 'SPACE_BETWEEN/MIN', index: 1 }, [av]), fr('Ok', { h: 20, index: 2 }), fr('Start', { w: 48, h: 48, pad: [8, 0, 8, 0], align: 'SPACE_BETWEEN/MIN', index: 3 }, [{ ...av, x: 0 }])]),
+    tree('Size=md', [fr('Label', { h: 8, index: 0 }), fr('Trail', { w: 48, h: 48, pad: [8, 0, 8, 0], align: 'SPACE_BETWEEN/MIN', index: 1 }, [av]), fr('Ok', { h: 20, index: 2 }), fr('Start', { w: 48, h: 48, pad: [8, 0, 8, 0], align: 'SPACE_BETWEEN/MIN', index: 3 }, [{ ...av, x: 0 }]),
+      // (children overrunning a column spaced between: stored overlapping, the first at the start and the last at the end, a
+      // turned line's extent its drawn box; stored stacked from the start, as the new version lays it, it is not legacy)
+      ...[['Over', [4, 142]], ['Stack', [48, 230]]].map(([n, [ly, gy]], i) => fr(n, { layout: 'VERTICAL', w: 1, h: 182, pad: [0, 0, 0, 0], align: 'SPACE_BETWEEN/MAX', gap: 120, index: 4 + i }, [
+        { name: 'M', type: 'FRAME', w: 48, h: 48, x: 0, y: 0, index: 0 }, { name: 'Rule', type: 'LINE', w: 182, h: 0, x: 0, y: ly, rotation: -90, visual: { x: 0, y: ly, w: 0, h: 182 }, index: 1 }, { name: 'G', type: 'FRAME', w: 129, h: 40, x: 0, y: gy, index: 2 }])),
+      // (equal shares of a row among fills whose inside strokes differ along it; equal strokes, or unequal shares, are not legacy)
+      ...[['Shares', [1, 1, 1, 0], 160], ['Even', [1, 0, 1, 0], 160], ['Uneven', [1, 1, 1, 0], 159.75]].map(([n, last, w0], i) => fr(n, { w: 320, h: 48, pad: [0, 0, 0, 0], index: 6 + i }, [
+        { name: 'A', type: 'FRAME', w: w0, h: 48, x: 0, y: 0, sizing: 'FILL/HUG', strokes: ['#000'], strokeSides: [1, 0, 1, 0], strokeAlign: 'INSIDE', index: 0 },
+        { name: 'B', type: 'FRAME', w: 160, h: 48, x: 160, y: 0, sizing: 'FILL/HUG', strokes: ['#000'], strokeSides: last, strokeAlign: 'INSIDE', index: 1 }]))]),
     tree('Size=lg', [{ name: 'Rule', type: 'LINE', w: 200, h: 0, y: 1, strokeAlign: 'CENTER', index: 0 }], { h: 1, strokesInLayout: true }),
   ] };
   const legacy = new Map(), c = derive(spec, [], { legacy });
   const seeds = legacy.get('$seeds'); legacy.delete('$seeds');
   ok('derive says which frames the library holds on the legacy auto layout, by variant, beside the contract, which is the same without it; and the library\'s own to clone',
-    JSON.stringify([...legacy].map(([k, v]) => [k, [...v].sort()])) === JSON.stringify([[JSON.stringify({ Size: 'md' }), ['label', 'trail']], [JSON.stringify({ Size: 'lg' }), ['root']]])
+    JSON.stringify([...legacy].map(([k, v]) => [k, [...v].sort()])) === JSON.stringify([[JSON.stringify({ Size: 'md' }), ['label', 'over', 'shares', 'trail']], [JSON.stringify({ Size: 'lg' }), ['root']]])
     && JSON.stringify(c) === JSON.stringify(derive(spec, []))
-    && JSON.stringify(seeds) === JSON.stringify([{ variant: 'Size=md', at: [0], names: ['Label'] }, { variant: 'Size=md', at: [1], names: ['Trail'] }, { variant: 'Size=lg', at: [], names: [] }]), [[...legacy], seeds]);
+    && JSON.stringify(seeds) === JSON.stringify([{ variant: 'Size=md', at: [0], names: ['Label'] }, { variant: 'Size=md', at: [1], names: ['Trail'] }, { variant: 'Size=md', at: [4], names: ['Over'] }, { variant: 'Size=md', at: [6], names: ['Shares'] }, { variant: 'Size=lg', at: [], names: [] }]), [[...legacy], seeds]);
 }
 { // a placed instance is the component its key says: a name another component carries (an icon named Checkbox beside
   // the Checkbox set) is a fallback only where the key does not contradict it (layers.mjs keyMatches, placedOf)
