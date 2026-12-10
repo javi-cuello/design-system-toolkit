@@ -5,7 +5,10 @@
    fixed box (TRUNCATE) filling the row takes the row's change in width and keeps its height. So does an
    instance resized by its parent, filling a column (a menu's item). Built as one library's list item holds its
    divider: a row with padding 16 and a flow layer filling it, and absolute layers, one per constraint, a line mirrored
-   vertically and a rectangle mirrored horizontally among them. Run by probe.mjs. */
+   vertically and a rectangle mirrored horizontally among them. The vertical axis alike (review, 2026-12-10): a row
+   with padding 4 above and below, its absolute layers one per vertical constraint, a rectangle mirrored vertically
+   stretched and one held to the bottom, and a TRUNCATE text filling the row's height, its instance made taller, and
+   taller and narrower at once. Run by probe.mjs. */
 export const code = `
 const main = figma.createComponent(); main.name = 'Row'; page.appendChild(main);
 main.layoutMode = 'HORIZONTAL'; main.paddingLeft = 16; main.paddingRight = 16; main.itemSpacing = 8;
@@ -28,7 +31,20 @@ const col = figma.createComponent(); col.name = 'Menu'; page.appendChild(col);
 col.layoutMode = 'VERTICAL'; col.primaryAxisSizingMode = 'AUTO'; col.counterAxisSizingMode = 'FIXED'; col.resize(120, 32);
 const item = main.createInstance(); col.appendChild(item); item.layoutSizingHorizontal = 'FILL';
 const menuInst = col.createInstance(); page.appendChild(menuInst); menuInst.resize(150, menuInst.height);
-return { main: read(main), resized: read(inst), inColumn: read(col.children[0]), inColumnInstance: read(menuInst.children[0]) };`;
+const box = figma.createComponent(); box.name = 'Box'; page.appendChild(box);
+box.layoutMode = 'HORIZONTAL'; box.paddingLeft = 16; box.paddingRight = 16; box.paddingTop = 4; box.paddingBottom = 4;
+box.primaryAxisSizingMode = 'FIXED'; box.counterAxisSizingMode = 'FIXED'; box.resize(200, 40);
+const vflow = figma.createText(); vflow.name = 'flow'; box.appendChild(vflow); vflow.characters = 'Option'; vflow.textAutoResize = 'TRUNCATE'; vflow.resize(40, 18);
+vflow.layoutSizingHorizontal = 'FILL'; vflow.layoutSizingVertical = 'FILL';
+const vabs = (name, v) => { const n = figma.createRectangle(); n.name = name; box.appendChild(n); n.layoutPositioning = 'ABSOLUTE'; n.resize(4, 20); n.x = 100; n.y = 10; n.constraints = { horizontal: 'MIN', vertical: v }; return n; };
+for (const v of ['MIN', 'MAX', 'CENTER', 'STRETCH', 'SCALE']) vabs(v, v);
+const my = vabs('rect mirrored y, STRETCH', 'STRETCH'); my.relativeTransform = [[1, 0, 100], [0, -1, 30]];
+const myMax = vabs('rect mirrored y, MAX', 'MAX'); myMax.relativeTransform = [[1, 0, 120], [0, -1, 30]];
+const readV = (n) => Object.fromEntries(n.children.map((c) => [c.name, { x: Math.round(c.x * 100) / 100, y: Math.round(c.y * 100) / 100, w: Math.round(c.width * 100) / 100, h: Math.round(c.height * 100) / 100 }]));
+const taller = box.createInstance(); page.appendChild(taller); taller.resize(200, 64);
+const both = box.createInstance(); page.appendChild(both); both.resize(150, 64);
+return { main: read(main), resized: read(inst), inColumn: read(col.children[0]), inColumnInstance: read(menuInst.children[0]),
+  box: readV(box), taller: readV(taller), both: readV(both) };`;
 
 /* What constraints say, from the main's layers at a frame `d` wider (`r` its ratio). */
 const expect = (m, d, r) => Object.fromEntries(Object.entries(m).map(([k, v]) => {
@@ -41,10 +57,23 @@ const expect = (m, d, r) => Object.fromEntries(Object.entries(m).map(([k, v]) =>
 }));
 const agrees = (got, want) => Object.entries(want).every(([k, v]) => v === null || (got[k] && Math.abs(got[k].x - v.x) < 0.02 && Math.abs(got[k].w - v.w) < 0.02 && (v.h === undefined || Math.abs(got[k].h - v.h) < 0.02)));
 
+/* The vertical axis, from the box's layers at a frame `dw` wider and `dh` taller: a layer's constraint is its name's
+   (MIN horizontally), the flow text filling both axes grows by both. */
+const expectV = (m, dw, dh, ry) => Object.fromEntries(Object.entries(m).map(([k, v]) => {
+  if (k === 'flow') return [k, { x: v.x, y: v.y, w: step(v.w + dw), h: step(v.h + dh) }];
+  const c = /STRETCH/.test(k) ? 'STRETCH' : /MAX/.test(k) ? 'MAX' : k, mirrored = /mirrored y/.test(k), top = mirrored ? v.y - v.h : v.y;
+  const b = c === 'MIN' ? { t: top, h: v.h } : c === 'MAX' ? { t: top + dh, h: v.h } : c === 'CENTER' ? { t: top + dh / 2, h: v.h } : c === 'STRETCH' ? { t: top, h: v.h + dh } : { t: top * ry, h: v.h * ry };
+  return [k, { x: v.x, y: step(mirrored ? b.t + b.h : b.t), w: v.w, h: step(b.h) }];
+}));
+const step = (v) => Math.round(v * 100) / 100;
+const agreesV = (got, want) => Object.entries(want).every(([k, v]) => got[k] && ['x', 'y', 'w', 'h'].every((f) => Math.abs(got[k][f] - v[f]) < 0.02));
+
 export function holds(s) {
   if (s.error) return { holds: false, said: s.error };
   const cases = { resized: [s.resized, 120], inColumn: [s.inColumn, 120], inColumnInstance: [s.inColumnInstance, 150] };
   const ok = Object.values(cases).every(([got, w]) => agrees(got, expect(s.main, w - 200, w / 200)));
+  const okV = agreesV(s.taller, expectV(s.box, 0, 24, 64 / 40)) && agreesV(s.both, expectV(s.box, -50, 24, 64 / 40));
   const fmt = (o) => Object.entries(o).map(([k, v]) => `${k} ${v.x}+${v.w}${k === 'flow' ? 'x' + v.h : ''}`).join(', ');
-  return { holds: ok, said: `main 200: ${fmt(s.main)}; an instance at 120: ${fmt(s.resized)}; filling a 120 column: ${fmt(s.inColumn)}; that column's instance at 150: ${fmt(s.inColumnInstance)}` };
+  const fmtV = (o) => Object.entries(o).map(([k, v]) => `${k} ${v.x}+${v.w} ${v.y}+${v.h}`).join(', ');
+  return { holds: ok && okV, said: `main 200: ${fmt(s.main)}; an instance at 120: ${fmt(s.resized)}; filling a 120 column: ${fmt(s.inColumn)}; that column's instance at 150: ${fmt(s.inColumnInstance)}; vertically, the box 200x40: ${fmtV(s.box)}; an instance at 200x64: ${fmtV(s.taller)}; at 150x64: ${fmtV(s.both)}` };
 }

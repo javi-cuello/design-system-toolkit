@@ -2,7 +2,7 @@
 // geometry.mjs: the drawn set's reading held to the library's stored one, per variant and per layer path. A made-up
 // reading with one change seeded per kind gives exactly its row; identical readings give none; a reading is read the
 // same twice; the walk's rounding is no difference, one step past it is.
-import { geometry, TOLERANCE, knownOf, mainsIn, openedAs, collectionAliases } from './geometry.mjs';
+import { geometry, TOLERANCE, knownOf, mainsIn, openedAs, collectionAliases, relaid } from './geometry.mjs';
 import { mechanisms } from './eval.mjs';
 import { createRequire } from 'node:module';
 
@@ -409,6 +409,16 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const grow = { ...value, textAutoResize: 'HEIGHT', sizing: 'FILL/HUG' };
   ok('…a text whose height follows its words: as before, at the main\'s size', rows([{ ...check }, { ...grow, w: 108 }, { ...divider, w: 132 }], [check, grow, divider]).some((r) => r.at === 'Open=True/Item/Value.w'));
   ok('…a constraint the walk does not know: as before', rows(at164, [check, value, { ...divider, constraints: 'ODD/MIN' }]).some((r) => r.at === 'Open=True/Item/Divider.w')); }
+// the vertical axis alike, at the numbers Figma drew in the fact's probe (review, 2026-12-10): a row 200x40, padding 4
+// above and below, its instance at 200x64 and at 150x64, each vertical constraint, a rectangle mirrored vertically
+// stretched and one held to the bottom (its y the far edge), and a TRUNCATE text filling both axes
+{ const r = (name, v, extra = {}) => ({ name, type: 'RECTANGLE', x: 100, y: 10, w: 4, h: 20, sizing: 'FIXED/FIXED', absolute: true, constraints: `MIN/${v}`, ...extra });
+  const m = { layout: 'HORIZONTAL', pad: [4, 16, 4, 16], gap: 0, wrap: false, align: 'MIN/MIN', sizing: 'FIXED/FIXED', w: 200, h: 40, children: [
+    { name: 'flow', type: 'TEXT', textAutoResize: 'TRUNCATE', x: 16, y: 4, w: 168, h: 32, sizing: 'FILL/FILL' },
+    ...['MIN', 'MAX', 'CENTER', 'STRETCH', 'SCALE'].map((v) => r(v, v)), r('rect mirrored y, STRETCH', 'STRETCH', { flip: 'y', y: 30 }), r('rect mirrored y, MAX', 'MAX', { flip: 'y', y: 30, x: 120 })] };
+  const fmt = (kids) => (kids || []).map((c) => `${c.name} ${c.x}+${c.w} ${c.y}+${c.h}`).join(', ');
+  const drew = (w) => `flow 16+${w - 32} 4+56, MIN 100+4 10+20, MAX 100+4 34+20, CENTER 100+4 22+20, STRETCH 100+4 10+44, SCALE 100+4 16+32, rect mirrored y, STRETCH 100+4 54+44, rect mirrored y, MAX 120+4 54+20`;
+  ok('a layer placed absolutely follows its vertical constraint as Figma draws it, a mirrored one and a text filling the height too', fmt(relaid(m, 200, 64)) === drew(200) && fmt(relaid(m, 150, 64)) === drew(150), [fmt(relaid(m, 200, 64)), fmt(relaid(m, 150, 64))]); }
 // openedAs, the contract compare's opening: only the drawing's bare instances are filled, never its recorded layers taken
 // away, whatever release walked the library (review of 2026-12-01: an older library's bare instance deleted the
 // drawing's override); the result a copy, the store's main untouched
