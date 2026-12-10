@@ -116,12 +116,32 @@ export const readingKey = (r) => { if (!r) return null; const { at, seconds, ...
 /* A measure with each self and second reading's own key (readingKey of its file now) on its entry, `reading`: what a
    round line binds (roundLines `read`) and staleToday reports, so --meets holds a line to the readings judged today.
    Kept out of measure, the measuring rule, which counts nothing by it. Returns `m`. */
-export function withReadings(home, m) {
-  const keyOf = (f) => { try { return readingKey(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { return null; } };
-  for (const [leg, dir] of [['self', path.join(home, 'round-trip', 'self', 'from-code')], ['second', path.join(home, 'round-trip', 'self2', 'from-code')]])
-    for (const [f, x] of Object.entries((m.legs || {})[leg] || {})) if (x.rows) x.reading = keyOf(path.join(dir, `${f}.json`));
+export function withReadings(home, m, before = null) {
+  const now = readingKeysNow(home);
+  for (const leg of ['self', 'second']) for (const [f, x] of Object.entries((m.legs || {})[leg] || {})) if (x.rows) {
+    const k = now[leg][f] ?? null;
+    // (`before`, the keys taken just before the measure: a reading that moved between the two was not the one measured,
+    // so its line binds none and --meets fails it, never binding a reading nobody measured)
+    x.reading = before && (before[leg] || {})[f] !== k ? null : k;
+  }
   return m;
 }
+/* Every self and second reading's own key now, by folder: { self: { folder: key }, second: { … } }. withReadings'
+   `before`, taken just before a measure. */
+export function readingKeysNow(home) {
+  const out = {};
+  for (const [leg, dir] of [['self', path.join(home, 'round-trip', 'self', 'from-code')], ['second', path.join(home, 'round-trip', 'self2', 'from-code')]]) {
+    out[leg] = {};
+    let names = []; try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')); } catch { /* none read */ }
+    for (const n of names) { try { out[leg][n.slice(0, -5)] = readingKey(JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'))); } catch { /* a torn file: no key */ } }
+  }
+  return out;
+}
+/* What a report shows and diffs with --held-out given: the panel alone (the held-out set is the round's lines only, never
+   the headline, a diff or the accessibility line). → { m, scope, only } */
+export const reportView = (m, scope, only, held) => (!held || !held.length ? { m, scope, only }
+  : { m: { ...m, legs: Object.fromEntries(Object.entries(m.legs).map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([c]) => !held.includes(c)))])) },
+    scope: scope.filter((c) => !held.includes(c)), only: only && only.filter((c) => !held.includes(c)) });
 const readTaken = (home) => { try { return JSON.parse(fs.readFileSync(takenFile(home), 'utf8')); } catch { return {}; } };
 function noteTaken(home, leg, folder, contract, kept = false, seen = {}) {
   const t = readTaken(home);
@@ -1875,7 +1895,7 @@ export async function staleToday(where, label, legs, { today = (names) => todayO
   if (code.length) {
     const now = await today(folders);
     if (now.selfUnchecked) unchecked.push(`${code.join(', ')}: ${now.selfUnchecked}`);
-    const m = withReadings(where.projectDir, measure(where, folders, now, { legs: code, older: true })), taken = readTaken(where.projectDir).self || {};
+    const before = readingKeysNow(where.projectDir), m = withReadings(where.projectDir, measure(where, folders, now, { legs: code, older: true }), before), taken = readTaken(where.projectDir).self || {};
     for (const s of out) for (const c of s.names) {
       for (const leg of code) { const x = m.legs[leg][c]; if (!x) continue; if (!x.rows) s.unread[`${leg} ${c}`] = x.skipped || 'not read'; else { s.readings[`${leg} ${c}`] = x.reading || null; if (x.stale) s.stale[`${leg} ${c}`] = x.stale; } }
       const own = m.legs.self && m.legs.self[c];
@@ -2145,7 +2165,7 @@ export const reportRoundLines = (label, m, at, sets = null) => (!sets ? roundLin
   : setLines(sets, (names, set) => roundLines(label, { legs: Object.fromEntries(Object.entries(m.legs).filter(([leg]) => !set || leg !== 'figma').map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([c]) => names.includes(c)))])) }, at).map((l) => (set ? { ...l, set } : l))));
 /* The round a report appends (--diff --round): reportRoundLines over the sets the library's files put the scope in
    (ledgerSets, librarySets) where the run took --held-out (`held`), else one line per leg as before. */
-export const reportRound = (where, label, m, at, scope, held) => reportRoundLines(label, withReadings(where.projectDir, m), at, held ? ledgerSets(scope, librarySets(where.projectDir, contracts(where).map(({ folder }) => folder), held)) : null);
+export const reportRound = (where, label, m, at, scope, held, before = null) => reportRoundLines(label, withReadings(where.projectDir, m, before), at, held ? ledgerSets(scope, librarySets(where.projectDir, contracts(where).map(({ folder }) => folder), held)) : null);
 /* The toolkit's commit a round was measured on, or null outside a checkout. */
 const toolkitCommit = () => { try { return execFileSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
 
@@ -2775,13 +2795,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   let heldAll = []; try { heldAll = readHeldOut(where.projectDir) || []; } catch (e) {
     if (accept || check) { console.error(`${label}: held-out set unreadable (${e.message}): fix or remove ${heldOutFile(where.projectDir)} before --accept or --check`); process.exit(2); }
     console.log(`${label}: held-out set unreadable (${e.message}): none left out`); }
-  const scope = reportScope(panel ? argv : null, contracts(where).map(({ folder }) => folder), heldAll);
+  const scopeAll = reportScope(panel ? argv : null, contracts(where).map(({ folder }) => folder), heldAll);
   // (what was accepted is read over the same scope, so a check, a diff and an accept see the components measured)
-  const only = panel ? argv : heldAll.length ? scope : null;
-  if (!panel && heldAll.length && !scope.length) { console.error(`${label}: the held-out set holds every component: nothing left to report`); process.exit(2); }
+  const onlyAll = panel ? argv : heldAll.length ? scopeAll : null;
+  if (!panel && heldAll.length && !scopeAll.length) { console.error(`${label}: the held-out set holds every component: nothing left to report`); process.exit(2); }
   if (!panel && heldAll.length) console.log(`${label}: the held-out set's ${heldAll.length} left out of this report`);
-  const today = await todayBuilt(label, where, scope);
-  const m = measure(where, scope, today, { pinned });
+  const today = await todayBuilt(label, where, scopeAll);
+  // (the readings' keys just before the measure, so the round binds only readings this measure read: withReadings)
+  const before = readingKeysNow(where.projectDir), mAll = measure(where, scopeAll, today, { pinned });
+  // (with --held-out, the panel alone is reported and diffed; the held-out set is the round's own lines: reportView)
+  const { m, scope, only } = reportView(mAll, scopeAll, onlyAll, held);
   report(label, m, fields, byCause);
   { const byFolder = new Map(contracts(where).map(({ folder, contract }) => [folder, contract]));
     // (the parity mappings' a11y: waivers, a variant's own keyed under its variant's name, so they scope as the run scopes them)
@@ -2792,7 +2815,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     for (const [leg, o] of Object.entries(ax)) if (o.judged || o.noKind || o.unread) console.log(accessibilityLine(label, leg, o)); }
   // (a round of --projects: one ledger line per leg, measured as the report above measures it)
   if (round) { const at = { commit: toolkitCommit(), date: new Date().toISOString(), unchecked: uncheckedLegs(today) };
-    const lines = reportRound(where, label, m, at, scope, held); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`); }
+    const lines = reportRound(where, label, mAll, at, scopeAll, held, before); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`); }
   // (its own process: mutate.mjs imports this module, which is still running here). Under --check a kind caught under
   // mutate.mjs's floor fails the check (rc 1); a run that died, or ended with no status, fails it as an error (rc 2)
   const mutated = mutate && mutateVerdict(spawnSync(process.execPath, [path.join(HERE, 'mutate.mjs'), '--project', label, '--sample', String(mutate.sample), '--seed', String(mutate.seed), ...(check ? ['--check'] : [])], { stdio: 'inherit' }).status, check);

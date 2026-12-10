@@ -808,6 +808,20 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
       sl(null).of === 1 && JSON.stringify(sl(null).read) === JSON.stringify({ a: ka }) && sl('held-out').of === 1 && JSON.stringify(sl('held-out').read) === JSON.stringify({ h: kh })
       && JSON.stringify(split.find((l) => l.leg === 'second' && !l.set).read) === '{"a":null}'
       && plain.find((l) => l.leg === 'self').of === 2 && !plain.some((l) => l.set) && !plain.find((l) => l.leg === 'figma').read, JSON.stringify({ split, plain }));
+    // (keyed at the measure: a reading that moved between the keys taken before it and the line binds none)
+    const { readingKeysNow, reportView } = await import('./eval.mjs');
+    const before = readingKeysNow(home);
+    fs.writeFileSync(path.join(sd, 'h.json'), JSON.stringify({ asFigma: { component: 'h', read: 'again' } }));
+    const moved = reportRound(where, 'L', { legs: { self: { a: r(), h: r() } } }, { commit: 'c', date: 'd' }, ['a', 'h'], ['h'], before);
+    const ml = (set) => moved.find((l) => l.leg === 'self' && (l.set || null) === set);
+    ok('reportRound: a reading read again after the keys taken before the measure binds none; one unmoved binds its key',
+      JSON.stringify(ml('held-out').read) === '{"h":null}' && JSON.stringify(ml(null).read) === JSON.stringify({ a: ka }) && before.self.a === ka, JSON.stringify(moved));
+    // (a report with --held-out shows and diffs the panel alone; the held-out set is the round's lines only)
+    const v = reportView({ home, legs: { self: { a: r(), h: r() }, figma: { a: r() } } }, ['a', 'h'], ['a', 'h'], ['h']);
+    const v0 = reportView({ home, legs: { self: { a: r(), h: r() } } }, ['a', 'h'], null, null);
+    ok('reportView: with --held-out the report, its diff scope and its accessibility scope are the panel alone; without, unchanged',
+      JSON.stringify(Object.keys(v.m.legs.self)) === '["a"]' && JSON.stringify(v.scope) === '["a"]' && JSON.stringify(v.only) === '["a"]' && v.m.home === home
+      && JSON.stringify(Object.keys(v0.m.legs.self)) === '["a","h"]' && v0.only === null, JSON.stringify({ v, v0 }));
     fs.rmSync(home, { recursive: true, force: true }); }
   const go = async (projects, legs, rcs = () => 0) => { const ran = [], log = []; const rc = await runAll(projects, legs, { run: (a) => { ran.push(a.join(' ')); return rcs(ran.length); }, say: (l) => log.push(l), now: () => new Date(2026, 10, 20, 9, 5) }); return { ran, log, rc }; };
   const a = await go(['lib-a', 'lib-c'], ['self', 'second']);
