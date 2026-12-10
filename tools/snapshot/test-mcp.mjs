@@ -215,8 +215,16 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const tokensAt = (await run(made[1].code)).holder;
   delete globalThis.__RUN;
   ok('…and the tokens call of its own run takes it, and removes it', !pages.find((p) => p.name === 'Snapshot (temporary)').children.some((f) => f.name === 'handover bound'));
-  holders.push((await run(storeCode(steps[0]))).holder);
-  for (const c of rest.reverse()) holders.push((await run(c)).holder);
+  // (each part finds its page's sets by the type index too: a part of 490 walks ran the cloud out of memory, 3 runs of 3,
+  // until 0.130.6, 2026-12-10)
+  const kept = pages.map((p) => [p, p.findAll, p.findAllWithCriteria]);
+  for (const [p, f] of kept) { p.findAllWithCriteria = ({ types }) => f.call(p, (c) => types.includes(c.type)); p.findAll = () => { throw new Error('a findAll over every layer of ' + p.name); }; }
+  let partsRan = 0;
+  try {
+    holders.push((await run(storeCode(steps[0]))).holder); partsRan++;
+    for (const c of rest.reverse()) { holders.push((await run(c)).holder); partsRan++; }
+  } finally { for (const [p, f, w] of kept) { p.findAll = f; p.findAllWithCriteria = w; } }
+  ok('…and each part finds them so, never a findAll over a page\'s layers', partsRan === steps.length, `${partsRan} of ${steps.length}`);
   const handed = (page, k) => { const f = page.children.find((x) => x.name === `handover ${k}`); return f ? JSON.parse(Array.from({ length: Number(f.getSharedPluginData(NS, 'n')) }, (_, i) => f.getSharedPluginData(NS, `c${i}`)).join('')) : null; };
   const asRest = (n) => ({ id: n.id, sharedPluginData: n.sharedPluginData, children: n.children.map(asRest) });
   const tmp = pages.find((p) => p.name === 'Snapshot (temporary)');
