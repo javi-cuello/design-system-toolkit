@@ -166,6 +166,14 @@ ok('a component measured since the accept is held until accepted; one that came 
   m = measure(where);
   ok('a reading of today\'s contract is current; one kept from an earlier drawing is stale', !m.legs.self.tag.stale && /kept from an earlier drawing/.test(m.legs.figma.tag.stale));
   // a library walked 10 or more plugin releases before today's is no measure of the Figma leg: stale, said, never counted as defects (report b78c61e7)
+  { const { behindRefusal } = await import('./eval.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'behind-')), f = path.join(dir, 'tokens.json');
+    fs.writeFileSync(f, JSON.stringify({ _meta: { plugin: '0.86.0' } }));
+    const d = behindRefusal(f, '0.107.0', true), w = behindRefusal(f, '0.107.0', false);
+    fs.writeFileSync(f, JSON.stringify({ _meta: { plugin: '0.107.0' } }));
+    ok('a draw of a library walked behind today\'s plugin is refused before it starts, another run warned, a current or storeless one let be',
+      d && d.refuse && /retake the snapshot/.test(d.said) && w && !w.refuse && behindRefusal(f, '0.107.0', true) === null && behindRefusal(path.join(dir, 'none.json'), '0.107.0', true) === null);
+  }
   { const { libraryBehind } = await import('./eval.mjs');
     const { ARRIVALS } = createRequire(import.meta.url)('../snapshot/store.cjs');
     ok('store.cjs names the arrival releases alignReleases steps at, the twelve it carries', ARRIVALS.join() === '0.101.0,0.102.0,0.104.0,0.106.0,0.108.0,0.111.0,0.114.0,0.115.0,0.121.0,0.122.0,0.124.0,0.130.0');

@@ -850,6 +850,14 @@ export const libraryBehind = (tokens, plugin) => {
   const since = ARRIVALS.filter((v) => versionLess(was, v) && !versionLess(plugin, v)).sort((a, b) => (versionLess(a, b) ? -1 : 1));
   return since.length ? `library walked by ${was}, plugin is ${plugin} (it records what ${since.join(', ')} began recording): retake the snapshot before comparing the Figma leg` : null;
 };
+/* What a run says of a library walked behind today's plugin (libraryBehind), read from its stored tokens file: a draw
+   (`drawing`) is refused, its Figma leg being no measure until the snapshot is retaken; anything else is warned.
+   { refuse, said }, or null where the library is not behind or has no stored tokens. */
+export const behindRefusal = (tokensFile, plugin, drawing) => {
+  let said = null;
+  try { said = libraryBehind(JSON.parse(fs.readFileSync(tokensFile, 'utf8')), plugin); } catch { return null; }
+  return said ? { refuse: !!drawing, said } : null;
+};
 /* A Figma reading drawn from another stored figma.json, walk or drawing code than today's (figmaInputs) is stale: why,
    or null. */
 // (a drawing whose lookup in the library file went unanswered drew with only what the snapshot keys: stale whatever moved)
@@ -2490,6 +2498,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the tokens the code is read with, as the snapshot builds them today: refused as a stale store is, for the same reason
   { const t = await staleTokens(where.repo);
     if (t) { if (t.refuse && (into || self || second || browser || refreshing)) { console.error(t.said); process.exit(2); } console.log(`warning: ${t.said}`); } }
+  // a library walked behind today's plugin (libraryBehind): its Figma leg is no measure, so a draw is refused before it
+  // starts, as the report would call every reading of it stale; seen: two libraries drawn 30 of 30, then stale at the push
+  { const b = behindRefusal(where.paths.tokens, walkVersion(), !!into);
+    if (b) { if (b.refuse) { console.error(`${label}: ${b.said}`); process.exit(2); } console.log(`warning: ${b.said}`); } }
   // a draw holds its file's lock first (shared/lock.mjs holdKey, by the file key): a second draw into the same file waits
   // for it, saying for whom, while draws into other files go on side by side; it is let go with the process
   if (into) await (await import('../shared/lock.mjs')).holdKey('draw', into, `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
