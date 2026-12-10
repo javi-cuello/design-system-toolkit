@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.29] - 2026-12-10
+### Changed
+- The code it shares with the snapshot plugin (0.130.0) is regenerated: an instance holding a nested instance of another variant than its main's copy is walked inside. An audit reads such an instance's layers where it read its main's.
+
 ## [0.25.28] - 2026-12-10
 ### Changed
 - The code it shares with the snapshot plugin (0.129.0) is regenerated: a reader of a drawing can hand in the collections the library's own component sets modes on. Nothing changes for an audit.
