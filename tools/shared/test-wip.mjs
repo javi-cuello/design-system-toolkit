@@ -84,7 +84,7 @@ try {
   at(laptop)('remote', 'set-url', '--push', 'origin', path.join(top, 'gone.git'));
   const df = park(laptop, { now: tick(), host: 'laptop' });
   park(laptop, { now: clock + 60000, host: 'laptop' });
-  ok('a delete that fails is said with its own remedy, and not cleared by "nothing unpushed"', /could not delete wip\/laptop/.test(df.failed || '') && /^could not delete wip\/laptop.*delete it by hand/.test(parkProblem(laptop) || ''));
+  ok('a delete that fails is said with its own remedy, and not cleared by "nothing unpushed"', /could not delete wip\/laptop/.test(df.failed || '') && /^could not delete wip\/laptop.*delete it by hand \(git push origin --delete wip\/laptop\)/.test(parkProblem(laptop) || ''));
   at(laptop)('remote', 'set-url', '--push', 'origin', origin);
   at(origin)('update-ref', '-d', 'refs/heads/wip/laptop'); at(laptop)('fetch', '-q', '--prune');
   park(laptop, { now: tick(), host: 'laptop' });

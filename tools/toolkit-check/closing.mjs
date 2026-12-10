@@ -388,7 +388,7 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
     for (const l of upstreamLines(s, { wip: name !== 'toolkit' })) flag(l);
     // another machine's parked work, and this one's park that failed (tools/shared/wip.mjs)
     if (name !== 'toolkit') {
-      for (const w of otherWip(repo)) flag(`${w.ref} holds ${w.count} commit(s) origin's main lacks: work parked off main, another machine's or a branch pushed as storage. Merge it (git merge ${w.ref}) before changing the same files, or ask whoever pushed it`);
+      for (const w of otherWip(repo)) flag(`${w.ref} holds ${Number.isFinite(w.count) ? w.count : 'an unknown number of'} commit(s) origin's main lacks: work parked off main, another machine's or a branch pushed as storage. Merge it (git merge ${w.ref}) before changing the same files, or ask whoever pushed it`);
       const p = parkProblem(repo);
       if (p) flag(p);
     }

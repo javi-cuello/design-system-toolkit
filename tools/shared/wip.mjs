@@ -121,7 +121,7 @@ export function park(repo, { now = Date.now(), host = hostTag() } = {}) {
   const op = merged ? 'delete' : 'park';
   writeMark(repo, { at: new Date(now).toISOString(), op, trying: true });
   const said = merged ? remove(repo, ref, there) : put(repo, ref, main, s.count);
-  writeMark(repo, { at: new Date(now).toISOString(), op, ...said });
+  writeMark(repo, { at: new Date(now).toISOString(), op, ref, ...said });
   return said;
 }
 
@@ -148,7 +148,7 @@ function remove(repo, ref, there) {
 export function parkProblem(repo) {
   const m = readMark(repo);
   if (!m || !m.failed) return null;
-  return `${m.failed}: ${m.op === 'delete' ? 'once origin\'s main holds it, delete it by hand (git push origin --delete wip/<host>)' : 'settle it by hand (push main once green, or git push origin main:refs/heads/wip/<another name>)'}`;
+  return `${m.failed}: ${m.op === 'delete' ? `once origin's main holds it, delete it by hand (git push origin --delete ${m.ref || 'wip/<host>'})` : 'settle it by hand (push main once green, or git push origin main:refs/heads/wip/<another name>)'}`;
 }
 
 /** Every other wip branch holding changes origin's main lacks: [{ ref, count }]. */
