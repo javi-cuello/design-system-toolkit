@@ -696,6 +696,7 @@ tools/component-contract/test-rules.mjs                          -
 tools/component-contract/test-to-code.mjs                        -
 tools/component-contract/test-to-figma.mjs                       -
 tools/component-contract/test-to-markup.mjs                      chrome
+tools/component-contract/test-walk-derive.mjs                    -
 tools/component-contract/test-walk-keys.mjs                      -
 tools/component-validator/test-validate.mjs                      -
 tools/contract-editor/test-anatomy.mjs                           -
