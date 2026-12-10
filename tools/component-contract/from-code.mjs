@@ -262,7 +262,7 @@ export function wordNodes(n) {
 
 /* The boxes a box's own words take on the page: each text node's box, run by run, by `range` (a DOM Range), each
    blank or empty one left out; null where none draws. Each its own, so an element between two runs is not taken as
-   covered, and a sibling a margin pulls over one is seen to overlap (the page's overlap, stackLikeDesign). Runs in the
+   covered, and a sibling a margin pulls over one is seen to overlap (the page's overlap, stackLikeDesign's for a placed instance). Runs in the
    page (passed as source); tested by test-from-code.mjs. */
 export function wordsRect(n, range, nodes = wordNodes) {
   const out = [];
@@ -2577,7 +2577,15 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   for (const e of Object.values(code.anatomy)) mark(e.layout);
   for (const v of vars) { for (const e of Object.values(v.add || {})) mark(e.layout); for (const [k, l] of Object.entries(v.set || {})) if (k.endsWith('.layout')) mark(l); }
   // each combination in the code's words, as the round trip compares them (rules.mjs's inWordsOf)
-  const theirs = combos.map(inWordsOf(design, code));
+  // (and across each prop the code has and the design none of, every value of it: a part only such a prop draws is a
+  // child at those combinations, so the box is kept as read there, never stood in for by a stacking the design gives
+  // at the rest; review of 2026-12-10)
+  const mapped = combos.map(inWordsOf(design, code)), named = new Set(mapped.flatMap((m) => Object.keys(m)));
+  let more = [{}];
+  for (const [k, q] of Object.entries(code.props || {})) if (!named.has(k) && (q.type === 'enum' || q.type === 'boolean')) more = more.flatMap((m) => (q.type === 'enum' ? q.values : [true, false]).map((v) => ({ ...m, [k]: v })));
+  if (combos.length * more.length > 4096) { for (const l of sources) delete l.__src; return code; }
+  combos = combos.flatMap((c) => more.map(() => c));
+  const theirs = mapped.flatMap((m) => more.map((e) => ({ ...m, ...e })));
   const C = theirs.map((c) => expand(code, { ...variantDefaults(code), ...c })), D = combos.map((c) => expand(design, { ...variantDefaults(design), ...c }));
   for (const l of sources) delete l.__src;
   // (inside a placed instance the design lists none of, the layers its own component draws at the instance's props, as
@@ -2593,7 +2601,7 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   });
   const ids = [...new Set(C.flatMap((x) => Object.keys(x)))];
   const wants = new Map(); // source → [[combo index, id, want]]
-  const kept = new Map(); // source → [[combo index, id, as read]], the combinations where the children can overlap
+  const kept = new Map(); // source → [[combo index, id, as read]], the combinations where the box draws two children or more
   const own = new Map(); // combo index → its own layer
   for (const id of ids) {
     if (C.some((x) => x[id] && x[id].layout && x[id].layout.gap != null && !(parseFloat(val(x[id].layout.gap)) >= 0))) continue;
@@ -2611,7 +2619,8 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   // a placed instance the design stacks first on top where its component, at the instance's props, lays its children out
   // the same but stacks none (an override of the stacking alone): the reading has no layout of its own for it (the
   // component's, ownStyling), and where the page draws its children so they cannot meet (childrenMeet, `overlap`), how
-  // they stack shows nowhere, so it is the design's there
+  // they stack shows nowhere, so it is the design's there (a whole layout taken, tagged so by stackPaths: a guess,
+  // never eval.mjs's complement, which no placed instance's stacking is)
   const plain = (l) => JSON.stringify(Object.fromEntries(Object.entries({ padding: { top: 0, end: 0, bottom: 0, start: 0 }, ...l }).filter(([k]) => k !== 'firstOnTop' && k !== '__src').sort(([a], [b]) => (a < b ? -1 : 1))));
   const inst = new Map(); // combo index → [[id, layout]]
   if (mains) for (const id of ids) C.forEach((x, i) => {
@@ -4506,7 +4515,8 @@ async function main() {
           if (box && first && box.layout) box.layout.firstOnTop = true;
           // (which way their z-index counts the code does not say: read as painted, and noted, below)
           if (box && first === null) box.stackUnknown = true;
-          // (two children whose boxes intersect, however laid out: a grid cell, a margin; stackLikeDesign reads it)
+          // (two children whose boxes intersect, however laid out: a grid cell, a margin; stackLikeDesign reads a placed
+          // instance's, a container's stacking being kept as read wherever it draws two, 2026-12-10)
           // (a box's own words by their runs, wordsRect: two boxes of one child never count)
           // (and the boxes of a part out of the flow it holds at any depth, unclipped on its way up: a menu a header opens,
           // placed past the header's box over the content after it, spilledBoxes)
@@ -5683,7 +5693,7 @@ async function main() {
         }
       }
       });
-      // stacking first on top, as the design does, at each combination, where the children cannot overlap
+      // stacking first on top, as the design does, at each combination where the box draws one child or none
       // (tagged by stackPaths: a layout the code draws but for its stacking, by that one field)
       { const was = JSON.parse(JSON.stringify(fromCode)); stackLikeDesign(fromCode, figmaContract, L.value, mainOf, settings); A.add('stack-like-design', ...stackPaths(was, JSON.parse(JSON.stringify(fromCode)))); }
       // an opacity the code writes raw (0.5 when disabled) takes the design's opacity token that holds it, where exactly
@@ -5757,7 +5767,7 @@ async function main() {
     // a variant's change of it, none)
     for (const e of [...Object.values(fromCode.anatomy), ...fromCode.variants.flatMap((v) => Object.values(v.add || {}))]) if (e) delete e.iconSize;
     for (const v of fromCode.variants) for (const k of Object.keys(v.set || {})) if (k.endsWith('.iconSize')) delete v.set[k];
-    // (whether a box's children were drawn overlapping is stackLikeDesign's to read, no field of the drawing)
+    // (whether a box's children were drawn overlapping is stackLikeDesign's to read, a placed instance's, no field of the drawing)
     for (const e of [...Object.values(fromCode.anatomy), ...fromCode.variants.flatMap((v) => Object.values(v.add || {}))]) if (e) delete e.overlap;
     for (const v of fromCode.variants) for (const k of Object.keys(v.set || {})) if (k.endsWith('.overlap')) delete v.set[k];
     // in the house's Figma conventions; its props against Figma's as the code audit judges them (one comparison, compareProps)
