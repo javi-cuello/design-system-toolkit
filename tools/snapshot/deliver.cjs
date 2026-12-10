@@ -125,8 +125,10 @@ async function deliver(project, kind, payload, { say, under, audit = true } = {}
   const version = await pin(project, kind, config, mods, say, entry.key || meta.fileKey || null);
   // the newest version the file has as its snapshot arrives: the snapshot is at or after it
   const atOrAfter = kind === 'library' ? await newestOf(project, config, mods, say, entry.key || meta.fileKey || null) : undefined;
+  // (`files` are the library files only: a Screens file never reports into the library's sources, so counting it kept
+  // a moved library's old source for ever; store.cjs writeLibrary judges a move once every one of them has reported)
   const r = kind === 'library'
-    ? store.writeLibrary(payload, P, { platform: entry.platform || null, version, atOrAfter, deriveWith: contract.deriveOptions(contract.auditContext(project.doc), entry.key), ids: [entry.key, entry.id].filter(Boolean), audit, files: Object.values(project.files).flatMap((f) => contract.entries(f)).map((e) => [e.key, e.id].filter(Boolean)) })
+    ? store.writeLibrary(payload, P, { platform: entry.platform || null, version, atOrAfter, deriveWith: contract.deriveOptions(contract.auditContext(project.doc), entry.key), ids: [entry.key, entry.id].filter(Boolean), audit, files: contract.entries(project.files.library).map((e) => [e.key, e.id].filter(Boolean)) })
     : store.writeScreens(payload, P, { version, states: (config.screens || {}).states || [], ids: [entry.key, entry.id].filter(Boolean), audit });
   for (const l of r.lines) { say(l.label, l.text); for (const d of l.detail || []) under(d); }
   if (r.refused) { say('refused', r.refused); return { result: 'refused', why: r.refused }; }

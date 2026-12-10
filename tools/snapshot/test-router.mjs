@@ -665,6 +665,32 @@ test('each library file a project routes is pinned to its own publish and checke
   }
 });
 
+test('a library that moved to a new key leaves its old source behind in a project that also routes a Screens file', async () => {
+  // One project's library was duplicated to a new key (2026-12-10); its old source stayed in the store, because the
+  // Screens file was counted among the files that must report into the library's sources, which it never does. The
+  // docs then read the old file's page list, filed none of its pages, and every build of the site failed.
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const { deliver } = req('./deliver.cjs');
+  const store = req('./store.cjs');
+  const { projectsDir, made } = world([{ name: 'rekeyed', files: { library: { key: 'KNEW', id: 'INEW' }, screens: { key: 'SK', id: 'SI' } } }]);
+  const project = projects(projectsDir).list.find((p) => p.name === 'rekeyed');
+  const P = store.paths(made[0].repo, contract.locate(made[0].repo).paths);
+  const old = lib('IOLD'); old.tokens._meta.fileKey = 'KOLD';
+  store.writeLibrary(old, P, { ids: ['KOLD', 'IOLD'], files: [['KOLD', 'IOLD']] });
+  const { fake } = fakeFigma({ KNEW: '2026-12-10T00:00:00Z' });
+  const saved = { fetch: globalThis.fetch, token: process.env.FIGMA_TOKEN };
+  globalThis.fetch = fake; process.env.FIGMA_TOKEN = 'test';
+  try {
+    const now = lib('INEW'); now.tokens._meta.fileKey = 'KNEW';
+    assert.equal((await deliver(project, 'library', now, { say: () => {}, under: () => {} })).result, 'written');
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(P.tokens, 'utf8'))._meta.sources), ['KNEW'], 'only the routed library is a source');
+  } finally {
+    globalThis.fetch = saved.fetch;
+    if (saved.token !== undefined) process.env.FIGMA_TOKEN = saved.token; else delete process.env.FIGMA_TOKEN;
+  }
+});
+
 test('a snapshot whose newest version Figma will not give is still written, with no atOrAfter recorded', async () => {
   const { createRequire } = await import('node:module');
   const req = createRequire(import.meta.url);
