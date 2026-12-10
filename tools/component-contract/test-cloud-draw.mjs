@@ -72,6 +72,8 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   ok('…and a throw that cannot be said is named by its type, tag and keys', mute === 'a value that cannot be said (object; [object Object]; keys message,toString; name undefined)', mute);
   let stepped = null; try { answerOf(await inFile(file, callsFor("globalThis.__step = 'reading tokens'; throw { get message() { throw 1; }, toString() { throw 1; } };", new Set(), 'r9').at(-1).code)); } catch (e) { stepped = e.message; }
   ok('…and the step the code had reached, where it names one', /\(at reading tokens\)$/.test(stepped || ''), stepped);
+  let fresh = null; globalThis.__step = 'left by an earlier call'; try { answerOf(await inFile(file, callsFor("throw new Error('plain');", new Set(), 'r10').at(-1).code)); } catch (e) { fresh = e.message; }
+  ok('…never a step an earlier call left', fresh === 'plain', fresh);
   delete globalThis.__step;
   // code holding a comment's end (a regex, a string) is carried whole
   const ender = "const s = '/* a */'; const r = /x*/; return s + r.source;";

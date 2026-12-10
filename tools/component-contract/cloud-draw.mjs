@@ -127,7 +127,9 @@ ${keep ? `for (const k of figma.root.getSharedPluginDataKeys(${Q})) if (k.starts
 // String cannot make text has: its tag and keys, each read in a guard, as a host value may refuse any of them)
 const __shape = (e) => { const t = []; try { t.push(Object.prototype.toString.call(e)); } catch (x) { t.push('no tag'); } try { t.push('keys ' + Object.keys(e).join(',')); } catch (x) { t.push('no keys'); } try { t.push('name ' + e.name); } catch (x) { /* none */ } return t.join('; '); };
 const __said = (e) => { const at = typeof globalThis.__step === 'string' ? ' (at ' + globalThis.__step + ')' : ''; try { return String((e && e.message) || e) + at; } catch (x) { return 'a value that cannot be said (' + typeof e + '; ' + __shape(e) + ')' + at; } };
+delete globalThis.__step; // (this call's own steps only: a global may outlive a call)
 try { __v = await new (Object.getPrototypeOf(async () => {}).constructor)(__src)(); } catch (e) { return { __cloud: 'threw', error: __said(e) }; }
+delete globalThis.__step; // (the code returned: a failure past here is not at its last step)
 // (its answer made text in the same guard: a value the text cannot hold is said, never thrown past it, which Figma answered
 // only as "[unsupported type]", 2026-12-06 live)
 let __t; try { __t = JSON.stringify(__v === undefined ? null : __v); } catch (e) { return { __cloud: 'threw', error: 'its answer cannot be made text: ' + __said(e) }; }

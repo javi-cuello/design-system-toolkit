@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.130.5] - 2026-12-10
 ### Fixed
-- The tokens read finds the effect styles the components use in the walk that finds the variables they bind, not in a second walk of every layer by findAll: the second ran Figma's cloud out of memory in a library's tokens call (a value Figma could not say, 2 runs of 2). Report c04670ba.
+- The tokens read finds the effect styles the components use in the walk that finds the variables they bind, not in a second walk of every layer by findAll: the second ran Figma's cloud out of memory in a library's tokens call (a value Figma could not say, 2 runs of 2). Report c04670ba. The one walk also reads a component set's own effect style, which the old walk of components skipped. The cloud run's error now names the step it reached and, for a value that cannot be said, its tag and keys.
 
 ## [0.130.4] - 2026-12-10
 ### Changed
