@@ -356,6 +356,22 @@ try {
   const ws = writeContracts();
   ok('a main checkout behind main in standards/ only: refused, saying to pull', ws.status === 2 && /is behind origin\/main in what the writers read .*git pull --ff-only/.test(ws.stderr) && status() === '', said(ws));
   git(tk, 'pull', '-q', '--ff-only', 'origin', 'main');
+  // a run found on main, main moving on mid-run (another land's push): the code it loaded stays main's, so it writes on;
+  // an edit to what it reads still refuses (2026-12-10: a draw refused one component half-way through for main moving)
+  { const script = `const t = require(${JSON.stringify(path.join(tk, 'tools', 'shared', 'trial.cjs'))}); const { execFileSync } = require('node:child_process');
+      const fresh = () => { globalThis.__toolkitTrialStanding.at = 0; return t.standing(); };
+      const a = fresh().on;
+      const f = ${JSON.stringify(settingsFile)}; require('node:fs').appendFileSync(f, ' ');
+      execFileSync('git', ['-C', ${JSON.stringify(behind)}, 'commit', '-qam', 'main moves on mid-run']); execFileSync('git', ['-C', ${JSON.stringify(behind)}, 'push', '-q', 'origin', 'HEAD:refs/heads/main']);
+      const b = fresh();
+      const w = ${JSON.stringify(path.join(cc, 'write.cjs'))}; require('node:fs').appendFileSync(w, '\\n');
+      const c = fresh().on;
+      execFileSync('git', ['-C', ${JSON.stringify(tk)}, 'checkout', '-q', '--', 'tools']);
+      console.log(JSON.stringify({ a, b: b.on, moved: !!b.mainMoved, c }));`;
+    const r = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8' });
+    let got = null; try { got = JSON.parse(r.stdout.trim().split('\n').pop()); } catch { /* said below */ }
+    ok('a run found on main stays on when main moves on mid-run, and an edit to what it reads still refuses', got && got.a && got.b && got.moved && got.c === false, r.stdout + r.stderr);
+    git(tk, 'pull', '-q', '--ff-only', 'origin', 'main'); }
   git(tk, 'worktree', 'remove', '--force', behind);
   // HEAD on origin/main (bin/land's re-derive runs after its push, from the clean tree it pushed): written as before
   git(tk, 'checkout', '-q', 'main');

@@ -77,9 +77,19 @@ const inside = (dir, p) => { const rel = path.relative(real(dir), real(p)); retu
 /* This checkout's branch and its upstream, and whether the code that runs is main's: { branch, upstream, on, why }.
    Read again after two seconds at most, on the process (the router drops its modules before each delivery). */
 const held = (globalThis.__toolkitTrialStanding = globalThis.__toolkitTrialStanding || { at: 0, value: null, of: '' });
+/* A process found on main stays on while its own HEAD is the one it was found at and nothing it reads is edited: main
+   moving on after it started (another land pushed mid-run) leaves the code it loaded main's as it was, and a draw refused
+   one component's reading half-way through for it (2026-12-10). Only the behind reason is kept off: an edit, a HEAD
+   moved, or no main to hold it to still refuse. */
+const clean = () => { const d = git(TOOLKIT, 'status', '--porcelain', '--', ...readPaths()); return d.status === 0 && !d.stdout.trim(); };
+const headOf = () => (git(TOOLKIT, 'rev-parse', 'HEAD').stdout || '').trim();
 function standing() {
   if (held.value && held.of === TOOLKIT && Date.now() - held.at < 2000) return held.value;
-  return Object.assign(held, { value: readStanding(), at: Date.now(), of: TOOLKIT }).value;
+  let value = readStanding();
+  const head = headOf();
+  if (!value.on && held.onAt && held.of === TOOLKIT && held.onAt === head && /is behind /.test(value.why || '') && clean()) value = { ...value, on: true, mainMoved: value.why };
+  if (value.on && !value.mainMoved) held.onAt = head;
+  return Object.assign(held, { value, at: Date.now(), of: TOOLKIT }).value;
 }
 /* The paths the writers read, relative to the toolkit: tools/ and every derive input outside it. Asked of check-specs.cjs
    --inputs as a process, never required: this file is itself in the derive's import closure, and a require would put
