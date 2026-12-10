@@ -1,6 +1,11 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.130.3] - 2026-12-10
+### Fixed
+- **A variant switched inside a nested instance an instance-swap property sets is found (swappedInside).** 0.130.1 left such an instance uncompared, rightly, but also never looked inside it, so a variant switched within it, listed in no props and no overrides, read as its main's copy (probed live: a host's icon at its default and one swapped to another component, each with a dot switched to another variant inside). Its own layers are now compared against the component the property chose.
+- **Slot content wrapped in a frame inside a nested instance's slot is found at its component's own address.** Figma keeps the same address there, the frame left out (`I<host>;<slot>;<item>` under the frame; an instance names it `I<inst>;<host>;<item>`), probed live; 0.130.2 looked only among the slot's own children, read such content as no layer, and asked Figma for it by id. `slotted` now searches the slot's layers, no instance in it entered.
+
 ## [0.130.2] - 2026-12-10
 ### Fixed
 - **A slot's content placed in a nested instance is found at its component's own address.** The component holds it with the slot in its id (`I<host>;<slot>;<item>`), where an instance of the component names it without (`I<inst>;<host>;<item>`), probed live on a library's page header. The walk read it as no layer there and asked Figma for it by id, which never answered: 921 lookups gave up and the snapshot was refused. The counterpart, its layers and its overrides are now found among the component's own layers, said at the component's address, and Figma is never asked.

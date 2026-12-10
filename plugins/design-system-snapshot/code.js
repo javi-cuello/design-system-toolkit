@@ -1,4 +1,4 @@
-// Design system snapshot — v0.130.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.130.3 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1194,7 +1194,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.130.2';
+const VERSION = '0.130.3';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1268,13 +1268,24 @@ const ownLayer = (within, id) => {
   return at;
 };
 /* A slot's content in instance `inst`'s own layers (no instance below it entered) whose id is its slot's and `last`:
-   { node, slot (the slot's own last segment) }, or null. */
+   { node, slot (the slot's own last segment) }, or null. Anywhere in the slot, no instance in it entered: content
+   wrapped in a frame there keeps the same address, the frame left out of it (I<host>;<slot>;<item>, an instance of
+   the component I<inst>;<host>;<item>), probed live (2026-12-10, review); read among the slot's own children alone it
+   was no layer, and Figma was asked for it by id. */
 /** @param {any} inst @param {string} last */
 const slotted = (inst, last) => {
+  /** @param {any} n @param {string} want @returns {any} */
+  const within = (n, want) => {
+    for (const c of ('children' in n && n.children) || []) {
+      if (c.id === want) return c;
+      if (c.type !== 'INSTANCE') { const h = within(c, want); if (h) return h; }
+    }
+    return null;
+  };
   /** @param {any} n @returns {any} */
   const look = (n) => {
     for (const c of ('children' in n && n.children) || []) {
-      if (c.type === 'SLOT') { const k = (c.children || []).find((/** @type {any} */ x) => x.id === `${c.id};${last}`); if (k) return { node: k, slot: c.id.split(';').pop() }; }
+      if (c.type === 'SLOT') { const k = within(c, `${c.id};${last}`); if (k) return { node: k, slot: c.id.split(';').pop() }; }
       if (c.type !== 'INSTANCE') { const h = look(c); if (h) return h; }
     }
     return null;
@@ -1349,21 +1360,25 @@ async function overridesOf(n) {
    properties sets (its `componentPropertyReferences.mainComponent` names a key of `cps`, figma-fact:swap-property-names-its-key) is not compared either: the
    instance's props already say that swap and a reader applies it, so opening it read an icon swapped by property as
    another component, its layers at the instance's size against the main's at its own (one library's list item's reveal
-   button and a rail's nav items, both in the drawing alone, the rail's readback past its time, 2026-12-10). */
+   button and a rail's nav items, both in the drawing alone, the rail's readback past its time, 2026-12-10). Its own
+   layers are still compared, against the component the property chose. */
 /** @param {any} n @param {any} mc @param {Record<string, any>} [cps] the instance's own component properties */
 async function swappedInside(n, mc, cps = {}) {
   if (!mc || typeof n.id !== 'string') return false;
   const pre = (n.id.startsWith('I') ? n.id : 'I' + n.id) + ';';
   const byProp = (/** @type {any} */ c) => { try { const k = c.componentPropertyReferences && c.componentPropertyReferences.mainComponent; return !!(k && k in cps); } catch (e) { return false; } };
-  /** @type {Map<string, string | null>} */ const mains = new Map();
-  const mainOf = async (/** @type {any} */ x) => {
-    if (!mains.has(x.id)) { const m = await bounded('main component', x.id, () => timed('main', x.getMainComponentAsync())); mains.set(x.id, m ? m.id : null); }
+  /** @type {Map<string, any>} */ const mains = new Map();
+  const mainNode = async (/** @type {any} */ x) => {
+    if (!mains.has(x.id)) mains.set(x.id, (await bounded('main component', x.id, () => timed('main', x.getMainComponentAsync()))) || null);
     return mains.get(x.id);
   };
+  const mainOf = async (/** @type {any} */ x) => { const m = await mainNode(x); return m ? m.id : null; };
   /** @param {any} x */
   const inside = async (x) => {
     for (const c of ('children' in x && kidsOf(x)) || []) {
-      if (c.type === 'INSTANCE' && byProp(c)) continue;
+      // (one a swap property sets is not compared, its own layers are, against the component the property chose: a
+      // variant switched inside it is in no props and no overrides either, probed live, 2026-12-10, review)
+      if (c.type === 'INSTANCE' && byProp(c)) { const m = await mainNode(c); let own = {}; try { own = c.componentProperties || {}; } catch (e) { /* none read: none skipped */ } if (m && await swappedInside(c, m, own)) return true; continue; }
       if (c.type === 'INSTANCE' && typeof c.id === 'string' && c.id.startsWith(pre)) {
         const rest = c.id.slice(pre.length).split(';'), cp = ownLayer(mc, rest.length === 1 ? rest[0] : 'I' + rest.join(';'));
         if (cp && cp.type === 'INSTANCE') { const [a, b] = [await mainOf(c), await mainOf(cp)]; if (a && b && a !== b) return true; }

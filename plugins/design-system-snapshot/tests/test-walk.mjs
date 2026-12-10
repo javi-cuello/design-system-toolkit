@@ -216,6 +216,16 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
     const t3 = await flippedWalk(root, comp3), got = t3.children[0].children[0].children[0];
     ok("a slot's content in a nested instance, its id holding the slot where the instance's address does not, is found among the component's own layers, its layers too, never asked of Figma",
       JSON.stringify(got.overrides) === JSON.stringify(["height,name,width", "characters,fills"]) && !asked.length, JSON.stringify([got.overrides, asked])); }
+  // 0.130.3 (review, probed live): slot content wrapped in a frame in the slot keeps the same address, the frame left
+  // out (component I6:1;6:2;6:5 under the frame I6:1;6:2;6:4, instance I9:1;6:1;6:5): found there too, never asked
+  { const label = { id: "I6:1;6:2;6:5;8:1", type: "TEXT", name: "Label" };
+    const held = { ...cps.get("6:5"), id: "I6:1;6:2;6:5", overrides: [{ id: "I6:1;6:2;6:5", overriddenFields: ["width", "height", "name"] }, { id: "I6:1;6:2;6:5;8:1", overriddenFields: ["characters"] }], children: [label] };
+    const wrap = { id: "I6:1;6:2;6:4", type: "FRAME", name: "Wrap", children: [held] };
+    const comp4 = { ...comp, children: [{ ...cps.get("6:1"), children: [{ id: "I6:1;6:2", type: "SLOT", name: "Tabs slot", children: [wrap] }] }] };
+    asked.length = 0;
+    const t4 = await flippedWalk(root, comp4), got = t4.children[0].children[0].children[0];
+    ok("a slot's content wrapped in a frame in a nested instance's slot is found among the component's own layers, its layers too, never asked of Figma",
+      JSON.stringify(got.overrides) === JSON.stringify(["height,name,width", "characters,fills"]) && !asked.length, JSON.stringify([got.overrides, asked])); }
   figma.getNodeByIdAsync = findById; delete figma.skipInvisibleInstanceChildren;
 }
 // review of report bf60b4b6: with the slot's host two levels down (A's component puts C in B's slot), the counterpart is
@@ -1426,6 +1436,20 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // (a reference to a property the instance does not have, a nested instance's own, is still compared)
   const other = { ...byProp, componentProperties: {} };
   ok("…while a swap bound to a property not the instance's own is still walked inside", Array.isArray((await walk(other, 1)).children));
+  // 0.130.3 (review, probed live): the swapped instance is not compared, its own layers are, against the component the
+  // property chose: a variant switched inside it is in no props and no overrides (an icon slot at its default, X1, and
+  // one swapped to X2, each with its dot switched to V=B inside)
+  const dotA = { type: "COMPONENT", name: "V=A", id: "5:7", parent: null, key: "kda", componentPropertyDefinitions: {} };
+  const dotB = { type: "COMPONENT", name: "V=B", id: "5:8", parent: null, key: "kdb", componentPropertyDefinitions: {} };
+  const dot = (id, m) => ({ ...at(box, id, "Dot", "INSTANCE"), getMainComponentAsync: async () => m, overrides: [], exposedInstances: [], componentProperties: {} });
+  const X2 = { ...at(box, "4:5", "X2", "COMPONENT", [dot("4:6", dotA)]), parent: null, key: "kx2", componentPropertyDefinitions: {} };
+  const X1 = { ...at(box, "4:3", "X1", "COMPONENT", [dot("4:4", dotA)]), parent: null, key: "kx1", componentPropertyDefinitions: {} };
+  const xOf = (id, m, d) => ({ ...at(box, id, "Icon", "INSTANCE", [d]), getMainComponentAsync: async () => m, overrides: [], exposedInstances: [], componentProperties: {}, componentPropertyReferences: { mainComponent: "Icon#1:2" } });
+  const hostMain = { ...at(box, "4:7", "Host", "COMPONENT", [xOf("4:8", X1, dot("I4:8;4:4", dotA))]), parent: null, key: "khost", componentPropertyDefinitions: {} };
+  const host = (m, d) => ({ ...at(box, "4:9", "Host", "INSTANCE", [xOf("I4:9;4:8", m, d)]), getMainComponentAsync: async () => hostMain, overrides: [], exposedInstances: [], componentProperties: { "Icon#1:2": { type: "INSTANCE_SWAP", value: m.id } } });
+  ok("…while inside one its swap property sets, at its default, a variant switched is found", Array.isArray((await walk(host(X1, dot("I4:9;4:8;4:4", dotB)), 1)).children));
+  ok("…and inside one swapped to another component, against that component's own layers", Array.isArray((await walk(host(X2, dot("I4:9;4:8;4:6", dotB)), 1)).children));
+  ok("…one whose insides are the chosen component's own walks nothing", !("children" in await walk(host(X2, dot("I4:9;4:8;4:6", dotA)), 1)) && !("children" in await walk(host(X1, dot("I4:9;4:8;4:4", dotA)), 1)));
 }
 { // a vector whose corners differ reads its radius as mixed, and has no per-corner fields: each vertex's own radius is
   // recorded from its vector network, by its place, so a drawing rounds the same corners (an arrow's tip, 0.107.0)
