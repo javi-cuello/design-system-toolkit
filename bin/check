@@ -802,6 +802,7 @@ tools/snapshot/test-changes.cjs                                  -
 tools/snapshot/test-check-specs.cjs                              -
 tools/snapshot/test-graph.cjs                                    -
 tools/snapshot/test-guidance.cjs                                 -
+tools/snapshot/test-main-root.cjs                                -
 tools/snapshot/test-mcp.mjs                                      -
 tools/snapshot/test-payload.mjs                                  -
 tools/snapshot/test-recipes.mjs                                  -

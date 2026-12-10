@@ -40,8 +40,19 @@ const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8
  */
 const TOOLKIT = path.join(__dirname, '..', '..');
 const HOME = 'figma-design-system';
-// An isolated worktree (`toolkit/.claude/worktrees/<x>`) has the main checkout's root.
-const MAIN = TOOLKIT.replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, '');
+/* A linked worktree, wherever it was made, has the main checkout's root: its `.git` file names the main's
+   `.git/worktrees/<x>`. bin/review's tree sits under the temp folder, where the old reading (only
+   `toolkit/.claude/worktrees/<x>`, still the fallback) found the temp folder's parent and no project, so every check
+   there that changed the tree went red on the running dashboards (review of 2026-12-09). */
+function mainOf(t) {
+  try {
+    const at = fs.readFileSync(path.join(t, '.git'), 'utf8').match(/^gitdir:\s*(.+?)\s*$/m);
+    const m = at && path.resolve(t, at[1]).match(/^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/);
+    if (m) return m[1];
+  } catch { /* the main checkout: .git is a folder */ }
+  return t.replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, '');
+}
+const MAIN = mainOf(path.resolve(TOOLKIT));
 // (the default projects root, in its on-disk spelling: the one owner, trial.cjs and offline-figma.mjs read it here)
 const defaultRoot = () => { const d = path.dirname(MAIN); try { return fs.realpathSync.native(d); } catch { return d; } };
 const root = () => expand(process.env.TOOLKIT_PROJECTS_ROOT) || defaultRoot();
@@ -1390,7 +1401,7 @@ function privateRoots() {
   return all.filter((r, i) => all.indexOf(r) === i);
 }
 
-module.exports = { a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>
