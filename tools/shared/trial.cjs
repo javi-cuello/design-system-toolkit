@@ -86,13 +86,19 @@ const headOf = () => (git(TOOLKIT, 'rev-parse', 'HEAD').stdout || '').trim();
 /* A long-running server (the snapshot router, the contract editor) is not one run: it calls newRun() as each delivery or
    write request starts, so each is judged afresh and the grace above never outlives the run that earned it. A router
    started on main would otherwise write projects for days with code main had left behind. A CLI is one run for its life. */
-function newRun() { held.onAt = null; held.at = 0; held.value = null; }
+/* The grace passes to the processes a run starts (eval.mjs reads each component in a from-code.mjs of its own), in the
+   environment they inherit, as `<checkout>@<HEAD>`: each new process judged afresh lost it, so a land pushed mid-run
+   refused every component read after it, and the self leg read twice came back 35 of 40 the same (2026-12-10). A child
+   holds it on the terms its run does: the same checkout, at the same HEAD, nothing edited. */
+const ON_AT = 'TOOLKIT_TRIAL_ON_AT';
+function newRun() { held.onAt = null; held.at = 0; held.value = null; delete process.env[ON_AT]; }
 function standing() {
   if (held.value && held.of === TOOLKIT && Date.now() - held.at < 2000) return held.value;
   let value = readStanding();
   const head = headOf();
-  if (!value.on && held.onAt && held.of === TOOLKIT && held.onAt === head && /is behind /.test(value.why || '') && clean()) value = { ...value, on: true, mainMoved: value.why };
-  if (value.on && !value.mainMoved) held.onAt = head;
+  const onAt = held.onAt && held.of === TOOLKIT ? held.onAt : process.env[ON_AT] && process.env[ON_AT] === `${TOOLKIT}@${head}` ? head : null;
+  if (!value.on && onAt && onAt === head && /is behind /.test(value.why || '') && clean()) value = { ...value, on: true, mainMoved: value.why };
+  if (value.on && !value.mainMoved) { held.onAt = head; process.env[ON_AT] = `${TOOLKIT}@${head}`; }
   return Object.assign(held, { value, at: Date.now(), of: TOOLKIT }).value;
 }
 /* The paths the writers read, relative to the toolkit: tools/ and every derive input outside it. Asked of check-specs.cjs

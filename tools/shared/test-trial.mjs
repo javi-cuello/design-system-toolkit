@@ -364,13 +364,15 @@ try {
       const f = ${JSON.stringify(settingsFile)}; require('node:fs').appendFileSync(f, ' ');
       execFileSync('git', ['-C', ${JSON.stringify(behind)}, 'commit', '-qam', 'main moves on mid-run']); execFileSync('git', ['-C', ${JSON.stringify(behind)}, 'push', '-q', 'origin', 'HEAD:refs/heads/main']);
       const b = fresh();
+      // (a process the run starts, as eval.mjs starts from-code.mjs for each component, holds the run's grace too)
+      const child = JSON.parse(execFileSync(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(require(' + JSON.stringify(${JSON.stringify(path.join(tk, 'tools', 'shared', 'trial.cjs'))}) + ').standing()))'], { encoding: 'utf8' }));
       const w = ${JSON.stringify(path.join(cc, 'write.cjs'))}; require('node:fs').appendFileSync(w, '\\n');
       const c = fresh().on;
       execFileSync('git', ['-C', ${JSON.stringify(tk)}, 'checkout', '-q', '--', 'tools']);
-      console.log(JSON.stringify({ a, b: b.on, moved: !!b.mainMoved, c }));`;
+      console.log(JSON.stringify({ a, b: b.on, moved: !!b.mainMoved, child: child.on && !!child.mainMoved, c }));`;
     const r = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8' });
     let got = null; try { got = JSON.parse(r.stdout.trim().split('\n').pop()); } catch { /* said below */ }
-    ok('a run found on main stays on when main moves on mid-run, and an edit to what it reads still refuses', got && got.a && got.b && got.moved && got.c === false, r.stdout + r.stderr);
+    ok('a run found on main stays on when main moves on mid-run, a process it starts with it, and an edit to what it reads still refuses', got && got.a && got.b && got.moved && got.child && got.c === false, r.stdout + r.stderr);
     git(tk, 'pull', '-q', '--ff-only', 'origin', 'main'); }
   // the grace is one run's: a long-running server (the router, the contract editor) calls newRun() as each delivery
   // starts, so a delivery after main moved on is refused, never written by code days behind main (2026-12-10)
@@ -382,10 +384,11 @@ try {
       execFileSync('git', ['-C', ${JSON.stringify(behind)}, 'commit', '-qam', 'main moves on between deliveries']); execFileSync('git', ['-C', ${JSON.stringify(behind)}, 'push', '-q', 'origin', 'HEAD:refs/heads/main']);
       fresh(); const kept = t.projectWriteRefusal(at);
       t.newRun(); const next = t.projectWriteRefusal(at);
-      console.log(JSON.stringify({ a, kept, next: next && next.split('\\n')[0] }));`;
+      const child = JSON.parse(execFileSync(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(require(' + JSON.stringify(${JSON.stringify(trialCjs)}) + ').standing()))'], { encoding: 'utf8' }));
+      console.log(JSON.stringify({ a, kept, next: next && next.split('\\n')[0], child: child.on }));`;
     const r = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', env });
     let got = null; try { got = JSON.parse(r.stdout.trim().split('\n').pop()); } catch { /* said below */ }
-    ok('a delivery after newRun(), with main moved on, is refused: the grace never outlives its run', got && got.a && got.kept === null && /is behind origin\/main/.test(got.next || ''), r.stdout + r.stderr);
+    ok('a delivery after newRun(), with main moved on, is refused, and a process it starts: the grace never outlives its run', got && got.a && got.kept === null && /is behind origin\/main/.test(got.next || '') && got.child === false, r.stdout + r.stderr);
     git(tk, 'pull', '-q', '--ff-only', 'origin', 'main'); }
   git(tk, 'worktree', 'remove', '--force', behind);
   // HEAD on origin/main (bin/land's re-derive runs after its push, from the clean tree it pushed): written as before
