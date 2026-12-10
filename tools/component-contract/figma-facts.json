@@ -478,6 +478,19 @@
         "figma": "126.13.4",
         "on": "2026-12-10"
       }
+    },
+    {
+      "id": "swap-property-names-its-key",
+      "fact": "A nested instance an instance's own instance-swap property swaps keeps, read inside that instance, its `componentPropertyReferences.mainComponent`: the property's key, one of the instance's own `componentProperties`, whose value names the component it now is. Its main differs from its counterpart's in the instance's main, as a variant switched on it does (nested-variant-not-in-overrides). So a walk tells a swap the instance's props already say from one they do not.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-10; seen first on one library's list item, whose reveal button's icon its Icon property swaps, read live in the library and in its drawing",
+      "on": "2026-12-10",
+      "probe": "tools/component-contract/probes/swap-property-names-its-key.mjs",
+      "probed": {
+        "result": "holds: inHost: the icon's reference names the button's key true, among its componentProperties true, set to B true; the icon's main B; the button's overrides []; inInstance: the icon's reference names the button's key true, among its componentProperties true, set to B true; the icon's main B; the button's overrides []; its counterpart's main A",
+        "figma": "126.13.4",
+        "on": "2026-12-10"
+      }
     }
   ]
 }
