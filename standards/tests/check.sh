@@ -111,9 +111,11 @@ if [ -d skills ]; then
         fi
 
         # Bare 'client' only; clientStorage is a Figma API name. SKILL.md and its references alike: the
-        # review of 2026-11-12 planted one in a reference and this read only SKILL.md.
-        n=$({ cat "$f"; find "${d}references" -name '*.md' -exec cat {} + 2>/dev/null; } | grep -oiE 'client[a-z]*' | grep -ciE '^clients?$')
-        [ "$n" -eq 0 ] || warn "[C] $s — $n bare 'client'; the vocabulary is 'project'"
+        # review of 2026-11-12 planted one in a reference and this read only SKILL.md; the review of 2026-12-09 found
+        # one in a skill's tests/cases.md, which this did not read, so assets/ and tests/ markdown are read too, and
+        # it refuses: the rule allows no exception (skill-standard §A clause C).
+        n=$({ cat "$f"; find "${d}references" "${d}assets" "${d}tests" -name '*.md' -exec cat {} + 2>/dev/null; } | grep -oiE 'client[a-z]*' | grep -ciE '^clients?$')
+        [ "$n" -eq 0 ] || err "[C] $s — $n bare 'client'; the vocabulary is 'project'"
 
         # skill-standard §A clause L: the mode, never one agent host alone; a path under one host's home never.
         # Read: SKILL.md, references/, assets/ (the context template, which Audit lite embeds) and scanner/*.txt (its
