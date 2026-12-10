@@ -46,8 +46,11 @@ node tools/component-contract/eval.mjs --project <label> --accept [--lose <compo
 node tools/component-contract/eval.mjs --project <label> --make-panel <n>
 node tools/component-contract/eval.mjs --project <label> --make-held-out <n> [--seed S]   # components off the panel, drawn with it by --held-out, reported apart, never accepted
 node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> --keep-unchanged --panel --held-out
-node tools/component-contract/eval.mjs --project <label> --figma-stale   # each ledger set's Figma readings stale by today's inputs, one JSON line (status.mjs --meets reads it)
-node tools/component-contract/eval.mjs --project <label> --self --twice --changed --jobs 4 --second
+node tools/component-contract/eval.mjs --project <label> --figma-stale   # each ledger set's Figma readings stale by today's inputs, one JSON line
+node tools/component-contract/eval.mjs --project <label> --stale-today --legs figma,self,second   # each ledger set's readings stale, unread or (self) not read twice the same today, one JSON line (status.mjs --meets reads it)
+node tools/component-contract/eval.mjs --project <label> --self --twice --panel --held-out   # read twice; each reading the same both times marked `repeated` in taken.json
+node tools/component-contract/eval.mjs --project <label> --second --changed --jobs 4 --panel --held-out
+node tools/component-contract/eval.mjs --project <label> --panel --held-out --diff --round   # the held-out set's self and second lines apart from the panel's
 node tools/component-contract/eval.mjs --projects <label,label…> --legs self,second --jobs 4 --log <file>
 node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms --top 25 --near 15
 node tools/component-contract/eval.mjs --projects <label,label…> --draw --keep-unchanged --log <file>   # each panel into its draw.scratch, one service for the run, up to 3 libraries at once (--jobs 1–4), each draw holding its file's lock

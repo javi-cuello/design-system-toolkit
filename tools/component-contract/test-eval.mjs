@@ -259,6 +259,29 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a reading stored under other reader code than today\'s is not counted, said why', measure(where, [], { inputs: { tag: 'i1' }, reader: 'r2', chrome: 158 }).legs.self.tag.skipped === 'read by other reader code than today\'s'
     && !measure(where, [], { inputs: { tag: 'i1' }, reader: 'r2', chrome: 158 }).legs.self.tag.rows);
   ok('a reading taken under another Chrome major is stale', /taken under Chrome 158, 159 installed now/.test(measure(where, [], { inputs: { tag: 'i1' }, reader: 'r1', chrome: 159 }).legs.self.tag.stale));
+  // what status.mjs --meets S2 reads (eval.mjs --stale-today): each set's self and second readings as today's inputs judge
+  // them, by measure's own rule; a reading by other reader code counted stale, never left out; one not read named; a self
+  // reading not marked read twice the same (readTwice, markRepeated) named
+  { const { staleToday, markRepeated } = await import('./eval.mjs');
+    const cur = { inputs: { tag: 'i1' }, reader: 'r1', chrome: 158 }, at = (now, legs = ['self', 'second']) => staleToday(where, 'x', legs, { today: async () => now, figma: async () => ({ unchecked: null, sets: [{ set: null, stale: { tag: 'the walk changed since' } }] }) });
+    let s = (await at(cur)).sets[0];
+    ok('staleToday: a current self reading is not stale; a second trip never fingerprinted is, keyed by leg; not yet read twice the same, named',
+      !s.stale['self tag'] && /fingerprinted/.test(s.stale['second tag'] || '') && JSON.stringify(s.unrepeated) === '["tag"]', JSON.stringify(s));
+    s = (await at({ ...cur, reader: 'r2' })).sets[0];
+    ok('staleToday: a reading by other reader code is counted stale with why, never left out of the count', s.stale['self tag'] === 'read by other reader code than today\'s' && !s.unread['self tag'], JSON.stringify(s));
+    markRepeated(home, ['tag', 'gone']);
+    s = (await at(cur)).sets[0];
+    ok('staleToday: a self reading marked read twice the same is not named; a folder with no entry gets none', !s.unrepeated.length && !JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).self.gone, JSON.stringify(s));
+    const keep = fs.readFileSync(path.join(home, 'round-trip', 'self2', 'from-code', 'tag.json'));
+    fs.rmSync(path.join(home, 'round-trip', 'self2', 'from-code', 'tag.json'));
+    s = (await at(cur)).sets[0];
+    ok('staleToday: a component with no second reading is unread on that leg, why said', /not read a second time/.test(s.unread['second tag'] || '') && !s.stale['second tag'], JSON.stringify(s));
+    fs.writeFileSync(path.join(home, 'round-trip', 'self2', 'from-code', 'tag.json'), keep);
+    const un = await at({ selfUnchecked: 'no build' });
+    ok('staleToday: inputs not computed today said, the legs named', un.unchecked === 'self, second: no build', JSON.stringify(un));
+    const fg = await at(cur, ['figma']);
+    ok('staleToday: the Figma leg by figmaStaleToday, keyed by leg, the self leg not asked', fg.sets[0].stale['figma tag'] === 'the walk changed since' && !fg.sets[0].unrepeated.length && Object.keys(fg.sets[0].stale).length === 1, JSON.stringify(fg));
+    fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), inputs: 'i1', reader: 'r1', chrome: 158 } } })); }
   // --mechanisms ranks against today's inputs, as the report does (2026-12-04 audit: it ranked readings as stored, so one
   // whose inputs moved was ranked and counted the same)
   { const { rankReadings, todayBuilt } = await import('./eval.mjs');
@@ -734,10 +757,26 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
 }
 // --projects: the steps as child runs, stubbed (a real one measures and takes the lock)
 {
+  { // a report's round with --held-out: each set its own lines, the held-out set's marked and without a Figma line
+    const { reportRoundLines } = await import('./eval.mjs');
+    const r = (same) => ({ rows: same ? [] : [{ at: 'x', library: 1, drawn: 2 }], combinations: 1 });
+    const m = { legs: { self: { a: r(true), b: r(false), h: r(true) }, second: { a: r(true), h: r(false) }, figma: { a: r(true), h: r(true) } } };
+    const at = { commit: 'c', date: 'd' };
+    const plain = reportRoundLines('L', m, at);
+    ok('reportRoundLines: without sets, one line per leg over every component, as before', plain.length === 3 && plain.every((l) => !l.set) && plain.find((l) => l.leg === 'self').of === 3, JSON.stringify(plain));
+    const split = reportRoundLines('L', m, at, [{ set: null, names: ['a', 'b'], whole: true }, { set: 'held-out', names: ['h'], whole: false }]);
+    const p = (leg, set) => split.find((l) => l.leg === leg && (l.set || null) === set);
+    ok('reportRoundLines: the panel\'s lines count the panel alone; the held-out set\'s are its own, marked, partial where not whole, and carry no Figma line',
+      p('self', null).of === 2 && p('self', null).same === 1 && p('self', 'held-out').of === 1 && p('self', 'held-out').same === 1 && p('second', 'held-out').same === 0
+      && p('self', 'held-out').partial === true && !p('self', null).partial && !!p('figma', null) && !p('figma', 'held-out'), JSON.stringify(split)); }
+  { // --held-out goes beside --panel: refused alone, taken beside it for a self reading (the label then asked for)
+    const e = spawnSync(process.execPath, [path.join(HERE_W, 'eval.mjs'), '--self', '--held-out'], { encoding: 'utf8' });
+    const f = spawnSync(process.execPath, [path.join(HERE_W, 'eval.mjs'), '--self', '--panel', '--held-out'], { encoding: 'utf8' });
+    ok('--held-out without --panel is refused, said; beside --panel for --self it passes that check', e.status === 2 && /--held-out goes beside --panel/.test(e.stderr) && !/--held-out goes beside/.test(f.stderr), e.stderr + f.stderr); }
   const go = async (projects, legs, rcs = () => 0) => { const ran = [], log = []; const rc = await runAll(projects, legs, { run: (a) => { ran.push(a.join(' ')); return rcs(ran.length); }, say: (l) => log.push(l), now: () => new Date(2026, 10, 20, 9, 5) }); return { ran, log, rc }; };
   const a = await go(['lib-a', 'lib-c'], ['self', 'second']);
-  ok('runAll: per project, self then second on the panel, each reading only what changed (--changed), then its diff, project by project', JSON.stringify(a.ran) === JSON.stringify(['--project lib-a --self --panel --changed --jobs 4', '--project lib-a --second --panel --changed --jobs 4', '--project lib-a --panel --diff --round', '--project lib-c --self --panel --changed --jobs 4', '--project lib-c --second --panel --changed --jobs 4', '--project lib-c --panel --diff --round']) && a.rc === 0);
-  ok('runAll: each step logged before with its time and args, after with its rc, and the end with its time', a.log[0] === '== 09:05 --project lib-a --self --panel --changed --jobs 4' && a.log[1] === '== rc 0' && a.log.at(-1) === '== done 09:05' && a.log.length === 13);
+  ok('runAll: per project, self then second on the panel and the held-out set, each reading only what changed (--changed), then its diff, project by project', JSON.stringify(a.ran) === JSON.stringify(['--project lib-a --self --panel --held-out --changed --jobs 4', '--project lib-a --second --panel --held-out --changed --jobs 4', '--project lib-a --panel --held-out --diff --round', '--project lib-c --self --panel --held-out --changed --jobs 4', '--project lib-c --second --panel --held-out --changed --jobs 4', '--project lib-c --panel --held-out --diff --round']) && a.rc === 0);
+  ok('runAll: each step logged before with its time and args, after with its rc, and the end with its time', a.log[0] === '== 09:05 --project lib-a --self --panel --held-out --changed --jobs 4' && a.log[1] === '== rc 0' && a.log.at(-1) === '== done 09:05' && a.log.length === 13);
   const b = await go(['lib-a', 'lib-b', 'lib-c'], ['self'], (i) => (i === 1 ? 2 : i === 2 ? 1 : 3));
   ok('runAll: three failures in a row (rc 2 or more) stop the run; rc 1 is not a failure and resets the count', b.rc === 1 && b.ran.length === 5 && b.log.at(-1) === '== three failures in a row: stopped' && !b.log.some((l) => /done/.test(l)));
   const c = await go(['lib-a', 'lib-b'], ['self'], (i) => (i === 1 ? 2 : 0));

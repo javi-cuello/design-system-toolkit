@@ -22,7 +22,7 @@
  *   node tools/component-contract/eval.mjs --project <label> [--fields] [--check | --accept [--lose <component,…>]]   an accept refuses to give up a component accepted as the same unless named (lostOf)
  *   node tools/component-contract/eval.mjs --project <label> --check --pinned   the push gate's: each reading held to the toolkit commit it was read on, stale only by the project's own inputs (measure `pinned`)
  *   node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]
- *   node tools/component-contract/eval.mjs --project <label> --self [--twice] [components…]
+ *   node tools/component-contract/eval.mjs --project <label> --self [--twice] [--panel [--held-out]] [components…]
  *   node tools/component-contract/eval.mjs --project <label> --browser [--jobs N] [components…]   the browser leg read from the project's code (from-code)
  *   node tools/component-contract/eval.mjs --project <label> --causes
  *   node tools/component-contract/eval.mjs --project <label> --diff [--accept]
@@ -118,6 +118,16 @@ function noteTaken(home, leg, folder, contract, kept = false, seen = {}) {
   // written whole and renamed into place, so a reader never meets half a file (two runs at once can still lose one entry,
   // which then reads stale: the safe side)
   fs.mkdirSync(path.dirname(takenFile(home)), { recursive: true });
+  const tmp = `${takenFile(home)}.${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(t, null, 2) + '\n');
+  fs.renameSync(tmp, takenFile(home));
+}
+/* Each self reading named marked `repeated` on its taken.json entry (readTwice): read the same twice from the inputs it
+   was taken from. An entry not there (a read that failed to note) is left unmarked. */
+export function markRepeated(home, folders) {
+  if (!folders.length) return;
+  const t = readTaken(home);
+  for (const f of folders) if (t.self && t.self[f]) t.self[f] = { ...t.self[f], repeated: true };
   const tmp = `${takenFile(home)}.${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(t, null, 2) + '\n');
   fs.renameSync(tmp, takenFile(home));
@@ -1829,6 +1839,35 @@ export async function figmaStaleToday(where, label) {
     return { set, names, stale };
   }) };
 }
+/* Each ledger set's readings of `legs` (figma, self, second) as today's inputs judge them: what status.mjs --meets holds a
+   stage's sets to (eval.mjs --stale-today). The Figma leg by figmaStaleToday; the self and second legs by measure over
+   today's inputs (todayOf), with `older` so a reading by other reader code is counted stale with why, never left out of
+   the count: the rule a report reads them by, one owner. Per set { set, names, stale, unread, unrepeated }: `stale` and
+   `unread` (a component of the set with no reading on the leg, why) keyed `<leg> <folder>`, as a ledger line's `of`
+   counts only what was read, so a set read in part never reads as whole; `unrepeated` the set's self readings that
+   eval.mjs --self --twice has not seen read the same both times since they were taken (taken.json `repeated`, readTwice).
+   `unchecked` a line of why today's inputs could not be computed, each leg named, or null. */
+export async function staleToday(where, label, legs, { today = (names) => todayOf(label, where, names, () => {}), figma = () => figmaStaleToday(where, label) } = {}) {
+  const folders = contracts(where).map(({ folder }) => folder);
+  const out = ledgerSets(folders, librarySets(where.projectDir, folders)).map(({ set, names }) => ({ set, names, stale: {}, unread: {}, unrepeated: [] }));
+  const of = (set) => out.find((s) => s.set === set), unchecked = [];
+  if (legs.includes('figma')) {
+    const f = await figma();
+    if (f.unchecked) unchecked.push(`figma: ${f.unchecked}`);
+    for (const s of f.sets) for (const [c, why] of Object.entries(s.stale)) if (of(s.set)) of(s.set).stale[`figma ${c}`] = why;
+  }
+  const code = legs.filter((l) => l === 'self' || l === 'second');
+  if (code.length) {
+    const now = await today(folders);
+    if (now.selfUnchecked) unchecked.push(`${code.join(', ')}: ${now.selfUnchecked}`);
+    const m = measure(where, folders, now, { legs: code, older: true }), taken = readTaken(where.projectDir).self || {};
+    for (const s of out) for (const c of s.names) {
+      for (const leg of code) { const x = m.legs[leg][c]; if (!x) continue; if (!x.rows) s.unread[`${leg} ${c}`] = x.skipped || 'not read'; else if (x.stale) s.stale[`${leg} ${c}`] = x.stale; }
+      if (code.includes('self') && (m.legs.self[c] || {}).rows && !(taken[c] || {}).repeated) s.unrepeated.push(c);
+    }
+  }
+  return { unchecked: unchecked.length ? unchecked.join('; ') : null, sets: out };
+}
 async function todayOfAll(label, where, only, log) {
   const today = { chrome: chromeMajor() };
   try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
@@ -2048,6 +2087,10 @@ async function readTwice(where, label, only, opts) {
   } finally { if (was === undefined) delete process.env.TOOLKIT_READ_CACHE; else process.env.TOOLKIT_READ_CACHE = was; }
   const differ = Object.keys(first).filter((f) => first[f] === null || second[f] === null || first[f] !== second[f]);
   for (const f of differ) console.log(`  ${f}: ${first[f] === null || second[f] === null ? 'not read' : 'read differently the second time'}`);
+  // (each reading read the same both times is marked so on its taken.json entry, the one place that already says what a
+  // reading was taken from: a later read rewrites the entry (noteTaken) and drops the mark, so a mark always speaks for the
+  // stored reading; status.mjs --meets S2 reads it through staleToday. A reading of a set left unmarked is not trusted)
+  markRepeated(where.projectDir, Object.keys(first).filter((f) => !differ.includes(f)));
   console.log(`${label} self, read twice: ${Object.keys(first).length - differ.length} of ${Object.keys(first).length} the same both times`);
   return differ.length || process.exitCode ? 1 : 0;
 }
@@ -2077,6 +2120,11 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
       mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })), ...(unchecked[leg] && { unchecked: [unchecked[leg]] }) }];
   });
 }
+/* A report's round lines (--diff --round): one per leg (roundLines), or, given the ledger sets of a run with --held-out
+   (ledgerSets), each set its own lines as a draw's are (setLines: `partial` where the set was not measured whole), the
+   held-out set's marked `set` and without a Figma line, the held-out Figma reading being the draw's alone. Pure. */
+export const reportRoundLines = (label, m, at, sets = null) => (!sets ? roundLines(label, m, at)
+  : setLines(sets, (names, set) => roundLines(label, { legs: Object.fromEntries(Object.entries(m.legs).filter(([leg]) => !set || leg !== 'figma').map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([c]) => names.includes(c)))])) }, at).map((l) => (set ? { ...l, set } : l))));
 /* The toolkit's commit a round was measured on, or null outside a checkout. */
 const toolkitCommit = () => { try { return execFileSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
 
@@ -2090,7 +2138,9 @@ export async function runAll(projects, legs, { run, say, jobs = 4, now = () => n
   for (const p of projects) {
     // (each leg --changed: a component whose inputs, the reader's code among them, are its last reading's keeps that
     // reading, the same one --twice holds a second read to)
-    for (const args of [...legs.map((l) => ['--project', p, `--${l}`, '--panel', '--changed', '--jobs', String(jobs)]), ['--project', p, '--panel', '--diff', '--round']]) {
+    // (the held-out set read and lined beside the panel, each its own line: a stage's exit holds both; a library with none
+    // reads its panel alone, said)
+    for (const args of [...legs.map((l) => ['--project', p, `--${l}`, '--panel', '--held-out', '--changed', '--jobs', String(jobs)]), ['--project', p, '--panel', '--held-out', '--diff', '--round']]) {
       say(`== ${hhmm()} ${args.join(' ')}`);
       const rc = await run(args);
       say(`== rc ${rc}`);
@@ -2517,7 +2567,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const say = (l) => (fd == null ? console.log(l) : fs.writeSync(fd, l + '\n'));
     process.exit(await runAll(o.projects, legs, { run: stepRunner(fd), say, jobs }));
   }
-  const figmaStaleAsked = flag('--figma-stale');
+  const figmaStaleAsked = flag('--figma-stale'), staleTodayAsked = flag('--stale-today');
   const outcomesFile = opt('--outcomes'), refusalsOnly = flag('--refusals'), label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
   const browser = flag('--browser'), refreshing = flag('--refresh'), legsAsked = opt('--legs');
   const pinned = flag('--pinned'), acceptStale = flag('--accept-stale'), round = flag('--round'), fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
@@ -2534,15 +2584,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the comparer proven beside the headline (mutate.mjs): a sample's known changes, each leg's share caught
   if (pinned && !check) { console.error('--pinned is the push gate\'s, beside --check: a report or an accept is measured on today\'s toolkit'); process.exit(2); }
   if (heldOut && (accept || check)) { console.error('the held-out set is reported, never accepted or checked: run --accept or --check without --held-out'); process.exit(2); }
-  if (heldOut && !(into && panel)) { console.error('--held-out is a draw\'s, beside --panel (--draw <scratch> --panel --held-out): its readings are reported on their own line there, never in a report or an accept'); process.exit(2); }
+  // (a draw's, and the self and second legs' reads and their round: each set on its own ledger line, never accepted or checked)
+  if (heldOut && !panel) { console.error('--held-out goes beside --panel (--draw <scratch> --panel --held-out, --self/--second --panel --held-out, --panel --diff --round --held-out): its readings are reported on their own line, never in an accept'); process.exit(2); }
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --figma-stale\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --figma-stale\n       eval.mjs --project <label> --stale-today [--legs figma,self,second]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   // (read only: each ledger set's Figma readings stale today, one JSON line last, for status.mjs --meets: figmaStaleToday)
   if (figmaStaleAsked) { console.log(JSON.stringify(await figmaStaleToday(where, label))); process.exit(0); }
+  // (read only: each ledger set's readings of the legs asked, stale, unread or unrepeated today, one JSON line last: staleToday)
+  if (staleTodayAsked) {
+    const legs = (legsAsked || 'figma,self,second').split(',');
+    if (!legs.length || legs.some((l) => !['figma', 'self', 'second'].includes(l))) { console.error('--stale-today judges the figma, self and second legs: --legs names some of them'); process.exit(2); }
+    console.log(JSON.stringify(await staleToday(where, label, legs))); process.exit(0);
+  }
   if (makePanel || makeHeld || into || self || second || browser || refreshing || accept || round) req('../shared/trial.cjs').refuseProjectWrite(where);
   if (makePanel) {
     // fixed once made: a panel that moved would make the trend it exists for compare other components
@@ -2713,7 +2770,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const ax = await accessibilityOf({ browser: path.join(where.projectDir, 'parity', 'from-code'), self: path.join(where.projectDir, 'round-trip', 'self', 'from-code') }, scope, (f) => byFolder.get(f), (f) => waivers.get(f));
     for (const [leg, o] of Object.entries(ax)) if (o.judged || o.noKind || o.unread) console.log(accessibilityLine(label, leg, o)); }
   // (a round of --projects: one ledger line per leg, measured as the report above measures it)
-  if (round) { const lines = roundLines(label, m, { commit: toolkitCommit(), date: new Date().toISOString(), unchecked: uncheckedLegs(today) }); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`); }
+  if (round) { const at = { commit: toolkitCommit(), date: new Date().toISOString(), unchecked: uncheckedLegs(today) };
+    const lines = reportRoundLines(label, m, at, held && ledgerSets(scope, librarySets(where.projectDir, contracts(where).map(({ folder }) => folder), held))); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`); }
   // (its own process: mutate.mjs imports this module, which is still running here). Under --check a kind caught under
   // mutate.mjs's floor fails the check (rc 1); a run that died, or ended with no status, fails it as an error (rc 2)
   const mutated = mutate && mutateVerdict(spawnSync(process.execPath, [path.join(HERE, 'mutate.mjs'), '--project', label, '--sample', String(mutate.sample), '--seed', String(mutate.seed), ...(check ? ['--check'] : [])], { stdio: 'inherit' }).status, check);

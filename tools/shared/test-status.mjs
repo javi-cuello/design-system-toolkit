@@ -178,7 +178,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   ok('--meets: a draw of part of a set (`partial`) is never its reading: 95% stays, not 100%', part.status === 0 && /part\s+│ 95%/.test(part.stdout) && !/100%/.test(part.stdout), part.stdout);
   // a label under two roots, by the pure function (the sandbox root reads only its own)
   ok('--meets: control, the label under one root passes', meet('exact').status === 0);
-  const { meets, figmaStaleNow } = await import('./status.mjs');
+  const { meets, staleNow } = await import('./status.mjs');
   const rows = (o) => ({ last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1 } }, ...o });
   const two = [rows({ label: 'x', home: 'h1', root: '/r1' }), rows({ label: 'x', home: 'h2', root: '/r2' })];
   const dup = meets('S1', ['x'], two, two);
@@ -204,12 +204,35 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     ok('--meets: today\'s inputs not checked fails, never read as none stale', !unk.ok && /today's inputs not checked \(eval\.mjs --figma-stale exit 2/.test(unk.rows[0][5]), JSON.stringify(unk));
     const un2 = meets('S1', ['w'], fresh, fresh, null, { staleNow: () => ({ unchecked: 'no store', sets: [] }) });
     ok('--meets: inputs eval could not compute fail', !un2.ok && /not checked \(no store\)/.test(un2.rows[0][5]), JSON.stringify(un2));
-    // what the CLI asks: eval.mjs --figma-stale under the project's own root, its last stdout line
+    // what the CLI asks: eval.mjs --stale-today on the stage's legs under the project's own root, its last stdout line
     let asked = null;
-    const said = figmaStaleNow({ label: 'w', root: '/rw' }, (bin, args, o) => { asked = { args, root: o.env.TOOLKIT_PROJECTS_ROOT }; return { status: 0, stdout: 'settings: x\n{"unchecked":null,"sets":[{"set":null,"stale":{"a":"why"}}]}\n' }; });
-    ok('figmaStaleNow: eval.mjs --project <label> --figma-stale under the project\'s root, its last line read',
-      asked.root === '/rw' && asked.args.slice(-3).join(' ') === '--project w --figma-stale' && said.sets[0].stale.a === 'why', JSON.stringify([asked, said]));
-    ok('figmaStaleNow: a failing run is an error, never none stale', /exit 2: boom/.test(figmaStaleNow({ label: 'w', root: '/rw' }, () => ({ status: 2, stdout: '', stderr: 'boom\n' })).error || '')); }
+    const said = staleNow({ label: 'w', root: '/rw' }, ['self', 'second'], (bin, args, o) => { asked = { args, root: o.env.TOOLKIT_PROJECTS_ROOT }; return { status: 0, stdout: 'settings: x\n{"unchecked":null,"sets":[{"set":null,"stale":{"self a":"why"}}]}\n' }; });
+    ok('staleNow: eval.mjs --project <label> --stale-today --legs <the stage\'s> under the project\'s root, its last line read',
+      asked.root === '/rw' && asked.args.slice(-5).join(' ') === '--project w --stale-today --legs self,second' && said.sets[0].stale['self a'] === 'why', JSON.stringify([asked, said]));
+    ok('staleNow: a failing run is an error, never none stale', /exit 2: boom/.test(staleNow({ label: 'w', root: '/rw' }, ['figma'], () => ({ status: 2, stdout: '', stderr: 'boom\n' })).error || ''));
+    let legsAsked = null; meets('S1', ['w'], fresh, fresh, null, { staleNow: (p, legs) => { legsAsked = legs; return { unchecked: null, sets: [] }; } });
+    ok('--meets: S1 asks today\'s staleness of the Figma leg alone', JSON.stringify(legsAsked) === '["figma"]', JSON.stringify(legsAsked)); }
+  // --meets S2: the self and second legs strict, panel and held-out, at 95% exact; stale, unread or unrepeated today fails
+  { const s2 = (strictly, of = 20, o = {}) => [{ label: 's', home: 'hs', root: '/rs', last: { self: { same: of, strictly, of, measured: of, stale: 0, definition: 1, ...o }, second: { same: of, strictly, of, measured: of, stale: 0, definition: 1 } } }];
+    const fig = [{ label: 'w', home: 'hw', root: '/rw', last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1 } } }];
+    const clean = () => ({ unchecked: null, sets: [{ set: null, stale: {}, unread: {}, unrepeated: [] }, { set: 'held-out', stale: {}, unread: {}, unrepeated: [] }] });
+    const at = (o) => () => { const t = clean(); Object.assign(t.sets[0], o); return t; };
+    let legs2 = null;
+    const ok2 = meets('S2', ['s'], s2(19), s2(19), null, { staleNow: (p, legs) => { legs2 = legs; return clean(); } });
+    ok('--meets S2: exactly 95% strict on both legs, panel and held-out, nothing stale, unread or unrepeated, passes; the self and second legs asked', ok2.ok && ok2.rows[0][1] === '95%' && JSON.stringify(legs2) === '["self","second"]', JSON.stringify([ok2, legs2]));
+    const low = meets('S2', ['s'], s2(19), s2(949, 1000), null, { staleNow: clean });
+    ok('--meets S2: 94.9% strict on the held-out set fails', !low.ok && /held-out low/.test(low.rows[0][5]), JSON.stringify(low));
+    const loose = meets('S2', ['s'], s2(15, 20, { same: 20 }), s2(19), null, { staleNow: clean });
+    ok('--meets S2: counted strictly, never by `same` (20 the same, 15 strictly, fails)', !loose.ok && /panel low/.test(loose.rows[0][5]), JSON.stringify(loose));
+    const st = meets('S2', ['s'], s2(20), s2(20), null, { staleNow: at({ stale: { 'self a': 'its inputs changed since', 'second a': 'its first reading is stale' } }) });
+    ok('--meets S2: a self or second reading stale today fails, each counted', !st.ok && st.rows[0][3] === '2', JSON.stringify(st));
+    const ur = meets('S2', ['s'], s2(20), s2(20), null, { staleNow: at({ unread: { 'second b': 'not read a second time (eval.mjs --second)' } }) });
+    ok('--meets S2: a component of a set with no reading today fails, named', !ur.ok && /not read today: second b/.test(ur.rows[0][5]), JSON.stringify(ur));
+    const rp = meets('S2', ['s'], s2(20), s2(20), null, { staleNow: at({ unrepeated: ['card', 'avatar'] }) });
+    ok('--meets S2: a self reading not read twice the same fails, named', !rp.ok && /not read twice the same \(eval\.mjs --self --twice\): avatar, card/.test(rp.rows[0][5]), JSON.stringify(rp));
+    ok('--meets S1: unrepeated is S2\'s alone (S1 does not repeat)', meets('S1', ['w'], fig, fig, null, { staleNow: at({ unrepeated: ['card'] }) }).ok);
+    const no2 = meets('S2', ['s'], [{ label: 's', home: 'hs', root: '/rs', last: { self: s2(20)[0].last.self } }], s2(20), null, { staleNow: clean });
+    ok('--meets S2: no second-leg line is not measured, never a pass', !no2.ok && /no panel/.test(no2.rows[0][5]), JSON.stringify(no2)); }
   // a line that still owes its base a component (flipped, or not drawn) never passes silently
   { const owing = (owed) => [{ label: 'o', home: 'ho', root: '/ro', last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1, ...(owed && { owed }) } } }];
     const o = meets('S1', ['o'], owing(['card', 'badge']), owing(null));

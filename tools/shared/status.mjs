@@ -8,7 +8,7 @@
  *   bin/status [--plan <file>]               Table 0 (every stage: progress, change since the last run, measure, oldest
  *                                            reading), Table 1 (the current stage's fronts), Table 2 (each project with
  *                                            a ledger × leg, total, stale)
- *   node tools/shared/status.mjs --meets S1 --projects <label,label…> [--root <path>]   a stage's exit from the ledgers, no plan: exit 0
+ *   node tools/shared/status.mjs --meets S1|S2 --projects <label,label…> [--root <path>]   a stage's exit from the ledgers, no plan: exit 0
  *                                            only when each project's panel AND held-out set read at the stage's target
  *                                            (MEASURES), nothing stale by today's inputs (eval.mjs --figma-stale) and
  *                                            nothing owed; else 1, each project's shares printed, a missing reading
@@ -44,7 +44,9 @@ export const MEASURES = {
   // beside it: the person's ruling of 2026-12-08, the plan's Rulings; a ledger line from before set-asides were
   // recorded has none, so its set-aside share is its strict one)
   S1: { legs: ['figma'], count: 'setAside', strict: 'same', label: 'Figma leg same', target: 95 },
-  S2: { legs: ['self', 'second'], count: 'strictly', label: 'self+second strict' },
+  // (S2's exit counts strictly, and holds each self reading to have read the same twice: eval.mjs --self --twice, the
+  // plan's measure "eval --self --twice": a measure that does not repeat is no measure)
+  S2: { legs: ['self', 'second'], count: 'strictly', label: 'self+second strict', target: 95, repeats: true },
   S2b: { legs: ['browser'], count: 'same', label: 'browser leg same' },
 };
 const WIDTH = 79; // every table line under 80 columns: the maintainer's rule for tables in a reply
@@ -113,9 +115,11 @@ export function measure(id, all) {
 /* A stage's exit from the ledgers: each named project's panel and held-out readings of the stage's legs, all at or over
    the stage's `target` percent (exact, never rounded up: 94.9% fails), nothing stale and nothing owed. A project, a set
    or a leg with no reading is "not measured", never a pass. Stale is judged by today's inputs, not the count a line froze
-   when it was written: `staleNow(project)` (the CLI's: eval.mjs --figma-stale, figmaStaleToday, the one rule a report and
-   --check read) → { sets: [{ set, stale: { component: why } }], unchecked } or { error }; a set's stale count is the more
-   of the two, and inputs that could not be checked fail it. A line that still `owes` its base a component (eval.mjs
+   when it was written: `staleNow(project, legs)` (the CLI's: eval.mjs --stale-today, staleToday, the rule a report and
+   --check read) → { sets: [{ set, stale: { '<leg> <component>': why }, unread?, unrepeated? }], unchecked } or { error };
+   a set's stale count is the more of the two, and inputs that could not be checked fail it. A component of a set with no
+   reading today (`unread`) fails it, a line's `of` counting only what was read; under a stage that `repeats`, so does a
+   self reading not seen read the same twice (`unrepeated`). A line that still `owes` its base a component (eval.mjs
    roundFlips: flipped, or not drawn) fails it too, the components named. Without `staleNow`, the lines' own counts.
    → { ok, rows: [[project, panel, held-out, stale, owed, verdict]] } */
 export function meets(id, projects, panelLedgers, heldLedgers, root = null, { staleNow = null } = {}) {
@@ -135,13 +139,16 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
     // the held-out set is read under the panel's definition, or the two shares are not comparable
     const older = !!a && !!b && pb.some((x, i) => (Number(x.definition) || 0) !== (Number(pa[i].definition) || 0));
     // (stale by today's inputs where they are asked, never fewer than the line froze)
-    const today = at[0] && staleNow ? staleNow(at[0]) : null;
+    const today = at[0] && staleNow ? staleNow(at[0], m.legs) : null;
     const nowOf = (set) => Object.keys(((today?.sets || []).find((s) => (s.set || null) === set) || {}).stale || {}).length;
     const unchecked = today && (today.error || today.unchecked);
     const stale = Math.max(staleOf(pa), nowOf(null)) + Math.max(staleOf(pb), nowOf('held-out'));
     const owed = [...new Set([...pa, ...pb].flatMap((x) => (Array.isArray(x?.owed) ? x.owed : [])))].sort();
-    const pass = !!a && !!b && a.pass && b.pass && !stale && !older && !owed.length && !unchecked;
-    const why = [!a && 'no panel', !b && 'no held-out', a && !a.pass && 'panel low', b && !b.pass && 'held-out low', older && 'held-out on another definition', stale && 'stale', unchecked && `today's inputs not checked (${unchecked})`, owed.length && `owes ${owed.join(', ')}`].filter(Boolean).join(', ');
+    const listOf = (field) => [...new Set((today?.sets || []).flatMap((s) => (Array.isArray(s[field]) ? s[field] : Object.keys(s[field] || {}))))].sort();
+    const unread = listOf('unread'), unrepeated = m.repeats ? listOf('unrepeated') : [];
+    const pass = !!a && !!b && a.pass && b.pass && !stale && !older && !owed.length && !unchecked && !unread.length && !unrepeated.length;
+    const why = [!a && 'no panel', !b && 'no held-out', a && !a.pass && 'panel low', b && !b.pass && 'held-out low', older && 'held-out on another definition', stale && 'stale', unchecked && `today's inputs not checked (${unchecked})`, owed.length && `owes ${owed.join(', ')}`,
+      unread.length && `not read today: ${unread.join(', ')}`, unrepeated.length && `not read twice the same (eval.mjs --self --twice): ${unrepeated.join(', ')}`].filter(Boolean).join(', ');
     // (the strict share beside the gated one, where the stage keeps both)
     const strictOf = (xs, got) => { if (!m.strict || !got || !xs.every((x) => read(x, m.strict))) return '';
       const pct = Math.floor((1000 * xs.reduce((s, x) => s + x[m.strict], 0)) / xs.reduce((s, x) => s + x.of, 0)) / 10;
@@ -150,13 +157,13 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
   });
   return { ok: rows.length > 0 && rows.every((r) => r.pass), target: m.target, rows: rows.map((r) => r.row) };
 }
-/* Today's stale Figma readings of a project's ledger sets, asked of eval.mjs --figma-stale under the project's own
-   root (its last stdout line, JSON), or { error }. meets' `staleNow` from the CLI. */
-export function figmaStaleNow(p, run = spawnSync) {
-  const r = run(process.execPath, [path.join(TOOLKIT, 'tools', 'component-contract', 'eval.mjs'), '--project', p.label, '--figma-stale'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: p.root }, maxBuffer: 1 << 26 });
+/* Today's stale, unread and unrepeated readings of a project's ledger sets on `legs`, asked of eval.mjs --stale-today
+   under the project's own root (its last stdout line, JSON), or { error }. meets' `staleNow` from the CLI. */
+export function staleNow(p, legs, run = spawnSync) {
+  const r = run(process.execPath, [path.join(TOOLKIT, 'tools', 'component-contract', 'eval.mjs'), '--project', p.label, '--stale-today', '--legs', legs.join(',')], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: p.root }, maxBuffer: 1 << 26 });
   const last = String(r.stdout || '').trim().split('\n').pop();
-  if (r.status !== 0) return { error: `eval.mjs --figma-stale exit ${r.status ?? r.error?.message}: ${String(r.stderr || '').trim().split('\n').pop() || 'no reason given'}` };
-  try { return JSON.parse(last); } catch { return { error: `eval.mjs --figma-stale said no JSON (${last.slice(0, 80)})` }; }
+  if (r.status !== 0) return { error: `eval.mjs --stale-today exit ${r.status ?? r.error?.message}: ${String(r.stderr || '').trim().split('\n').pop() || 'no reason given'}` };
+  try { return JSON.parse(last); } catch { return { error: `eval.mjs --stale-today said no JSON (${last.slice(0, 80)})` }; }
 }
 
 // the last run's percentages, per plan file: { <plan path>: { <stage>: pct } }, only the stages measured then
@@ -210,8 +217,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (a.includes('--meets')) {
     const id = opt('--meets'), projects = (opt('--projects') || '').split(',').filter(Boolean);
     if (!MEASURES[id]?.target || !projects.length) { console.error(`status: --meets <${Object.keys(MEASURES).filter((k) => MEASURES[k].target).join('|')}> --projects <label,label…>`); process.exit(2); }
-    const r = meets(id, projects, ledgers({ registered: true }), ledgers({ set: 'held-out', registered: true }), opt('--root'), { staleNow: (p) => figmaStaleNow(p) });
-    console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale by today's inputs, nothing owed\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${id}: ${r.ok ? 'met' : 'not met'}`);
+    const r = meets(id, projects, ledgers({ registered: true }), ledgers({ set: 'held-out', registered: true }), opt('--root'), { staleNow: (p, legs) => staleNow(p, legs) });
+    console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${id}: ${r.ok ? 'met' : 'not met'}`);
     process.exit(r.ok ? 0 : 1);
   }
   const session = process.env.CLAUDE_CODE_SESSION_ID, file = opt('--plan') || (session ? planPath(session) : null);
