@@ -226,16 +226,20 @@ export function waiversNaming(stage, root) {
   return r.stdout.split('\n').filter(Boolean);
 }
 
-
 /* The reports a session still has to handle (reports.mjs due), by its id and, while it runs, its name (lock.mjs
    sessionName): { due, note, name }. */
-async function dueFor(id) {
-  if (!id) return { due: [], note: '', name: '' };
+async function dueFor(ids) {
   const { due, dueNote } = await import('../claude-hooks/reports.mjs');
-  const { sessionName } = await import('./lock.mjs');
-  const name = sessionName(id).replace(/ \(session .*$/, '').replace(/^(unnamed|session .*)$/, '');
-  const d = due(id, { name });
-  return { due: d.due, note: dueNote(d), name };
+  const { nameOf } = await import('./lock.mjs');
+  const seen = new Map(); let unread = '', unrouted = '', name = '';
+  for (const id of [...new Set(ids.filter(Boolean))]) {
+    name = nameOf(id) || name;
+    const d = due(id, { name: nameOf(id), fetch: !seen.size });
+    for (const r of d.due) seen.set(r.id, r);
+    unread ||= d.unread; unrouted ||= d.unrouted;
+  }
+  const list = [...seen.values()];
+  return { due: list, note: dueNote({ due: list, unread }), name, unread, unrouted };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
@@ -250,9 +254,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const session = process.env.CLAUDE_CODE_SESSION_ID;
   // what this session still has to handle before its checkout (reports.mjs due): exit 1 while any
   if (a.includes('--due')) {
-    const d = await dueFor(session || '');
-    console.log(d.due.length ? d.note : `nothing due${d.name ? ` for ${d.name}` : ''}`);
-    process.exit(d.due.length ? 1 : 0);
+    if (!session) { console.error('status: --due needs CLAUDE_CODE_SESSION_ID: nothing checked'); process.exit(2); }
+    const d = await dueFor([session]);
+    if (d.due.length) console.log(d.note);
+    else console.log(`nothing due${d.name ? ` for ${d.name}` : ''}`);
+    // a check that could not read main or the session's name did not run whole: said, and exit 2, never a pass
+    for (const w of [d.unread && `settling not read (${d.unread}): settled reports may show as due; report it and stop, do not loop`, d.unrouted].filter(Boolean)) console.error(`status: ${w}`);
+    process.exit(d.due.length ? 1 : d.unread || d.unrouted ? 2 : 0);
   }
   const file = opt('--plan') || (session ? planPath(session) : null);
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch { console.error(`status: no plan to read (${file || 'no --plan and no CLAUDE_CODE_SESSION_ID'})`); process.exit(2); }
@@ -265,8 +273,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (!sweep || sweep.startsWith('--')) { console.error(`status: --sweep "<counts by kind>" is required: the exit sweep's counts, e.g. --sweep "6 hacks, 11 loose ends" (or "none found"), go on the exit's log line (§D 28)`); process.exit(2); }
     // a stage does not close over reports its session left unhandled (reports.mjs due; the maintainer, 2026-12-10): the
     // plan's own session, by the id in its file name
-    const d = await dueFor((path.basename(file).match(/^toolkit-plan-(.+)\.md$/) || [])[1] || session || '');
-    if (d.due.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${d.note}`); process.exit(2); }
+    const d = await dueFor([(path.basename(file).match(/^toolkit-plan-([^.]+?)\.md$/) || [])[1], session]);
+    // main unread: a settled report cannot be told from an open one, so warned, never refused (as the Stop hook's claim check)
+    if (d.due.length && !d.unread) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${d.note}`); process.exit(2); }
+    if (d.due.length) console.error(`status: settling not read (${d.unread}); not refusing over these: ${d.note}`);
+    if (d.unrouted) console.error(`status: ${d.unrouted}`);
     const r = spawnSync('sh', ['-c', cmd], { cwd: TOOLKIT, stdio: 'inherit' });
     let code = r.status ?? 1;
     let left = [];

@@ -44,7 +44,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | a worktree per piece of work |
 | `land.mjs` | `bin/land`, the one way work reaches main |
-| `status.mjs` | `bin/status`, a staged plan's status tables and stage exits |
+| `status.mjs` | `bin/status`, a staged plan's status tables and stage exits; `--due`, the reports a session still has to handle |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) makes work better, in numbers per land and per branch |
 | `cdp.mjs` | the Chrome DevTools client |
 | `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for the reader and the parity probe alike |

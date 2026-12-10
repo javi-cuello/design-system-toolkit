@@ -243,6 +243,16 @@ test('due: what a session still has to handle, by its claims and by its name, be
   R.claim(routed, 'sess-b');
   assert.deepEqual(ids('sess-a', name), [mine], 'another session working on it now: not due here');
   assert.deepEqual(ids('sess-b', name), [routed], 'but due for the one that claimed it, until held or settled');
+  // handed over: routed to the other session from now on, its claim dropped
+  const other = ['toolkit-general', 'round-trip', 'toolkit-kb'].find((n) => n !== name);
+  R.reroute(routed, other);
+  assert.deepEqual(ids('sess-b', name), [], 'a report handed over is no longer due here');
+  assert.deepEqual(ids('sess-x', other), [routed], 'it is due for the session it went to');
+  assert.throws(() => R.reroute(routed, 'nobody'), /route takes one of/);
+  // a name no report routes to: claims only, and said; main unread: said
+  assert.match(R.due('sess-a', { name: 'kb 2', toolkit: tk }).unrouted, /were not checked/);
+  assert.equal(R.due('sess-a', { name, toolkit: tk }).unrouted, '');
+  assert.ok(R.due('sess-a', { name, toolkit: repo('bare') }).unread, 'a toolkit whose main cannot be read says so');
 });
 
 test('the session start: the toolkit sees open reports, a project its settled ones with the repro', () => {

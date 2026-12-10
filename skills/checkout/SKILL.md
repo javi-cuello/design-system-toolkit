@@ -24,8 +24,9 @@ This skill is the housekeeping for the end of a session, and covers that session
    - Commit only files this session wrote; one it is unsure of is named, not committed. Others' files are left unmentioned.
    - Commit and push or land each item nothing blocks, with `bin/land` from a toolkit worktree. Remove its landed worktrees and stop its tasks.
    - Run `cd "$TOOLKIT" && bin/status --due`, and handle each report it lists (toolkit-standard §D 8).
-     - Land its fix, close a stale one with `--why`, hold one that waits with `--why`, or hand it to the session that takes it.
+     - Land its fix, close a stale one with `--why`, hold one that waits with `--why`, or hand it over with `bin/report route <id> <session>`.
      - Run it again until it says nothing is due. A report that can wait is held, never left.
+     - Exit 2 means the check could not run whole (main unread, or the session unnamed): report that line and go on.
    - Then run `cd "$TOOLKIT" && bin/closing` as a cross-check for anything the list missed.
    - The script also sweeps other merged worktrees: that is the script's work, and its `removed` lines are not reported.
    - Prune this session's own older copies. A `/clear` files the session under a new id with the same name, so the last `/clear` left one.

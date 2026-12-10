@@ -60,6 +60,12 @@ export function sessionName(id, dir = path.join(os.homedir(), '.claude', 'sessio
   return `session ${id.slice(0, 8)} (not running)`;
 }
 
+// the running session's name alone, '' when unnamed or not running (reports' due reads it to match a route)
+export function nameOf(id, dir) {
+  const s = sessionName(id, dir);
+  return / \(session [0-9a-f]{8}\)$/.test(s) && !/^unnamed \(/.test(s) ? s.replace(/ \(session [0-9a-f]{8}\)$/, '') : '';
+}
+
 /* Who a new run would wait for: the earliest holder { pid, what, session, at } when every slot is held, or null when one
    is free (asked of the locks, not of the notes). */
 // a measure tries slot 0 last, so it leaves checks and lands their slot while another is free

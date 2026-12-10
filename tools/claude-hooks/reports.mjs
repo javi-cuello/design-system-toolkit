@@ -14,6 +14,7 @@
  *   bin/report claim <id> | release <id>          the session working on it (CLAUDE_CODE_SESSION_ID); only it releases
  *   bin/report hold <id> --why "…"                its claimer, while the fix waits on something outside it: the Stop
  *                                                 hook leaves the claim alone for a day, and lists it as held
+ *   bin/report route <id> <session>               hand a report over: routed to that session from now on, its claim dropped
  *   bin/report triage <id> fact|mechanic|ruling|gap [--note "…"]   a ruling goes back to its reporters' projects
  *   bin/report confirm <id>                       in a reporting project, once settled, after its repro was rerun against the fix
  *   bin/report close <id> --why "…" [--same <id>]  a report that was wrong, or a duplicate of another (--same; no cycle)
@@ -212,6 +213,7 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
     // a claim whose fix waits on something outside the session (another session's work, a project's run)
     else if (e.kind === 'hold') { if (r.claim?.session === e.session) r.claim.held = { why: e.why, at: e.at }; }
     else if (e.kind === 'release') r.claim = null;
+    else if (e.kind === 'route') { r.session = e.session; r.claim = null; }
     else if (e.kind === 'triage') r.triage = { class: e.class, note: e.note || '' };
     else if (e.kind === 'confirm' && !r.confirmed.includes(e.project)) r.confirmed.push(e.project);
     else if (e.kind === 'close') { r.closed = e.why || 'closed'; r.dupOf = e.same || null; }
@@ -294,6 +296,12 @@ export const hold = (id, session, why, at) => {
   const r = need(stored(), id);
   if (r.claim?.session !== session) throw new Error(`${id} is ${r.claim ? `claimed by ${r.claim.session.slice(0, 8)}` : 'not claimed'}: only its claimer holds it`);
   return act('hold', () => ({ session, why, ...(at !== undefined ? { at } : {}) }))(id);
+};
+// a report handed to another session (bin/report route <id> <session>): routed there from now on, its claim dropped
+export const reroute = (id, to) => {
+  const names = [GENERAL, ...ROUTES.map(([s]) => s)];
+  if (!names.includes(to)) throw new Error(`route takes one of ${names.join('|')}`);
+  return act('route', () => ({ session: to }))(id);
 };
 export const triage = (id, cls, note) => { if (!CLASSES.includes(cls)) throw new Error(`triage takes one of ${CLASSES.join('|')}`); return act('triage', () => ({ class: cls, ...(note ? { note } : {}) }))(id); };
 // a project confirms only what it reported, once the toolkit settled it or ruled it back to the project
@@ -381,14 +389,18 @@ export function claimNote(session, toolkit = TOOLKIT, now = Date.now()) {
    held ones are handled. The claim check alone reads the session id, which a /clear changes: 24 reports routed to
    round-trip sat 8 days, claimed and held by sessions long gone. { due, unread } — unread: main could not be read,
    so a settled one may show as due. Asked by bin/status --due and --exit, which know the session's name. */
-export function due(session, { name = '', now = Date.now(), toolkit = TOOLKIT } = {}) {
+export function due(session, { name = '', now = Date.now(), toolkit = TOOLKIT, fetch = false } = {}) {
+  if (fetch) fetchMain(toolkit);
   const main = readMain(toolkit);
   const all = fold(events(), main.commits, { now, toolkit });
+  // a name no report routes to (unnamed, or another): its claims only, and said, so routed ones are not read as checked
+  const routes = [GENERAL, ...ROUTES.map(([s]) => s)];
+  const known = routes.includes(name);
   const list = [...all.values()].filter((r) => r.status === 'open' && !r.held
-    && (r.claim?.session === session || (name && r.session === name && !(r.claimedBy && r.claimedBy !== session))));
-  return { due: list, unread: main.unread || '' };
+    && (r.claim?.session === session || (known && r.session === name && !(r.claimedBy && r.claimedBy !== session))));
+  return { due: list, unread: main.unread || '', unrouted: known ? '' : `the session's name (${name || 'none'}) is none of ${routes.join(', ')}: reports routed by name were not checked; /rename the session` };
 }
-export const dueNote = (d) => d.due.length ? `${d.due.length} report(s) still to handle (bin/status --due): fix each with a test and a "Report: <id>" trailer, close a stale one (bin/report close <id> --why "…"), hold one that waits (bin/report claim <id>, then hold <id> --why "…"), or hand it over to the session that will take it\n${lines(d.due).map((l) => `  ${l}`).join('\n')}${d.unread ? `\n  (settling not read: ${d.unread}; a settled one may show here)` : ''}` : '';
+export const dueNote = (d) => d.due.length ? `${d.due.length} report(s) still to handle (bin/status --due): fix each with a test and a "Report: <id>" trailer, close a stale one (bin/report close <id> --why "…"), hold one that waits (bin/report claim <id>, then bin/report hold <id> --why "…"), or hand it over (bin/report route <id> <session>)\n${lines(d.due).map((l) => `  ${l}`).join('\n')}${d.unread ? `\n  (settling not read: ${d.unread}; a settled one may show here)` : ''}` : '';
 
 /* What the toolkit's lands moved on purpose in a project's accepted self, second and browser readings: each `Reading:
    <library>/<component>[, …]: <why>` trailer on main (component-contract/reading-gate.mjs excuses a fall by it) that
@@ -488,7 +500,7 @@ export function flags(args) {
 
 // before a reopen or a confirm: the toolkit's main as it is now, or a word that it may be stale
 // TOOLKIT_REPORTS_FETCH=off: the tests', which must not reach the network
-const fetchMain = () => { if (process.env.TOOLKIT_REPORTS_FETCH === 'off') return; const r = spawnSync('git', ['-C', TOOLKIT, 'fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 10000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' } }); if (r.status !== 0) console.error(`bin/report: origin could not be fetched (${r.error ? r.error.code || r.error.message : `exit ${r.status}`}): the toolkit's main may be stale`); };
+const fetchMain = (toolkit = TOOLKIT) => { if (process.env.TOOLKIT_REPORTS_FETCH === 'off') return; const r = spawnSync('git', ['-C', toolkit, 'fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 10000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' } }); if (r.status !== 0) console.error(`bin/report: origin could not be fetched (${r.error ? r.error.code || r.error.message : `exit ${r.status}`}): the toolkit's main may be stale`); };
 
 // the store is the one the machines share (linked into that repo by the shared-state tool): only then is there
 // anything to sync. That tool runs as a child, its path built, never imported or named whole: what this file names,
@@ -534,7 +546,8 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
       if (!session) throw new Error(`${cmd} needs CLAUDE_CODE_SESSION_ID: run it from a Claude Code session`);
       (cmd === 'claim' ? claim : release)(id, session);
       console.log(`${id} ${cmd === 'claim' ? 'claimed' : 'released'}`);
-    } else if (cmd === 'triage') { triage(id, o._[1], typeof o.note === 'string' ? o.note : ''); console.log(`${id} triaged ${o._[1]}${o._[1] === 'ruling' ? ': routed back to its reporters' : ''}`); }
+    } else if (cmd === 'route') { reroute(id, o._[1]); console.log(`${id} routed to ${o._[1]}`); }
+    else if (cmd === 'triage') { triage(id, o._[1], typeof o.note === 'string' ? o.note : ''); console.log(`${id} triaged ${o._[1]}${o._[1] === 'ruling' ? ': routed back to its reporters' : ''}`); }
     else if (cmd === 'confirm') { if (isToolkit(process.cwd(), TOOLKIT)) throw new Error('the toolkit confirms nothing: a report it filed is done once settled'); const label = labelOf(process.cwd()); confirm(id, label, TOOLKIT, main); console.log(`${id} confirmed by ${label}`); }
     else if (cmd === 'close') { close(id, o.why, o.same); console.log(`${id} closed${o.same ? `: a repeat joins ${o.same}` : ''}`); }
     else if (cmd === 'migrate') { const m = migrate(); console.log(m.length ? m.map(([a, b]) => `${a} → ${b}`).join('\n') : 'nothing to migrate'); }
@@ -546,6 +559,6 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
         const list = o.open ? ranked(all) : [...all.values()].filter((r) => !r.done);
         for (const [l, r] of lines(list).map((l, i) => [l, list[i]])) console.log(`${l} · ${r.status} · ${r.session}`);
       }
-    } else { console.error('usage: bin/report open|claim|release|hold|triage|confirm|close|list|migrate (tools/claude-hooks/reports.mjs, the header)'); process.exit(2); }
+    } else { console.error('usage: bin/report open|claim|release|hold|route|triage|confirm|close|list|migrate (tools/claude-hooks/reports.mjs, the header)'); process.exit(2); }
   } catch (e) { console.error(`bin/report: ${e.message}`); process.exit(1); }
 }

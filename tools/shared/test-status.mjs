@@ -12,7 +12,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-status-')));
 const state = path.join(tmp, 'state'), root = path.join(tmp, 'projects');
 fs.mkdirSync(state);
-const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root };
+const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_REPORTS_FETCH: 'off' };
 delete env.CLAUDE_CODE_SESSION_ID;
 const line = (o) => JSON.stringify({ commit: 'c', definition: 1, mechanisms: [], ...o });
 function project(label, lines) {
@@ -133,6 +133,8 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   fs.appendFileSync(store, JSON.stringify({ at, kind: 'hold', id: 'd0e0d0e0', session: 'sess-due', why: 'waits on a run' }) + '\n');
   const held = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
   ok('held with a reason, it is handled: the exit runs', held.status === 0, held.stderr);
+  const none = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--due'], { encoding: 'utf8', env: { ...env, CLAUDE_CODE_SESSION_ID: '' } });
+  ok('--due with no session id checked nothing, and says so: exit 2, never a pass', none.status === 2 && /nothing checked/.test(none.stderr), none.stderr);
   fs.rmSync(store); }
 // a waiver still naming a stage outlives it: only a tracked JSON line, the whole word (S4 is not S4b)
 { const { waiversNaming } = await import('./status.mjs');
