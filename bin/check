@@ -830,6 +830,7 @@ tools/toolkit-check/test-conflict-markers.mjs                    -
 tools/toolkit-check/test-content-is-data.mjs                     -
 tools/toolkit-check/test-dependabot.mjs                          -
 tools/toolkit-check/test-leftovers.mjs                           -
+tools/toolkit-check/test-local-servers.mjs                       -
 tools/toolkit-check/test-main-guards.mjs                         -
 tools/toolkit-check/test-missing-input.mjs                       -
 tools/toolkit-check/test-owned-check.mjs                         -

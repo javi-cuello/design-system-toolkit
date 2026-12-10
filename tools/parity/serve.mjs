@@ -30,7 +30,9 @@ export function serve(dir, { port = 0 } = {}) {
   const server = createServer((req, res) => {
     // only this machine's own names: a page elsewhere that points its name here (DNS rebinding) reads nothing
     if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) { res.writeHead(421).end(); return; }
-    const at = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+    // a path that does not decode (`/%`) is a bad request, never a throw that ends the server (review of 2026-12-10)
+    let at;
+    try { at = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, ''); } catch { res.writeHead(400).end(); return; }
     let file = join(dir, at === '/' ? '/index.html' : at);
     let stat;
     try { stat = statSync(file); if (stat.isDirectory()) { file = join(file, 'index.html'); stat = statSync(file); } } catch { res.writeHead(404).end(); return; }

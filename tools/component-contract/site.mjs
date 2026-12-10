@@ -494,7 +494,10 @@ export async function serveSite(files) {
   const FONT = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.ttc': 'font/collection', '.otc': 'font/collection' };
   const type = (p) => (p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : FONT[path.extname(p)] || 'text/html');
   const server = http.createServer((req, res) => {
-    const p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, '') || 'index.html';
+    // only this machine's own names: a page elsewhere that points its name here (DNS rebinding) reads nothing
+    if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) { res.writeHead(421).end(); return; }
+    let p; // a path that does not decode (`/%`) is a bad request, never a throw that ends the server
+    try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, '') || 'index.html'; } catch { res.writeHead(400).end(); return; }
     if (!(p in files)) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'content-type': type(p) });
     res.end(files[p]);
