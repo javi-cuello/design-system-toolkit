@@ -1288,6 +1288,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const n = seed.clone();
     root.appendChild(n);
     n.resetOverrides();
+    // (shown, as a new instance is: a seed the library hides keeps its own visibility through the clone and the reset,
+    // figma-fact:clone-keeps-own-visibility; a split button's menu slot was cloned from a text field's hidden one and drawn
+    // hidden, its menu empty, 2026-12-10)
+    if (!n.visible) n.visible = true;
     n.constraints = { horizontal: 'MIN', vertical: 'MIN' };
     const defs = main.componentPropertyDefinitions, back = Object.fromEntries(Object.entries(n.componentProperties).filter(([k, v]) => defs[k] && defs[k].type !== 'VARIANT' && v.value !== defs[k].defaultValue).map(([k]) => [k, defs[k].defaultValue]));
     if (Object.keys(back).length) n.setProperties(back);
@@ -2011,6 +2015,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const lookOver = async (n, e) => {
     const b = e.border;
     clearedLook(n, { border: b }, P.cleared);
+    // (an instance the contract states no border of draws its main's: one a swap left holding the stroke its slot's
+    // placeholder had overridden, which a swap carries over (figma-fact:swap-carries-stroke-override), its main painting
+    // none, is emptied. A page layout's side navigation drew its header, content and footer in the placeholder's
+    // magenta, 2026-12-10)
+    if (b === undefined && n.type === 'INSTANCE' && Array.isArray(n.strokes) && n.strokes.length && (n.overrides || []).some((o) => o.id === n.id && o.overriddenFields.includes('strokes'))) {
+      const main = await read(`the main component of ${n.name}`, () => n.getMainComponentAsync());
+      if (main && Array.isArray(main.strokes) && !main.strokes.length) n.strokes = [];
+    }
     if (b && typeof b === 'object' && 'strokes' in n) {
       // (a stroke painted on a layer that had none, its main's weights read but unset: a side written alone then zeroes all four on an
       // instance, 1,1,1,1 read back 0,0,0,0 for one side 0 (probed 2026-12-10); written together they hold, as the library's own do)
@@ -4223,15 +4235,20 @@ export function storeContext(where, { mains, walkVersion }) {
    layers. The reading of a drawing is given it (the walk's WHOLE_AT) and records the layers of the instance at each
    place alike: the library's holds one wherever Figma lists an override on it or inside it, same-value ones included, and a
    drawing made without them recorded none there, its layers read as missing (a menu's list items, a form's checkboxes).
-   {} where nothing is stored. */
-export function wholeAtOf(snap) {
+   {} where nothing is stored. A lone component (no set) is its own tree, named by the layer's name, and the drawing
+   names it `drawn` (its page's name before it: Page/Name), so its trees, flipped ones beside it (`Name, X=True`), are keyed
+   by the drawn name: under the stored one, no tree of the drawing's walk matched and none of its places was read alike (a
+   page layout's create button read with no layers, 2026-12-10). */
+export function wholeAtOf(snap, drawn = null) {
   const out = {};
   if (!snap) return out;
   let spec; try { spec = req('../snapshot/spec.cjs').resolve(structuredClone(snap)); } catch { return out; }
+  const base = !('set' in snap) && drawn && snap.default && snap.default.name;
+  const named = (k) => (base && (k === base || k.startsWith(`${base}, `)) ? drawn + k.slice(base.length) : k);
   for (const v of spec.variants || []) {
     const at = [];
     (function go(n, trail) { (n.children || []).forEach((c, i) => { const here = [...trail, i]; if (c.instanceOf && (c.children || []).length) at.push(here.join('.')); go(c, here); }); })(v, []);
-    if (at.length) out[v.name] = at.join(',');
+    if (at.length) out[named(v.name)] = at.join(',');
   }
   return out;
 }
@@ -4529,7 +4546,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       }
       // (where the library recorded an instance's layers, wholeAtOf: the drawing's read alike)
       let stored = null; try { stored = JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, 'figma.json'), 'utf8')); } catch { /* none stored: the walk as before */ }
-      const wholeAt = wholeAtOf(stored);
+      const wholeAt = wholeAtOf(stored, p.name);
       const bridgeToken = !cloud && !target ? (() => { try { return req('../snapshot/version.cjs').tokenFor(where.repo, {}); } catch { return null; } })() : null;
       const viaFigma = async () => {
         const id = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);

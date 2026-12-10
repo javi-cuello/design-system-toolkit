@@ -426,6 +426,32 @@
         "figma": "126.13.4",
         "on": "2026-12-09"
       }
+    },
+    {
+      "id": "clone-keeps-own-visibility",
+      "fact": "A clone of a hidden instance is hidden, and stays hidden after resetOverrides(), which takes back what is overridden inside the instance, never its own visibility; a new instance of the same main is shown. So an instance born as a clone of another (to-figma born, the exposed seed) is set shown.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed); first seen live 2026-12-10, a split button's menu slot cloned from a hidden seed and drawn hidden",
+      "on": "2026-12-10",
+      "probe": "tools/component-contract/probes/clone-keeps-own-visibility.mjs",
+      "probed": {
+        "result": "holds: a clone of a hidden instance: hidden; its overrides reset: hidden; a new instance of its main: shown; the clone set shown: shown",
+        "figma": "126.13.4",
+        "on": "2026-12-10"
+      }
+    },
+    {
+      "id": "swap-carries-stroke-override",
+      "fact": "A nested instance whose stroke its component overrides (a slot placeholder given a border), swapped through an instance-swap property to a component that paints no stroke, keeps that stroke: the swap carries the override over, listed among the swapped instance's own overrides. Emptied, it paints none, as its new main.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed); first seen live 2026-12-10, a page layout's side navigation drawing its slots' contents in the placeholder's border",
+      "on": "2026-12-10",
+      "probe": "tools/component-contract/probes/swap-carries-stroke-override.mjs",
+      "probed": {
+        "result": "holds: a placeholder with its stroke overridden, swapped to Header (its main painting 0 stroke(s)): 1 stroke(s), listed among its own overrides; emptied: 0",
+        "figma": "126.13.4",
+        "on": "2026-12-10"
+      }
     }
   ]
 }

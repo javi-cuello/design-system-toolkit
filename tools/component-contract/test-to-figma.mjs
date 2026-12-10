@@ -4378,5 +4378,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const got = wholeAtOf(snap);
   ok('the library\'s instances that hold layers are named by their place in each tree, and no tree without one', JSON.stringify(got) === JSON.stringify({ 'A=1': '1', 'A=2': '0.0' }), JSON.stringify(got));
   ok('…none where nothing is stored', JSON.stringify(wholeAtOf(null)) === '{}');
+  // a lone component is its own tree, named by its layer's name; the drawing names it Page/Name, so its trees are keyed so
+  const lone = { name: 'Page/Layout', default: { name: 'Layout', type: 'COMPONENT', children: [inst('Nav', [inst('Button')])] },
+    variants: [{ name: 'Layout, Nav=False', type: 'COMPONENT', children: [inst('Side', [inst('Item')])] }] };
+  const keyed = wholeAtOf(lone, 'Page/Layout');
+  ok('…a lone component\'s trees keyed by the drawn name, its flipped ones beside it', JSON.stringify(keyed) === JSON.stringify({ 'Page/Layout': '0', 'Page/Layout, Nav=False': '0' }), JSON.stringify(keyed));
+  ok('…a set\'s variants keep their own names, whatever the drawing is named', JSON.stringify(wholeAtOf({ ...snap, set: {} }, 'Page/Form')) === JSON.stringify(got));
 }
 console.log(`${n}/${n} passed`);
