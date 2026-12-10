@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.130.1] - 2026-12-10
+### Fixed
+- **A nested instance one of the instance's own instance-swap properties sets is not held to its main's copy (swappedInside).** Its `componentPropertyReferences.mainComponent` names a property the instance's props already record, and a reader applies that swap; 0.130.0 opened such an instance, override or none, so a drawing's icon button swapped to another icon by property read with its layers at the instance's size against the main's at its own (one library's list item's reveal button, 2 rows and 3 geometry rows, in the drawing alone, its library's walk kept from before), and a navigation rail's nav items each opened, its drawing's readback past its 120 s. A swap no property of the instance's own sets (a variant switched on a nested instance, a swap bound to a nested instance's own property) is still walked inside.
+
 ## [0.130.0] - 2026-12-10
 ### Fixed
 - **An instance holding a nested instance of another component than its main's copy (a variant switched on it, or a swap) is walked inside, override or none.** Figma lists that change in no instance's `overrides`, the enclosing ones' or its own (figma-fact:nested-variant-not-in-overrides), so the instance was read as its main's layers, the copy's variant in place of the one it holds: one library's multi-select dropdown read with its menu's single-select items, in the library and in its drawing alike. Each shown instance inside, at any depth, is held to the layer its address names in the main; one with no layer there (a slot's content) is not compared. Asked only where nothing else opens the instance. Over REST the main's own layers are not given, so such a reading is refused and read through the plugin. A snapshot taken before records these instances bare until it is retaken; the change log takes their first arrival out (store.cjs ARRIVAL `swapped`).

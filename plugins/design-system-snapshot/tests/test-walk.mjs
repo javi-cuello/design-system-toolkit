@@ -1408,6 +1408,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // (a nested instance with no counterpart in the main, a slot's content, is not compared)
   const slotted = { ...menu(single), children: [at(box, "I7:1;6:2", "List", "FRAME", [itemOf("I7:1;6:3", single), itemOf("9:9", multi)])] };
   ok("…nor one whose other-variant item has no counterpart in the main", !("children" in await walk(slotted, 1)));
+  // 0.130.1: an item its instance's own instance-swap property sets is that prop's, recorded in props: not compared
+  const bound = (it) => ({ ...it, componentPropertyReferences: { mainComponent: "Item#1:9" } });
+  const byProp = { ...menu(single), componentProperties: { "Item#1:9": { type: "INSTANCE_SWAP", value: "5:2" } },
+    children: [at(box, "I7:1;6:2", "List", "FRAME", [itemOf("I7:1;6:3", single), bound(itemOf("I7:1;6:4", multi))])] };
+  ok("…nor one whose other-variant item the instance's own swap property sets (its props say it)", !("children" in await walk(byProp, 1)), JSON.stringify(await walk(byProp, 1)));
+  // (a reference to a property the instance does not have, a nested instance's own, is still compared)
+  const other = { ...byProp, componentProperties: {} };
+  ok("…while a swap bound to a property not the instance's own is still walked inside", Array.isArray((await walk(other, 1)).children));
 }
 { // a vector whose corners differ reads its radius as mixed, and has no per-corner fields: each vertex's own radius is
   // recorded from its vector network, by its place, so a drawing rounds the same corners (an arrow's tip, 0.107.0)

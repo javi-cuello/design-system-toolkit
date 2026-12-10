@@ -1,4 +1,4 @@
-// Design system snapshot — v0.130.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.130.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1194,7 +1194,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.130.0';
+const VERSION = '0.130.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1320,11 +1320,16 @@ async function overridesOf(n) {
    layers, the counterpart's variant in place of the one it holds (one library's multi-select dropdown read with its
    menu's single-select items, both in the library and in its drawing, 2026-12-10). Each shown instance below `n`, at
    any depth, against the layer its address names in `mc` (`I<n>;<a>;<b>` → `I<a>;<b>`, ownLayer); one with no
-   counterpart there (a slot's content) is not compared. */
-/** @param {any} n @param {any} mc */
-async function swappedInside(n, mc) {
+   counterpart there (a slot's content) is not compared. One whose component one of the instance's own instance-swap
+   properties sets (its `componentPropertyReferences.mainComponent` names a key of `cps`, figma-fact:swap-property-names-its-key) is not compared either: the
+   instance's props already say that swap and a reader applies it, so opening it read an icon swapped by property as
+   another component, its layers at the instance's size against the main's at its own (one library's list item's reveal
+   button and a rail's nav items, both in the drawing alone, the rail's readback past its time, 2026-12-10). */
+/** @param {any} n @param {any} mc @param {Record<string, any>} [cps] the instance's own component properties */
+async function swappedInside(n, mc, cps = {}) {
   if (!mc || typeof n.id !== 'string') return false;
   const pre = (n.id.startsWith('I') ? n.id : 'I' + n.id) + ';';
+  const byProp = (/** @type {any} */ c) => { try { const r = c.componentPropertyReferences; return !!(r && r.mainComponent && r.mainComponent in cps); } catch (e) { return false; } };
   /** @type {Map<string, string | null>} */ const mains = new Map();
   const mainOf = async (/** @type {any} */ x) => {
     if (!mains.has(x.id)) { const m = await bounded('main component', x.id, () => timed('main', x.getMainComponentAsync())); mains.set(x.id, m ? m.id : null); }
@@ -1333,6 +1338,7 @@ async function swappedInside(n, mc) {
   /** @param {any} x */
   const inside = async (x) => {
     for (const c of ('children' in x && kidsOf(x)) || []) {
+      if (c.type === 'INSTANCE' && byProp(c)) continue;
       if (c.type === 'INSTANCE' && typeof c.id === 'string' && c.id.startsWith(pre)) {
         const rest = c.id.slice(pre.length).split(';'), cp = ownLayer(mc, rest.length === 1 ? rest[0] : 'I' + rest.join(';'));
         if (cp && cp.type === 'INSTANCE') { const [a, b] = [await mainOf(c), await mainOf(cp)]; if (a && b && a !== b) return true; }
@@ -1787,7 +1793,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     const asLibrary = !!(wholeAt && wholeAt.has(treeName) && wholeAt.get(treeName).has(trail.join('.')));
     // An instance holding a nested instance of another component than its main's copy there is walked too: Figma lists
     // that change in no `overrides` (swappedInside). Asked only where nothing else opens it.
-    const swapped = !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary) && depth < 12 && await swappedInside(n, mc);
+    const swapped = !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary) && depth < 12 && await swappedInside(n, mc, cps);
     const forForeign = foreign && !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary || swapped);
     if (forForeign && foreignLeft <= 0) { const name = componentName(owner); if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: `another library's component left bare: the run's ${FOREIGN_BUDGET} layers inside such instances were spent` }); }
     else if ((overrides.length || walkWhole || exposing || flips > 1 || foreign || asLibrary || swapped) && depth < 12) {

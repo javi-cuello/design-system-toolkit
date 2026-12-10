@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.30] - 2026-12-10
+### Changed
+- The code it shares with the snapshot plugin (0.130.1) is regenerated: a nested instance the instance's own instance-swap property sets no longer opens the instance (its props already say the swap).
+
 ## [0.25.29] - 2026-12-10
 ### Changed
 - The code it shares with the snapshot plugin (0.130.0) is regenerated: an instance holding a nested instance of another variant than its main's copy is walked inside. An audit reads such an instance's layers where it read its main's.
