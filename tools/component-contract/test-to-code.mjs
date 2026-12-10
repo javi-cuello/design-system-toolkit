@@ -884,7 +884,9 @@ for (const { name: label } of projects.projects().list) {
 }
 if (stored) ok(`every stored contract's stylesheet rebuilds every variant it draws (${stored} contracts)`, off === 0);
 if (sampled) ok(`on real contracts, the check that checks each case once finds what checking every combination finds (${sampled} sampled)`, apart === 0);
-else console.log('skip: no stored contracts on this machine');
+// (the skip said "no stored contracts" under `if (sampled)` too, so contracts all too large to sample read as none: 2026-12-10)
+if (!stored) console.log('skip: no stored contracts on this machine');
+else if (!sampled) console.log(`skip: none of the ${stored} stored contracts is small enough to check every combination of`);
 
 // a part inside a placed component a pointer state and a selection put in (a row's cell padding at hover and selected):
 // at rest the component draws it in its own values, so the sheet never hides it there; nor is a hide flagged as a display
