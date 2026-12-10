@@ -96,8 +96,8 @@ const parts = sized(plan, 1500);
 ok(`parts are sized at the limit given (1500 here), a set over the limit walked in even slices of its walks, each a part, the plan's order kept; a part names its sets only where it takes part of a page`,
   JSON.stringify(parts.map((p) => [p.pages, p.scope, p.slice || null])) === JSON.stringify([[[1], null, null], [[2], ['2:1'], { '2:1': [0, 1334] }], [[2], ['2:1'], { '2:1': [1334, 2668] }], [[2], ['2:1'], { '2:1': [2668, 4000] }], [[4], ['4:1', '4:2'], null], [[4], ['4:3'], null]]) && parts.map((p) => p.walks).join() === '1000,1334,1334,1332,1100,450', JSON.stringify(parts));
 const made = calls(plan);
-ok('the calls are the tokens call, the store call with the first part, then one call a part', made.length === 15 && made[0].call === 'tokens' && /storing the walk/.test(made[1].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[14].call), made.map((c) => c.call));
-ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, each call saying which walks of the set it takes (2026-12-07: the cloud ends a call at about 200 s)`, LIMIT === 500 && made.filter((c) => /of one set/.test(c.call)).length === 10 && /^part 3 of 14: walks 1–500 of 4000 of one set on page 2$/.test(made[3].call) && !made.some((c) => /cannot be split/.test(c.call)), made.map((c) => c.call));
+ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, then one call a part', made.length === 16 && made[0].handover === true && /boundOn\(storedPages\(\)\)/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(made[1].code) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call), made.map((c) => c.call));
+ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, each call saying which walks of the set it takes (2026-12-07: the cloud ends a call at about 200 s)`, LIMIT === 500 && made.filter((c) => /of one set/.test(c.call)).length === 10 && /^part 3 of 14: walks 1–500 of 4000 of one set on page 2$/.test(made[4].call) && !made.some((c) => /cannot be split/.test(c.call)), made.map((c) => c.call));
 { // a part that stopped for its time: the part that takes up there, made at once after it, its own slice's end kept
   const pl = [{ index: 3, name: 'P', sets: [{ id: 'a', walks: 100 }, { id: 'b', walks: 40 }, { id: 'c', walks: 5 }] }];
   const n1 = continued(pl, { pages: [3], scope: null }, { id: 'b', at: 7, of: 40 });
@@ -164,7 +164,7 @@ ok(`every call fits use_figma's ${CAP} characters, and holds no \\u or \\\\ esca
 }
 let allParse = true; for (const c of every) { try { new vm.Script(`(async () => {\n${c}\n})`); } catch { allParse = false; } }
 ok('…and each parses as the body use_figma runs', allParse);
-const store = made[1].code;
+const store = made[2].code;
 const snap = new Function(store.slice(0, store.indexOf('\nconst __page')) + '\nreturn __snap;')();
 ok("the stored walk round-trips: new Function('return ' + its text) gives the same function", typeof snap === 'function' && new Function('return ' + snap.toString())().toString() === snap.toString());
 
@@ -203,7 +203,9 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const rest = steps.slice(1).map(partCode);
   const holders = [];
   // the parts run out of order: collect puts them back
-  const tokensAt = (await run(made[0].code)).holder;
+  const bound = await run(made[0].code);
+  ok('the walk of what the components bind is handed over, no holder of its own', bound && !bound.holder && bound.handed > 0, JSON.stringify(bound));
+  const tokensAt = (await run(made[1].code)).holder;
   holders.push((await run(storeCode(steps[0]))).holder);
   for (const c of rest.reverse()) holders.push((await run(c)).holder);
   const handed = (page, k) => { const f = page.children.find((x) => x.name === `handover ${k}`); return f ? JSON.parse(Array.from({ length: Number(f.getSharedPluginData(NS, 'n')) }, (_, i) => f.getSharedPluginData(NS, `c${i}`)).join('')) : null; };
@@ -323,8 +325,8 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const polled = (code) => /getSharedPluginData\("toolkit\.snapshot", 'run'\)|'run'\) ===/.test(code) && !/^globalThis/.test(code);
   const exec = (fail) => async (code, what) => { if (polled(code)) return []; ran.push(what); if (code === CLEANUP) return { removed: 1 }; if (/componentSets/.test(code) && what === 'the plan') return plan; if (fail && ran.length === fail) throw new Error('bridge gave up'); return { holder: `H${ran.length}` }; };
   const holders = await bridged(exec(0));
-  ok('bridged: the plan, then the tokens call and each part in order, their holders returned and the page left for the read',
-    JSON.stringify(holders) === JSON.stringify(['H2', 'H3', 'H4']) && ran[0] === 'the plan' && ran[1] === 'tokens' && ran.length === 4 && !ran.includes('cleanup'));
+  ok('bridged: the plan, then the walk handed over, the tokens call and each part in order, their holders returned (none for the walk) and the page left for the read',
+    JSON.stringify(holders) === JSON.stringify(['H3', 'H4', 'H5']) && ran[0] === 'the plan' && ran[1] === 'what the components bind' && ran[2] === 'tokens' && ran.length === 5 && !ran.includes('cleanup'));
   ran.length = 0;
   const failed = await bridged(exec(3)).then(() => null, (e) => e);
   ok('…a call that fails removes the temporary page and stops the run, saying why', failed && /bridge gave up/.test(failed.message) && ran.at(-1) === 'cleanup' && ran.length === 4);
@@ -334,7 +336,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   // each call says its run and its name to the holder it writes (on the global: a part runs the stored walk as a new
   // Function), and the holder the walk writes takes it
   { const sent = []; await bridged(async (code, what) => { sent.push(code); return what === 'the plan' ? plan : { holder: 'H' }; }, {}, { run: 'R1' });
-    ok('…each call is told its run and name, and the holder code stamps them', sent[1].startsWith('globalThis.__RUN = "R1 tokens";') && sent.slice(1).every((c) => c.startsWith('globalThis.__RUN = "R1 ')) && /setSharedPluginData\('toolkit\.snapshot', 'run', __tag\)/.test(sent[1]) && /\} finally \{ delete globalThis\.__RUN; \}$/.test(sent[1])
+    ok('…each call is told its run and name, and the holder code stamps them', sent[2].startsWith('globalThis.__RUN = "R1 tokens";') && sent.slice(1).every((c) => c.startsWith('globalThis.__RUN = "R1 ')) && /setSharedPluginData\('toolkit\.snapshot', 'run', __tag\)/.test(sent[2]) && /\} finally \{ delete globalThis\.__RUN; \}$/.test(sent[2])
       // (the tag taken as the call begins, before the walk, wherever a holder is written (a later part runs the stored
       // walk): a straggler from a run given up on stamps its own)
       && sent.slice(1).filter((c) => c.includes('__holder')).length === 2 && sent.slice(1).filter((c) => c.includes('__holder')).every((c) => { const at = c.indexOf("const __tag = typeof globalThis.__RUN"); return at > 0 && at < c.indexOf('figma.skipInvisibleInstanceChildren') && !/setSharedPluginData\([^)]*globalThis\.__RUN/.test(c); })

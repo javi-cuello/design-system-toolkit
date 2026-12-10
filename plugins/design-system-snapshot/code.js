@@ -854,12 +854,15 @@ const storedPages = () => figma.root.children.filter((p) => p.name !== SCRATCH &
 /* What the file's components bind, read once a run (collectTokens starts it afresh): the tokens read uses it to find
    another library's collections. */
 let boundIds = null;
+/* What the components bind, read by an earlier call of a cloud run and handed to this one (tools/snapshot/mcp.mjs): one
+   call walking every layer and reading the tokens ran Figma's cloud out of memory, 2026-12-10. null: walked here. */
+let boundGiven = null;
 /* Where collectComponents stopped for its time (`until`), or null: { id, at, of }. */
 let cutShort = null;
 function boundVariableIds() { return boundIds || (boundIds = boundOn(storedPages())); }
 
 async function collectTokens() {
-  boundIds = null;   // a run reads the file as it is now: the window stays open between runs
+  boundIds = boundGiven;   // a run reads the file as it is now: the window stays open between runs
   freshLookups();
   const collections = [...(await ownCollections()).values()];
   // Every collection under its own name, with its own modes: the payload

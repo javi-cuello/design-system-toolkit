@@ -324,6 +324,8 @@ figma.skipInvisibleInstanceChildren = true;
 const __t0 = Date.now();
 globalThis.__step = 'loading pages';
 await loadPages(true);
+// (what the components bind, where the call before walked it: BOUND; taken once, so no later run reads a stale one)
+{ const __b = __get('bound', null); if (__b) boundGiven = Object.assign(new Set(__b.ids), { effectStyles: new Set(__b.fx) }); for (const f of scratch().children.filter((x) => x.name === 'handover bound')) f.remove(); }
 globalThis.__step = 'reading tokens';
 const tokens = await collectTokens();
 globalThis.__step = 'keeping what it read';
@@ -355,6 +357,25 @@ ${written('{ components: __components, sets: __walked, unrecorded: __groups, unr
 
 /* The tokens call: the plugin's collectTokens, the icon names by collectLibrary's own expressions, and the sets the
    parts must cover. */
+/* A cloud run's first call: every layer under the stored pages' components walked once, for the variables and the effect
+   styles they use, handed to the tokens call on the temporary page. One call that walked and read the tokens too ran
+   Figma's cloud out of memory wherever it stood (Atlassian, 2026-12-10: at the tokens read, then at writing its
+   answer); a call is its own memory, as a part of up to 500 walks passes alone. It leaves no holder. */
+const BOUND = `
+{
+globalThis.__step = 'starting';
+${HANDOVER}
+figma.skipInvisibleInstanceChildren = true;
+globalThis.__step = 'loading pages';
+await loadPages(true);
+globalThis.__step = 'walking the components';
+const __b = boundOn(storedPages());
+globalThis.__step = 'handing it over';
+__put('bound', { ids: [...__b], fx: [...__b.effectStyles] });
+return { handed: __b.size, effectStyles: __b.effectStyles.size };
+}`;
+export const boundCode = (settings = {}) => capped(`${shaped(BOUND, settings).join('\n')}\n${BOUND}`, 'bound call');
+
 export function tokensCode(settings = {}) {
   const source = plugin();
   const lines = source.split('\n');
@@ -471,6 +492,7 @@ export function calls(plan, settings = {}) {
   if (!parts.length) throw new Error('the plan holds no component set');
   const say = (p, i) => `part ${i + 1} of ${parts.length}: ${p.slice ? `walks ${Object.values(p.slice)[0][0] + 1}–${Object.values(p.slice)[0][1]} of ${p.of} of one set` : `${p.walks} walks`} on page${p.pages.length > 1 ? 's' : ''} ${p.pages.join(', ')}`;
   return [
+    { call: 'what the components bind', code: boundCode(settings), handover: true },
     { call: 'tokens', code: tokensCode(settings) },
     { call: `${say(parts[0], 0)}, storing the walk`, code: storeCode(parts[0], settings), part: parts[0] },
     ...parts.slice(1).map((p, i) => ({ call: say(p, i + 1), code: partCode(p), part: p })),
@@ -684,6 +706,8 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
         let stopped = null; try { stopped = typeof st === 'string' && st ? JSON.parse(st) : null; } catch { /* a stamp nobody can read is none */ }
         r = { holder: id, ...(stopped && { stopped }) };
       }
+      // (a call that hands its read to the next leaves no holder: BOUND)
+      if (c.handover) continue;
       if (!r || !r.holder) throw new Error(`${c.call} left no holder (${JSON.stringify(r).slice(0, 200)})`);
       holders.push(r.holder);
       if (r.stopped && c.part) {
