@@ -485,6 +485,25 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     const k = (a, b, o = { layoutUnit: true }) => roundTrip(corner(a), corner(b), o).rows.length;
     ok('any number a browser read to two decimals is the same within half its last digit (a corner stored 7.800317, read 7.8); one a hundredth off is not, nor between Figma\'s own',
       k(7.800317, 7.8) === 0 && k(7.806, 7.81) === 0 && k(7.8, 7.81) === 1 && k(7.800317, 7.8, {}) === 1);
+    // (2026-12-10: a turn the walk stores at six decimals, -90.000003, read back by from-code's unturn at two, -90, was a row
+    // on 7 components of one library)
+    const turn = (r) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, bar: { kind: 'graphic', parent: 'root', order: 0, rotation: r } }, variants: [] });
+    const tk = (a, b, o = { layoutUnit: true }) => roundTrip(turn(a), turn(b), o).rows.length;
+    ok('a turn a browser read to two decimals is the same within half its last digit (-90.000003 read -90); a hundredth off is not',
+      tk(-90.000003, -90) === 0 && tk(12.3456, 12.35) === 0 && tk(-90, -90.01) === 1 && tk(-90, -90.01, {}) === 1);
+    // (2026-12-10: a vector's path a browser serialises at six significant digits, 2.454481 as 2.45448 (Chrome's computed
+    // clip-path), was a row on 7 components of one library the same apart from it)
+    const traced = (d) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, ripple: { kind: 'graphic', parent: 'root', order: 0, paths: [{ windingRule: 'NONZERO', data: d }] } }, variants: [] });
+    const pk = (a, b, o = { layoutUnit: true }) => roundTrip(traced(a), traced(b), o).rows.length;
+    const lib = 'M 75 2.454481 L 75 22 C 0 9.849735 23.007586 0 51.388886 0 L 1234.56789 0.000123 Z';
+    ok('a path a browser read at six significant digits is the same path (2.454481 read 2.45448, 1234.56789 read 1234.57); a point off in its sixth digit is not, nor a command',
+      pk(lib, 'M 75 2.45448 L 75 22 C 0 9.84974 23.0076 0 51.3889 0 L 1234.57 0.000123 Z') === 0
+      && pk(lib, 'M 75 2.45449 L 75 22 C 0 9.84974 23.0076 0 51.3889 0 L 1234.57 0.000123 Z') === 1
+      && pk(lib, 'M 75 2.45448 L 75 22 L 0 9.84974 23.0076 0 51.3889 0 L 1234.57 0.000123 Z') === 1
+      // (Chrome holds a path's numbers as 32-bit floats before it writes six digits: 6.470905 is 6.4709048, read 6.4709)
+      && pk('M 176 6.470905 L 0 3.123885 Z', 'M 176 6.4709 L 0 3.12388 Z') === 0 && pk('M 176 6.470905 L 0 3.123885 Z', 'M 176 6.47091 L 0 3.12389 Z') === 1
+      // (a reading at finer digits than six, a mask's path read as written, is held to them: 2.4544811 against 2.4544814 is a row)
+      && pk('M 0 2.4544811 Z', 'M 0 2.4544814 Z') === 1);
     // (2026-12-09: corner smoothing, which CSS writes as nothing, was a row on every code leg once from-code stopped reading it)
     const smooth = (s) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', radius: 8, smoothing: s } }, variants: [] });
     ok('a corner\'s smoothing is never compared on a code leg (a browser\'s reading), and is on the Figma leg',

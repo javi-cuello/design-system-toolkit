@@ -732,7 +732,6 @@
     "from-code:decoration-offset",
     "from-code:decoration-thickness",
     "from-code:decoration-color",
-    "from-code:decoration-skip-ink",
     "from-code:paragraph-spacing",
     "from-code:paragraph-indent",
     "from-code:list-spacing",

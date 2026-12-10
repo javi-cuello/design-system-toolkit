@@ -300,6 +300,13 @@ const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, l
   ok('tied styles narrowed by what code shows first: letter spacing, italic and case; a design style the reading rules out is never taken',
     styleFor(read('-0.28px'), spaced).token === 'Label/Tight' && styleFor(read('normal'), spaced, 'Label/Tight').token === 'Label/Open'
     && styleFor(read('normal', true), spaced).token === 'Label/Slanted' && styleFor(read('normal', false, { 'text-transform': 'uppercase' }), spaced).token === 'Label/Caps');
+  // (2026-12-10: css.mjs writes text-decoration-skip-ink: none for a design's skip ink off, said beside any style, and the
+  // reader read nothing of it: a row on every such text)
+  ok('a text\'s ink skipping turned off is read beside its style as beside its values; on, as CSS\'s auto, nothing said',
+    typedText({ ...read('normal'), face: { textDecorationSkipInk: false } }, { styles: [spaced[1]] }).fields.textDecorationSkipInk === false
+    && typedText({ ...read('normal'), face: { textDecorationSkipInk: false } }, { styles: [spaced[1]] }).fields.typography === 'Label/Open'
+    && typedText({ ...read('normal'), face: { textDecorationSkipInk: false } }, { raw: true }).fields.textDecorationSkipInk === false
+    && !('textDecorationSkipInk' in typedText(read('normal'), { styles: [spaced[1]] }).fields));
   { const one = typedText(read('normal', false, { 'text-transform': 'uppercase' }), { styles: [spaced[1]] }), plain = typedText(read('normal'), { styles: [{ ...spaced[1], textCase: undefined }] });
     // covers from-code: text-style case-upper
     ok('one style alone that a field it records rules out is not taken: the values, the case kept; one field unrecorded rules out nothing',
@@ -3248,7 +3255,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const tab = await attach(await newPage(browser.endpoint));
       const WEIGHT = Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)]));
       const cssOf = (c) => declarations({ kind: 'text', ...c }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls.map(([p, v]) => `${p}: ${v}`).join('; ');
-      const cases = [{ typography: 'literal 12/18 semibold italic Inter', letterSpacing: 0.16, textCase: 'upper', textDecoration: 'underline' }, { typography: 'literal 14/0 regular Brand Sans Pro', letterSpacing: 0.28, textCase: 'small_caps' },
+      const cases = [{ typography: 'literal 12/18 semibold italic Inter', letterSpacing: 0.16, textCase: 'upper', textDecoration: 'underline', textDecorationSkipInk: false }, { typography: 'literal 14/0 regular Brand Sans Pro', letterSpacing: 0.28, textCase: 'small_caps' },
         { typography: 'literal 14/20 regular sans-serif' }, { typography: 'literal 16/24 bold "serif"' }];
       // (the second written by code in em, as css.mjs never writes a share whose size it knows: the design's px all the same)
       const written = cases.map((c, i) => (i === 1 ? { ...c, letterSpacing: '2%' } : c));
@@ -3266,8 +3273,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       // covers from-code: decoration-underline
       ok('an ancestor\'s underline is read where CSS draws it on the text (CSS Text Decoration 3 §2): in the flow, a flex item too, never out of it or inside an inline block',
         lines === 'underline,underline,-,-,-,underline,underline', lines);
-      // covers from-code: font-family font-size font-weight font-style-name line-height-px letter-spacing-px letter-spacing-percent case-upper case-small-caps decoration-underline
-      ok('a text with no style reads back from Chrome, by the reader itself, as css.mjs wrote it, whatever its host is: its values, spacing, case and decoration', JSON.stringify(got) === JSON.stringify(cases), JSON.stringify(got));
+      // covers from-code: font-family font-size font-weight font-style-name line-height-px letter-spacing-px letter-spacing-percent case-upper case-small-caps decoration-underline decoration-skip-ink
+      ok('a text with no style reads back from Chrome, by the reader itself, as css.mjs wrote it, whatever its host is: its values, spacing, case, decoration and ink skipping', JSON.stringify(got) === JSON.stringify(cases), JSON.stringify(got));
     } finally { await browser.close(); }
   }
 }

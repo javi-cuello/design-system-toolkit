@@ -761,6 +761,10 @@ ok('a component measured since the accept is held until accepted; one that came 
   const un = unknownNames(['a', 'gone', 'left', 'typo'], ['a'], ['gone'], ['left']);
   ok('unknownNames: a panel or held-out component gone from the library is said as such; any other name refused', JSON.stringify(un.said) === '["panel: gone is not in the library now","held-out: left is not in the library now"]' && JSON.stringify(un.refused) === '["typo"]', un);
 }
+{ // --panel with names reads those names alone (2026-12-10: eval --self --panel a b read the whole panel)
+  const { panelNames } = await import('./eval.mjs');
+  ok('panelNames: names given narrow the panel to them; none given, the panel and then the held-out set, each once', JSON.stringify(panelNames(['b'], ['a', 'b', 'c'], ['h'])) === '["b"]' && JSON.stringify(panelNames([], ['a', 'b'], ['b', 'h'])) === '["a","b","h"]' && JSON.stringify(panelNames([], ['a'], null)) === '["a"]');
+}
 ok('a panel\'s check and diff hold only its own components', JSON.stringify(scoped({ self: { a: 1, b: 2 }, figma: { b: 3 } }, ['a'])) === '{"self":{"a":1},"figma":{}}');
 ok('a panel\'s accept replaces its own components and keeps every other\'s', JSON.stringify(merged({ self: { a: 1, b: 2 } }, { self: { a: 5 }, second: { a: 0 } }, ['a'])) === '{"self":{"b":2,"a":5},"second":{"a":0}}');
 // 2026-11-30: a panel accepted with only the Figma leg read wrote `"self": {}` and dropped every accepted self count

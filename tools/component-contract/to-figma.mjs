@@ -496,6 +496,10 @@ function atDefault(x, mains) {
   return out;
 }
 
+/* A vector's paths as Chrome serves a computed clip-path: each number held as a 32-bit float, then written at six
+   significant digits (probed 2026-12-10: path("M 75 2.454481 … 1234.56789 …") read back as path("M 75 2.45448 …
+   1234.57 …"), and 6.470905, the float 6.4709048, as 6.4709). A number already served so is unchanged. */
+const pathsAsServed = (paths) => paths.map((p) => (p && typeof p.data === 'string' ? { ...p, data: p.data.replace(/-?\d*\.?\d+(e[-+]?\d+)?/gi, (x) => String(+Math.fround(+x).toPrecision(6))) } : p));
 // a field the contract holds in px: a corner, a size and its limits, a gap either way, a side's padding, a place, a
 // stroke's, an outline's offset or a shadow's width (roundTrip holds such a number a browser read to its two decimals: sameAsRead)
 const PX_FIELD = /(^|\.)(radius|topLeft|topRight|bottomRight|bottomLeft|width|height|minWidth|maxWidth|minHeight|maxHeight|gap|crossGap|offset|top|end|bottom|start|x|y|blur|spread|weight)$/;
@@ -547,8 +551,13 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // (and so is an element's size the browser lays out: a mark drawn 8.65 wide is 553/64 px, read 8.64)
     if (layoutUnit && /(\.absolute\.(x|y|end|bottom|xFromCentre|yFromCentre|xRoom|yRoom)|^[^.]+\.(width|height))$/.test(at) && typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= (/Room$/.test(at) ? 2 : 1) / 64 + 0.005) return;
     // and any size in px a browser's reading gives, which it reads to two decimals (from-code's px): within half its last
-    // digit, the same (a corner Figma stores as 7.800317, read 7.8); never an opacity or a turn, read as they are
-    if (layoutUnit && PX_FIELD.test(at) && sameAsRead(a, b)) return;
+    // digit, the same (a corner Figma stores as 7.800317, read 7.8); never an opacity, read as it is
+    // (and a turn, which from-code's unturn reads to two decimals too: the walk's -90.000003 is a browser's -90)
+    if (layoutUnit && (PX_FIELD.test(at) || /(^|\.)rotation$/.test(at)) && sameAsRead(a, b)) return;
+    // a vector's paths a browser serialises at six significant digits (Chrome's computed clip-path: 2.454481 is
+    // 2.45448, 1234.56789 is 1234.57), which from-code reads as written: the reading the same where it is exactly the
+    // library's served so, the commands as they are; one read at finer digits (a mask's, as written) is held to them
+    if (layoutUnit && /(^|\.)paths$/.test(at) && Array.isArray(a) && Array.isArray(b) && JSON.stringify(pathsAsServed(a)) === JSON.stringify(b)) return;
     // an effect with no style, its layers in order: each compared field by field (a colour in any spelling, a px to its read)
     if (/(^|\.)shadow\.layers$/.test(at) && Array.isArray(a) && Array.isArray(b) && a.length === b.length) { a.forEach((x, i) => diff(x, b[i], `${at}.${i}`)); return; }
     // a size the library holds at 0 is drawn at 0.01, the least the plugin API resizes to (@figma/plugin-typings

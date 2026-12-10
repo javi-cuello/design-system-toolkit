@@ -802,6 +802,9 @@ export function unknownNames(names, folders, panel = [], held = []) {
   const have = new Set(folders), missing = names.filter((x) => !have.has(x));
   return { said: missing.filter((c) => panel.includes(c) || held.includes(c)).map((c) => `${panel.includes(c) ? 'panel' : 'held-out'}: ${c} is not in the library now`), refused: missing.filter((c) => !panel.includes(c) && !held.includes(c)) };
 }
+/* The components a --panel run reads: the names typed beside it alone, where any are (the panel narrowed to them:
+   2026-12-10, --self --panel with two names read all thirty), else the panel and then the held-out set, each once. */
+export const panelNames = (named, panel, held = []) => (named.length ? [...named] : [...new Set([...panel, ...(held || [])])]);
 /* What a report or an accept measures: the panel's names where one is given, else the whole library less its held-out
    set (never accepted, so never gated on), [] (every component) where there is none. */
 export const reportScope = (panelNames, folders, held = []) => (panelNames ? panelNames : held.length ? folders.filter((c) => !held.includes(c)) : []);
@@ -2603,17 +2606,23 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     console.log(`${label}: a held-out set of ${components.length} written to ${heldOutFile(where.projectDir)}`);
     process.exit(0);
   }
+  let p = null;
   if (panel) {
-    const p = readPanel(where.projectDir);
+    p = readPanel(where.projectDir);
     if (!p) { console.error(`no panel at ${panelFile(where.projectDir)}: make one with --make-panel 30`); process.exit(2); }
-    argv.push(...p.filter((c) => !argv.includes(c)));
   }
   // (a library with no held-out set draws its panel alone, and says so: drawAll passes --held-out to every library)
   // (one that does not read is said and the panel drawn alone: a held-out file never stops the panel's draw)
   let held = null;
   if (heldOut) { try { held = readHeldOut(where.projectDir); } catch (e) { console.log(`${label}: held-out set refused (${e.message}): the panel alone`); } }
   if (heldOut && !held && fs.existsSync(heldOutFile(where.projectDir)) === false) console.log(`${label}: no held-out set (${heldOutFile(where.projectDir)}): the panel alone; make one with --make-held-out 10`);
-  if (held) argv.push(...held.filter((c) => !argv.includes(c)));
+  // (names typed beside --panel narrow it to them: panelNames)
+  // (a round line is the whole panel's trend, so a narrowed panel refuses --round; a held-out set beside names is left
+  // out, said)
+  if (panel && argv.length && round) { console.error('--round measures the whole panel: give no component names beside --panel --round'); process.exit(2); }
+  if (panel && argv.length && held) console.log(`${label}: the held-out set left out: the panel narrowed to ${argv.length} named component(s)`);
+  if (panel) argv.splice(0, argv.length, ...panelNames(argv, p, held));
+  else if (held) argv.push(...held.filter((c) => !argv.includes(c)));
   // a panel shrinks only out loud; a name typed that the library has not refuses, since a run that matched nothing
   // drew and measured nothing and still ended 0 (2026-11-23: thirty names passed as one word)
   { const { said, refused } = unknownNames(argv, contracts(where).map(({ folder }) => folder), panel ? readPanel(where.projectDir) : [], held || []);

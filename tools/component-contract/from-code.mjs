@@ -1328,7 +1328,10 @@ export function textTypeOf(n, s, WEIGHT) {
     if (/^(absolute|fixed)$/.test(c.position) || (c.float && c.float !== 'none') || /^inline-/.test(c.display) || !at || !at.parentElement) break;
     at = at.parentElement; c = getComputedStyle(at);
   }
-  return { size: px(s.fontSize), lineHeight: px(s.lineHeight), weight: WEIGHT[s.fontWeight] ?? String(s.fontWeight), italic: s.fontStyle !== 'normal', family: s.fontFamily, own: { 'letter-spacing': s.letterSpacing, 'text-transform': s.textTransform, 'font-variant-caps': s.fontVariantCaps, 'text-decoration-line': [...lines].join(' ') || 'none' } };
+  // (and the decoration's face no style holds, said beside a style as beside values, as derive says it: ink skipping turned
+  // off, CSS's none; its auto is Figma's default, said by neither)
+  const face = s.textDecorationSkipInk === 'none' ? { textDecorationSkipInk: false } : null;
+  return { size: px(s.fontSize), lineHeight: px(s.lineHeight), weight: WEIGHT[s.fontWeight] ?? String(s.fontWeight), italic: s.fontStyle !== 'normal', family: s.fontFamily, own: { 'letter-spacing': s.letterSpacing, 'text-transform': s.textTransform, 'font-variant-caps': s.fontVariantCaps, 'text-decoration-line': [...lines].join(' ') || 'none' }, ...(face && { face }) };
 }
 
 /* A text's type (textTypeOf's) as the contract says it: the style that holds its values, else those values (`raw`: the
@@ -1345,6 +1348,7 @@ export function typedText(t, { styles = [], raw = false, designed = null } = {})
     if (tc) fields.textCase = tc;
     if (td) fields.textDecoration = td;
   }
+  Object.assign(fields, t.face);
   return { pick, fields };
 }
 
@@ -5206,7 +5210,7 @@ async function main() {
         delete x.shadowAll; delete x.ringsUsed; delete x.ownStroke;
         // a text style named by the declarations that say it (rules.mjs), else by its values
         const said = x.type && x.kind === 'text' ? styleFromCss(Object.fromEntries(await Promise.all(['font-family', 'font-weight', 'font-size', 'line-height', 'letter-spacing'].map(async (p) => [p, await authoredWidth(L.tab, `[data-contract-id="${id in shown ? id : x.parent}"]`, p, { raw: true, cache: styles })]))), (L.tokens.textStyles || []).map((t) => t.name), (n) => textStyleFields(cssName('', n).slice(2))) : null;
-        if (said) { x.typography = said; delete x.type; }
+        if (said) { x.typography = said; Object.assign(x, x.type.face); delete x.type; }
         if (x.type) {
           const sel = `[data-contract-id="${id in shown ? id : x.parent}"]`;
           // (the toolkit's own rendering writes a style's fields var() for var(): a size it wrote raw is the design's own
