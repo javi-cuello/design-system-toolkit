@@ -48,6 +48,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) makes work better, in numbers per land and per branch |
 | `cdp.mjs` | the Chrome DevTools client |
 | `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for the reader and the parity probe alike |
+| `wip.mjs` | keeps work off a single machine. At a stop, a project's commits unpushed for an hour go to origin's `wip/<host>`. Closing names another machine's. Off with `TOOLKIT_WIP=off`. |
 | `chromes.mjs` | finds the headless Chromes `cdp.mjs` started and kills those whose parent is gone |
 | `free-port.mjs` | a free port for tests |
 | `busy.mjs` | CPU load for a test or repro "under load", which never outlives its run |

@@ -59,6 +59,16 @@ if ((mode === 'start' || mode === 'stop') && process.env.TOOLKIT_STATE_SYNC !== 
   } catch { /* the sync is the next stop's */ }
 }
 
+/* Work never sits on one machine (tools/shared/wip.mjs, report a842a9c4): at a stop, each project's main whose unpushed
+   commits are an hour old is parked on origin's wip/<host>, in the background; one try an hour per repo. Off with
+   TOOLKIT_WIP=off, or with the shared state's TOOLKIT_STATE_SYNC=off (the tests'). */
+if (mode === 'stop' && !payload.stop_hook_active && process.env.TOOLKIT_STATE_SYNC !== 'off' && process.env.TOOLKIT_WIP !== 'off' && !process.env.TOOLKIT_EVAL_COPY) {
+  try {
+    const { spawn } = await import('node:child_process');
+    spawn(process.execPath, [path.join(TOOLKIT, 'tools/shared/wip.mjs'), 'park'], { detached: true, stdio: 'ignore' }).unref();
+  } catch { /* the next stop parks it */ }
+}
+
 export function inEcosystem(cwd) {
   const repos = [TOOLKIT];
   try {

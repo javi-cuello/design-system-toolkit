@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.75.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.76.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -189,7 +189,7 @@ nobody had been briefed to ask.
 
 *Checked:* `.githooks/pre-push` "push refused" — each repo's `bin/check`, run by the pre-push hook, so a
 push cannot carry a red repo to main (`git config core.hooksPath .githooks`, once per
-clone): a project's push to a `wip/*` branch alone goes unchecked, storage for work a red check would strand on one machine, and it reaches main only through a checked push, never a server-side merge; `tools/toolkit-check/closing.mjs` "behind" says, at each start and stop, a main behind its origin or diverged from it; the toolkit's checks the pushed commit as committed, in a clean temporary worktree
+clone): a project's push to a `wip/*` branch alone goes unchecked, storage for work a red check would strand on one machine, and it reaches main only through a checked push, never a server-side merge; `tools/toolkit-check/closing.mjs` "behind" says, at each start and stop, a main behind its origin or diverged from it; a project's commits unpushed for an hour are parked on `wip/<host>` at a stop, and closing names another machine's (`tools/shared/test-wip.mjs` "main is parked on origin's wip/<host>"); the toolkit's checks the pushed commit as committed, in a clean temporary worktree
 (`tools/shared/check-cache.mjs --commit`), so no session's uncommitted file decides another's push; and, for full-size work, `tools/claude-hooks/gates.mjs` "a bin/check run in" — the plan gate refuses the edit until the session's transcript holds a `bin/check` run whose closing line came back; §D 1, §D 2 and §D 5 are asked with the rest of §D 0's questions at the close. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — the before half, at the SessionStart hook and step 1 of
 `CLAUDE.md`'s *Every piece of work* — the first `bin/check` of a session and
 §D 0's questions; no hook can make you read the rule first.

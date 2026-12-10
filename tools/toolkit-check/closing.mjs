@@ -35,6 +35,7 @@ import { rulesOf } from './rules.mjs';
 import { namedIn } from './multigrep.mjs';
 import { areas } from '../claude-hooks/standards-read.mjs';
 import { sweep, reapChromes, chromeItems } from './leftovers.mjs';
+import { others as otherWip, parkProblem, quietEnv } from '../shared/wip.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
 import { events as reportEvents, fold as foldReports, readMain, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
 
@@ -100,12 +101,8 @@ export function fetchFailed(done) {
   const why = (done.stderr || done.err?.message || '').trim().split('\n').pop() || `exit ${done.status}`;
   return `origin not fetched (${why.slice(0, 160)}): behind and diverged are as of the last fetch; tried again in ten minutes`;
 }
-/* ssh that never prompts, keeping the key or account a repo chose (core.sshCommand); GIT_SSH set, left alone. */
-export function fetchEnv(repo, env = process.env) {
-  const out = { ...env, GIT_TERMINAL_PROMPT: '0' };
-  if (!env.GIT_SSH) out.GIT_SSH_COMMAND = `${env.GIT_SSH_COMMAND || git(repo, ['config', 'core.sshCommand']) || 'ssh'} -o BatchMode=yes`;
-  return out;
-}
+/* git that never prompts, one owner (tools/shared/wip.mjs quietEnv); the name kept for its readers. */
+export const fetchEnv = quietEnv;
 
 /* The lines a repo's place against its upstream earns: behind is said always (work on a stale main is the
    divergence starting); ahead and behind both is diverged, said with both counts and how to join them. */
@@ -375,7 +372,7 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
   for (const [name, repo] of repos) if (name !== 'toolkit' && contract.projects().list.some((p) => p.name === name && p.repo)) planned.set(name, later('node', [path.join(TOOLKIT, 'tools/project-check/check.mjs'), '--repo', repo, '--plan']));
   // each repo's origin, fetched beside the rest when its last fetch is ten minutes old (fetchDue), 5 s at most
   const fetches = new Map();
-  for (const [name, repo] of repos) if (git(repo, ['rev-parse', '--abbrev-ref', '@{u}']) && fetchDue(repo)) { markFetch(repo); fetches.set(name, later('git', ['-C', repo, '-c', 'credential.interactive=never', 'fetch', '--quiet', '--no-tags', '--no-auto-maintenance'], { timeout: 5000, env: fetchEnv(repo) })); }
+  for (const [name, repo] of repos) if (git(repo, ['rev-parse', '--abbrev-ref', '@{u}']) && fetchDue(repo)) { markFetch(repo); fetches.set(name, later('git', ['-C', repo, '-c', 'credential.interactive=never', 'fetch', '--quiet', '--no-tags', '--prune', '--no-auto-maintenance'], { timeout: 5000, env: fetchEnv(repo) })); }
   const ciRead = later('gh', ['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName'], { cwd: repos[0][1], timeout: 4000 });
   for (const [name, repo] of repos) {
     say(`\n${name} — ${repo}`);
@@ -389,6 +386,12 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
     if (unfetched) flag(unfetched);
     if (s.dirty.length) flag(`${s.dirty.length} uncommitted: ${s.dirty.slice(0, 5).map((l) => l.slice(3)).join(', ')}${s.dirty.length > 5 ? ' …' : ''}`);
     for (const l of upstreamLines(s, { wip: name !== 'toolkit' })) flag(l);
+    // another machine's parked work, and this one's park that failed (tools/shared/wip.mjs)
+    if (name !== 'toolkit') {
+      for (const w of otherWip(repo)) flag(`${w.ref} holds ${w.count} commit(s) origin's main lacks: work parked off main, another machine's or a branch pushed as storage. Merge it (git merge ${w.ref}) before changing the same files, or ask whoever pushed it`);
+      const p = parkProblem(repo);
+      if (p) flag(p);
+    }
     if (s.facing.length) flag(`${s.facing.length} user-facing file(s) changed since ${s.upstream || 'nothing'}: look at the pages they draw before they ship — ${s.facing.slice(0, 6).join(', ')}${s.facing.length > 6 ? ' …' : ''}`);
     // a skill changed: did it make the agent better or worse? (§D 13; each task costs real tokens, so asked, not run)
     if (name === 'toolkit' && s.changed.some((f) => /^skills\//.test(f))) flag(`skills changed since ${s.upstream}: run tools/skill-evals over each project (about $0.6 a task) and compare with the last line of its results`);

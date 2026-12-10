@@ -34,7 +34,7 @@ It redirects the one design system it found; in a repo with several, the others 
 |---|---|
 | `check.mjs` | every gate the toolkit holds a project to, in one entry |
 | `loop.mjs` | the helpers the gates share for trailers and renders |
-| `pre-push.mjs` | the push hook, which runs the repo's `bin/check`; a `wip/*` branch is pushed unchecked. Merge one into main by a checked push, never on the server |
+| `pre-push.mjs` | the push hook, which runs the repo's `bin/check`; a `wip/*` branch is pushed unchecked. Merge one into main by a checked push, never on the server. `tools/shared/wip.mjs` parks a main's commits there itself once they are an hour unpushed. |
 | `validate.mjs` | what the code target cannot draw as designed, off the stored snapshot |
 | `init.mjs` | connects a code repo, as below |
 | `test-loop.mjs`, `test-init.mjs`, `test-pre-push.mjs`, `test-check.mjs` | the tests, each over a throwaway repo |
