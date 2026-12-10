@@ -32,7 +32,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
 const argv = process.argv.slice(2);
 const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
-const REPO = realPath(arg('--repo') || '.');
+// --repo is required, as the usage says: with none it took the folder it was run from, and run from the toolkit's own
+// review worktree it wrote snapshot.config.json and bin/tokens there (review of 2026-12-10)
+if (!arg('--repo')) { console.error('usage: node tools/project-check/init.mjs --repo <dir> [--project <label>] [--dry-run]\n  --repo names the code repo to connect; it is never the folder this is run from by default'); process.exit(2); }
+const REPO = realPath(arg('--repo'));
 const DRY = argv.includes('--dry-run');
 const tilde = (p) => (p.startsWith(os.homedir() + path.sep) ? `~${p.slice(os.homedir().length)}` : p); // not-shared: a path shown as ~/…, never a folder written to
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };

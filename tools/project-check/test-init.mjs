@@ -22,7 +22,10 @@ const run = (...a) => spawnSync(process.execPath, [INIT, '--repo', repo, ...a], 
 const FILES = ['snapshot.config.json', 'bin/tokens', 'bin/check', '.githooks/pre-push'];
 const docBefore = fs.readFileSync(doc, 'utf8');
 
-let r = run('--dry-run');
+// with no --repo it refuses, run from inside the repo it would have taken (review of 2026-12-10: it wrote there)
+let r = spawnSync(process.execPath, [INIT], { cwd: repo, encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+ok('with no --repo it says its usage, exits 2 and writes nothing where it was run', r.status === 2 && /usage: .*--repo <dir>/.test(r.stderr) && FILES.every((f) => !fs.existsSync(path.join(repo, f))), r.stdout + r.stderr);
+r = run('--dry-run');
 ok('--dry-run writes nothing and sets nothing', r.status === 0 && FILES.every((f) => !fs.existsSync(path.join(repo, f))) && !g('config', 'core.hooksPath') && fs.readFileSync(doc, 'utf8') === docBefore && /would write\s+bin\/check/.test(r.stdout), r.stdout + r.stderr);
 
 r = run();

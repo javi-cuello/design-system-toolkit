@@ -18,7 +18,7 @@ function readRepoConfig(repo) {
   const file = path.join(repo, FILE);
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
-    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return { missing: true, file, error: `no ${FILE} in ${repo}: a project repo carries one, and node tools/project-check/init.mjs in it writes one` };
+    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return { missing: true, file, error: `no ${FILE} in ${repo}: a project repo carries one, and node tools/project-check/init.mjs --repo ${repo} writes one` };
     return { file, error: `${file} cannot be read: ${e.message}` };
   }
   let config;
