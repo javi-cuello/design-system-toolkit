@@ -1390,6 +1390,25 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const odd = await wr.walk(thrown, 1);
   ok("…a remote flag Figma refuses is said, the instance left as overrides make it", !("children" in odd) && wr.said().some((x) => x.name === "Odd" && /not readable/.test(x.reason)), JSON.stringify(wr.said()));
 }
+{ // 0.130.0: an instance holding a nested instance of another variant than its main's copy is walked inside, no override
+  // listing it: Figma lists such a switch in no `overrides` (figma-fact:nested-variant-not-in-overrides), and the walk
+  // read a multi-select dropdown's menu with its main's single-select items
+  const single = { type: "COMPONENT", name: "Type=Single", id: "5:1", parent: null, key: "ks", componentPropertyDefinitions: {} };
+  const multi = { type: "COMPONENT", name: "Type=Multi", id: "5:2", parent: null, key: "km", componentPropertyDefinitions: {} };
+  const at = (b, id, name, type, children = []) => ({ ...box(name, type, children), id });
+  const itemOf = (id, m) => ({ ...at(box, id, "Item", "INSTANCE", [at(box, id + ";1:1", "Check", "FRAME")]), getMainComponentAsync: async () => m, overrides: [], exposedInstances: [], componentProperties: {} });
+  // the menu's main: a list frame holding two items of the single-select variant
+  const menuMain = { ...at(box, "6:1", "Menu", "COMPONENT", [at(box, "6:2", "List", "FRAME", [itemOf("6:3", single), itemOf("6:4", single)])]), parent: null, key: "kmenu", componentPropertyDefinitions: {} };
+  const menu = (second) => ({ ...at(box, "7:1", "Menu", "INSTANCE", [at(box, "I7:1;6:2", "List", "FRAME", [itemOf("I7:1;6:3", single), itemOf("I7:1;6:4", second)])]),
+    getMainComponentAsync: async () => menuMain, overrides: [], exposedInstances: [], componentProperties: {} });
+  const [swapped, same] = [await walk(menu(multi), 1), await walk(menu(single), 1)];
+  // covers walk: nested-instance
+  ok("an instance whose nested item is another variant than its main's copy is walked inside, no override listing it", Array.isArray(swapped.children) && swapped.children[0].children[1].instanceOf === "Type=Multi" && !("overrides" in swapped), JSON.stringify(swapped));
+  ok("…one whose nested items are its main's own variants walks nothing", !("children" in same), JSON.stringify(same));
+  // (a nested instance with no counterpart in the main, a slot's content, is not compared)
+  const slotted = { ...menu(single), children: [at(box, "I7:1;6:2", "List", "FRAME", [itemOf("I7:1;6:3", single), itemOf("9:9", multi)])] };
+  ok("…nor one whose other-variant item has no counterpart in the main", !("children" in await walk(slotted, 1)));
+}
 { // a vector whose corners differ reads its radius as mixed, and has no per-corner fields: each vertex's own radius is
   // recorded from its vector network, by its place, so a drawing rounds the same corners (an arrow's tip, 0.107.0)
   const net = { vertices: [{ x: 7.5, y: 0, cornerRadius: 2 }, { x: 15, y: 9, cornerRadius: 0 }, { x: 0, y: 9 }], segments: [], regions: [] };

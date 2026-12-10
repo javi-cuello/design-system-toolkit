@@ -605,6 +605,18 @@ test('a walk release\'s arrival: an instance flipping several booleans (0.121.0)
   assert.ok(!quiet(of('0.120.0', row(30, ['fills'])), of('0.121.0', row(40, ['fills']))), 'an overridden instance walked before still says its change');
 });
 
+// 2026-12-10: 0.130.0 walks inside an instance holding a nested instance of another variant than its main's copy, which no
+// override lists; a 0.129 snapshot re-taken by 0.130.0 says none of its layers as added
+test('a walk release\'s arrival: an instance holding another variant than its main\'s copy (0.130.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const menu = (kids, ov) => ({ name: 'Menu', type: 'INSTANCE', w: 200, h: 80, instanceOf: 'Menu', ...(ov && { overrides: ov }), ...(kids && { children: [{ name: 'Item', type: 'INSTANCE', instanceOf: 'Item / Type=Multi', w: 200, h: kids }] }) });
+  const of = (plugin, r) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { dropdown: compact({ name: 'Dropdown', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 200, h: 120, children: [r] }] }) } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('dropdown'); };
+  assert.ok(quiet(of('0.129.0', menu()), of('0.130.0', menu(40))), 'layers first recorded by 0.130.0 are no change from 0.129.0');
+  assert.ok(!quiet(of('0.130.0', menu()), of('0.130.0', menu(40))), 'between two 0.130.0 snapshots they are one');
+  assert.ok(!quiet(of('0.129.0', menu(30, ['fills'])), of('0.130.0', menu(40, ['fills']))), 'an overridden instance walked before still says its change');
+});
+
 // 2026-12-08: 0.124.0 walks inside an instance whose main lives in another library, override or none; a 0.123 snapshot
 // re-taken by 0.124.0 says none of its layers as added
 test('a walk release\'s arrival: an instance of another library\'s component (0.124.0)', () => {

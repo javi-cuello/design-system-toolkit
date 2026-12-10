@@ -66,7 +66,11 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     if (!c) return null;
     const set = c.componentSetId && componentSets[c.componentSetId];
     const sv = set ? { id: c.componentSetId, type: 'COMPONENT_SET', name: set.name, key: set.key, parent: null, remote: !!set.remote } : null;
-    return { id, type: 'COMPONENT', name: c.name, key: c.key, parent: sv, remote: !!c.remote };
+    const o = { id, type: 'COMPONENT', name: c.name, key: c.key, parent: sv, remote: !!c.remote };
+    // (its own layers, where the walk asks a nested instance's counterpart in it (code.js swappedInside): the component's
+    // node where the read holds it, else refused, as REST gives an instance's main by id alone)
+    Object.defineProperty(o, 'children', { enumerable: false, get: () => { const own = byId.get(id); if (own && own.children) return own.children; say(`a component's own layers REST was not asked for (${c.name}): a nested instance's variant against its main's copy unread`); return []; } });
+    return o;
   };
   const styleOf = (id) => (styles[id] ? { id, name: styles[id].name, type: styles[id].styleType } : null);
   const paintsOf = (list, at) => (list || []).map((p) => {

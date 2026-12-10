@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.130.0] - 2026-12-10
+### Fixed
+- **An instance holding a nested instance of another component than its main's copy (a variant switched on it, or a swap) is walked inside, override or none.** Figma lists that change in no instance's `overrides`, the enclosing ones' or its own (figma-fact:nested-variant-not-in-overrides), so the instance was read as its main's layers, the copy's variant in place of the one it holds: one library's multi-select dropdown read with its menu's single-select items, in the library and in its drawing alike. Each shown instance inside, at any depth, is held to the layer its address names in the main; one with no layer there (a slot's content) is not compared. Asked only where nothing else opens the instance. Over REST the main's own layers are not given, so such a reading is refused and read through the plugin. A snapshot taken before records these instances bare until it is retaken; the change log takes their first arrival out (store.cjs ARRIVAL `swapped`).
+
 ## [0.129.0] - 2026-12-10
 ### Fixed
 - **A reader of a drawing can hand in the collections the library's own component sets modes on (`const MODE_COPIES = [ids]`), and a mode the drawing holds on another version of one of them is named by them.** Figma keeps a mode it is asked to set on a version of a remote collection of its own choosing, one that may hold no mode of that id; where the drawing's walk met no other version, the mode read as none (one library's Link icon, its "link" mode kept on a version of two modes, 3 rows). The library's own walk is unchanged.

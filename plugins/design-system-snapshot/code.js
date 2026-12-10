@@ -1,4 +1,4 @@
-// Design system snapshot — v0.129.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.130.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1194,7 +1194,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.129.0';
+const VERSION = '0.130.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1312,6 +1312,36 @@ async function overridesOf(n) {
   }
   const ids = [...by.keys()].sort((a, b) => (a === self ? -1 : b === self ? 1 : a < b ? -1 : a > b ? 1 : 0));
   return { id: self, list: ids.map((id) => ({ id, overriddenFields: [.../** @type {Set<string>} */ (by.get(id))].sort() })), cp };
+}
+
+/* Whether an instance holds a nested instance of another component than its counterpart in the instance's main `mc` (a
+   variant switched on it, or a swap): Figma lists no such change in any instance's `overrides`, the enclosing ones' or
+   its own (figma-fact:nested-variant-not-in-overrides), so an instance read through its overrides alone was its main's
+   layers, the counterpart's variant in place of the one it holds (one library's multi-select dropdown read with its
+   menu's single-select items, both in the library and in its drawing, 2026-12-10). Each shown instance below `n`, at
+   any depth, against the layer its address names in `mc` (`I<n>;<a>;<b>` → `I<a>;<b>`, ownLayer); one with no
+   counterpart there (a slot's content) is not compared. */
+/** @param {any} n @param {any} mc */
+async function swappedInside(n, mc) {
+  if (!mc || typeof n.id !== 'string') return false;
+  const pre = (n.id.startsWith('I') ? n.id : 'I' + n.id) + ';';
+  /** @type {Map<string, string | null>} */ const mains = new Map();
+  const mainOf = async (/** @type {any} */ x) => {
+    if (!mains.has(x.id)) { const m = await bounded('main component', x.id, () => timed('main', x.getMainComponentAsync())); mains.set(x.id, m ? m.id : null); }
+    return mains.get(x.id);
+  };
+  /** @param {any} x */
+  const inside = async (x) => {
+    for (const c of ('children' in x && kidsOf(x)) || []) {
+      if (c.type === 'INSTANCE' && typeof c.id === 'string' && c.id.startsWith(pre)) {
+        const rest = c.id.slice(pre.length).split(';'), cp = ownLayer(mc, rest.length === 1 ? rest[0] : 'I' + rest.join(';'));
+        if (cp && cp.type === 'INSTANCE') { const [a, b] = [await mainOf(c), await mainOf(cp)]; if (a && b && a !== b) return true; }
+      }
+      if (await inside(c)) return true;
+    }
+    return false;
+  };
+  return inside(n);
 }
 
 /* Annotation categories by id, read once a run: a note names its category
@@ -1755,9 +1785,12 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // want of an override: the library's holds one a drawing never made (a same-value one Figma still lists), and its
     // layers read as none on the drawn side alone (a menu's list items and a form's checkboxes, 2026-12-09)
     const asLibrary = !!(wholeAt && wholeAt.has(treeName) && wholeAt.get(treeName).has(trail.join('.')));
-    const forForeign = foreign && !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary);
+    // An instance holding a nested instance of another component than its main's copy there is walked too: Figma lists
+    // that change in no `overrides` (swappedInside). Asked only where nothing else opens it.
+    const swapped = !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary) && depth < 12 && await swappedInside(n, mc);
+    const forForeign = foreign && !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary || swapped);
     if (forForeign && foreignLeft <= 0) { const name = componentName(owner); if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: `another library's component left bare: the run's ${FOREIGN_BUDGET} layers inside such instances were spent` }); }
-    else if ((overrides.length || walkWhole || exposing || flips > 1 || foreign || asLibrary) && depth < 12) {
+    else if ((overrides.length || walkWhole || exposing || flips > 1 || foreign || asLibrary || swapped) && depth < 12) {
       // (`overrides` said wherever the library's instance says it, even of none the drawing has: it is what a reader tells an instance read through its overrides by)
       if (overrides.length || walkWhole || asLibrary) o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
       const kids = [];
