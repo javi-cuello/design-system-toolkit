@@ -682,6 +682,7 @@ tools/component-contract/test-figma-facts.mjs                    -
 tools/component-contract/test-forced-colors.mjs                  chrome
 tools/component-contract/test-from-code.mjs                      chrome,lockdir
 tools/component-contract/test-geometry.mjs                       -
+tools/component-contract/test-gone-code.mjs                      -
 tools/component-contract/test-lend.mjs                           -
 tools/component-contract/test-looks.mjs                          -
 tools/component-contract/test-mutate.mjs                         -

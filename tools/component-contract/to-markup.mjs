@@ -13,6 +13,10 @@
  *   node tools/component-contract/to-markup.mjs --project <label> [--framework react|web-components|kirby] [component…]
  *   node tools/component-contract/to-markup.mjs --project <label> --contract <file> [--platform <p>]
  *   node tools/component-contract/to-markup.mjs --repo <dir> [component…]
+ *   node tools/component-contract/to-markup.mjs --project <label> --check   writes nothing: fails on a generated file that differs, and on anything left where Figma renamed or deleted a component
+ *
+ * A folder whose component Figma renamed or deleted (store.cjs goneFolders) generates nothing: a write removes the
+ * files there that carry the banner and names each one written by hand with its fix, never touching it.
  *
  * Where: the repo's `paths.components`, one folder per component, beside its spec: `<folder>.tsx` (React) or
  * `<folder>.js` (a function that builds the markup, through the one `dom.js` the folder above holds), `parity.mjs`,
@@ -1814,6 +1818,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const args = process.argv.slice(2);
   const flag = (k) => { const i = args.indexOf(`--${k}`); return i < 0 ? null : args.splice(i, 2)[1]; };
   const label = flag('project'), repoFlag = flag('repo'), contractFlag = flag('contract'), platform = flag('platform'), fwFlag = flag('framework');
+  const check = args.includes('--check');
   const fail = (why) => { console.error(`to-markup: ${why}`); process.exit(2); };
   if (!label && !repoFlag) fail('--project <label> or --repo <dir>');
   let where;
@@ -1835,22 +1840,58 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const dir = where.paths.components;
   const { of } = officials(where);
   const settingsOf = require('../snapshot/projects.cjs').librarySettingsFor(dir);
-  const stored = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => fs.existsSync(path.join(dir, f, 'contract.json'))).sort() : [];
+  // a folder the store kept for the code beside it, though the library no longer has its component (store.cjs
+  // goneFolders): nothing is generated from it, what was generated there goes, and what was written by hand is named
+  const STORE = require('../snapshot/store.cjs'), gone = new Map(STORE.goneFolders(where.paths).map((g) => [g.folder, g.to]));
+  const stored = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !gone.has(f) && fs.existsSync(path.join(dir, f, 'contract.json'))).sort() : [];
   const library = {}, folderOf = {};
   for (const f of stored) { const x = of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f); x.folder ||= f; library[x.component] = x; folderOf[f] = x; }
   const draft = contractFlag && JSON.parse(fs.readFileSync(path.resolve(contractFlag), 'utf8'));
   const only = args.filter((a) => !a.startsWith('--'));
   // (a draft, read by no loader, under the settings of the folder the store would give it)
   const jobs = draft ? [((f) => [f, require('../snapshot/projects.cjs').recordSettings(draft, settingsOf(f))])(require('../snapshot/store.cjs').folderOf(draft.component, platform))] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
+  // what is in a gone folder besides the store's own record: generated (ours, by the banner) or the project's
+  const rel = (f) => path.relative(where.repo, f);
+  const generated = (f) => fs.readFileSync(f, 'utf8').includes(BANNER);
+  const leftIn = (g) => fs.readdirSync(path.join(dir, g), { recursive: true }).map((f) => path.join(dir, g, f))
+    .filter((f) => fs.statSync(f).isFile() && !['figma.json', 'contract.json'].includes(path.relative(path.join(dir, g), f)));
+  const fate = (g) => (gone.get(g) ? `its component is renamed, now ${gone.get(g)}` : 'its component is deleted from the library');
+  const fix = (g) => (gone.get(g) ? `move it into ${rel(path.join(dir, gone.get(g)))}` : 'delete it');
+  const left = only.length || draft ? [] : [...gone.keys()].flatMap((g) => leftIn(g).map((f) => ({ g, f, ours: generated(f) })));
+  const leftSaid = ({ g, f, ours }) => (ours ? `${rel(f)} was generated and ${fate(g)}: to-markup removes it` : `${rel(f)} is hand-written and ${fate(g)}: ${fix(g)}`);
+  // --check reads only: red on a generated file that differs from what its contract generates now, and on anything
+  // left in a gone folder (code-standard rule 23)
+  if (check) {
+    const stale = [];
+    try {
+      for (const [folder, c] of jobs) {
+        const into = path.join(dir, folder);
+        const sheet = where.paths.componentStyles && path.relative(into, path.join(where.paths.componentStyles, `${folder}.css`));
+        const files = filesFor(c, folder, { framework, naming, library, platform: c.platform || platform, stylesheet: sheet && (sheet.startsWith('.') ? sheet : `./${sheet}`), storybook, settings: settingsOf(folder), settingsOf });
+        for (const [f, body] of Object.entries(files)) { const file = path.join(into, f); if (fs.existsSync(file) && generated(file) && fs.readFileSync(file, 'utf8') !== body) stale.push(`${rel(file)} differs from what the contract generates`); }
+      }
+    } catch (e) { fail(e.message); }
+    const problems = [...stale, ...left.map(leftSaid)];
+    if (problems.length) { console.error(`to-markup: ${problems.join('; ')} (code-standard rule 23)`); process.exit(1); }
+    console.log(`to-markup: ${jobs.length} component(s) match their contracts, ${framework}`);
+    process.exit(0);
+  }
   // every run writes the project's markup and stories: refused from a toolkit branch (shared/trial.cjs)
   require('../shared/trial.cjs').refuseProjectWrite(where);
   let wrote = 0, kept = 0;
   const write = (file, body) => {
     // the project's own file (one never generated, or one whose banner was taken out) is never written over
-    if (fs.existsSync(file) && !fs.readFileSync(file, 'utf8').includes(BANNER)) { kept++; console.log(`kept  ${path.relative(where.repo, file)}: the project's own`); return; }
+    if (fs.existsSync(file) && !generated(file)) { kept++; console.log(`kept  ${rel(file)}: the project's own`); return; }
     fs.writeFileSync(file, body);
     wrote++;
   };
+  // a gone folder: what was generated there removed, what was written by hand named and kept; a folder left with only
+  // the store's record goes by the store's own rule (pruneSpecs), as the next snapshot would take it
+  let removed = 0;
+  for (const x of left) {
+    if (x.ours) { fs.rmSync(x.f); removed++; console.log(`removed ${rel(x.f)}: ${fate(x.g)}`); } else { kept++; console.log(`kept  ${leftSaid(x)}`); }
+  }
+  if (gone.size && !only.length && !draft) STORE.pruneSpecs(dir, new Set(fs.readdirSync(dir).filter((d) => !gone.has(d))));
   try {
     for (const [folder, c] of jobs) {
       if (!folder) fail(`${c.component}: its name makes no folder`);
@@ -1862,6 +1903,6 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     }
     if (framework === 'web-components' && jobs.length) write(path.join(dir, 'dom.js'), DOM);
   } catch (e) { fail(e.message); }
-  console.log(`to-markup: ${wrote} file(s) written, ${kept} kept, ${framework}`);
+  console.log(`to-markup: ${wrote} file(s) written, ${removed ? `${removed} removed, ` : ''}${kept} kept, ${framework}`);
   if (framework === 'react' && storybookNotice) console.log(`to-markup: ${storybookNotice}`);
 }

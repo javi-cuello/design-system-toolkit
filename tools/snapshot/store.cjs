@@ -1274,6 +1274,24 @@ function pruneSpecs(dir, keep) {
   return out;
 }
 
+/**
+ * The folders pruneSpecs kept (code beside the spec) whose component the library no longer has: the index lists no
+ * such folder. Each comes with where its component is now, `to`: the folder the index lists whose spec carries the
+ * same identity (its Figma key, else its node id, as pairComponents pairs a rename), or null where none does (it was
+ * deleted). What the generators read to remove their own files there and name the rest (to-code, to-markup). A store
+ * with no index judges nothing.
+ */
+function goneFolders(P) {
+  const index = readJson(P.index, null);
+  if (!index || !index.components || !fs.existsSync(P.components)) return [];
+  const idOf = (d) => { const f = readJson(path.join(P.components, d, 'figma.json'), null); return f && (f.key || f.id) || null; };
+  const live = new Map();
+  for (const d of Object.keys(index.components)) { const id = idOf(d); if (id && !live.has(id)) live.set(id, d); }
+  return fs.readdirSync(P.components).sort()
+    .filter((d) => !(d in index.components) && fs.existsSync(path.join(P.components, d, 'figma.json')))
+    .map((d) => ({ folder: d, to: live.get(idOf(d)) || null }));
+}
+
 /* A stable digest, so a snapshot whose content did not move keeps its stamp. */
 const hashOf = (text) => { let h = 5381; for (const c of text) h = (h * 33 + c.charCodeAt(0)) >>> 0; return h.toString(16); };
 // currentColor, so a glyph takes the colour of the text it sits in; each
@@ -1448,7 +1466,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   say('components', changed.length ? `${changed.length} changed — ${changed.join(', ')}` : 'none changed', [
     ...held.map((d) => `${d} kept from the last snapshot — Figma could not read it this time`),
     ...pruned.removed.map((d) => `${d} is no longer in the library — its spec removed (nothing was built on it)`),
-    ...pruned.kept.map((d) => `the library no longer has "${d}", and there is code beside its spec — left alone. A renamed component? Move the code to the new folder; a dropped one? Delete it.`),
+    ...pruned.kept.map((d) => `the library no longer has "${d}", and there is code beside its spec — left alone. to-code and to-markup remove what they generated for it (goneFolders) and their --check names the rest: a renamed component's code moves to its new folder, a dropped one's is deleted.`),
     ...noContract.map((m) => `no contract derived — ${m}`),
   ]);
   if (clash.length) say('warning', `${clash.length} component(s) share a folder with another of this file's; the first is kept`, clash);
@@ -1877,4 +1895,4 @@ function iconComponents(tokens) {
   return { icons: out, unplaced };
 }
 
-module.exports = { ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
+module.exports = { ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };

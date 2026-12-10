@@ -22,10 +22,12 @@ In use. The snapshot router writes a contract beside every stored spec on each l
 # projects root needs that TOOLKIT_PROJECTS_ROOT: without it, write.cjs refuses and names it
 node tools/component-contract/write.cjs <components dir> [--only <folder>…]
 
-# from the contract to code: stylesheets, then markup and stories
+# from the contract to code: stylesheets, then markup and stories; a component Figma renamed or deleted has its
+# generated files removed (a renamed one's written under its new name), and --check names the hand-written ones left
 node tools/component-contract/to-code.mjs --project <label> [component…]
 node tools/component-contract/to-code.mjs --project <label> --check
 node tools/component-contract/to-markup.mjs --project <label> --framework react
+node tools/component-contract/to-markup.mjs --project <label> --check
 
 # from code back to a contract, and back into Figma
 node tools/component-contract/from-code.mjs --project <label> <component>

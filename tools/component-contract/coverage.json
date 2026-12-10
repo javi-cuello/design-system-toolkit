@@ -1592,14 +1592,6 @@
   },
   {
    "date": "2026-12-05",
-   "reason": "stage S1: code is silent when Figma renames or deletes a component: the old generated code, markup and stories stay, and no test reads that",
-   "cells": [
-    "figma:rename-code",
-    "figma:delete-code"
-   ]
-  },
-  {
-   "date": "2026-12-05",
    "reason": "stage S1: no test drives a re-snapshot of a changed library through to the contracts and the code it feeds",
    "cells": [
     "library:update"
@@ -1687,6 +1679,18 @@
   }
  ],
  "scenarios": {
+  "figma:rename-code": {
+   "rule": "code-standard rule 58",
+   "test": "tools/component-contract/test-gone-code.mjs \"a component renamed in Figma: its generated code moves to the new name, hand-written code is named with its fix\"",
+   "measure": "node tools/component-contract/test-gone-code.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-gone-code.mjs"
+  },
+  "figma:delete-code": {
+   "rule": "code-standard rule 58",
+   "test": "tools/component-contract/test-gone-code.mjs \"a component deleted in Figma: its generated code goes, hand-written code is named, not touched\"",
+   "measure": "node tools/component-contract/test-gone-code.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-gone-code.mjs"
+  },
   "source:default-contract": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"the contract is the source by default\"",

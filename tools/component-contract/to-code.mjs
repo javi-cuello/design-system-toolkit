@@ -15,6 +15,8 @@
  *   node tools/component-contract/to-code.mjs --project <label> --contract <file> [--platform <p>]  one contract not stored yet (the contract editor's Push to code), its sheet a draft's: never over another, never removed
  *
  * Where: the repo's snapshot.config.json `paths.componentStyles` (one `<folder>.css` per component), else `--out`.
+ * A component Figma renamed or deleted (store.cjs goneFolders) generates no sheet: a write removes the one generated
+ * before, and a sheet of its name written by hand is kept and named, --check failing on it with its fix.
  * Names: `styles.naming` there — `{ kind: 'class', prefix, part }` gives `.ds-chip` and `.ds-chip__label`,
  * `{ kind: 'element', prefix }` gives `ds-chip` and `[data-part="label"]` — and the token build's for tokens
  * (`tools/tokens/names.mjs`, the text style's fields from build-tokens' `textStyleFields`).
@@ -2127,7 +2129,10 @@ if (isMain) {
   const out = outFlag ? path.resolve(outFlag) : where.paths.componentStyles;
   if (!out) { console.error(`to-code: no paths.componentStyles in ${path.join(where.repo, 'snapshot.config.json')}, and no --out`); process.exit(2); }
   const dir = where.paths.components;
-  const folders = draft ? only : fs.readdirSync(dir).filter((f) => fs.existsSync(path.join(dir, f, 'contract.json')) && (!only.length || only.includes(f))).sort();
+  // a folder the store kept for the code beside it, though the library no longer has its component (store.cjs
+  // goneFolders): no sheet is generated from it, the one generated before goes, and one written by hand is named
+  const gone = new Map(require('../snapshot/store.cjs').goneFolders(where.paths).map((g) => [g.folder, g.to]));
+  const folders = draft ? only : fs.readdirSync(dir).filter((f) => !gone.has(f) && fs.existsSync(path.join(dir, f, 'contract.json')) && (!only.length || only.includes(f))).sort();
   const files = new Map();
   let broken = 0;
   // the official contract: Figma's reading, or the project's own where it takes the contract as its source
@@ -2137,7 +2142,7 @@ if (isMain) {
   // the store by name, in folder order, as to-markup's own run gives it to the markup: every question of a placed
   // instance the sheet asks is the markup's own, of the same library (toCss)
   const library = {};
-  for (const d of fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []) {
+  for (const d of fs.existsSync(dir) ? fs.readdirSync(dir).sort().filter((x) => !gone.has(x)) : []) {
     try { const x = of(JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8')), d); x.folder ||= d; library[x.component] = x; } catch { /* not a component */ }
   }
   const mains = heldOf(library, settingsOf);
@@ -2154,10 +2159,16 @@ if (isMain) {
   }
   // a write replaces only what it wrote (code-standard rule 58): its own files, known by the banner
   const ours = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith('.css') && fs.readFileSync(path.join(d, x), 'utf8').includes(BANNER)) : []);
+  // what became of a sheet's component the library no longer has, and what to do with the sheet
+  const fate = (x) => { const to = gone.get(x.slice(0, -4)); return to ? `its component is renamed, now ${to}` : 'its component is deleted from the library'; };
+  const fix = (x) => { const to = gone.get(x.slice(0, -4)); return to ? `move what it holds into ${to}.css` : 'delete it'; };
+  // a sheet written by hand for a component the library no longer has: never removed, named with its fix
+  const orphans = only.length ? [] : [...gone.keys()].map((g) => `${g}.css`).filter((x) => fs.existsSync(path.join(out, x)) && !fs.readFileSync(path.join(out, x), 'utf8').includes(BANNER) && !fs.readFileSync(path.join(out, x), 'utf8').includes(DRAFT));
+  const orphanSaid = (x) => `${x} is hand-written and ${fate(x)}: ${fix(x)}`;
   if (check) {
     const stale = [...files].filter(([f, body]) => !fs.existsSync(path.join(out, f)) || fs.readFileSync(path.join(out, f), 'utf8') !== body).map(([f]) => f);
-    const gone = only.length ? [] : ours(out).filter((x) => !files.has(x));
-    if (stale.length || gone.length) { console.error(`to-code: ${[...stale.map((f) => `${f} differs from what the contract generates`), ...gone.map((f) => `${f} has no contract`)].join('; ')} (code-standard rule 23)`); process.exit(1); }
+    const left = only.length ? [] : ours(out).filter((x) => !files.has(x));
+    if (stale.length || left.length || orphans.length) { console.error(`to-code: ${[...stale.map((f) => `${f} differs from what the contract generates`), ...left.map((f) => (gone.has(f.slice(0, -4)) ? `${f} was generated and ${fate(f)}: to-code removes it` : `${f} has no contract`)), ...orphans.map(orphanSaid)].join('; ')} (code-standard rule 23)`); process.exit(1); }
     console.log(`to-code: ${files.size} stylesheet(s) match their contracts`);
   } else {
     // a toolkit branch writes no real project's sheets (shared/trial.cjs); --check only reads
@@ -2166,8 +2177,9 @@ if (isMain) {
     // a draft never replaces a sheet it did not write: one generated, or written by hand
     const taken = draft && [...files.keys()].find((f) => fs.existsSync(path.join(out, f)) && !fs.readFileSync(path.join(out, f), 'utf8').includes(DRAFT));
     if (taken) { console.error(`to-code: ${taken} is there already, and not a draft's: rename the draft, or change the component where it is made`); process.exit(1); }
-    if (!only.length) for (const x of ours(out)) if (!files.has(x)) fs.rmSync(path.join(out, x));
+    if (!only.length) for (const x of ours(out)) if (!files.has(x)) { fs.rmSync(path.join(out, x)); if (gone.has(x.slice(0, -4))) console.log(`removed ${x}: ${fate(x)}`); }
     for (const [f, body] of files) fs.writeFileSync(path.join(out, f), body);
+    for (const x of orphans) console.log(`kept  ${orphanSaid(x)}`);
     const home = path.relative(os.homedir(), out);
     console.log(`to-code: ${files.size} stylesheet(s) in ${home.startsWith('..') ? out : `~/${home}`}`);
   }
