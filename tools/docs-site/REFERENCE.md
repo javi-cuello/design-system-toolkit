@@ -134,7 +134,7 @@ it as static assets at `<name>-docs.<account>.workers.dev` (Cloudflare folded
 Pages into Workers; wrangler 4.138's Pages commands no longer deploy a folder),
 at a domain root since the engine sets no base path.
 
-- It needs `npx wrangler login` once.
+- It needs `npx wrangler login --device` once.
 - It refuses without one of the two flags, so who may read a site is decided when it is published.
 - `--password` puts `tools/docs-site/deploy/password.js` in front, the browser's sign-in box asking for the Worker's secret `PASSWORD`; until it is set (`npx wrangler secret put PASSWORD --name <name>-docs`) the site serves nothing.
 - A project whose context document's `project` block says `"publish": "password"` or `"public"` is redeployed by the dashboard service after every build; otherwise run it by hand.

@@ -90,7 +90,7 @@ Options: `--if-owed` (what the daily launch agent passes), `--dry-run` (everythi
 
 ### bin/deploy
 
-`bin/deploy <project> --public` or `--password` publishes a project's built docs site to Cloudflare ([tools/docs-site](../tools/docs-site/README.md)). It needs `npx wrangler login` once.
+`bin/deploy <project> --public` or `--password` publishes a project's built docs site to Cloudflare ([tools/docs-site](../tools/docs-site/README.md)). It needs `npx wrangler login --device` once.
 
 ### bin/set-key
 

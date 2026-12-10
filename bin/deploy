@@ -12,7 +12,7 @@
 # --password serves nothing until the password is set, once per project:
 #   npx wrangler secret put PASSWORD --name <project>-docs
 #
-# Needs `npx wrangler login` once. The published Audits page is read-only:
+# Needs `npx wrangler login --device` once (the plain login waits two minutes on localhost:8976 and timed out under Safari, 2026-12-10). The published Audits page is read-only:
 # with no dashboard service behind it, it shows the record it was built with.
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"

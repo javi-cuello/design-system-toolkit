@@ -9,7 +9,7 @@ bin/check            # everything
 bin/check --quick    # the standards, the scanners and the cheap install suites: about two minutes
 ```
 
-Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler login` once.
+Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler login --device` once.
 
 ## The commands
 
