@@ -1,4 +1,6 @@
-# Eval cases — type-scale (v1.2.3)
+# Eval cases — type-scale (v1.2.4)
+
+**Walked: 2026-12-10 for 1.2.4** — one *Open:* line added under *Known limitations*; no step, default or output changed, so every case read against it still holds.
 
 **Walked: 2026-12-04 for 1.2.3** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
 

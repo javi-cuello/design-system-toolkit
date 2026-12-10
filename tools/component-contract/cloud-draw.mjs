@@ -404,7 +404,13 @@ export function serveBroker({ s = stream(), listen = 0, say = (l) => process.std
   // (what its turns cost, for the run's own line: GET /spent)
   const spent = { turns: 0, cost: 0, ms: 0, chars: 0 };
   const server = http.createServer((q, r) => {
+    // only this machine's own runs: a page elsewhere that points its name here (DNS rebinding) is refused, and so is
+    // any browser request (a browser always sends Origin on a POST, `null` included; brokered() sends none), since a
+    // turn runs its calls' code in the cloud session
+    if (!/^(127\.0\.0\.1|localhost):\d+$/.test(q.headers.host || '')) { r.writeHead(421).end(); return; }
+    if (q.headers.origin !== undefined) { r.writeHead(403).end(); return; }
     if (q.method === 'GET' && q.url === '/spent') { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(spent)); return; }
+    if (q.method !== 'POST' || q.url !== '/turn') { r.writeHead(404).end(); return; }
     let body = ''; q.on('data', (d) => { body += d; });
     q.on('end', () => {
       queue = queue.then(async () => {

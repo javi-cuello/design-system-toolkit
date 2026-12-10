@@ -4,7 +4,7 @@
 # a thing anybody can do rather than a list to remember — and the pre-push
 # hook runs it, so a push cannot carry a red toolkit.
 #
-#   bin/check            everything (about six minutes)
+#   bin/check            everything (15 to 25 minutes, as the usage line says; about 27 with the readings gate, 2026-12-09)
 #   bin/check --quick    the standards, the scanners and three cheap suites (about two minutes, 2026-12-03)
 #   bin/check --no-fix   heal nothing: read only
 #   bin/check --serial   one step at a time, as before the scheduler
@@ -664,6 +664,7 @@ skills/type-scale/tests/test-generate.mjs                        -
 tools/claude-hooks/test-gates.mjs                                -
 tools/claude-hooks/test-hooks.mjs                                -
 tools/claude-hooks/test-knowledge-read.mjs                       -
+tools/claude-hooks/test-owners.mjs                               -
 tools/claude-hooks/test-reports.mjs                              tree
 tools/claude-hooks/test-standards-read.mjs                       -
 tools/claude-hooks/test-state.mjs                                tree
@@ -802,6 +803,7 @@ tools/snapshot/test-changes.cjs                                  -
 tools/snapshot/test-check-specs.cjs                              -
 tools/snapshot/test-graph.cjs                                    -
 tools/snapshot/test-guidance.cjs                                 -
+tools/snapshot/test-main-root.cjs                                -
 tools/snapshot/test-mcp.mjs                                      -
 tools/snapshot/test-payload.mjs                                  -
 tools/snapshot/test-recipes.mjs                                  -
@@ -830,6 +832,7 @@ tools/toolkit-check/test-conflict-markers.mjs                    -
 tools/toolkit-check/test-content-is-data.mjs                     -
 tools/toolkit-check/test-dependabot.mjs                          -
 tools/toolkit-check/test-leftovers.mjs                           -
+tools/toolkit-check/test-local-servers.mjs                       -
 tools/toolkit-check/test-main-guards.mjs                         -
 tools/toolkit-check/test-missing-input.mjs                       -
 tools/toolkit-check/test-owned-check.mjs                         -
@@ -839,7 +842,7 @@ tools/toolkit-check/test-readability.mjs                         -
 tools/toolkit-check/test-readmes.mjs                             -
 tools/toolkit-check/test-research-index.mjs                      -
 tools/toolkit-check/test-restated.mjs                            -
-tools/toolkit-check/test-review-run.mjs                          -
+tools/toolkit-check/test-review-run.mjs                          home:toolkit  # reads the project names on this machine, through projects.cjs, to hold unnamed to them
 tools/toolkit-check/test-sandbox-paste.mjs                       -
 tools/toolkit-check/test-twins.mjs                               -
 tools/ui-check/test-axe.mjs                                      chrome

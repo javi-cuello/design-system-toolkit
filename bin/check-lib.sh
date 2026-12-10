@@ -23,11 +23,21 @@ skip() {
   if [ -n "${CI:-}" ]; then bad "${1:-} (a skip is a failure in CI, where every suite is meant to run)"; return 0; fi
   echo "skip $(took)"; SKIPPED="${SKIPPED}${CUR}
 "; [ -n "${1:-}" ] && printf '%s\n' "$1" | sed 's/^/  /'; return 0; }
+# The skips, one line each, a project's step folded to its count: a step run per project is named "<step>: <label>"
+# (a label is one word, no space), and these closing lines are what a commit message quotes ("Tested: bin/check green,
+# 7 skipped: …"), where a project is never named (toolkit-standard §D 6). bin/review's run of 2026-12-09 was held for
+# a note quoting them. Each project's skip stays named on its own step line above.
+skips() {
+  printf '%s' "$SKIPPED" | awk -F': ' '
+    NF == 2 && $2 !~ / / { if (!($1 in n)) o[++k] = $1; n[$1]++; next }
+    { o[++k] = $0; plain[k] = 1 }
+    END { for (i = 1; i <= k; i++) if (plain[i]) print "  - " o[i]; else print "  - " o[i] ": " n[o[i]] (n[o[i]] > 1 ? " projects" : " project") " (each named above)" }'
+}
 # The last line of a green run: "green", or "green, N skipped:" and each skip.
 green() {
   if [ -z "$SKIPPED" ]; then echo "green${1:-}"; return; fi
   echo "green${1:-}, $(printf '%s' "$SKIPPED" | grep -c .) skipped (could not run here):"
-  printf '%s' "$SKIPPED" | sed 's/^/  - /'
+  skips
 }
 # A parallel run's FAILED and SKIPPED, from the scheduler's folder (tools/toolkit-check/check-parallel.mjs), given its
 # exit code. A scheduler that died is named as the failure: its steps' results cannot be trusted, and the summary
@@ -47,5 +57,5 @@ summary() {
   n=$(printf '%s' "$FAILED" | grep -c .)
   echo "== $n FAILED (detail above each):"
   printf '%s' "$FAILED" | sed 's/^/  - /'
-  [ -z "$SKIPPED" ] || { echo "   and $(printf '%s' "$SKIPPED" | grep -c .) skipped (could not run here):"; printf '%s' "$SKIPPED" | sed 's/^/  - /'; }
+  [ -z "$SKIPPED" ] || { echo "   and $(printf '%s' "$SKIPPED" | grep -c .) skipped (could not run here):"; skips; }
 }

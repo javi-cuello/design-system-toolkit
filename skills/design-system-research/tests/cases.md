@@ -276,7 +276,7 @@ Traced: 2026-11-11 for 3.2.0 — to `references/deep-mode-voice.md` §5 *Every m
 ## A27 · A guide names no customer, private project or person
 Fixture: a deep-mode guide whose worked case comes from a project the toolkit serves, with its product name, its package scope, a Figma file id from its audit path, the repo at a home path, and the maintainer's words quoted from a session.
 Assert: the guide names the project by a neutral description or a stand-in ("Project A", "a marketplace") used consistently through the piece; the package scope and file id become placeholders (`@project-a/…`, `<file-id>`); a toolkit file is cited by its repo path, never a home folder; what a session said is paraphrased with no verbatim quote and no private date; `bin/check`'s "no project is named in the toolkit" step is green.
-Negative: a project's name, a client's company, an email address, `/Users/<name>/` or `~/Projects/<label>`, or a quoted private prompt anywhere in the guide, its SVG text or its sources.
+Negative: a project's name, its owner's organisation, an email address, `/Users/<name>/` or `~/Projects/<label>`, or a quoted private prompt anywhere in the guide, its SVG text or its sources.
 Observed: 2026-11-13 — the research articles moved into the public repo named four projects, their ids and scopes, and quoted the maintainer from session memory; the person ruled: anonymise, keep public, and make sure it does not happen again.
 Traced: 2026-11-13 for 3.3.0 — to SKILL.md "A deep-mode guide is an article, not a store" and research/README.md; 2026-11-21 for 3.13.0 — that section of references/research-collection.md.
 

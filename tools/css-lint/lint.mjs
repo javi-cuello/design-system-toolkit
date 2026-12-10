@@ -376,8 +376,10 @@ export const presentationalAttrs = (source) => {
    light on a dark page. */
 export const colorSchemeMissing = (css) => {
   const text = blankComments(css);
-  const dark = /prefers-color-scheme:\s*dark|\[data-theme=["']?dark/i.test(text);
-  return dark && !/(^|[;{\s])color-scheme\s*:/.test(text);
+  const dark = /prefers-color-scheme:\s*dark|\[data-(?:theme|mode|color-scheme)=["']?dark/i.test(text);
+  // the declaration names dark (`light dark`, or `dark` where the dark colours are): `color-scheme: light` alone still
+  // paints the controls light on the dark page (review of 2026-12-10: any declaration passed)
+  return dark && !/(^|[;{\s])color-scheme\s*:[^;}]*\bdark\b/i.test(text);
 };
 
 /* Code-standard rule 39: a data attribute is global. A rule outside the components layer
@@ -411,6 +413,13 @@ export const hookCollisions = (css, { layer = 'components' } = {}) => {
    preventDefault in the same file is not mistaken for the click's. */
 export const modifiedClicks = (source) => {
   const text = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  // the navigations: an assignment, assign or replace, a router's push, history's own, a new window
+  const NAV = /location(\.href)?\s*=|location\.(assign|replace)\(|router\.push|navigate\(|history\.(push|replace)State\(|window\.open/;
+  // markup's own attribute, `onclick="…"`, is its quoted value (review of 2026-12-10: only onClick= and .onclick= were read)
+  for (const m of text.matchAll(/(?<![.\w])onclick\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    const v = m[1] ?? m[2];
+    if (/preventDefault\(\)|return false/.test(v) && NAV.test(v) && !/metaKey|ctrlKey|shiftKey|altKey|\.button\b/.test(v)) return true;
+  }
   for (const m of text.matchAll(/addEventListener\(\s*['"]click['"]|onClick\s*=|\.onclick\s*=/g)) {
     // addEventListener's own paren is already open: the handler ends where it closes
     const open = m[0].startsWith('addEventListener');
@@ -424,7 +433,7 @@ export const modifiedClicks = (source) => {
     // a named handler: its definition is the body that matters
     const named = body.match(/(?:click['"]\s*,\s*|onClick\s*=\s*\{\s*)([A-Za-z_$][\w$]*)\s*[)}]/) || body.match(/\.onclick\s*=\s*([A-Za-z_$][\w$]*)\s*(;|$)/);
     if (named) { const d = text.search(new RegExp(`(function\\s+${named[1]}\\b|(const|let|var)\\s+${named[1]}\\s*=)`)); if (d >= 0) body += text.slice(d, d + 600); }
-    if (/preventDefault\(\)/.test(body) && /location(\.href)?\s*=|location\.assign|router\.push|navigate\(|window\.open/.test(body) && !/metaKey|ctrlKey|shiftKey|altKey|\.button\b/.test(body)) return true;
+    if (/preventDefault\(\)/.test(body) && NAV.test(body) && !/metaKey|ctrlKey|shiftKey|altKey|\.button\b/.test(body)) return true;
   }
   return false;
 };

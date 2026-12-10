@@ -76,7 +76,11 @@ ok('code-standard rule 10: a presentational attribute is named on any element, w
 ok('code-standard rule 16: a sheet with a dark tier and no color-scheme is named; one that declares it, or has no dark tier, is not',
   L.colorSchemeMissing('@media (prefers-color-scheme: dark) { :root { --colour-x: #000 } }') === true
   && L.colorSchemeMissing('[data-theme="dark"] { --c: #000 } :root { color-scheme: light dark }') === false
-  && L.colorSchemeMissing(':root { --c: #fff } /* prefers-color-scheme: dark */') === false);
+  && L.colorSchemeMissing(':root { --c: #fff } /* prefers-color-scheme: dark */') === false
+  // (review of 2026-12-10) a declaration that names no dark is none, and a data-mode switch is a dark sheet too
+  && L.colorSchemeMissing(':root { color-scheme: light } @media (prefers-color-scheme: dark) { :root { --c: #000 } }') === true
+  && L.colorSchemeMissing(':root { color-scheme: light } [data-mode="dark"] { color-scheme: dark; --c: #000 }') === false
+  && L.colorSchemeMissing('[data-mode=dark] { --c: #000 }') === true);
 
 ok('code-standard rule 39: a page rule reaching a component\'s data attribute through a descendant combinator is named; a child combinator and an attribute no component uses are not',
   JSON.stringify(L.hookCollisions('@layer components { ds-field > [data-content] { a: b } } @layer layout { .modal [data-content] { padding: 2rem } .modal > [data-content] { a: b } .page [data-own] { a: b } #contact [data-sheet]>[data-content] { a: b } }'))
@@ -87,7 +91,13 @@ ok('code-standard rule 21: a click that cancels navigation and reads no modifier
   && L.modifiedClicks("row.addEventListener('click', (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); location.href = u })") === false
   && L.modifiedClicks("form.addEventListener('click', (e) => { e.preventDefault(); toggle() })") === false
   && L.modifiedClicks("el.addEventListener('cancel', (e) => { e.preventDefault(); router.push(u) });\n<div onClick={(e) => { if (e.target === x) router.push(u) }} />") === false
-  && L.modifiedClicks("<a onClick={(e) => { e.preventDefault(); router.push(href) }}>") === true);
+  && L.modifiedClicks("<a onClick={(e) => { e.preventDefault(); router.push(href) }}>") === true
+  // (review of 2026-12-10) replace and history's own are navigations, and markup's onclick attribute is a handler
+  && L.modifiedClicks("row.addEventListener('click', (e) => { e.preventDefault(); location.replace(u) })") === true
+  && L.modifiedClicks("row.addEventListener('click', (e) => { e.preventDefault(); history.pushState({}, '', u); render() })") === true
+  && L.modifiedClicks(`<tr onclick="event.preventDefault(); location.href='x'">`) === true
+  && L.modifiedClicks(`<tr onclick="if (event.metaKey) return; event.preventDefault(); location.href='x'">`) === false
+  && L.modifiedClicks(`<button onclick="toggle()">`) === false);
 
 ok('code-standard rule 9: a state spelled as a class or an attribute is named, and an ARIA or HTML name taken for a variant on a custom element; a pseudo-class, a real role and a native disabled are not',
   JSON.stringify(L.stateAsAttribute('.ds-b.is-hover { a: b } .ds-b[data-state="pressed"] { a: b } .ds-b:hover { a: b } .ds-b[data-variant="hover-card"] { a: b }')) === JSON.stringify(['.ds-b.is-hover', '.ds-b[data-state="pressed"]'])

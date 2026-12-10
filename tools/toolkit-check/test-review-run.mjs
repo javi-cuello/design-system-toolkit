@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AGENT_TOOLS, AGENT_DENIED, REVIEWER_TOOLS, brief, reviewerBrief, verdict, land, heldBranches, takeLock } from './review-run.mjs';
+import { AGENT_TOOLS, AGENT_DENIED, REVIEWER_TOOLS, brief, reviewerBrief, verdict, land, heldBranches, takeLock, unnamed } from './review-run.mjs';
 import { execFileSync } from 'node:child_process';
 import { skillCalled, cost } from './route-probe.mjs';
 
@@ -26,6 +26,26 @@ ok(/Never weaken a check, a test or a rule/.test(b), 'it may never loosen a chec
 ok(/review\/2026-11-12/.test(b) && /\$20/.test(b) && /route-probe\.mjs/.test(b), 'it names its branch, its cap and the one way to probe routing');
 
 ok(/No one reviews this branch after you/.test(b) && /smallest option that keeps every check, test and rule at least as strict/.test(b) && /list it as dropped/.test(b), 'the run decides for itself, never loosening: a choice takes the strictest small option, a loosening is dropped');
+{ // the brief names every shell command the run allows, from the one list (AGENT_TOOLS), so a subagent is told them
+  const shell = AGENT_TOOLS.filter((t) => t.startsWith('Bash(')).map((t) => t.slice(5, -1).replace(/:?\*$/, ''));
+  ok(shell.length > 5 && shell.every((c) => b.includes('`' + c + '`')), 'the brief lists every allowed shell command, read from AGENT_TOOLS');
+}
+// what the run commits never names a project: bin/check's skip lines and a hold's reason carry labels, and the run of
+// 2026-12-09 was held for a note that quoted them (the push and the reviewer refuse a name; nothing stopped the writing)
+ok(unnamed('  - stored specs: acme-web\n  - system MCP: Acme Web', '(acme[-_. ]web)') === '  - stored specs: a project\n  - system MCP: a project', 'a project name in a note is put out, case and separator aside');
+ok(unnamed('green', '') === 'green', 'with no projects on this machine the note is as written');
+ok(/withheld/.test(unnamed('  - stored specs: acme-web', null)) && !/acme/.test(unnamed('  - stored specs: acme-web', null)), 'names that could not be read withhold the text, never pass it');
+{ // with this machine's own projects, each name, as the shell matcher writes its regex, is put out in JavaScript too
+  const top = new URL('../..', import.meta.url).pathname;
+  const names = execFileSync('node', [path.join(top, 'tools/snapshot/projects.cjs'), 'names'], { encoding: 'utf8' }).split('\n').filter((l) => l.trim());
+  const re = new RegExp(execFileSync('sh', [path.join(top, 'tools/toolkit-check/project-names.sh')], { encoding: 'utf8' }).trim() || '(?!)', 'i');
+  ok(names.every((l) => !re.test(unnamed(`  - stored specs: ${l}\n  - system MCP: ${l.toUpperCase()}`))), `every one of this machine's ${names.length} project name(s) is put out of a note`);
+}
+{ // and every commit the runner writes goes through note(), the one place that puts names out
+  const src = fs.readFileSync(new URL('./review-run.mjs', import.meta.url), 'utf8');
+  const commits = [...src.matchAll(/'commit', '--allow-empty'/g)].length, notes = [...src.matchAll(/'commit', '--allow-empty', '-q', '-m', unnamed\(/g)].length;
+  ok(commits === 1 && notes === 1, `the runner commits a note in one place, through unnamed() (${commits} commit call(s), ${notes} through it)`);
+}
 ok(!/held, not merged/.test(b) && /held, not merged, for this reason[^\n]*a rule weakened/.test(brief({ reviewMd: '', queue: '', check: 'green', branch: 'b', budget: 1, held: 'review/x: a rule weakened' })), "an earlier run's hold reason reaches the next brief, and only when there is one");
 
 // the fresh reviewer: read-only, and its verdict read strictly
@@ -39,7 +59,10 @@ ok(verdict('VERDICT: land\nmore text').land === false && verdict('').land === fa
 // land() end to end on a scratch repo: a remote, a branch, a fake reviewer and a fake check
 {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'review-land-')));
-  const g = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).trim();
+  // an identity in the environment outranks -c user.*: a run's own agent has review@localhost there (review-run.mjs),
+  // and a person's commit made under it read as the run's (review of 2026-12-09), so the test's git never inherits one
+  const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(AUTHOR|COMMITTER)_/.test(k)));
+  const g = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', env: gitEnv }).trim();
   const remote = path.join(tmp, 'remote.git'), repo = path.join(tmp, 'repo'), tree = path.join(tmp, 'tree');
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
   execFileSync('git', ['init', '-q', '-b', 'main', repo]);

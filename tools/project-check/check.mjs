@@ -38,10 +38,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import net from 'node:net';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pushHookProblem } from '../shared/push-hook.mjs';
+import { freePort } from '../shared/free-port.mjs';
 import { fileURLToPath } from 'node:url';
 import { undeclared, renderChanged, pipedVerdicts, trailerReport, unread, knowledgeReport } from './loop.mjs';
 import { realPath } from '../shared/real-path.mjs';
@@ -85,10 +85,7 @@ if (!label) {
     label = of.name; inWorktree = true; process.env.TOOLKIT_WORKTREE = `${label}=${REPO}`;
     // parity measures whatever answers on the app's port, the main checkout's server included: a worktree takes a free one
     if (!process.env.PARITY_APP_PORT) {
-      const srv = net.createServer();
-      await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
-      process.env.PARITY_APP_PORT = String(srv.address().port);
-      await new Promise((ok) => srv.close(ok));
+      process.env.PARITY_APP_PORT = String(await freePort());
     }
     // parity's accepted measurements are gitignored, so a new worktree has none: it starts from the main
     // checkout's last accepted run, copied once and never written back

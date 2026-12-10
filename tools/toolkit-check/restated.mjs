@@ -66,6 +66,13 @@ export function check(root) {
         const [doc, docText] = /usage: bin\//i.test(u[0]) ? ['bin/README.md', binText] : [`tools/${t}/README.md`, text];
         for (const flag of new Set(u[0].match(/--[a-z][\w-]*/g) || []))
           if (!new RegExp(flag + '(?![\\w-])').test(docText)) found.push(`${doc}: does not name ${flag}, which tools/${t}/${n}'s usage line offers`);
+        // …and every subcommand a bin/ command's usage line offers (`bin/x a | b`): bin/README.md's bin/state row
+        // left out `link` (review of 2026-12-10), which no flag check could see
+        const sub = u[0].match(/usage: bin\/([a-z]+) ([^(]*)/i);
+        if (sub && sub[2].includes('|')) for (const part of sub[2].split('|')) {
+          const w = part.trim().split(/\s+/)[0];
+          if (/^[a-z][a-z-]*$/.test(w) && !new RegExp('`[^`\\n]*(?<![\\w-])' + w + '(?![\\w-])[^`\\n]*`|bin/' + sub[1] + ' ' + w + '\\b').test(binText)) found.push(`bin/README.md: does not name bin/${sub[1]} ${w}, which tools/${t}/${n}'s usage line offers`);
+        }
       }
       // …and the usage line offers every flag the script reads (proposal 19 of that review, the class behind
       // 33f8b145), against the usage

@@ -24,6 +24,11 @@ assert.equal(skipped[2], '  skip: no Chrome', 'its reason is shown under it');
 assert.equal(skipped.at(-2), 'green, 1 skipped (could not run here):', 'a green run with a skip does not end on a bare "green"');
 assert.equal(skipped.at(-1), '  - browser suite', 'the skip is named last');
 assert.equal(run('step "a suite"; ok; green').trim().split('\n').at(-1), 'green', 'a run with no skip ends on green');
+// A step run per project ("<step>: <label>") is folded to its count in the closing lines, which a commit message quotes
+// and where no project is named; its own step line above still names it. A step whose name has words after the colon stays.
+const per = run('step "stored specs: acme-web"; skip "no store"; step "stored specs: other-app"; skip; step "contract editor: the sample library, from bin/get"; skip; step "system MCP: acme-web"; skip; green').trim().split('\n');
+assert.deepEqual(per.slice(-4), ['green, 4 skipped (could not run here):', '  - stored specs: 2 projects (each named above)', '  - contract editor: the sample library, from bin/get', '  - system MCP: 1 project (each named above)'], 'a per-project step is counted, never named, in the closing lines');
+assert.ok(per.some((l) => /^stored specs: acme-web\s+skip/.test(l)), 'and the step line above still names its project');
 const both = run('step "x"; skip; step "y"; bad "boom"; summary').trim().split('\n');
 assert.ok(both.includes('  - y') && both.includes('  - x') && both.indexOf('  - y') < both.indexOf('  - x'), 'a red run names its skips after its failures');
 

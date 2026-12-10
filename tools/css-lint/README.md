@@ -56,3 +56,5 @@ It exits 1 on any finding (`STYLES_ALL=1` lists every one, not the first 30 a ga
     node tools/css-lint/test-lint.mjs
 
 It feeds each gate a violation and the shape it must allow; `bin/check` runs it by discovery.
+
+*Open:* two gates hold less than their rule says (independent review, 2026-12-10). The code-standard rule 18 gate sees an `aria-label` that is there and empty, never an icon-only button with none. The code-standard rule 17 gate sees a `hidden` attribute in the markup, never one a script sets. Each needs a reading of what an icon-only control or a script's hide looks like, a design call left to the maintainer.

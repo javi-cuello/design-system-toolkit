@@ -280,9 +280,12 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
     if (url.pathname === '/') {
       projects = discover();
       const state = (e) => (!e ? '' : e.going ? ' · stopping' : e.trying ? ' · starting' : e.failed ? ' · not answering' : ` · running on ${e.port}`);
-      const restartOf = (p) => (live.get(p.label) && addressOf(p.label, host) ? ` · <a href="${esc(`${addressOf(p.label, host)}/_restart`)}">restart</a>` : '');
+      // each restart link says whose (a list of bare "restart" links reads as one to a screen reader), and the page has
+      // a language, a heading and a line for no projects (review of 2026-12-10: none of them)
+      const restartOf = (p) => (live.get(p.label) && addressOf(p.label, host) ? ` · <a href="${esc(`${addressOf(p.label, host)}/_restart`)}" aria-label="restart ${esc(p.label)}">restart</a>` : '');
       const rows = projects.map((p) => `<li><a href="${esc(addressOf(p.label, host) ? `${addressOf(p.label, host)}/` : `/open/${encodeURIComponent(p.label)}`)}">${esc(p.label)}</a> · ${p.port}${state(live.get(p.label))}${restartOf(p)}</li>`).join('');
-      return send(res, 200, `<!doctype html><meta charset="utf-8"><title>Dashboards</title><ul>${rows}</ul>`, 'text/html; charset=utf-8');
+      const body = rows ? `<ul>${rows}</ul>` : '<p>No project has a dashboard: a project is served once its context document gives it a <code>port</code>.</p>';
+      return send(res, 200, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dashboards</title><main><h1>Dashboards</h1>${body}</main></html>`, 'text/html; charset=utf-8');
     }
     // the system MCP, its dashboard gone, comes back here by DOCS_URL's port: the project whose own port it is
     const again = url.pathname.match(/^\/reopen\/(\d+)$/);

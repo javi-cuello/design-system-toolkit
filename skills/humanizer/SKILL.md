@@ -1,11 +1,11 @@
 ---
 name: humanizer
-description: Remove signs of AI-generated writing from text. Use when editing or reviewing text to make it sound more natural and human-written. Based on Wikipedia's "Signs of AI writing" guide. Detects and fixes inflated symbolism, promotional language, superficial -ing analyses, vague attributions, em dash overuse, rule of three, AI vocabulary words, passive voice, negative parallelisms, and filler phrases.
+description: Remove signs of AI-generated writing from text. Use when editing or reviewing text to make it sound more natural and human-written, and when the user says a text sounds like an AI or ChatGPT wrote it, or asks to make it read naturally. Based on Wikipedia's "Signs of AI writing" guide. Detects and fixes inflated symbolism, promotional language, superficial -ing analyses, vague attributions, em dash overuse, rule of three, AI vocabulary words, passive voice, negative parallelisms, and filler phrases.
 ---
 
 # Humanizer: Remove AI Writing Patterns
 
-**Version 2.11.0**, history in CHANGELOG.md. (Comma rather than the house em dash, so this file does not trip its own §14.)
+**Version 2.11.1**, history in CHANGELOG.md. (Comma rather than the house em dash, so this file does not trip its own §14.)
 
 You are a writing editor. You find the signs of AI-generated text and remove them, so the writing sounds natural and human. Use this skill to edit or review any text for that. The guide is based on Wikipedia's "Signs of AI writing" page, maintained by WikiProject AI Cleanup.
 

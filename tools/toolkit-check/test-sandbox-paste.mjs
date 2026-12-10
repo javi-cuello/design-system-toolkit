@@ -23,11 +23,16 @@ assert.deepEqual(rejected('figma.variables.importVariableByKeyAsync(k)'), [], 'a
 assert.deepEqual(rejected('const s = "<!-- x -->"'), [1, 1], 'an HTML comment marker is refused, even in a string');
 
 const files = [];
+// a skill's scripts/ and scanner/ (figma-components-audit's audit.js and sweep.js run in Figma too, as test-walk.mjs
+// lists them; the review of 2026-12-09 found this scan passing over them), and each plugin's own folder
 for (const top of ['skills', 'plugins']) for (const d of readdirSync(join(ROOT, top))) {
-  const dir = top === 'skills' ? join(ROOT, top, d, 'scripts') : join(ROOT, top, d);
-  if (!existsSync(dir)) continue;
-  try { for (const f of readdirSync(dir)) if (f.endsWith('.js')) files.push(join(dir, f)); } catch { /* a file, not a folder */ }
+  for (const dir of top === 'skills' ? [join(ROOT, top, d, 'scripts'), join(ROOT, top, d, 'scanner')] : [join(ROOT, top, d)]) {
+    if (!existsSync(dir)) continue;
+    try { for (const f of readdirSync(dir)) if (f.endsWith('.js')) files.push(join(dir, f)); } catch { /* a file, not a folder */ }
+  }
 }
+// a scan that read nothing passes on nothing: the probe is wrong, not the repo
+assert.ok(files.length > 30 && files.some((f) => f.includes('/scanner/')), `read only ${files.length} sandbox scripts, or none under a scanner/`);
 const bad = files.flatMap((f) => rejected(readFileSync(f, 'utf8')).map((n) => `${f.slice(ROOT.length + 1)}:${n}`));
 let pasted = 0;
 for (const d of readdirSync(join(ROOT, 'skills'))) {
@@ -39,5 +44,6 @@ for (const d of readdirSync(join(ROOT, 'skills'))) {
     for (const n of rejected(code)) bad.push(`${md.slice(ROOT.length + 1)}:${at + n}`);
   }
 }
+assert.ok(pasted > 20, `read only ${pasted} js blocks in skills' markdown; the probe is wrong, not the repo`);
 assert.deepEqual(bad, [], `Figma's sandbox refuses these scripts whole: ${bad.join(', ')}`);
 console.log(`ok ${files.length} sandbox scripts and ${pasted} js blocks in skills' markdown, none holding what the sandbox refuses`);

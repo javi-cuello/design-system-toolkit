@@ -157,6 +157,12 @@
       "reason": "the same key's glyphs, as each row takes one"
     }
   ],
+  "tools/css-lint/lint.mjs": [
+    {
+      "literal": "history\\.(push|replace)State\\(",
+      "reason": "the browser's History API (pushState, replaceState), a navigation code-standard rule 21 reads for, not the house's state axis"
+    }
+  ],
   "tools/toolkit-check/personal-info.mjs": [
     {
       "literal": "/©|copyright/i",

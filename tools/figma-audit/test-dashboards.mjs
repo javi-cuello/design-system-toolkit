@@ -237,6 +237,7 @@ await via('GET', '/echo');
 r = await ask('GET', '/');
 ok('the front page offers a restart for each running one', r.t.includes(`href="http://quiet.localhost:${front}/_restart"`), r.t);
 ok('the front page links each project to its address', r.t.includes(`href="http://quiet.localhost:${front}/"`), r.t);
+ok('the front page has a language, a heading, and each restart link names its project', /<html lang="en">/.test(r.t) && /<h1>Dashboards<\/h1>/.test(r.t) && r.t.includes('aria-label="restart quiet"') && !/_restart"(?! aria-label="restart )/.test(r.t), r.t);
 ok('another host is refused', (await ask('GET', '/open/quiet', { host: 'evil.example' })).code === 421);
 ok('an unknown project is refused by name', ((x) => x.code === 404 && /no project nope/.test(x.j.error))(await ask('POST', '/start/nope')));
 ok('a start from another site is refused', (await ask('POST', '/start/quiet', { origin: 'http://evil.example' })).code === 403);

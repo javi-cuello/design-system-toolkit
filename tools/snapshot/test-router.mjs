@@ -2052,7 +2052,7 @@ test('a project made from a library key is one every tool reads, and a taken lab
     assert.match(contract.create('fine', { library: 'figma.com', id: 'doc-2' }).error, /not a Figma file key/);
     assert.match(contract.create('fine', { library: 'OTHERKEY012345', id: 'not an id!' }).error, /not a file id/);
     // the toolkit's own folder, reached through a link to the folder it sits in
-    const main = path.resolve(HERE, '../..').replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, '');
+    const main = contract.mainOf(path.resolve(HERE, '../..')); // any worktree's main checkout, by projects.cjs's one rule
     const link = path.join(tmp, 'beside-the-toolkit');
     fs.symlinkSync(path.dirname(main), link);
     process.env.TOOLKIT_PROJECTS_ROOT = link;

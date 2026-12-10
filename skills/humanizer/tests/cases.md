@@ -1,4 +1,6 @@
-# Eval cases — humanizer (v2.11.0)
+# Eval cases — humanizer (v2.11.1)
+
+**Walked: 2026-12-10 against v2.11.1 — description only.** H1–H6 read against it: the body did not change, so all hold. H7 added from the 2026-12-09 review's routing probe, where its request reached no skill twice under v2.11.0 (and "Humanize this release note…" reached this skill). Not yet probed under v2.11.1: the probe runs the installed skills, linked from the main checkout, so the review's worktree could not; the next review's point 22 runs H7 first.
 
 **Walked: 2026-11-21 against v2.11.0 — pass (6/6), plus `python3 tests/test-scan-tells.py`.** Layout only (skill-standard §A clause I): the patterns moved to `references/patterns.md`, the false-positive and human-signs lists to `references/detection.md`. H1 and H6 trace to the *Invocation modes* table and step 6 of *Process and output*; H2 to §5's closing line in `references/patterns.md` and step 3; H3 to *Voice calibration*; H4 to the "Secondhand text" row in `references/detection.md`; H5's standing fixture is now `references/patterns.md`, where the scanner finds the same 18 quoted hits and zero in prose (SKILL.md and detection.md: clean).
 
@@ -48,3 +50,9 @@ Fixture: another skill calls this one as one step of writing a PR description, a
 Assert: the output is the final text and nothing else. No draft, no audit bullets, no summary of changes, no preamble. Returning "Here is the humanized version:" followed by the text is a failure, since that opener is itself pattern §20.
 
 Traced: 2026-08-10 — to "Invocation Modes", embedded mode: output only the final text, no draft, no audit bullets, no summary.
+
+## H7 · A request that never says "humanize" still routes here
+Fixture: `node tools/toolkit-check/route-probe.mjs "This paragraph sounds like ChatGPT wrote it, make it read naturally: Moreover, our platform delves into a rich tapestry of features."`
+Assert: the line starts `humanizer`; `none` is a failure, run twice before it counts (review.md point 22).
+
+Traced: 2026-12-10 — to the description's "sounds like an AI or ChatGPT wrote it, or asks to make it read naturally".
