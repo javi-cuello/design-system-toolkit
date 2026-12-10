@@ -2886,7 +2886,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const [n, e] of toPlace) {
     if (!e.absolute || n.removed || !['FRAME', 'RECTANGLE', 'INSTANCE', 'ELLIPSE'].includes(n.type)) continue;
     const c = e.constraints || {}, up = frameOf(n), at = e.absolute;
-    const w = c.horizontal === 'stretch' && at.end != null ? up.width - at.x - at.end : n.width, h = c.vertical === 'stretch' && at.bottom != null ? up.height - at.y - at.bottom : n.height;
+    // (only an axis the contract stretches, and only where the drawing is off its size by under a hundredth: a larger
+    // difference is the design's, a part that hugs or fills is sized by its layout)
+    const want = (stretched, size, cur) => { if (!stretched) return cur; return Math.abs(size - cur) < 0.01 ? size : cur; };
+    const w = want(c.horizontal === 'stretch' && at.end != null, up.width - at.x - (at.end ?? 0), n.width), h = want(c.vertical === 'stretch' && at.bottom != null, up.height - at.y - (at.bottom ?? 0), n.height);
     if (w > 0 && h > 0 && (Math.abs(w - n.width) > 0.0001 || Math.abs(h - n.height) > 0.0001)) {
       // (a resize by less than a thousandth is ignored, figma-fact:resize-ignores-a-thousandth: a layer left that far off is
       // taken a unit off first, then to its size)
