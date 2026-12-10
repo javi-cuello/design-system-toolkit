@@ -45,6 +45,7 @@ if (isMain) {
 
   const files = execFileSync('git', ['-C', REPO, 'ls-files', '--', 'tools/'], { encoding: 'utf8' }).split('\n')
     .filter((f) => /\.(?:mjs|cjs|js)$/.test(f) && !/(?:^|\/)(?:test-[^/]+|node_modules|vendor|fixtures)(?:\/|$)/.test(f) && !/\.min\.js$/.test(f));
+  assert.ok(files.length > 200, `read only ${files.length} files under tools/; the probe is wrong, not the repo`);
   const found = files.flatMap((f) => { try { return bare(fs.readFileSync(path.join(REPO, f), 'utf8')).map((b) => `${f}:${b.line}: ${b.names.join(', ')}`); } catch { return []; } });
   assert.deepEqual(found, [], `a named number with no source said: a comment on its line or directly above its run of named numbers, saying where it comes from (a source, a measure, or "chosen" with a date):\n${found.join('\n')}`);
   console.log(`ok constants: ${files.length} files, every named number says where it comes from`);
