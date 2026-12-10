@@ -43,7 +43,7 @@ import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf } from './rules.mjs';
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
-import { turnedParts, ringOf } from './to-code.mjs';
+import { turnedParts, ringOf, ringOver } from './to-code.mjs';
 import { geometry, TOLERANCE, knownOf, mainsIn, releaseOf, openedAs, oldestRelease, pathsAtRead, collectionAliases } from './geometry.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -814,15 +814,19 @@ function unstacked(a, b, mains) {
   }
 }
 /* A focus ring's place among its box's children where code draws it as the box's outline (to-code ringOf, at this
-   combination of the design's): ringOf takes a layer so only where nothing the design paints over it can reach its band
-   (to-code ringCovered), so there its place paints nothing different, and no code says it (an outline holds no place):
-   no value of either side, the contract's normal form, never a row nor a guess. Where something painted over it can
-   reach the band, to-code draws the ring as a layer at its place, read back from the code, and its order is compared.
-   `A` the design's anatomy at the combination `when`, `c` its contract, `t` its settings. Both sides at once, on every
-   leg. Tested by test-to-figma.mjs. */
+   combination of the design's): only the siblings that may paint inside its band show where it is (to-code ringOver), so
+   where each side, at its own place for the ring, paints the same of them over it, its place paints nothing different and
+   no code says it (an outline holds no place): no value of either side, the contract's normal form, never a row nor a
+   guess. Where they differ, the order stays compared, as it does for a ring to-code draws as a layer of its own (ringOf
+   none: something the code paints otherwise than the design may reach the band). `A` the design's anatomy at the
+   combination `when`, its geometry the one both sides are held to; `c` its contract, `t` its settings. Both sides at
+   once, on every leg. Tested by test-to-figma.mjs. */
 function ringUnplaced(a, b, A, c, when, t) {
   for (const [id, e] of Object.entries(A)) {
     if (!e || e.position !== 'absolute' || !ringOf(c, when, id, e, A, t ?? undefined)) continue;
+    const ring = (k) => A[k].position === 'absolute' && !!ringOf(c, when, k, A[k], A, t ?? undefined);
+    const sa = ringOver(a, A, id, t ?? undefined, ring), sb = ringOver(b, A, id, t ?? undefined, ring);
+    if (!sa || !sb || sa.size !== sb.size || [...sa].some((k) => !sb.has(k))) continue;
     for (const x of [a, b]) if (x[id] && 'order' in x[id]) { const { order: _, ...rest } = x[id]; x[id] = rest; }
   }
 }

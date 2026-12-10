@@ -1641,33 +1641,48 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const open = { ...ringed('container'), border: { color: 'Focus', sides: { top: 1, end: 1, bottom: 0, start: 1 } } };
   const uneven = { ...ringed('container'), border: { color: 'Focus', width: [2, 2, 1, 2] } };
   ok('a stroke on some sides, or of a width per side, is never drawn as a ring', !ringOf(c('container'), { state: 'focus' }, 'ring', open, {}) && !ringOf(c('container'), { state: 'focus' }, 'ring', uneven, {})); }
-{ // a ring the design paints a sibling over: an outline paints over all its box holds, so it is the ring only where
-  // nothing painted over it can reach its band (ringCovered); else a layer of its own at its place (S2 F10, 2026-12-10)
+{ // a ring the code draws as its box's outline paints where Chrome paints an outline: over the box's children in the flow,
+  // under those it positions or stacks by z-index (Blink's paint layers; an absolute part, every child of a restacked
+  // box). Where a sibling that may reach the ring's band is painted otherwise in the design, the ring is a layer of its
+  // own at its place (ringCovered); else the outline (S2 F10, 2026-12-10; the review's Chrome probe)
   const { ringOf, ringCovered, paintReach } = await import('./to-code.mjs');
   const state = { type: 'enum', values: ['default', 'focus'], default: 'default', role: 'interaction', pointer: ['focus'], figma: 'State' };
-  const ring = (order, more = {}) => ({ kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, order, ...more });
-  // (a box of 48 high, padded 15 and 16, a 18-high text box centred in it, a full-size filled background placed over it)
-  const c = ({ pad = 15, top = false, ringAt = 1, fillAt = 2, text = {}, width = 2, layout = {} } = {}) => ({ component: 'In', props: { state }, anatomy: {
+  // (a box of 48 high, padded 15 and 16, an 18-high box clipping its words centred in it; a filled layer `fill` at an inset)
+  const c = ({ pad = 15, top = false, ringAt = 1, wordsAt = 0, fill = null, text = {}, words = {}, width = 2, layout = {} } = {}) => ({ component: 'In', props: { state }, anatomy: {
     root: { kind: 'container', width: 200, height: 48, layout: { direction: 'row', gap: 16, crossAlign: 'center', padding: { top: pad, end: 16, bottom: pad, start: 16 }, ...(top && { firstOnTop: true }), ...layout } },
-    words: { kind: 'container', parent: 'root', width: 'fill', height: 18, order: 0, layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } } },
-    'words/text': { kind: 'text', parent: 'words', width: 'fill', height: 'hug', order: 0, ...text },
-    fill: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, background: 'Field', order: fillAt } },
-  variants: [{ when: { state: 'focus' }, add: { ring: ring(ringAt, { border: { color: 'Focus', width } }) } }] });
+    words: { kind: 'container', parent: 'root', width: 'fill', height: 18, overflow: 'hidden', order: wordsAt, layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, ...words },
+    'words/text': { kind: 'text', parent: 'words', width: 'fill', height: 'hug', autoResize: 'height', maxLines: 1, order: 0, ...text },
+    ...(fill && { fill: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: fill.inset ?? 0, y: fill.inset ?? 0, end: fill.inset ?? 0, bottom: fill.inset ?? 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, background: 'Field', order: fill.at } }) },
+  variants: [{ when: { state: 'focus' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width }, order: ringAt } } }] });
   const isRing = (x, t) => !!ringOf(x, { state: 'focus' }, 'ring', x.variants[0].add.ring, { ...x.anatomy, ...x.variants[0].add }, t);
-  ok('a ring the design paints its box\'s padded content over, and nothing else, is still the outline: the content stands clear of its band',
-    isRing(c({ top: true, ringAt: 1, fillAt: 2 })) && !ringCovered(c({ top: true, ringAt: 1, fillAt: 2 })).has('ring'));
-  ok('…a filled layer painted over it that covers the band makes it a layer of its own at its place, never an outline: listed after it, or before it where the box stacks first on top',
-    !isRing(c({ ringAt: 1, fillAt: 2 })) && !isRing(c({ top: true, ringAt: 2, fillAt: 1 })) && isRing(c({ ringAt: 2, fillAt: 1 }))
+  const flush = { pad: 0, layout: { crossAlign: 'start' } };
+  ok('a ring in a plain box is the outline where content the design paints over it stands clear of its band, or where content reaching it is under it in the design too; content over it reaching its band makes it a layer of its own',
+    isRing(c({ wordsAt: 2 })) && !ringCovered(c({ wordsAt: 2 })).has('ring') && isRing(c({ ...flush, wordsAt: 0 })) && !isRing(c({ ...flush, wordsAt: 2 })));
+  ok('…centred in the room its lengths leave, content with no padding stands clear; content that may grow past the box (words that set its length) reaches the band',
+    isRing(c({ pad: 0, wordsAt: 2 })) && !isRing(c({ wordsAt: 2, words: { width: 'hug', height: 'hug', overflow: undefined }, text: { width: 'hug', autoResize: 'width_and_height', maxLines: undefined } })));
+  ok('…a filled part out of the flow is painted over the outline in code: the ring stays the outline where the design paints it over the ring, never where under; in a box stacking first on top, restacked, every child is over',
+    isRing(c({ fill: { at: 2 } })) && !isRing(c({ ringAt: 3, fill: { at: 2 } })) && !isRing(c({ top: true, ringAt: 1, fill: { at: 2 } })) && isRing(c({ top: true, ringAt: 2, fill: { at: 1 } }))
     // (a tie in order as listed, as to-figma's ranked holds it: the base's layer before the one a variant adds)
-    && isRing(c({ ringAt: 1, fillAt: 1 })) && !isRing(c({ top: true, ringAt: 1, fillAt: 1 })));
-  ok('…content padded short of the band (no padding, a text box flush with the edge) reaches it; centred in the room its lengths leave, it stands clear',
-    !isRing(c({ top: true, pad: 0, ringAt: 1, fillAt: 2, layout: { crossAlign: 'start' } })) && isRing(c({ top: true, pad: 0, ringAt: 1, fillAt: 2 })));
-  ok('…a stroke, a shadow or a turn on the content stands out past its box by as much: a drop shadow by its offset, blur and spread; one by a style, anywhere',
-    isRing(c({ top: true, ringAt: 1, text: { shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0 }] } } }))
-    && !isRing(c({ top: true, ringAt: 1, text: { shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 4, blur: 8, spread: 2 }] } } }))
-    && !isRing(c({ top: true, ringAt: 1, text: { shadow: 'Elevation/raised' } })) && !isRing(c({ top: true, ringAt: 1, text: { rotation: 45 } })));
-  // (a ring 3 out from a box whose content paints flush with it: the band is outside the box at a width of 2, inside at 4)
-  const out = (width, t) => { const x = c({ top: true, pad: 0, ringAt: 1, fillAt: 2, width, layout: { crossAlign: 'start' } }); x.variants[0].add.ring.absolute = { x: -3, y: -3, end: -3, bottom: -3 }; return isRing(x, t); };
+    && !isRing(c({ ringAt: 1, fill: { at: 1 } })) && isRing(c({ top: true, ringAt: 1, fill: { at: 1 } })));
+  ok('…content in the flow of a box that may be restacked (a part out of the flow under it), reaching the band: where code paints it is not known here, so a layer of its own',
+    isRing(c({ ...flush, wordsAt: 0 })) && !isRing(c({ ...flush, wordsAt: 0, fill: { at: 2, inset: 10 } })));
+  ok('…a shadow or a turn on the content stands out past its box (a clip holds its insides\' in): a drop shadow by its offset, blur and spread; one by a style, anywhere',
+    isRing(c({ wordsAt: 2, words: { shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0 }] } } }))
+    && !isRing(c({ wordsAt: 2, words: { shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 4, blur: 8, spread: 2 }] } } }))
+    && !isRing(c({ wordsAt: 2, words: { shadow: 'Elevation/raised' } })) && !isRing(c({ wordsAt: 2, words: { rotation: 45 } })));
+  ok('…a placed component\'s own paint is its component\'s, which the contract does not hold: one over the ring reaches its band wherever it stands',
+    (() => { const placed = (kind) => { const x = c({ wordsAt: 2, words: { kind, component: 'Chip', background: 'X', overflow: undefined, layout: undefined } }); delete x.anatomy['words/text']; return isRing(x); };
+      return placed('container') && !placed('instance') && !placed('slot'); })());
+  ok('…in a box the code surely restacks (two or more stacked first on top), content in the flow is over the outline: the ring stays the outline where the design paints it over the ring too',
+    (() => { const box = (n) => { const x = c({ ...flush, top: true, wordsAt: 0, ringAt: 1 }); if (n > 1) x.anatomy.tail = { kind: 'container', parent: 'root', width: 10, height: 10, order: 2 }; return isRing(x); };
+      // (one child is no restacking: in the flow of a plain box it is under the outline, the design's over it)
+      return box(2) && !box(1); })());
+  const R2 = { root: { kind: 'container', width: 200, height: 48, layout: { direction: 'row', gap: 8, padding: { top: 15, end: 16, bottom: 15, start: 16 } } },
+    a: { kind: 'graphic', parent: 'root', width: 80, height: 18, background: 'X', order: 0 }, b: { kind: 'graphic', parent: 'root', width: 80, height: 18, background: 'X', order: 1 } };
+  ok('paintReach: a flow its children at their most, a gap between, may outgrow is anywhere on its far side; one that fits keeps the bound',
+    paintReach(R2, 'root', 'b', HOUSE) === 15 && paintReach({ ...R2, b: { ...R2.b, width: 120 } }, 'root', 'b', HOUSE) === -Infinity && paintReach({ ...R2, b: { ...R2.b, width: 120 } }, 'root', 'a', HOUSE) === -Infinity);
+  // (a ring 3 out from a box whose content paints flush with it, over the ring: the band is outside the box at a width of 2, inside at 4)
+  const out = (width, t) => { const x = c({ ...flush, wordsAt: 2, width }); x.variants[0].add.ring.absolute = { x: -3, y: -3, end: -3, bottom: -3 }; return isRing(x, t); };
   ok('…a band outside the box is clear of content inside it; a stroke width bound to a token is held at the most it takes (the settings\' tokenRange), unknown as reaching anywhere',
     out(2) && !out(4) && out('W', { ...HOUSE, tokenRange: { W: [1, 2] } }) && !out('W', { ...HOUSE, tokenRange: { W: [2, 4] } }) && !out('W'));
   const A = { box: { kind: 'container', width: 100, height: 'hug', layout: { direction: 'column', gap: 4, padding: { top: 'P', end: 50, bottom: 50, start: 50 } } },

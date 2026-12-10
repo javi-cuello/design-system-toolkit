@@ -964,9 +964,9 @@ export function keepsRing(c, id, settings = undefined) {
    no place, as it holds no name: both are the design's), after them where the design names none; the keys listed on the
    reading as `rings` (not enumerable), so delta knows them whatever they are called; `combo` the render's design props.
    A box the code's module names a ring layer for (`said`, to-markup's label `rings`: { key, name }) takes that key and
-   name from the code, placed where code paints an outline, over its box's content: after its other children, or first
-   where the box says its first child paints on top (firstOnTop), never the design's place (which paints nothing
-   different there, to-figma's ringUnplaced). Tested by test-from-code.mjs. */
+   name from the code, placed where Chrome paints an outline: over its box's children in the flow, under those placed out
+   of it, and under all of a box whose children say their stacking by z-index (read first on top: last), never the
+   design's place (to-figma's ringUnplaced compares only what that place paints). Tested by test-from-code.mjs. */
 export function placeRings(anatomy, ring, design, combo, settings = undefined, said = {}) {
   // (the render's props, each it leaves unset at its default: an unset prop never matches another value's variant)
   const when = combo && design && design.props ? { ...variantDefaults(design), ...combo } : combo, rings = [];
@@ -978,7 +978,10 @@ export function placeRings(anatomy, ring, design, combo, settings = undefined, s
     // before the first sibling the design draws after the ring here (one the design lacks keeps its place)
     const at = (k) => (drawn[k] && drawn[k].parent === id ? drawn[k].order ?? 0 : null);
     const mine = own ? null : at(key), ids = new Map(Object.entries(anatomy).map(([k, y]) => [y, k]));
-    const onTop = own && ((anatomy[id] || {}).layout || {}).firstOnTop ? 0 : sibs.length;
+    // (Chrome paints a box's outline over its children in the flow and under those it positions or stacks by z-index:
+    // in a box the code restacks, read first on top, under them all, last; else before the first part out of the flow)
+    const outOf = (y) => y.position === 'absolute' || !!y.absolute, firstOut = sibs.findIndex(outOf);
+    const onTop = ((anatomy[id] || {}).layout || {}).firstOnTop || firstOut < 0 ? sibs.length : firstOut;
     const place = mine == null ? onTop : (((i) => (i < 0 ? sibs.length : i))(sibs.findIndex((y) => at(ids.get(y)) != null && at(ids.get(y)) > mine)));
     sibs.forEach((y, i) => { y.order = i < place ? i : i + 1; });
     anatomy[key] = { ...e, ...(name && { name }), order: place };

@@ -1283,10 +1283,13 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       const other = placeRings(read(), [['root', { ...ring, parent: 'root' }]], null, null, undefined, { input: { key: 'focusBorder' } });
       return JSON.stringify(a) === JSON.stringify(b) && a.rings.join() === 'focusBorder' && a.focusBorder.name === 'Focus border' && a.focusBorder.order === 2 && a.icon.order === 1
         && held.rings.join() === 'focusRing' && other.rings.join() === 'focusRing'; })());
-  // (S2 F10, 2026-12-10: in a box whose first child paints on top, last is the bottom; the outline paints over its content)
-  ok('…in a box the code says stacks its first child on top (firstOnTop), first, where the outline paints, the rest after it',
-    (() => { const got = placeRings({ root: { layout: { direction: 'row', firstOnTop: true } }, input: { kind: 'container', parent: 'root', order: 0 }, icon: { kind: 'graphic', parent: 'root', order: 1 } }, [['root', { ...ring, parent: 'root' }]], null, null, undefined, { root: { key: 'focusBorder' } });
-      return got.focusBorder.order === 0 && got.input.order === 1 && got.icon.order === 2; })());
+  // (S2 F10, 2026-12-10: Chrome paints a box's outline over its children in the flow and under those it positions or
+  // stacks by z-index; the review's probe)
+  ok('…placed where Chrome paints the outline: before the first part out of the flow, and in a box the code restacks (read first on top) under all, last',
+    (() => { const read = (top) => ({ root: { layout: { direction: 'row', ...(top && { firstOnTop: true }) } }, input: { kind: 'container', parent: 'root', order: 0 }, fill: { kind: 'graphic', parent: 'root', position: 'absolute', order: 1 } });
+      const plain = placeRings(read(false), [['root', { ...ring, parent: 'root' }]], null, null, undefined, { root: { key: 'focusBorder' } });
+      const top = placeRings(read(true), [['root', { ...ring, parent: 'root' }]], null, null, undefined, { root: { key: 'focusBorder' } });
+      return plain.input.order === 0 && plain.focusBorder.order === 1 && plain.fill.order === 2 && top.input.order === 0 && top.fill.order === 1 && top.focusBorder.order === 2; })());
   ok('a design keeps a ring on a box by its focusRing or a ring layer of its own name, and on no other box',
     keepsRing(errored, 'input') && keepsRing({ props, anatomy, variants: [{ when: { state: 'focus' }, add: { 'input/focusRing': { parent: 'input' } } }] }, 'input') && !keepsRing(errored, 'root') && !keepsRing(null, 'input'));
   ok('the rings a render reads reach delta by the design\'s name: the corner shaped for the ring stays the box\'s own',
