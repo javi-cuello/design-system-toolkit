@@ -1988,8 +1988,10 @@ const iconFacts = async (/** @type {(ComponentSetNode | ComponentNode)[]} */ ico
   return icons;
 };
 /** @param {PageNode | SectionNode | FrameNode} scope */
-const componentSets = (scope) => /** @type {(ComponentSetNode | ComponentNode)[]} */ (scope.findAll((n) =>
-  n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && n.parent !== null && n.parent.type !== 'COMPONENT_SET')));
+// (by Figma's index of types, not findAll, whose test of every layer ran Figma's cloud out of memory in a large
+// library's tokens call, 2026-12-10, as a whole-library findAll did, 2026-12-07)
+const componentSets = (scope) => /** @type {(ComponentSetNode | ComponentNode)[]} */ (scope.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) =>
+  n.type === 'COMPONENT_SET' || (n.parent !== null && n.parent.type !== 'COMPONENT_SET')));
 
 /** @param {boolean} withIcons */
 // (`given`: tokens a call before this one read, a whole run's tokens call through the MCP, tools/snapshot/mcp.mjs scriptCalls)

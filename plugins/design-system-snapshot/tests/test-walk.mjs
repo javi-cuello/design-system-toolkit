@@ -86,7 +86,7 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   const comp = { type: "COMPONENT", name: "Panel", id: "1:1", width: 10, height: 10, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children: vNodes,
     componentPropertyDefinitions: { "Overlay#1:0": { type: "BOOLEAN", defaultValue: true } }, createInstance: live };
   const page = { type: "PAGE", name: "Panel", children: [] };
-  comp.parent = page; const main = watched(comp, "Panel"); page.children.push(main); page.findAll = (f) => page.children.filter(f);
+  comp.parent = page; const main = watched(comp, "Panel"); page.children.push(main); page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
   const scratchPage = { type: "PAGE", name: "Snapshot (temporary)", children: [], appendChild(n) { this.children.push(n); n.parent = this; }, remove() {} };
   figma.createPage = () => scratchPage;
   figma.root = { children: [page] };
@@ -435,7 +435,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // 0.65.1: 0.65.0's measured progress dropped the page each list belongs to, and every library snapshot stopped on
 // "page is not defined"; a component is filed under its own page
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); return p; };
   const chip = { type: "COMPONENT", name: "Chip", id: "1:1", width: 40, height: 20, children: [], componentPropertyDefinitions: {} };
   const tag = { type: "COMPONENT", name: "Tag", id: "1:2", width: 40, height: 20, children: [], componentPropertyDefinitions: {} };
   figma.root = { children: [pageOf("Cover"), pageOf("Chip", chip), pageOf("Tag", tag)] };
@@ -445,7 +445,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // 0.77.0: a property named with a `#` of its own (`# of lines`) kept nothing of its name: everything from the `#`
 // was taken for the id Figma appends (`Label#1:0`)
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [comp] }; comp.parent = p; p.findAll = (f) => p.children.filter(f); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [comp] }; comp.parent = p; p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); return p; };
   const bar = { type: "COMPONENT", name: "Bar", id: "4:1", width: 40, height: 20, children: [], componentPropertyDefinitions: { "# of lines": { type: "VARIANT", defaultValue: "One", variantOptions: ["One", "Two"] }, "Label#1:0": { type: "TEXT", defaultValue: "x" } } };
   figma.root = { children: [pageOf("Bar", bar)] };
   const got = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
@@ -458,7 +458,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const set = { type: "COMPONENT_SET", name: "Tip", id: "5:0", width: 794, height: 1300, children: [v("Position=Top", 149, 1042), v("Position=Left", 740, 60)],
     componentPropertyDefinitions: { Position: { type: "VARIANT", defaultValue: "Top", variantOptions: ["Top", "Left"] } } };
   for (const c of set.children) c.parent = set;
-  const p = { type: "PAGE", name: "Tip", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f);
+  const p = { type: "PAGE", name: "Tip", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type));
   figma.root = { children: [p] };
   const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
   ok("each variant's place in its set is recorded, and the set's size", JSON.stringify(got.variants.map((x) => x.place)) === '[{"x":149,"y":1042},{"x":740,"y":60}]' && JSON.stringify(got.set) === '{"w":794,"h":1300}');
@@ -472,7 +472,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
     primaryAxisAlignItems: "MIN", counterAxisAlignItems: "MIN", layoutSizingHorizontal: "FIXED", layoutSizingVertical: "HUG", children: [v("Type=A", 20), v("Type=B", 60)],
     componentPropertyDefinitions: { Type: { type: "VARIANT", defaultValue: "A", variantOptions: ["A", "B"] } } };
   for (const c of set.children) c.parent = set;
-  const p = { type: "PAGE", name: "List", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f);
+  const p = { type: "PAGE", name: "List", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type));
   figma.root = { children: [p] };
   const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
   // covers walk: layout-direction padding item-spacing size-fixed size-hug
@@ -486,7 +486,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const setOf = (extra) => ({ type: "COMPONENT_SET", name: "Radio", id: "8:0", width: 122, height: 74, layoutMode: "HORIZONTAL", paddingTop: 24, paddingRight: 24, paddingBottom: 24, paddingLeft: 24, itemSpacing: 24, layoutWrap: "NO_WRAP",
     primaryAxisAlignItems: "MIN", counterAxisAlignItems: "CENTER", layoutSizingHorizontal: "HUG", layoutSizingVertical: "HUG", children: [v("On=False", 25), v("On=True", 73)],
     componentPropertyDefinitions: { On: { type: "VARIANT", defaultValue: "False", variantOptions: ["False", "True"] } }, ...extra });
-  const read = async (set) => { for (const c of set.children) c.parent = set; const p = { type: "PAGE", name: "Radio", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f); figma.root = { children: [p] }; return (await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }))[0].set; };
+  const read = async (set) => { for (const c of set.children) c.parent = set; const p = { type: "PAGE", name: "Radio", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); figma.root = { children: [p] }; return (await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }))[0].set; };
   const stroked = await read(setOf({ strokes: [{ type: "SOLID", visible: true, color: { r: 0.59, g: 0.28, b: 1 }, opacity: 1 }], strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: "INSIDE", strokesIncludedInLayout: true, minWidth: 100 }));
   // covers walk: stroke-inside stroke-per-side strokes-in-layout min-width
   ok("a set records its own stroke's sides, alignment and room in its layout, and its minimum, as a frame does",
@@ -505,7 +505,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 }
 // 0.73.0: a scratch page's components are trials, not the library; a snapshot took two as components
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); return p; };
   const mk = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, children: [], componentPropertyDefinitions: {} });
   figma.root = { children: [pageOf("Chip", mk("Chip", "3:1")), pageOf("Scratch — agent trial 2026-11-04", mk("Template", "3:2")), pageOf("🚧 scratch", mk("Try", "3:3")), pageOf("Scratch card", mk("Card", "3:4")), pageOf("Scratchpad notes", mk("Note", "3:5")), pageOf("Scratch [old]", mk("Old", "3:6")), pageOf("Scratch-card", mk("Card2", "3:7"))] };
   const got = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
@@ -522,7 +522,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const v = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, x: 0, y: 0, children: [], componentPropertyDefinitions: {} });
   const mk = (id, n) => { const set = { type: "COMPONENT_SET", name: "S" + id, id, width: 120, height: 20, children: [...Array(n)].map((_, i) => v("Size=" + i, id + "." + i)), componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "0", variantOptions: [...Array(n)].map((_, i) => String(i)) } } }; for (const c of set.children) c.parent = set; return set; };
   const a = mk("6:1", 3), b = mk("6:2", 2);
-  const pg = { type: "PAGE", id: "page:T", name: "T", children: [a, b] }; a.parent = pg; b.parent = pg; pg.findAll = (f) => pg.children.filter(f);
+  const pg = { type: "PAGE", id: "page:T", name: "T", children: [a, b] }; a.parent = pg; b.parent = pg; pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type));
   figma.root = { children: [pg] };
   const out = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), until: Date.now() - 1 });
   ok("past its time a call walks one, stops, says where with the set's whole count, and leaves the later set", out.length === 1 && out[0].variants.length === 1 && JSON.stringify(out[0].slice) === "[0,1,3]" && JSON.stringify(cutShortNow()) === JSON.stringify({ id: "6:1", at: 1, of: 3 }), JSON.stringify(out.map((c) => [c.id, c.slice])) + JSON.stringify(cutShortNow()));
@@ -569,7 +569,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const v = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, x: 0, y: 0, children: [], componentPropertyDefinitions: {} });
   const set = { type: "COMPONENT_SET", name: "Table", id: "5:1", width: 120, height: 20, children: [v("Size=S", "5:2"), v("Size=M", "5:3"), v("Size=L", "5:4")], componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "S", variantOptions: ["S", "M", "L"] } } };
   for (const c of set.children) c.parent = set;
-  const pg = { type: "PAGE", id: "page:Table", name: "Table", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f);
+  const pg = { type: "PAGE", id: "page:Table", name: "Table", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type));
   figma.root = { children: [pg] };
   const [whole] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["5:1"]) });
   const [part] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["5:1"]), slice: { "5:1": [1, 3] } });
@@ -578,7 +578,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // 0.90.7: a library holding thirty pages the round trip draws on had each walked, only for the store to drop them,
 // and the run crashed Figma; they are left out like a scratch page, and read when named by id
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); return p; };
   const mk = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, children: [], componentPropertyDefinitions: {} });
   figma.root = { children: [pageOf("Switch", mk("Switch", "4:1")), pageOf("Round trip · Switch", mk("Switch", "4:2"))] };
   const got = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
@@ -591,7 +591,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // this file's own are named from the file, importing nothing; another library's by import, a variant by its set;
 // one that cannot be named is null, and the names stay in the order of the keys
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [comp] }; comp.parent = p; p.findAll = (f) => p.children.filter(f); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [comp] }; comp.parent = p; p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); return p; };
   const pref = [{ type: "COMPONENT", key: "local1" }, { type: "COMPONENT_SET", key: "set1" }, { type: "COMPONENT", key: "v1" }, "c1", { type: "COMPONENT", key: "gone" }];
   const card = { type: "COMPONENT", name: "Card", key: "local1", id: "2:1", width: 40, height: 20, children: [], componentPropertyDefinitions: { "Content slot#1:0": { type: "SLOT", description: "", preferredValues: pref } } };
   const imported = [];
@@ -763,7 +763,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const button = { type: "COMPONENT", name: "Button", parent: null, fills: [], strokes: [], effects: [], boundVariables: { itemSpacing: { type: "VARIABLE_ALIAS", id: "V:2" } }, findAll: () => [] };
   // 0.81.2: a component on a page a person marks Scratch binds a token the stored specs never see
   const draft = { type: "COMPONENT", name: "Draft", parent: null, fills: [], strokes: [], effects: [], boundVariables: { itemSpacing: { type: "VARIABLE_ALIAS", id: "V:3" } }, findAll: () => [] };
-  const page = (name, sets) => ({ type: "PAGE", name, findAll: (pred) => sets.filter(pred),
+  const page = (name, sets) => ({ type: "PAGE", name, findAll: (pred) => sets.filter(pred), findAllWithCriteria: ({ types }) => sets.filter((n) => types.includes(n.type)),
     findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? sets.flatMap((x) => [x, ...(x.type === "COMPONENT_SET" ? x.children : [])]) : []) });
   const iconPage = page("❖ Icons", [iconSet]), compPage = page("❖ Button", [button]), scratch = page("Scratch", [draft]);
   iconSet.parent = iconPage; button.parent = compPage; draft.parent = scratch;
@@ -827,7 +827,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 {
   let reads = 0;
   const comp = (name) => ({ name, type: "COMPONENT", id: name, parent: { type: "PAGE" }, get componentPropertyDefinitions() { reads++; return {}; } });
-  figma.root = { children: [{ name: "Chip", type: "PAGE", findAll: (f) => [comp("A"), comp("B")].filter(f) }] };
+  figma.root = { children: [{ name: "Chip", type: "PAGE", findAll: (f) => [comp("A"), comp("B")].filter(f), findAllWithCriteria: ({ types }) => [comp("A"), comp("B")].filter((n) => types.includes(n.type)) }] };
   vm.runInContext("cancelled = true", ctx);
   const stopped = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }).then(() => null, (e) => e);
   vm.runInContext("cancelled = false", ctx);
@@ -1597,7 +1597,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const set = { type: "COMPONENT_SET", name: "Button", id: "7:1", width: 100, height: 40, x: 0, y: 0, children: [vnt("7:2", "Kind=A", { [old.id]: "b" }), vnt("7:3", "Kind=B", { [later.id]: "c" })],
     componentPropertyDefinitions: { Kind: { type: "VARIANT", defaultValue: "A", variantOptions: ["A", "B"] } } };
   for (const v of set.children) v.parent = set;
-  const pg = { type: "PAGE", id: "page:B", name: "Button", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f);
+  const pg = { type: "PAGE", id: "page:B", name: "Button", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type));
   const rootWas = figma.root; figma.root = { children: [pg] };
   const [lib] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
   figma.root = rootWas;
