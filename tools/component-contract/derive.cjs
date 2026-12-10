@@ -2092,6 +2092,23 @@ function wholeHosts(contract, mains) {
 }
 /* The same question of one anatomy (one variant's flat): the instances whose insides a partial cut would shrink, with the
    reading's equivalences where it is a reading's (`reading`), else derive's own, as a drawing of the design is. */
+/* The children a box draws in an expanded anatomy `x`, by id: those listed under it, and a placed instance's own as its
+   component draws them at the instance's props (`mains`, atProps), each as its insides are keyed (`<instance>/<layer>`);
+   never one that paints nothing (an empty, unpainted container of no area). Fewer than two, which child paints on top (firstOnTop) draws nothing: no code can say it and no drawing shows it
+   (to-figma's roundTrip and from-code's stackLikeDesign hold it so). Known limit: a layer an instance hides by
+   visibility alone, which the walk does not record, is still counted, so such a box keeps its stacking compared.
+   Tested by test-to-figma.mjs. */
+function drawnChildren(x, id, mains = null) {
+  // (a child that paints nothing, an empty container of no area, unpainted, is no child to stack: a closed popover's
+  // holder, 0.001 square)
+  const blank = (a, k) => { const c = a[k]; return !!c && c.kind === 'container' && !c.background && !c.border && !c.shadow
+    && [c.width, c.height].some((v) => typeof v === 'number' && v <= 0.01) && !Object.values(a).some((y) => y && y.parent === k); };
+  const kids = new Set(Object.keys(x).filter((k) => x[k] && x[k].parent === id && !blank(x, k)));
+  const e = x[id], m = e && e.kind === 'instance' && e.component && mains && mains(e.component, e.key);
+  if (m) { const M = atProps(m, e.with || {}); for (const [k, c] of Object.entries(M)) if (c && c.parent === 'root' && !blank(M, k)) kids.add(`${id}/${k}`); }
+  return kids;
+}
+
 function wholeIn(all, mains, { reading = false } = {}) {
   const out = new Set();
   for (const [id, x] of Object.entries(all || {})) {
@@ -2106,4 +2123,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { writtenOf, dims, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps };
+module.exports = { writtenOf, dims, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };

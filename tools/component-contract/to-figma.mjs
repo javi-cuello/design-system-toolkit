@@ -738,6 +738,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (each side's layers inside a placed instance at their component's own modes, said as the walk says them: none)
       const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code' }), mains)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
+      unstacked(a, b, mains);
       emptyOnly(a, b);
       // (each side at the two decimals a reading keeps, atRead, before the centred offsets are worked out from the edges;
       // not against a browser's reading, whose own units the tolerances below hold the library's finer digits to)
@@ -781,6 +782,21 @@ function spread(x) {
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) if (e && e.layout && e.layout.align === 'space-between' && 'gap' in e.layout) { const { gap: _, ...l } = e.layout; out[id] = { ...e, layout: l }; }
   return out;
+}
+/* Which child paints on top (firstOnTop) of a box drawing fewer than two children on either side (derive's drawnChildren:
+   a placed instance's own as its component draws them) orders nothing: no code can say it, no drawing shows it, so it is
+   no value of either side there, the contract's normal form, never held to a guess (2026-12-10: a placed pill's and a
+   toggletip's, one child each, were taken from the design by the reader). Not a slot, whose callers put more children
+   in at run time. Both sides at once, on every leg: Figma stores the flag on such a box as well. Tested by
+   test-to-figma.mjs. */
+function unstacked(a, b, mains) {
+  const { drawnChildren } = req('./derive.cjs');
+  for (const id of Object.keys(a)) {
+    const ea = a[id], eb = b[id];
+    if (!ea || !eb || ea.kind === 'slot' || eb.kind === 'slot' || !((ea.layout || {}).firstOnTop || (eb.layout || {}).firstOnTop)) continue;
+    if (drawnChildren(a, id, mains).size > 1 || drawnChildren(b, id, mains).size > 1) continue;
+    for (const x of [a, b]) if (x[id].layout && 'firstOnTop' in x[id].layout) { const { firstOnTop: _, ...l } = x[id].layout; x[id] = { ...x[id], layout: l }; }
+  }
 }
 /* A gap below 0 on a box with fewer than two children in the flow draws nothing, and CSS says such a gap only as the
    second child's pull back (rules.mjs), which has no child to say it on: no value of either side there. Both sides at

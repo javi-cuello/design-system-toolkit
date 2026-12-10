@@ -434,6 +434,34 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
       const from = Object.assign(one(), { [Symbol.for('toolkit.librarySettings')]: { belowZero: ['space/neg'] } });
       ok('a lone gap token below 0 on a plain-JSON library is no row by the names given or the pointer states\' contract\'s; unknown, it is one',
         rows({ belowZero: ['space/neg'] }) === 0 && rows({ pointerFrom: from }) === 0 && rows({}) === 1); }
+    // 2026-12-10: which child paints on top of a box drawing one child or none on both sides orders nothing, no value of
+    // either side (unstacked): a plain box's, and a placed instance's whose component draws one child at its props (a
+    // pill's, a toggletip's, which the reader took from the design); of two children it is still a row, on a placed
+    // instance whose component draws two too, and on a slot, whose callers put more in
+    { const D = createRequire(import.meta.url)('./derive.cjs');
+      const lay = (top) => ({ direction: 'row', gap: 0, ...(top && { firstOnTop: true }) });
+      const plain = (top, n) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: lay(false) }, box: { kind: 'container', parent: 'root', layout: lay(top) }, ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`box/k${i}`, { kind: 'text', parent: 'box' }])) }, variants: [] });
+      const main = (n) => ({ contract: 1, component: 'Pill', props: {}, anatomy: { root: { kind: 'container', layout: lay(false) }, ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, { kind: 'text', parent: 'root' }])) }, variants: [] });
+      const placed = (top) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: lay(false) }, pill: { kind: 'instance', parent: 'root', component: 'Pill', layout: lay(top) } }, variants: [] });
+      const slot = (top) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: lay(false) }, s: { kind: 'slot', parent: 'root', layout: lay(top) } }, variants: [] });
+      const top = (a, b, o) => roundTrip(a, b, o).rows.filter((r) => /firstOnTop/.test(r.at)).length;
+      ok('unstacked: a box of one child or none says no stacking on either side, on every leg; of two it is a row',
+        top(plain(true, 1), plain(false, 1), { layoutUnit: true }) === 0 && top(plain(true, 0), plain(false, 0)) === 0 && top(plain(false, 1), plain(true, 1)) === 0 && top(plain(true, 2), plain(false, 2), { layoutUnit: true }) === 1);
+      ok('…a placed instance\'s children counted as its component draws them at its props: one, no row; two, a row; a slot is still a row',
+        top(placed(true), placed(false), { layoutUnit: true, mains: D.byComponentName([main(1)]) }) === 0 && top(placed(true), placed(false), { layoutUnit: true, mains: D.byComponentName([main(2)]) }) === 1
+        && top(slot(true), slot(false), { layoutUnit: true }) === 1);
+      // (a slot on the design's side against a container on the code's keeps the row; an instance listing an inside of
+      // its own beside its component's other layer counts both, once each)
+      const asBox = (top) => { const x = slot(top); x.anatomy.s = { kind: 'container', parent: 'root', layout: lay(top) }; return x; };
+      const listed = (top) => { const x = placed(top); x.anatomy['pill/k0'] = { kind: 'text', parent: 'pill' }; return x; };
+      ok('…a slot against a container is still a row; listed insides join the component\'s own, counted once',
+        top(slot(true), asBox(false), { layoutUnit: true }) === 1 && top(listed(true), listed(false), { layoutUnit: true, mains: D.byComponentName([main(2)]) }) === 1 && top(listed(true), listed(false), { layoutUnit: true, mains: D.byComponentName([main(1)]) }) === 0);
+      const closed = { ...main(1), anatomy: { ...main(1).anatomy, pop: { kind: 'container', parent: 'root', width: 0.001, height: 0.001 } } };
+      const opened = { ...main(1), anatomy: { ...main(1).anatomy, pop: { kind: 'container', parent: 'root', width: 0.001, height: 0.001 }, 'pop/body': { kind: 'text', parent: 'pop' } } };
+      ok('…a child that paints nothing (empty, unpainted, of no area) is no child to stack; one holding a layer is',
+        top(placed(true), placed(false), { layoutUnit: true, mains: D.byComponentName([closed]) }) === 0 && top(placed(true), placed(false), { layoutUnit: true, mains: D.byComponentName([opened]) }) === 1);
+      ok('drawnChildren: those listed under a box and a placed instance\'s own at its props, as its insides are keyed',
+        [...D.drawnChildren({ pill: { kind: 'instance', component: 'Pill' }, 'pill/k0': { kind: 'text', parent: 'pill' } }, 'pill', D.byComponentName([main(2)]))].sort().join() === 'pill/k0,pill/k1'); }
     // 2026-11-26: whether a nested instance is exposed is the Figma component's API, which no drawing or reading holds
     const sw = (x) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, sw: { kind: 'instance', parent: 'root', component: 'Switch', ...x } }, variants: [] });
     ok('an exposed nested instance is never a row against a side that does not say it', roundTrip(sw({ exposed: true }), sw({})).rows.length === 0 && roundTrip(sw({ exposed: true }), sw({}), { layoutUnit: true }).rows.length === 0);

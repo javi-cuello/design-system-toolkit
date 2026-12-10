@@ -67,7 +67,7 @@ import { realpathSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const req = createRequire(import.meta.url);
-const { expand, variantDefaults, atProps, propsAt } = req('./derive.cjs');
+const { expand, variantDefaults, atProps, propsAt, drawnChildren } = req('./derive.cjs');
 import { recorder, pageKey, pageCode, cacheOff } from './read-cache.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { createHash } from 'node:crypto';
@@ -2549,9 +2549,11 @@ export function drawsPast(box, style, clips = clipsOverflow) {
   return past(box);
 }
 
-/* Stacking first on top as the design does, where the code draws the box one child or none at a combination: then no
-   code can say the order they paint in (to-code says it by z-index for two or more, restacked), so the reading takes the
-   design's there; at a combination of two or more the stacking read is kept on the toolkit's own page (`ownPage`, the self
+/* Stacking first on top as the design does, where the code draws the box one child or none at a combination and the
+   design two or more: then no code can say the order they paint in (to-code says it by z-index for two or more,
+   restacked), so the reading takes the design's there; where both draw one child or none (derive's drawnChildren, a
+   placed instance's own counted) the stacking orders nothing and is left as read, roundTrip's normal form holding it
+   on neither side (to-figma unstacked); at a combination of two or more the stacking read is kept on the toolkit's own page (`ownPage`, the self
    and second legs), and on a project's only where the page drew them meeting (`overlap`). A box laid out with a gap below 0 at any
    combination (read by the number it leads with: 16px, a token written 16px (1rem)) is left as read. Held per combination the design draws, on what each combination expands to,
    so a part a variant adds, a layout a variant sets whole and one the design stacks at some props only all take the
@@ -2598,10 +2600,12 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
       if (!h || h.kind !== 'instance' || !h.component || Object.keys(x).some((k) => k.startsWith(`${hid}/`))) continue;
       const m = mains(h.component, h.key);
       if (!m) continue;
-      for (const [k, e] of Object.entries(atProps(m, h.with || {}))) if (k !== 'root' && e) x[`${hid}/${k}`] = e;
+      // (each under its holder as keyed here, so a box counts the children it draws: drawnChildren below)
+      for (const [k, e] of Object.entries(atProps(m, h.with || {}))) if (k !== 'root' && e) x[`${hid}/${k}`] = { ...e, ...(e.parent != null && { parent: e.parent === 'root' ? hid : `${hid}/${e.parent}` }) };
     }
   });
   const ids = [...new Set(C.flatMap((x) => Object.keys(x)))];
+  const lone = (x, d, id) => x[id].kind !== 'slot' && (d[id] || {}).kind !== 'slot' && drawnChildren(x, id, mains).size < 2 && drawnChildren(d, id, mains).size < 2;
   const wants = new Map(); // source → [[combo index, id, want]]
   const kept = new Map(); // source → [[combo index, id, as read]], the combinations where the box draws two children or more
   const own = new Map(); // combo index → its own layer
@@ -2610,6 +2614,10 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
     C.forEach((x, i) => {
       const l = x[id] && x[id].layout, dl = D[i][id] && D[i][id].layout;
       if (!l || !dl || l.__src == null) return;
+      // (a box drawing fewer than two children on both sides there, a placed instance's own counted, orders nothing: its
+      // stacking is no value of either side, roundTrip's normal form (to-figma unstacked), so it is left as read, never the
+      // design's taken)
+      if (lone(x, D[i], id)) return;
       // (a combination where the page drew them meeting there, `overlap`, spills included, keeps the stacking read there,
       // even where its layout is one the others share: a menu one prop opens past its box, the box apart at the rest)
       // (and on the toolkit's own page, `ownPage`, any combination where the box draws two children or more: to-code says
@@ -2631,6 +2639,7 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   if (mains) for (const id of ids) C.forEach((x, i) => {
     const e = x[id], d = D[i][id], dl = d && d.layout;
     if (!e || e.kind !== 'instance' || e.layout || e.overlap || !dl || !dl.firstOnTop || !d.component) return;
+    if (lone(x, D[i], id)) return;
     const m = mains(d.component, d.key), R = m && atProps(m, d.with || {}).root;
     if (!R || !R.layout || R.layout.firstOnTop || plain(R.layout) !== plain(dl)) return;
     inst.set(i, [...(inst.get(i) || []), [id, dl]]);

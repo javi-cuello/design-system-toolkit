@@ -787,8 +787,9 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   // one test of what a token is, for every reader of one: a see-through fill and a gap named with no group
   const value = (t) => ({ Clear: 'rgba(0, 0, 0, 0)', Roomy: '8px' })[t] ?? t;
   const e = zeroTokens({ kind: 'instance' }, { kind: 'instance', background: 'Clear' }, value, { fill: true });
-  const design = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } } }, variants: [] };
-  const code = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 'Roomy' } } }, variants: [] };
+  const two = { a: { kind: 'text', parent: 'root' }, b: { kind: 'text', parent: 'root' } };
+  const design = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, ...two }, variants: [] };
+  const code = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 'Roomy' } }, ...structuredClone(two) }, variants: [] };
   stackLikeDesign(code, design, value);
   ok('a see-through fill and a gap bound to tokens with no group are tokens as a slashed one is', e.background === 'Clear' && code.anatomy.root.layout.firstOnTop === true);
 }
@@ -817,8 +818,10 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   const read = (settings) => { const c = { props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, ...JSON.parse(JSON.stringify(kids)) }, variants: [{ when: { state: 'keyboard' }, add: { focusRing: ring } }] }; stackLikeDesign(c, design, (t) => t, null, settings, { ownPage: true }); return c; };
   const topAt = (c, state) => !!(expand(c, { state }).root.layout || {}).firstOnTop;
   const lib = read({ pseudoClasses: { keyboard: ':focus-visible' } }), house = read();
+  // (at rest the box draws one child on both sides: its stacking orders nothing there, no value of either side,
+  // to-figma unstacked, so it follows whatever the layout says; 2026-12-10)
   ok('a ring stacks with nothing under the library\'s settings: the box of one child takes the design\'s stacking at that state; under the house\'s, the ring a child, the stacking read is kept',
-    topAt(lib, 'keyboard') && !topAt(lib, 'rest') && !topAt(house, 'keyboard') && !topAt(house, 'rest'), JSON.stringify([lib, house].map((c) => [c.anatomy.root.layout, c.variants])));
+    topAt(lib, 'keyboard') && !topAt(house, 'keyboard') && !topAt(house, 'rest'), JSON.stringify([lib, house].map((c) => [c.anatomy.root.layout, c.variants])));
 }
 // a placed component's flag, as markup that writes every flag as a string carries it
 ok('a flag written "false" is off, and one written "true", bare or empty is on', !carries({ selected: 'false' }, 'selected', true) && carries({ selected: 'false' }, 'selected', false) && carries({ selected: 'true' }, 'selected', true) && carries({ selected: '' }, 'selected', true) && carries({ 'data-selected': 'true' }, 'selected', true) && carries({}, 'selected', false) && !carries({}, 'selected', true));
@@ -1621,7 +1624,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       free: { kind: 'container', parent: 'root', overlap: true, layout: { direction: 'row' } }, dot: { kind: 'container', parent: 'free' }, ring: { kind: 'container', parent: 'free', position: 'absolute' } },
     variants: [{ when: { size: 'sm' }, set: { 'root.layout': { direction: 'row', gap: 4 } } },
       { when: { open: true }, add: { pop: { kind: 'container', parent: 'root', layout: { direction: 'column', firstOnTop: true } }, tip: { kind: 'container', parent: 'root', layout: { direction: 'row' } } } }] };
-  const project = structuredClone(code);
+  const project = structuredClone(code), read = structuredClone(code);
   stackLikeDesign(code, design, (t) => t, null, undefined, { ownPage: true });
   stackLikeDesign(project, design, (t) => t);
   const combos = ['md', 'sm'].flatMap((size) => [true, false].map((open) => ({ size, open })));
@@ -1630,20 +1633,23 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // (2026-12-10: on the toolkit's own page a box of two children or more keeps the stacking the code says, to-code
   // writing it by z-index wherever the design stacks them first on top: root here, as read; on a project's, whose code
   // need say none where they cannot meet, the design's, as before)
-  ok('stacking first on top is the design\'s at every combination where the box draws one child or none: a layout a variant sets whole, a part only a variant adds, and none where the design stacks none there; a box of two or more keeps its own',
-    combos.every((w) => ['bar', 'tip', 'pop'].every((id) => fot(code, w, id) === undefined || fot(code, w, id) === fot(design, w, id)))
-    && combos.every((w) => fot(code, w, 'root') === false) && fot(project, { size: 'sm', open: false }, 'root') === true && fot(code, { size: 'md', open: true }, 'tip') === true && fot(code, { size: 'sm', open: true }, 'pop') === false
+  // (2026-12-10, later: a box drawing one child or none on both sides, bar, tip and pop here, orders nothing, so its
+  // stacking is no value of either side, to-figma unstacked: left as read on both pages, never the design's taken)
+  ok('stacking first on top of a box drawing one child or none on both sides is left as read, on the toolkit\'s page and a project\'s; a box of two or more keeps its own on the toolkit\'s page and takes the design\'s on a project\'s where they cannot meet',
+    combos.every((w) => ['bar', 'tip', 'pop'].every((id) => fot(code, w, id) === fot(read, w, id) && fot(project, w, id) === fot(read, w, id)))
+    && combos.every((w) => fot(code, w, 'root') === false) && fot(project, { size: 'sm', open: false }, 'root') === true
     && combos.every((w) => fot(code, w, 'free') === false)); }
 { // 2026-11-29: a self leg's Style read as styleOption (style is the story's own word), joined by an arg alone where
   // its values are the design's words (external.mjs effectiveProps since 2a2396396): the prop still takes the design's key,
   // so stackLikeDesign finds the inline combinations and stacks them as the design does (a library's text input, Inline;
-  // a box of one child, whose stacking no code says, 2026-12-10)
+  // a box of two children on a project's page, which need say none where they cannot meet; one of one child orders
+  // nothing, 2026-12-10)
   const lay = (direction, firstOnTop) => ({ direction, gap: direction === 'row' ? 8 : 0, ...(firstOnTop && { firstOnTop: true }) });
   const design = { props: { style: { type: 'enum', values: ['default', 'inline'], default: 'default', figma: 'Style' } },
-    anatomy: { root: { kind: 'container', layout: lay('column', true) }, a: { kind: 'container', parent: 'root' } },
+    anatomy: { root: { kind: 'container', layout: lay('column', true) }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } },
     variants: [{ when: { style: 'inline' }, set: { 'root.layout': lay('row', true) } }] };
   const read = () => ({ props: { styleOption: { type: 'enum', values: ['default', 'inline'], default: 'default', code: 'styleOption' } },
-    anatomy: { root: { kind: 'container', layout: lay('column') }, a: { kind: 'container', parent: 'root' } },
+    anatomy: { root: { kind: 'container', layout: lay('column') }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } },
     variants: [{ when: { styleOption: 'inline' }, set: { 'root.layout': lay('row') } }] });
   const added = [], bare = joinedPropKeys(read(), design.props, { style: 'styleOption' }, { add: (k) => added.push(k) });
   const whole = joinedPropKeys(read(), design.props, { style: { arg: 'styleOption', values: { default: 'default', inline: 'inline' } } });
@@ -1675,26 +1681,39 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   stackLikeDesign(more, { ...design, variants: [{ when: { on: true }, add: { tip: { kind: 'instance', parent: 'root', component: 'Tip', layout: { ...lay, align: 'start', firstOnTop: true } } } }] }, (t) => t, byComponentName([tip]));
   ok('a placed instance stacked first on top by the design alone takes it where its children are drawn apart; not where they meet, nor where the override changes more',
     JSON.stringify(at(apart)) === JSON.stringify({ ...lay, firstOnTop: true }) && at(met) === undefined && at(more) === undefined, JSON.stringify([at(apart), at(met), at(more)]));
+  // (2026-12-10: one whose component draws one child at its props, a toggletip shut, orders nothing: left as read)
+  const tip1 = { ...tip, anatomy: { root: tip.anatomy.root, a: tip.anatomy.a } }, shut = read(false);
+  stackLikeDesign(shut, design, (t) => t, byComponentName([tip1]));
+  ok('…and one whose component draws one child there takes nothing: its stacking orders nothing', at(shut) === undefined, JSON.stringify(at(shut)));
   // 2026-11-30: its tags say what it took: the layout whole for the instance (no layout of the code's there), so a guess
   const was = read(false), now = structuredClone(was); stackLikeDesign(now, design, (t) => t, byComponentName([tip]));
   ok('stackPaths: a layout the code has none of, taken whole on a layer of its own, is tagged as the layout', JSON.stringify(stackPaths(was, now)) === JSON.stringify(['variants.1.set.tip.layout']), JSON.stringify(stackPaths(was, now)));
   // 2026-12-03: a placed instance's insides the reading draws (its mapping names them: a page footer's Button > Content),
   // which the design lists none of: stacked as the placed component's own drawing at the instance's props stacks them,
-  // as the component's own reading takes it, never left unread (a content of one child: of two, the code's own is kept)
-  const btn = { contract: 1, component: 'Button', props: {}, anatomy: { root: { kind: 'container', layout: lay }, content: { kind: 'container', parent: 'root', layout: { ...lay, firstOnTop: true } }, 'content/a': { kind: 'text', parent: 'content' } }, variants: [] };
+  // as the component's own reading takes it, never left unread (a content of two children on a project's page, where
+  // they cannot meet; of one child it orders nothing and is left as read, 2026-12-10)
+  const btn = { contract: 1, component: 'Button', props: {}, anatomy: { root: { kind: 'container', layout: lay }, content: { kind: 'container', parent: 'root', layout: { ...lay, firstOnTop: true } }, 'content/a': { kind: 'text', parent: 'content' }, 'content/c': { kind: 'text', parent: 'content' } }, variants: [] };
   const footer = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
-  const placed = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' }, 'b/content': { kind: 'container', parent: 'b', layout: { ...lay } }, 'b/content/a': { kind: 'text', parent: 'b/content' } }, variants: [] };
+  const placed = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' }, 'b/content': { kind: 'container', parent: 'b', layout: { ...lay } }, 'b/content/a': { kind: 'text', parent: 'b/content' }, 'b/content/c': { kind: 'text', parent: 'b/content' } }, variants: [] };
   stackLikeDesign(placed, footer, (t) => t, byComponentName([btn]));
   ok('inside a placed instance the design lists none of, the reading\'s insides stack as the placed component\'s own', placed.anatomy['b/content'].layout.firstOnTop === true, JSON.stringify(placed.anatomy['b/content']));
+  // (review of 2026-12-10: the component's layers are counted under their holder as keyed, so a content the code draws
+  // with one child where the component draws two is no lone box, and a box holding the instance with one child is one)
+  const short = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' }, 'b/content': { kind: 'container', parent: 'b', layout: { ...lay } }, 'b/content/a': { kind: 'text', parent: 'b/content' } }, variants: [] };
+  stackLikeDesign(short, footer, (t) => t, byComponentName([btn]));
+  const outer = { props: {}, anatomy: { root: { kind: 'container', layout: { ...lay } }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
+  stackLikeDesign(outer, { ...footer, anatomy: { ...footer.anatomy, root: { kind: 'container', layout: { ...lay, firstOnTop: true } } } }, (t) => t, byComponentName([btn]));
+  ok('…a content of one child in code and two in the component takes the component\'s; the box holding the instance alone is left as read',
+    short.anatomy['b/content'].layout.firstOnTop === true && !outer.anatomy.root.layout.firstOnTop, JSON.stringify([short.anatomy['b/content'], outer.anatomy.root]));
 }
 { // 2026-11-30: …and the stacking alone where the code draws the layout but for it: at the base, and on a layer stackLikeDesign
   // adds for a combination that wants otherwise (each layout that layer sets, never the layer as one path), so eval.mjs's
   // complement can tell the stacking taken from a layout taken
   const lay = (first) => ({ direction: 'row', gap: 0, ...(first && { firstOnTop: true }) });
   const design = { props: { size: { type: 'enum', values: ['md', 'sm', 'lg'], default: 'md' } },
-    anatomy: { root: { kind: 'container', layout: lay(true) }, a: { kind: 'container', parent: 'root' } },
+    anatomy: { root: { kind: 'container', layout: lay(true) }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } },
     variants: [{ when: { size: 'sm' }, set: { 'root.layout': lay(false) } }] };
-  const was = { props: structuredClone(design.props), anatomy: { root: { kind: 'container', layout: lay(false) }, a: { kind: 'container', parent: 'root' } }, variants: [] };
+  const was = { props: structuredClone(design.props), anatomy: { root: { kind: 'container', layout: lay(false) }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } }, variants: [] };
   const now = structuredClone(was); stackLikeDesign(now, design, (t) => t);
   ok('stackPaths: the stacking taken alone is tagged as that field, at the base and on a layer added for it',
     JSON.stringify(stackPaths(was, now)) === JSON.stringify(['anatomy.root.layout.firstOnTop', 'variants.0.set.root.layout.firstOnTop']) && !!now.anatomy.root.layout.firstOnTop && !now.variants[0].set['root.layout'].firstOnTop, JSON.stringify([stackPaths(was, now), now.variants])); }
@@ -1735,7 +1754,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     !shyRead.anatomy.row.layout.firstOnTop && !shyRead.variants.some((v) => Object.keys(v.set || {}).some((k) => k.endsWith('.layout'))), JSON.stringify(shyRead));
   // (review of 2026-12-10: a prop the code has and the design none of, adding a child: at its combinations the box draws
   // two, so the stacking read is kept there, never the design's taken at the rest standing for it)
-  const solo = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, a: { kind: 'text', parent: 'root' } }, variants: [] };
+  // (the design draws two there, so at the rest, the code's one child, the design's is taken; of one on both sides it
+  // would order nothing, 2026-12-10)
+  const solo = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, a: { kind: 'text', parent: 'root' }, b: { kind: 'text', parent: 'root' } }, variants: [] };
   const extra = { props: { icon: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, a: { kind: 'text', parent: 'root' } }, variants: [{ when: { icon: true }, add: { i: { kind: 'graphic', parent: 'root' } } }] };
   stackLikeDesign(extra, solo, (t) => t, null, undefined, { ownPage: true });
   ok('a box a code-only prop gives a second child keeps the stacking read at that prop, and takes the design\'s at the rest',
@@ -1777,9 +1798,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 { // a reading's rest state is the design's Enabled (a library's slider): its stacking goes on the reading's own rest, never
   // on a layer naming `enabled`, a state the reading has no word for, which held at no combination it draws
   const st = (values, def) => ({ type: 'enum', values, default: def, figma: 'State', role: 'interaction', pointer: ['hover'] });
-  const design = { props: { state: st(['enabled', 'hover', 'focus'], 'enabled') }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } } },
+  const design = { props: { state: st(['enabled', 'hover', 'focus'], 'enabled') }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, a: { kind: 'text', parent: 'root' }, b: { kind: 'text', parent: 'root' } },
     variants: [{ when: { state: 'hover' }, set: { 'root.layout': { direction: 'row', gap: 0 } } }, { when: { state: 'focus' }, set: { 'root.layout': { direction: 'row', gap: 0 } } }] };
-  const code = { props: { state: st(['rest', 'hover', 'focus'], 'rest') }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } } }, variants: [] };
+  const code = { props: { state: st(['rest', 'hover', 'focus'], 'rest') }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, a: { kind: 'text', parent: 'root' }, b: { kind: 'text', parent: 'root' } }, variants: [] };
   stackLikeDesign(code, design, (t) => t);
   ok('stacking at the design\'s default state goes on the reading\'s rest, its own word for it',
     !code.variants.some((v) => v.when.state === 'enabled') && expand(code, { state: 'rest' }).root.layout.firstOnTop === true && !expand(code, { state: 'hover' }).root.layout.firstOnTop); }
