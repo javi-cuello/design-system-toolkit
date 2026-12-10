@@ -73,11 +73,11 @@ import { importClosure } from '../shared/import-closure.mjs';
 import { createHash } from 'node:crypto';
 
 /* The reader's own code, as one hash: every file a reading runs through (this module and what it imports), less the
-   ones named in `skip` (file names in this folder). A browser reading carries it whole (`reader`), so eval.mjs says one
+   ones named in `skip` (file names in this folder) and NOT_READING. A browser reading carries it whole (`reader`), so eval.mjs says one
    read by other code than today's stale, as it says a self reading's (where to-markup and to-code are skipped: their
    output is hashed instead). */
 // what decides whether a run may go ahead (the measuring lock, the write guard, the closure walk itself), never what a
-// reading holds: a change to one made every reading stale (2026-12-10: a lock-helper land staled a 1.5 h baseline)
+// reading holds, so a change to one re-reads nothing
 export const NOT_READING = ['shared/lock.mjs', 'shared/trial.cjs', 'shared/import-closure.mjs'];
 export function readerCode(skip = []) {
   const here = path.dirname(fileURLToPath(import.meta.url)), tools = path.join(here, '..'), h = createHash('sha1');
