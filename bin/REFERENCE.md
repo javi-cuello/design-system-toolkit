@@ -58,7 +58,7 @@ Sourced by `bin/check`, not run: its step helpers and the closing summary. The s
 
 ### bin/closing
 
-The end-of-work pass: what is uncommitted or unpushed across the toolkit and every project, and the questions no script can answer ([toolkit-standard](../standards/toolkit-standard.md) §D 13).
+The end-of-work pass: what is uncommitted, unpushed, or behind origin across the toolkit and every project, and the questions no script can answer ([toolkit-standard](../standards/toolkit-standard.md) §D 13).
 
 - `--brief` prints the open items alone (the session hooks read it).
 - `--queue` prints, as JSON, what was left for later since the last periodic review.

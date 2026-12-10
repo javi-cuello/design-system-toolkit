@@ -23,7 +23,7 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | `bin/land [<branch or folder>]` | Lands a worktree's branch on main. A quick check and the branch's own suites run first (red: not queued). Then one queue is checked and pushed as a batch. A red batch is split by which branch its failed steps cover. |
 | `bin/check-lib.sh` | Sourced by `bin/check`, not run: its step helpers and the closing summary. |
 | `bin/get [--list] <folder>` | Takes one tool from the toolkit, for someone who wants only it, with every toolkit folder it uses. |
-| `bin/closing` | The end-of-work pass: what is left uncommitted or unpushed, and the questions no script can answer. |
+| `bin/closing` | The end-of-work pass: what is left uncommitted, unpushed or behind origin, and the questions no script can answer. |
 | `bin/state init <url>` | Shares the reports log and each project's memory between machines through a private git repo. Also `link` (moves this machine's reports log and each project's memory into that repo and links them back), `sync` (`--if-changed`), `clone` and `status`. |
 | `bin/report open …` | Files a gap a project found in a toolkit tool, for the toolkit to fix. `bin/report list` shows the open ones. Its other subcommands, `claim · release · hold · route · triage · confirm · close · migrate`, are each said in the header of tools/claude-hooks/reports.mjs. |
 | `bin/review` | The periodic independent review, run without the maintainer. |

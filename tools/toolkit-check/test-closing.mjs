@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { facing, repoState, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain } from './closing.mjs';
+import { facing, repoState, upstreamLines, fetchDue, markFetch, fetchFailed, fetchEnv, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain } from './closing.mjs';
 import { folderName } from '../memory-check/check.mjs';
 
 assert.deepEqual(facing(['site/templates/home.php', 'assets/design-system/base/_layout.sass', 'public/fonts/Inter.woff2', 'src/design-system/button/button.scss',
@@ -22,6 +22,64 @@ fs.writeFileSync(path.join(repo, 'b.css'), 'x');
 fs.writeFileSync(path.join(repo, 'a.txt'), '2'); // a modified tracked file sorts first, its status column a space
 const s = repoState(repo);
 assert.equal(s.upstream, '', 'no upstream is said as such');
+assert.deepEqual(upstreamLines(s), ['no upstream branch: nothing here is shipped'], 'no upstream is flagged');
+{ // report 08622fea: two machines on one origin; the one that did not fetch hears it once it does
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' };
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'closing-two-'));
+  try {
+  const at = (d) => (...a) => execFileSync('git', ['-C', d, ...a], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] });
+  const origin = path.join(top, 'origin.git'), mini = path.join(top, 'mini'), laptop = path.join(top, 'laptop');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  execFileSync('git', ['clone', '-q', origin, mini], { stdio: 'ignore' });
+  at(mini)('checkout', '-q', '-B', 'main'); at(mini)('commit', '-q', '--allow-empty', '-m', 'one'); at(mini)('push', '-q', '-u', 'origin', 'main');
+  execFileSync('git', ['clone', '-q', origin, laptop], { stdio: 'ignore' });
+  assert.equal(fetchDue(laptop), true, 'a clone that never fetched (no FETCH_HEAD) is due');
+  at(laptop)('fetch', '-q');
+  assert.equal(fetchDue(laptop, { now: Date.now() }), false, 'just fetched: no fetch due');
+  assert.equal(fetchDue(laptop, { now: Date.now() + 11 * 60 * 1000 }), true, 'ten minutes on, a fetch is due');
+  at(laptop)('commit', '-q', '--allow-empty', '-m', 'laptop'); // unpushed, its check red
+  at(mini)('commit', '-q', '--allow-empty', '-m', 'mini'); at(mini)('push', '-q', 'origin', 'HEAD:main');
+  assert.match(upstreamLines(repoState(laptop))[0], /^1 unpushed commit\(s\).*wip\//, 'before a fetch, the laptop sees only its own commit, and is told of the wip path');
+  at(laptop)('fetch', '-q');
+  const lines = upstreamLines(repoState(laptop));
+  assert.match(lines[0], /^diverged from origin\/main: 1 commit\(s\) here it lacks, 1 there/, 'after a fetch, ahead and behind is said as diverged');
+  at(mini)('fetch', '-q');
+  assert.match(upstreamLines(repoState(mini))[0] || '', /^$/, 'the machine that pushed is level');
+  at(laptop)('reset', '-q', '--hard', 'HEAD~1');
+  assert.match(upstreamLines(repoState(laptop))[0], /^1 commit\(s\) behind origin\/main: pull/, 'behind alone is said, with the pull');
+  fs.writeFileSync(path.join(mini, 'snapshot.config.json'), JSON.stringify({ check: { exempt: ['content/'] } }));
+  at(mini)('add', '-A'); at(mini)('commit', '-q', '-m', 'config'); at(mini)('push', '-q', 'origin', 'HEAD:main');
+  at(laptop)('pull', '-q', '--ff-only');
+  fs.mkdirSync(path.join(mini, 'content')); fs.writeFileSync(path.join(mini, 'content/post.txt'), 'x');
+  at(mini)('add', '-A'); at(mini)('commit', '-q', '-m', 'Content autocommit'); at(mini)('push', '-q', 'origin', 'HEAD:main');
+  at(laptop)('fetch', '-q');
+  assert.deepEqual(upstreamLines(repoState(laptop)), [], 'a commit touching only exempt content is not behind');
+  at(laptop)('commit', '-q', '--allow-empty', '-m', 'laptop again');
+  assert.match(upstreamLines(repoState(laptop))[0], /^diverged.*1 there this lacks \(1 content only\)/, 'ahead of a content commit is diverged: the push would be refused');
+  assert.match(upstreamLines(repoState(laptop), { wip: false })[0], /bin\/land/, 'the toolkit is told bin/land, not the project hook\'s wip path');
+  assert.doesNotMatch(upstreamLines({ upstream: 'origin/main', unpushed: ['x'], behind: [], behindAll: 0 }, { wip: false })[0], /wip/, 'nor wip when only ahead');
+  at(laptop)('worktree', 'add', '-q', path.join(top, 'wt'));
+  at(path.join(top, 'wt'))('fetch', '-q');
+  assert.equal(fetchDue(path.join(top, 'wt')), false, 'a worktree reads its own FETCH_HEAD: just fetched, not due');
+  // a try that failed still counts: one attempt in ten minutes
+  const lone = path.join(top, 'lone'); execFileSync('git', ['init', '-q', lone]);
+  assert.equal(fetchDue(lone), true, 'never tried: due');
+  markFetch(lone);
+  assert.equal(fetchDue(lone), false, 'tried, even if it failed: not due again for ten minutes');
+  // exempt is a prefix, as pre-push reads it
+  fs.writeFileSync(path.join(mini, 'snapshot.config.json'), JSON.stringify({ check: { exempt: ['cont'] } }));
+  at(mini)('add', '-A'); at(mini)('commit', '-q', '-m', 'prefix'); at(mini)('push', '-q', 'origin', 'HEAD:main');
+  at(laptop)('reset', '-q', '--hard', 'origin/main'); at(laptop)('pull', '-q', '--ff-only');
+  fs.mkdirSync(path.join(mini, 'contents')); fs.writeFileSync(path.join(mini, 'contents/b.txt'), 'y');
+  at(mini)('add', '-A'); at(mini)('commit', '-q', '-m', 'content again'); at(mini)('push', '-q', 'origin', 'HEAD:main');
+  at(laptop)('fetch', '-q');
+  assert.deepEqual(upstreamLines(repoState(laptop)), [], 'an exempt entry matches as a prefix, contents/ under cont');
+  } finally { fs.rmSync(top, { recursive: true, force: true }); }
+}
+assert.equal(fetchFailed({ status: 0 }), null, 'a fetch that worked says nothing');
+assert.match(fetchFailed({ status: 128, stderr: 'fatal: unable to access\n' }), /^origin not fetched \(fatal: unable to access\): behind/, 'a failed fetch is an open item naming why');
+assert.equal(fetchEnv(repo, { GIT_SSH_COMMAND: 'ssh -i k' }).GIT_SSH_COMMAND, 'ssh -i k -o BatchMode=yes', 'the chosen ssh command keeps its key, never prompts');
+assert.equal(fetchEnv(repo, { GIT_SSH: '/x/ssh' }).GIT_SSH_COMMAND, undefined, 'GIT_SSH set: left alone');
 assert.deepEqual(s.dirty.map((l) => l.slice(3)), ['a.txt', 'b.css'], 'uncommitted files are listed by their whole path, the first line included');
 assert.deepEqual(tracedCases(repo, []), [], 'no changed cases, nothing traced');
 // a file deleted since the upstream that a workflow still names

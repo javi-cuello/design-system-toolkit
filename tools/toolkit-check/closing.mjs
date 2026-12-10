@@ -15,6 +15,7 @@
  *
  * Over the toolkit and every registered project repo on this machine:
  *   - uncommitted and unpushed work (finished means shipped), and what blocks a push
+ *   - a main behind its origin or diverged from it, each origin fetched when its last try is ten minutes old
  *   - the user-facing files changed since the upstream — templates, styles,
  *     fonts, scripts — so the pages they draw are looked at before they ship
  *   - the parity run's time against its accepted time (§D 0's third question)
@@ -61,8 +62,62 @@ export function repoState(repo) {
   const dirty = gitRaw(repo, ['status', '--porcelain']).split('\n').filter((l) => l.trim() && !/ content\//.test(l));
   const upstream = git(repo, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
   const unpushed = upstream ? git(repo, ['log', '--oneline', `${upstream}..HEAD`]).split('\n').filter(Boolean) : [];
+  // what origin has that this clone lacks: another machine's pushes, read as of the last fetch (fetchDue below)
+  // (a server's content commits, the paths check.exempt names, are left out: nobody works on them here, and every
+  // half hour they would be said again)
+  let exempt = [];
+  try { const e = createRequire(import.meta.url)('../shared/repo-config.cjs').readRepoConfig(repo).config?.check?.exempt; exempt = Array.isArray(e) ? e.filter((x) => typeof x === 'string' && x) : []; } catch { exempt = []; }
+  // (--full-history keeps merges, counted as unpushed counts them; each exempt entry a prefix, as pre-push reads it:
+  // its glob characters escaped, then a trailing *, which in git's default pathspec crosses folders)
+  const behind = upstream ? git(repo, ['log', '--oneline', '--full-history', `HEAD..${upstream}`, ...(exempt.length ? ['--', '.', ...exempt.map((e) => `:(exclude)${e.replace(/[*?[\]\\]/g, '\\$&')}*`)] : [])]).split('\n').filter(Boolean) : [];
+  // every commit origin has that this lacks, content too: what makes a push of this side non-fast-forward
+  const behindAll = upstream ? git(repo, ['rev-list', '--count', `HEAD..${upstream}`]) : '';
   const changed = upstream ? git(repo, ['diff', '--name-only', `${upstream}...HEAD`]).split('\n').filter(Boolean) : [];
-  return { dirty, upstream, unpushed, changed, facing: facing(changed) };
+  return { dirty, upstream, unpushed, behind, behindAll: Number(behindAll) || 0, changed, facing: facing(changed) };
+}
+
+/* A project worked from two machines diverged for a day unseen (report 08622fea): closing read origin as last
+   fetched, so a push from the other machine was never "behind". Each repo is fetched when its last fetch is older
+   than `every` (FETCH_HEAD's time), so the Stop hook's pass costs a network call once in ten minutes, not every turn.
+   Two sessions fetching at once can collide on a ref lock: the loser says so and the next pass fetches again. */
+export function fetchDue(repo, { now = Date.now(), every = 10 * 60 * 1000 } = {}) {
+  // FETCH_HEAD is per worktree: --git-path finds this checkout's own; the mark is the last try, failed ones
+  // too, so an offline machine or a refused login costs one attempt in ten minutes, not one each turn
+  const files = [git(repo, ['rev-parse', '--git-path', 'FETCH_HEAD']), git(repo, ['rev-parse', '--git-path', FETCH_MARK])];
+  if (!files[0]) return false;
+  const last = Math.max(0, ...files.map((f) => { try { return fs.statSync(path.resolve(repo, f)).mtimeMs; } catch { return 0; } }));
+  return now - last > every;
+}
+export const FETCH_MARK = 'toolkit-fetch-tried';
+/* Marks a fetch tried, before it runs (fetchDue reads it). */
+export function markFetch(repo) {
+  const f = git(repo, ['rev-parse', '--git-path', FETCH_MARK]);
+  if (f) try { fs.writeFileSync(path.resolve(repo, f), new Date().toISOString() + '\n'); } catch { /* the next pass tries again */ }
+}
+/* A fetch that failed, as an open item: behind is then as of the last good fetch, and the session is told. */
+export function fetchFailed(done) {
+  if (!done || done.status === 0) return null;
+  const why = (done.stderr || done.err?.message || '').trim().split('\n').pop() || `exit ${done.status}`;
+  return `origin not fetched (${why.slice(0, 160)}): behind and diverged are as of the last fetch; tried again in ten minutes`;
+}
+/* ssh that never prompts, keeping the key or account a repo chose (core.sshCommand); GIT_SSH set, left alone. */
+export function fetchEnv(repo, env = process.env) {
+  const out = { ...env, GIT_TERMINAL_PROMPT: '0' };
+  if (!env.GIT_SSH) out.GIT_SSH_COMMAND = `${env.GIT_SSH_COMMAND || git(repo, ['config', 'core.sshCommand']) || 'ssh'} -o BatchMode=yes`;
+  return out;
+}
+
+/* The lines a repo's place against its upstream earns: behind is said always (work on a stale main is the
+   divergence starting); ahead and behind both is diverged, said with both counts and how to join them. */
+export function upstreamLines(s, { wip = true } = {}) {
+  if (!s.upstream) return ['no upstream branch: nothing here is shipped'];
+  const a = s.unpushed.length, b = (s.behind || []).length, all = Math.max(b, s.behindAll || 0);
+  // the wip path is the project push hook's (pre-push.mjs); the toolkit lands through bin/land, which rebases
+  const park = wip ? 'push this side as a branch (git push origin HEAD:refs/heads/wip/<name>; wip/* skips the pre-push check), then merge' : 'land it with bin/land, which rebases onto';
+  if (a && all) return [`diverged from ${s.upstream}: ${a} commit(s) here it lacks, ${all} there this lacks${b < all ? ` (${all - b} content only)` : ''} — another machine or session pushed meanwhile; ${park} ${s.upstream}; never reset either side`];
+  if (b) return [`${b} commit(s) behind ${s.upstream}: pull (git pull --ff-only) before working here, or the work diverges`];
+  if (a) return [`${a} unpushed commit(s) — finished means shipped; ${wip ? 'if a red check blocks the push, push it as a branch (git push origin HEAD:refs/heads/wip/<name>) so no other machine works without it' : 'land it with bin/land, or say what blocks it'}`];
+  return [];
 }
 
 /* A project's parity facts, read the way the engine reads them: the time of
@@ -318,16 +373,22 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
   const later = (cmd, args, opts) => new Promise((res) => execFile(cmd, args, { encoding: 'utf8', ...opts }, (err, stdout, stderr) => res({ err, stdout: stdout || '', stderr: stderr || '', status: err ? (typeof err.code === 'number' ? err.code : null) : 0 })));
   const planned = new Map();
   for (const [name, repo] of repos) if (name !== 'toolkit' && contract.projects().list.some((p) => p.name === name && p.repo)) planned.set(name, later('node', [path.join(TOOLKIT, 'tools/project-check/check.mjs'), '--repo', repo, '--plan']));
+  // each repo's origin, fetched beside the rest when its last fetch is ten minutes old (fetchDue), 5 s at most
+  const fetches = new Map();
+  for (const [name, repo] of repos) if (git(repo, ['rev-parse', '--abbrev-ref', '@{u}']) && fetchDue(repo)) { markFetch(repo); fetches.set(name, later('git', ['-C', repo, '-c', 'credential.interactive=never', 'fetch', '--quiet', '--no-tags', '--no-auto-maintenance'], { timeout: 5000, env: fetchEnv(repo) })); }
   const ciRead = later('gh', ['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName'], { cwd: repos[0][1], timeout: 4000 });
   for (const [name, repo] of repos) {
     say(`\n${name} — ${repo}`);
+    // this repo's fetch first: the sweep deletes branches, and the two would meet on a ref lock
+    const fetched = fetches.has(name) ? await fetches.get(name) : null;
     // worktrees and branches merged, clean and a day old go without asking; the rest bin/check warns of (leftovers.mjs)
     const gone = sweep(repo);
     if (gone.length) console.log(`${BRIEF ? `${name}: ` : '  '}removed ${gone.length} merged worktree(s) or branch(es): ${gone.join(', ')}`);
     const s = repoState(repo);
+    const unfetched = fetchFailed(fetched);
+    if (unfetched) flag(unfetched);
     if (s.dirty.length) flag(`${s.dirty.length} uncommitted: ${s.dirty.slice(0, 5).map((l) => l.slice(3)).join(', ')}${s.dirty.length > 5 ? ' …' : ''}`);
-    if (!s.upstream) flag('no upstream branch: nothing here is shipped');
-    else if (s.unpushed.length) flag(`${s.unpushed.length} unpushed commit(s) — finished means shipped; if a push is blocked, say what unblocks it`);
+    for (const l of upstreamLines(s, { wip: name !== 'toolkit' })) flag(l);
     if (s.facing.length) flag(`${s.facing.length} user-facing file(s) changed since ${s.upstream || 'nothing'}: look at the pages they draw before they ship — ${s.facing.slice(0, 6).join(', ')}${s.facing.length > 6 ? ' …' : ''}`);
     // a skill changed: did it make the agent better or worse? (§D 13; each task costs real tokens, so asked, not run)
     if (name === 'toolkit' && s.changed.some((f) => /^skills\//.test(f))) flag(`skills changed since ${s.upstream}: run tools/skill-evals over each project (about $0.6 a task) and compare with the last line of its results`);
@@ -384,7 +445,7 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
       if (a.unread) say(`  (security alerts not read: ${a.unread})`);
       else if (a.open) flag(`${a.open} open security alert(s) (${Object.entries(a.by).map(([k, n]) => `${n} ${k}`).join(', ')}): update the lockfile that pins each (gh api repos/{owner}/{repo}/dependabot/alerts)`);
     }
-    if (!s.dirty.length && s.upstream && !s.unpushed.length && !s.facing.length && !traced.length) say('  clean, shipped');
+    if (!s.dirty.length && !unfetched && !upstreamLines(s).length && !s.facing.length && !traced.length) say('  clean, shipped');
   }
   say(`\nwhat no script answers (toolkit-standard §D 0):\n${questions().map((q, i) => `  ${i + 1}. ${q}`).join('\n')}`);
   if (BRIEF) { if (!open) console.log('nothing the script can see is open'); process.exit(0); }

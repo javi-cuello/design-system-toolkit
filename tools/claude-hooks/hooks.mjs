@@ -14,7 +14,7 @@
  *                                             root cause before a tree's third review round
  *
  * All act only inside the toolkit or a registered project repo. `start` hands
- * the open items (bin/closing --brief, 0.4 s) to the session as context, with
+ * the open items (bin/closing --brief, about 3 s, a fetch of each origin every ten minutes included) to the session as context, with
  * the loop's first step. `stop` keeps each new open item (stop-items.mjs:
  * once each, an uncommitted file only when this session wrote it) and
  * `prompt` gives them to the session with the next message. Those speak to
