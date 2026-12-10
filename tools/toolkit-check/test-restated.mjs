@@ -23,7 +23,8 @@ const out = check(tree({
   'tools/x/esc.mjs': "die('usage: esc.mjs it\\'s two lines\\n  esc.mjs --after');\nif (argv.includes('--after')) go();\n",
   'tools/x/scan.mjs': "const re = /usage: [^\\n]*/;\nif (argv.includes('--z')) go();\n",
   'tools/x/wrap.mjs': "die('usage: bin/x [--quiet] [--loud]');\n",
-  'bin/README.md': '# bin\n\n`bin/x --quiet` runs it.\n',
+  'tools/x/subs.mjs': "die('usage: bin/y init <url> | link | sync [--quiet] | status (tools/x/subs.mjs)');\n",
+  'bin/README.md': '# bin\n\n`bin/x --quiet` runs it. `bin/y init <url>`, also `sync` and `status`.\n',
   'tools/x/test-run.mjs': '',
   'tools/x/README.md': '# X\n\nRuns things.\n\n    node tools/x/run.mjs --fast --slow\n    node tools/gone/y.mjs\n\nrun.mjs does it. Needs Node 22.10+ and Node 22.12+.\n',
   'tools/x/CHANGELOG.md': 'node tools/gone/old.mjs\n',
@@ -40,6 +41,8 @@ ok('a flag a script reads that its own usage line leaves out is refused; one it 
   && !out.some((l) => /reads --fast|reads --adopted|reads --after/.test(l)));
 ok('a script whose only usage text is a regex or a comment is not held to it', !out.some((l) => /scan\.mjs: reads/.test(l)));
 ok('a usage line for a bin/ command is held to bin/README.md', out.some((l) => /^bin\/README\.md: does not name --loud/.test(l)) && !out.some((l) => /--quiet/.test(l)));
+ok('a subcommand a bin/ command\'s usage line offers and bin/README.md never names is refused; one it names passes',
+  out.some((l) => /^bin\/README\.md: does not name bin\/y link/.test(l)) && !out.some((l) => /bin\/y (init|sync|status)/.test(l)));
 ok('a registered value that differs from its owner is refused, one that agrees passes', out.some((l) => /says the Node floor is 22\.10; install\.sh says 22\.12/.test(l)) && out.filter((l) => /Node floor/.test(l)).length === 1);
 ok('a changelog and a case record are history, not checked', !out.some((l) => /old\.mjs|then\.mjs/.test(l)));
 const gone = check(tree({ 'install.sh': 'nothing\n', 'tools/toolkit-check/restated.json': reg }));
