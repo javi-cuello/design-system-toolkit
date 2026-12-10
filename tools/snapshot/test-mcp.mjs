@@ -197,7 +197,12 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     getNodeByIdAsync: async (id) => { const find = (x) => { if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of pages) { const f = find(pg); if (f) return f; } return null; },
     loadAllPagesAsync: async () => { throw new Error('loadAllPagesAsync is refused here, as in the cloud'); }, base64Encode: () => 'AQ==', createFrame: () => frame('FRAME', ''), createPage() { const p = frame('PAGE', ''); pages.push(p); return p; } };
   const run = (code) => new (Object.getPrototypeOf(async () => {}).constructor)(code)();
+  // (the sets found by Figma's type index: a findAll over every layer ran the cloud out of memory, 2026-12-10)
+  const listed = pages.map((p) => [p, p.findAll, p.findAllWithCriteria]);
+  for (const [p, f] of listed) { p.findAllWithCriteria = ({ types }) => f.call(p, (c) => types.includes(c.type)); p.findAll = () => { throw new Error('a findAll over every layer of ' + p.name); }; }
   const planned = await run(planCode());
+  for (const [p, f, w] of listed) { p.findAll = f; p.findAllWithCriteria = w; }
+  ok('the plan finds each page\'s sets by the type index, never a findAll over its layers', Array.isArray(planned) && planned.length > 0, JSON.stringify(planned).slice(0, 200));
   ok('the plan names each set by page, the icon page left out', JSON.stringify(planned.map((pg) => [pg.index, pg.sets.map((s) => s.id)])) === '[[1,["1:1","1:2"]],[2,["2:1"]],[4,["4:1","4:2","4:3"]],[5,["5:1"]]]' && planned[0].sets[0].walks === 1);
   const steps = sized(planned, 2);
   const rest = steps.slice(1).map(partCode);
