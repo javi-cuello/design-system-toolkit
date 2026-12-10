@@ -1,4 +1,4 @@
-// Design system snapshot — v0.130.3 · plugin-standard v1.1.0
+// Design system snapshot — v0.130.4 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1194,7 +1194,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.130.3';
+const VERSION = '0.130.4';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2186,12 +2186,17 @@ let assetFile = false;
 // Whether the file's project has an audit service the snapshot updates (the router's `audit`, its project block's
 // `port`): only then does the window show "Update audit", and only its unticked state is sent (`?audit=0`).
 let auditService = false;
+// The library's roles in its project's routing block (the router's `roles`), for the window: what it says it takes, and
+// "Export icons" only where icons is among them. null unrouted or unsaid: the general sentence and the row stay.
+/** @type {string[] | null} */
+let fileRoles = null;
 // (and what the router refused in its answer, a setting of the file that is no pattern among them: a snapshot stops on
 // it, said, rather than read names in its place)
 let refusedKind = '';
 async function kind() {
   assetFile = false;
   auditService = false;
+  fileRoles = null;
   fileSettings = {};
   refusedKind = '';
   try {
@@ -2201,6 +2206,7 @@ async function kind() {
     unpaired = res.status === 401 ? String(said.error || 'The router does not know this plugin: paste its pairing code.') : '';
     assetFile = said.asset === true;
     auditService = said.audit === true;
+    fileRoles = Array.isArray(said.roles) ? said.roles.filter((r) => typeof r === 'string') : null;
     if (res.status >= 500 && said.error) refusedKind = String(said.error);
     fileSettings = said.settings && typeof said.settings === 'object' ? said.settings : {};
     const known = said.kind;
@@ -2715,7 +2721,7 @@ async function reachable() {
 
 if (!HEADLESS) {
   const ready = () => Promise.all([kind(), reachable()]).then(([mode, up]) =>
-    figma.ui.postMessage({ type: 'ready', mode, up, unpaired: up ? unpaired : '', audit: up && auditService, server: SERVER, file: figma.root.name, version: VERSION }));
+    figma.ui.postMessage({ type: 'ready', mode, up, unpaired: up ? unpaired : '', audit: up && auditService, roles: fileRoles, server: SERVER, file: figma.root.name, version: VERSION }));
   figma.clientStorage.getAsync('pairingCode').then((c) => { pairingCode = typeof c === 'string' ? c : ''; }, () => {}).then(ready);
 
 

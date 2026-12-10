@@ -1,6 +1,9 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.130.4] - 2026-12-10
+- The window says what the file's project routes it for (its roles: tokens, components, icons) and offers "Export icons" only on a library whose roles include icons; a Foundations file offered icons it has none of. The router sends the roles with its answer (rolesOfFile); a file whose block says none keeps the general sentence.
+
 ## [0.130.3] - 2026-12-10
 ### Fixed
 - **A variant switched inside a nested instance an instance-swap property sets is found (swappedInside).** 0.130.1 left such an instance uncompared, rightly, but also never looked inside it, so a variant switched within it, listed in no props and no overrides, read as its main's copy (probed live: a host's icon at its default and one swapped to another component, each with a dot switched to another variant inside). Its own layers are now compared against the component the property chose.

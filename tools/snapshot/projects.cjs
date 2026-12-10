@@ -461,6 +461,16 @@ function assetOf(list, ids) {
   return list.some((p) => entries(p.files.library).some((e) => names(e).some((n) => ids.includes(n)) && Array.isArray(e.roles) && e.roles.includes('icons') && !e.roles.includes('components')));
 }
 
+/* The roles a project's routing block gives this library file, for the snapshot plugin's window: what it says it takes
+   and whether it offers "Export icons" (a Foundations file offered icons it has none of). null where no project lists
+   the file as a library with roles: the plugin keeps its general sentence. */
+function rolesOfFile(list, ids) {
+  for (const p of list) for (const e of entries(p.files.library)) {
+    if (names(e).some((n) => ids.includes(n)) && Array.isArray(e.roles) && e.roles.length) return e.roles.filter((r) => ROLES.includes(r));
+  }
+  return null;
+}
+
 /*
  * What the snapshot plugin reads of a routed file's settings, sent with the router's answer to its kind question: the
  * page-name patterns its icons and graphics sit on (pages.iconPages, graphicPages), each collection's dark mode
@@ -1401,7 +1411,7 @@ function privateRoots() {
   return all.filter((r, i) => all.indexOf(r) === i);
 }
 
-module.exports = { a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>

@@ -340,6 +340,8 @@ var hint = document.getElementById('hint');
 // the window follows its content: short at rest, taller when a message is long
 function fit() { var pad = getComputedStyle($('body')); var h = Math.ceil($('content').getBoundingClientRect().height + parseFloat(pad.paddingTop) + parseFloat(pad.paddingBottom) + $('footer').getBoundingClientRect().height); parent.postMessage({ pluginMessage: { type: 'resize', height: h } }, '*'); }
 // a project's name leads the router's answers ("<project>: …") and keeps its own case
+// ['tokens', 'icons'] -> 'Tokens and icons'; three -> 'Tokens, components and icons'
+function listed(words) { var t = words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : words.join(''); return t.charAt(0).toUpperCase() + t.slice(1); }
 function sentence(text) { text = String(text).trim(); if (!/^[\w-]+: /.test(text)) text = text.charAt(0).toUpperCase() + text.slice(1); return /[.…]$/.test(text) ? text : text + '.'; }
 /* One status, four shapes: working (title, count, bar), done (check, where it
    went, the counts and the time), failed (the cause and the fix), or empty. */
@@ -374,7 +376,7 @@ $('cancel').addEventListener('click', function () {
 run.addEventListener('click', function () {
   if (run.hasAttribute('disabled')) return;
   busy(true); running(true); show({ title: 'Starting…', bar: {} });
-  parent.postMessage({ pluginMessage: { type: 'snapshot', icons: !!icons.checked, audit: !!audit.checked } }, '*');
+  parent.postMessage({ pluginMessage: { type: 'snapshot', icons: !document.getElementById('icons-row').hidden && !!icons.checked, audit: !!audit.checked } }, '*');
 });
 // The router refuses a plugin it is not paired with, and says where the code
 // is; the field asks for it once, and the code is kept for this machine.
@@ -405,10 +407,12 @@ onmessage = function (e) {
   if (msg.type === 'ready') {
     document.getElementById('file').textContent = msg.file;
     document.getElementById('version').textContent = 'v' + msg.version;
-    document.getElementById('what').textContent = msg.mode === 'library'
-      ? 'Tokens, components and icons from this library.'
-      : 'Every frame marked ready for dev.';
-    document.getElementById('icons-row').hidden = msg.mode !== 'library';
+    // a library's roles, where its project's block says them: what it takes, and the icons row only with icons
+    var roles = Array.isArray(msg.roles) && msg.roles.length ? msg.roles : null;
+    document.getElementById('what').textContent = msg.mode !== 'library' ? 'Every frame marked ready for dev.'
+      : roles ? listed(['tokens', 'components', 'icons'].filter(function (r) { return roles.indexOf(r) >= 0; })) + ' from this library.'
+      : 'Tokens, components and icons from this library.';
+    document.getElementById('icons-row').hidden = msg.mode !== 'library' || (roles !== null && roles.indexOf('icons') < 0);
     // shown only where the file's project has an audit service; ticked until the person unticks it
     document.getElementById('audit-row').hidden = !msg.audit;
     document.getElementById('server').textContent = msg.server;

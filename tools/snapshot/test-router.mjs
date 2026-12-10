@@ -23,7 +23,7 @@ process.env.TOOLKIT_SNAPSHOT_RUNS = path.join(fs.mkdtempSync(path.join(os.tmpdir
 // pruned by every other run of this suite, which emptied it under a test's count (2026-12-04).
 process.env.TOOLKIT_ROUTER_KEEP = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-kept-'));
 
-const { identify, projects, route, routing, assetOf } = contract;
+const { identify, projects, route, routing, assetOf, rolesOfFile } = contract;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /* This machine's pairing code, for the routers the suite starts: a file of
@@ -222,6 +222,18 @@ test('a file is an asset library only where its project lists it with the icons 
   assert.equal(assetOf(list, ['COMP']), false, 'a components library with icons is not one');
   assert.equal(assetOf(list, ['BARE']), false, 'a file with no roles is not one');
   assert.equal(assetOf(list, ['NONE']), false);
+});
+
+test("a library's roles reach the plugin's window: what it takes, and icons only where its block says icons", () => {
+  const list = [
+    { name: 'a', files: { library: [{ key: 'FOUND', id: 'IDF', roles: ['tokens'] }, { key: 'COMP', roles: ['components', 'icons'] }, { key: 'BARE' }, { key: 'ODD', roles: ['tokens', 'nope'] }] } },
+  ];
+  assert.deepEqual(rolesOfFile(list, ['FOUND']), ['tokens'], 'a Foundations file: tokens alone, no icons row');
+  assert.deepEqual(rolesOfFile(list, ['x', 'IDF']), ['tokens'], 'by its id too');
+  assert.deepEqual(rolesOfFile(list, ['COMP']), ['components', 'icons']);
+  assert.equal(rolesOfFile(list, ['BARE']), null, 'no roles said: the general sentence stays');
+  assert.equal(rolesOfFile(list, ['NONE']), null);
+  assert.deepEqual(rolesOfFile(list, ['ODD']), ['tokens'], 'a role the toolkit does not know is not passed on');
 });
 
 test("either of a file's two names addresses it, and the routes do not cross", () => {
