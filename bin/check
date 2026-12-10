@@ -841,7 +841,7 @@ tools/toolkit-check/test-readability.mjs                         -
 tools/toolkit-check/test-readmes.mjs                             -
 tools/toolkit-check/test-research-index.mjs                      -
 tools/toolkit-check/test-restated.mjs                            -
-tools/toolkit-check/test-review-run.mjs                          -
+tools/toolkit-check/test-review-run.mjs                          home:toolkit  # reads the project names on this machine, through projects.cjs, to hold unnamed to them
 tools/toolkit-check/test-sandbox-paste.mjs                       -
 tools/toolkit-check/test-twins.mjs                               -
 tools/ui-check/test-axe.mjs                                      chrome
