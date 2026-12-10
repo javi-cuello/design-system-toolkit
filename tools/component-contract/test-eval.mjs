@@ -151,6 +151,15 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a reading from code by today\'s reader is current; by other reader code, stale', !measure(where, [], { chrome: 158, browserReader: 'r1' }).legs.browser.tag.stale && measure(where, [], { chrome: 158, browserReader: 'r2' }).legs.browser.tag.stale === 'read by other reader code than today\'s');
   { const { readerCode } = await import('./from-code.mjs');
     ok('from-code\'s reader hash covers its whole import closure, and skipping the generators gives the self leg\'s', /^[0-9a-f]{40}$/.test(readerCode()) && readerCode() === readerCode() && readerCode(['to-markup.mjs', 'to-code.mjs']) !== readerCode()); }
+  // the files that only decide whether a run goes ahead are left out of the hash, and still exist where it names them
+  { const { readerCode, NOT_READING } = await import('./from-code.mjs');
+    const tools = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const files = NOT_READING.map((x) => path.join(tools, x)), was = files.map((f) => fs.readFileSync(f)), before = readerCode();
+    try { files.forEach((f, i) => fs.writeFileSync(f, Buffer.concat([was[i], Buffer.from('\n// changed\n')]))); ok('a change to the lock, the write guard or the closure walk leaves the reader hash as it was', NOT_READING.length === 3 && readerCode() === before); }
+    finally { files.forEach((f, i) => fs.writeFileSync(f, was[i])); }
+    const v = path.join(tools, 'parity', 'values.mjs'), vw = fs.readFileSync(v);
+    try { fs.writeFileSync(v, Buffer.concat([vw, Buffer.from('\n// changed\n')])); ok('a change to code a reading runs through still moves the reader hash', readerCode() !== before); }
+    finally { fs.writeFileSync(v, vw); } }
   // a land that touches only the drawer (to-figma, the offline twin, the cloud drawing) moves no reading from code (report c7d05be0)
   { const { importClosure } = await import('../shared/import-closure.mjs');
     const here = path.dirname(new URL(import.meta.url).pathname), reads = importClosure([path.join(here, 'from-code.mjs')]).map((f) => path.basename(f));

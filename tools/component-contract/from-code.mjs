@@ -76,9 +76,12 @@ import { createHash } from 'node:crypto';
    ones named in `skip` (file names in this folder). A browser reading carries it whole (`reader`), so eval.mjs says one
    read by other code than today's stale, as it says a self reading's (where to-markup and to-code are skipped: their
    output is hashed instead). */
+// what decides whether a run may go ahead (the measuring lock, the write guard, the closure walk itself), never what a
+// reading holds: a change to one made every reading stale (2026-12-10: a lock-helper land staled a 1.5 h baseline)
+export const NOT_READING = ['shared/lock.mjs', 'shared/trial.cjs', 'shared/import-closure.mjs'];
 export function readerCode(skip = []) {
   const here = path.dirname(fileURLToPath(import.meta.url)), tools = path.join(here, '..'), h = createHash('sha1');
-  for (const f of importClosure([path.join(here, 'from-code.mjs')], new Set(skip.map((x) => path.join(here, x))))) h.update(path.relative(tools, f)).update('\0').update(fs.readFileSync(f)).update('\0');
+  for (const f of importClosure([path.join(here, 'from-code.mjs')], new Set([...skip.map((x) => path.join(here, x)), ...NOT_READING.map((x) => path.join(tools, x))]))) h.update(path.relative(tools, f)).update('\0').update(fs.readFileSync(f)).update('\0');
   return h.digest('hex');
 }
 
