@@ -51,7 +51,7 @@ import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTo
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
 import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
-import { swapKeysOf } from './to-markup.mjs';
+import { swapKeysOf, SLOT_SAID } from './to-markup.mjs';
 import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
@@ -1459,27 +1459,43 @@ export function declaredKeys(reading, renamed = {}) {
 /* A swap the code's module says each argument answers to (to-markup's `export const figma` props, `{ instance, swaps }`
    by argument, read by codeFigma), as Code Connect's figma.instance states it, read as that design swap of those layers
    where the reading bears it out: each layer it lists is drawn (in the base or a variant's added layers), an instance
-   wherever it is drawn, and holds what the argument gives at least once: a text's value (`args`, the story's, naming
-   the glyph drawn there), or a slot's component read at its default (`placed`, the story's control `argTypes`
-   saying which). An argument whose name or layers another argument's label also says is left, as is one whose name
-   another prop already holds. What asDesignSwaps takes from the design, read from the code instead: declared, never
-   assisted; what this leaves is the assist's. Changes props in place; true where any was read. Tested by
-   test-from-code.mjs. */
+   wherever it is drawn, and each holds what the argument gives at least once (where two arguments share the list, one
+   of them, each argument's glyph its own): a text's value (`args`, the
+   story's, naming the glyph drawn there), or a slot's component read at its default (`placed`, the story's control
+   `argTypes` saying which). An icon the code merged from a swap per size says a list of them, each with its contract
+   key (`[{ instance, key, swaps }]`): the argument is read as each of those swaps, under its key, as the design keeps
+   them (which size is which is the label's word alone: one layer draws both). Two arguments may name the same layers whole (an icon and its selected icon, each swapping both of a toggle's
+   layers), as each says its own name; an argument whose name another's label also says, or whose layers another's
+   list only in part, is left, as is one whose name another prop already holds. What asDesignSwaps takes from the
+   design, read from the code instead: declared, never assisted; what this leaves is the assist's. Changes props in
+   place; true where any was read. Tested by test-from-code.mjs. */
 export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {}) {
   const valid = (s) => !!s && typeof s === 'object' && typeof s.instance === 'string' && !!s.instance && Array.isArray(s.swaps) && s.swaps.length > 0 && s.swaps.every((x) => typeof x === 'string' && !!x);
-  const labels = Object.entries(said || {}).filter(([, s]) => valid(s));
+  const listOf = (s) => (Array.isArray(s) ? (s.length > 1 && s.every((x) => valid(x) && typeof x.key === 'string' && !!x.key) ? s : null) : valid(s) ? [s] : null);
+  const labels = Object.entries(said || {}).map(([a, s]) => [a, listOf(s)]).filter(([, l]) => l);
   const count = (xs) => xs.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
-  const names = count(labels.map(([, s]) => s.instance)), layers = count(labels.flatMap(([, s]) => [...new Set(s.swaps)]));
+  const names = count(labels.flatMap(([, l]) => l.map((s) => s.instance)));
+  // (each layer by the lists that name it: one list, however many say it whole, or the layer is shared in part)
+  const layerLists = new Map();
+  for (const [, l] of labels) for (const s of l) for (const x of new Set(s.swaps)) layerLists.set(x, new Set([...(layerLists.get(x) || []), JSON.stringify([...new Set(s.swaps)].sort())]));
   const forms = (id) => [(read.anatomy || {})[id], ...(read.variants || []).map((v) => (v.add || {})[id])].filter(Boolean);
-  const holds = (id, component) => { const f = forms(id); return f.length > 0 && f.every((e) => e.kind === 'instance') && typeof component === 'string' && !!component && f.some((e) => e.component === component); };
+  const instances = (id) => { const f = forms(id); return f.length > 0 && f.every((e) => e.kind === 'instance'); };
+  const holds = (id, component) => typeof component === 'string' && !!component && forms(id).some((e) => e.component === component);
   let named = false;
   for (const [k, p] of Object.entries(props)) {
-    const s = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
-    if (!valid(s) || names.get(s.instance) > 1 || s.swaps.some((x) => layers.get(x) > 1)) continue;
-    if (Object.entries(props).some(([k2, q]) => k2 !== k && q.figma === s.instance)) continue;
-    const given = p.type === 'string' ? (args || {})[p.code] : p.type === 'slot' && p.placed ? ((argTypes || {})[p.code] || {}).placed : null;
-    if (!s.swaps.every((id) => holds(id, given))) continue;
-    props[k] = { type: 'instance', figma: s.instance, swaps: [...s.swaps], code: p.code };
+    const l = p.code && Object.hasOwn(said || {}, p.code) ? listOf(said[p.code]) : null;
+    if (!l || l.some((s) => names.get(s.instance) > 1 || s.swaps.some((x) => layerLists.get(x).size > 1))) continue;
+    if (Object.entries(props).some(([k2, q]) => k2 !== k && l.some((s) => q.figma === s.instance))) continue;
+    if (l.length > 1 && l.some((s) => s.key !== k && Object.hasOwn(props, s.key))) continue;
+    const givenOf = (q) => (q.type === 'string' ? (args || {})[q.code] : q.type === 'slot' && q.placed ? ((argTypes || {})[q.code] || {}).placed : null), given = givenOf(p);
+    // (a list one argument alone says: every layer holds its glyph; one two say whole: each holds its own glyph at one of
+    // them, the glyphs apart, so the reading tells one argument from the other)
+    const list = (s) => JSON.stringify([...new Set(s.swaps)].sort());
+    const sharers = (s) => Object.values(props).filter((q) => q !== p && q.code && Object.hasOwn(said || {}, q.code) && (listOf(said[q.code]) || []).some((x) => list(x) === list(s)));
+    const bears = (s) => { const others = sharers(s); return !others.length ? s.swaps.every((id) => holds(id, given)) : s.swaps.some((id) => holds(id, given)) && others.every((q) => givenOf(q) !== given); };
+    if (!l.every((s) => s.swaps.every(instances) && bears(s))) continue;
+    if (l.length === 1) props[k] = { type: 'instance', figma: l[0].instance, swaps: [...l[0].swaps], code: p.code };
+    else { delete props[k]; for (const s of l) props[s.key] = { type: 'instance', figma: s.instance, swaps: [...s.swaps], code: p.code }; }
     named = true;
   }
   return named;
@@ -1488,25 +1504,78 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
 /* Each mark the code draws by a design component's name (a graphic naming its asset, to-markup's data-icon) where its
    module says that name is a design component, with its key (to-markup's `glyphs`, codeFigma): an instance of it, read
    from the code, as Code Connect connects an icon to its own component; and a variant that changes such an instance's
-   glyph to another the module names, that component with its key. What icon-as-instance takes from the design, read
-   from the code instead: declared, never assisted. Changes the reading in place; returns the elements read so. Tested
+   glyph to another the module names, that component with its key; a mark named bare (menu, as a holder passes a swap's
+   value to a placed component) is the one glyph the module names whole that ends so; a variant that draws as a mark the
+   very component the base places there stays that instance. What icon-as-instance takes from the design, read from
+   the code instead: declared, never assisted. Changes the reading in place; returns the elements read so. Tested
    by test-from-code.mjs. */
 export function labelGlyphs(fromCode, glyphs = {}) {
-  const has = (n) => typeof n === 'string' && Object.hasOwn(glyphs || {}, n) && typeof glyphs[n] === 'string' && !!glyphs[n];
+  const said = Object.entries(glyphs && typeof glyphs === 'object' ? glyphs : {}).filter(([n, k]) => typeof n === 'string' && !!n && typeof k === 'string' && !!k);
+  // (a glyph a holder passes to a placed component by its own name, as the design spells a swap's value (menu), is the
+  // one the module names whole (Icons/menu), where only one it names ends so)
+  const whole = (n) => { if (typeof n !== 'string' || !n) return null; if (said.some(([x]) => x === n)) return n; const ends = said.filter(([x]) => x.endsWith(`/${n}`)); return ends.length === 1 ? ends[0][0] : null; };
+  const keyOf = (n) => said.find(([x]) => x === n)[1];
   const out = new Set();
-  const as = (e) => { if (!e || e.kind !== 'graphic' || !has(e.asset)) return; e.kind = 'instance'; e.component = e.asset; e.key = glyphs[e.asset]; delete e.asset; out.add(e); };
+  const as = (e) => { const n = e && e.kind === 'graphic' && whole(e.asset); if (!n) return; e.kind = 'instance'; e.component = n; e.key = keyOf(n); delete e.asset; out.add(e); };
   for (const e of Object.values(fromCode.anatomy || {})) as(e);
   for (const v of fromCode.variants || []) for (const e of Object.values(v.add || {})) as(e);
   for (const v of fromCode.variants || []) {
     const s = v.set || {};
     for (const k of Object.keys(s)) {
-      if (!k.endsWith('.asset') || !has(s[k])) continue;
-      const id = k.slice(0, -'.asset'.length);
-      if (!out.has((fromCode.anatomy || {})[id]) || `${id}.kind` in s) continue;
-      s[`${id}.component`] = s[k]; s[`${id}.key`] = glyphs[s[k]]; delete s[k];
+      const n = k.endsWith('.asset') && whole(s[k]);
+      if (!n) continue;
+      const id = k.slice(0, -'.asset'.length), base = (fromCode.anatomy || {})[id];
+      // (a variant that draws as a mark the very component the base places there (a read-only field's chevron, drawn by
+      // the field itself where the menu that places it is not): the instance still, nothing of it changed)
+      if (s[`${id}.kind`] === 'graphic' && base && base.kind === 'instance' && base.component === n && (!base.key || base.key === keyOf(n))) {
+        delete s[k]; delete s[`${id}.kind`];
+        for (const f of ['component', 'key', 'with']) if (s[`${id}.${f}`] === null) delete s[`${id}.${f}`];
+        continue;
+      }
+      if (!out.has(base) || `${id}.kind` in s) continue;
+      s[`${id}.component`] = n; s[`${id}.key`] = keyOf(n); delete s[k];
     }
   }
   return out;
+}
+
+/* Each slot the code's module says it answers to (to-markup's `export const figma` props, `{ slot, settings,
+   preferred, preferredTypes }` by argument, read by codeFigma, to-markup's SLOT_SAID): that design slot's name, and the
+   settings, preferred instances and their kinds Figma gives it, which code has no word for and the module states, as Code Connect states a prop's name. Only a prop
+   read as a slot, keyed by an argument the label says so of. What design-prop-for-words takes from the design, read
+   from the code instead: declared, never assisted. Changes props in place; true where any was read. Tested by
+   test-from-code.mjs. */
+export function labelSlots(props, said = {}) {
+  let named = false;
+  for (const p of Object.values(props || {})) {
+    const s = p && p.type === 'slot' && p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
+    if (!s || typeof s !== 'object' || typeof s.slot !== 'string' || !s.slot) continue;
+    p.figma = s.slot;
+    for (const f of SLOT_SAID) if (s[f] && typeof s[f] === 'object') p[f] = s[f];
+    named = true;
+  }
+  return named;
+}
+/* Whether a read slot holds every field of the design's slot `sp` but the code prop the reading keeps (labelSlots'). */
+export const slotSaid = (p, sp) => Object.entries(sp).every(([f, v]) => f === 'code' || JSON.stringify(p[f]) === JSON.stringify(v));
+
+/* Each mark labelGlyphs read as a design component's instance (`said`) that the code sets no colour on of its own (`own`,
+   the ids whose color or fill the code authors): the colour read there is the colour around it, no override of the
+   icon, so it is taken off, in the base, a variant's added layers and every variant's set of it. The toolkit's sheet
+   writes a colour the design sets on an icon, or on its glyph inside, as the icon's own color (to-code's glyph
+   colour), so on the self leg a mark with none is one the design leaves its own colour: read from the code, never the
+   design. Changes the reading in place; true where any colour was taken off. Tested by test-from-code.mjs. */
+export function ownGlyphColour(fromCode, said, own = new Set()) {
+  const ids = new Set();
+  for (const a of [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) if (said.has(e) && !own.has(id)) ids.add(id);
+  let took = false;
+  for (const id of ids) {
+    // (only where the said mark is what is drawn there: a variant's added layer of another kind, or a set that draws
+    // another kind there, keeps its colour)
+    for (const a of [fromCode.anatomy || {}, ...(fromCode.variants || []).map((v) => v.add || {})]) if (a[id] && said.has(a[id]) && 'background' in a[id]) { delete a[id].background; took = true; }
+    for (const v of fromCode.variants || []) if (v.set && `${id}.background` in v.set && !(`${id}.kind` in v.set) && !(`${id}.asset` in v.set)) { delete v.set[`${id}.background`]; took = true; }
+  }
+  return took;
 }
 
 /* A design boolean the mapping draws false by a text left empty (a card's status line, `False: { status: '' }`): the
@@ -5377,6 +5446,9 @@ async function main() {
       for (const b of Object.values(map)) A.add('instance-ids-in-order', `anatomy.${b}`);
       }
       {
+      // (self: a slot the module says it answers to, by name with the design's settings and preferred instances, read
+      // from the code first: labelSlots, declared; what that leaves the same is nothing for the design to give)
+      if (L.self && L.figmaOf && labelSlots(fromCode.props, (L.figmaOf(name) || {}).props)) declared.add('slot-labels');
       for (const [k, p] of Object.entries({ ...fromCode.props })) {
         // a slot of words, or a word prop under the code's name (button's children, the design's Label)
         if (p.type !== 'slot' && p.type !== 'string') continue;
@@ -5397,6 +5469,8 @@ async function main() {
           const sk = sa && sa.kind === 'slot' && (/^\{(.+)\}$/.exec(sa.content || '') || [])[1];
           const sp = sk && figmaContract.props[sk];
           if (!sp || sp.type !== 'slot' || (sk !== k && fromCode.props[sk])) continue;
+          // (one the code's label already gave every field the design's holds, under its key, takes nothing)
+          if (sk === k && slotSaid(p, sp)) continue;
           // (once per prop, not per field its rename moves)
           A.add('design-prop-for-words', `props.${sk}`);
           if (sk === k) { fromCode.props[k] = { ...sp, code: p.code, ...(p.required && { required: true }) }; continue; }
@@ -5440,6 +5514,10 @@ async function main() {
       // key it says: labelGlyphs; what follows reads only the rest of it, its size and its colour)
       const saidGlyphs = L.self && L.figmaOf ? labelGlyphs(fromCode, (L.figmaOf(name) || {}).glyphs) : new Set();
       if (saidGlyphs.size) declared.add('glyph-instances');
+      // (self: such a mark the code sets no colour on of its own takes the colour around it, no override of the placed
+      // icon: to-code writes a colour the design sets on an icon, or inside it, as the icon's own color; read from the
+      // code, so what asIcon would drop on the design's word is gone first: ownGlyphColour)
+      if (L.self && ownGlyphColour(fromCode, saidGlyphs, ownIcon)) declared.add('glyph-colour');
       const asIcon = (id, e) => {
         const fe = figmaEl(id), said = saidGlyphs.has(e);
         // (an icon in a folder, Icon/house, or one named bare, as a library that keeps its icons unfoldered names them: Add)

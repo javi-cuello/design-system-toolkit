@@ -141,13 +141,13 @@ const pill = { component: 'Pill', props: { size: { type: 'enum', values: ['lg', 
 const holder = { component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, pill: { kind: 'instance', parent: 'root', component: 'Pill', with: { 'Icon (20)': 'plus', 'Icon (16)': 'x', Size: 'xs' } } }, variants: [], folder: 'row' };
 // the web component's module says which design component it draws, by the design's own name, so a reading names it from
 // the code (from-code's component) and never from the design it is compared with
-ok('a web component\'s module exports the design component it draws, by its exact name', /^export const figma = \{"component":"Pill"\};$/m.test(toElement(pill, 'pill', { naming: ELEMENT, library: { Pill: pill } })));
-ok('the module says the design component\'s key too, where the contract holds one', /^export const figma = \{"component":"Pill","key":"k1"\};$/m.test(toElement({ ...pill, figma: { key: 'k1' } }, 'pill', { naming: ELEMENT, library: { Pill: pill } })));
+ok('a web component\'s module exports the design component it draws, by its exact name', /^export const figma = \{"component":"Pill","props":\{"icon":\[\{"instance":"Icon \(20\)","swaps":\["icon"\],"key":"icon20"\},\{"instance":"Icon \(16\)","swaps":\["icon"\],"key":"icon16"\}\]\}\};$/m.test(toElement(pill, 'pill', { naming: ELEMENT, library: { Pill: pill } })));
+ok('the module says the design component\'s key too, where the contract holds one', /^export const figma = \{"component":"Pill","key":"k1","props":\{"icon":\[\{"instance":"Icon \(20\)","swaps":\["icon"\],"key":"icon20"\},\{"instance":"Icon \(16\)","swaps":\["icon"\],"key":"icon16"\}\]\}\};$/m.test(toElement({ ...pill, figma: { key: 'k1' } }, 'pill', { naming: ELEMENT, library: { Pill: pill } })));
 // and the design prop each argument answers to, by the design's own name (from-code's propNames): a text and a yes-or-no,
 // never an enum or a swap
 { const loz = { component: 'Lozenge', props: { label: { type: 'string', default: 'Label', figma: '✏️ label', sets: ['label'] }, isBold: { type: 'boolean', default: false, figma: 'isBold' }, ...pill.props }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Label' }, icon: pill.anatomy.icon }, variants: [], folder: 'lozenge' };
-  ok('the module says each text\'s and yes-or-no\'s design prop by its argument, never an enum\'s or a swap\'s',
-    /^export const figma = \{"component":"Lozenge","props":\{"label":"✏️ label","isBold":"isBold"\}\};$/m.test(toElement(loz, 'lozenge', { naming: ELEMENT, library: { Lozenge: loz } })));
+  ok('the module says each text\'s and yes-or-no\'s design prop by its argument, never an enum\'s; a merged swap by the swaps it stands for',
+    /^export const figma = \{"component":"Lozenge","props":\{"label":"✏️ label","isBold":"isBold","icon":\[\{"instance":"Icon \(20\)","swaps":\["icon"\],"key":"icon20"\},\{"instance":"Icon \(16\)","swaps":\["icon"\],"key":"icon16"\}\]\}\};$/m.test(toElement(loz, 'lozenge', { naming: ELEMENT, library: { Lozenge: loz } })));
   // a number and a slot too, and an argument renamed off an HTML attribute's name (title as titleOption) by the name it takes
   const full = { ...loz, props: { ...loz.props, count: { type: 'number', default: 3, figma: '# count' }, items: { type: 'slot', figma: 'Items slot' }, title: { type: 'string', default: 'T', figma: '✏️ title', sets: ['head'] } },
     anatomy: { ...loz.anatomy, list: { kind: 'slot', parent: 'root', content: '{items}' }, head: { kind: 'text', parent: 'root', content: 'T' } } };
@@ -158,7 +158,7 @@ ok('the module says the design component\'s key too, where the contract holds on
   ok('the module says the contract key of each argument it renamed off an HTML attribute\'s name',
     JSON.stringify(said.renamed) === '{"titleOption":"title"}' && !('renamed' in (codeFigma(toElement(loz, 'lozenge', { naming: ELEMENT, library: { Lozenge: loz } })) || {})), JSON.stringify(said)); }
 // a swap, as Code Connect's figma.instance says it: the design's instance prop and the layers it swaps (an icon merged from
-// a swap per size answers to several and says none); and each design component it draws by name, a mark, by its key
+// a swap per size answers to each, by contract key); and each design component it draws by name, a mark, by its key
 // (from-code's propSwaps and labelGlyphs)
 { const badge = { component: 'Badge', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, alert: { type: 'boolean', default: false, figma: 'Alert', axis: true } },
     anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/plus', key: 'kp' } }, variants: [{ when: { alert: true }, set: { 'icon.component': 'Icon/warn', 'icon.key': 'kw' } }], folder: 'badge' };
@@ -166,7 +166,18 @@ ok('the module says the design component\'s key too, where the contract holds on
   ok('the module says a swap\'s design prop and the layers it swaps, and each glyph it draws by name with its key',
     said && JSON.stringify(said.props.icon) === JSON.stringify({ instance: 'Icon', swaps: ['icon'] }) && JSON.stringify(said.glyphs) === JSON.stringify({ 'Icon/plus': 'kp', 'Icon/warn': 'kw' }), JSON.stringify(said));
   const keyed = { ...pill, anatomy: { ...pill.anatomy, icon: { ...pill.anatomy.icon, key: 'kp' } } }, merged = codeFigma(toElement(keyed, 'pill', { naming: ELEMENT, library: { Pill: keyed } }));
-  ok('an icon merged from a swap per size says no swap; its glyph is still said', merged && !merged.props && merged.glyphs['Icon/plus'] === 'kp', JSON.stringify(merged));
+  ok('an icon merged from a swap per size says each swap it stands for, by its contract key; its glyph is still said',
+    merged && JSON.stringify(merged.props.icon) === JSON.stringify([{ instance: 'Icon (20)', swaps: ['icon'], key: 'icon20' }, { instance: 'Icon (16)', swaps: ['icon'], key: 'icon16' }]) && merged.glyphs['Icon/plus'] === 'kp', JSON.stringify(merged));
+  // (the merged icon's props stay plain data: a reading keys its cache by them, and a list holding the prop itself was a
+  // cycle no JSON writes, material3's run of 2026-12-10)
+  ok('a merged icon\'s props are written as JSON', (() => { try { return JSON.stringify(propsOf(keyed, { Pill: keyed })).includes('"icon20"'); } catch { return false; } })());
+  // a slot, by its design name with the settings and preferred instances Figma gives it (from-code's labelSlots); one
+  // with neither, by its name alone
+  const tray = { component: 'Tray', props: { contentSlot: { type: 'slot', figma: 'Content slot', settings: { minChildren: null, allowPreferredValuesOnly: false }, preferred: ['k9'], preferredTypes: { k9: 'COMPONENT_SET' } }, extra: { type: 'slot', figma: 'Extra' } },
+    anatomy: { root: { kind: 'container' }, content: { kind: 'slot', parent: 'root', content: '{contentSlot}' }, more: { kind: 'slot', parent: 'root', content: '{extra}' } }, variants: [], folder: 'tray' };
+  const slots = codeFigma(toElement(tray, 'tray', { naming: ELEMENT, library: { Tray: tray } }));
+  ok('the module says a slot by its design name with its settings, preferred instances and their kinds; one with none, by its name',
+    slots && JSON.stringify(slots.props.contentSlot) === JSON.stringify({ slot: 'Content slot', settings: { minChildren: null, allowPreferredValuesOnly: false }, preferred: ['k9'], preferredTypes: { k9: 'COMPONENT_SET' } }) && slots.props.extra === 'Extra', JSON.stringify(slots));
   const lib = { Pill: { ...pill, figma: { key: 'k1' } } };
   ok('glyphKeys: a component the library holds is no mark; a name under two keys says neither; a name with no key, none',
     JSON.stringify(glyphKeys({ anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Pill', key: 'k1' }, b: { kind: 'instance', parent: 'root', component: 'Icon/x', key: '1' }, c: { kind: 'instance', parent: 'root', component: 'Icon/x', key: '2' }, d: { kind: 'instance', parent: 'root', component: 'Icon/y' } }, variants: [] }, lib)) === '{}');

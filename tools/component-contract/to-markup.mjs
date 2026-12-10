@@ -137,6 +137,8 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     if (!first) { icons.set(part, x); continue; }
     if (together(first.key, x.key)) continue;
     first.figmas = [...(first.figmas || [first.p.figma]), x.p.figma];
+    // (each swap it stands for, by its contract key: what the module's label says it answers to)
+    first.merged = [...(first.merged || [{ key: first.key, p: first.p }]), { key: x.key, p: x.p }];
     out.splice(out.indexOf(x), 1);
   }
   for (const x of icons.values()) { const bare = x.key.replace(/\d+$/, ''); if (x.figmas && bare && !out.some((y) => y.name === bare)) x.name = bare; }
@@ -1241,9 +1243,16 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   // the design prop each argument answers to, by the design's own name, as Code Connect states it: a yes-or-no, a text,
   // a number or a slot (an enum is named by its values, a swap by the layers it swaps)
   // (a swap, as Code Connect's figma.instance says it: the design's instance prop and the layers it swaps, where one
-  // argument answers to one swap; an icon merged from a swap per size answers to several, and says none)
-  const answers = Object.fromEntries(t.props.filter((x) => ['boolean', 'string', 'number', 'value', 'node', 'icon'].includes(x.type) && x.p && x.p.figma && !x.figmas)
-    .map((x) => [x.name, x.p.type === 'instance' ? { instance: x.p.figma, swaps: x.p.swaps || [] } : x.p.figma]).filter(([, v]) => typeof v === 'string' || v.swaps.length));
+  // argument answers to one swap; an icon merged from a swap per size answers to each, a list of them by contract key)
+  // (a slot, by its name with the settings and preferred instances (and their kinds) the design gives it, Figma's own that
+  // code has no word for: what the module says it answers to, read back as that slot, from-code labelSlots)
+  const swapSaid = (x) => ({ instance: x.p.figma, swaps: x.p.swaps || [] });
+  const answerOf = (x) => (x.merged ? (x.merged.every((y) => y.p && y.p.type === 'instance' && y.p.figma && (y.p.swaps || []).length) ? x.merged.map((y) => ({ ...swapSaid(y), key: y.key })) : null)
+    : x.p.type === 'instance' ? swapSaid(x)
+    : x.p.type === 'slot' && SLOT_SAID.some((f) => x.p[f]) ? { slot: x.p.figma, ...Object.fromEntries(SLOT_SAID.filter((f) => x.p[f]).map((f) => [f, x.p[f]])) }
+    : x.p.figma);
+  const answers = Object.fromEntries(t.props.filter((x) => ['boolean', 'string', 'number', 'value', 'node', 'icon'].includes(x.type) && x.p && x.p.figma)
+    .map((x) => [x.name, answerOf(x)]).filter(([, v]) => typeof v === 'string' || Array.isArray(v) || (v && (v.slot || (v.swaps || []).length))));
   const glyphs = glyphKeys(c, library);
   // each argument renamed off an HTML attribute's name or a reserved word (propsOf: typeOption for the contract's type), by
   // the contract key it stands for: what a reading keys that argument by (from-code declaredKeys)
@@ -1266,6 +1275,10 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     // contract key (declaredKeys)
     `export const figma = ${str({ component: c.component, ...(c.figma && c.figma.key && { key: c.figma.key }), ...(Object.keys(answers).length && { props: answers }), ...(Object.keys(glyphs).length && { glyphs }), ...(Object.keys(renamed).length && { renamed }) })};`, ''].join('\n');
 }
+
+/* What Figma gives a slot beside its name that code has no word for (its settings, preferred instances and their kinds):
+   what a module's label says of a slot it answers to (toElement's answers, from-code labelSlots). */
+export const SLOT_SAID = ['settings', 'preferred', 'preferredTypes'];
 
 /* The design components a module draws by name, as marks (an icon set's glyphs: a component the library holds none
    of, or holds as a drawing alone, isDrawing), each by its name to its key: in the base, a variant's added layers and
