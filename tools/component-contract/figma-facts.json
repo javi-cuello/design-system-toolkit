@@ -185,6 +185,19 @@
       }
     },
     {
+      "id": "bound-radius-reads-its-variable",
+      "fact": "A corner radius bound to a variable reads the variable's value whatever the order of drawing: a value written on a bound corner of an instance unbinds it, a binding set after the value (on the instance, or on its main after the instance's override) takes the variable's value, and a variable changed after the binding is followed. So a library corner stored bound at a value its variable does not hold (an instance's override kept under a binding its main gained later, read from the library's stored state) cannot be drawn.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-10; the stored state itself is a library's: a disabled slider's active track, its left corners bound to a 16 variable and stored at 0 (plugin API and REST both read 0, 2026-12-10)",
+      "on": "2026-12-10",
+      "probe": "tools/component-contract/probes/bound-radius-reads-its-variable.mjs",
+      "probed": {
+        "result": "holds: a variable at 16 bound on the left corners: an instance's corners set to 0 read [0,0,0,0] bound []; set to 0 then bound [16,0,0,16] bound [bottomLeftRadius,topLeftRadius]; the main bound after the instance's 0 [16,0,0,16] bound [bottomLeftRadius,topLeftRadius]; bound at 0, the variable then set to 16 [16,0,0,16] bound [bottomLeftRadius,topLeftRadius]: no corner bound and stored at another value",
+        "figma": "126.13.4",
+        "on": "2026-12-10"
+      }
+    },
+    {
       "id": "line-stroke-room-not-drawable",
       "fact": "A LINE with a centre stroke takes no room in an auto layout frame including strokes in layout when drawn through the plugin API (the frame hugs to 0), whatever the order, rotation or bound stroke; a library's frame stored with that room (a 1 px divider) keeps it, its clone keeps it, but its line moved into a new frame loses it. The cause is Figma's auto layout version: the library's frame is on Legacy, where strokes in layout lays a stroked child out; under Latest, the default for new frames since July 2026, centre and outside strokes never take room and the setting reaches only the frame's own stroke. The plugin API reads and sets neither version. A drawing gives the stored state all the same: a frame cloned from the library's own frame on the legacy version keeps that version, emptied, re-laid out, turned to the other direction, a clone of the clone, made a component (createComponentFromNode), or an instance of a legacy component detached; only taking its auto layout off (layoutMode NONE) and on again puts it on the new one (probed live 2026-12-09 on two libraries' files). So to-figma draws a frame whose stored state needs the legacy version from such a clone, stripped to a frame made there (its legacy seed), and Figma does not refuse it (refuses: false); in a file holding no legacy frame the drawing makes it on the new version and says so.",
       "status": "checked",

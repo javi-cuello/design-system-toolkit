@@ -38,6 +38,9 @@ export const seg = (s) => String(s).replace(/[/.]/g, '_');
    digits; compared at two, as every other number the comparison reads (2026-12-10: 225 rows on ten components of one
    library, `248.370003` against `248.37`, after the walk's precision rose). */
 const r2 = (v) => +v.toFixed(2) + 0;
+/* A vector's rounded vertices ([x, y, radius] each) as a set: the network's order is Figma's to make from the paths, so
+   two walks of one outline may list them in another order (to-figma atRead holds the contract compare to the same). */
+export const verticesAtRead = (vs) => (Array.isArray(vs) ? [...vs].sort((p, q) => (Array.isArray(p) && Array.isArray(q) ? (p[0] - q[0]) || (p[1] - q[1]) || (p[2] - q[2]) : 0)) : vs);
 export const pathsAtRead = (paths) => (Array.isArray(paths) ? paths.map((p) => (p && typeof p.data === 'string' ? { ...p, data: p.data.replace(/-?\d*\.?\d+(e-?\d+)?/g, (x) => String(r2(+x))) } : p)) : paths);
 
 const same = (a, b, tol) => {
@@ -363,7 +366,7 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
         const sized = (n, b) => { if (!(b === 'w' || b === 'h') || n.rotation || !n.sizing) return true; const [sw, sh] = String(n.sizing).split('/'); return (b === 'w' ? sw : sh) !== 'FILL'; };
         const of = (n, side, b) => (b === 'strokeWeight' ? strokeEffect(n, 'strokeWeight') : sized(n, b) ? side[b] : undefined);
         for (const b of new Set([...Object.keys(bx), ...Object.keys(by)])) if (!(known && !known.has(`bindings.${b}`) && bx[b] === undefined) && !same(of(x, bx, b), of(y, by, b), tolerance)) row(`${at}.bindings.${b}`, of(x, bx, b), of(y, by, b));
-      } else if (!(k === 'paths' ? same(pathsAtRead(x[k]), pathsAtRead(y[k]), tolerance) : same(x[k], y[k], tolerance))) row(`${at}.${k}`, x[k], y[k], (k === 'outline' || k === 'paths') && loose && x.type === 'VECTOR' && x.outline && !x.paths ? 'paths past the walk\'s cap: drawn as its box' : undefined);
+      } else if (!(k === 'paths' ? same(pathsAtRead(x[k]), pathsAtRead(y[k]), tolerance) : k === 'vertexRadii' ? same(verticesAtRead(x[k]), verticesAtRead(y[k]), tolerance) : same(x[k], y[k], tolerance))) row(`${at}.${k}`, x[k], y[k], (k === 'outline' || k === 'paths') && loose && x.type === 'VECTOR' && x.outline && !x.paths ? 'paths past the walk\'s cap: drawn as its box' : undefined);
     }
   };
   const paths = (v) => { const m = new Map(); layerPaths(v, (node, p) => { m.set(p, node); }); return m; };

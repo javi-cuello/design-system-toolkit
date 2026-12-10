@@ -2191,7 +2191,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && G(plus(undefined), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === null); }
 // the library tier's stored state (stored-state.mjs): each predicate excuses only the row Figma gives in place of the
 // library's stored value, and never a near miss
-{ const { storedGap: sg0, textWidths } = await import('./stored-state.mjs');
+{ const { storedGap: sg0, textWidths, boundValues } = await import('./stored-state.mjs');
   const storedGap = (...a) => { const f = sg0(...a); return (at, row) => { const r = f(at, row); if (r) seenGaps.add(r); return r; }; };
   const empty = { name: 'Label', type: 'FRAME', w: 40, h: 8, layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'FIXED/FIXED', children: [] };
   const spec = (kids, top = {}) => ({ name: 'C', props: {}, variants: [{ name: 'State=A', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'FIXED/HUG', w: 320, h: 1, ...top, children: kids }] });
@@ -2271,6 +2271,17 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && sw(`${at}/Trail.x`, { library: 180, drawn: 174 }) === null && sw(`${at}/Trail/Icon.x`, { library: 24, drawn: 30 }) === null
       && sw(`${at}/Lead.x`, { library: 0, drawn: -5 }) === null && sw(`${at}/Trail.w`, { library: 44, drawn: 48 }) === null
       && row({ textAutoResize: 'HEIGHT' })(`${at}/Content.w`, { library: 160, drawn: 155 }) === null); }
+  // (a slider's disabled track: its left corners bound to a variable the library's own layers store at 16, stored 0 inside an instance)
+  { const bv = boundValues([{ name: 'Track', variants: [{ name: 'Track', type: 'COMPONENT', children: [{ name: 'T', type: 'RECTANGLE', radius: [16, 2, 2, 16], bindings: { radius: ['Large', null, null, 'Large'] } }] }] }]);
+    const trk = (t) => storedGap(spec([{ name: 'Active', type: 'INSTANCE', sizing: 'FILL/FIXED', children: [{ name: 'T', type: 'RECTANGLE', bindings: { radius: ['Large', null, null, 'Large'] }, ...t }] }]), { anatomy: {} }, { boundValue: bv });
+    const at = 'State=A/Active/T.radius';
+    ok('stored-bound-value: a bound corner an instance stores at another value than its variable\'s, drawn at the variable\'s and the others as stored, is the library\'s; elsewhere ours',
+      bv('Large') === 16 && trk({})(at, { library: null, drawn: [16, 0, 0, 16] }) === 'stored-bound-value'
+      && trk({})(at, { library: null, drawn: [16, 2, 2, 16] }) === null && trk({})(at, { library: null, drawn: [12, 0, 0, 12] }) === null
+      && trk({ radius: [16, 0, 0, 16] })(at, { library: [16, 0, 0, 16], drawn: [16, 0, 0, 16] }) === null
+      && trk({ bindings: {} })(at, { library: null, drawn: [16, 0, 0, 16] }) === null
+      && storedGap(spec([{ name: 'T', type: 'RECTANGLE', bindings: { radius: ['Large', null, null, 'Large'] } }]), { anatomy: {} }, { boundValue: bv })('State=A/T.radius', { library: null, drawn: [16, 0, 0, 16] }) === null
+      && boundValues([{ name: 'X', variants: [{ name: 'X', type: 'COMPONENT', children: [{ name: 'A', type: 'RECTANGLE', radius: 16, bindings: { radius: 'Large' } }, { name: 'B', type: 'RECTANGLE', radius: 8, bindings: { radius: 'Large' } }] }] }])('Large') === null); }
   ok('a reading with no stored spec excuses nothing', storedGap(null, { anatomy: {} })('label.height', { library: 8, drawn: 20 }) === null);
 }
 ok('every gap id is met by a fixture', Object.keys(GAPS).every((g) => seenGaps.has(g)), [...Object.keys(GAPS)].filter((g) => !seenGaps.has(g)));

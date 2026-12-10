@@ -10,6 +10,7 @@ const { resolve, layerPaths, variantKey } = createRequire(import.meta.url)('../s
 
 export const STORED_GAPS = {
   'stored-text-measure': 'an auto-width text an instance stores at a width its words no longer take, which Figma measures anew, as the component\'s own layers store the same words, once a drawing sets them (figma-fact:instance-text-keeps-stale-measure): the library\'s stored measure',
+  'stored-bound-value': 'a corner an instance stores bound to a variable at a value the variable does not hold, which Figma reads as the variable\'s once a drawing binds it, in whatever order (figma-fact:bound-radius-reads-its-variable): the library\'s stored value',
   'stored-slot-link': 'a text inside a slot linked to a text property, which Figma refuses on a slot\'s sublayer and drops on a move into one (figma-fact:slot-sublayer-refuses-links, figma-fact:slot-property-on-frame-drops-links), so the drawing holds the property\'s default words, and a part a boolean shows there its default visibility (with the slot\'s hug and centred place that move by it)',
 };
 
@@ -30,7 +31,7 @@ function placesOf(spec) {
 const elementsOf = (contract) => Object.assign({}, ...[contract.anatomy || {}, ...((contract.variants || []).map((v) => v.add || {}))]);
 
 /* (at, row) -> the stored gap that excuses it, or null. */
-export function storedGap(spec, contract, { textWidth = () => null } = {}) {
+export function storedGap(spec, contract, { textWidth = () => null, boundValue = () => null } = {}) {
   if (!spec || !contract) return () => null;
   const places = placesOf(spec), els = elementsOf(contract), measured = new Map();
   // (the stored layers a boolean shows or hides inside a slot, by the place a geometry row names them, and a slot's
@@ -77,6 +78,9 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
       if (typeof d === 'number' && Number.isFinite(d) && Math.abs(d) >= 0.01 && close(row.drawn - row.library, d)
         && (p.node.type !== 'TEXT' || p.node.textAutoResize !== 'WIDTH_AND_HEIGHT' || (field === 'w' && close(row.drawn, textWidth(p.node)) && !close(row.library, row.drawn)))) return 'stored-text-measure';
     }
+    // (a radius bound to a variable, stored inside an instance at another value than the variable's, drawn at the
+    // variable's on each bound corner and the stored value on the others)
+    if (p && field === 'radius' && p.up.some((u) => u.type === 'INSTANCE') && staleBound(p.node, row, boundValue)) return 'stored-bound-value';
     // the contract's own rows, by element id
     const e = els[where];
     // (a part inside a slot a boolean shows, drawn at that boolean's default: shown where the default hides it, or hidden
@@ -88,6 +92,37 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
     if (prop && inSlot(els, where, contract.props) && ((contract.props || {})[prop] || {}).type === 'string' && row.drawn === String(contract.props[prop].default)) return 'stored-slot-link';
     return null;
   };
+}
+/* A radius as its four corners (top left, top right, bottom right, bottom left); a walk records none at 0. */
+const corners = (r) => (Array.isArray(r) && r.length === 4 ? r : [0, 1, 2, 3].map(() => (r == null ? 0 : r)));
+/* Whether a row on a layer's radius is its binding's stale value: the layer binds a corner to a variable whose value the
+   library's own layers store (boundValue) and stores that corner at another value; the drawing reads the variable's value
+   on every bound corner and the stored value on every other. */
+function staleBound(n, row, boundValue) {
+  const b = n.bindings && n.bindings.radius;
+  if (!b) return false;
+  const names = corners(b), lib = corners(n.radius), drawn = corners(row.drawn);
+  if (!corners(row.library).every((x, i) => close(x, lib[i]))) return false;
+  let stale = false;
+  for (let i = 0; i < 4; i++) {
+    if (!names[i]) { if (!close(drawn[i], lib[i])) return false; continue; }
+    const v = boundValue(names[i]);
+    if (typeof v !== 'number' || !close(drawn[i], v)) return false;
+    if (!close(lib[i], v)) stale = true;
+  }
+  return stale;
+}
+/* (specs) -> (variable name) -> the one value the library's own layers (outside any instance) store a corner bound to it
+   at, or null. */
+export function boundValues(specs) {
+  const seen = new Map();
+  const walk = (n, inside) => {
+    const b = !inside && n.bindings && n.bindings.radius;
+    if (b) { const names = corners(b), r = corners(n.radius); names.forEach((x, i) => { if (x && typeof r[i] === 'number') { if (!seen.has(x)) seen.set(x, new Set()); seen.get(x).add(Math.round(r[i] * 100) / 100); } }); }
+    for (const k of n.children || []) walk(k, inside || n.type === 'INSTANCE');
+  };
+  for (const spec of specs) { let vs = []; try { vs = resolve(spec).variants || []; } catch { continue; } for (const v of vs) walk(v, false); }
+  return (name) => { const w = seen.get(name); return w && w.size === 1 ? [...w][0] : null; };
 }
 /* The words, style, font, size, spacing and case that decide an auto-width text's measure; null where the walk does not
    record them (a text of mixed styles, or a literal one without its font). It records no OpenType feature or variable
@@ -153,4 +188,4 @@ const inSlot = (els, id, props = {}) => {
   return false;
 };
 /* Every predicate's own text, for the measure's definition hash (eval.mjs definitionSource). */
-export const STORED_SOURCE = [storedGap, atDefault, inSlot, placesOf, elementsOf, close, textSig, textWidths, measureDeltas].map(String);
+export const STORED_SOURCE = [storedGap, staleBound, corners, boundValues, atDefault, inSlot, placesOf, elementsOf, close, textSig, textWidths, measureDeltas].map(String);

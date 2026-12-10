@@ -445,6 +445,11 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('a text linked only to a layer the main\'s variant hides: the main is the answer', !!mainsIn({ r: row([label]) })(inst));
   ok('…one linked through a layer whose own the walk did not record: no answer, as before', mainsIn({ r: { ...row([label]), links: { ...row([]).links, Caption: { kind: 'characters', layers: [['Content', 'Nested', 'Caption']] } }, variants: [{ ...row([]).variants[0], children: [{ ...row([]).variants[0].children[0], children: [label, { name: 'Nested', type: 'INSTANCE', w: 10, h: 10, x: 0, y: 0 }] }] }] } })(inst) === null);
   ok('…one whose layer shows at another value: no answer, as before', mainsIn({ r: row([label, { ...label, name: 'Caption', text: 'Other' }]) })(inst) === null); }
+// a vector's rounded vertices are a set: a network listed in another order is one outline (2026-12-10: a shape set's fan,
+// its fourteen vertices read back in the order Figma made the network from the paths); a radius changed is still a row
+{ const vr = (list) => ({ ...copy(library), variants: library.variants.map((v) => ({ ...copy(v), vertexRadii: list })) });
+  const a = [[67.44, 300, 45.57], [0, 47.37, 45.57], [300, 252.63, 45.57]], b = [[300, 252.63, 45.57], [0, 47.37, 45.57], [67.44, 300, 45.57]], c = [[300, 252.63, 45.57], [0, 47.37, 40], [67.44, 300, 45.57]];
+  ok('rounded vertices listed in another order are no row; one radius changed is', geometry(vr(a), vr(b)).length === 0 && geometry(vr(a), vr(c)).length === library.variants.length, [geometry(vr(a), vr(b)), geometry(vr(a), vr(c))]); }
 // a corner's smoothing by what Figma draws (spec.cjs smoothingEffect): a 40-high box at radius 15 has room for 0.33
 {
   const sm = (s) => ({ ...copy(library), variants: library.variants.map((v) => ({ ...copy(v), radius: 15, smoothing: s })) });
