@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, metOf, unreadParts, unreadWhere, partsReader, sourceParts } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, metOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -3404,6 +3404,21 @@ ok('codeFigma: the design component a generated module names, read from its text
       const lay = await paddingRead({ direction: 'row' }, false, (p) => authoredSide(tab, '#a', p, false), async (v, p) => ((await authoredSideVars(tab, '#a', p, false)).includes('--z') ? 'space/0' : v));
       // covers from-code: padding var-float
       ok('the reader settles that padding side by side: the side the token writes is the token, the rest the 0 written', JSON.stringify(lay.padding) === JSON.stringify({ top: 'space/0', end: 0, bottom: 0, start: 0 }), JSON.stringify(lay));
+      // a square corner and an opacity the code writes with a token (to-code's var(--corner-radius-0), and its disabled
+      // dim, var(--ds-dim, var(--state-disabled-opacity))): read from its words, never the design's guess (design-zero-token,
+      // opacity-token); written raw, the number stays
+      const T = [['Corner radius/0', 0, null, 'Radius', [0]], ['Spacing/0', 0, null, 'Spacing', [0]], ['State/disabled opacity', 50, null, 'State', [50]]];
+      const r0 = cssName('Radius', 'Corner radius/0'), dim = cssName('State', 'State/disabled opacity');
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>:root { ${r0}: 0px; ${dim}: 0.5 } #r { border-radius: var(${r0}) } #q { border-radius: 0 } #m { border-radius: var(${r0}) 0 0 0 } #o { opacity: var(--ds-dim, var(${dim})) } #p { opacity: 0.5 }</style><div id="r"></div><div id="q"></div><div id="m"></div><div id="o"></div><div id="p"></div>` });
+      // (tok's `guess` false: a token only where a var names one, never one found by value)
+      const named = (kind, v, vars) => (vars.length ? designTokenFor(kind, v, T, null, null, null, vars).token : undefined);
+      const corner = (q) => squareCorner(async (c) => named('radius', 0, await authoredSideVars(tab, q, c, false)));
+      const { authoredVars } = await import('../parity/external.mjs');
+      const op = (...qs) => opacityRead(0.5, async (pct, at) => named('opacity', pct, await authoredVars(tab, at, 'opacity')), qs);
+      // (an instance's opacity: its own box first, then the box in its parent's flow, where the code may write it instead)
+      ok('a square box written with a token on all four corners is that token, one written 0 or on one corner only none; an opacity written with a token is that token, on its own box or its flow box, 0.5 written raw stays 0.5',
+        (await corner('#r')) === 'Corner radius/0' && (await corner('#q')) === null && (await corner('#m')) === null && (await op('#o', '#o')) === 'State/disabled opacity' && (await op('#p', '#o')) === 'State/disabled opacity' && (await op('#p', '#p')) === 0.5,
+        JSON.stringify([await corner('#r'), await corner('#q'), await corner('#m'), await op('#o', '#o'), await op('#p', '#o'), await op('#p', '#p')]));
     } finally { await browser.close(); }
   }
 }

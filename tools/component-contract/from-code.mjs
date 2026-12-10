@@ -2063,6 +2063,25 @@ export async function paddingWritten(read, rtl, sideOf) {
   return paddingSaid(read, sides);
 }
 
+/* The token a square box's corners are written with: `tokOf(longhand)` asks each corner (border-top-left-radius and the
+   rest) for the token its var names; the one token all four name, else null (one written raw, or two tokens, is no one
+   token for the box). Tested by test-from-code.mjs. */
+export async function squareCorner(tokOf) {
+  const ts = [];
+  for (const c of ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius']) ts.push(await tokOf(c));
+  return typeof ts[0] === 'string' && ts.every((t) => t === ts[0]) ? ts[0] : null;
+}
+
+/* An opacity as read (`n`, 0 to 1) named by the token the code wrote it with: `tokOf(pct, at)` asks the box at `at` for
+   the token holding that percentage (a Figma opacity token holds 50 for 0.5), each of `ats` in turn (an instance's own
+   box, then the box in its parent's flow, as placedBoxOf compounds them); the first token a box names, else `n` as read.
+   Tested by test-from-code.mjs. */
+export async function opacityRead(n, tokOf, ats) {
+  const pct = +(n * 100).toFixed(3);
+  for (const at of [...new Set(ats)]) { const t = await tokOf(pct, at); if (typeof t === 'string') return t; }
+  return n;
+}
+
 /* A box's padding as the reading settles it, on `layout` in place: a 0 padding the code writes said as four sides of 0
    (paddingWritten, each side as written, `sideOf(longhand)`), then each side's token (`tokOf(value, longhand)`, the
    reader's tok). Tested by test-from-code.mjs, in Chrome, with the reader's own authoredSide. */
@@ -4902,7 +4921,14 @@ async function main() {
           const CORNER = ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'];
           x.radius = await Promise.all(x.radius.map(async (c, i) => (typeof c === 'object' ? (await roundOf(c.radius, id, [CORNER[i], 'border-radius'])) || c.radius : c === 0 ? 0 : await tok('radius', c, `${id}.radius`, [CORNER[i], 'border-radius']))));
         } else if (x.radius) x.radius = x.full ? (await roundOf(x.radius, id, ['border-top-left-radius', 'border-radius'])) || x.radius : await tok('radius', x.radius, `${id}.radius`, ['border-top-left-radius', 'border-radius']);
+        // a square box the code writes with a token (var(--corner-radius-0)): that token, read from its words, where the walk
+        // reads corners (a box, never a text or an svg) and all four name it (a corner left unset or written a raw 0 stays
+        // unsaid, as cornersOf has it)
+        else if (x.radius === undefined && e.kind !== 'text' && (e.kind !== 'graphic' || mark.has(id))) { const t = await squareCorner((c) => tok('radius', 0, `${id}.radius`, [c], null, false)); if (t) x.radius = t; }
         delete x.full;
+        // an opacity the code writes with a token (var(--state-disabled-opacity)): that token, read from its words, as the
+        // percentage its token holds (0.5 is 50); written raw, the number stays
+        if (typeof x.opacity === 'number') x.opacity = await opacityRead(x.opacity, async (pct, at) => tok('opacity', pct, `${id}.opacity`, ['opacity'], at, false), [styledAt(id), flowAt(id)]);
         if (x.clipBox) { const d = figmaContract && [figmaContract.anatomy || {}, ...(figmaContract.variants || []).map((v) => v.add || {})].map((a) => a[id]).find(Boolean), p = pathsOfBox(x.clipBox, d && d.kind); if (p) x.paths = p; delete x.clipBox; }
         if (x.mixBlend) { if (x.blend === undefined) x.blend = blendFromCss(x.mixBlend); delete x.mixBlend; }
         if (x.border) {
