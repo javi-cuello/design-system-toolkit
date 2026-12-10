@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.130.6] - 2026-12-10
+### Fixed
+- A large library's snapshot runs whole through Figma's cloud. The walk of what the components bind is a call of its own, handed to the tokens call (boundGiven, tools/snapshot/mcp.mjs), and component sets are found by Figma's index of types rather than a findAll over every layer: the tokens call ran the cloud out of memory wherever it stood. Report c04670ba.
+
 ## [0.130.5] - 2026-12-10
 ### Fixed
 - The tokens read finds the effect styles the components use in the walk that finds the variables they bind, not in a second walk of every layer by findAll: the second ran Figma's cloud out of memory in a library's tokens call (a value Figma could not say, 2 runs of 2). Report c04670ba. The one walk also reads a component set's own effect style, which the old walk of components skipped. The cloud run's error now names the step it reached and, for a value that cannot be said, its tag and keys.

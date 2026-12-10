@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.35] - 2026-12-10
+### Changed
+- The code it shares with the snapshot plugin (0.130.6) is regenerated: component sets found by Figma's index of types.
+
 ## [0.25.34] - 2026-12-10
 ### Changed
 - The code it shares with the snapshot plugin (0.130.5) is regenerated: effect styles found in the one walk that finds bound variables.

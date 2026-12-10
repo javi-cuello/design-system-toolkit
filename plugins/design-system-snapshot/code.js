@@ -1,4 +1,4 @@
-// Design system snapshot — v0.130.5 · plugin-standard v1.1.0
+// Design system snapshot — v0.130.6 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1198,7 +1198,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.130.5';
+const VERSION = '0.130.6';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
