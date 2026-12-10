@@ -226,8 +226,10 @@ export async function attach(page) {
       if (m.error) w.rej(new Error(JSON.stringify(m.error))); else w.res(m.result);
     }
     if (m.method === 'Network.loadingFailed') trouble.push(`request failed: ${m.params.errorText} ${m.params.type} ${m.params.blockedReason || ''}`.trim());
-    if (m.method === 'Runtime.exceptionThrown') trouble.push(`exception: ${(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text || '').split('\n')[0].slice(0, 200)}`);
-    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') trouble.push(`console.error: ${m.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 200)}`);
+    // each with the script it came from, when the browser names one, so a reader can tell the page's own from a widget's
+    const from = (url) => (url ? ` (from ${url})` : '');
+    if (m.method === 'Runtime.exceptionThrown') { const d = m.params.exceptionDetails; trouble.push(`exception: ${(d.exception?.description || d.text || '').split('\n')[0].slice(0, 200)}${from(d.url || d.stackTrace?.callFrames?.[0]?.url)}`); }
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') trouble.push(`console.error: ${m.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 200)}${from(m.params.stackTrace?.callFrames?.[0]?.url)}`);
   });
   await new Promise((res, rej) => {
     ws.addEventListener('open', res);

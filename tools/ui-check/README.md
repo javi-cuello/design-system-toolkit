@@ -9,13 +9,15 @@ node tools/ui-check/check.mjs http://localhost:4321/ --project <label> --shots /
 node tools/ui-check/axe.mjs   http://localhost:4321/ http://localhost:4321/about/
 ```
 
-Both exit 0 when clean and 1 with findings, each naming the rule it breaks. They exit 2 when a page could not be checked.
+Both exit 0 when clean and 1 with findings, each naming the rule it breaks. They exit 2 when a page could not be checked. A page that threw or logged a console error as it loaded counts as not checked: an error boundary logs one. A crash on a tab switch is a finding.
 
 | Option | What it does |
 |---|---|
 | `check.mjs --width <px>` | checks at that width instead of the settings' `viewportWidth` |
 | `check.mjs --shots <dir>` | also saves each page at desktop width in light and dark, and at phone width, for a person to look at. The checks see what they measure; the screenshots show the rest. |
 | `axe.mjs --disable <rule,rule>` | turns rules off for a run, for findings a project has ruled on. The caller says which and why, beside the call. |
+| `--allow <regex>` (both) | leaves out the browser's error lines that match: a known widget's, or a dev server's, which logs every framework warning as a console error. Audit a production build instead where you can. |
+| `trouble.mjs` | whether the page crashed. An uncaught exception or a console error, from any script, makes it not checked. Each is named with its script, so `--allow` can leave a known widget's out. |
 | `axe-standards.mjs` | axe's rule ids and roles, read in Node with no Chrome: what a knowledge fact's `spec:` pointer resolves in. |
 
 **Needs:** Node 22.12+ and Google Chrome installed. Nothing to install in the project. The browser is driven by [tools/shared](../shared/README.md)'s `cdp.mjs`. Axe-core is vendored in `vendor/` at a pinned version, with its licence beside it, and injected into the page under test.

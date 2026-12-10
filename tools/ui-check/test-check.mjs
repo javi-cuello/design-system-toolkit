@@ -46,6 +46,20 @@ const good = write('good.html', `<style>@media (prefers-color-scheme: dark) { bo
 <div role="group" aria-label="Format">${'<button aria-pressed="false">B</button>'.repeat(6)}</div>
 <label>Country <select><option>Spain</option></select></label>
 <fieldset><legend>How did you hear?</legend>${['A','B','C','D','E'].map((x, i) => `<label><input type="radio" name="h"${i ? '' : ' checked'}> ${x}</label>`).join('')}</fieldset>`);
+// report e8864f15: a page that threw, or whose error boundary logged, is not checked, never clean
+const threw = write('threw.html', '<script>throw new TypeError("boom on load")</script>');
+const bounded = write('bounded.html', '<script>console.error("The above error occurred in the <Form> component")</script>');
+const [t, b] = await checkPages([threw, bounded]);
+ok('a page that threw while loading is an error naming the exception', /failed while it loaded.*exception: TypeError: boom on load/.test(t.error || '') && !t.findings);
+ok('a page whose error boundary logged is an error too', /console\.error: The above error occurred/.test(b.error || ''));
+const { crashed } = await import('./trouble.mjs');
+ok('an error from any script counts, a CDN-hosted bundle\'s included; a failed request does not', crashed(['exception: TypeError: x (from https://cdn.example/app.js)', 'request failed: net::ERR_ABORTED']).length === 1);
+ok('--allow leaves out what the caller names: a dev server\'s warning, a known widget', crashed(['console.error: Each child in a list should have a unique "key" prop.', 'console.error: beacon refused (from https://widget.example/w.js)'], /unique "key"|widget\.example/).length === 0);
+const { spawnSync } = await import('node:child_process');
+const usage = (...a) => spawnSync('node', [new URL('./check.mjs', import.meta.url).pathname, 'file:///x', ...a], { encoding: 'utf8' });
+ok('--allow with no pattern, an empty one or a broken one is a usage error, exit 2, never a pass-all', [['--allow'], ['--allow', '--project', 'p'], ['--allow', ''], ['--allow', '(']].every((a) => { const r = usage(...a); return r.status === 2 && /--allow: not a pattern/.test(r.stderr) && !r.stdout; }));
+const [late] = await checkPages([write('late.html', '<div role="tablist" aria-label="T"><button role="tab" onclick="null.x">A</button><button role="tab">B</button></div>')]);
+ok('a crash on a tab switch is a finding beside the measured ones, not a page unchecked', !late.error && late.findings.some((f) => /failed after it loaded.*TypeError/.test(f)));
 const shotsDir = path.join(dir, 'shots');
 fs.mkdirSync(shotsDir);
 const [r, g, e] = await checkPages([bad, good, 'file://' + path.join(dir, 'missing.html')], { shots: shotsDir });

@@ -4,13 +4,14 @@
  * to, measured in a headless browser. The frontend-build skill runs it when it
  * audits a build; a project's check may call it too.
  *
- *   node tools/ui-check/check.mjs <url> [<url> …] [--project <label>] [--width <px>] [--shots <dir>]
+ *   node tools/ui-check/check.mjs <url> [<url> …] [--project <label>] [--width <px>] [--shots <dir>] [--allow <regex>]
  *
  * `--shots <dir>` also saves each page whole, at desktop width in light and
  * dark and at phone width, for a person to look at before the change ships:
  * the checks see what they measure, the screenshots show the rest.
  *
- * Exit 0 clean, 1 findings, 2 a page that could not be checked.
+ * Exit 0 clean, 1 findings, 2 a page that could not be checked: one that crashed as it loaded is one (trouble.mjs);
+ * a crash on a tab switch, after the page was measured, is a finding beside the rest.
  *
  * Each finding names the rule it breaks. The limits it applies are settings
  * (`interface` in standards/audit-settings.json, a project's own under the
@@ -30,6 +31,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { launch, newPage, attach, navigate, viewport, call, media, screenshot, findChrome } from '../shared/cdp.mjs';
+import { crashed, crashNote, allowFrom } from './trouble.mjs';
 
 import { realpathSync } from 'node:fs';
 const { interfaceLimits } = createRequire(import.meta.url)('../snapshot/projects.cjs');
@@ -144,7 +146,7 @@ async function shoot(tab, url, dir, L, width) {
   return out;
 }
 
-export async function checkPages(urls, { project, width, shots } = {}) {
+export async function checkPages(urls, { project, width, shots, allow } = {}) {
   const L = limits(project);
   const browser = await launch({ chrome: CHROME });
   const results = [];
@@ -153,11 +155,17 @@ export async function checkPages(urls, { project, width, shots } = {}) {
     await viewport(tab, width || L.viewportWidth, L.viewportHeight);
     for (const url of urls) {
       try {
+        // a blank page first, so what the last page said as it unloaded is not charged to this one
+        await navigate(tab, 'about:blank');
         await navigate(tab, url, { until: 'networkIdle' });
+        const broke = crashed(tab.trouble, allow);
+        if (broke.length) { results.push({ url, error: crashNote(broke, 'while it loaded') }); continue; }
         const s = await call(tab, survey);
         const { tops, views, skipped } = await tabTops(tab, L.settleMs);
         // Every view a tab shows is judged; a finding met in two views is said once.
         const findings = [...new Set([s, ...views].flatMap((v, i) => judge(v, i ? [] : tops, L)))];
+        // a crash on a tab switch, or one late after load, is a finding beside the rest, which were measured
+        for (const t of crashed(tab.trouble, allow)) findings.push(`the page failed after it loaded (a tab switch, or late work): ${t}`);
         const files = shots ? await shoot(tab, url, shots, L, width || L.viewportWidth) : [];
         results.push({ url, findings, files, notMeasured: skipped.map((n) => `tabs "${n}" are links, so switching them was not measured`) });
       } catch (e) { results.push({ url, error: String(e.message || e).split('\n')[0] }); }
@@ -168,11 +176,12 @@ export async function checkPages(urls, { project, width, shots } = {}) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   const args = process.argv.slice(2);
+  const allow = allowFrom(args);
   const opt = (k) => { const i = args.indexOf(k); return i > -1 ? args.splice(i, 2)[1] : null; };
   const project = opt('--project'), width = Number(opt('--width')) || undefined, shots = opt('--shots');
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  if (!args.length) { console.error('usage: node tools/ui-check/check.mjs <url> [<url> …] [--project <label>] [--width <px>] [--shots <dir>]'); process.exit(2); }
-  const results = await checkPages(args, { project, width, shots });
+  if (!args.length) { console.error('usage: node tools/ui-check/check.mjs <url> [<url> …] [--project <label>] [--width <px>] [--shots <dir>] [--allow <regex>]'); process.exit(2); }
+  const results = await checkPages(args, { project, width, shots, allow });
   let n = 0, errors = 0;
   for (const r of results) {
     if (r.error) { console.log(`ERROR ${r.url}\n     ${r.error}`); errors++; continue; }

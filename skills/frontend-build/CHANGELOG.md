@@ -1,5 +1,6 @@
 # Changelog — frontend-build
 
+- 3.5.4 (2026-12-10): audit-checks: the page checks exit 2 for a page that crashed as it loaded (report e8864f15), said under what was not checked; run them on a production build, or `--allow` a dev server's lines.
 - 3.5.3 (2026-12-04): the audit's accessibility rules on a design include figma-standard rule 39 (visible focus); no behaviour changed beyond the rule named.
 - 3.5.2 (2026-12-04): decisions are read from and written to decisions.md beside the context document, not its §6 (report 76a11917).
 - 3.5.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).

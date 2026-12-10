@@ -3,10 +3,10 @@
  * tools/ui-check/axe.mjs — axe-core's WCAG A and AA rules, run on rendered pages in
  * the headless browser the parity engine already drives (tools/shared/cdp.mjs).
  *
- *   node tools/ui-check/axe.mjs <url> [<url> …] [--disable <rule,rule>]
+ *   node tools/ui-check/axe.mjs <url> [<url> …] [--disable <rule,rule>] [--allow <regex>]
  *
  * Each page is checked in the light and the dark colour scheme. Exit 0 clean, 1 violations, 2 a page that could
- * not be checked.
+ * not be checked, a page that crashed as it ran included (trouble.mjs).
  *
  * axe-core is vendored in vendor/ at a pinned version and injected into the
  * page under test, never loaded by a project: it is a test instrument, so a
@@ -23,6 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { launch, newPage, attach, navigate, call, findChrome, media } from '../shared/cdp.mjs';
+import { crashed, crashNote, allowFrom } from './trouble.mjs';
 
 import { realpathSync } from 'node:fs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -62,7 +63,7 @@ export async function axeScoped(scope, tags, also) {
 export const axeProbe = (disable = []) =>
   `async () => { ${AXE}\n; return (${run})(${JSON.stringify(TAGS)}, ${JSON.stringify(disable)}); }`;
 
-export async function axePages(urls, { disable = [] } = {}) {
+export async function axePages(urls, { disable = [], allow = null } = {}) {
   const browser = await launch({ chrome: CHROME });
   const results = [];
   try {
@@ -78,6 +79,8 @@ export async function axePages(urls, { disable = [] } = {}) {
           // reads matchMedia once at load would keep the first scheme
           await navigate(tab, 'about:blank');
           await navigate(tab, url, { until: 'networkIdle' });
+          const broke = crashed(tab.trouble, allow);
+          if (broke.length) throw new Error(crashNote(broke, 'while it loaded'));
           await tab.evaluate(AXE);
           for (const v of await call(tab, run, TAGS, disable)) {
             const key = v.id + '\n' + v.targets.map((t) => t.replace(/ \([\d.]+:1, .*\)$/, '')).join('\n');
@@ -86,6 +89,10 @@ export async function axePages(urls, { disable = [] } = {}) {
             const kept = seen.get(key); kept.schemes.push(scheme);
             kept.targets = kept.targets.map((t, i) => (v.targets[i] && v.targets[i] !== t ? `${t} · ${scheme}${v.targets[i].slice(v.targets[i].lastIndexOf(' ('))}` : t));
           }
+          // late work that crashed after load (a lazy chunk, an effect after data) is caught once axe has run; unlike
+          // check.mjs's tab switch, axe read the crashed page itself, so its violations are not kept
+          const late = crashed(tab.trouble, allow);
+          if (late.length) throw new Error(crashNote(late, 'after it loaded'));
         }
         results.push({ url, violations: [...seen.values()].map(({ schemes, ...v }) => ({ ...v, help: `${v.help} (${schemes.join(', ')})` })) });
       } catch (e) { results.push({ url, error: String(e.message || e).split('\n')[0] }); }
@@ -96,11 +103,12 @@ export async function axePages(urls, { disable = [] } = {}) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   const args = process.argv.slice(2);
+  const allow = allowFrom(args);
   const i = args.indexOf('--disable');
   const disable = i > -1 ? args.splice(i, 2)[1].split(',').filter(Boolean) : [];
-  if (!args.length) { console.error('usage: node tools/ui-check/axe.mjs <url> [<url> …] [--disable <rule,rule>]'); process.exit(2); }
+  if (!args.length) { console.error('usage: node tools/ui-check/axe.mjs <url> [<url> …] [--disable <rule,rule>] [--allow <regex>]'); process.exit(2); }
   if (!fs.existsSync(CHROME)) { console.error(`no Chrome at ${CHROME}; set $CHROME`); process.exit(2); }
-  const results = await axePages(args, { disable });
+  const results = await axePages(args, { disable, allow });
   let n = 0, errors = 0;
   for (const r of results) {
     if (r.error) { console.log(`ERROR ${r.url}\n     ${r.error}`); errors++; continue; }

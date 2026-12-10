@@ -28,5 +28,7 @@ ok('an image with no alt is a violation', b.violations.some((v) => v.id === 'ima
 ok('a button with no name is a violation', b.violations.some((v) => v.id === 'button-name'));
 ok('a page keeping both rules is clean', g.violations.length === 0);
 ok('--disable turns a rule off', !off.violations.some((v) => v.id === 'image-alt' || v.id === 'button-name'));
+const [t] = await axePages([write('threw.html', '<script>throw new TypeError("boom on load")</script>')]);
+ok('a page that threw while loading is an error, never clean (report e8864f15)', /exception: TypeError: boom on load/.test(t.error || '') && !t.violations);
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

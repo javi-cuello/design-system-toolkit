@@ -1,4 +1,6 @@
-# Eval cases — frontend-build (v3.5.2)
+# Eval cases — frontend-build (v3.5.4)
+
+**Walked: 2026-12-10 for 3.5.4** — A1 executed: `tools/ui-check/test-check.mjs` 27/27 and `test-axe.mjs` 5/5, which now include a page that throws on load (exit 2, named) and an error boundary's console error (report e8864f15); its assert, rules reported and a clean page exits 0, still holds. Other cases unchanged: the change is the audit reference's one paragraph.
 
 **Walked: 2026-12-04 for 3.5.2** — step 6's ruling clause and audit-checks.md reworded; A9's Assert updated to a ruling in `decisions.md`; the others hold.
 

@@ -32,6 +32,8 @@ No skill checks a whole screen's contrast yet. Read it at the judgement pass.
 | `node tools/ui-check/axe.mjs <url> …` | WCAG A/AA, by axe-core |
 | `node tools/project-check/check.mjs --repo <dir>` | In a project: code-standard's gates |
 
+`check.mjs` and `axe.mjs` exit 2 for a page not checked. That includes a page where a script threw or logged a console error as it loaded. Say it under what was not checked. `check.mjs` reports a crash on a tab switch as a finding. Run them on a production build: a dev server logs every framework warning as a console error (`--allow <regex>` leaves lines out).
+
 The project gates are `tools/css-lint`, `tools/tokens`, the structure check of `tools/parity/pages.mjs`, axe and overflow.
 
 **Both.** Run each of the above in one pass.
