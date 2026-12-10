@@ -194,7 +194,7 @@ if (mode === 'edit') {
 if (mode === 'start' || mode === 'prompt') {
   try {
     const prune = await import('./clear-prune.mjs');
-    if (prune.pruneSiblings(payload.transcript_path).deferred) prune.retryLater(payload.transcript_path);
+    if (prune.pruneSiblings(payload.transcript_path, { cleared: mode === 'start' && payload.source === 'clear' }).deferred) prune.retryLater(payload.transcript_path);
   } catch { /* tried again next prompt */ }
   try { (await import('./clear-prune.mjs')).pruneStubs(payload.transcript_path); } catch { /* tried again next prompt */ }
 }

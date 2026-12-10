@@ -257,6 +257,21 @@ test('every other copy of the running session\'s name goes to the Trash with its
   age(parent);
   for (let i = 0; i < 50 && fs.existsSync(parent); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
   assert.equal(fs.existsSync(parent), false, 'the retry takes it, unprompted');
+  // a start from /clear takes its parent at once, though written seconds ago: a picker opened 9 s after the /clear
+  // listed it until the retry (2026-12-10); an older copy written in the last minute still waits, as does one open now
+  const clearHook = (t) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'start'], { input: JSON.stringify({ session_id: path.basename(t, '.jsonl'), transcript_path: t, cwd: dir, source: 'clear' }), encoding: 'utf8', env: { ...process.env, TOOLKIT_TRASH: trash, TOOLKIT_SESSIONS_DIR: open, TOOLKIT_PRUNE_DELAY: '600000' } });
+  const older = session(5, [title(id(5), 'kb-clear'), said]);
+  { const t = Date.now() / 1000 - 20; fs.utimesSync(older, t, t); }
+  const cleared = session('a', [title(id('a'), 'kb-clear'), said]);
+  clearHook(session('b', [title(id('b'), 'kb-clear'), from(id('a'))]));
+  assert.equal(fs.existsSync(cleared), false, "a /clear's parent goes on the first pass");
+  assert.equal(fs.existsSync(older), true, 'an older copy written in the last minute still waits');
+  const held = session('c', [title(id('c'), 'kb-held'), said]);
+  fs.writeFileSync(path.join(open, '2.json'), JSON.stringify({ pid: process.pid, sessionId: id('c') }));
+  clearHook(session('d', [title(id('d'), 'kb-held'), from(id('c'))]));
+  assert.equal(fs.existsSync(held), true, 'a parent open now stays');
+  fs.rmSync(path.join(open, '2.json'));
+  for (const n of [5, 'b', 'd']) fs.rmSync(path.join(dir, `${id(n)}.jsonl`), { force: true });
   // one open in another terminal stays, however idle
   const other = age(session('d', [title(id('d'), 'kb-open'), said]));
   fs.writeFileSync(path.join(open, '1.json'), JSON.stringify({ pid: process.pid, sessionId: id('d') }));

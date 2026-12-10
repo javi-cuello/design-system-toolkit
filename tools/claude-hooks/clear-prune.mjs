@@ -13,7 +13,7 @@
  * minute is left alone. It runs in every project the hooks are installed for, as
  * the duplicates do. Nothing is deleted: the Trash gives it back.
  *
- * A pass that defers a copy tries again by itself a minute later (retryLater):
+ * At a start from /clear, its parent goes at once (pruneSiblings' cleared). A pass that defers a copy tries again by itself a minute later (retryLater):
  * waiting for the next prompt left a /clear's parent in the picker for the hour
  * the session sat idle (2026-12-04).
  *
@@ -60,8 +60,11 @@ function last(text, type) {
    keeps the name, and every other transcript of it goes: none open now (~/.claude/sessions), none written
    in the last minute (another terminal may be opening it). Once a name: a marker holding it ends the work
    after a pass that deferred nothing, so a copy restored from the Trash by hand stays restored, and a later
-   /rename runs it again. A transcript whose last 256 KB holds no title is left: its name is not known. */
-export function pruneSiblings(transcript) {
+   /rename runs it again. A transcript whose last 256 KB holds no title is left: its name is not known.
+   cleared (a start from /clear): the copy of the name written last is the /clear's own parent (left if open now),
+   which no other terminal is opening, so the minute's guard does not hold it: deferred, it stayed in a picker
+   opened 9 s after the /clear until the retry (2026-12-10). */
+export function pruneSiblings(transcript, { cleared = false } = {}) {
   if (!transcript) return [];
   const self = path.basename(transcript, '.jsonl');
   const marker = path.join(stateDir(), `toolkit-clear-${self}`);
@@ -73,13 +76,17 @@ export function pruneSiblings(transcript) {
   const live = new Set(running(process.env.TOOLKIT_SESSIONS_DIR));
   const moved = [];
   let deferred = false;
+  const copies = [];
   for (const name of fs.readdirSync(dir)) {
     const id = name.slice(0, -'.jsonl'.length);
     if (!name.endsWith('.jsonl') || !UUID.test(id) || id === self) continue;
     const file = path.join(dir, name);
+    try { if (titleNow(file) === title) copies.push({ id, at: fs.statSync(file).mtimeMs }); } catch { deferred = true; }
+  }
+  const parent = cleared ? [...copies].sort((a, b) => b.at - a.at)[0]?.id : null; // open now, it still stays
+  for (const { id, at } of copies) {
     try {
-      if (titleNow(file) !== title) continue;
-      if (live.has(id) || Date.now() - fs.statSync(file).mtimeMs < 60_000) { deferred = true; continue; }
+      if (live.has(id) || (id !== parent && Date.now() - at < 60_000)) { deferred = true; continue; }
       moved.push(trash(dir, id, title));
     } catch { deferred = true; }
   }
