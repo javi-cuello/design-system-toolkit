@@ -271,6 +271,10 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
   ok('…a letter spacing that is a token, or 0, carries no reason', spaced('Type/tracking').length === 2 && spaced(0).length === 2 && spaced('0').length === 2 && spaced(0.2).length === 3 && spaced('2%').length === 3);
   // covers to-code: line-height-auto letter-spacing-percent case-small-caps
   ok('…the font\'s own line height is normal, a share of the size em, small caps a variant', a['line-height'] === 'normal' && a['letter-spacing'] === '0.02em' && a['font-variant-caps'] === 'small-caps');
+  const aligned = (textAlign) => Object.fromEntries(declarations({ kind: 'text', textAlign }, {}, { token: (n) => n, textStyle: () => [] }).decls.map((y) => [y[0], y[1]]))['text-align'];
+  // covers to-code: align-left-center-right
+  ok('…its alignment is written whatever it is, start too: text-align is inherited, so one left out takes its host\'s (a <button>\'s centre, 2026-12-10)',
+    aligned('start') === 'start' && aligned('center') === 'center' && aligned('end') === 'end' && aligned(undefined) === undefined);
   const odd = declarations({ kind: 'text', typography: 'literal 12/16 450 Inter' }, {}, { token: (n) => `var(--${n})`, textStyle: (n) => [['font-size', `var(--${n}-font-size)`]] });
   ok('…a value no form parses (a weight with no name) is said unread, never written as a style no token defines', !odd.decls.length && odd.unread.some((u) => /^typography \(literal 12\/16 450/.test(u))); }
 // covers to-code: radius-uniform css-relative-units

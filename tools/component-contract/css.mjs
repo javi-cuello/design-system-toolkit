@@ -378,8 +378,10 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   // oneParagraph); on words of several, no CSS spaces one element's lines, so it stays said unwritten
   if (oneParagraph(e)) for (const k of PARAGRAPH_SPACING) take(k);
   if (own) for (const [p, v] of UNSAID) if (!decls.some(([q]) => q === p)) put(p, v);
+  // the alignment, start too: text-align is inherited, so one left out takes its host's (a <button> centres its
+  // words), and the text reads as aligned where the design says it is not (2026-12-10: every label in a <button>)
   const align = take('textAlign');
-  if (align && align !== 'start') put('text-align', align);
+  if (align) put('text-align', align);
   const lines = take('maxLines'), cut = take('truncate');
   // a text's white space is drawn as typed (a code block's newlines and indents), where CSS collapses it: words that
   // hold a newline, a tab or a run of spaces keep them (`words`: what a text bound to a property shows, its default)
