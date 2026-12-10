@@ -278,6 +278,22 @@
   },
   {
     "keys": [
+      "figma-screens-rebuild"
+    ],
+    "task": "Screens rebuild (remake a product file's screens with clean library instances)",
+    "skills": [
+      "figma-screens-rebuild"
+    ],
+    "model": "Sonnet",
+    "effort": "Low–medium",
+    "agent": {
+      "model": "sonnet",
+      "effort": "low"
+    },
+    "why": "The drawing and readback are eval's tested leg; what is left is asking four questions and wording its rows"
+  },
+  {
+    "keys": [
       "figma-project-audit"
     ],
     "task": "Whole-project audit (every audit into one record and dashboard)",
