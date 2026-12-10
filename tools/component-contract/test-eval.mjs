@@ -1977,33 +1977,15 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && assistClass('design-shape', 'anatomy.bar.shape', withSet(vec, { 'bar.background': 'Bg/z', 'root.background': 'Bg/y' }), 'self') === 'complement'
     && assistClass('design-shape', 'anatomy.mark.shape', withSet(vec, { 'mark.shape': 'rectangle' }), 'self') === 'guess'
     && assistClass('design-shape', 'anatomy.ba.shape', vec, 'self') === 'guess' && assistClass('design-shape', 'anatomy.root/bar.shape', vec, 'self') === 'guess');
-  // the stacking alone taken for a box of one child at most in every variant, in the reading and in the design the page
-  // was drawn from, at the base or a variant layer, is the complement on the self and second legs; a box of two or more
-  // (at the base, added by a variant, or moved in by one, on either side), whose stacking to-code says by z-index
-  // (2026-12-10), a layout taken whole, a placed instance's, none read, no design given, or the browser leg's, are guesses
-  { const box = (o = {}) => ({ props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, firstOnTop: true } }, a: { kind: 'container', parent: 'root', ...o.a }, ...o.more,
-      tip: { kind: 'instance', parent: 'a', component: 'Tip', layout: { direction: 'row', firstOnTop: true } } }, variants: [{ when: { on: true }, set: { 'root.layout': { direction: 'row', gap: 2, firstOnTop: true }, ...o.set }, ...(o.add && { add: o.add }) }] });
-    const r = 'stack-like-design', f = 'anatomy.root.layout.firstOnTop', v = 'variants.0.set.root.layout.firstOnTop', D = { design: box() };
-    const at = (o, ctx = D, path = f, leg = 'self') => assistClass(r, path, box(o), leg, ctx);
-    ok('classes: stack-like-design\'s stacking alone, for a box of one child in the reading and the design, is the complement on the self and second legs, at the base and at a variant layer',
-      at({}) === 'complement' && at({}, D, v, 'second') === 'complement' && at({}, D, f, 'browser') === 'guess' && assistClass(r, f, box(), 'self') === 'guess' && assistClass(r, f, null, 'self', D) === 'guess'
-      && at({ a: { shadow: 'Shadow/raised', position: 'absolute' } }) === 'complement');
-    ok('…a box of two children, at the base, added by a variant or moved in by one, in the reading or the design: a guess',
-      at({ more: { b: { kind: 'container', parent: 'root' } } }) === 'guess' && at({ add: { b: { kind: 'container', parent: 'root' } } }, D, v) === 'guess'
-      && at({ more: { b: { kind: 'container', parent: 'a' } }, set: { 'b.parent': 'root' } }) === 'guess' && at({}, { design: box({ more: { b: { kind: 'container', parent: 'root' } } }) }) === 'guess'
-      && at({}, { design: [box(), box({ add: { b: { kind: 'container', parent: 'root' } } })] }, v, 'second') === 'guess' && at({}, { design: [box(), box()] }, v, 'second') === 'complement');
-    // (taken at a variant layer, one child at every combination the layer covers, though two at others: a box that
-    // holds a part only some props draw, the stacking said nowhere there)
-    const some = (o = {}) => ({ ...box({ more: { b: { kind: 'container', parent: 'root' } } }), props: { on: { type: 'boolean', default: false }, big: { type: 'boolean', default: false } },
-      variants: [{ when: { on: true }, remove: ['b'] }, { when: { on: true }, set: { 'root.layout': { direction: 'row', gap: 2, firstOnTop: true } } }, { when: { big: true }, set: { 'root.layout': { direction: 'row', gap: 2, firstOnTop: true } }, ...o.big }] });
-    const v1 = 'variants.1.set.root.layout.firstOnTop', v2 = 'variants.2.set.root.layout.firstOnTop';
-    ok('…a variant layer whose every combination draws the box one child: the complement, in the reading and the design; one covering a combination of two, a prop the design lacks, or the base: guesses',
-      assistClass(r, v1, some(), 'self', { design: some() }) === 'complement' && assistClass(r, v1, some(), 'second', { design: [some(), some()] }) === 'complement'
-      && assistClass(r, v2, some(), 'self', { design: some() }) === 'guess' && assistClass(r, f, some(), 'self', { design: some() }) === 'guess'
-      && assistClass(r, v1, some(), 'self', { design: { ...some(), props: { big: { type: 'boolean', default: false } } } }) === 'guess'
-      && assistClass(r, v1, some(), 'self', { design: { ...some(), variants: some().variants.slice(1) } }) === 'guess');
-    ok('…a layout taken whole, a placed instance\'s, and a design missing the box: guesses',
-      at({}, D, 'variants.0.set.root.layout') === 'guess' && at({}, D, 'anatomy.tip.layout.firstOnTop') === 'guess' && at({}, { design: { ...box(), anatomy: { x: { kind: 'container' } } } }) === 'guess'); }
+  // the stacking alone taken for a box (the reading takes it only where the box draws one child or none, from-code
+  // stackLikeDesign, 2026-12-10), at the base or a variant layer, is the complement on the self and second legs; a layout
+  // taken whole, a placed instance's, none read, or the browser leg's, are guesses
+  { const box = { props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, firstOnTop: true } }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' },
+      tip: { kind: 'instance', parent: 'a', component: 'Tip', layout: { direction: 'row', firstOnTop: true } } }, variants: [{ when: { on: true }, remove: ['b'], set: { 'root.layout': { direction: 'row', gap: 2, firstOnTop: true } } }] };
+    const r = 'stack-like-design', f = 'anatomy.root.layout.firstOnTop', v = 'variants.0.set.root.layout.firstOnTop', D = { design: box };
+    ok('classes: stack-like-design\'s stacking alone is the complement on the self and second legs, at the base and at a variant layer; a layout taken whole, a placed instance\'s, none read, or the browser leg\'s, a guess',
+      assistClass(r, f, box, 'self', D) === 'complement' && assistClass(r, v, box, 'second', D) === 'complement' && assistClass(r, f, box, 'browser', D) === 'guess' && assistClass(r, f, null, 'self', D) === 'guess'
+      && assistClass(r, 'variants.0.set.root.layout', box, 'self', D) === 'guess' && assistClass(r, 'anatomy.tip.layout.firstOnTop', box, 'self', D) === 'guess'); }
   const cl = classified({ 'design-room': ['anatomy.root.canvas.width', 'anatomy.root.width'], 'design-shape': ['anatomy.bar.kind', 'anatomy.bar.shape'] }, vec, 'self');
   ok('classified: the guesses stay assisted, the complement and input echoes set apart by rule',
     isDeepStrictEqual(cl, { assisted: { 'design-room': ['anatomy.root.width'], 'design-shape': ['anatomy.bar.kind'] }, complement: { 'design-shape': ['anatomy.bar.shape'] }, input: { 'design-room': ['anatomy.root.canvas.width'] } }));

@@ -2549,8 +2549,10 @@ export function drawsPast(box, style, clips = clipsOverflow) {
   return past(box);
 }
 
-/* Stacking first on top as the design does, where the code's children cannot overlap (no gap below 0 at any
-   combination, read by the number it leads with: 16px, a token written 16px (1rem); none placed absolutely): then the order they paint in shows nowhere and the code renders the same either way. Held per combination the design draws, on what each combination expands to,
+/* Stacking first on top as the design does, where the code draws the box one child or none at a combination: then no
+   code can say the order they paint in (to-code says it by z-index for two or more, restacked), so the reading takes the
+   design's there; at a combination of two or more the stacking read is kept. A box laid out with a gap below 0 at any
+   combination (read by the number it leads with: 16px, a token written 16px (1rem)) is left as read. Held per combination the design draws, on what each combination expands to,
    so a part a variant adds, a layout a variant sets whole and one the design stacks at some props only all take the
    design's there and no other: each layout the contract writes takes what its combinations want, and a combination
    that wants otherwise than the rest of its layout's gets a layer of its own. `code` is changed in place. `settings`:
@@ -2564,13 +2566,11 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   for (const [k, vs] of axes) combos = combos.flatMap((c) => vs.map((v) => ({ ...c, [k]: v })));
   combos = combos.filter((c) => !(design.invalid || []).some((w) => Object.entries(w).every(([k, v]) => String(c[k]) === String(v))));
   const vars = code.variants || (code.variants = []);
-  // a child placed absolutely where it has a sibling, at a combination: it can overlap the rest there, so how they stack
-  // is the code's as read (by its z-index, rules.mjs stackedFirst, or by paint), the design's place for it too, never
-  // copied; a box with one child there has nothing to stack
-  // (or whose children the page drew overlapping some other way, a grid cell or a margin: `overlap`, read off their boxes)
+  // a box drawn with two children or more at a combination: how they stack is the code's as read there (by their
+  // z-index, rules.mjs stackedFirst, or by paint), never copied; a box with one child there has nothing to stack
   // (a focus ring the reading makes of an outline, to-code's ringOf, is absolute but no child: it stacks with nothing;
   // read under the library's settings, as the reading made it, at the combination as expanded, each unset prop its default)
-  const loose = (x, id, i) => { const kids = Object.entries(x).filter(([k, c]) => c && c.parent === id && !ringOf(code, { ...variantDefaults(code), ...theirs[i] }, k, c, x, settings)).map(([, c]) => c); return kids.length > 1 && (!!(x[id] || {}).overlap || kids.some((c) => c.position === 'absolute' || !!c.absolute)); };
+  const several = (x, id, i) => Object.entries(x).filter(([k, c]) => c && c.parent === id && !ringOf(code, { ...variantDefaults(code), ...theirs[i] }, k, c, x, settings)).length > 1;
   // every layout the contract writes, marked so each combination's expanded layout names the one it came from
   const sources = [];
   const mark = (l) => { if (!l || typeof l !== 'object') return; if (!sources.includes(l)) sources.push(l); Object.defineProperty(l, '__src', { value: sources.indexOf(l), enumerable: true, configurable: true }); };
@@ -2600,12 +2600,11 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
     C.forEach((x, i) => {
       const l = x[id] && x[id].layout, dl = D[i][id] && D[i][id].layout;
       if (!l || !dl || l.__src == null) return;
-      // (a combination where they can overlap keeps the stacking read there, even where its layout is one the others share:
-      // a menu one prop opens past its box, the box apart at the rest; `true` marks it kept)
-      // (only where the page drew them meeting there, `overlap`, spills included: a child placed absolutely that meets
-      // none of its siblings, a visually hidden text of no size, shows no stacking, so the stacking read is no reading:
-      // the combination wants the design's stacking there, as one that cannot overlap does)
-      if (loose(x, id, i) && x[id].overlap) { kept.set(l.__src, [...(kept.get(l.__src) || []), [i, id, !!l.firstOnTop]]); return; }
+      // (a combination where the box draws two children or more keeps the stacking read there, even where its layout is
+      // one the others share: the code says it by their z-index wherever the design stacks them first on top, and by
+      // their paint where it does not (to-code restacked, 2026-12-10), so the design's never stands in for it there;
+      // only a combination of one child or none, whose stacking no code can say, wants the design's)
+      if (several(x, id, i)) { kept.set(l.__src, [...(kept.get(l.__src) || []), [i, id, !!l.firstOnTop]]); return; }
       wants.set(l.__src, [...(wants.get(l.__src) || []), [i, id, !!dl.firstOnTop]]);
     });
   }

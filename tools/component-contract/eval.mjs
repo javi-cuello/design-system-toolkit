@@ -661,7 +661,7 @@ const splitLeft = (rows, gap) => { const out = { rows: [], left: [] }; for (cons
    the suite, and it applies only on the legs (`legs`) that renderer draws. Each entry names a part's field (`anatomy.<id>.
    <field>`, or a variant layer's `variants.<n>.set|add.<id>.<field>`, the id an exact key of the reading's contract);
    `root`, that the part is the root (no parent); `holds`, what the part must satisfy in every variant that adds it or
-   sets it, in the reading (`contract`), given the part's form and { contract, id, at: the path, design: what the page was drawn from
+   sets it, in the reading (`contract`), given the part's form and { contract, id, design: what the page was drawn from
    (the official contract, or a list: on the second leg the first reading as Figma and the official contract) }. Every other field is a
    guess, and only guesses hold a component out of strictly the same. These lists change only through review. */
 export const INPUTS = [
@@ -681,49 +681,14 @@ export const COMPLEMENT = [
   // (from-code one-paragraph-spacing): it draws nothing in the self page (no CSS spaces one element's lines; p + p needs a
   // second paragraph); on the browser leg a guess, as every complement there (REFERENCE, "Strictly the same")
   ...PARAGRAPH_SPACING.map((field) => ({ rule: 'one-paragraph-spacing', field, legs: ['self', 'second'], holds: oneParagraph })),
-  // which child paints on top (firstOnTop) taken from the design (from-code stackLikeDesign) for a box of one child at
-  // most, of the reading and of the design the page was drawn from (lone): in every variant, or, taken at a variant
-  // layer, at every combination that layer covers. One child has nothing to stack against and no order to say it by, so
-  // the page is drawn alike either way (css.mjs names the field in a comment, no declaration). A box of two or more
-  // stacked first on top says it by its children's z-index whether or not they can meet (to-code restacked, 2026-12-10),
-  // so the reading reads it and a stacking taken from the design there is a guess. Only the stacking alone, never a
-  // layout taken whole (from-code stackPaths says which), and never a placed instance's, whose children its own
-  // component's sheet stacks
-  { rule: 'stack-like-design', field: 'layout.firstOnTop', legs: ['self', 'second'], holds: (e, { contract, design, id, at }) => e.kind !== 'instance' && [contract, ...[].concat(design)].every((c) => lone(c, id, layerWhen(contract, at))) },
+  // which child paints on top (firstOnTop) taken from the design (from-code stackLikeDesign): the reading takes it only
+  // at a combination that draws the box one child or none, keeping the code's own wherever two or more are drawn
+  // (to-code says it there by z-index, restacked, 2026-12-10); one child has nothing to stack against and no order to
+  // say it by, so the page is drawn alike either way (css.mjs names the field in a comment, no declaration). Only the
+  // stacking alone, never a layout taken whole (from-code stackPaths says which), and never a placed instance's, whose
+  // children its own component's sheet stacks
+  { rule: 'stack-like-design', field: 'layout.firstOnTop', legs: ['self', 'second'], holds: (e) => e.kind !== 'instance' },
 ];
-/* Whether box `id` holds one child at most in contract `c`. With no `when`, in every variant: the box is there (its
-   anatomy or a variant's additions), and every part its anatomy, a variant's additions or a variant's set of a parent
-   ever places in it, counted once, is one or none. With a variant layer's `when` (the reading's props), at every
-   combination of `c` it covers, each expanded whole: one or none there; a prop `c` has none of, no combination, or more
-   than 4096 (as stackLikeDesign draws no more), no. */
-const LONE = new WeakMap();
-function lone(c, id, when = null) {
-  if (!c) return false;
-  const vs = c.variants || [];
-  if (when) {
-    // (once per contract, box and layer: it is asked per path, per form and per design)
-    const k = JSON.stringify([id, when]), seen = LONE.get(c) || new Map(); LONE.set(c, seen);
-    if (!seen.has(k)) seen.set(k, loneAt(c, id, when, vs));
-    return seen.get(k);
-  }
-  const kids = new Set();
-  if (!(c.anatomy || {})[id] && !vs.some((v) => (v.add || {})[id])) return false;
-  for (const [k, e] of [...Object.entries(c.anatomy || {}), ...vs.flatMap((v) => Object.entries(v.add || {}))]) if (e && e.parent === id) kids.add(k);
-  for (const v of vs) for (const [k, x] of Object.entries(v.set || {})) if (k.endsWith('.parent') && x === id) kids.add(k.slice(0, -'.parent'.length));
-  return kids.size <= 1;
-}
-// (lone at a layer's `when`: its combinations, each expanded whole; the product of the props outside `when` alone, capped)
-function loneAt(c, id, when) {
-  if (Object.keys(when).some((k) => !(k in (c.props || {})))) return false;
-  const keys = [...new Set((c.variants || []).flatMap((v) => Object.keys(v.when || {})))].filter((k) => !(k in when));
-  const values = (k) => { const p = c.props[k] || {}; return p.type === 'boolean' ? [false, true] : p.values || [p.default]; };
-  if (keys.reduce((n, k) => n * values(k).length, 1) > 4096) return false;
-  const D = variantDefaults(c), invalid = (m) => (c.invalid || []).some((w) => Object.entries(w).every(([k, v]) => String(m[k]) === String(v)));
-  const ms = keys.reduce((acc, k) => acc.flatMap((m) => values(k).map((v) => ({ ...m, [k]: v }))), [{ ...when }]).filter((m) => !invalid({ ...D, ...m }));
-  return ms.length > 0 && ms.every((m) => { const x = expand(c, { ...D, ...m }); return !!x[id] && Object.values(x).filter((e) => e && e.parent === id).length <= 1; });
-}
-// (the `when` of the variant layer a path names in contract `c`, `variants.<n>.…`; null at the base)
-const layerWhen = (c, at) => { const n = /^variants\.(\d+)\./.exec(at || ''); return n ? (((c || {}).variants || [])[+n[1]] || {}).when || null : null; };
 // (the part a path names, by the contract's exact keys: its id, and the part as it stands in the base anatomy, in every
 // variant's additions, and with every variant's set of its fields over each of those; null where no key is the id)
 function partAt(c, at, field) {
@@ -745,7 +710,7 @@ function partAt(c, at, field) {
 const fits = (e, rule, at, contract, leg, ctx = {}) => {
   if (e.rule !== rule || (e.legs && !e.legs.includes(leg))) return false;
   const p = partAt(contract, at, e.field);
-  return !!p && (!e.root || p.root) && (!e.holds || p.forms.every((f) => e.holds(f, { ...ctx, contract, id: p.id, at })));
+  return !!p && (!e.root || p.root) && (!e.holds || p.forms.every((f) => e.holds(f, { ...ctx, contract, id: p.id })));
 };
 /* A taken field's class: 'input', 'complement' or 'guess', on `leg` (none: every leg), by the reading's own `contract`
    (none: no entry applies) and `ctx` ({ design }, what an entry's holds is given beside it). Tested by
@@ -777,10 +742,10 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: 'cf6cc5d3d40826e416e906a0999d396d13a0fc64' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, lone, loneAt, layerWhen, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
+  code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
