@@ -1,5 +1,6 @@
 # Changelog — checkout
 
+- 2.5.0 (2026-12-10): step 1 runs `bin/status --due` and handles each report it lists before closing (toolkit-standard §D 8 2.74.0): reports routed to a session sat 8 days after /clears. C10 added.
 - 2.4.0 (2026-12-04): step 2 folds into the memory file named for this session where the folder keeps one (toolkit-standard §D 25 2.63.0). C9 added.
 - 2.3.2 (2026-12-04): a ruling goes to the project's decisions.md, not the context document (report 76a11917).
 - 2.3.1 (2026-12-02): marked host-bound to Claude Code (skill-standard §A clause L): it closes Claude Code sessions, their memory and plans.

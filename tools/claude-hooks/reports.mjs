@@ -375,6 +375,21 @@ export function claimNote(session, toolkit = TOOLKIT, now = Date.now()) {
   return `This session claimed report(s) ${owed.map((r) => r.id).join(', ')} (toolkit-standard §D 8): land the fix with a test and a "Report: <id>" trailer, hand it back with bin/report release <id>, or, while it waits on something outside this session, bin/report hold <id> --why "…" (a day at a time).`;
 }
 
+/* The reports a session still has to handle before its checkout or a stage's exit (the maintainer, 2026-12-10: "check,
+   not just left unhandled"): open, not held within the day, and either claimed by this session or routed to its name
+   (route) with no other session working on it now (a claim active in the hour) or holding it. Settled, closed and
+   held ones are handled. The claim check alone reads the session id, which a /clear changes: 24 reports routed to
+   round-trip sat 8 days, claimed and held by sessions long gone. { due, unread } — unread: main could not be read,
+   so a settled one may show as due. Asked by bin/status --due and --exit, which know the session's name. */
+export function due(session, { name = '', now = Date.now(), toolkit = TOOLKIT } = {}) {
+  const main = readMain(toolkit);
+  const all = fold(events(), main.commits, { now, toolkit });
+  const list = [...all.values()].filter((r) => r.status === 'open' && !r.held
+    && (r.claim?.session === session || (name && r.session === name && !(r.claimedBy && r.claimedBy !== session))));
+  return { due: list, unread: main.unread || '' };
+}
+export const dueNote = (d) => d.due.length ? `${d.due.length} report(s) still to handle (bin/status --due): fix each with a test and a "Report: <id>" trailer, close a stale one (bin/report close <id> --why "…"), hold one that waits (bin/report claim <id>, then hold <id> --why "…"), or hand it over to the session that will take it\n${lines(d.due).map((l) => `  ${l}`).join('\n')}${d.unread ? `\n  (settling not read: ${d.unread}; a settled one may show here)` : ''}` : '';
+
 /* What the toolkit's lands moved on purpose in a project's accepted self, second and browser readings: each `Reading:
    <library>/<component>[, …]: <why>` trailer on main (component-contract/reading-gate.mjs excuses a fall by it) that
    names the project by its alias (offline-figma.mjs aliasOf), newest first, in the commits after `since` (the last

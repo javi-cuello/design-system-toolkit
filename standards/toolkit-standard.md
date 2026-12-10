@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.73.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.74.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -441,6 +441,10 @@ reporter `toolkit`, rather than by message; settled, it is done, with no
 confirm. The toolkit session the report is routed to
 claims it, fixes it with a test, and lands it with a `Report: <id>` trailer,
 which settles it; the project reruns the repro and runs `bin/report confirm`.
+Before its checkout and before a stage's exit, a session runs `bin/status --due`
+and handles each report it lists, claimed by it or routed to its name with no
+one working on it: fixed, closed with why, held with why, or handed over; one
+that can wait is held, never left; `bin/status --exit` refuses while any is due.
 A fix's test and commit never carry a reporter's label: the push refuses a
 project's name, inside identifiers too, and `bin/report` stores `<project>`
 for the reporter's folder (§D 6).
@@ -467,7 +471,7 @@ channel: "make sure other projects use your tools and if they find anything
 report it back to you", and "this should be a more permanent workflow rather
 than send things to a session".
 
-*Checked:* `tools/claude-hooks/test-reports.mjs` "open refuses without a repro"; `tools/claude-hooks/test-reports.mjs` "a trailer on a commit that touches a test settles" — the report loop, whose counts `bin/closing` prints; `standards/tests/check.sh` "changed since HEAD but still" for a skill, and `tools/toolkit-check/check-standards.mjs` "no line for v" for a standard; design-code-parity's `--accept` lists every ruling new
+*Checked:* `tools/claude-hooks/test-reports.mjs` "due: what a session still has to handle, by its claims and by its name, before a checkout or a stage exit"; `tools/shared/test-status.mjs` "an exit over a report its session left unhandled is refused, nothing logged"; `tools/claude-hooks/test-reports.mjs` "open refuses without a repro"; `tools/claude-hooks/test-reports.mjs` "a trailer on a commit that touches a test settles" — the report loop, whose counts `bin/closing` prints; `standards/tests/check.sh` "changed since HEAD but still" for a skill, and `tools/toolkit-check/check-standards.mjs` "no line for v" for a standard; design-code-parity's `--accept` lists every ruling new
 since the last accepted run — the mapping's waivers, decisions and `'unset'`
 rulings, and the stylesheet comments that explain a deviation from the design
 (`parity.stylesheets` names the folders) — as *lessons to triage*, and names a

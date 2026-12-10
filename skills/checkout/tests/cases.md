@@ -65,3 +65,9 @@ Fixture: `/checkout` in the toolkit, as the session named `toolkit-kb`; its memo
 Assert: step 2 writes the gap into `toolkit-kb.md`, dated; the other two files are unchanged.
 Negative: the gap written into `toolkit-general.md` or a new file; a section of another session's file rewritten.
 Traced: 2026-12-04 for 2.4.0 — to *Step* 2.
+
+## C10 · No report is left unhandled at a checkout — *traced*
+Fixture: `/checkout` as the session named `round-trip`; `bin/status --due` lists two reports routed to it, one fixed in this session's last commit without its trailer, one waiting on a later stage.
+Assert: step 1 runs `bin/status --due`; the first lands with its `Report: <id>` trailer, the second is claimed and held with a dated why; `bin/status --due` then says nothing is due before step 2.
+Negative: the checkout reports done with either still listed; a report closed without a why; the waiting one left unclaimed and unheld.
+Traced: 2026-12-10 for 2.5.0 — to *Step* 1; `tools/claude-hooks/test-reports.mjs` "due: …" holds the listing.

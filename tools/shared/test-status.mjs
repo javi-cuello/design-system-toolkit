@@ -121,6 +121,19 @@ ok('an exit that fails: its code, logged', fail.status === 3 && last.stage === '
 const none = run('--exit', 'S2', '--sweep', 'none found');
 ok('a stage whose Exit names no command is refused, nothing logged', none.status === 2 && /no command/.test(none.stderr) && fs.readFileSync(exits, 'utf8').trim().split('\n').length === 2);
 ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').status === 2);
+// a stage does not close over a report its session claimed and neither settled nor held (the maintainer, 2026-12-10)
+{ const owned = path.join(tmp, 'toolkit-plan-sess-due.md');
+  fs.copyFileSync(plan, owned);
+  fs.mkdirSync(state, { recursive: true });
+  const store = path.join(state, 'reports.jsonl'), at = Date.now();
+  fs.writeFileSync(store, [{ at, kind: 'open', v: 2, id: 'd0e0d0e0', tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }, { at, kind: 'claim', id: 'd0e0d0e0', session: 'sess-due' }].map((e) => JSON.stringify(e)).join('\n') + '\n');
+  const before = fs.readFileSync(exits, 'utf8');
+  const due = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
+  ok('an exit over a report its session left unhandled is refused, nothing logged', due.status === 2 && /d0e0d0e0/.test(due.stderr) && fs.readFileSync(exits, 'utf8') === before, due.stderr);
+  fs.appendFileSync(store, JSON.stringify({ at, kind: 'hold', id: 'd0e0d0e0', session: 'sess-due', why: 'waits on a run' }) + '\n');
+  const held = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
+  ok('held with a reason, it is handled: the exit runs', held.status === 0, held.stderr);
+  fs.rmSync(store); }
 // a waiver still naming a stage outlives it: only a tracked JSON line, the whole word (S4 is not S4b)
 { const { waiversNaming } = await import('./status.mjs');
   const g = fs.mkdtempSync(path.join(os.tmpdir(), 'status-waivers-'));

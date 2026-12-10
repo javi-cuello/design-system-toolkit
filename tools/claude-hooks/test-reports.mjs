@@ -226,6 +226,25 @@ test('the stop refuses only a claim this session holds, unsettled and unreleased
   assert.equal(R.claimNote('sess-x', tk), null);
 });
 
+test('due: what a session still has to handle, by its claims and by its name, before a checkout or a stage exit', () => {
+  fresh();
+  const tk = repo('kit'); commit(tk, 'x.txt', 'main');
+  const mk = (w) => O({ tool: 't', where: w, repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  const routed = mk('w1'), mine = mk('w2'), held = mk('w3'), theirs = mk('w4'), fixed = mk('w5');
+  const ids = (s, name) => R.due(s, { name, toolkit: tk }).due.map((r) => r.id).sort();
+  const name = R.fold(R.events()).get(routed).session; // every report here routes to the same session
+  R.claim(mine, 'sess-a');
+  R.claim(held, 'sess-a'); R.hold(held, 'sess-a', 'waits on a run');
+  R.claim(theirs, 'sess-b'); R.hold(theirs, 'sess-b', 'in hand');
+  commit(tk, 'tools/test-x.mjs', `fix\n\nReport: ${fixed}`);
+  assert.deepEqual(ids('sess-a', name), [routed, mine].sort(), 'routed and unclaimed, and claimed unheld, are due; held, held by another and settled are not');
+  assert.deepEqual(ids('sess-a', ''), [mine], 'a session whose name is not known: its claims only');
+  assert.deepEqual(ids('sess-c', 'nobody'), [], 'another name: nothing');
+  R.claim(routed, 'sess-b');
+  assert.deepEqual(ids('sess-a', name), [mine], 'another session working on it now: not due here');
+  assert.deepEqual(ids('sess-b', name), [routed], 'but due for the one that claimed it, until held or settled');
+});
+
 test('the session start: the toolkit sees open reports, a project its settled ones with the repro', () => {
   fresh();
   const tk = repo('kit'), p = repo('proj');

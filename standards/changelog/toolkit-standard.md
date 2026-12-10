@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.74.0 (2026-12-10): §D 8: before its checkout and a stage's exit, a session runs `bin/status --due` and handles each report it lists; `bin/status --exit` refuses while any is due.
 - 2.73.0 (2026-12-08): §D 21: a research article, the toolkit's own included, is never a knowledge item's evidence; the page cites the article's primary sources, and check-standards refuses an article cited by link, path, file name, as "the research article" or as "the toolkit's … research".
 - 2.72.0 (2026-12-06): §D 0 question 2: a check dodged (code reshaped so it no longer sees it) is a finding like one loosened; a red is fixed at its cause; a piece called done with part unbuilt is one too.
 - 2.71.0 (2026-12-05): §28: the exit sweep's kinds gain a waiver naming the closing stage (refused by `bin/status --exit`), an unlisted file, a flaky test, a stale README; counts by kind on the exit's log line; every per-batch review asked for them.

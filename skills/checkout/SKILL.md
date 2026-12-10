@@ -5,7 +5,7 @@ description: The housekeeping to run when the user is done in a session, over th
 
 # Checkout — close this session and what it leaves behind
 
-**Version 2.4.0** — history in CHANGELOG.md.
+**Version 2.5.0** — history in CHANGELOG.md.
 
 **Host:** Claude Code — it closes Claude Code sessions, their memory and plans.
 
@@ -23,6 +23,9 @@ This skill is the housekeeping for the end of a session, and covers that session
    - List what this session made, from what it did: its edits, commits, branches and worktrees, its running background tasks, and the replies it owes. In each worktree, `git status` and `git log @{upstream}..HEAD` show what is left.
    - Commit only files this session wrote; one it is unsure of is named, not committed. Others' files are left unmentioned.
    - Commit and push or land each item nothing blocks, with `bin/land` from a toolkit worktree. Remove its landed worktrees and stop its tasks.
+   - Run `cd "$TOOLKIT" && bin/status --due`, and handle each report it lists (toolkit-standard §D 8).
+     - Land its fix, close a stale one with `--why`, hold one that waits with `--why`, or hand it to the session that takes it.
+     - Run it again until it says nothing is due. A report that can wait is held, never left.
    - Then run `cd "$TOOLKIT" && bin/closing` as a cross-check for anything the list missed.
    - The script also sweeps other merged worktrees: that is the script's work, and its `removed` lines are not reported.
    - Prune this session's own older copies. A `/clear` files the session under a new id with the same name, so the last `/clear` left one.

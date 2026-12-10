@@ -13,6 +13,8 @@
  *                                            (MEASURES), nothing stale by today's inputs (eval.mjs --figma-stale) and
  *                                            nothing owed; else 1, each project's shares printed, a missing reading
  *                                            "not measured" (never a pass)
+ *   bin/status --due                          the reports this session still has to handle before its checkout (reports.mjs
+ *                                            due): claimed by it, or routed to its name with no one on it; exit 1 when any
  *   bin/status --exit <stage> --sweep "<counts>" [--plan <file>]   runs that stage's exit command (the first
  *                                            `backticked` text in its Exit cell) from the toolkit's root and logs its
  *                                            exit code with the exit sweep's counts by kind (stages.mjs logExit; §D 28),
@@ -224,6 +226,18 @@ export function waiversNaming(stage, root) {
   return r.stdout.split('\n').filter(Boolean);
 }
 
+
+/* The reports a session still has to handle (reports.mjs due), by its id and, while it runs, its name (lock.mjs
+   sessionName): { due, note, name }. */
+async function dueFor(id) {
+  if (!id) return { due: [], note: '', name: '' };
+  const { due, dueNote } = await import('../claude-hooks/reports.mjs');
+  const { sessionName } = await import('./lock.mjs');
+  const name = sessionName(id).replace(/ \(session .*$/, '').replace(/^(unnamed|session .*)$/, '');
+  const d = due(id, { name });
+  return { due: d.due, note: dueNote(d), name };
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const a = process.argv.slice(2), opt = (k) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : undefined; };
   if (a.includes('--meets')) {
@@ -233,7 +247,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${id}: ${r.ok ? 'met' : 'not met'}`);
     process.exit(r.ok ? 0 : 1);
   }
-  const session = process.env.CLAUDE_CODE_SESSION_ID, file = opt('--plan') || (session ? planPath(session) : null);
+  const session = process.env.CLAUDE_CODE_SESSION_ID;
+  // what this session still has to handle before its checkout (reports.mjs due): exit 1 while any
+  if (a.includes('--due')) {
+    const d = await dueFor(session || '');
+    console.log(d.due.length ? d.note : `nothing due${d.name ? ` for ${d.name}` : ''}`);
+    process.exit(d.due.length ? 1 : 0);
+  }
+  const file = opt('--plan') || (session ? planPath(session) : null);
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch { console.error(`status: no plan to read (${file || 'no --plan and no CLAUDE_CODE_SESSION_ID'})`); process.exit(2); }
   const stage = opt('--exit');
   if (a.includes('--exit')) {
@@ -242,6 +263,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (!cmd) { console.error(`status: ${stage}'s Exit cell names no command in backticks: write the command there first`); process.exit(2); }
     const sweep = opt('--sweep');
     if (!sweep || sweep.startsWith('--')) { console.error(`status: --sweep "<counts by kind>" is required: the exit sweep's counts, e.g. --sweep "6 hacks, 11 loose ends" (or "none found"), go on the exit's log line (§D 28)`); process.exit(2); }
+    // a stage does not close over reports its session left unhandled (reports.mjs due; the maintainer, 2026-12-10): the
+    // plan's own session, by the id in its file name
+    const d = await dueFor((path.basename(file).match(/^toolkit-plan-(.+)\.md$/) || [])[1] || session || '');
+    if (d.due.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${d.note}`); process.exit(2); }
     const r = spawnSync('sh', ['-c', cmd], { cwd: TOOLKIT, stdio: 'inherit' });
     let code = r.status ?? 1;
     let left = [];
