@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, metOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -1685,10 +1685,6 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   stackLikeDesign(placed, footer, (t) => t, byComponentName([btn]));
   ok('inside a placed instance the design lists none of, the reading\'s insides stack as the placed component\'s own', placed.anatomy['b/content'].layout.firstOnTop === true, JSON.stringify(placed.anatomy['b/content']));
 }
-{ // 2026-11-30: the boxes the page drew with children meeting, at the base, in a variant's addition or set by one, are
-  // kept beside the reading (met) once the field is taken out, so eval.mjs's complement holds none of them
-  ok('metOf: every box a reading held as drawn meeting, wherever it was said, once each, sorted',
-    JSON.stringify(metOf({ anatomy: { root: { overlap: true }, a: {} }, variants: [{ when: {}, add: { pop: { overlap: true } } }, { when: {}, set: { 'a.overlap': true, 'b.overlap': false } }, { when: {}, set: { 'root.overlap': true } }] })) === JSON.stringify(['a', 'pop', 'root'])); }
 { // 2026-11-30: …and the stacking alone where the code draws the layout but for it: at the base, and on a layer stackLikeDesign
   // adds for a combination that wants otherwise (each layout that layer sets, never the layer as one path), so eval.mjs's
   // complement can tell the stacking taken from a layout taken
@@ -2512,9 +2508,6 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         r.status === 0 && j && j.asFigma.props.isBold && j.asFigma.props.isBold.figma === 'isBold' && (j.declared || []).includes('prop-names') && !(j.assisted || {})['joined-names']
         && !Object.values(j.assisted || {}).flat().some((f) => /^props\.isBold\.figma$/.test(f)),
         JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-300)]));
-      // (and says which boxes the page drew meeting, none here, as an empty list: a reading without one never said, so
-      // eval.mjs takes its stacking as a guess; review of 2026-11-30)
-      ok('a reading says the boxes the page drew meeting always, none as an empty list', !!j && Array.isArray(j.met) && j.met.length === 0, JSON.stringify(j && j.met));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }

@@ -628,7 +628,7 @@ function reordered(c) {
 const RESTACKED = new WeakMap();
 export function restacked(c, t = HOUSE, mains = NO_MAINS) {
   if (!RESTACKED.has(c)) RESTACKED.set(c, new Map());
-  // (per set of mains and per settings: a gap token's value is the settings' belowZero)
+  // (per set of mains and per settings: the declarations that lift a child are written under them, namesFor)
   const byMains = RESTACKED.get(c);
   if (!byMains.has(mains)) byMains.set(mains, new Map());
   const memo = byMains.get(mains);
@@ -670,13 +670,14 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
         const { drawnHere, orderAt } = heldAt(c, v, list);
         const here = W ? list.filter((p) => !p.ring && W[p.id] && (W[p.id].parent || 'root') === box)
           : list.filter((p) => !p.ring && (asAt(p).parent || 'root') === box && ((p.base && !gone.has(p.id)) || p.id in add || (`${p.id}.order` in set && !gone.has(p.id)) || drawnHere(p)));
-        // (children that can overlap: one out of the flow, or a gap below 0; and the design's paint order there, first on
-        // top where the box's layout says so, as Figma reverses the stack, firstOnTop)
+        // (children that can overlap: one out of the flow; and the design's paint order there, first on top where the
+        // box's layout says so, as Figma reverses the stack, firstOnTop)
         // (its layout as the variant draws it: set whole, or a field of it by a dotted path, layout.gap)
         const boxAt = B ? asAt(B) : { ...(c.anatomy[box] || {}), ...(set[`${box}.layout`] && { layout: set[`${box}.layout`] }) };
         const dotted = W ? [] : Object.entries(set).filter(([k]) => k.startsWith(`${box}.layout.`) && !k.slice(box.length + 8).includes('.')).map(([k, x]) => [k.slice(box.length + 8), x]);
-        // (a gap by its value, a token's as the token build gives it: rules.mjs belowZero)
-        const L = { ...(boxAt.layout || {}), ...Object.fromEntries(dotted) }, gap = L.gap != null && belowZero(L.gap, t.belowZero);
+        // (a gap below 0 restacks nothing of itself: children in the flow paint in their order however they meet, which is
+        // the design's unless it stacks them first on top, restacked below whatever their gap)
+        const L = { ...(boxAt.layout || {}), ...Object.fromEntries(dotted) };
         // (or a child holding, at any depth, a part out of the flow that can leave it (rules.mjs spillingParts: a menu a
         // header opens, placed past the header's box): it can be drawn over a sibling, so the box's own order must say the
         // design's, or isolating the child (restacked itself) traps the part at the child's place, under later siblings'
@@ -706,7 +707,10 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
         const spills = (p) => spillingParts({ p }, tree).length > 0;
         // (a spill crosses a sibling only where there is one: a box of one child is not restacked by it, as from-code's
         // stackLikeDesign takes a box of one child as apart)
-        if (!here.some((p) => outOf(asAt(p)) || (here.length > 1 && spills(p))) && !gap) continue;
+        // (a box of two or more the design stacks first on top is restacked though they cannot meet: its children's
+        // z-index is the one way the code says the stacking, so the reading reads it rather than take it from the design,
+        // rules.mjs stackedFirst; a box of one has no order to say it by)
+        if (!(L.firstOnTop && here.length > 1) && !here.some((p) => outOf(asAt(p)) || (here.length > 1 && spills(p)))) continue;
         const at = (p) => (W ? W[p.id].order ?? 0 : set[`${p.id}.order`] ?? (add[p.id] || {}).order ?? orderAt(p) ?? p.e.order ?? 0);
         // (it holds a part out of the flow here, not a ring: positioned, its containing block)
         // (in a copy read whole, what that combination draws: a part another variant adds there too)

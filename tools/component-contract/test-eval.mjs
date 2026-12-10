@@ -1977,105 +1977,23 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && assistClass('design-shape', 'anatomy.bar.shape', withSet(vec, { 'bar.background': 'Bg/z', 'root.background': 'Bg/y' }), 'self') === 'complement'
     && assistClass('design-shape', 'anatomy.mark.shape', withSet(vec, { 'mark.shape': 'rectangle' }), 'self') === 'guess'
     && assistClass('design-shape', 'anatomy.ba.shape', vec, 'self') === 'guess' && assistClass('design-shape', 'anatomy.root/bar.shape', vec, 'self') === 'guess');
-  // the stacking alone taken for a box whose children cannot meet, in the reading and in the design the page was drawn
-  // from, at the base or a variant layer, is the complement on the self and second legs; a layout taken whole, a box that
-  // can overlap (a gap below 0, a gap token below 0, a child placed absolutely, in any variant, on either side), one a
-  // child draws past (a shadow, a stroke outside or centred, an outline, a turn, something placed absolutely below it),
-  // one the page drew meeting (`met`), a placed instance's, none read, no design given, or the browser leg's, are guesses
-  { const box = (o = {}) => ({ props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: o.root ?? 4, firstOnTop: true } }, a: { kind: 'container', parent: 'root', ...o.a }, b: { kind: 'container', parent: 'root', ...o.b }, ...o.more,
-      tip: { kind: 'instance', parent: 'root', component: 'Tip', layout: { direction: 'row', firstOnTop: true } } }, variants: [{ when: { on: true }, set: { 'root.layout': { direction: 'row', gap: o.gap ?? 4, firstOnTop: true }, ...o.set } }] });
-    const r = 'stack-like-design', f = 'anatomy.root.layout.firstOnTop', v = 'variants.0.set.root.layout.firstOnTop', D = { design: box(), met: [] };
+  // the stacking alone taken for a box of one child at most in every variant, in the reading and in the design the page
+  // was drawn from, at the base or a variant layer, is the complement on the self and second legs; a box of two or more
+  // (at the base, added by a variant, or moved in by one, on either side), whose stacking to-code says by z-index
+  // (2026-12-10), a layout taken whole, a placed instance's, none read, no design given, or the browser leg's, are guesses
+  { const box = (o = {}) => ({ props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, firstOnTop: true } }, a: { kind: 'container', parent: 'root', ...o.a }, ...o.more,
+      tip: { kind: 'instance', parent: 'a', component: 'Tip', layout: { direction: 'row', firstOnTop: true } } }, variants: [{ when: { on: true }, set: { 'root.layout': { direction: 'row', gap: 2, firstOnTop: true }, ...o.set }, ...(o.add && { add: o.add }) }] });
+    const r = 'stack-like-design', f = 'anatomy.root.layout.firstOnTop', v = 'variants.0.set.root.layout.firstOnTop', D = { design: box() };
     const at = (o, ctx = D, path = f, leg = 'self') => assistClass(r, path, box(o), leg, ctx);
-    ok('classes: stack-like-design\'s stacking alone, for a box whose children cannot meet in the reading or the design, is the complement on the self and second legs, at the base and at a variant layer',
-      at({}) === 'complement' && at({}, D, v, 'second') === 'complement' && at({}, D, f, 'browser') === 'guess' && assistClass(r, f, box(), 'self') === 'guess' && assistClass(r, f, null, 'self', D) === 'guess');
-    ok('…a layout taken whole, a box that can overlap in any variant (a gap below 0, a child placed absolutely), a placed instance\'s, are guesses',
-      at({}, D, 'variants.0.set.root.layout') === 'guess' && at({ gap: -4 }, D, v) === 'guess' && at({ b: { position: 'absolute' } }) === 'guess'
-      && at({ set: { 'b.position': 'absolute' } }) === 'guess' && at({}, D, 'anatomy.tip.layout.firstOnTop') === 'guess');
-    ok('…and so where the design overlaps though the reading does not: to-code restacks by the design\'s',
-      at({}, { design: box({ gap: -4 }) }) === 'guess' && at({}, { design: box({ b: { position: 'absolute' } }) }) === 'guess' && at({}, { design: { ...box(), anatomy: { x: { kind: 'container' } } } }) === 'guess');
-    ok('…where a child draws past its own box (a shadow, a stroke outside or centred, set whole or by its field, an outline, a turn, something placed absolutely below it), on either side',
-      at({ a: { shadow: 'Shadow/raised' } }) === 'guess' && at({}, { design: box({ a: { shadow: { layers: [] } } }) }) === 'guess' && at({ a: { border: { color: 'B/x', width: 1, align: 'outside' } } }) === 'guess'
-      && at({ set: { 'a.border.align': 'center' } }) === 'guess' && at({ a: { outline: { width: 2 } } }) === 'guess' && at({ set: { 'b.rotation': 45 } }) === 'guess'
-      && at({ more: { dot: { kind: 'container', parent: 'a', position: 'absolute' } } }) === 'guess' && at({ a: { border: { color: 'B/x', width: 1 } }, more: { dot: { kind: 'container', parent: 'a' } } }) === 'complement');
-    ok('…where the page drew the box\'s children meeting (met), or its gap is a token the build gives below 0',
-      at({}, { ...D, met: ['root'] }) === 'guess' && at({}, { ...D, met: ['a'] }) === 'complement' && at({ root: 'space/negative-100' }, { ...D, design: box({ root: 'space/negative-100' }), belowZero: ['space/negative-100'] }) === 'guess'
-      && at({ root: 'space/negative-100' }, { ...D, design: box({ root: 'space/negative-100' }), belowZero: [] }) === 'complement');
-    // review of 2026-11-30: a reading that never said which boxes the page drew meeting is unknown, so a guess; on the
-    // second leg the page was drawn from the first reading, held as well as the official contract
-    ok('…where the reading never said which boxes met (no met), and where either design given as a list overlaps',
-      at({}, { design: box() }) === 'guess' && at({}, { ...D, design: [box(), box()] }, v, 'second') === 'complement'
-      && at({}, { ...D, design: [box({ gap: -4 }), box()] }, v, 'second') === 'guess' && at({}, { ...D, design: [box(), box({ b: { position: 'absolute' } })] }, v, 'second') === 'guess');
-    // (and where a box below a child spills into another child: a grandchild larger than its fixed-size unclipped parent,
-    // or a nested gap below 0; clipped, or fitting, it does not)
-    const kid = (o) => ({ kind: 'container', parent: 'a', ...o });
-    ok('…where a box below it can spill: a grandchild larger than its fixed-size unclipped parent, a nested gap below 0, a child of unknown size; not clipped or fitting',
-      at({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, more: { dot: kid({ width: 24, height: 8 }) } }) === 'guess'
-      && at({ a: { layout: { direction: 'row', gap: -4 } }, more: { x: kid({ width: 8, height: 8 }), y: kid({ width: 8, height: 8 }) } }) === 'guess'
-      && at({}, { ...D, design: box({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, more: { dot: kid({ width: 24, height: 8 }) } }) }) === 'guess'
-      && at({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, more: { dot: kid({ width: 'hug', height: 8 }) } }) === 'guess'
-      && at({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0, padding: { start: 4, end: 4 } } }, more: { x: kid({ width: 8, height: 8 }), y: kid({ width: 4, height: 8 }) } }) === 'guess'
-      && at({ a: { width: 16, height: 16, overflow: 'hidden', layout: { direction: 'row', gap: -4 } }, more: { dot: kid({ width: 24, height: 8 }) } }) === 'complement'
-      && at({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0, padding: { start: 4, end: 4 } } }, more: { x: kid({ width: 4, height: 8 }), y: kid({ width: 'fill', height: 16 }) } }) === 'complement');
-    // (a padding, gap or size bound to a token is its value, the most the build gives it across modes for what the box
-    // holds and the least for the box; a token with no known value can pass any; review of 2026-11-30)
-    const T = { ...D, tokens: { 'space/pad': [2, 6], 'space/gap': [0, 4], 'size/box': [12, 16], 'size/dot': [8, 10] } };
-    const tok = (pad, gap, w = 16, dw = 4) => at({ a: { width: w, height: 16, layout: { direction: 'row', gap, padding: { start: pad, end: pad } } }, more: { x: kid({ width: dw, height: 8 }), y: kid({ width: 4, height: 8 }) } }, T);
-    ok('…a padding, gap or size bound to a token passes by the value the build gives it across modes; one of no known value can pass any',
-      tok('space/pad', 0) === 'guess' && tok(0, 'space/gap', 10) === 'guess' && tok(0, 'space/unknown') === 'guess' && tok('space/unknown', 0) === 'guess'
-      && tok(0, 0, 'size/box', 'size/dot') === 'guess' && tok(0, 0, 'size/unknown') === 'guess'
-      && tok(0, 'space/gap') === 'complement' && tok(0, 0, 'size/box') === 'complement' && tok(0, 0, 16, 'size/dot') === 'complement' && tok(2, 0, 16, 'size/dot') === 'guess');
-    // (a box that fills its parent is shrunk by CSS below what it holds, so its room is unknown: a root 50 wide holding a
-    // fill box of 40 beside one of 20; a fill child, or a fill box holding nothing that takes room, still fits; review of
-    // 2026-11-30)
-    const fillBox = (w, kidW) => at({ a: { width: w, height: 8, layout: { direction: 'row', gap: 0 } }, b: { width: 20, height: 8 }, more: { x: kid({ width: kidW, height: 8 }) } });
-    ok('…where a box that fills its parent holds content of a size, its room unknown; a fill child, or nothing that takes room, fits',
-      fillBox('fill', 40) === 'guess' && fillBox('fill', 'fill') === 'complement' && fillBox(48, 40) === 'complement');
-    // (a wrapping row's lines stack across it: every child on a line of its own is the most it can take; a max is room
-    // too, a token's by its least; a fill child takes its min, a token's by its most; review of 2026-11-30)
-    const two = (a, x = {}, y = {}) => at({ a: { ...a }, more: { x: kid({ width: 8, height: 10, ...x }), y: kid({ width: 8, height: 10, ...y }) } }, { ...T, tokens: { ...T.tokens, 'size/cap': [10, 20], 'size/min': [12, 24] } });
-    const wrapRow = (h) => ({ width: 16, height: h, layout: { direction: 'row', gap: 0, wrap: true, crossGap: 2 } });
-    ok('…a wrapping row\'s stacked lines past its fixed height, a max its children pass, a fill child\'s min past its box: each a guess; room enough, apart',
-      two(wrapRow(16)) === 'guess' && two(wrapRow(22)) === 'complement'
-      && two({ height: 16, maxWidth: 12, layout: { direction: 'row', gap: 0 } }) === 'guess' && two({ height: 16, maxWidth: 'size/cap', layout: { direction: 'row', gap: 0 } }) === 'guess'
-      && two({ height: 16, maxWidth: 20, layout: { direction: 'row', gap: 0 } }) === 'complement'
-      && two({ width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, { width: 'fill', minWidth: 12 }) === 'guess'
-      && two({ width: 24, height: 16, layout: { direction: 'row', gap: 0 } }, { width: 'fill', minWidth: 'size/min' }) === 'guess'
-      && two({ width: 24, height: 16, layout: { direction: 'row', gap: 0 } }, { width: 'fill', minWidth: 12 }) === 'complement');
-    // (between a wrapping row's lines the gap when no cross gap is said, as the gap shorthand spaces them; the widest child
-    // along it only where every form wraps; a fill child in a wrapping box, no graphic, of unknown size; review of 2026-11-30)
-    const halves = (a, set = {}, x = {}) => at({ a: { width: 100, height: 36, ...a }, more: { x: kid({ width: 50, height: 16, ...x }), y: kid({ width: 50, height: 16 }) }, set });
-    ok('…a wrapping row\'s lines spaced by its gap, a form that does not wrap, a fill child of unknown size in a wrapping row: each a guess',
-      halves({ layout: { direction: 'row', gap: 8, wrap: true } }) === 'guess' && halves({ height: 40, layout: { direction: 'row', gap: 8, wrap: true } }) === 'complement'
-      && halves({ layout: { direction: 'row', gap: 8, wrap: true, crossGap: 0 } }) === 'complement'
-      && halves({ height: 40, layout: { direction: 'row', gap: 8 } }, { 'a.layout': { direction: 'row', gap: 8, wrap: true } }) === 'guess'
-      && halves({ height: 40, layout: { direction: 'row', gap: 8, wrap: true } }, {}, { width: 'fill' }) === 'guess'
-      && halves({ height: 40, layout: { direction: 'row', gap: 8, wrap: true } }, {}, { kind: 'graphic', width: 'fill' }) === 'complement');
-    // (a wrapping row's lines spaced by its gap whatever its align, a variant setting align alone; a fill child no less
-    // than its own in-layout border, a graphic's too: review of 2026-11-30)
-    const lone = (x) => at({ a: { width: 4, height: 36, layout: { direction: 'row', wrap: true } }, more: { x: kid({ kind: 'graphic', width: 'fill', height: 16, ...x }) } });
-    ok('…a spread wrapping row whose lines the gap spaces in another form: a guess',
-      halves({ width: 'hug', layout: { direction: 'row', gap: 8, wrap: true, align: 'space-between' } }, { 'a.layout': { direction: 'row', wrap: true, align: 'start' } }) === 'guess');
-    ok('…a fill child, a graphic too, wider than its box by its own in-layout border or padding: a guess',
-      lone({ border: { color: '#000', width: 6, inLayout: true } }) === 'guess' && lone({}) === 'complement'
-      && lone({ border: { color: '#000', width: 6, inLayout: true, align: 'inside' }, layout: { padding: { start: 0, end: 0 } } }) === 'guess'
-      && lone({ layout: { padding: { start: 3, end: 3 } } }) === 'guess');
-    // (the box's own in-layout border taken off its room; a border width bound to a token by its most: review of 2026-11-30)
-    ok('…a child wider than its box\'s room inside its own in-layout border: a guess',
-      at({ a: { width: 16, height: 16, border: { color: '#000', width: 4, inLayout: true }, layout: { direction: 'row', gap: 0 } }, more: { x: kid({ width: 14, height: 8 }) } }) === 'guess'
-      && at({ a: { width: 16, height: 16, border: { color: '#000', width: 1, inLayout: true }, layout: { direction: 'row', gap: 0 } }, more: { x: kid({ width: 14, height: 8 }) } }) === 'complement');
-    const bw = (w) => at({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, more: { x: kid({ width: 'fill', height: 8, border: { color: '#000', width: w, inLayout: true } }) } }, { ...D, tokens: { bw: [1, 1] } });
-    ok('…a fill child\'s border width bound to a token passes by its most; one of no known value can pass any',
-      bw('bw') === 'complement' && bw('bw/unknown') === 'guess' && bw(20) === 'guess');
-    // (a variant's set of a field inside the border or layout is of no known shape, whatever the variants stacked or the
-    // order of the keys; a whole set is measured: review of 2026-11-30)
-    const base = { width: 16, height: 16, border: { color: '#000', width: 1, inLayout: true }, layout: { direction: 'row', gap: 0 } };
-    const inset = (set, more = []) => { const c = box({ a: base, more: { x: kid({ width: 13, height: 8 }) }, set }); c.variants.push(...more); return assistClass(r, f, c, 'self', D); };
-    const whole = { 'a.border': { color: '#000', width: 1, inLayout: true } };
-    ok('…a variant\'s set inside the border or layout, alone, across variants or in either key order: a guess; a whole set measured',
-      inset({}) === 'complement' && inset(whole) === 'complement' && inset({ 'a.border': { color: '#000', width: 4, inLayout: true } }) === 'guess'
-      && inset({ 'a.border.width': 4 }) === 'guess' && inset({ 'a.layout.padding.start': 1 }) === 'guess'
-      && inset(whole, [{ when: { big: true }, set: { 'a.border.width': 4 } }]) === 'guess'
-      && inset({ 'a.border.width': 4, ...whole }) === 'guess' && inset({ ...whole, 'a.border.width': 4 }) === 'guess'); }
+    ok('classes: stack-like-design\'s stacking alone, for a box of one child in the reading and the design, is the complement on the self and second legs, at the base and at a variant layer',
+      at({}) === 'complement' && at({}, D, v, 'second') === 'complement' && at({}, D, f, 'browser') === 'guess' && assistClass(r, f, box(), 'self') === 'guess' && assistClass(r, f, null, 'self', D) === 'guess'
+      && at({ a: { shadow: 'Shadow/raised', position: 'absolute' } }) === 'complement');
+    ok('…a box of two children, at the base, added by a variant or moved in by one, in the reading or the design: a guess',
+      at({ more: { b: { kind: 'container', parent: 'root' } } }) === 'guess' && at({ add: { b: { kind: 'container', parent: 'root' } } }, D, v) === 'guess'
+      && at({ more: { b: { kind: 'container', parent: 'a' } }, set: { 'b.parent': 'root' } }) === 'guess' && at({}, { design: box({ more: { b: { kind: 'container', parent: 'root' } } }) }) === 'guess'
+      && at({}, { design: [box(), box({ add: { b: { kind: 'container', parent: 'root' } } })] }, v, 'second') === 'guess' && at({}, { design: [box(), box()] }, v, 'second') === 'complement');
+    ok('…a layout taken whole, a placed instance\'s, and a design missing the box: guesses',
+      at({}, D, 'variants.0.set.root.layout') === 'guess' && at({}, D, 'anatomy.tip.layout.firstOnTop') === 'guess' && at({}, { design: { ...box(), anatomy: { x: { kind: 'container' } } } }) === 'guess'); }
   const cl = classified({ 'design-room': ['anatomy.root.canvas.width', 'anatomy.root.width'], 'design-shape': ['anatomy.bar.kind', 'anatomy.bar.shape'] }, vec, 'self');
   ok('classified: the guesses stay assisted, the complement and input echoes set apart by rule',
     isDeepStrictEqual(cl, { assisted: { 'design-room': ['anatomy.root.width'], 'design-shape': ['anatomy.bar.kind'] }, complement: { 'design-shape': ['anatomy.bar.shape'] }, input: { 'design-room': ['anatomy.root.canvas.width'] } }));
@@ -2108,17 +2026,16 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     'design-shape shape': () => (isDeepStrictEqual(draw(rect), draw(vec)) && draw(rect)[1] !== draw(bar('ellipse'))[1] ? [[rect, vec]] : null),
     // (2026-11-30) a one-paragraph text drawn with and without its spacing between paragraphs, the same page
     ...Object.fromEntries(['paragraphSpacing', 'listSpacing'].map((f) => [`one-paragraph-spacing ${f}`, () => { const [a, b] = [words({ [f]: 8 }), words({})]; return isDeepStrictEqual(draw(a), draw(b)) && raw(words({ [f]: 8, content: 'a\nb' })) !== raw(words({ content: 'a\nb' })) ? [[a, b]] : null; }])),
-    // a box whose children cannot overlap, stacked first on top or not, two children or (a variant taking one away) one,
-    // draws the same page, and so where only a variant layer stacks it (and the control: the same box with a gap below 0,
-    // or a child placed absolutely, restacks)
+    // a box of one child, stacked first on top or not, draws the same page, and so where only a variant layer stacks it
+    // (and the control: the same box with two children apart restacks, 2026-12-10, as does one with a gap below 0)
     'stack-like-design layout.firstOnTop': () => {
       const lay = (top, gap) => ({ direction: 'column', gap, ...(top && { firstOnTop: true }) });
-      const pile = (top, gap = 4, abs = false, inLayer = null) => ({ contract: 1, component: 'Pile', folder: 'pile', props: { label: { type: 'boolean', default: true }, dense: { type: 'boolean', default: false } },
-        anatomy: { root: { kind: 'container', layout: lay(inLayer == null && top, gap) }, a: { kind: 'container', parent: 'root', order: 0, width: 8, height: 8, background: 'Bg/x' },
-          b: { kind: 'container', parent: 'root', order: 1, width: 8, height: 8, background: 'Bg/y', ...(abs && { position: 'absolute' }) } },
-        variants: [{ when: { label: false }, remove: ['a'] }, ...(inLayer != null ? [{ when: { dense: true }, set: { 'root.layout': lay(inLayer, 2) } }] : [])] });
+      const pile = (top, gap = 4, two = false, inLayer = null) => ({ contract: 1, component: 'Pile', folder: 'pile', props: { dense: { type: 'boolean', default: false } },
+        anatomy: { root: { kind: 'container', layout: lay(inLayer == null && top, gap) }, ...(two && { a: { kind: 'container', parent: 'root', order: 0, width: 8, height: 8, background: 'Bg/x' } }),
+          b: { kind: 'container', parent: 'root', order: 1, width: 8, height: 8, background: 'Bg/y' } },
+        variants: inLayer != null ? [{ when: { dense: true }, set: { 'root.layout': lay(inLayer, 2) } }] : [] });
       const pairs = [[pile(true), pile(false)], [pile(false, 4, false, true), pile(false, 4, false, false)]];
-      return pairs.every(([x, y]) => isDeepStrictEqual(draw(x), draw(y))) && draw(pile(true, -4))[1] !== draw(pile(false, -4))[1] && draw(pile(true, 4, true))[1] !== draw(pile(false, 4, true))[1] ? pairs : null;
+      return pairs.every(([x, y]) => isDeepStrictEqual(draw(x), draw(y))) && draw(pile(true, 4, true))[1] !== draw(pile(false, 4, true))[1] && draw(pile(true, -4, true))[1] !== draw(pile(false, -4, true))[1] ? pairs : null;
     },
   };
   // (a line, Figma's LINE, draws the same sheet, element and React markup as the box with no shape: the line's own

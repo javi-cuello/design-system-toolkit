@@ -2642,15 +2642,6 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   return code;
 }
 
-/* The boxes a reading held with children the page drew meeting (`overlap`, at its base, in a variant's addition, or set
-   by a variant), sorted: kept beside the reading as `met` once the field is taken out, for eval.mjs's complement, which
-   holds none of them. Tested by test-from-code.mjs. */
-export function metOf(c) {
-  const vs = c.variants || [];
-  return [...new Set([...Object.entries(c.anatomy || {}), ...vs.flatMap((v) => Object.entries(v.add || {}))].filter(([, e]) => e && e.overlap).map(([id]) => id)
-    .concat(vs.flatMap((v) => Object.entries(v.set || {}).filter(([k, x]) => k.endsWith('.overlap') && x).map(([k]) => k.slice(0, -'.overlap'.length)))))].sort();
-}
-
 /* The paths stackLikeDesign changed in a reading, `was` before and `now` after, said as finely as the change is: a layer
    it adds (`variants.<n>`) by each layout it sets (`variants.<n>.set.<id>.layout`), and a layout it sets whole where it
    is the code's own there but for its stacking, by that one field (`….layout.firstOnTop`), so eval.mjs's complement can
@@ -5767,9 +5758,7 @@ async function main() {
     // a variant's change of it, none)
     for (const e of [...Object.values(fromCode.anatomy), ...fromCode.variants.flatMap((v) => Object.values(v.add || {}))]) if (e) delete e.iconSize;
     for (const v of fromCode.variants) for (const k of Object.keys(v.set || {})) if (k.endsWith('.iconSize')) delete v.set[k];
-    // (whether a box's children were drawn overlapping is stackLikeDesign's to read, no field of the drawing; the boxes it
-    // held so at any combination kept beside the reading, `met`, for eval.mjs's complement, which holds none of them)
-    const met = metOf(fromCode);
+    // (whether a box's children were drawn overlapping is stackLikeDesign's to read, no field of the drawing)
     for (const e of [...Object.values(fromCode.anatomy), ...fromCode.variants.flatMap((v) => Object.values(v.add || {}))]) if (e) delete e.overlap;
     for (const v of fromCode.variants) for (const k of Object.keys(v.set || {})) if (k.endsWith('.overlap')) delete v.set[k];
     // in the house's Figma conventions; its props against Figma's as the code audit judges them (one comparison, compareProps)
@@ -5824,7 +5813,7 @@ async function main() {
       // (each combination read, what its accessibility tree and Tab said: parity/ax.mjs a11yRead)
       a11y: [...a11y.values()],
       // (every field taken from the design, by rule: eval.mjs counts a component holding one the same only as assisted)
-      assisted: A.out(), declared: [...declared].sort(), met, contract: fromCode, asFigma: shaped.contract,
+      assisted: A.out(), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract,
       // (a compared library's joins as read, the person's exceptions among them; each design prop no join reached, listed and
       // never guessed; and every design value not rendered, by prop: eval.mjs leaves those combinations uncounted)
       ...(figmaContract && !L.governed && joinsOf(figmaContract, (side.map || {}).props, fromCode, L.m || {})), ...(L.built && { built: L.built }) };

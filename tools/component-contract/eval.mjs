@@ -77,8 +77,6 @@ import { importClosure } from '../shared/import-closure.mjs';
 import { panelFile, readPanel, heldOutFile, readHeldOut } from './panel.mjs';
 import { closureOf, facesOf } from './site.mjs';
 import { byCodePoint } from '../shared/output.mjs';
-import { belowZero } from './rules.mjs';
-import { borderBox } from './css.mjs';
 import { lockDir } from '../shared/lock.mjs';
 import { readerCode as fromCodeReader, cacheStatsOf } from './from-code.mjs';
 import { toDtcgSnapshot } from '../tokens/from-snapshot.mjs';
@@ -664,9 +662,7 @@ const splitLeft = (rows, gap) => { const out = { rows: [], left: [] }; for (cons
    <field>`, or a variant layer's `variants.<n>.set|add.<id>.<field>`, the id an exact key of the reading's contract);
    `root`, that the part is the root (no parent); `holds`, what the part must satisfy in every variant that adds it or
    sets it, in the reading (`contract`), given the part's form and { contract, id, design: what the page was drawn from
-   (the official contract, or a list: on the second leg the first reading as Figma and the official contract), met: the
-   boxes the page drew with children meeting (from-code's `met`, missing where the reading never said), belowZero: the
-   settings' gap tokens below 0, tokens: each number token's least and most across modes }. Every other field is a
+   (the official contract, or a list: on the second leg the first reading as Figma and the official contract) }. Every other field is a
    guess, and only guesses hold a component out of strictly the same. These lists change only through review. */
 export const INPUTS = [
   // the canvas a fill root is placed in: the harness's own width, given the page and the reading (from-code roomTaken);
@@ -685,94 +681,25 @@ export const COMPLEMENT = [
   // (from-code one-paragraph-spacing): it draws nothing in the self page (no CSS spaces one element's lines; p + p needs a
   // second paragraph); on the browser leg a guess, as every complement there (REFERENCE, "Strictly the same")
   ...PARAGRAPH_SPACING.map((field) => ({ rule: 'one-paragraph-spacing', field, legs: ['self', 'second'], holds: oneParagraph })),
-  // which child paints on top (firstOnTop) taken from the design (from-code stackLikeDesign) for a box whose children cannot
-  // meet in any variant, of the reading or of the design the page was drawn from (to-code restacks by the design's): no
-  // gap below 0 and none placed absolutely (derive.cjs overlaps), nothing a child draws past its own box (stillApart),
-  // and none the page drew meeting (`met`; a reading that never said, unknown, is a guess). There to-code restacks nothing, so the page is drawn alike either way, one
-  // child or many (css.mjs names the field in a comment, no declaration); only the stacking alone, never a layout taken
-  // whole (from-code stackPaths says which), and never a placed instance's, whose children its own component's sheet stacks
-  { rule: 'stack-like-design', field: 'layout.firstOnTop', legs: ['self', 'second'], holds: (e, { contract, design, id, met, belowZero, tokens }) => e.kind !== 'instance' && Array.isArray(met) && !met.includes(id) && [contract, ...[].concat(design)].every((c) => stillApart(c, id, belowZero, tokens)) },
+  // which child paints on top (firstOnTop) taken from the design (from-code stackLikeDesign) for a box of one child at
+  // most in every variant, of the reading and of the design the page was drawn from (lone): one child has nothing to
+  // stack against and no order to say it by, so the page is drawn alike either way (css.mjs names the field in a comment,
+  // no declaration). A box of two or more stacked first on top says it by its children's z-index whether or not they can
+  // meet (to-code restacked, 2026-12-10), so the reading reads it and a stacking taken from the design there is a guess.
+  // Only the stacking alone, never a layout taken whole (from-code stackPaths says which), and never a placed instance's,
+  // whose children its own component's sheet stacks
+  { rule: 'stack-like-design', field: 'layout.firstOnTop', legs: ['self', 'second'], holds: (e, { contract, design, id }) => e.kind !== 'instance' && [contract, ...[].concat(design)].every((c) => lone(c, id)) },
 ];
-/* Whether box `id`'s children stay apart in every variant of contract `c`: the box is there (its anatomy or a variant's
-   additions), its children cannot overlap as laid out (derive.cjs overlaps: no gap below 0, `names` the gap tokens below
-   0, none placed absolutely), and none draws past its own box in any form: no shadow or blur (`shadow`, every effect),
-   no stroke outside or across its edge (`border.align`), no outline, no turn (`rotation`), nothing placed absolutely
-   below it, and no box below it unclipped with a gap below 0 or a fixed size its children can pass. Where any holds, how they stack can show, and to-code restacks or the page shows it. */
-function stillApart(c, id, names, tokens = {}) {
+/* Whether box `id` holds one child at most in every variant of contract `c`: the box is there (its anatomy or a
+   variant's additions), and every part its anatomy, a variant's additions or a variant's set of a parent ever places in
+   it, counted once, is one or none. */
+function lone(c, id) {
   if (!c) return false;
-  const vs = c.variants || [], all = { ...Object.assign({}, ...vs.map((v) => v.add || {})), ...(c.anatomy || {}) };
-  if (!all[id] || req('./derive.cjs').overlaps({}, id, c, names)) return false;
-  // (every value a part's field takes: its own, a variant's addition's, a variant's set of it whole or of a field in it)
-  // (a variant's set of a field inside it, `<id>.border.width`, is a value of no known shape, UNKNOWN: which value it
-  // lands on depends on the variants stacked and the order of their keys, and layers.mjs stores it as a flat key; so the
-  // field takes any value there, a side of no known width and a box of no known layout)
-  const UNKNOWN = {};
-  const takes = (pid, field) => [all[pid] && all[pid][field], ...vs.map((v) => ((v.add || {})[pid] || {})[field]),
-    ...vs.flatMap((v) => Object.entries(v.set || {}).flatMap(([k, x]) => (k === `${pid}.${field}` ? [x] : k.startsWith(`${pid}.${field}.`) ? [UNKNOWN] : [])))].filter((x) => x != null && x !== false);
-  const parentsOf = (pid) => new Set([all[pid] && all[pid].parent, ...vs.flatMap((v) => Object.entries(v.set || {}).filter(([k]) => k === `${pid}.parent`).map(([, x]) => x))].filter(Boolean));
-  const under = (pid, seen = new Set()) => [...parentsOf(pid)].some((p) => p === id || (!seen.has(p) && (seen.add(p), under(p, seen))));
-  const past = (pid) => takes(pid, 'shadow').length || takes(pid, 'outline').length || takes(pid, 'rotation').some((r) => r !== 0)
-    || takes(pid, 'border').some((b) => b === UNKNOWN || (typeof b === 'object' && ['outside', 'center'].includes(b.align)));
-  const placed = (pid) => takes(pid, 'position').includes('absolute') || takes(pid, 'absolute').length > 0;
-  // (and a box below it, unclipped in some form, whose own children can spill out of it into another's: laid out with a
-  // gap below 0, or a fixed size its children's content can pass, by the sizes the contract gives, a token's by the
-  // values the build gives it across modes (`tokens`, projects.cjs tokenRangeOf: the least for the box, the most for what
-  // it holds); a size, padding or gap of no known number (hug, a token with no value) can pass any)
-  const kidsOf = (pid) => Object.keys(all).filter((k) => parentsOf(k).has(pid) && !placed(k));
-  const clipped = (pid) => { const o = takes(pid, 'overflow'); return o.length > 0 && o.every((x) => x === 'hidden') && (all[pid] || {}).overflow === 'hidden'; };
-  const most = (x) => (typeof x === 'number' ? x : typeof x === 'string' && (tokens || {})[x] ? tokens[x][1] : Infinity);
-  const least = (x) => (typeof x === 'number' ? x : typeof x === 'string' && (tokens || {})[x] ? tokens[x][0] : null);
-  // (the in-layout border a part's forms draw on sides a and b, the most of them: css.mjs borderBox, a width bound to a
-  // token by its most, one of no known number taking any)
-  const walls = (pid, a, b) => Math.max(0, ...takes(pid, 'border').filter((x) => typeof x === 'object').map((x) => {
-    if (x === UNKNOWN) return Infinity;
-    const w = borderBox({ border: x.width == null ? x : { ...x, width: Array.isArray(x.width) ? x.width.map(most) : most(x.width) } });
-    return w[a] == null || w[b] == null ? Infinity : w[a] + w[b];
-  }));
-  const passes = (pid) => {
-    const L = takes(pid, 'layout').filter((l) => typeof l === 'object'), kids = kidsOf(pid);
-    if (L.some((l) => l === UNKNOWN || (l.gap != null && belowZero(l.gap, names)))) return true;
-    if (!kids.length) return false;
-    // (along the flow in any form that lays it so)
-    const row = L.some((l) => l.direction !== 'column'), col = L.some((l) => l.direction === 'column');
-    const pad = (k) => Math.max(0, ...L.map((l) => ((l.padding || {})[k] == null ? 0 : most(l.padding[k]))));
-    const gap = Math.max(0, ...L.map((l) => (l.gap == null ? 0 : most(l.gap))));
-    // (it wraps in some form, or in every one; between its lines the cross gap, else the gap, as css.mjs writes the gap
-    // shorthand, which spaces the lines too: counted whatever the form's align, the most it can take, a gap below 0 having
-    // returned above)
-    const wraps = L.some((l) => l.wrap), allWrap = L.length > 0 && L.every((l) => l.wrap);
-    const lineGap = (l) => l.crossGap ?? l.gap ?? 0;
-    const crossGap = Math.max(0, ...L.map((l) => most(lineGap(l))));
-    const MIN = { width: 'minWidth', height: 'minHeight' }, MAX = { width: 'maxWidth', height: 'maxHeight' };
-    // (the most its children take along `field`: summed along the flow with the gaps between them, the largest across
-    // it; a child that fills takes its least size, its min (a token by its most), else none. A wrapping row's lines
-    // stack across it, and which children share a line is not known here: across it, every child on a line of its own,
-    // the most it can take; along it, the widest child)
-    const content = (field, along) => {
-      // (a fill child in a wrapping box is given no min of 0 there, so its least is its content's, unknown; a graphic's none)
-      // (and never less than its own in-layout border and padding along `field`, a graphic's too)
-      const [a, b] = field === 'width' ? ['start', 'end'] : ['top', 'bottom'];
-      const inner = (k) => walls(k, a, b)
-        + Math.max(0, ...takes(k, 'layout').filter((l) => typeof l === 'object').map((l) => l === UNKNOWN ? Infinity : [a, b].reduce((t, x) => t + ((l.padding || {})[x] == null ? 0 : most(l.padding[x])), 0)));
-      const filled = (k) => { const m = takes(k, MIN[field]); return Math.max(inner(k), m.length ? Math.max(0, ...m.map(most)) : wraps && (all[k] || {}).kind !== 'graphic' ? Infinity : 0); };
-      const each = kids.map((k) => Math.max(0, ...takes(k, field).map((x) => (x === 'fill' ? filled(k) : most(x)))));
-      const sum = (g) => each.reduce((x, y) => x + y, 0) + g * (kids.length - 1);
-      // (along it, the widest child only where every form wraps; across it, the lines stacked where any does)
-      return along ? (allWrap ? Math.max(0, ...each) : sum(gap)) : wraps ? sum(crossGap) : Math.max(0, ...each);
-    };
-    // (the room the box gives: a fixed size, a token's least, and a max (a token's least) where it has one; one that fills
-    // its parent is shrunk by CSS below what it holds (flex 1 1 0, min-size 0), so its room is unknown; one that hugs
-    // is as large as what it holds, up to its max)
-    const fits = (field, along, a, b) => {
-      const fixed = [...takes(pid, field).filter((x) => x !== 'hug'), ...takes(pid, MAX[field])];
-      if (!fixed.length) return true;
-      const need = content(field, along) + pad(a) + pad(b) + walls(pid, a, b), room = fixed.map((x) => (x === 'fill' ? null : least(x)));
-      return need <= 0.5 || (!room.includes(null) && need <= Math.min(...room) + 0.5);
-    };
-    return !fits('width', row, 'start', 'end') || !fits('height', col, 'top', 'bottom');
-  };
-  const spills = (pid) => !clipped(pid) && passes(pid);
-  return !Object.keys(all).some((pid) => pid !== id && under(pid) && ((parentsOf(pid).has(id) ? past(pid) : placed(pid) || past(pid)) || spills(pid)));
+  const vs = c.variants || [], kids = new Set();
+  if (!(c.anatomy || {})[id] && !vs.some((v) => (v.add || {})[id])) return false;
+  for (const [k, e] of [...Object.entries(c.anatomy || {}), ...vs.flatMap((v) => Object.entries(v.add || {}))]) if (e && e.parent === id) kids.add(k);
+  for (const v of vs) for (const [k, x] of Object.entries(v.set || {})) if (k.endsWith('.parent') && x === id) kids.add(k.slice(0, -'.parent'.length));
+  return kids.size <= 1;
 }
 // (the part a path names, by the contract's exact keys: its id, and the part as it stands in the base anatomy, in every
 // variant's additions, and with every variant's set of its fields over each of those; null where no key is the id)
@@ -798,7 +725,7 @@ const fits = (e, rule, at, contract, leg, ctx = {}) => {
   return !!p && (!e.root || p.root) && (!e.holds || p.forms.every((f) => e.holds(f, { ...ctx, contract, id: p.id })));
 };
 /* A taken field's class: 'input', 'complement' or 'guess', on `leg` (none: every leg), by the reading's own `contract`
-   (none: no entry applies) and `ctx` ({ design, met, belowZero, tokens }, what an entry's holds is given beside it). Tested by
+   (none: no entry applies) and `ctx` ({ design }, what an entry's holds is given beside it). Tested by
    test-eval.mjs. */
 export function assistClass(rule, at, contract = null, leg = null, ctx = {}) {
   if (INPUTS.some((e) => fits(e, rule, at, contract, leg, ctx))) return 'input';
@@ -813,10 +740,9 @@ export function classified(assisted, contract = null, leg = null, ctx = {}) {
 }
 /* A reading's tags of what it took from the design (from-code's `assisted`), by class: { assisted (the guesses),
    complement, input } where it carries them, else { untagged }, a reading taken before the tags, never known strictly.
-   `tokens` the number tokens' values across modes (projects.cjs tokenRangeOf), `design` what the page was drawn from (the official contract; on the second leg the first reading as Figma, with
-   the official one), `settings` its library's (their belowZero). A reading with no `met` never said which boxes the
-   page drew meeting: unknown, so its stacking is a guess. */
-const tagsOf = (r, leg, design = null, settings = {}, tokens = {}) => (r && r.assisted && typeof r.assisted === 'object' ? { ...classified(r.assisted, r.contract, leg, { design, met: r.met, tokens, belowZero: (settings || {}).belowZero }), ...(Array.isArray(r.declared) && r.declared.length && { declared: r.declared }) } : { untagged: true });
+   `design` what the page was drawn from (the official contract; on the second leg the first reading as Figma, with
+   the official one). */
+const tagsOf = (r, leg, design = null) => (r && r.assisted && typeof r.assisted === 'object' ? { ...classified(r.assisted, r.contract, leg, { design }), ...(Array.isArray(r.declared) && r.declared.length && { declared: r.declared }) } : { untagged: true });
 /* The readings whose name or keys the code declares (from-code's `declared`, its modules' labels), said apart from the
    assisted: identity the code states, never measured. Tested by test-eval.mjs. */
 export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared && x.declared.length).length; return k ? `; ${k} identified by the code's own label` : ''; };
@@ -828,10 +754,10 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: 'cf8142c0d782906ece1145fe8f9332bd093ea7cc' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
+  code: [partAt, lone, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -1030,8 +956,6 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   const specs = new Map(), specOfMain = (m) => { const f = m && (library[m.component] || {}).folder; if (!f) return null; if (!specs.has(f)) specs.set(f, read(path.join(where.paths.components, f, 'figma.json'))); return specs.get(f); };
   // (the snapshot's tokens, for what a bound variable is)
   const tokens = where.paths.tokens ? read(where.paths.tokens) : null;
-  // (and each number token's least and most across modes, for the complement's fit check: none known with no tokens)
-  const ranges = req('../snapshot/projects.cjs').tokenRangeOf(tokens);
   const gaps = { library, specOf: specOfMain, settingsOf, tokens };
   // (what the Figma leg's compare reads of the store, read once and only where a reading kept its walked drawing)
   let figmaCtx = null;
@@ -1100,13 +1024,13 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
       const split = ownedRows(r1.rows, code.asFigma, library, (f) => (f === folder ? null : ownRowsOf(f)));
       const r = { ...r1, rows: split.rows, owned: split.owned };
       const st = browserStale(folder, contract, code, old);
-      legs.browser[folder] = { rows: r.rows, ...(r.owned.length && { owned: r.owned }), ...tagsOf(code, 'browser', contract, settingsOf(folder), ranges), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(r.notCompared && { notCompared: r.notCompared }), ...(st && { stale: st }), ...pinnedOf('browser', folder, st),
+      legs.browser[folder] = { rows: r.rows, ...(r.owned.length && { owned: r.owned }), ...tagsOf(code, 'browser', contract), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(r.notCompared && { notCompared: r.notCompared }), ...(st && { stale: st }), ...pinnedOf('browser', folder, st),
         ...(Object.keys(code.skipped || {}).length && { skippedCombinations: (roundTrip(skippedAsInvalid(contract, code.skipped), code.asFigma, { limit: 0 }).invalid || 0) - (roundTrip(contract, code.asFigma, { limit: 0 }).invalid || 0) }),
         ...((code.unmatched || []).length && { unmatched: code.unmatched }) }; }
     const own = read(path.join(selfDir, `${folder}.json`));
     const failedSelf = ((taken.self || {})[folder] || {}).failed, olderSelf = own && own.asFigma && olderCode('self', folder, ownNow(folder));
     if (!own || !own.asFigma || (olderSelf && !older)) legs.self[folder] = { skipped: olderSelf || (failedSelf ? `its read failed (${failedSelf})` : 'not read from the toolkit\'s own rendering (eval.mjs --self)'), ...(olderSelf && { older: true }) };
-    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero }), st = olderSelf || stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(own, 'self', contract, settingsOf(folder), ranges), combinations: r.combinations, ...predicted(own), ...(r.notCompared && { notCompared: r.notCompared }), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('self', folder, st) }; }
+    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero }), st = olderSelf || stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(own, 'self', contract), combinations: r.combinations, ...predicted(own), ...(r.notCompared && { notCompared: r.notCompared }), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('self', folder, st) }; }
     // the second trip, held to the first: what it changes is the translation not settling (idempotence)
     const again = read(path.join(drawn, 'self2', 'from-code', `${folder}.json`));
     // (its own key, as readSelf records it: the project's own inputs and the first reading it went round from)
@@ -1119,7 +1043,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
       const r = roundTrip({ ...own.asFigma, invalid: contract.invalid }, again.asFigma, { mains, layoutUnit: true, pointerFrom: contract, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero }), t = (taken.second || {})[folder];
       const key = now.inputs && now.inputs[folder] && secondKey(now.inputs[folder], fs.readFileSync(path.join(selfDir, `${folder}.json`), 'utf8'));
       const st = olderSecond ? olderSecond : !t ? 'taken before readings were fingerprinted' : unchecked('second') ? unchecked('second') : t.hash !== hashOf(own.asFigma) ? 'its first reading was taken again since' : legs.self[folder].stale ? `its first reading is stale (${legs.self[folder].stale})` : moved(t, key, 'second', folder, ownSecond);
-      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: again.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(again, 'second', [own.asFigma, contract], settingsOf(folder), ranges), combinations: r.combinations, ...predicted(again), ...(r.notCompared && { notCompared: r.notCompared }), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('second', folder, st) };
+      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: again.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(again, 'second', [own.asFigma, contract]), combinations: r.combinations, ...predicted(again), ...(r.notCompared && { notCompared: r.notCompared }), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('second', folder, st) };
     }
     const back = read(path.join(drawn, `${folder}.roundtrip.json`));
     // a drawing that could not be measured (a font Figma's cloud lacks): its reason, never rows (to-figma's UNMEASURED)

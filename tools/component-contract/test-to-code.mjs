@@ -345,24 +345,33 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   const slant = { ...upright, variants: [{ when: { orientation: 'vertical' }, set: { 'track.rotation': 45 } }] };
   ok('any other turn is turned in place, as before: no wrapper', !sheetRules(toCss(slant, 'upright')).some((r) => /data-turn/.test(r.sel))); }
 // an overlapping group (a gap below 0) the design stacks first on top: each child says its place by z-index, the first
-// highest, the box isolated; the same group stacked last on top, or not overlapping, writes none
+// highest, the box isolated; the same group stacked last on top writes none
+// 2026-12-10: and a group apart (a gap of 0 or more) stacked first on top says it the same way, so the reading reads its
+// stacking rather than take it from the design (from-code stackLikeDesign); a box of one child has no order to say it by
 { const pile = (gap, top) => ({ contract: 1, component: 'Pile', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap, ...(top && { firstOnTop: true }) } },
     a: { kind: 'graphic', parent: 'root', order: 0, width: 8, height: 8 }, b: { kind: 'graphic', parent: 'root', order: 1, width: 8, height: 8 }, c: { kind: 'graphic', parent: 'root', order: 2, width: 8, height: 8 } } });
   const css = (g, top) => toCss(pile(g, top), 'pile', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
   const rule = ruleAt;
   const top = css(-4, true);
   // covers to-code: reverse-z-index css-z-index
-  ok('an overlapping group stacked first on top says it by z-index, the first highest; last on top, or apart, says none',
+  ok('an overlapping group stacked first on top says it by z-index, the first highest; last on top says none',
     rule(top, '.ds-pile > .ds-pile__a')['z-index'] === '3' && rule(top, '.ds-pile > .ds-pile__c')['z-index'] === '1' && rule(top, '.ds-pile').isolation === 'isolate' && !sets(top, 'firstOnTop')
-    && !sets(css(-4, false), 'z-index') && !sets(css(4, true), 'z-index'));
+    && !sets(css(-4, false), 'z-index') && !sets(css(4, false), 'z-index'));
+  { const apart = css(4, true), one = { ...pile(4, true) }; one.anatomy = { root: one.anatomy.root, a: one.anatomy.a };
+    const lone = toCss(one, 'pile', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+    ok('…a group apart stacked first on top says it by z-index all the same, the first highest; a box of one child says none, its stacking named unwritten',
+      rule(apart, '.ds-pile > .ds-pile__a')['z-index'] === '3' && rule(apart, '.ds-pile > .ds-pile__c')['z-index'] === '1' && rule(apart, '.ds-pile').isolation === 'isolate' && !sets(apart, 'firstOnTop')
+      && !sets(lone, 'z-index') && /layout\.firstOnTop on root\b/.test(lone)); }
   // 2026-11-30: a gap bound to a token is read by its value, the token build's (settings belowZero), never by its name:
   // one below 0 restacks the group as a number would, its name saying no number (space/negative-100); one the build does
   // not give below 0 does not; and derive's overlaps reads it the same way, by the names given or the contract's library's
   { const neg = 'space/negative-100', own = { ...HOUSE, belowZero: [neg] }, tok = toCss(pile(neg, true), 'pile', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: own });
     const { overlaps } = createRequire(import.meta.url)('./derive.cjs');
     // covers to-code: negative-gap
-    ok('a gap token the token build gives below 0 restacks the group by its value, its name saying none; not one it does not, nor by default',
-      rule(tok, '.ds-pile > .ds-pile__a')['z-index'] === '3' && !sets(toCss(pile(neg, true), 'pile', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: { ...HOUSE, belowZero: [] } }), 'z-index')
+    // (2026-12-10: a group stacked first on top is restacked whatever its gap, so the restack no longer tells the token's
+    // value; the sheet's pull-backs below do, and derive's overlaps here)
+    ok('a gap token the token build gives below 0 is read by its value, its name saying none; not one it does not, nor by default',
+      rule(tok, '.ds-pile > .ds-pile__a')['z-index'] === '3'
       && overlaps({}, 'root', pile(neg, true), [neg]) && !overlaps({}, 'root', pile(neg, true), []) && !overlaps({}, 'root', pile(neg, true)), tok);
     // (and the sheet says that gap as a number below 0 is said: no gap line, which CSS drops as invalid, but each child
     // after the first pulling back by it, the first by 0; review of 2026-11-30)
@@ -390,11 +399,6 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
       ok('a placed component\'s override says a gap token below 0 by that component\'s library\'s settings, an unheld instance by the sheet\'s: no gap line',
         !has(placed({ ...HOUSE, belowZero: [neg] }), '.ds-host > .ds-host__inst', { gap: /^var\(--space-negative-100\)/ }) && has(placed({ ...HOUSE }), '.ds-host > .ds-host__inst', { gap: /^var\(--space-negative-100\)/ })
         && !has(unheld({ ...HOUSE, belowZero: [neg] }), '.ds-host > .ds-host__inst', { gap: /^var\(--space-negative-100\)/ }) && has(unheld({ ...HOUSE }), '.ds-host > .ds-host__inst', { gap: /^var\(--space-negative-100\)/ }), placed({ ...HOUSE }) + unheld({ ...HOUSE })); }
-    // (which boxes a sheet restacks, by the settings it is drawn under: the same contract under another library's
-    // settings is restacked by those, never by the first answer kept; a placed component's by its own, placedSettings)
-    { const { restacked } = await import('./to-code.mjs'), pl = pile(neg, true);
-      ok('restacked answers by the settings given: a gap token below 0 under settings that say so, none under settings that do not, whichever came first',
-        restacked(pl, { ...HOUSE, belowZero: [neg] }).has('root') && !restacked(pl, { ...HOUSE }).has('root') && !restacked(pile(neg, true), { ...HOUSE }).has('root') && restacked(pl, { ...HOUSE, belowZero: [neg] }).has('root')); }
     // (an instance the library does not hold, inside a placed component, overridden here: said by that placed component's
     // library's settings, whose sheet it sits in; and what a placed part's override ever changes, by the settings asked
     // under, never the first answer kept; review of 2026-11-30)
@@ -691,19 +695,22 @@ ok('a reordering variant writes each child\'s order', has(rcss2, /__texts > \.ds
   const scss = toCss(side, 'side', { naming: ELEMENT }), zOf = (k) => +(ruleAt(scss, new RegExp(`\\[data-part="${k}"\\]$`))['z-index'] ?? NaN);
   ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): a box whose child holds a part out of the flow, a variant\'s, says its children\'s order by z-index, the first on top as the design stacks it',
     zOf('head') > zOf('body') && has(scss, /ds-side$/, { 'isolation': 'isolate' }) && !/layout\.firstOnTop on root\b/.test(scss) && selfCheck(side).length === 0, scss);
-  // (not where the child clips what it holds: the part cannot leave it, so nothing it holds reaches a sibling)
-  const clipped = { ...side, anatomy: { ...side.anatomy, head: { ...side.anatomy.head, overflow: 'hidden' } } };
-  ok('…and not where that child clips it', !sets(toCss(clipped, 'side', { naming: ELEMENT }), 'z-index', /\[data-part="(head|body)"\]$/));
+  // (not where the child clips what it holds: the part cannot leave it, so nothing it holds reaches a sibling; the box
+  // stacked last on top here, as one stacked first on top says it by z-index whatever its children can do, 2026-12-10)
+  const lastOnTop = { ...side, anatomy: { ...side.anatomy, root: { kind: 'container', layout: { direction: 'column' } } } };
+  const clipped = { ...lastOnTop, anatomy: { ...lastOnTop.anatomy, head: { ...side.anatomy.head, overflow: 'hidden' } } };
+  ok('…and not where that child clips it', sets(toCss(lastOnTop, 'side', { naming: ELEMENT }), 'z-index', /\[data-part="(head|body)"\]$/) && !sets(toCss(clipped, 'side', { naming: ELEMENT }), 'z-index', /\[data-part="(head|body)"\]$/));
   // (nor where it clips by scrolling: auto, scroll and clip cut what it holds as hidden does)
-  const scrolled = { ...side, anatomy: { ...side.anatomy, head: { ...side.anatomy.head, overflow: 'auto' } } };
+  const scrolled = { ...lastOnTop, anatomy: { ...lastOnTop.anatomy, head: { ...side.anatomy.head, overflow: 'auto' } } };
   ok('…nor where it scrolls', !sets(toCss(scrolled, 'side', { naming: ELEMENT }), 'z-index', /\[data-part="(head|body)"\]$/));
   // (a placed component whose own contract puts a part out of the flow, its size unknown here: a dropdown's menu below
-  // its trigger, its sheet's own; it can spill as one of this contract's parts can, so the box above says the order)
+  // its trigger, its sheet's own; it can spill as one of this contract's parts can, so the box above says the order; the
+  // box stacked last on top, so only the spill restacks it)
   const drop = { contract: 1, component: 'Drop', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, trigger: flowAt(0), menu: { ...menuOf('root'), parent: 'root' } }, variants: [] };
-  const placing = { ...side, props: {}, anatomy: { ...side.anatomy, 'head/trigger': { kind: 'instance', parent: 'head', order: 0, component: 'Drop', key: 'd1' } }, variants: [] };
+  const placing = { ...lastOnTop, props: {}, anatomy: { ...lastOnTop.anatomy, 'head/trigger': { kind: 'instance', parent: 'head', order: 0, component: 'Drop', key: 'd1' } }, variants: [] };
   const pcss2 = toCss(placing, 'side', { naming: ELEMENT, mains: (n) => (n === 'Drop' ? { ...drop, folder: 'drop' } : null) });
   const zIn = (css, k) => +(ruleAt(css, new RegExp(`\\[data-part="${k}"\\]$`))['z-index'] ?? NaN);
-  ok('a placed component whose own contract sets a part out of the flow, its size unknown, spills as a part does', zIn(pcss2, 'head') > zIn(pcss2, 'body'), pcss2);
+  ok('a placed component whose own contract sets a part out of the flow, its size unknown, spills as a part does', zIn(pcss2, 'body') > zIn(pcss2, 'head'), pcss2);
   // (but a glyph placed inside a frame of known size, by the numbers drawn, leaves nothing)
   const glyph = { contract: 1, component: 'Glyph', props: {}, anatomy: { root: { kind: 'container', width: 20, height: 20 }, v: { kind: 'graphic', parent: 'root', absolute: { x: 2, y: 1 }, width: 16, height: 17 } }, variants: [] };
   const iconed = { ...placing, anatomy: { ...placing.anatomy, 'head/trigger': { kind: 'instance', parent: 'head', order: 0, component: 'Glyph', key: 'g1' } } };
@@ -732,7 +739,7 @@ ok('a reordering variant writes each child\'s order', has(rcss2, /__texts > \.ds
   const openDrop = { ...drop, props: { open: { type: 'boolean', default: false, figma: 'Open' } }, anatomy: { root: drop.anatomy.root, trigger: drop.anatomy.trigger }, variants: [{ when: { open: true }, add: { menu: drop.anatomy.menu } }] };
   const at = (w) => toCss({ ...placing, anatomy: { ...placing.anatomy, 'head/trigger': { ...placing.anatomy['head/trigger'], ...(w && { with: w }) } } }, 'side', { naming: ELEMENT, mains: (n) => (n === 'Drop' ? { ...openDrop, folder: 'drop' } : null) });
   const shut2 = at(null), open2 = at({ Open: true });
-  ok('a placed component spills by the props it is placed at: open, the box above restacked; shut, not', zIn(open2, 'head') > zIn(open2, 'body') && !sets(shut2, 'z-index', /\[data-part="(head|body)"\]$/), shut2 + open2);
+  ok('a placed component spills by the props it is placed at: open, the box above restacked; shut, not', zIn(open2, 'body') > zIn(open2, 'head') && !sets(shut2, 'z-index', /\[data-part="(head|body)"\]$/), shut2 + open2);
 }
 // a placed control the Selected layer names is the one the state reaches, at its depth; another control is not
 const card = { ...chip, anatomy: { ...chip.anatomy, top: { kind: 'container', parent: 'root', order: 1, layout: { direction: 'row' } }, 'top/check': { kind: 'instance', parent: 'top', order: 0, component: 'Checkbox', with: { Selected: 'False' } }, foot: { kind: 'instance', parent: 'root', order: 2, component: 'Button' } },
