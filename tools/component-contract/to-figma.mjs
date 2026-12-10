@@ -43,7 +43,7 @@ import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf } from './rules.mjs';
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
-import { turnedParts } from './to-code.mjs';
+import { turnedParts, ringOf } from './to-code.mjs';
 import { geometry, TOLERANCE, knownOf, mainsIn, releaseOf, openedAs, oldestRelease, pathsAtRead, collectionAliases } from './geometry.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -507,8 +507,10 @@ const pathsAsServed = (paths) => paths.map((p) => (p && typeof p.data === 'strin
 // stroke's, an outline's offset or a shadow's width (roundTrip holds such a number a browser read to its two decimals: sameAsRead)
 const PX_FIELD = /(^|\.)(radius|topLeft|topRight|bottomRight|bottomLeft|width|height|minWidth|maxWidth|minHeight|maxHeight|gap|crossGap|offset|top|end|bottom|start|x|y|blur|spread|weight)$/;
 
-export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined } = {}) {
+export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined, settings = undefined } = {}) {
   const design = library.code?.from !== 'code';
+  // (the library's settings, which name its focus state: as given, else those the library or the pointer's contract carries)
+  const ringSettings = settings ?? [library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean);
   // (the gap tokens below 0, rules.mjs belowZero: as given, else the settings the library or the contract the pointer
   // states come from carries; a reading parsed from JSON, the second leg's library, carries none)
   const belowNames = below ?? ([library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean) || {}).belowZero;
@@ -669,7 +671,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // combination's drawing: its equivalences, the parts it fills from the drawing, its order and swaps; keys sorted, and
     // an empty map none, as a reading leaves out a map it holds nothing in; and whether diff() holds the drawn value that)
     restAt = (at, b) => {
-      if (!restSide) { const R = expand(library, { ...defaults, ...c, ...Object.fromEntries(Object.keys(c).filter((k) => pointerAt({ [k]: c[k] })).map((k) => [k, library.props[k].default])) }); restSide = sidesOf(R, mains && whole.size ? req('./derive.cjs').wholeIn(R, mains, { reading: !design }) : new Set())[0]; }
+      if (!restSide) { const restWhen = { ...defaults, ...c, ...Object.fromEntries(Object.keys(c).filter((k) => pointerAt({ [k]: c[k] })).map((k) => [k, library.props[k].default])) }, R = expand(library, restWhen); restSide = sidesOf(R, mains && whole.size ? req('./derive.cjs').wholeIn(R, mains, { reading: !design }) : new Set(), restWhen)[0]; }
       const v = at.split('.').reduce((y, q) => (y == null ? undefined : y[q]), restSide);
       return [restKey(v), sameAt(v ?? null, b ?? null, at)];
     };
@@ -715,7 +717,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     const A = expanded[i];
     // (both sides as compared, from an anatomy of the design's at this combination and this combination's drawing, made
     // afresh: a rest's too, restAt above)
-    const sidesOf = (A, listedWhole) => {
+    const sidesOf = (A, listedWhole, when) => {
       const B = expand(drawn, { ...variantDefaults(drawn), ...theirs });
       // a host kept whole over the whole contract (the reading keeps it so in every combination) that this combination
       // may hide no layer in: derive's own test of a hidden layer (ownInsides `found`: a part of its component not drawn
@@ -751,6 +753,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code' }), mains)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
       unstacked(a, b, mains);
+      ringUnplaced(a, b, A, library, when, ringSettings);
       emptyOnly(a, b);
       // (each side at the two decimals a reading keeps, atRead, before the centred offsets are worked out from the edges;
       // not against a browser's reading, whose own units the tolerances below hold the library's finer digits to)
@@ -760,7 +763,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // only code's reading (`layoutUnit`, or marked code) lays out on no such grid)
       return [unswapped(pinned(ranked(ra, rb), rb, design), rb), unswapped(pinned(ranked(rb, ra), ra, !layoutUnit && drawn.code?.from !== 'code'), ra)];
     };
-    diff(...sidesOf(A, listedWholeAt[i]), '');
+    diff(...sidesOf(A, listedWholeAt[i], { ...defaults, ...c }), '');
   }
   const kinds = (x) => JSON.stringify(Object.fromEntries(Object.entries(x.props).map(([k, q]) => [q.figma || k, q.type]).sort()));
   byPointer = () => false; restAt = () => [null, false]; comboNow = null;
@@ -808,6 +811,19 @@ function unstacked(a, b, mains) {
     if (!ea || !eb || ea.kind === 'slot' || eb.kind === 'slot' || !((ea.layout || {}).firstOnTop || (eb.layout || {}).firstOnTop)) continue;
     if (drawnChildren(a, id, mains).size > 1 || drawnChildren(b, id, mains).size > 1) continue;
     for (const x of [a, b]) if (x[id].layout && 'firstOnTop' in x[id].layout) { const { firstOnTop: _, ...l } = x[id].layout; x[id] = { ...x[id], layout: l }; }
+  }
+}
+/* A focus ring's place among its box's children where code draws it as the box's outline (to-code ringOf, at this
+   combination of the design's): ringOf takes a layer so only where nothing the design paints over it can reach its band
+   (to-code ringCovered), so there its place paints nothing different, and no code says it (an outline holds no place):
+   no value of either side, the contract's normal form, never a row nor a guess. Where something painted over it can
+   reach the band, to-code draws the ring as a layer at its place, read back from the code, and its order is compared.
+   `A` the design's anatomy at the combination `when`, `c` its contract, `t` its settings. Both sides at once, on every
+   leg. Tested by test-to-figma.mjs. */
+function ringUnplaced(a, b, A, c, when, t) {
+  for (const [id, e] of Object.entries(A)) {
+    if (!e || e.position !== 'absolute' || !ringOf(c, when, id, e, A, t ?? undefined)) continue;
+    for (const x of [a, b]) if (x[id] && 'order' in x[id]) { const { order: _, ...rest } = x[id]; x[id] = rest; }
   }
 }
 /* A gap below 0 on a box with fewer than two children in the flow draws nothing, and CSS says such a gap only as the

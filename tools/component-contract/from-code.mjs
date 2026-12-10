@@ -964,8 +964,9 @@ export function keepsRing(c, id, settings = undefined) {
    no place, as it holds no name: both are the design's), after them where the design names none; the keys listed on the
    reading as `rings` (not enumerable), so delta knows them whatever they are called; `combo` the render's design props.
    A box the code's module names a ring layer for (`said`, to-markup's label `rings`: { key, name }) takes that key and
-   name from the code, placed after the box's other children, where code paints an outline (over its box's content),
-   never the design's place. Tested by test-from-code.mjs. */
+   name from the code, placed where code paints an outline, over its box's content: after its other children, or first
+   where the box says its first child paints on top (firstOnTop), never the design's place (which paints nothing
+   different there, to-figma's ringUnplaced). Tested by test-from-code.mjs. */
 export function placeRings(anatomy, ring, design, combo, settings = undefined, said = {}) {
   // (the render's props, each it leaves unset at its default: an unset prop never matches another value's variant)
   const when = combo && design && design.props ? { ...variantDefaults(design), ...combo } : combo, rings = [];
@@ -977,7 +978,8 @@ export function placeRings(anatomy, ring, design, combo, settings = undefined, s
     // before the first sibling the design draws after the ring here (one the design lacks keeps its place)
     const at = (k) => (drawn[k] && drawn[k].parent === id ? drawn[k].order ?? 0 : null);
     const mine = own ? null : at(key), ids = new Map(Object.entries(anatomy).map(([k, y]) => [y, k]));
-    const place = mine == null ? sibs.length : (((i) => (i < 0 ? sibs.length : i))(sibs.findIndex((y) => at(ids.get(y)) != null && at(ids.get(y)) > mine)));
+    const onTop = own && ((anatomy[id] || {}).layout || {}).firstOnTop ? 0 : sibs.length;
+    const place = mine == null ? onTop : (((i) => (i < 0 ? sibs.length : i))(sibs.findIndex((y) => at(ids.get(y)) != null && at(ids.get(y)) > mine)));
     sibs.forEach((y, i) => { y.order = i < place ? i : i + 1; });
     anatomy[key] = { ...e, ...(name && { name }), order: place };
   }

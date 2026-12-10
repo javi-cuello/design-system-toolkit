@@ -1262,9 +1262,11 @@ function librarySettingsFor(componentsDir, projectsDir) {
   if (prefixedTokens.length) try { collectionSlugs = require('../tokens/names.mjs').slugsOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8')), true); } catch { /* no snapshot: none numbered */ }
   // (and the number tokens the snapshot gives a value below 0 in some mode, `belowZero` (rules.mjs belowZero): a gap bound
   // to one can overlap the children it spaces, which a token's name does not say; only where there are any)
-  let belowZero = [];
-  try { belowZero = belowZeroOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); } catch { /* no snapshot: none known */ }
-  const extra = { ...(Object.keys(modeTokens).length && { modeTokens }), ...(belowZero.length && { belowZero }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
+  // (and the least and the most each number token takes in any mode, `tokenRange` (tokenRangeOf): where a part spaced or
+  // stroked by one can reach, to-code ringCovered; only where there are any)
+  let belowZero = [], tokenRange = {};
+  try { const range = tokenRangeOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); belowZero = Object.entries(range).filter(([, [least]]) => least < 0).map(([k]) => k).sort(); tokenRange = Object.fromEntries(Object.entries(range).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))); } catch { /* no snapshot: none known */ }
+  const extra = { ...(Object.keys(modeTokens).length && { modeTokens }), ...(belowZero.length && { belowZero }), ...(Object.keys(tokenRange).length && { tokenRange }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
   const withModes = (x) => (!Object.keys(extra).length ? x : memo.get(x) || memo.set(x, { ...x, ...extra }).get(x));
   if (!of) houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
   return (folder) => {

@@ -1641,6 +1641,44 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const open = { ...ringed('container'), border: { color: 'Focus', sides: { top: 1, end: 1, bottom: 0, start: 1 } } };
   const uneven = { ...ringed('container'), border: { color: 'Focus', width: [2, 2, 1, 2] } };
   ok('a stroke on some sides, or of a width per side, is never drawn as a ring', !ringOf(c('container'), { state: 'focus' }, 'ring', open, {}) && !ringOf(c('container'), { state: 'focus' }, 'ring', uneven, {})); }
+{ // a ring the design paints a sibling over: an outline paints over all its box holds, so it is the ring only where
+  // nothing painted over it can reach its band (ringCovered); else a layer of its own at its place (S2 F10, 2026-12-10)
+  const { ringOf, ringCovered, paintReach } = await import('./to-code.mjs');
+  const state = { type: 'enum', values: ['default', 'focus'], default: 'default', role: 'interaction', pointer: ['focus'], figma: 'State' };
+  const ring = (order, more = {}) => ({ kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, order, ...more });
+  // (a box of 48 high, padded 15 and 16, a 18-high text box centred in it, a full-size filled background placed over it)
+  const c = ({ pad = 15, top = false, ringAt = 1, fillAt = 2, text = {}, width = 2, layout = {} } = {}) => ({ component: 'In', props: { state }, anatomy: {
+    root: { kind: 'container', width: 200, height: 48, layout: { direction: 'row', gap: 16, crossAlign: 'center', padding: { top: pad, end: 16, bottom: pad, start: 16 }, ...(top && { firstOnTop: true }), ...layout } },
+    words: { kind: 'container', parent: 'root', width: 'fill', height: 18, order: 0, layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } } },
+    'words/text': { kind: 'text', parent: 'words', width: 'fill', height: 'hug', order: 0, ...text },
+    fill: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, background: 'Field', order: fillAt } },
+  variants: [{ when: { state: 'focus' }, add: { ring: ring(ringAt, { border: { color: 'Focus', width } }) } }] });
+  const isRing = (x, t) => !!ringOf(x, { state: 'focus' }, 'ring', x.variants[0].add.ring, { ...x.anatomy, ...x.variants[0].add }, t);
+  ok('a ring the design paints its box\'s padded content over, and nothing else, is still the outline: the content stands clear of its band',
+    isRing(c({ top: true, ringAt: 1, fillAt: 2 })) && !ringCovered(c({ top: true, ringAt: 1, fillAt: 2 })).has('ring'));
+  ok('…a filled layer painted over it that covers the band makes it a layer of its own at its place, never an outline: listed after it, or before it where the box stacks first on top',
+    !isRing(c({ ringAt: 1, fillAt: 2 })) && !isRing(c({ top: true, ringAt: 2, fillAt: 1 })) && isRing(c({ ringAt: 2, fillAt: 1 }))
+    // (a tie in order as listed, as to-figma's ranked holds it: the base's layer before the one a variant adds)
+    && isRing(c({ ringAt: 1, fillAt: 1 })) && !isRing(c({ top: true, ringAt: 1, fillAt: 1 })));
+  ok('…content padded short of the band (no padding, a text box flush with the edge) reaches it; centred in the room its lengths leave, it stands clear',
+    !isRing(c({ top: true, pad: 0, ringAt: 1, fillAt: 2, layout: { crossAlign: 'start' } })) && isRing(c({ top: true, pad: 0, ringAt: 1, fillAt: 2 })));
+  ok('…a stroke, a shadow or a turn on the content stands out past its box by as much: a drop shadow by its offset, blur and spread; one by a style, anywhere',
+    isRing(c({ top: true, ringAt: 1, text: { shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0 }] } } }))
+    && !isRing(c({ top: true, ringAt: 1, text: { shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 4, blur: 8, spread: 2 }] } } }))
+    && !isRing(c({ top: true, ringAt: 1, text: { shadow: 'Elevation/raised' } })) && !isRing(c({ top: true, ringAt: 1, text: { rotation: 45 } })));
+  // (a ring 3 out from a box whose content paints flush with it: the band is outside the box at a width of 2, inside at 4)
+  const out = (width, t) => { const x = c({ top: true, pad: 0, ringAt: 1, fillAt: 2, width, layout: { crossAlign: 'start' } }); x.variants[0].add.ring.absolute = { x: -3, y: -3, end: -3, bottom: -3 }; return isRing(x, t); };
+  ok('…a band outside the box is clear of content inside it; a stroke width bound to a token is held at the most it takes (the settings\' tokenRange), unknown as reaching anywhere',
+    out(2) && !out(4) && out('W', { ...HOUSE, tokenRange: { W: [1, 2] } }) && !out('W', { ...HOUSE, tokenRange: { W: [2, 4] } }) && !out('W'));
+  const A = { box: { kind: 'container', width: 100, height: 'hug', layout: { direction: 'column', gap: 4, padding: { top: 'P', end: 50, bottom: 50, start: 50 } } },
+    a: { kind: 'container', parent: 'box', width: 'fill', height: 'hug', order: 0, layout: { direction: 'column', gap: 0, padding: { top: 10, end: 0, bottom: 10, start: 0 } } },
+    'a/t': { kind: 'text', parent: 'a', width: 'fill', height: 12, order: 0 },
+    b: { kind: 'text', parent: 'box', width: 'fill', height: 'hug', order: 1 } };
+  const R = { tokenRange: { P: [6, 12] } }, { 'a/t': _, ...bare } = A;
+  ok('paintReach: a child in the flow stands past the padding (a token\'s at its least, an unknown one 0), and on the main axis the siblings before it at their least lengths and a gap each; a box that hugs at least around its children',
+    paintReach(A, 'box', 'b', R) === 6 + 32 + 4 && paintReach(bare, 'box', 'b', R) === 6 + 20 + 4 && paintReach({ ...A, b: { ...A.b, order: -1 } }, 'box', 'b', R) === 6
+    && paintReach({ ...A, b: { ...A.b, order: -1 } }, 'box', 'b', {}) === 0 && paintReach(bare, 'box', 'a', R) === Infinity && paintReach(A, 'box', 'a', R) === 6 + 10);
+}
 { // a glyph inside another library's instance, drawn open: derive keeps its point (a share of its frame says it), so the
   // sheet writes it as one, its offset and its size each a percentage of the frame's (2026-11-27)
   const d = declarations({ kind: 'graphic', width: 14, height: 14, absolute: { x: 1, y: 1 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, { box: { width: 16, height: 16 } }, { token: (t) => `var(--${t})` });

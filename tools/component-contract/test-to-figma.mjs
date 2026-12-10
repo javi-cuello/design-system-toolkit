@@ -445,6 +445,19 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
       const placed = (top) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: lay(false) }, pill: { kind: 'instance', parent: 'root', component: 'Pill', layout: lay(top) } }, variants: [] });
       const slot = (top) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: lay(false) }, s: { kind: 'slot', parent: 'root', layout: lay(top) } }, variants: [] });
       const top = (a, b, o) => roundTrip(a, b, o).rows.filter((r) => /firstOnTop/.test(r.at)).length;
+      { // S2 F10 (2026-12-10): a focus ring code draws as its box's outline holds no place, and where nothing the design
+        // paints over it can reach its band (to-code ringCovered) its place paints nothing different: its order is no value
+        // of either side (ringUnplaced); where a filled layer painted over it covers the band, to-code draws it as a layer at
+        // its place, and its order is compared
+        const state = { type: 'enum', values: ['default', 'focus'], default: 'default', role: 'interaction', pointer: ['focus'], figma: 'State' };
+        const ringed = (ringAt, fillAt) => ({ contract: 1, component: 'In', props: { state }, anatomy: {
+          root: { kind: 'container', width: 200, height: 48, layout: { direction: 'row', gap: 16, crossAlign: 'center', padding: { top: 15, end: 16, bottom: 15, start: 16 }, firstOnTop: true } },
+          words: { kind: 'text', parent: 'root', width: 'fill', height: 18, order: 0 },
+          fill: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, background: 'Field', order: fillAt } },
+        variants: [{ when: { state: 'focus' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, order: ringAt } } }] });
+        const orders = (a, b) => roundTrip(a, b, { layoutUnit: true }).rows.filter((r) => /\.order$/.test(r.at)).map((r) => r.at).sort().join();
+        ok('ringUnplaced: a ring nothing painted over can reach is read at any place in its box\'s list with no row, on every leg; one a filled layer painted over covers keeps its order rows',
+          orders(ringed(1, 2), ringed(2, 1)) === '' && orders(ringed(2, 1), ringed(1, 2)) === 'fill.order,ring.order', [orders(ringed(1, 2), ringed(2, 1)), orders(ringed(2, 1), ringed(1, 2))]); }
       ok('unstacked: a box of one child or none says no stacking on either side, on every leg; of two it is a row',
         top(plain(true, 1), plain(false, 1), { layoutUnit: true }) === 0 && top(plain(true, 0), plain(false, 0)) === 0 && top(plain(false, 1), plain(true, 1)) === 0 && top(plain(true, 2), plain(false, 2), { layoutUnit: true }) === 1);
       ok('…a placed instance\'s children counted as its component draws them at its props: one, no row; two, a row; a slot is still a row',

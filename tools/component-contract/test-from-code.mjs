@@ -1219,8 +1219,9 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const { ringKeyOf } = await import('./from-code.mjs');
   const ring = { kind: 'graphic', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus/focus', width: 2 }, shape: 'rectangle' };
   const props = { state: { type: 'enum', values: ['enabled', 'focus'], default: 'enabled', role: 'interaction' } };
-  const ringed = { props, anatomy: { root: { kind: 'container' }, input: { kind: 'container', parent: 'root' } },
-    variants: [{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root' }, 'input/focusBorder': { ...ring, parent: 'input' } } }] };
+  // (each ring listed after its box's other children, so nothing is painted over it: to-code ringCovered)
+  const ringed = { props, anatomy: { root: { kind: 'container' }, input: { kind: 'container', parent: 'root', order: 0 } },
+    variants: [{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root', order: 1 }, 'input/focusBorder': { ...ring, parent: 'input' } } }] };
   ok('the design\'s ring layer is the ring\'s key, at the root and under a part', ringKeyOf(ringed, 'root').key === 'focusBorder' && ringKeyOf(ringed, 'input').key === 'input/focusBorder');
   ok('a design layer the reading already holds is not taken twice: a ring of its own then', ringKeyOf(ringed, 'root', { focusBorder: {} }).key === 'focusRing');
   ok('no ring in the design, or no design: a synthesised focusRing', ringKeyOf({ props, anatomy: ringed.anatomy, variants: [] }, 'input').key === 'input/focusRing' && ringKeyOf(null, 'root').key === 'focusRing');
@@ -1266,13 +1267,15 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ringKeyOf(twoRings, 'root', {}, { type: 'a', state: 'focus' }).key === 'focusBorder' && JSON.stringify(ringKeyOf(twoRings, 'root', {}, { type: 'b', state: 'focus' })) === '{"key":"outerRing","name":"Outer ring"}');
   ok('a ring kept in the base anatomy and shown by a set is not found (as ringOf finds none): a focusRing',
     ringKeyOf({ props, anatomy: { ...anatomy, focusBorder: { ...ring, parent: 'root', visible: false } }, variants: [{ when: { state: 'focus' }, set: { 'focusBorder.visible': true } }] }, 'root', {}, { state: 'focus' }).key === 'focusRing');
+  // (a box padded clear of the ring's band, so the icon painted over the ring cannot reach it: to-code ringCovered)
+  const padded = { root: { kind: 'container', layout: { direction: 'row', padding: { top: 8, end: 8, bottom: 8, start: 8 } } } };
   ok('a ring read from an outline takes the place the design gives it among the box\'s children, not the last',
-    (() => { const d = { props, anatomy: { ...anatomy, icon: { kind: 'graphic', parent: 'root', order: 1 } }, variants: [{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root', order: 1 } }, set: { 'icon.order': 2 } }] };
+    (() => { const d = { props, anatomy: { ...anatomy, ...padded, icon: { kind: 'graphic', parent: 'root', order: 1 } }, variants: [{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root', order: 1 } }, set: { 'icon.order': 2 } }] };
       const got = placeRings({ root: {}, input: { kind: 'container', parent: 'root', order: 0 }, icon: { kind: 'graphic', parent: 'root', order: 1 } }, [['root', { ...ring, parent: 'root' }]], d, { state: 'focus' });
       return got.input.order === 0 && got.focusBorder.order === 1 && got.icon.order === 2; })());
   // (2026-12-10, S2 F8: a library's dropdown, tile and text input took their ring's key, name and place from the design)
   ok('a ring the module\'s label names (to-markup ringKeys) takes that key and name from the code, last among the box\'s children where code paints an outline, with no design or against one; a label key the reading already holds, or another box\'s, is not taken',
-    (() => { const d = { props, anatomy: { ...anatomy, icon: { kind: 'graphic', parent: 'root', order: 1 } }, variants: [{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root', order: 1 } }, set: { 'icon.order': 2 } }] };
+    (() => { const d = { props, anatomy: { ...anatomy, ...padded, icon: { kind: 'graphic', parent: 'root', order: 1 } }, variants: [{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root', order: 1 } }, set: { 'icon.order': 2 } }] };
       const read = () => ({ root: {}, input: { kind: 'container', parent: 'root', order: 0 }, icon: { kind: 'graphic', parent: 'root', order: 1 } });
       const said = { root: { key: 'focusBorder', name: 'Focus border' } };
       const a = placeRings(read(), [['root', { ...ring, parent: 'root' }]], d, { state: 'focus' }, undefined, said), b = placeRings(read(), [['root', { ...ring, parent: 'root' }]], null, null, undefined, said);
@@ -1280,6 +1283,10 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       const other = placeRings(read(), [['root', { ...ring, parent: 'root' }]], null, null, undefined, { input: { key: 'focusBorder' } });
       return JSON.stringify(a) === JSON.stringify(b) && a.rings.join() === 'focusBorder' && a.focusBorder.name === 'Focus border' && a.focusBorder.order === 2 && a.icon.order === 1
         && held.rings.join() === 'focusRing' && other.rings.join() === 'focusRing'; })());
+  // (S2 F10, 2026-12-10: in a box whose first child paints on top, last is the bottom; the outline paints over its content)
+  ok('…in a box the code says stacks its first child on top (firstOnTop), first, where the outline paints, the rest after it',
+    (() => { const got = placeRings({ root: { layout: { direction: 'row', firstOnTop: true } }, input: { kind: 'container', parent: 'root', order: 0 }, icon: { kind: 'graphic', parent: 'root', order: 1 } }, [['root', { ...ring, parent: 'root' }]], null, null, undefined, { root: { key: 'focusBorder' } });
+      return got.focusBorder.order === 0 && got.input.order === 1 && got.icon.order === 2; })());
   ok('a design keeps a ring on a box by its focusRing or a ring layer of its own name, and on no other box',
     keepsRing(errored, 'input') && keepsRing({ props, anatomy, variants: [{ when: { state: 'focus' }, add: { 'input/focusRing': { parent: 'input' } } }] }, 'input') && !keepsRing(errored, 'root') && !keepsRing(null, 'input'));
   ok('the rings a render reads reach delta by the design\'s name: the corner shaped for the ring stays the box\'s own',
