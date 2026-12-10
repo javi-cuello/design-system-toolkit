@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lendable, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, wholeAtOf } from './to-figma.mjs';
+import { lendable, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, wholeAtOf, modeCopiesCode } from './to-figma.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
@@ -4384,5 +4384,17 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const keyed = wholeAtOf(lone, 'Page/Layout');
   ok('…a lone component\'s trees keyed by the drawn name, its flipped ones beside it', JSON.stringify(keyed) === JSON.stringify({ 'Page/Layout': '0', 'Page/Layout, Nav=False': '0' }), JSON.stringify(keyed));
   ok('…a set\'s variants keep their own names, whatever the drawing is named', JSON.stringify(wholeAtOf({ ...snap, set: {} }, 'Page/Form')) === JSON.stringify(got));
+}
+{ // the walk's MODE_COPIES: the collections the library's own component of the drawn name sets modes on, never a drawing's
+  const node = (name, modes, kids = []) => ({ name, explicitVariableModes: modes, findAll: () => kids, children: kids });
+  const page = (name, comps) => { const pg = { type: 'PAGE', name, getSharedPluginData: () => '', getPluginData: () => '' }; for (const c of comps) c.parent = pg; return pg; };
+  const lib = { ...node('❖ Link', { 'C/18658:5': 'm1' }, [node('Icon', { 'C/18658:5': 'm2', 'D/1': 'x' })]), type: 'COMPONENT_SET' };
+  const drawn = { ...node('Link/❖ Link', { 'C/13500:10': 'm1' }), type: 'COMPONENT_SET' };
+  const other = { ...node('❖ Other', { 'E/1': 'y' }), type: 'COMPONENT' };
+  page('Link', [lib, other]); page('Round trip · Link/❖ Link', [drawn]);
+  const figma = { loadAllPagesAsync: async () => {}, root: { children: [], findAllWithCriteria: () => [lib, drawn, other] } };
+  const run = new (Object.getPrototypeOf(async () => {}).constructor)('figma', `${modeCopiesCode('Link/❖ Link')}\nreturn MODE_COPIES;`);
+  const ids = await run(figma);
+  ok('the drawing\'s walk is handed the collections the library\'s own component sets modes on, its layers\' too, never the drawing\'s or another component\'s', JSON.stringify(ids.sort()) === JSON.stringify(['C/18658:5', 'D/1']), JSON.stringify(ids));
 }
 console.log(`${n}/${n} passed`);

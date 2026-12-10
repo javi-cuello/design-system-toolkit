@@ -14,7 +14,7 @@ const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVar
 const findById = async (id) => { const find = (x) => { if (!x) return null; if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of (figma.root || {}).children || []) { const f = find(pg); if (f) return f; } return null; };
 figma.getNodeByIdAsync = findById;
 const ctx = vm.createContext({ figma, console, setTimeout, clearTimeout });
-const { cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs } = vm.runInContext(src + "\n;({ readAs: (name, at) => { treeName = name; trail.length = 0; wholeAt = at ? new Map(Object.entries(at).map(([k, v]) => [k, new Set(v.split(','))])) : null; }, laterModeVersions, cutShortNow: () => cutShort, boundOn, timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
+const { cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs, copiesAre } = vm.runInContext(src + "\n;({ copiesAre: (cs) => { modeCopies = cs; }, readAs: (name, at) => { treeName = name; trail.length = 0; wholeAt = at ? new Map(Object.entries(at).map(([k, v]) => [k, new Set(v.split(','))])) : null; }, laterModeVersions, cutShortNow: () => cutShort, boundOn, timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? name + "\n" + why : name); console.log("ok", name); };
@@ -1518,6 +1518,13 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const after = await walk({ ...row(null), name: "After", children: [layer("E", { [old.id]: "b" })] }, 0);
   laterModeVersions();
   ok("…a walk never names a mode by a version only an earlier walk met", JSON.stringify(after.children[0].modes) === JSON.stringify({ Helper: "selected" }), JSON.stringify(after.children[0].modes));
+  // (2026-12-10: a reader of a drawing hands in the versions the library's own component sets modes on, MODE_COPIES: a
+  // drawing whose every mode Figma kept on the older is named by them, one the older does not hold included)
+  copiesAre([later]);
+  const handed = await walk({ ...row(null), name: "Handed", children: [layer("H", { [old.id]: "c" }), layer("I", { [old.id]: "b" })] }, 0);
+  laterModeVersions();
+  copiesAre([]);
+  ok("…and by a version the reader hands in (MODE_COPIES), the walk having met no other", JSON.stringify(handed.children.map((x) => x.modes)) === JSON.stringify([{ Helper: "danger" }, { Helper: "primary" }]), JSON.stringify(handed.children.map((x) => x.modes)));
   // (its place among the layer's modes kept)
   cols["T/1"] = { id: "T/1", key: "T", name: "Theme", remote: false, modes: [{ modeId: "t", name: "Dark" }], defaultModeId: "t", variableIds: [] };
   const kept = await walk({ ...row(null), name: "Kept", children: [layer("F", { [old.id]: "b", "T/1": "t" }), layer("G", { [later.id]: "c" })] }, 0);

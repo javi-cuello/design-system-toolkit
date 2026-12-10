@@ -4253,6 +4253,12 @@ export function wholeAtOf(snap, drawn = null) {
   return out;
 }
 
+/* The walk's MODE_COPIES for the drawing of `name`, as code run in Figma before the walk: the collections the library's own
+   component of that name (`Page/Name` or its last part, on no page a drawing is on) sets explicit modes on, by id. Figma
+   keeps a mode the drawing sets on a version of a remote collection of its own choosing (probed 2026-12-10: asked on the
+   version of nine modes, kept on another of the key; on a frame, the one of two), which may hold no mode of that id, so the
+   walk of the drawing alone could not name it; the snapshot walk names it by these (laterModeVersions). */
+export const modeCopiesCode = (name) => ` const MODE_COPIES = await (async () => { const DATA_NS = ${DQ}; const DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)}; const drawnPageOf = ${drawnPageOf.toString()}; const name = ${JSON.stringify(name)}; try { await figma.loadAllPagesAsync(); } catch (e) { for (const pg of figma.root.children) await pg.loadAsync(); } const ids = new Set(); for (const r of figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === name || name.endsWith('/' + n.name)) && !drawnPageOf(n))) for (const n of [r, ...r.findAll(() => true)]) { try { for (const id of Object.keys(n.explicitVariableModes || {})) ids.add(id); } catch (e) { /* a layer Figma cannot read now: passed by */ } } return [...ids]; })();`;
 /* The walked drawing of `folder` (`comp`, as --verify read it, before its instances are named by key) held to the
    library's contract (`held`) and to the store as it stands (ctx, storeContext): heldToLibrary with every input read
    from the store now. --verify calls it as it draws, eval.mjs measure each time it reports, so a re-snapshot or a change
@@ -4547,11 +4553,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // (where the library recorded an instance's layers, wholeAtOf: the drawing's read alike)
       let stored = null; try { stored = JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, 'figma.json'), 'utf8')); } catch { /* none stored: the walk as before */ }
       const wholeAt = wholeAtOf(stored, p.name);
+      // (where the drawing sets modes, the versions of each collection the library's own component sets them on, found in
+      // this file (none in another): its walk names a drawn mode by them, modeCopiesCode)
+      const copies = JSON.stringify(p).includes('"modes":{') ? modeCopiesCode(p.name) : '';
       const bridgeToken = !cloud && !target ? (() => { try { return req('../snapshot/version.cjs').tokenFor(where.repo, {}); } catch { return null; } })() : null;
       const viaFigma = async () => {
         const id = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
-        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${Object.keys(wholeAt).length ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
+        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${Object.keys(wholeAt).length ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}${copies}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
       };
       const { readDrawn, readOverRest } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;

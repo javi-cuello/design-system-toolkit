@@ -1,4 +1,4 @@
-// Design system snapshot — v0.128.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.129.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -45,7 +45,10 @@ let unpaired = '';
  * `const SCOPE = [ids]` to walk those component sets alone,
  * `const WHOLE_AT = { "<tree name>": "0.3,0.4.1" }` — where, in each tree as the
  * library recorded it, an instance held its layers — to record those of a
- * drawing's instances alike (to-figma.mjs wholeAtOf), and
+ * drawing's instances alike (to-figma.mjs wholeAtOf),
+ * `const MODE_COPIES = [collection ids]` — the collections the library's own
+ * component sets modes on, which a drawing's modes are named by too
+ * (laterModeVersions; to-figma.mjs modeCopiesCode), and
  * `const PAGES = "<regex source>"` — the project's `componentPages` — and
  * `const SECTION = "<regex>"` with `const EXCLUDE = [names]` — its
  * `sectionHeader` and `excludeSections` — so the walk and the components
@@ -199,10 +202,16 @@ async function modesOf(n, o) {
    whose modes include every other's, the most of them. Only that walk's own, so a name never hangs on what else a run
    looked up before it. A drawn icon's helper mode read "selected" where it paints, and the library names, "primary"
    (one library's Button and Link, 2026-12-08). Tested by tests/test-walk.mjs.
+   A reader of a drawing adds the versions the library's own component sets modes on (MODE_COPIES, `modeCopies`): Figma
+   keeps a mode it is asked to set on a version of its own choosing, one that may hold no mode of that id, and where the
+   drawing set it on no other the walk of the drawing met none to name it by (one library's Link icon, its "link" mode
+   kept on the version of two modes, read as none, 2026-12-10).
    @type {[any, VariableCollection, string][]} */
 let modeVersions = [];
+/** @type {VariableCollection[]} */
+let modeCopies = [];
 function laterModeVersions() {
-  const all = [...new Set(modeVersions.map(([, c]) => c))];
+  const all = [...new Set([...modeVersions.map(([, c]) => c), ...modeCopies])];
   for (const [o, c, mid] of modeVersions) {
     const later = all.filter((x) => x !== c && x.key === c.key && x.modes.length > c.modes.length && c.modes.every((m) => x.modes.some((y) => y.modeId === m.modeId)) && x.modes.some((y) => y.modeId === mid));
     if (!later.length) continue;
@@ -1185,7 +1194,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.128.0';
+const VERSION = '0.129.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2754,6 +2763,8 @@ async function __headless() {
   const pages = typeof PAGES === 'string' && PAGES ? new RegExp(PAGES) : null;
   // (where the library recorded an instance's layers, handed in by a reader of a drawing: see wholeAt)
   wholeAt = typeof WHOLE_AT !== 'undefined' && WHOLE_AT && typeof WHOLE_AT === 'object' ? new Map(Object.entries(WHOLE_AT).map(([k, v]) => [k, new Set(String(v).split(','))])) : null;
+  // (the versions of a remote collection the library's own component sets modes on, handed in by a reader of a drawing: see laterModeVersions)
+  modeCopies = typeof MODE_COPIES !== 'undefined' && Array.isArray(MODE_COPIES) ? /** @type {VariableCollection[]} */ ((await Promise.all(MODE_COPIES.map((/** @type {string} */ id) => collectionOf(id).catch(() => null)))).filter((c) => c && c.remote)) : [];
   trail.length = 0;
   const section = typeof SECTION === 'string' && SECTION ? new RegExp(SECTION) : null;
   const exclude = typeof EXCLUDE !== 'undefined' && Array.isArray(EXCLUDE) && EXCLUDE.length ? new Set(EXCLUDE) : null;

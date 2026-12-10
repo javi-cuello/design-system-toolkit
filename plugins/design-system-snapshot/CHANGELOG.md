@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.129.0] - 2026-12-10
+### Fixed
+- **A reader of a drawing can hand in the collections the library's own component sets modes on (`const MODE_COPIES = [ids]`), and a mode the drawing holds on another version of one of them is named by them.** Figma keeps a mode it is asked to set on a version of a remote collection of its own choosing, one that may hold no mode of that id; where the drawing's walk met no other version, the mode read as none (one library's Link icon, its "link" mode kept on a version of two modes, 3 rows). The library's own walk is unchanged.
+
 ## [0.128.0] - 2026-12-09
 ### Added
 - **A reader of a drawing can say where the library recorded an instance's layers (`const WHOLE_AT = { "<tree name>": "1,2.0" }`), and the walk records the layers of the instance at each place alike, with its `overrides`.** The library records an instance's layers only where Figma lists an override on it or inside it, and a drawing does not always carry the same ones: a form's checkbox group held three overrides in the library and none in its drawing, so its three checkboxes read as missing on the drawn side alone (3 rows, and 5 geometry rows). A place is each layer's number among its parent's recorded layers, from the root, dotted, in the tree of that name. Nothing changes where the constant is not handed in (a snapshot, an audit).
