@@ -203,9 +203,13 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const rest = steps.slice(1).map(partCode);
   const holders = [];
   // the parts run out of order: collect puts them back
+  globalThis.__RUN = 'T1 what the components bind';
   const bound = await run(made[0].code);
   ok('the walk of what the components bind is handed over, no holder of its own', bound && !bound.holder && bound.handed > 0, JSON.stringify(bound));
+  globalThis.__RUN = 'T1 tokens';
   const tokensAt = (await run(made[1].code)).holder;
+  delete globalThis.__RUN;
+  ok('…and the tokens call of its own run takes it, and removes it', !pages.find((p) => p.name === 'Snapshot (temporary)').children.some((f) => f.name === 'handover bound'));
   holders.push((await run(storeCode(steps[0]))).holder);
   for (const c of rest.reverse()) holders.push((await run(c)).holder);
   const handed = (page, k) => { const f = page.children.find((x) => x.name === `handover ${k}`); return f ? JSON.parse(Array.from({ length: Number(f.getSharedPluginData(NS, 'n')) }, (_, i) => f.getSharedPluginData(NS, `c${i}`)).join('')) : null; };
@@ -333,6 +337,9 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ran.length = 0;
   const empty = await bridged(async (code, what) => { if (polled(code)) return []; ran.push(what); return code === CLEANUP ? {} : what === 'the plan' ? plan : {}; }).then(() => null, (e) => e);
   ok('…and so does one that leaves no holder', empty && /left no holder/.test(empty.message) && ran.at(-1) === 'cleanup');
+  ran.length = 0;
+  const outlasted = await bridged(async (code, what) => { if (polled(code)) return []; ran.push(what); if (what === 'what the components bind') throw new Error('plugin_timeout'); return what === 'the plan' ? plan : code === CLEANUP ? {} : { holder: `H${ran.length}` }; });
+  ok('…a walk handed over that outlasts the bridge is passed: the tokens call walks for itself, nothing waits for a holder', JSON.stringify(outlasted) === JSON.stringify(['H3', 'H4', 'H5']) && ran[2] === 'tokens' && !ran.includes('cleanup'), JSON.stringify(ran));
   // each call says its run and its name to the holder it writes (on the global: a part runs the stored walk as a new
   // Function), and the holder the walk writes takes it
   { const sent = []; await bridged(async (code, what) => { sent.push(code); return what === 'the plan' ? plan : { holder: 'H' }; }, {}, { run: 'R1' });

@@ -73,7 +73,10 @@ and delivers what it returns as the router delivers the plugin's post (the shape
 A large library outlasts one call's time limit (a 64-page one did, 2026-11-25),
 so `parts` takes it in parts. Pass the plan code to `use_figma` and save what it
 returns as a file: each set's id and its walks, variants × (1 + booleans).
-`parts <plan.json>` then lists the calls; make them in that order. The tokens call reads the
+`parts <plan.json>` then lists the calls; make them in that order. The first walks every
+layer once for the variables and effect styles the components use and hands them to the
+tokens call on the temporary page; it returns no holder (one call doing both ran Figma's
+cloud out of memory). The tokens call reads the
 variables, styles and icon names. The next call stores the walk on the
 temporary page and runs the first part; each later call runs what is stored.
 A part holds about 500 walks, and a set over that is walked in slices, each a
@@ -87,7 +90,7 @@ and is taken up the same way. `bridge` does this itself. A part of several sets 
 of memory is split by hand: its call ends `(pages, [set ids])`; make it twice,
 each with half of the ids in their order (where it says `null`, every set on
 those pages: take their ids from the plan). Collect every holder the calls
-return, the tokens one included, in one `collect`. It refuses unless the parts walked every set the tokens call found, each once, in its
+return, the tokens one included (the first call has none), in one `collect`. It refuses unless the parts walked every set the tokens call found, each once, in its
 order. The parts send no icon files, graphics or previews.
 Make them one at a time: parts run at once ran Figma out of memory.
 `test-mcp.mjs` holds every call to the cap, the read-back to its chunks, and

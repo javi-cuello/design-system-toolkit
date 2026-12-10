@@ -324,8 +324,9 @@ figma.skipInvisibleInstanceChildren = true;
 const __t0 = Date.now();
 globalThis.__step = 'loading pages';
 await loadPages(true);
-// (what the components bind, where the call before walked it: BOUND; taken once, so no later run reads a stale one)
-{ const __b = __get('bound', null); if (__b) boundGiven = Object.assign(new Set(__b.ids), { effectStyles: new Set(__b.fx) }); for (const f of scratch().children.filter((x) => x.name === 'handover bound')) f.remove(); }
+// (what the components bind, where this run's call before walked it: BOUND; another run's is never taken, and it is
+// removed once read)
+{ const __b = __get('bound', null); if (__b && __b.run && __tag && __b.run === __tag.split(' ')[0]) boundGiven = Object.assign(new Set(__b.ids), { effectStyles: new Set(__b.fx) }); for (const f of scratch().children.filter((x) => x.name === 'handover bound')) f.remove(); }
 globalThis.__step = 'reading tokens';
 const tokens = await collectTokens();
 globalThis.__step = 'keeping what it read';
@@ -365,13 +366,15 @@ const BOUND = `
 {
 globalThis.__step = 'starting';
 ${HANDOVER}
+${TAG}
 figma.skipInvisibleInstanceChildren = true;
 globalThis.__step = 'loading pages';
 await loadPages(true);
 globalThis.__step = 'walking the components';
 const __b = boundOn(storedPages());
 globalThis.__step = 'handing it over';
-__put('bound', { ids: [...__b], fx: [...__b.effectStyles] });
+// (stamped with its run, the tag's first word: only that run's tokens call takes it)
+__put('bound', { run: __tag ? __tag.split(' ')[0] : null, ids: [...__b], fx: [...__b.effectStyles] });
 return { handed: __b.size, effectStyles: __b.effectStyles.size };
 }`;
 export const boundCode = (settings = {}) => capped(`${shaped(BOUND, settings).join('\n')}\n${BOUND}`, 'bound call');
@@ -699,6 +702,8 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
       let r;
       try { r = await exec(`${guard}globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN;${after ? ` ${after}` : ''} }`, c.call); } catch (e) {
         if (!TIMED_OUT.test(e.message)) throw e;
+        // (a handover call outlasting the bridge leaves the tokens call to walk for itself: nothing it holds is lost)
+        if (c.handover) continue;
         const id = await late(tag, c.call);
         if (!id) throw Object.assign(new Error(`${c.call} outlasted the bridge and left no holder in ${Math.round(within / 1000)} s; it may still be writing, so the temporary page is kept: once Figma is idle, pass \`node mcp.mjs cleanup\` to the file`), { kept: true });
         // (where it stopped for its time, kept on its holder: a part recovered so is taken up where it stopped too)
