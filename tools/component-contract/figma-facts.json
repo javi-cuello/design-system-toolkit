@@ -452,6 +452,19 @@
         "figma": "126.13.4",
         "on": "2026-12-10"
       }
+    },
+    {
+      "id": "nested-variant-not-in-overrides",
+      "fact": "A nested instance switched to another variant of its set inside an instance (setProperties on a variant axis, or swapComponent) is listed in no `overrides`: not the enclosing instance's, not its own, and not an instance of the component holding it. What tells it is the nested instance's main, another than its counterpart's in the enclosing instance's main. A boolean set on it the same way is listed (componentProperties). So a walk that opens an instance only for its overrides reads such an instance as its main's layers, the counterpart's variant in place of the one it holds.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-10; seen first on one library's multi-select dropdown, whose menu items are switched to Multi-select inside a menu whose main holds Single select",
+      "on": "2026-12-10",
+      "probe": "tools/component-contract/probes/nested-variant-not-in-overrides.mjs",
+      "probed": {
+        "result": "holds: setProperties: the menu's overrides [], the item's [], in an instance of the host []; the item's main B, its counterpart's A; swapComponent: the menu's overrides [], the item's [], in an instance of the host []; the item's main B, its counterpart's A; a boolean set the same way: the menu's overrides [{\"id\":\"I14:499;14:468\",\"fields\":[\"componentProperties\"]}]",
+        "figma": "126.13.4",
+        "on": "2026-12-10"
+      }
     }
   ]
 }
