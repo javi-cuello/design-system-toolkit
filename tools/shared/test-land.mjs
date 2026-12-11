@@ -682,7 +682,21 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   add(H, 'h-after.txt', 'h: the next batch');
   o = await quiet(() => land(H)); assert.equal(o.code, 0, o.out);
   assert.equal(remoteHas('z-after.txt'), 'z-after.txt', 'Z lands with the first batch after its commit is on main');
-  assert.ok(!queued(main).some((q) => q.branch === 'worktree-af-z'), 'Z is off the queue'); }
+  assert.ok(!queued(main).some((q) => q.branch === 'worktree-af-z'), 'Z is off the queue');
+  // by sha: a commit a land replayed (a new sha on main) meets it by its content
+  const S = wt('af-s'), Y = wt('af-y'), K = wt('af-k'), X = wt('af-x');
+  add(S, 's-after.txt', 's: the commit waited on'); const sSha = git(S, 'rev-parse', 'HEAD');
+  add(Y, 'y-after.txt', 'y: waits on a sha');
+  o = await quiet(() => land(Y, undefined, { after: sSha.slice(0, 10) })); assert.equal(o.code, 1, o.out);
+  o = await quiet(() => land(S)); assert.equal(o.code, 0, o.out);
+  assert.notEqual(git(remote, 'log', '-1', '--format=%H', 'main'), sSha, 'the land replayed S: a new sha on main');
+  add(K, 'k-after.txt', 'k: the next batch');
+  o = await quiet(() => land(K)); assert.equal(o.code, 0, o.out);
+  assert.equal(remoteHas('y-after.txt'), 'y-after.txt', 'Y lands once S is on main by content, under another sha');
+  // a hold met when asked is said and dropped: the branch lands at once
+  add(X, 'x-after.txt', 'x: after a commit already there');
+  o = await quiet(() => land(X, undefined, { after: 'af gate commit' })); assert.equal(o.code, 0, o.out);
+  assert.match(o.out, /on origin\/main already/, o.out); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');
