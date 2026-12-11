@@ -2012,6 +2012,50 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     && rule('.ds-tick:where([data-on]:not([data-on="false"])) > .ds-tick__mark')['color'] === 'var(--icon-inverse)' && !sheetRules(css).some((r) => /^var\(--icon/.test(r.d.background || ''))
     && selfCheck(tick, undefined, undefined).length === 0, css);
 }
+{ // another library's icon drawn open is the toolkit's stand-in (to-markup's box, a frontend-build gap: draw it as the
+  // project draws that library's): markup written by hand renders the icon as its own svg, its paths no element of the
+  // glyph's hook, so there the sheet writes no rule for the layers inside the icon, only the icon's own (its colour); the
+  // toolkit's markup keeps them (report 35a3674b: nine sheets gained rules for a glyph no element carries)
+  const { execFileSync } = await import('node:child_process');
+  const os = await import('node:os');
+  const { MARKUP_BANNER, ringSettings } = await import('./to-code.mjs');
+  const box = { width: 9, height: 6.5, absolute: { x: 1.5, y: 2.75 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
+  const tick = { contract: 1, component: 'Tick', props: { on: { type: 'boolean', default: false } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, mark: { kind: 'instance', parent: 'root', component: 'Glyph/check', key: 'k1', width: 12, height: 12 }, 'mark/icon': { kind: 'graphic', parent: 'mark', background: 'Icon/strong', order: 0, ...box } },
+    variants: [{ when: { on: true }, set: { 'mark/icon.background': 'Icon/inverse' } }] };
+  const N = { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tick: tick } };
+  const off = toCss(tick, 'tick', { ...N, settings: { ...HOUSE, foreignLayers: false } });
+  ok('under markup that holds no stand-in, an opened icon\'s glyph gets no rule; the icon keeps its colour, each variant\'s too',
+    !/__icon\b/.test(off) && ruleAt(off, '.ds-tick > .ds-tick__mark')['color'] === 'var(--icon-strong)' && ruleAt(off, '.ds-tick:where([data-on]:not([data-on="false"])) > .ds-tick__mark')['color'] === 'var(--icon-inverse)'
+    && selfCheck(openForeign(tick, N.library), undefined, heldOf(N.library), { ...HOUSE, foreignLayers: false }).length === 0, off);
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'to-code-standin-'));
+  try {
+    const own = path.join(repo, 'components', 'tick');
+    fs.mkdirSync(own, { recursive: true });
+    const held = (files) => { fs.rmSync(own, { recursive: true, force: true }); fs.mkdirSync(own, { recursive: true }); for (const [f, x] of Object.entries(files)) fs.writeFileSync(path.join(own, f), x); return ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'tick', contract: tick, naming: N.naming, library: N.library }).foreignLayers !== false; };
+    ok('…ringSettings: markup written by hand with no stand-in\'s hook holds none; one that carries it, or the toolkit\'s own, holds them',
+      !held({ 'tick.tsx': 'x = <svg className="ds-tick__mark" />;' }) && held({ 'tick.tsx': 'x = <span className="ds-tick__icon" />;' }) && held({ 'tick.tsx': `/* ${MARKUP_BANNER} */\nexport const T = 1;` }));
+    ok('…no markup it reads (none yet, or a form it does not read) keeps the stand-ins: a rule that matches nothing draws nothing, one dropped that matches loses the glyph (review)', held({}) && held({ 'tick.vue': '<svg class="ds-tick__mark" />' }));
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: N.naming } }));
+    held({ 'tick.tsx': 'x = <svg className="ds-tick__mark" />;', 'contract.json': JSON.stringify(tick) });
+    execFileSync(process.execPath, [new URL('./to-code.mjs', import.meta.url).pathname, '--repo', repo], { stdio: 'pipe' });
+    const hand = fs.readFileSync(path.join(repo, 'styles', 'tick.css'), 'utf8');
+    ok('…and the command writes the hand-written markup\'s sheet so', !/__icon\b/.test(hand) && /\.ds-tick__mark \{[^}]*color: var\(--icon-strong\)/.test(hand), hand);
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+}
+{ // a layer scaled with its parent is written as shares of it (rules.mjs share); a variant whose shares differ from the
+  // base's only by the design's float noise (1.9999994 of 24 against 2.6666667 of 32: 8.333331% and 8.333334%) draws the
+  // same box to the hundredth of a pixel a reading holds (sameAsRead): no override is written for it; one that moves
+  // the box by more than that is (report 35a3674b: overrides moving 8.333331% to 8.333333%)
+  const mk = (x) => ({ kind: 'graphic', parent: 'root', background: 'Fill', absolute: { x, y: x }, width: 20, height: 20, constraints: { horizontal: 'scale', vertical: 'scale' } });
+  const c = { component: 'Dot', folder: 'dot', props: { size: { type: 'enum', values: ['sm', 'lg', 'xl'], default: 'sm' } },
+    anatomy: { root: { kind: 'container', width: 24, height: 24 }, g: mk(1.9999994) },
+    variants: [{ when: { size: 'lg' }, set: { 'root.width': 32, 'root.height': 32, 'g.absolute': { x: 2.6666667, y: 2.6666667 }, 'g.width': 26.666666, 'g.height': 26.666666 } },
+      { when: { size: 'xl' }, set: { 'root.width': 32, 'root.height': 32, 'g.absolute': { x: 2.7, y: 2.7 }, 'g.width': 26.666666, 'g.height': 26.666666 } }] };
+  const css = toCss(c, 'dot', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  const lg = ruleAt(css, '.ds-dot:where([data-size="lg"]) > .ds-dot__g'), xl = ruleAt(css, '.ds-dot:where([data-size="xl"]) > .ds-dot__g');
+  ok('a variant whose shares differ from the base\'s by float noise alone writes none; one that moves the box does', !Object.keys(lg).some((p) => /inset|size/.test(p)) && /^8\.4375%$/.test(xl['inset-inline-start'] || '') && selfCheck(c).length === 0, css);
+}
 { // review of the opened icon's colour (2026-12-01): a glyph's literal colour stays a literal on the icon, open or closed; its
   // opacity goes on the icon too, times the icon's own (rules.mjs heldOpacity), and off the glyph, so a project's svg takes it
   const box = { width: 9, height: 6.5, absolute: { x: 1.5, y: 2.75 }, constraints: { horizontal: 'scale', vertical: 'scale' } };

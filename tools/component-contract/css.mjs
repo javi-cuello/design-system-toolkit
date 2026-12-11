@@ -92,6 +92,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const below = names && names.belowZero, visibility = names && names.visibility;
   if (names && names.at && e && e.collections) names = names.at(e.collections);
   const decls = [], unread = [];
+  // (each share of the parent written (rules.mjs share), by property: the share and the parent's length it is of, so a caller
+  // compares two shares as the box they draw, rules.mjs sameDecl)
+  const rooms = new Map();
   const put = (prop, value, note) => { if (value !== undefined && value !== null && !/\bundefined\b/.test(String(value))) decls.push(note ? [prop, value, note] : [prop, value]); };
   // a value as a length: a token by its custom property, a number in rem (or px where it must not scale)
   const len = (v, px = false) => (typeof v === 'string' ? names.token(v) : typeof v === 'number' ? (v === 0 ? '0' : names.number ? names.number(v) : px ? `${+v.toFixed(6)}px` : rem(v)) : undefined);
@@ -378,9 +381,11 @@ export function declarations(e, { vector = false, root = false, holds = false, r
         const bd = (box && box.border) || {}, side = (x) => (x in bd ? bd[x] : 0), [b0, b1] = k === 'width' ? [side('start'), side('end')] : [side('top'), side('bottom')];
         const whole = box && typeof box[k] === 'number' && typeof b0 === 'number' && typeof b1 === 'number' ? box[k] - b0 - b1 : null, own = e[k];
         if (shareable(whole, o, own)) {
-          put(near, share(o - b0, whole));
+          const at = share(o - b0, whole), of = share(own, whole);
+          put(near, at);
           for (let i = decls.length - 1; i >= 0; i--) if (decls[i][0] === size) decls.splice(i, 1);
-          put(size, share(own, whole));
+          put(size, of);
+          rooms.set(near, { v: at, room: whole }).set(size, { v: of, room: whole });
         } else { unread.push(`constraints (scale: its parent's ${k} inside its border, its own or its offset is no number, so no share of it can be written)`); }
       }
       else put(near, off);
@@ -480,7 +485,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
 
   // (another library's instance drawn open, layers.mjs openForeign: its key is who it is, the markup's to say, no style)
   for (const k of Object.keys(e)) if (!done.has(k) && !STRUCTURE.has(k) && !(k === 'key' && e.foreign)) unread.push(k);
-  return { decls, unread };
+  return { decls, unread, rooms };
 }
 
 /* The kinds that hold parts: a container, and a slot, which Figma draws as a frame holding its default contents. */

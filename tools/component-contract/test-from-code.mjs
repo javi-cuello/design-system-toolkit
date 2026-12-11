@@ -494,6 +494,10 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   // share's part of the parent's (98.4429% of 39.231953, against a block laid out at 39.21875, lays out at 38.59375)
   ok('shareOf: a box off the share by its own 1/64 px and the share\'s part of its parent\'s is that share; one further is not',
     shareOf('98.4429%', 39.231953, { positioned: true, box: 38.59 }) === 38.62 && shareOf('98.4429%', 39.231953, { positioned: true, box: 38.58 }) === null);
+  // (report 35a3674b: to-code writes no variant override whose shares differ from the base's by float noise alone, rules.mjs
+  // sameDecl; the base's share then stands at the variant's room, and the reading is the one the override gave)
+  ok('shareOf: the base\'s share standing where a float-noise override is no longer written reads as that override did',
+    [['8.333331%', '8.333334%', 2.67], ['83.333333%', '83.333331%', 26.67]].every(([base, own, box]) => shareOf(base, 32, { positioned: true, box }) === shareOf(own, 32, { positioned: true, box }) && shareOf(base, 32, { positioned: true, box }) !== null));
   ok('shareOf: a box held by a min or max size, or laid out against a padded parent, disagrees with the share: the box stands',
     shareOf('35.625%', 16, { positioned: true, box: 8 }) === null && shareOf('35.625%', 16, { positioned: true, box: 7.13 }) === null);
 }

@@ -2,7 +2,7 @@
 // tools/component-contract/rules.mjs: the translation table, each row read both ways.
 import assert from 'node:assert/strict';
 import { declarations } from './css.mjs';
-import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, rawColour } from './rules.mjs';
+import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, sameDecl, rawColour } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
 
 let n = 0;
@@ -266,6 +266,9 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
 }
 ok('a number read to two decimals is the same within half the last digit, at the edge too; a hundredth off is not, nor a word',
   sameAsRead(4.800000190734863, 4.8) && sameAsRead(7.815, 7.81) && !sameAsRead(7.816, 7.81) && !sameAsRead(4.81, 4.8) && !sameAsRead('4.8', 4.8));
+ok('sameDecl: two shares the same box at the room the later draws, within sameAsRead; no room, another unit or a moved box differs (report 35a3674b)',
+  sameDecl({ v: '8.333331%' }, { v: '8.333334%', room: 32 }) && sameDecl({ v: 'unset' }, { v: 'unset' }) && !sameDecl({ v: '8.333331%' }, { v: '8.333334%' })
+  && !sameDecl({ v: '8.333331%' }, { v: '8.4375%', room: 32 }) && !sameDecl({ v: '2px' }, { v: '2.0001px', room: 32 }) && !sameDecl(undefined, { v: '1%', room: 4 }));
 // a radial gradient: Figma's ellipse taken back through the transform's inverse, as CSS's radii and centre in percentages;
 // read back from Chrome's computed form (the middle left out) to the same transform; a turned one, an angular and a
 // diamond are said, never guessed (2026-11-28)

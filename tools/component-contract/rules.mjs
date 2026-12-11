@@ -132,6 +132,18 @@ export const UNBLENDED = 'normal';
    (Figma stores 4.8 as 4.800000190734863, a corner as 7.800317; both read back to two decimals). One cut-off for both
    sides of the round trip: from-code's token for a number the code wrote, to-figma's roundTrip over a browser's reading. */
 export const sameAsRead = (a, b) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 0.005 + 1e-9;
+/* Two declarations of one property the same as a reading holds them: the same value, or two shares of the parent (share,
+   below) that draw the same box at the parent's length the later is written for (`room`, css.mjs declarations' rooms),
+   within sameAsRead: a variant whose shares differ from the base's by the design's float noise alone (1.9999994 of 24,
+   2.6666667 of 32: 8.333331% and 8.333334%) draws the box from-code reads back (shareOf) to the same hundredth. One
+   tolerance, sameAsRead's, for to-code's cascade and the readers (report 35a3674b). Tested by test-to-code.mjs. */
+const SHARE = /^(-?\d*\.?\d+)%$/;
+export const sameDecl = (a, b) => {
+  if (!a || !b) return a === b;
+  if (a.v === b.v) return true;
+  const room = b.room, x = SHARE.exec(String(a.v)), y = SHARE.exec(String(b.v));
+  return typeof room === 'number' && !!x && !!y && sameAsRead((+x[1] * room) / 100, (+y[1] * room) / 100);
+};
 
 /* A colour written as itself (no variable): css.mjs writes it so, and the editor's preview draws it so. */
 /* A colour written as a literal, never a token's name: hex or a colour function (rgb, hsl, hwb, lab, lch, oklab, oklch,

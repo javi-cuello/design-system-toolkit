@@ -40,7 +40,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional, outlineOf } from './css.mjs';
-import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName } from './rules.mjs';
+import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, glyphCollections, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -1826,7 +1826,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // only its insides are this component's own parts)
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
-    const { decls, unread } = declarations(e, { vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
+    const { decls, unread, rooms } = declarations(e, { vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
@@ -1867,7 +1867,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (restacked(c, t, mains).has(id)) kept.push(['isolation', 'isolate']);
     // (a box restacked says which child paints on top by its children's z-index: its firstOnTop written so)
     if (restacked(c, t, mains).has(id) && unread.includes('layout.firstOnTop')) unread.splice(unread.indexOf('layout.firstOnTop'), 1);
-    out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread };
+    // (a share of the parent keeps the parent's length it is a share of, for sameDecl; only where the value is still that
+    // share, never another written over it for the same property)
+    out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }), ...(rooms.has(p) && rooms.get(p).v === v && { room: rooms.get(p).room }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread };
     // the one glyph of another library's icon drawn open (layers.mjs openForeign), saying only its colour beside the box it
     // scales in (glyphOnly): its colour is the icon's own, color on the icon's element, and the glyph paints currentColor,
     // so a project that renders that icon as its own drawing in currentColor (an svg) draws it in the design's colour, and
@@ -2043,7 +2045,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     for (const k of new Set([...Object.keys(P), ...Object.keys(R)])) {
       if (k.includes('::')) continue;
       const p = (P[k] || {}).decls || new Map(), r = (R[k] || {}).decls || new Map(), taken = mine(k);
-      const decls = new Map([...[...p].filter(([q, x]) => !r.has(q) || r.get(q).v !== x.v), ...[...r.keys()].filter((q) => !p.has(q)).map((q) => [q, { v: 'unset' }])].filter(([q]) => !taken.has(q)));
+      const decls = new Map([...[...p].filter(([q, x]) => !r.has(q) || !sameDecl(r.get(q), x)), ...[...r.keys()].filter((q) => !p.has(q)).map((q) => [q, { v: 'unset' }])].filter(([q]) => !taken.has(q)));
       if (decls.size) out[`${id}::as=${restOf.join(',')}|${statesOf(m, own).join(',')}>${k}`] = { decls, unread: [] };
     }
   }
@@ -2082,8 +2084,17 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (out[entry.input] && own && restacked(c, t, mains).has(entry.box)) out[entry.input].decls.set('z-index', { v: String((own.order ?? 0) + 1) });
     put(`${entry.input}::placeholder`, placeholder, (p) => p === 'color' || /^(font|line-height|letter-spacing|text-)/.test(p));
   }
+  // the layers inside another library's icon drawn open are the toolkit's stand-in for that icon (standIn): where the
+  // markup the sheet serves holds none of them (ringSettings' foreignLayers), no rule for them, as none would match; the
+  // icon's own rule, its colour, stays
+  if (t && t.foreignLayers === false) for (const k of Object.keys(out)) if (standIn(a, k.split('::')[0].replace(/\/\*$/, ''))) delete out[k];
   return out;
 }
+/* Whether a layer lies inside another library's instance drawn open (layers.mjs openForeign, its frame `foreign`), at
+   any depth, in anatomy `a` (one combination's, or every layer any combination records): to-markup draws such layers as
+   a stand-in (a glyph as a box of its size and colour) and asks frontend-build to draw the icon as the project draws
+   that library's; markup written by hand renders it so, an svg whose paths carry no hook of these layers. */
+const standIn = (a, id) => { for (let p = a[id] && a[id].parent; p && a[p]; p = a[p].parent) if (a[p].foreign === true) return true; return false; };
 
 /* The rules that hold at one combination, in their order, once for every part read there. Found by an index, not by
    testing each rule: rules grouped by the props they name, then by those props' values, so a combination looks up one
@@ -2239,7 +2250,7 @@ export function rulesOf(c, mains, t = HOUSE) {
       for (const f of u) { if (!unread.has(f)) unread.set(f, new Set()); unread.get(f).add(id); }
       const given = cascadeOf(held, id);
       const own = new Map();
-      for (const [p, d] of decls) if (d.given ? given.has(p) && given.get(p).v !== d.v : !given.has(p) || given.get(p).v !== d.v) own.set(p, d);
+      for (const [p, d] of decls) if (d.given ? given.has(p) && !sameDecl(given.get(p), d) : !given.has(p) || !sameDecl(given.get(p), d)) own.set(p, d);
       // a property the rules before it set that this combination does not draw goes back to the element's own
       for (const [p] of given) if (!decls.has(p) && given.get(p).v !== 'unset') own.set(p, { v: 'unset' });
       if (own.size) parts[id] = own;
@@ -2323,7 +2334,7 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
     const gone = new Set(withTurns(c, hidden));
     for (const [id, { decls }] of Object.entries(now)) {
       const got = cascadeOf(held, id);
-      for (const [p, d] of decls) if (d.given ? got.has(p) && got.get(p).v !== d.v : !got.has(p) || got.get(p).v !== d.v) out.push({ when: m, part: id, property: p, want: d.v, got: got.get(p)?.v, ...(d.knob && { knob: d.knob }) });
+      for (const [p, d] of decls) if (d.given ? got.has(p) && !sameDecl(got.get(p), d) : !got.has(p) || !sameDecl(got.get(p), d)) out.push({ when: m, part: id, property: p, want: d.v, got: got.get(p)?.v, ...(d.knob && { knob: d.knob }) });
       // (a pointer state's hide is the check below's, never a declaration this one lacks)
       for (const [p, g] of got) if (!decls.has(p) && g.v !== 'unset' && !(p === 'display' && gone.has(id))) out.push({ when: m, part: id, property: p, want: undefined, got: g.v });
     }
@@ -2767,25 +2778,37 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
    none, and a sheet that turned its box's outline off for an element that is not there shows no focus ring at all (S2
    F23, 2026-12-11: a project's icon button, 432 parity rows of a ring at 0px): there `ringElements: false`, and every
    ring stays the box's outline. So too a vector the toolkit's markup draws as an SVG of its paths (vectorSvgOf): markup
-   written by hand holds no such svg, so there `vectorSvg: false` and the box draws it as before (S2 F25). One owner for
+   written by hand holds no such svg, so there `vectorSvg: false` and the box draws it as before (S2 F25). And the layers
+   inside another library's icon drawn open, to-markup's stand-in (standIn): markup written by hand renders the icon as
+   its own drawing, so where it carries none of their hooks `foreignLayers: false` and no rule is written for them (report
+   35a3674b: nine sheets of a project gained rules for a glyph no element carries). One owner for
    to-code's command and from-code's reading of a project's code. Tested by test-to-code.mjs. */
 export function ringSettings(settings, { dir, folder, contract, naming, library = {}, draft = false, framework = null }) {
   const c = Object.keys(library || {}).length ? openForeign(contract, library) : contract;
   const covered = ringCovered(c, settings), vectors = Object.keys(c.anatomy || {}).some((id) => vectorSvgOf(c, id, settings));
-  if ((!covered.size && !vectors) || (draft && framework)) return settings;
+  // (the layers of another library's icon drawn open, standIn: every one any combination records, opened in a variant too)
+  const all = { ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})), ...(c.anatomy || {}) };
+  for (const v of c.variants || []) for (const [k, x] of Object.entries(v.set || {})) { const m = /^(.+)\.foreign$/.exec(k); if (m && x === true && all[m[1]]) all[m[1]] = { ...all[m[1]], foreign: true }; }
+  const standIns = Object.keys(all).filter((id) => standIn(all, id));
+  if ((!covered.size && !vectors && !standIns.length) || (draft && framework)) return settings;
   // (and a vector the toolkit's markup draws as an SVG of its paths, vectorSvgOf: markup written by hand holds no such
   // svg, and the sheet's fill and stroke on its element would draw nothing, so there the box draws it as before)
-  const handWritten = (ringOk) => ({ ...settings, ...(covered.size && !ringOk && { ringElements: false }), ...(vectors && { vectorSvg: false }) }), own = dir && path.join(dir, folder);
+  // (and the stand-in layers of an icon drawn open, standIn: markup written by hand renders the icon as its own drawing,
+  // so where it carries no hook of any of them the sheet writes none of their rules, `foreignLayers: false` (report
+  // 35a3674b); one that carries a hook draws the stand-in, and keeps them)
+  const handWritten = (ringOk, standInsOk) => ({ ...settings, ...(covered.size && !ringOk && { ringElements: false }), ...(vectors && { vectorSvg: false }), ...(standIns.length && !standInsOk && { foreignLayers: false }) }), own = dir && path.join(dir, folder);
   const files = own && fs.existsSync(own) ? fs.readdirSync(own).filter((x) => /\.(tsx|jsx|js|php|mjs)$/.test(x) && !/\.(stories|test)\./.test(x)).map((x) => fs.readFileSync(path.join(own, x), 'utf8')) : [];
   // (no markup yet where the repo names a framework: to-markup's, written next, as a draft's is; review, S2 F25)
   if (files.some((x) => x.includes(MARKUP_BANNER)) || (!files.length && framework)) return settings;
-  if (!files.length) return handWritten(false);
+  // (no markup read, one in a form this does not read: the stand-ins kept, as a rule that matches nothing draws nothing,
+  // and one dropped that matches would lose the glyph; review, report 35a3674b)
+  if (!files.length) return handWritten(false, true);
   // (read as text, never run, its comments out and its quotes one kind: a selector JSON wrote escaped is the same
   // selector; the hook a whole word, a class name or a data-part value)
   const text = files.map((x) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\\/g, '').replace(/'/g, '"')).join('\n');
   const n = namer(folder, naming), esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const hook = (id) => (n.element ? new RegExp(`data-part"?\\s*[:=]\\s*"${esc(partSeg(c, id))}"`) : new RegExp(`(?<![\\w-])${esc(n.part(partSeg(c, id)).slice(1))}(?![\\w-])`));
-  return handWritten([...covered].every((id) => hook(id).test(text)));
+  return handWritten([...covered].every((id) => hook(id).test(text)), standIns.some((id) => hook(id).test(text)));
 }
 
 /* ── the command ─────────────────────────────────────────────────────── */
