@@ -2145,9 +2145,11 @@ export const EDGE = '::edge';
 // there, as a part is hidden by too where a pointer state takes it away or puts it in)
 // (never one this component passes into the placed one, nor one chain names by no placed component: those are its own,
 // written as they are, in one cascade with the part at every combination; chain's `passed`, once per contract and part)
-const OWN_INSIDE = new WeakMap();
+const OWN_INSIDE = new WeakMap(), NO_LIB = {};
 const passedIn = (c, id, mains) => {
-  const memo = OWN_INSIDE.get(c) || OWN_INSIDE.set(c, new Map()).get(c);
+  // (per contract and library, as hostIn keeps its)
+  const byLib = OWN_INSIDE.get(c) || OWN_INSIDE.set(c, new WeakMap()).get(c), lib = (mains && mains.library) || NO_LIB;
+  const memo = byLib.get(lib) || byLib.set(lib, new Map()).get(lib);
   if (!memo.has(id)) { const info = {}; try { chain(c, namer(c.folder || folderOf(c.component)), id, '', mains, (mains && mains.library) || {}, info); } catch { /* named as it is */ } memo.set(id, !info.m || !!info.passed); }
   return memo.get(id);
 };
@@ -2474,8 +2476,6 @@ export function partSeg(c, id) {
 
 /* The stylesheet. */
 export const toCss = (c, folder, opts = {}) => sheetAndGaps(c, folder, opts).css;
-/* The sheet and the tokens it could not name ({ css, missing }): said at the top of the sheet, where its other gaps
-   are, and by the command, which fails on them. */
 /* ── hooks across a placed component's edge (code-standard rules 5, 38) ─── */
 
 /* Where a rule's part `id` is inside a placed component (its edge key, EDGE, or a placed component's own part at a
@@ -2520,8 +2520,9 @@ function edgeOf(c, n, id, rootCond, mains, library) {
    the first where copies follow) by its place among them, so one copy is set alone, as a crossing rule's nth-child did;
    and a forward: the name a component `X` reads where it places another in its part `p`, for the part at `rest` below
    it (each placed component down to it with its key there, edgeOf's path), and sets the next one down with, so a
-   component placing it sets that one instance's part, never every instance under it, and its own value gives way there
-   as a crossing rule's did. */
+   component placing it sets that one instance's part, never a middle component's every instance of the inner one (an
+   instance of the same component nested further in, or put in a slot there, still inherits it: REFERENCE says so), and
+   its own value gives way there as a crossing rule's did. */
 const folderOfC = (X) => X.folder || folderOf(X.component);
 const copyAt = (X, p) => { const first = /_\d+$/.test(p) && copyOfOnce(X, p); return first ? { first, at: Number(/_(\d+)$/.exec(p)[1]) } : p !== 'root' && hasCopies(X, p) ? { first: p, at: 1 } : null; };
 const segOf = (X, p) => { const cp = copyAt(X, p); return p === 'root' ? 'root' : cp ? `${partSeg(X, cp.first)}-${cp.at}` : partSeg(X, p); };
@@ -2553,7 +2554,7 @@ export function logicalPadding(value) {
    colours (sheetOf). */
 const forcedOutline = (c, r, decls) => Object.keys(r.when).some((k) => (c.props[k] || {}).role === 'interaction') && [...decls].every(([p, { v }]) => /^background/.test(p) && v !== 'unset');
 
-export const placesAny = (c) => JSON.stringify([c.anatomy, (c.variants || []).map((v) => [v.add, v.set])]).includes('"instance"') || JSON.stringify(c.variants || []).includes('component');
+export const placesAny = (c) => JSON.stringify([c.anatomy, (c.variants || []).map((v) => [v.add, v.set])]).includes('"instance"') || /"[^"]*component":/.test(JSON.stringify(c.variants || []));
 /* The hooks one component `c` of `library` sets on what it places, each as the component that reads it does:
    ['part', folder, key, property] for a part's own property (['place', …] for a placed instance's, read only where the
    component placing it writes that property: pathsOf), and ['forward', folder, key, property, rest] for a
@@ -2598,6 +2599,8 @@ export function edgeHooks(library, settingsOf = null, demands = null) {
   return done;
 }
 
+/* The sheet and the tokens it could not name ({ css, missing }): said at the top of the sheet, where its other gaps
+   are, and by the command, which fails on them. */
 export function sheetAndGaps(c, folder, opts = {}) {
   const { out, missing } = withTokenNames(c, opts.settings, () => sheetOf(c, folder, opts));
   if (!missing.size) return { css: out, missing };
