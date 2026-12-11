@@ -255,6 +255,29 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
   const flip = toCss({ contract: 1, component: 'Tag', props: { size: { type: 'enum', values: ['m', 'l'], default: 'm' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 12/18 regular Glyphic Sans', hangingPunctuation: true } }, variants: [{ when: { size: 'l' }, set: { 'label.hangingPunctuation': null } }] }, 'tag', { naming: { kind: 'class', prefix: '', part: '__' } });
   // covers to-code: hanging-punctuation
   ok('…and a variant that only turns it off leaves no empty rule', /@supports \(hanging-punctuation: (unset|none)\)/.test(flip) && !/\{\s*\}/.test(flip), flip); }
+// 2026-12-11 (S2 F19): a text drawn one block per paragraph (rules.mjs splitsParagraphs) is a grid whose row gap is
+// its paragraph spacing, at every combination that spaces it (a message's title only at hover); its list spacing is said
+// unwritten, as the snapshot records no list to space; a text spaced nowhere stays as it was
+{ const lozenge = { contract: 1, component: 'Para tag', props: { label: { type: 'string', default: 'Label', figma: 'Label', sets: ['label'] } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: '{label}', width: 'hug', height: 'hug', autoResize: 'width_and_height', typography: 'literal 11/16 bold Glyphic Sans', paragraphSpacing: 8, listSpacing: 8 } }, variants: [] };
+  const message = { contract: 1, component: 'Para message', props: { title: { type: 'string', default: 'Title', figma: 'Title', sets: ['title'] }, state: { type: 'enum', values: ['default', 'hover'], default: 'default', figma: 'State' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 } }, title: { kind: 'text', parent: 'root', content: '{title}', width: 'hug', height: 'hug', typography: 'literal 14/20 medium Glyphic Sans' } },
+    variants: [{ when: { state: 'hover' }, set: { 'title.paragraphSpacing': 12, 'title.listSpacing': 12 } }] };
+  const naming = { naming: { kind: 'class', prefix: '', part: '__' } };
+  const a = toCss(lozenge, 'para-tag', naming), b = toCss(message, 'para-message', naming);
+  const rule = (css, sel) => (new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css) || [])[1] || '';
+  const has = ':has(> [data-paragraph])';
+  const base = rule(b, `.para-message > .para-message__title${has}`), hover = (/\.para-message:where\([^{]*hover[^{]*\) > \.para-message__title:has\(> \[data-paragraph\]\) \{([^}]*)\}/.exec(b) || [])[1] || '';
+  // covers to-code: paragraph-spacing
+  ok('…set only where the text holds the blocks: its own rule, for markup whose words are one run, unchanged', !/display|row-gap/.test(rule(a, '.para-tag > .para-tag__label')) && !/display|row-gap/.test(rule(b, '.para-message > .para-message__title')), a + b);
+  // covers to-code: paragraph-spacing
+  ok('a text drawn one block per paragraph is a grid, its paragraph spacing the row gap', /display: grid;/.test(rule(a, `.para-tag > .para-tag__label${has}`)) && /row-gap: 0\.5rem;/.test(rule(a, `.para-tag > .para-tag__label${has}`)), a);
+  // covers to-code: paragraph-spacing
+  ok('…a grid at every state, spaced only where the design spaces it', /display: grid;/.test(base) && !/row-gap/.test(base) && /row-gap: 0\.75rem;/.test(hover), b);
+  // covers to-code: list-spacing
+  ok('…its list spacing said unwritten, the snapshot recording no list', /Not written[^\n]*listSpacing[^\n]*label/.test(a) && /Not written[^\n]*listSpacing[^\n]*title/.test(b), a + b);
+  const plain = toCss({ ...lozenge, anatomy: { ...lozenge.anatomy, label: { ...lozenge.anatomy.label, paragraphSpacing: undefined, listSpacing: undefined } } }, 'para-tag', naming);
+  ok('…and a text spaced nowhere is no grid', !/display: grid/.test(plain), plain); }
 // 2026-11-22: a text with no style, its values known (snapshot 0.82.0 on), is written as values, never a var() no token
 // defines; its spacing, case and decoration too, which css.mjs left unread
 { const r = declarations({ kind: 'text', typography: 'literal 12/18 semibold italic Glyphic Sans', letterSpacing: 0.16, textCase: 'upper', textDecoration: 'underline' }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] });

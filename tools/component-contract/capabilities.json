@@ -1470,9 +1470,9 @@
   "family": "text",
   "id": "paragraph-spacing",
   "figma": "paragraphSpacing",
-  "css": "margin-block between <p>",
+  "css": "row-gap of a grid of one block per paragraph",
   "relation": "synonym",
-  "note": "Variable-bindable. (CSS side unverified: MDN page not read)",
+  "note": "Variable-bindable. The toolkit draws a spaced text's words one block per paragraph (data-paragraph) and writes the spacing as the row gap of the grid they make, under :has(> [data-paragraph]), so a text of one run is untouched.",
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/ https://developers.figma.com/docs/plugins/api/VariableBindableTextField/"
  },
  {
@@ -1490,7 +1490,7 @@
   "figma": "listSpacing; setRangeListOptions",
   "css": "<ul>/<ol> + li margin",
   "relation": "synonym",
-  "note": " (CSS side unverified: MDN page not read)",
+  "note": "Not written: the snapshot's walk records no list formatting (setRangeListOptions), so no list is drawn to space; to-code says it unwritten.",
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/"
  },
  {

@@ -41,6 +41,24 @@ export const noPaintEither = (a, b) => (a === CLEARED && b == null) || (a == nul
    There the spacing draws nothing in Figma or any page: no CSS spaces the lines of one element, and markup that sets
    p + p needs a second paragraph. eval.mjs COMPLEMENT holds a reading's copy of it there; from-code takes it so. */
 export const PARAGRAPH_SPACING = ['paragraphSpacing', 'listSpacing'];
+/* Where a text's words start a new paragraph, as Figma breaks them (a line break inside one, Figma's U+2028, does not):
+   the one splitter every renderer writes (to-markup), as a regular expression's source. */
+export const PARAGRAPH_BREAK = /\r\n|\r|\n|\u2029/;
+/* Whether a text part is drawn one block per paragraph (to-markup's data-paragraph, css.mjs's grid whose row gap is the
+   spacing, from-code's read of it): where any form the contract draws it in (its own, a variant's addition, a variant's
+   set) spaces its paragraphs, none cuts it to lines (an ellipsis and a line clamp need one run), and its words are not
+   one paragraph of its own in every form (oneParagraph: nothing to space, eval's COMPLEMENT). */
+export function splitsParagraphs(c, id) {
+  const base = [(c.anatomy || {})[id], ...(c.variants || []).map((v) => (v.add || {})[id])].filter(Boolean);
+  if (!base.length || base[0].kind !== 'text') return false;
+  const forms = [...base];
+  for (const v of c.variants || []) {
+    const mine = Object.entries(v.set || {}).filter(([k]) => k.startsWith(`${id}.`) && !k.slice(id.length + 1).includes('.'));
+    if (mine.length) for (const b of base) forms.push({ ...b, ...Object.fromEntries(mine.map(([k, x]) => [k.slice(id.length + 1), x])) });
+  }
+  const spaced = (v) => (typeof v === 'number' ? v > 0 : v != null);
+  return forms.some((e) => spaced(e.paragraphSpacing)) && !forms.some((e) => e.maxLines || e.truncate) && !forms.every(oneParagraph);
+}
 export const oneParagraph = (e) => !!e && e.kind === 'text' && typeof e.content === 'string' && !/^\{.+\}$/.test(e.content) && !/[\n\u2028\u2029]/.test(e.content);
 
 /* Unclipped: an instance, or a layer kept inside one, that does not clip where its component's root (or part) does says

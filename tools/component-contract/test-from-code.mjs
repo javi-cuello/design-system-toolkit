@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer } from './from-code.mjs';
+import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -3418,6 +3418,37 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const hung = types.map((t) => typedText(t).fields.hangingPunctuation === true);
       // covers from-code: hanging-punctuation
       ok('hanging punctuation reads back from Chrome by the sheet\'s feature test of it: on the text it selects, not on one it does not, nor where a later one sets it back', JSON.stringify(hung) === '[true,false,false]', JSON.stringify(types));
+    } finally { await browser.close(); }
+  }
+}
+// 2026-12-11 (S2 F19): words drawn one block per paragraph go round: their words are the paragraphs joined by a newline
+// (wordsAsDrawn), and the spacing between them is read off the grid's row gap (textTypeOf), even where one paragraph is
+// drawn; a text of one run, or a grid of no gap, reads none
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  const { toCss } = await import('./to-code.mjs');
+  const { weightName } = await import('../parity/values.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read paragraphs in (none found: install Chrome, the one browser these tests use)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const WEIGHT = Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)]));
+      const css = toCss({ contract: 1, component: 'Para tag', props: { label: { type: 'string', default: 'Label', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: '{label}', width: 'hug', height: 'hug', autoResize: 'width_and_height', typography: 'literal 11/16 bold Glyphic Sans', paragraphSpacing: 8 } }, variants: [] }, 'para-tag', { naming: { kind: 'class', prefix: '', part: '__' } });
+      const p = (w) => `<span data-paragraph>${w}</span>`;
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><span class="para-tag"><span class="para-tag__label" data-t>${p('a  b')}${p('c')}</span></span><span class="para-tag"><span class="para-tag__label" data-t>${p('one')}</span></span><span data-t>a b</span><span style="display: grid" data-t>${p('x')}</span>` });
+      const got = await call(tab, ([src, wsrc, W]) => { const typeOf = new Function(`return ${src}`)(), [wordsOf, nodes] = new Function(`return ${wsrc}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => [wordsOf(n, getComputedStyle(n), nodes), typeOf(n, getComputedStyle(n), W)]); }, [textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, WEIGHT]);
+      const read = got.map(([w, t]) => [w, typedText(t).fields.paragraphSpacing ?? null]);
+      // covers from-code: paragraph-spacing
+      ok('words drawn one block per paragraph read back as paragraphs joined by a newline, each collapsed as drawn, and their spacing off the row gap, one paragraph or two; one run, or no gap, none',
+        JSON.stringify(read) === JSON.stringify([['a b\nc', 8], ['one', 8], ['a b', null], ['x', null]]), JSON.stringify(read));
+      // (and markup written by hand, its words one run, renders under the sheet as under one with no paragraph spacing:
+      // every computed property of the text and its box alike)
+      const handSheet = (spacing) => toCss({ contract: 1, component: 'Para tag', props: { label: { type: 'string', default: 'Label', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: '{label}', width: 'hug', height: 'hug', autoResize: 'width_and_height', typography: 'literal 11/16 bold Glyphic Sans', ...(spacing && { paragraphSpacing: 8, listSpacing: 8 }) } }, variants: [] }, 'para-tag', { naming: { kind: 'class', prefix: '', part: '__' } });
+      const hand = async (sheet) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${sheet}</style><span class="para-tag"><span class="para-tag__label">Two words</span></span>` }); return call(tab, () => { const n = document.querySelector('.para-tag__label'), s = getComputedStyle(n), r = n.getBoundingClientRect(); return JSON.stringify([[...s].map((p) => [p, s.getPropertyValue(p)]), [r.width, r.height]]); }, []); };
+      const [spaced, unspaced] = [await hand(handSheet(true)), await hand(handSheet(false))];
+      // covers from-code: paragraph-spacing
+      ok('markup written by hand, its words one run, renders under a sheet that spaces paragraphs exactly as under one that does not', spaced === unspaced && spaced.length > 100, handSheet(true));
     } finally { await browser.close(); }
   }
 }

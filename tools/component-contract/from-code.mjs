@@ -256,9 +256,11 @@ export function turnOf(n, style) {
 /* The nodes an element's own words are in: its children, but for a span of words its state shows (to-markup's
    data-words, one per pointer state whose words differ), whose children stand in its place, and one hidden (by the sheet
    at the state the page is in, else by its hidden attribute), which draws nothing. Shared by wordsRect and wordsAsDrawn; runs in the page (passed as source), where they are handed it. */
-export function wordNodes(n) {
+export function wordNodes(n, whole = false) {
   const shown = (x) => x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-words') && (typeof getComputedStyle === 'function' ? getComputedStyle(x).display !== 'none' : !x.hidden);
-  return [...n.childNodes].flatMap((x) => (shown(x) ? [...x.childNodes] : x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-words') ? [] : [x]));
+  const own = [...n.childNodes].flatMap((x) => (shown(x) ? [...x.childNodes] : x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-words') ? [] : [x]));
+  // (and words drawn one block per paragraph, to-markup's data-paragraph: each block's own, unless asked for the blocks whole)
+  return whole ? own : own.flatMap((x) => (x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-paragraph') ? [...x.childNodes] : [x]));
 }
 
 /* The boxes a box's own words take on the page: each text node's box, run by run, by `range` (a DOM Range), each
@@ -307,6 +309,10 @@ export function stackOf(n, style, liftsAlone, boxes) {
    white-space-collapse where computed, else white-space (an older browser). Runs in the page (passed as source);
    tested by test-from-code.mjs. */
 export function wordsAsDrawn(n, s, nodes = wordNodes) {
+  // (words drawn one block per paragraph, to-markup's data-paragraph: each block's words as it draws them, a newline
+  // between, as Figma holds a text's paragraphs)
+  const blocks = nodes(n, true).filter((x) => x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-paragraph'));
+  if (blocks.length) return blocks.map((b) => wordsAsDrawn(b, getComputedStyle(b), nodes)).join('\n');
   const texts = nodes(n).filter((x) => x.nodeType === 3).map((x) => x.textContent);
   const collapse = s.whiteSpaceCollapse || ({ pre: 'preserve', 'pre-wrap': 'preserve', 'break-spaces': 'break-spaces', 'pre-line': 'preserve-breaks' })[s.whiteSpace] || 'collapse';
   const kept = collapse === 'preserve' || collapse === 'break-spaces';
@@ -1364,6 +1370,11 @@ export function textTypeOf(n, s, WEIGHT) {
     for (const sh of n.ownerDocument.styleSheets) { try { visit(sh.cssRules); } catch { /* another origin's */ } }
   }
   if (hang && !/^(none|unset|initial|revert|revert-layer|inherit)$/.test(hang)) (face || (face = {})).hangingPunctuation = true;
+  // (the spacing between words drawn one block per paragraph, to-markup's data-paragraph: the row gap of the grid they
+  // are laid out in, css.mjs's, which it computes whatever its paragraphs, one or several)
+  const blocks = [...n.children].flatMap((x) => (x.hasAttribute('data-words') ? [...x.children] : [x])).some((x) => x.hasAttribute('data-paragraph'));
+  const gap = /grid/.test(s.display) && blocks ? px(s.rowGap) : 0;
+  if (gap > 0) (face || (face = {})).paragraphSpacing = gap;
   return { size: px(s.fontSize), lineHeight: px(s.lineHeight), weight: WEIGHT[s.fontWeight] ?? String(s.fontWeight), italic: s.fontStyle !== 'normal', family: s.fontFamily, own: { 'letter-spacing': s.letterSpacing, 'text-transform': s.textTransform, 'font-variant-caps': s.fontVariantCaps, 'text-decoration-line': [...lines].join(' ') || 'none' }, ...(face && { face }) };
 }
 
@@ -4482,7 +4493,7 @@ async function main() {
           const fills = inside && n.getAttribute('data-slot');
           // (or a box that only wraps one svg and names it, an icon component's host around its inlined glyph: glyphBox)
           const boxGlyph = glyphBox(n, (named.find((x) => x[1] === n.getAttribute('data-figma-id')) || [])[2] || null);
-          const kind = filled || fills ? 'slot' : tag === 'svg' || boxGlyph || (n.hasAttribute('data-icon') && !n.children.length && !n.textContent.trim()) ? 'graphic' : text && [...n.children].every((x) => x.hasAttribute('data-words')) && (entryEl || !n.hasAttribute('data-figma-text')) ? 'text' : 'container';
+          const kind = filled || fills ? 'slot' : tag === 'svg' || boxGlyph || (n.hasAttribute('data-icon') && !n.children.length && !n.textContent.trim()) ? 'graphic' : text && [...n.children].every((x) => x.hasAttribute('data-words') || x.hasAttribute('data-paragraph')) && (entryEl || !n.hasAttribute('data-figma-text')) ? 'text' : 'container';
           // the design's own name for a layer whose name its id does not give back, where the markup carries it (to-markup's data-figma-name)
           // (inside a placed component, the design's for the layer the mapping places there: nameInside)
           const figmaName = nameInside(inside, n.getAttribute('data-figma-id'), n.getAttribute('data-figma-name'), designNames);

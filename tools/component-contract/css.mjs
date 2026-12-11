@@ -86,7 +86,7 @@ export function strokeChannel(e) {
 export const outlineOf = (e) => ({ dashed: 'stroke', outline: 'stroke', inset: 'transparent', split: 'transparent', shadow: 'transparent' })[strokeChannel(e)] || null;
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
-export function declarations(e, { root = false, holds = false, row = true, wrap = false, flow = false, anchors = false, box = null, pull = null, words = null } = {}, names) {
+export function declarations(e, { root = false, holds = false, row = true, wrap = false, flow = false, anchors = false, box = null, pull = null, words = null, paragraphs = false } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero;
@@ -386,6 +386,15 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   // spacing between paragraphs on words that are one paragraph draws nothing: taken, nothing written (rules.mjs
   // oneParagraph); on words of several, no CSS spaces one element's lines, so it stays said unwritten
   if (oneParagraph(e)) for (const k of PARAGRAPH_SPACING) take(k);
+  // words drawn one block per paragraph (`paragraphs`, rules.mjs splitsParagraphs: to-markup's data-paragraph) are a grid
+  // of them, the spacing its row gap, where the design spaces them (from-code reads it back off the gap, which a grid
+  // computes whatever its paragraphs); a list's spacing has no list to space, as the snapshot records no list formatting
+  else if (paragraphs) {
+    put('display', 'grid');
+    const g = take('paragraphSpacing');
+    if (g != null) put('row-gap', len(g), literal(g));
+    if (take('listSpacing') != null) unread.push('listSpacing (no list to space: the snapshot records no list formatting)');
+  }
   if (own) for (const [p, v] of UNSAID) if (!decls.some(([q]) => q === p)) put(p, v);
   // the alignment, start too: text-align is inherited, so one left out takes its host's (a <button> centres its
   // words), and the text reads as aligned where the design says it is not (2026-12-10: every label in a <button>)

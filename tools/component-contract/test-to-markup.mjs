@@ -1832,4 +1832,34 @@ else {
   const hidden = (x) => /"aria-hidden": "true"/.test(sepOf(toElement(x, 'field', { naming: ELEMENT, library: {} })));
   ok('…nor one holding a slot, nor one some combination draws as an empty frame with no layout', !hidden(field('slot')) && !hidden(emptied)); }
 
+// 2026-12-11 (S2 F19): a words prop's value on a text the design spaces between paragraphs is drawn one block per
+// paragraph (data-paragraph), by every renderer alike, so a newline in it starts a paragraph the sheet spaces, never
+// collapsed: a lozenge's {label} spaced in its base, a message's {title} spaced only at a state; a text spaced nowhere,
+// or one paragraph of its own words, stays one run
+{ const lozenge = { contract: 1, component: 'Para tag', props: { label: { type: 'string', default: 'Label', figma: 'Label', sets: ['label'] } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: '{label}', width: 'hug', height: 'hug', autoResize: 'width_and_height', paragraphSpacing: 8, listSpacing: 8 } }, variants: [] };
+  const message = { contract: 1, component: 'Para message', props: { title: { type: 'string', default: 'Title', figma: 'Title', sets: ['title'] }, state: { type: 'enum', values: ['default', 'hover'], default: 'default', figma: 'State' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 } }, title: { kind: 'text', parent: 'root', content: '{title}', width: 'hug', height: 'hug' } },
+    variants: [{ when: { state: 'hover' }, set: { 'title.paragraphSpacing': 12, 'title.listSpacing': 12 } }] };
+  const plain = { ...lozenge, component: 'Para plain', anatomy: { ...lozenge.anatomy, label: { ...lozenge.anatomy.label, paragraphSpacing: undefined, listSpacing: undefined } } };
+  const own = { ...lozenge, component: 'Para own', props: {}, anatomy: { ...lozenge.anatomy, label: { ...lozenge.anatomy.label, content: 'Hi' } } };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'para-'));
+  globalThis.document = { createElement: tinyElement };
+  const drawn = async (c, folder, props) => { const d = fs.mkdtempSync(path.join(dir, 'v')); fs.writeFileSync(path.join(d, 'dom.js'), DOM); fs.mkdirSync(path.join(d, folder)); fs.writeFileSync(path.join(d, folder, `${folder}.js`), toElement(c, folder, { naming: ELEMENT, library: {} })); const m = await import(path.join(d, folder, `${folder}.js`)); return Object.values(m).find((f) => typeof f === 'function' && /^render/.test(f.name))(props); };
+  const words = (root) => { const t = root.children.find((k) => k.attrs['data-part'] === 'label' || k.attrs['data-part'] === 'title'); return t.kids.map((k) => (typeof k === 'string' ? k : `[${k.attrs['data-paragraph'] !== undefined ? 'p' : k.tag}:${k.kids.join('')}]`)).join(''); };
+  const got = [await drawn(lozenge, 'para-tag', { label: 'a\nb' }), await drawn(message, 'para-message', { titleOption: 'a\r\nb', state: 'hover' }), await drawn(message, 'para-message', { titleOption: 'one' }), await drawn(plain, 'para-plain', { label: 'a\nb' }), await drawn(own, 'para-own', {})].map(words);
+  delete globalThis.document; fs.rmSync(dir, { recursive: true, force: true });
+  ok('web component: a words prop on a spaced text is one block per paragraph, at every state, one paragraph one block; unspaced or its own one paragraph, one run',
+    JSON.stringify(got) === JSON.stringify(['[p:a][p:b]', '[p:a][p:b]', '[p:one]', 'a\nb', 'Hi']), JSON.stringify(got));
+  const react = toReact(lozenge, 'para-tag', { naming: CLASS, library: {}, stylesheet: '../styles/para-tag.css' });
+  ok('React: the same split, each paragraph a keyed span', /\{String\(label \?\? ''\)\.split\(\/\\r\\n\|\\r\|\\n\|\\u2029\/\)\.map\(\(p, i\) => <span key=\{i\} data-paragraph="">\{p\}<\/span>\)\}/.test(react) && !/data-paragraph/.test(toReact(plain, 'para-plain', { naming: CLASS, library: {}, stylesheet: '../styles/para-plain.css' })), react);
+  if (hasPhp) {
+    const d = snippets([['para-tag', lozenge], ['para-message', message]]);
+    try {
+      const [a, b, c] = render(d, [['para-tag', { label: 'a\nb' }], ['para-message', { titleOption: 'x<y\r\nz', state: 'hover' }], ['para-tag', {}]]);
+      ok('Kirby: the same split, each paragraph escaped', lints(path.join(d, 'para-tag', 'para-tag.php')) && /<span data-paragraph>a<\/span><span data-paragraph>b<\/span>/.test(a) && /<span data-paragraph>x&lt;y<\/span><span data-paragraph>z<\/span>/.test(b) && /<span data-paragraph>Label<\/span>/.test(c), JSON.stringify([a, b, c]));
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  }
+}
+
 console.log(`${n} passed`);
