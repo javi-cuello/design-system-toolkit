@@ -21,6 +21,7 @@ import { rulesOf, combinations, selfCheck, HOUSE } from './to-code.mjs';
 
 const require = createRequire(import.meta.url);
 const projects = require('../snapshot/projects.cjs');
+// chosen 2026-12-11: the largest component whose every combination a rebuild check walks in seconds; a larger one is sampled by the round trip, not here
 const EACH_MAX = 256;
 const said = (list) => new Set(list.map((o) => JSON.stringify([o.when, o.part, o.property, o.want, o.got, o.except || null])));
 
