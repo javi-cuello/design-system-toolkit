@@ -59,6 +59,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { isColourFunction } from '../shared/colour.js';
 import { execFileSync, execFile, spawnSync, spawn as spawnChild } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -229,7 +230,7 @@ export function causes(rows, combinations) {
    guesses (`assist`) is: exact only where every blocker is an entry, as mechanismEntries makes it, ranked
    by finishes, then finishesSame, then components, then rows, as the goal counts components, not rows. `by` is
    { component: entries }. */
-const shapeOf = (v) => (v == null ? 'none' : Array.isArray(v) ? 'array' : typeof v === 'object' ? (v.kind ? `el:${v.kind}` : 'obj') : typeof v === 'number' ? 'num' : typeof v === 'string' ? (v.includes('/') ? 'token' : 'word') : typeof v);
+const shapeOf = (v) => (v == null ? 'none' : Array.isArray(v) ? 'array' : typeof v === 'object' ? (v.kind ? `el:${v.kind}` : 'obj') : typeof v === 'number' ? 'num' : typeof v === 'string' ? (v.includes('/') && !isColourFunction(v) ? 'token' : 'word') : typeof v);
 const mechanismOf = (r) => {
   if (r.mechanism) return r.mechanism;
   const last = r.at.split('/').pop();

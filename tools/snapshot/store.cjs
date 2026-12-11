@@ -20,6 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const { compact, resolve, slug, layerPaths, versionLess } = require('./spec.cjs');
+const { isColourFunction } = require('../shared/colour.js');
 const payload = require('./payload.cjs');
 const contract = require('../component-contract/derive.cjs');
 const { compareNames } = require('../shared/output.mjs');
@@ -1809,8 +1810,8 @@ function writeScreens(p, P, { now = new Date(), version, states = [], ids: route
     const stale = new Map();
     const bound = (n, id) => {
       const names = [...['fills', 'strokes'].flatMap((k) => n[k] || []), ...Object.values(n.bindings || {}).flat()];
-      // a raw colour with an alpha, rgb(r g b / a), carries a slash too
-      for (const v of names) if (typeof v === 'string' && v.includes('/') && !v.startsWith('rgb(') && !known.has(v)) (stale.get(v) || stale.set(v, new Set()).get(v)).add(id);
+      // a raw colour with an alpha, rgb(r g b / a), carries a slash too (colour.js isColourFunction)
+      for (const v of names) if (typeof v === 'string' && v.includes('/') && !isColourFunction(v) && !known.has(v)) (stale.get(v) || stale.set(v, new Set()).get(v)).add(id);
       (n.children || []).forEach((c) => bound(c, id));
     };
     for (const [s, id] of ids) bound(s.tree, id);

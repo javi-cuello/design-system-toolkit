@@ -30,4 +30,7 @@ for (const [f, names] of Object.entries(COPIES)) for (const name of names)
 // and no other linearisation is written beside them
 for (const f of Object.keys(COPIES))
   ok(`${f} linearises only through its copy`, (src(f).match(/<= 0\.04045|<=0\.0392|<= 0\.03928/g) || []).length === 1);
+{ const { isColourFunction } = await import('./colour.js');
+  ok('a CSS colour function is a colour, its "/" an alpha; a token name with a slash is not one', ['rgb(0 0 0 / 0.5)', 'rgba(0 0 0 / 50%)', 'HSL(0 0% 0% / .5)', 'hwb(0 0% 0% / 0.5)', 'lab(50% 0 0 / 0.5)', 'lch(50% 0 0 / 0.5)', 'oklab(0.5 0 0 / 0.5)', 'oklch(0.5 0 0 / 0.5)', 'color(srgb 0 0 0 / 0.5)', ' rgb(0 0 0 / 0.5)'].every(isColourFunction)
+    && !['Colour/Primary', 'Colour/rgb(1)', 'Color/Background', 'colorful/x', null, 3].some(isColourFunction)); }
 console.log(`\n${n} passed`);

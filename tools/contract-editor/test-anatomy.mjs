@@ -95,6 +95,7 @@ ok('a field offers the token groups the library uses for it, and everything wher
   // a border's width per side counts as the library's use of its stroke widths
   assert.deepEqual(usedGroups([{ anatomy: { root: { border: { color: 'Colour/Stroke/x', width: ['Stroke/1', 'Stroke/1', 'Stroke/0', 'Stroke/1'] } } } }]).strokeWidth, ['Stroke']);
   assert.equal(forField(lengths, ['Nothing/here']).length, 3, 'a guess that matches nothing offers everything');
+  assert.deepEqual(usedGroups([{ anatomy: { root: { background: 'rgb(0 0 0 / 0.5)' } } }]).background, [], 'a raw colour with an alpha is no token family');
   assert.deepEqual(forField([{ name: 'Palette/Amber/1' }, { name: 'Colour/Text/y' }, { name: 'Colour/Fill/z' }], uses.background).map((t) => t.name), ['Colour/Fill/z'], 'primitives and text colours a fill never uses are left out');
 });
 

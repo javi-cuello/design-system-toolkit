@@ -42,6 +42,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { isColourFunction } from '../shared/colour.js';
 import { fileURLToPath } from 'node:url';
 import { outlineDrawn } from '../shared/outline.mjs';
 // (the outline a style paints, one rule with the parity probe's: passed into the page as source below)
@@ -2520,7 +2521,7 @@ const seeThroughIn = (value, t) => seeThrough(value(t));
 /* Whether a name is a token: by its path, or, at the top of its collection (no group, so no slash: a radius named None),
    by having a value, as a word (mixed, hug) has none. `value` a token's value by its name (the name itself, or
    undefined, where it is none). One test for every reader here. */
-const isToken = (t, value) => typeof t === 'string' && (t.includes('/') || ![undefined, t].includes(value(t)));
+const isToken = (t, value) => typeof t === 'string' && ((t.includes('/') && !isColourFunction(t)) || ![undefined, t].includes(value(t)));
 
 /* Whether a placed component draws a picture of its own at an instance's props (`w`, Figma's names) whatever its props
    the instance leaves unsaid: an image fill on its root or a part there, or inside a component it places (`mainOf`),
@@ -2864,12 +2865,14 @@ export function addedIn(c, mainOf) {
 export function asFigma(contract, { axisOrder = [], foreign = new Set(), added = new Set() } = {}) {
   const renamed = [];
   const props = {}, valueMap = {}, joined = [];
-  const tokensOf = (anatomy) => Object.values(anatomy).flatMap((e) => [e.background, e.color].filter((t) => typeof t === 'string' && t.includes('/')));
+  // (a raw colour with an alpha carries a slash too: no token, colour.js isColourFunction)
+  const tokenish = (t) => typeof t === 'string' && t.includes('/') && !isColourFunction(t);
+  const tokensOf = (anatomy) => Object.values(anatomy).flatMap((e) => [e.background, e.color].filter(tokenish));
   for (const [k, p] of Object.entries(contract.props)) {
     // one that took the design's name (and so its values) keeps them: the token words are the code's guess at them
     if (p.type === 'enum' && p.role !== 'interaction' && !p.figma) {
       // each value's tokens: the default's from the anatomy, the others' from what their layer sets
-      const of = (v) => (v === p.default ? tokensOf(contract.anatomy) : contract.variants.filter((x) => Object.keys(x.when).length === 1 && x.when[k] === v).flatMap((x) => Object.values(x.set || {}).filter((t) => typeof t === 'string' && t.includes('/'))));
+      const of = (v) => (v === p.default ? tokensOf(contract.anatomy) : contract.variants.filter((x) => Object.keys(x.when).length === 1 && x.when[k] === v).flatMap((x) => Object.values(x.set || {}).filter(tokenish)));
       const segs = Object.fromEntries(p.values.map((v) => [v, of(v)]));
       const common = Object.fromEntries(p.values.map((v) => [v, segs[v].length ? segs[v].map((t) => new Set(t.split('/'))).reduce((a, b) => new Set([...a].filter((x) => b.has(x)))) : new Set()]));
       const own = Object.fromEntries(p.values.map((v) => [v, [...common[v]].filter((x) => p.values.filter((u) => u !== v).every((u) => !common[u].has(x)))]));

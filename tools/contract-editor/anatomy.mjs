@@ -14,6 +14,7 @@ import { partName, propKey } from '../component-contract/layers.mjs';
 import { declarations, holds } from '../component-contract/css.mjs';
 import { fillCss, rawColour, belowZero } from '../component-contract/rules.mjs';
 import { figmaWeight } from '../parity/values.mjs';
+import { isColourFunction } from '../shared/colour.js';
 
 export const KINDS = [
   ['container', 'Container'],
@@ -284,7 +285,7 @@ const family = (name) => { const s = name.split('/'); return s.slice(0, s.length
 export function usedGroups(contracts = []) {
   const out = { gap: new Set(), padding: new Set(), radius: new Set(), background: new Set(), color: new Set(), fill: new Set(), stroke: new Set(), strokeWidth: new Set() };
   // a token's family is its first two segments (Colour/Text), or its first where it has no more
-  const note = (field, v) => { if (typeof v === 'string' && v.includes('/')) out[field].add(family(v)); };
+  const note = (field, v) => { if (typeof v === 'string' && v.includes('/') && !isColourFunction(v)) out[field].add(family(v)); };
   for (const c of contracts) for (const e of Object.values((c && c.anatomy) || {})) {
     if (e.layout) { note('gap', e.layout.gap); for (const v of Object.values(e.layout.padding || {})) note('padding', v); }
     note('radius', e.radius);

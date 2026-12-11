@@ -50,6 +50,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 import { lookupFigma, unreadVars, lookupOverRest } from './rest-lookup.mjs';
+import { COLOUR_FUNCTION } from '../shared/colour.js';
 
 import { realpathSync } from 'node:fs';
 const req = createRequire(import.meta.url);
@@ -1333,7 +1334,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const names = new Set();
   // (and the variables the library's set binds its stroke's weight to, setStroke's `bound`)
   for (const t of ((P.setSize || {}).stroke || {}).bound || []) if (typeof t === 'string') names.add(t);
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && (t.includes('/') || (K.vars && t in K.vars))) names.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && ((t.includes('/') && !COLOUR_FUNCTION.test(t)) || (K.vars && t in K.vars))) names.add(t);
   // in the library's own file, each variable its own component binds, by name: the one to draw with, over the snapshot's
   // key, which can name another variable of that name (two collections of one name, from two copies of a library)
   // and, where it is hidden from publishing, one no import reaches
@@ -1506,7 +1507,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   await Promise.all(Object.entries(K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await Promise.race([own(key, () => importVar(key)).catch(() => null), __after(8000).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
   let held = null;
   // (a part that binds the name from several collections (a list) cannot say which field took which: bound by its name, said)
-  const V = async (n) => { if (typeof n !== 'string' || !(n.includes('/') || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); else if (copyNote.has(n)) missing.add(copyNote.get(n)); return vars[n] || null; };
+  const V = async (n) => { if (typeof n !== 'string' || !((n.includes('/') && !COLOUR_FUNCTION.test(n)) || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); else if (copyNote.has(n)) missing.add(copyNote.get(n)); return vars[n] || null; };
   // a layer's variable modes, set on every collection of its axis (K.modes: { axis: [{ collection, key, names }] },
   // `key` one variable of that collection, imported to reach it; `names` its modes by the contract's spelling)
   const cols = {};
@@ -3143,6 +3144,7 @@ ${pairProps.toString()}
 const styleIdsOf = ${styleIdsOf.toString()};
 const DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};
 const drawnPageOf = ${drawnPageOf.toString()};
+const COLOUR_FUNCTION = ${COLOUR_FUNCTION};
 const clearedLook = ${clearedLook.toString()};
 const faceFor = ${faceFor.toString()};
 const blendLook = ${blendLook.toString()};
@@ -3156,8 +3158,11 @@ let __res; try { __res = await (${RUNTIME.toString()})(P, ${JSON.stringify(K)}${
 
 /* The names a plan needs keys for: its text styles and icons. */
 /* A value names a variable where it has a group (Colour/Primary) or is one of the project's variables by name (a
-   library whose variables sit at the top of their collection: "layer-hover (contextual)"); anything else is a literal. */
-export const varNamer = (names = []) => { const known = new Set(names); return (t) => typeof t === 'string' && (t.includes('/') || known.has(t)); };
+   library whose variables sit at the top of their collection: "layer-hover (contextual)"); anything else is a literal,
+   a CSS colour function among them, whose "/" is its alpha. */
+// (a CSS colour function's "/" sets its alpha: rgb(0 0 0 / 0.5) is a colour, never a group, 2026-12-11; the drawing's
+// RUNTIME is given it too, so the plugin code takes a value for a variable by the same rule)
+export const varNamer = (names = []) => { const known = new Set(names); return (t) => typeof t === 'string' && (known.has(t) || (t.includes('/') && !COLOUR_FUNCTION.test(t))); };
 
 /* A colour style or stroke a placed instance clears (`none`, rules.mjs CLEARED, passed as `cleared`): its strokes emptied
    here; `detach` where it holds a style still, which the drawing detaches with the other styles at the end; `handled`, the

@@ -351,6 +351,8 @@ ok("in the house's conventions: an enum named and valued by its tokens' words, a
   && shaped.contract.props.icon.type === 'boolean' && shaped.contract.props.icon.default === true && shaped.contract.props.iconSwap.figma === 'Icon swap'
   && shaped.contract.props.showAvatar.figma === 'Show avatar' && Object.keys(shaped.contract.props).at(-1) === 'feedback'
   && shaped.renamed.includes('variant positive → Feedback success'));
+// (a raw colour with an alpha, rgb(r g b / a), is no token: its pieces never vote on an enum's words)
+ok('an enum valued by its tokens\' words where one value also paints a raw colour with an alpha', asFigma({ ...code, variants: code.variants.map((v) => (v.when.variant === 'neutral' ? { ...v, set: { ...v.set, 'icon.color': 'rgb(0 0 0 / 0.5)' } } : v)) }, ORDER).contract.props.feedback?.figma === 'Feedback');
 { const read = (empty, def) => asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, default: def, empty } }, variants: [{ when: { iconName: 'blank' }, remove: ['icon'] }, { when: { iconName: 'none' }, set: { 'label.order': 0 } }] }, ORDER).contract;
   const warn = console.warn, heard = []; console.warn = (l) => heard.push(String(l));
   const r = read(['blank'], 'none');

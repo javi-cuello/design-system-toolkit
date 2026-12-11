@@ -2282,6 +2282,13 @@ delete globalThis.figma;
     && needs({ variants: [{ anatomy: { root: { background: 'layer-hover (contextual)' } } }] }, varNamer(['layer-hover (contextual)'])).vars.includes('layer-hover (contextual)')
     && await (async () => { const r = await drawnOffline(bare({ b: { kind: 'container', parent: 'root', background: 'layer-hover (contextual)' }, c: { kind: 'container', parent: 'root', background: '#808080' } }), { vars: { 'layer-hover (contextual)': 'k-lh' } }, { names: { 'k-lh': 'layer-hover (contextual)' } });
       return r.at('B').fills[0].boundVariables.color === 'var layer-hover (contextual)' && !r.at('C').fills[0].boundVariables; })());
+  // (2026-12-11: photo-upload-preview-item's scrim, rgb(0 0 0 / 0.5), was wanted from the library as a variable by its "/")
+  ok('a raw colour in a CSS colour function, its alpha after a "/", is a literal, never a variable; a name the tokens hold stays one',
+    (() => { const v = varNamer(['Colour/Primary']); return ['rgb(0 0 0 / 0.5)', 'rgba(0 0 0 / 50%)', 'hsl(0 0% 0% / 0.5)', 'HSLA(0 0% 0% / .5)', 'hwb(0 0% 0% / 0.5)', 'lab(50% 0 0 / 0.5)', 'lch(50% 0 0 / 0.5)', 'oklab(0.5 0 0 / 0.5)', 'oklch(0.5 0 0 / 0.5)', 'color(srgb 0 0 0 / 0.5)', ' rgb(0 0 0 / 0.5)'].every((c) => !v(c)) && v('Colour/Primary') && v('Colour/Scrim (rgb)') && varNamer(['rgb(0 0 0 / 0.5)'])('rgb(0 0 0 / 0.5)'); })()
+    && !needs({ variants: [{ anatomy: { root: { background: 'rgb(0 0 0 / 0.5)' } } }] }, varNamer([])).vars.length
+    // (and the drawing's own code paints it as the colour, never said unbound as a variable it could not import)
+    && await (async () => { const r = await drawnOffline(bare({ s: { kind: 'container', parent: 'root', background: 'rgb(0 0 0 / 0.5)' } }), {}, {});
+      const f = r.at('S').fills[0]; return !f.boundVariables && Math.abs(f.opacity - 0.5) < 1e-9 && !JSON.stringify(r.res || r).includes('rgb(0 0 0 / 0.5)'); })());
   { const W = (await import('node:module')).createRequire(import.meta.url)('../tokens/dtcg.js').WEIGHTS, L = [['G', 'Regular'], ['G', 'Semi Bold'], ['G', 'Semi Bold Italic'], ['G', 'Italic'], ['O', 'DemiBold']].map(([family, style]) => ({ fontName: { family, style } }));
     ok('a text no style names takes the face of its weight and slant that Figma lists for the family, however the font spells it; none listed, none',
       JSON.stringify([faceFor(L, 'G', 'semibold', false, W), faceFor(L, 'G', 'semibold', true, W), faceFor(L, 'G', 'regular', true, W), faceFor(L, 'O', 'semibold', false, W)].map((x) => x.style)) === '["Semi Bold","Semi Bold Italic","Italic","DemiBold"]'

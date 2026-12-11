@@ -14,6 +14,11 @@
 // (0.03928)"); the two disagree only on channel values no 8-bit colour has.
 // Channels are 0–1.
 
+// A raw colour written as a CSS colour function: its "/" sets the alpha (rgb(0 0 0 / 0.5)), so it is never a token's
+// group, which every reader that takes a slash for a token name asks here (2026-12-11).
+export const COLOUR_FUNCTION = /^\s*(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
+export const isColourFunction = (v) => typeof v === 'string' && COLOUR_FUNCTION.test(v);
+
 export const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 export const linearToSrgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
 export const relativeLuminance = (c) => 0.2126 * srgbToLinear(c.r) + 0.7152 * srgbToLinear(c.g) + 0.0722 * srgbToLinear(c.b);
