@@ -44,7 +44,7 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | `bin/check --quick` | skips the test suites, save three cheap ones (dependabot, the skills installs) |
 | `bin/land --queue` | lists the queue |
 | `bin/land --again` | checks once more a commit that was red before, for a red a rerun may pass (a flake) |
-| `bin/land --after <sha or subject>` | queues now and lands once that commit is on main, with no run left waiting |
+| `bin/land --after <sha or subject>` | queues now; the land that puts that commit on main lands it too (a subject: the start of one made since) |
 | `bin/get --list` | prints the folders and changes nothing |
 | `bin/closing --brief` | prints the open items alone. The session hooks read it. |
 | `bin/closing --queue` | prints, as JSON, what was left for later since the last periodic review |

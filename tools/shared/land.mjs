@@ -2,7 +2,8 @@
 /*
  * Landing: the one way work reaches main. A session commits on its own branch (a worktree per piece of work,
  * worktree.mjs) and runs bin/land; a quick check of the commit merged with main runs first (red, or not merging: not
- * queued), then the branch joins a queue, and whoever holds the measuring lock lands every queued branch together:
+ * queued), then the branch joins a queue, and whoever holds the measuring lock lands every queued branch together (one
+ * queued --after a commit not on main yet aside):
  * their new commits replayed onto origin/main in an integration worktree, one full check of the
  * result, and a push from there. N sessions landing at once cost one check, not N (the bors model: test main with the
  * change applied, then move main; github.com/bors-ng/bors-ng). A branch whose commits do not apply is dropped and told;
@@ -673,11 +674,16 @@ export async function land(from, target, { again = false, after = null } = {}) {
   say(`${branch} queued at ${sha.slice(0, 8)}${after ? `, held back until ${after} is on origin/main` : ''}`);
   // (waited for here, no lock taken; this run gone, the queue still holds it back, and a lander lands it then)
   for (const t0 = Date.now(); after && !afterMet(main, after, at);) {
-    if (Date.now() - t0 > AFTER_MAX) { say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 3600000)} h: ${branch} stays queued, landed by the first land after it is`); return 1; }
+    if (Date.now() - t0 > AFTER_MAX) { say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 60000)} min: ${branch} stays queued, landed by the first land after it is`); return 1; }
     await new Promise((r) => setTimeout(r, AFTER_POLL));
     // (its entry moved by another run, landed or queued again: that run says what became of it)
     const now = readJSON(qfile(main, branch));
-    if (!now || now.sha !== sha || now.after !== after) { const o = settled(main, { branch, sha }, { moved: 0, unheld: 0 }); if (o === 'landed') say(`${branch}: landed by another run`); else if (!o) say(`${branch}: queued again by another run, which waits on it now`); return o === 'landed' ? 0 : 1; }
+    if (now && now.sha !== sha) { say(`${branch}: queued again at ${now.sha.slice(0, 8)} by another run, which says what becomes of it`); return 0; }
+    if (!now || now.after !== after) {
+      const o = settled(main, { branch, sha }, { moved: 0, unheld: 0 });
+      if (o === 'landed') say(`${branch}: landed by another run`); else if (!o) say(`${branch}: queued again by another run, which waits on it now`);
+      return o === 'landed' || !o ? 0 : 1;
+    }
     tryGit(main, 'fetch', '-q', 'origin');
   }
   // a run inside a holder (a test, a nested call) holds nothing new
@@ -704,6 +710,12 @@ export async function land(from, target, { again = false, after = null } = {}) {
     try { out = await step(main, { branch, sha }, state); } finally { heldSince = null; stepChecked = false; if (!outer) release(); }
     if (out === 'held') { say(`${branch} stays queued, held back until ${readJSON(mine)?.after} is on origin/main`); return 1; }
     out ||= settled(main, { branch, sha }, state); // its own landing is read without another turn of the lock
+    if (out === 'landed') {
+      // (a hold this landing met is landed now, by this run, not left for whichever land comes next: report 3352f258)
+      tryGit(main, 'fetch', '-q', 'origin');
+      const next = queued(main).find((x) => x.after && x.branch !== branch && afterMet(main, x.after, x.at));
+      if (next) { say(`${next.branch}: its hold on ${next.after} met by this landing: landed now`); await land(from, next.branch); }
+    }
     if (out) return out === 'landed' ? 0 : 1;
     // a waiter asks the lock once a second (lock.mjs HOLD): without a pause this holder takes it back first, every time
     if (!outer) await new Promise((r) => setTimeout(r, PAUSE));

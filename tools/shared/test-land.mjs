@@ -668,7 +668,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
 // (af) a branch queued --after a commit not on origin/main stays out of every batch, its run given up with it still
 // queued, and lands with the first batch after that commit is (report 3352f258)
 { const add = (dir, file, msg) => { fs.writeFileSync(path.join(dir, file), `${file}\n`); git(dir, 'add', file); git(dir, 'commit', '-qm', msg); };
-  const Z = wt('af-z'), W = wt('af-w'), G = wt('af-g'), H = wt('af-h');
+  const Z = wt('af-z'), W = wt('af-w'), G = wt('af-g');
   add(Z, 'z-after.txt', 'z: waits for the gate');
   let o = await quiet(() => land(Z, undefined, { after: 'af gate commit' }));
   assert.equal(o.code, 1, o.out);
@@ -679,19 +679,16 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.throws(() => remoteHas('z-after.txt'), 'Z is not landed with W: its commit is not on main');
   add(G, 'g-after.txt', 'af gate commit');
   o = await quiet(() => land(G)); assert.equal(o.code, 0, o.out);
-  add(H, 'h-after.txt', 'h: the next batch');
-  o = await quiet(() => land(H)); assert.equal(o.code, 0, o.out);
-  assert.equal(remoteHas('z-after.txt'), 'z-after.txt', 'Z lands with the first batch after its commit is on main');
+  assert.equal(remoteHas('z-after.txt'), 'z-after.txt', 'Z is landed by the run that put its commit on main, its own run gone');
+  assert.match(o.out, /worktree-af-z: its hold on af gate commit met by this landing/, o.out);
   assert.ok(!queued(main).some((q) => q.branch === 'worktree-af-z'), 'Z is off the queue');
   // by sha: a commit a land replayed (a new sha on main) meets it by its content
-  const S = wt('af-s'), Y = wt('af-y'), K = wt('af-k'), X = wt('af-x');
+  const S = wt('af-s'), Y = wt('af-y'), X = wt('af-x');
   add(S, 's-after.txt', 's: the commit waited on'); const sSha = git(S, 'rev-parse', 'HEAD');
   add(Y, 'y-after.txt', 'y: waits on a sha');
   o = await quiet(() => land(Y, undefined, { after: sSha.slice(0, 10) })); assert.equal(o.code, 1, o.out);
   o = await quiet(() => land(S)); assert.equal(o.code, 0, o.out);
-  assert.notEqual(git(remote, 'log', '-1', '--format=%H', 'main'), sSha, 'the land replayed S: a new sha on main');
-  add(K, 'k-after.txt', 'k: the next batch');
-  o = await quiet(() => land(K)); assert.equal(o.code, 0, o.out);
+  assert.ok(!git(remote, 'log', '--format=%H', 'main').split('\n').includes(sSha), 'the land replayed S: a new sha on main');
   assert.equal(remoteHas('y-after.txt'), 'y-after.txt', 'Y lands once S is on main by content, under another sha');
   // a sha met when asked is said and dropped: the branch lands at once
   add(X, 'x-after.txt', 'x: after a commit already there');
