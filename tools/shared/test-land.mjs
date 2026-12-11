@@ -17,6 +17,7 @@ process.env.TOOLKIT_ROUND_TRIP_ROOTS = path.join(tmp, 'round-trip-roots');
 process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'no-projects'); fs.mkdirSync(process.env.TOOLKIT_PROJECTS_ROOT);
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock');
 process.env.TOOLKIT_LOCK_SLOTS = '1'; // one run at a time, what these cases measure
+process.env.TOOLKIT_LAND_AFTER_POLL = '30'; process.env.TOOLKIT_LAND_AFTER_MAX = '300'; // (--after: polled fast, given up soon)
 delete process.env.TOOLKIT_LOCK_HELD; delete process.env.TOOLKIT_CHECK_FRESH;
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 't';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 't@t';
@@ -663,6 +664,25 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   fs.mkdirSync(path.join(d, 'n')); fs.writeFileSync(path.join(d, 'n', 'f'), 'x');
   assert.notEqual(p1, p2, 'a modified file edited again moves the print');
   assert.ok(dirtyPrint(d, st()).includes('n/f'), 'a file in an untracked folder is listed'); }
+
+// (af) a branch queued --after a commit not on origin/main stays out of every batch, its run given up with it still
+// queued, and lands with the first batch after that commit is (report 3352f258)
+{ const add = (dir, file, msg) => { fs.writeFileSync(path.join(dir, file), `${file}\n`); git(dir, 'add', file); git(dir, 'commit', '-qm', msg); };
+  const Z = wt('af-z'), W = wt('af-w'), G = wt('af-g'), H = wt('af-h');
+  add(Z, 'z-after.txt', 'z: waits for the gate');
+  let o = await quiet(() => land(Z, undefined, { after: 'af gate commit' }));
+  assert.equal(o.code, 1, o.out);
+  assert.match(o.out, /held back until af gate commit/, o.out);
+  assert.ok(queued(main).some((q) => q.branch === 'worktree-af-z' && q.after === 'af gate commit'), 'Z stays queued with its after');
+  add(W, 'w-after.txt', 'w: lands alone');
+  o = await quiet(() => land(W)); assert.equal(o.code, 0, o.out);
+  assert.throws(() => remoteHas('z-after.txt'), 'Z is not landed with W: its commit is not on main');
+  add(G, 'g-after.txt', 'af gate commit');
+  o = await quiet(() => land(G)); assert.equal(o.code, 0, o.out);
+  add(H, 'h-after.txt', 'h: the next batch');
+  o = await quiet(() => land(H)); assert.equal(o.code, 0, o.out);
+  assert.equal(remoteHas('z-after.txt'), 'z-after.txt', 'Z lands with the first batch after its commit is on main');
+  assert.ok(!queued(main).some((q) => q.branch === 'worktree-af-z'), 'Z is off the queue'); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

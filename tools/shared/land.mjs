@@ -12,6 +12,9 @@
  *   bin/land [<branch or worktree folder>]     default: the branch checked out where it is run
  *   bin/land --again [<branch or folder>]       a commit red before, checked once more: a red a rerun passes (a flake)
  *                                              cost an empty rebase or a dummy commit to land (2026-12-09)
+ *   bin/land --after <sha|subject> [<branch>]   queued now, landed once that commit is on origin/main: the queue holds
+ *                                              it back, so a lander lands it then even if this run is gone (report
+ *                                              3352f258: hand-rolled waiters died at exit 144 and never landed)
  *
  * After a landing, best effort and never a failed landing: the main checkout is fast-forwarded (git refuses when
  * uncommitted files there overlap: said), and each landed worktree whose branch has not moved since it was queued is
@@ -287,7 +290,8 @@ async function step(main, me, state) {
   tryGit(main, 'fetch', '-q', 'origin');
   const done = settled(main, me, state);
   if (done) return done;
-  const q = queued(main);
+  // (a branch queued --after a commit not on origin/main yet stays queued, out of this batch)
+  const q = queued(main).filter((x) => afterMet(main, x.after));
   // a group's member follows its branch to the commit it is queued at now (2026-12-03: ai-copilot, queued again with
   // its fix, sat in no group behind every half of an older split); a branch off the queue leaves its group
   const g = (readJSON(splitFile(main)) || []).filter((x) => Array.isArray(x?.m))
@@ -601,7 +605,15 @@ function healServices(main) {
   });
 }
 
-export async function land(from, target, { again = false } = {}) {
+/* Whether `after` (a commit's sha, or the subject a commit on main starts with) is on origin/main, as last fetched. */
+export function afterMet(main, after) {
+  if (!after) return true;
+  if (/^[0-9a-f]{7,40}$/.test(after)) return tryGit(main, 'merge-base', '--is-ancestor', after, 'origin/main').ok;
+  const subjects = tryGit(main, 'log', 'origin/main', '--format=%s', '-n', '400');
+  return subjects.ok && subjects.out.split('\n').some((l) => l.startsWith(after));
+}
+const AFTER_POLL = +process.env.TOOLKIT_LAND_AFTER_POLL || 60000, AFTER_MAX = +process.env.TOOLKIT_LAND_AFTER_MAX || 6 * 3600000;
+export async function land(from, target, { again = false, after = null } = {}) {
   const main = mainOf(from);
   const asDir = target && fs.existsSync(target) ? path.resolve(target) : null;
   const branch = target && !asDir ? target : git(asDir || from, 'rev-parse', '--abbrev-ref', 'HEAD');
@@ -638,8 +650,14 @@ export async function land(from, target, { again = false } = {}) {
     return 1;
   }
   fs.mkdirSync(queueDir(main), { recursive: true });
-  writeJSON(qfile(main, branch), { branch, sha, at: Date.now() });
-  say(`${branch} queued at ${sha.slice(0, 8)}`);
+  writeJSON(qfile(main, branch), { branch, sha, at: Date.now(), ...(after && { after }) });
+  say(`${branch} queued at ${sha.slice(0, 8)}${after ? `, held back until ${after} is on origin/main` : ''}`);
+  // (waited for here, no lock taken; this run gone, the queue still holds it back, and a lander lands it then)
+  for (const t0 = Date.now(); after && !afterMet(main, after);) {
+    if (Date.now() - t0 > AFTER_MAX) { say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 3600000)} h: ${branch} stays queued, landed by the first land after it is`); return 1; }
+    await new Promise((r) => setTimeout(r, AFTER_POLL));
+    tryGit(main, 'fetch', '-q', 'origin');
+  }
   // a run inside a holder (a test, a nested call) holds nothing new
   // inside a holder (a test, a nested call) the lock is the holder's: never let go of it here
   const outer = !!process.env.TOOLKIT_LOCK_HELD;
@@ -670,6 +688,10 @@ export async function land(from, target, { again = false } = {}) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
-  if (process.argv[2] === '--queue') { for (const q of queued(mainOf(process.cwd()))) console.log(`${q.branch} ${q.sha.slice(0, 8)} queued ${new Date(q.at).toTimeString().slice(0, 5)}`); }
-  else { const args = process.argv.slice(2); process.exitCode = await land(process.cwd(), args.find((a) => a !== '--again'), { again: args.includes('--again') }); }
+  if (process.argv[2] === '--queue') { for (const q of queued(mainOf(process.cwd()))) console.log(`${q.branch} ${q.sha.slice(0, 8)} queued ${new Date(q.at).toTimeString().slice(0, 5)}${q.after ? ` after ${q.after}` : ''}`); }
+  else {
+    const args = process.argv.slice(2), ai = args.indexOf('--after'), after = ai >= 0 ? args[ai + 1] : null;
+    const rest = args.filter((a, i) => a !== '--again' && (ai < 0 || (i !== ai && i !== ai + 1)));
+    process.exitCode = await land(process.cwd(), rest[0], { again: args.includes('--again'), after });
+  }
 }
