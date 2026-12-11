@@ -1170,8 +1170,9 @@ export function refusedLoss(lost, named = []) {
 }
 /* What an --accept writes, or why it refuses: { refused } or { counts, causes, given, kept }. `was`/`wasCauses` the
    accepted files, `now`/`nowCauses` this measure's (counts, causesOf), `legs` the measure's. A component accepted as the
-   same that is not now is given up only by name (`lose`, lostOf): one stale or not measured that is named has its accepted
-   value dropped, never kept, and needs no --accept-stale; a stale one not named still does. `held` the held-out set, whose entries leave both files; `only` a panel's components,
+   same that is not now is given up only by name (`lose`, lostOf); any component named that is stale or not measured,
+   accepted as the same or at a count, has its accepted value dropped, never kept, and needs no --accept-stale; a stale one
+   not named still does. `held` the held-out set, whose entries leave both files; `only` a panel's components,
    every other's kept; `store` every component the library holds now: one gone from it leaves both files. */
 export function acceptOutcome(was, wasCauses, now, nowCauses, legs, { only = null, lose = [], acceptStale = false, store = null, held = [] } = {}) {
   const lost = lostOf(only ? scoped(was, only) : was, legs);
@@ -1181,7 +1182,10 @@ export function acceptOutcome(was, wasCauses, now, nowCauses, legs, { only = nul
   const nStale = Object.values(stale).reduce((a, l) => a + l.length, 0);
   if (nStale && !acceptStale) return { refused: `${nStale} stale reading(s) (${Object.entries(stale).map(([l, cs]) => `${l}: ${cs.slice(0, 3).join(', ')}${cs.length > 3 ? ', …' : ''}`).join('; ')}): read them again, or --accept-stale to accept the rest and keep their accepted counts` };
   const given = lost.filter((l) => lose.includes(l.component));
-  const dropped = given.filter((l) => !/differing|no longer/.test(l.why));
+  // (every named component a leg keeps the accepted value of, stale or not measured, whatever it was accepted as: one
+  // never the same, accepted at 13, is given up by name as one accepted at 0 is, never kept to refuse again)
+  // (within the accept's scope: a panel's accept leaves every other component's value as it was)
+  const dropped = Object.entries(keptOf(legs)).flatMap(([leg, cs]) => cs.filter((c) => lose.includes(c) && (!only || only.includes(c)) && ((was || {})[leg] || {})[c] !== undefined).map((component) => ({ leg, component, was: was[leg][component] })));
   const settle = (x) => {
     for (const { leg, component } of dropped) for (const k of Object.keys(x)) if (k === leg || k.startsWith(`${leg} `)) { const { [component]: _, ...rest } = x[k]; x[k] = rest; }
     if (store) for (const k of Object.keys(x)) x[k] = Object.fromEntries(Object.entries(x[k] || {}).filter(([c]) => store.includes(c)));
@@ -1189,7 +1193,9 @@ export function acceptOutcome(was, wasCauses, now, nowCauses, legs, { only = nul
     for (const k of Object.keys(x)) x[k] = Object.fromEntries(Object.entries(x[k] || {}).filter(([c]) => !held.includes(c)));
     return x;
   };
-  return { counts: settle(accepting(was, now, legs, only)), causes: settle(accepting(wasCauses, nowCauses, legs, only)), given, kept: keptUnmeasured(was, legs) };
+  // (kept: the accepted counts not measured now that stay, those dropped by name left out)
+  const kept = keptUnmeasured(settle(structuredClone(was || {})), legs);
+  return { counts: settle(accepting(was, now, legs, only)), causes: settle(accepting(wasCauses, nowCauses, legs, only)), given, dropped, kept };
 }
 /* What a --check says against the accepted counts, and whether it fails: { lines, fail }. Each component accepted as the
    same that is not now is said as lost, a stale one too; any loss or rise fails. */
@@ -2777,6 +2783,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     fs.writeFileSync(causesFile, JSON.stringify(out.causes, null, 2) + '\n');
     console.log(`accepted: ${path.relative(process.cwd(), file)}`);
     for (const l of out.given) console.log(`  given up as the same: ${l.leg} ${l.component} (${l.why})`);
+    for (const l of out.dropped) console.log(`  dropped by --lose: ${l.leg} ${l.component} (accepted at ${l.was}, not read now)`);
     // (and the Figma leg's count as accepted, a ledger line of its own: the round's line, where this run wrote one, already is)
     // (split into the library's sets as a draw's lines are, ledgerSets: a panel accept is the panel's line, an accept of
     // the whole library is the panel's, whole, where it has none; a set measured in part is `partial`)

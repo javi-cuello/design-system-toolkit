@@ -690,6 +690,26 @@ try {
   const before = checkOutcome(was, counts(legs), legs);
   ok('…where before it the same check fails, each loss named', before.fail && before.lines.filter((l) => /lost: /.test(l)).length === 3, before.lines);
 }
+// …and a named component never accepted as the same (a count above 0), stale or not measured, is dropped as well, with or
+// without --accept-stale, from the counts, those derived from them and the causes: --lose names it, whatever it was
+// accepted as (2026-12-09: two such were kept, their stale readings refused every land, and the project dropped them by hand)
+{
+  const was = { browser: { a: 0, b: 13, c: 22, d: 4 }, 'browser left': { b: 1 } }, wasC = { browser: { b: { x: 13 }, c: { y: 22 }, d: { z: 4 } } };
+  const legs = { browser: { a: { rows: [] }, b: { rows: [{}], stale: 'its spec moved' }, c: {}, d: { rows: [{}], stale: 'its spec moved' } } };
+  for (const acceptStale of [false, true]) {
+    const out = acceptOutcome(was, wasC, counts(legs), { browser: {} }, legs, { store: ['a', 'b', 'c', 'd'], lose: ['b', 'c'], acceptStale });
+    if (!acceptStale) { ok('a named stale component never accepted as the same, unnamed one beside it, still needs --accept-stale', /browser: d/.test(out.refused || ''), out); continue; }
+    ok('…named, never accepted as the same, it leaves the counts, the derived counts and the causes; an unnamed stale one keeps its own',
+      !out.refused && !('b' in out.counts.browser) && !('c' in out.counts.browser) && !('b' in (out.counts['browser left'] || {})) && !('b' in out.causes.browser) && !('c' in out.causes.browser) && out.counts.browser.d === 4 && out.causes.browser.d.z === 4, out);
+  }
+  const alone = { browser: { b: 13 } }, one = { browser: { b: { rows: [{}], stale: 'its spec moved' } } };
+  const out = acceptOutcome(alone, {}, counts(one), {}, one, { store: ['b'], lose: ['b'] });
+  ok('…and named alone it needs no --accept-stale, its value dropped, and said with what it was accepted at', !out.refused && !('b' in out.counts.browser) && JSON.stringify(out.dropped) === '[{"leg":"browser","component":"b","was":13}]', out);
+  const um = acceptOutcome({ browser: { c: 22, e: 5 } }, {}, counts({ browser: { c: {}, e: {} } }), {}, { browser: { c: {}, e: {} } }, { store: ['c', 'e'], lose: ['c'] });
+  ok('…a named one not measured is not counted among those kept; one unnamed is', JSON.stringify(um.kept) === '{"browser":1}' && um.counts.browser.e === 5 && !('c' in um.counts.browser), um);
+  const panel = acceptOutcome({ browser: { b: 13, p: 2 } }, {}, counts(one), {}, { browser: { ...one.browser, p: { rows: [{}, {}] } } }, { store: ['b', 'p'], lose: ['b'], only: ['p'], acceptStale: true });
+  ok('…and a panel\'s accept never drops a named component outside the panel', panel.counts.browser.b === 13 && !panel.dropped.length, panel);
+}
 // an accept drops a held-out component's entries from both files (never accepted, so stale); another component out of --only keeps its own
 {
   const legs = { browser: { a: { rows: [] }, h: { rows: [] } } };

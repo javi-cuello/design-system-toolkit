@@ -2513,6 +2513,42 @@ const seeThroughIn = (value, t) => seeThrough(value(t));
    undefined, where it is none). One test for every reader here. */
 const isToken = (t, value) => typeof t === 'string' && (t.includes('/') || ![undefined, t].includes(value(t)));
 
+/* Whether a placed component draws a picture of its own at an instance's props (`w`, Figma's names) whatever its props
+   the instance leaves unsaid: an image fill on its root or a part there, or inside a component it places (`mainOf`),
+   at its props as given and at every value of each prop not given (derive's atProps). The reading's `image` on such an
+   instance (the markup holds an img) is that component's drawing, which no design reading states, so it is left out as
+   ownStyling leaves a field equal to the root's; where the component draws none, or a prop it is not given chooses
+   whether it does (an avatar's Content=Photo), the picture is the placement's: to-figma picks the image variant by it.
+   Tested by test-from-code.mjs. */
+export function ownImage(m, w, mainOf = () => null) {
+  if (!m) return false;
+  const low = (x) => String(x).toLowerCase(), given = new Set(Object.keys(w || {}).map(low));
+  const draws = (c, at, seen) => Object.values(atProps(c, at)).some((e) => !!e && (/"IMAGE:/.test(JSON.stringify(e.background ?? null))
+    || (e.kind === 'instance' && !seen.has(e.component) && (() => { const n = mainOf(e.component, e.key); return !!n && draws(n, e.with || {}, new Set([...seen, e.component])); })())));
+  const unsaid = Object.entries(m.props || {}).filter(([k, q]) => ['enum', 'boolean'].includes(q.type) && !given.has(low(q.figma || k)));
+  const ats = [w || {}, ...unsaid.flatMap(([k, q]) => (q.type === 'boolean' ? [true, false] : q.figmaValues || q.values || []).map((v) => ({ ...(w || {}), [q.figma || k]: v })))];
+  return ats.every((at) => draws(m, at, new Set([m.component])));
+}
+
+/* The whole combinations a component's mapping names, where it names no axes: { name: entry }, each the loader's entry
+   (its `args`, and `pseudo` for a state sibling, which the reader sets aside), from the
+   project loader's expanded variants (parity/project.mjs expand), so both spellings it reads, the list
+   `[{ figma, props }]` and the object `{ name: args }`, come out alike; null where the mapping names axes or none. A
+   listed variant's args are its own props: the mapping's `sample` (the story's content, a label's words) that the
+   loader lays under each is no choice of combination, and an instance passes its own. Tested by test-from-code.mjs. */
+export const combosFor = (t) => {
+  if (!(t && t.mapping && !t.mapping.axes && t.mapping.variants && t.variants instanceof Map)) return null;
+  const sample = t.mapping.sample || {}, { variants } = t.mapping;
+  const own = (e) => (e.index === undefined ? e.args : Object.fromEntries(Object.entries(e.args || {}).filter(([k]) => !(k in sample) || k in (variants[e.index].props || {}))));
+  return Object.fromEntries([...t.variants].map(([n, e]) => [n, { ...e, args: own(e) }]));
+};
+
+/* Whether a part read from code and the design's same part are one kind to the design's zero tokens (zeroTokens): the
+   same kind, or a slot and a container, both boxes with a layout and corners (a slot the code draws as a plain box keeps
+   its kind as its one row, never a padding and a corner more). Tested by test-from-code.mjs. */
+const BOXES = new Set(['container', 'slot']);
+export const zeroKin = (a, b) => a === b || (BOXES.has(a) && BOXES.has(b));
+
 export function zeroTokens(e, fe, value, { fill = false } = {}) {
   const token = (t) => isToken(t, value);
   const val = (t) => (token(t) ? value(t) : t);
@@ -3326,7 +3362,7 @@ export async function governedSource(project, name) {
     // another component's mapping axes, by its folder: the props an instance of it is drawn at
     axesOf: (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping ? x.mapping.axes || null : null; },
     // its mapping's named combinations (Inverse=True, Feedback=Neutral → { inverse: true }), where it lists them instead of axes
-    combosOf: (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping && !x.mapping.axes && x.mapping.variants ? x.mapping.variants : null; },
+    combosOf: (slug) => combosFor(project.targets.find((y) => y.kind === 'component' && y.folder === slug)),
     render: renderOn(tab),
     // the same source on another tab of the pool, its own page and its own pointer state: what a read beside others is
     // given (readInOrder)
@@ -4999,6 +5035,8 @@ async function main() {
           if (mine && f === 'ownOutline' && outlineIsRing(L.self, focused, L.self ? [await authoredValue(L.tab, styledAt(id), 'outline', styles), await authoredValue(L.tab, styledAt(id), 'outline-color', styles)] : [])) mine = false;
           if (!mine) delete x[f];
         }
+        // (a picture inside it that its component draws itself, at its props, is that component's: ownImage)
+        if (x.kind === 'instance' && x.image && ownImage(mainOf(x.component, x.key), x.with, mainOf)) delete x.image;
         // (a drawing the code says is one, by its own markup, is read so first, a rectangle by its structure: drawnShape;
         // the design takes the name back only where it draws a vector with no path, or a line: design-shape, whose rectangle
         // is always the code's own; a box the code does not say is a drawing takes the design's kind, and its shape with
@@ -5758,7 +5796,7 @@ async function main() {
       A.take('design-zero-token', fromCode, () => {
       for (const [id, e] of Object.entries(fromCode.anatomy)) {
         const fe = figmaContract.anatomy[id];
-        if (fe && fe.kind === e.kind) zeroFill(e, fe);
+        if (fe && zeroKin(fe.kind, e.kind)) zeroFill(e, fe);
       }
       });
       // and what a variant layer adds or sets whole (a layout set in one variant), held to the design's same part
@@ -5773,7 +5811,7 @@ async function main() {
       };
       A.take('design-zero-token', fromCode, () => {
       for (const v of fromCode.variants || []) {
-        for (const [id, e] of Object.entries(v.add || {})) { const fe = designOf(id, v.when); if (fe && fe.kind === e.kind) zeroFill(e, fe); }
+        for (const [id, e] of Object.entries(v.add || {})) { const fe = designOf(id, v.when); if (fe && zeroKin(fe.kind, e.kind)) zeroFill(e, fe); }
         for (const [k, val] of Object.entries(v.set || {})) {
           // a corner a variant takes away (null), where the design binds a zero corner: that token (the one the design's
           // same variant sets there first, a 0 the base does not have)

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid, markOwn } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -805,6 +805,47 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   const e = zeroTokens({ layout: { direction: 'row' } }, { layout: { padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/4' } } }, value);
   // covers from-code: padding
   ok('a padding the code leaves unset takes the design\'s zero tokens; a side the design pads stays the code\'s 0', JSON.stringify(e.layout.padding) === '{"top":"S/0","end":"S/0","bottom":"S/0","start":0}');
+}
+{
+  // a picture the code draws inside a placed instance is its component's own where that component draws a picture itself
+  // at the instance's props (an image fill on its root or a part): no design reading says it, so it is left out as
+  // ownStyling leaves a field equal to the root's (2026-12-02: an illustration placed in an empty state and a newsletter
+  // block read `image: true`, a row on 2 components); where the component draws none (an avatar's photo passed in), kept
+  const art = { component: 'Art', props: {}, anatomy: { root: { kind: 'container', background: 'IMAGE:FIT' } }, variants: [] };
+  const face = { component: 'Face', props: { photo: { type: 'boolean', figma: 'Photo', default: false } }, anatomy: { root: { kind: 'container', background: 'C/soft' } }, variants: [{ when: { photo: true }, add: { pic: { kind: 'graphic', parent: 'root', background: ['C/x', 'IMAGE:FILL'] } } }] };
+  const plain = { component: 'Plain', props: {}, anatomy: { root: { kind: 'container', background: 'C/soft' } }, variants: [] };
+  const card = { component: 'Card', props: {}, anatomy: { root: { kind: 'container' }, art: { kind: 'instance', parent: 'root', component: 'Art' } }, variants: [] };
+  const byName = (n) => ({ Art: art, Face: face, Plain: plain, Card: card })[n] || null;
+  const faced = { ...face, props: { photo: { ...face.props.photo, default: true } } };
+  ok('an instance\'s picture is its component\'s own where the component draws one at its props, or a component it places does; not where it draws none',
+    ownImage(art, {}) && ownImage(face, { Photo: true }) && !ownImage(face, {}) && !ownImage(plain, {}) && !ownImage(null, {}) && ownImage(card, {}, byName) && !ownImage(card, {}));
+  ok('…nor where a prop the instance leaves unsaid chooses whether it draws one (its default an image: to-figma picks the image variant by the reading)',
+    !ownImage(faced, {}) && ownImage(faced, { Photo: true }));
+  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  ok('…and the reading leaves it out on an instance there', /if \(x\.kind === 'instance' && x\.image && ownImage\(mainOf\(x\.component, x\.key\), x\.with, mainOf\)\) delete x\.image;/.test(src));
+}
+{
+  // a mapping that names whole combinations, in either spelling the project loader reads (parity/project.mjs: the list
+  // `[{ figma, props }]` and the object `{ 'Size=lg': args }`), is read as { name: { args } } from the loader's expanded
+  // variants (2026-12-02: the list was read by index, so no instance's props were ever found by it: rows on 5 components)
+  const { expand } = await import('../parity/project.mjs');
+  const spec = [{ name: 'Size=sm' }, { name: 'Size=lg' }];
+  const list = { mapping: { sample: { label: 'Label', size: 'md' }, variants: [{ props: { size: 'sm' }, figma: 'Size=sm' }, { props: { size: 'lg' }, figma: 'Size=lg' }] } };
+  const obj = { mapping: { variants: { 'Size=sm': { size: 'sm' }, 'Size=lg': { size: 'lg' } } } };
+  for (const t of [list, obj]) t.variants = expand(t.mapping, spec);
+  const want = '{"Size=sm":{"args":{"size":"sm"}},"Size=lg":{"args":{"size":"lg"}}}';
+  const one = (c) => JSON.stringify(Object.fromEntries(Object.entries(c).map(([n, v]) => [n, { args: v.args }])));
+  ok('a mapping\'s whole combinations are read by name and its own args (never the story\'s sample content), in the list spelling as in the object one', one(combosFor(list)) === want && one(combosFor(obj)) === want, combosFor(list));
+  ok('…and none where the mapping names axes or nothing', combosFor({ mapping: { axes: {} }, variants: list.variants }) === null && combosFor({ mapping: {} }) === null && combosFor(null) === null);
+}
+{
+  // a slot and a container are one box to the design's zero tokens: a slot the code draws as a plain box (no slot mark)
+  // takes the design's zero padding and corner as a container does, so the kind is its one row (2026-12-01: a slot read
+  // as a container kept a padding of 0 and no corner, two rows more on 3 components); a text or an instance is never a box
+  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  ok('a slot against a container is one kind for the design\'s zero tokens; a text against a container, or an instance, is not',
+    zeroKin('slot', 'container') && zeroKin('container', 'slot') && zeroKin('text', 'text') && !zeroKin('text', 'container') && !zeroKin('instance', 'slot'));
+  ok('…and both design-zero-token passes hold parts to it, never to kinds equal', (src.match(/zeroKin\(fe\.kind, e\.kind\)/g) || []).length === 2 && !/fe\.kind === e\.kind\) zeroFill/.test(src));
 }
 {
   // a token at the top of its collection has no group, so no slash in its name: still a token, by its value
