@@ -74,12 +74,12 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
 
   It runs the probes and `screens.js` unchanged, as Audit lite embeds them. Pass the script as `code` with a timeout of 20000–30000, as the components scan does. On a timeout, run it again with `--selection`, a page at a time: the script only reads, so a retry is safe. Neither `bin/audit` nor the dashboard runs this stage: they audit registered libraries, and a product file is not one.
 
-  Give each source library's file key with `--library` (the project's library, its icons, its patterns) so a part from any other library is named (`screen-foreign`). Without it only the file's own parts are named (`screen-local`), as in Audit lite.
+  Give each source library's file key with `--library`: the project's library, its icons, its patterns. A part from any other library is then named (`screen-foreign`). Without it, only the file's own parts are named (`screen-local`), as in Audit lite.
 
 ## Limits
 
-- What is outside the library is read on the screen's own layers, the bindings of a frame's gaps, padding, radius, fills and strokes, and a text's whole style. A part swapped inside a placed instance, a variable bound to a text's size or colour, a text of mixed styles, and a fill or effect style are not read.
-- Audit lite names only what is the file's own: telling one library from another needs the source's published keys, which only a session reads (`--library`). A kind of key the REST API refuses (published variables, on a plan without them) is said and left unjudged.
+- Parts from outside the library are read on the screen's own layers: bound gaps, padding, radius, fills and strokes, and text styles. Not read: a part swapped inside an instance, a text's variables, mixed text styles, fill and effect styles.
+- Audit lite names only what is the file's own. Telling one library from another needs the source's published keys, which only a session reads (`--library`). A kind the REST API refuses is said and left unjudged, such as published variables on a plan without them.
 - It never sees layout: a guideline about position, order or spacing is not judged.
 - Usage is judged only for components whose description has Usage or Don't lines (the format the Component guidelines plugin reads). A library without them gets defect rows only.
 - A detached copy Figma no longer marks is not found.
