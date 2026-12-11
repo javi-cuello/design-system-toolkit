@@ -130,7 +130,9 @@ export const UNBLENDED = 'normal';
 
 /* A number a browser read, held to the two decimals from-code's px reads it to: within half the last digit, the same
    (Figma stores 4.8 as 4.800000190734863, a corner as 7.800317; both read back to two decimals). One cut-off for both
-   sides of the round trip: from-code's token for a number the code wrote, to-figma's roundTrip over a browser's reading. */
+   sides of the round trip: from-code's token for a number the code wrote, to-figma's roundTrip over a browser's reading.
+   It holds an authored length too, which Chrome serves at six significant digits (from-code lengthOf): off by at most
+   five in the seventh digit, inside half a hundredth for any length below 1,000 px. */
 export const sameAsRead = (a, b) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 0.005 + 1e-9;
 /* Two declarations of one property the same as a reading holds them: the same value, or two shares of the parent (share,
    below) that draw the same box at the parent's length the later is written for (`room`, css.mjs declarations' rooms),

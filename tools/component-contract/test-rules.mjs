@@ -33,6 +33,8 @@ ok('a length is a fixed size, a token\'s var() kept for the caller to name; fit-
 ok('a length Chrome hands back in exponent form (a 0.001 frame written 0.0000625rem, read 6.25e-05rem) is a fixed size, never hug; CSS Syntax 3 §4.3.13 lets a number carry an exponent',
   size('height', { 'block-size': '6.25e-05rem', flex: 'none' }, column) === '6.25e-05rem' && size('width', { 'inline-size': '1E-3px' }, column) === '1E-3px' && size('width', { 'inline-size': '1e3px' }, row) === '1e3px'
   && lengthPx('6.25e-05rem', 16) === 0.001 && lengthPx('1E+1px') === 10 && lengthPx('+1e1px') === 10 && lengthPx('1rem') === null && lengthPx(' 24px ') === 24 && lengthPx('.5rem', 16) === 8 && lengthPx('1e-3') === null && lengthPx('e3px') === null && lengthPx('1.2.3px') === null && lengthPx('50%') === null);
+ok('a length written in rem and served at six significant digits (Chrome, probed 2026-12-11) is the design\'s to the compare, below 1,000 px: sameAsRead',
+  [0.001, 0.5, 14.666667, 13.333333, 127.405167, 999.999999, 1.234567].every((x) => sameAsRead(+(+(x / 16).toPrecision(6) * 16).toPrecision(12), x)));
 // covers from-code: size-fixed size-fill-main css-flex-basis-shrink
 ok('along the flow, growth and a basis come before a width; a lone basis grows (css-flexbox-1 §7.1.1, §9.2.3)',
   size('width', { flex: '0 0 24px', width: '100px' }, row) === '24px' && size('width', { flex: '0 24px' }, row) === '24px' && size('width', { flex: '0px' }, row) === 'fill' && size('width', { flex: '1', width: '24px' }, row) === 'fill');

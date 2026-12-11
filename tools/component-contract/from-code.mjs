@@ -4918,10 +4918,12 @@ async function main() {
         // (the overflow a cut needs is the cut's, as css.mjs writes it for one: no clip of the text's own beside it)
         if (lines) { Object.assign(e, lines); if (e.kind === 'text' && e.overflow === 'hidden') delete e.overflow; }
       };
-      // (at two decimals: Chrome serialises an authored number to six significant digits (0.9166666875rem comes back
-      // 0.916667rem, 14.666672 px, probed 2026-12-11), so the written length is known to the hundredth, never past it; a frame Figma keeps at
-      // 0.001 reads 0, a length, which roundedFrom holds to the design's 0.001 as it holds 14.67 to 14.666667)
-      const lengthOf = (v) => { const px = lengthPx(v, C.remPx); return px == null ? null : +px.toFixed(2); };
+      // (the number as Chrome serves it, kept: never rounded further, nor the design's put in its place. Chrome serialises an
+      // authored number to six significant digits, in exponent form below 1e-4 (0.9166666875rem comes back 0.916667rem,
+      // 14.666672 px; 0.0000625rem comes back 6.25e-05rem, 0.001 px; probed 2026-12-11), where CSSOM asks for at most six
+      // decimals and no exponent (https://drafts.csswg.org/cssom/#serializing-css-values); the compare holds the two within
+      // that (rules.mjs sameAsRead). Only the float noise of the rem's scaling is cut, at twelve significant digits)
+      const lengthOf = (v) => { const px = lengthPx(v, C.remPx); return px == null ? null : +px.toPrecision(12); };
       // a minimum or maximum the code writes (a set size is the size's own, read with the sizing below)
       // (one taken from a var's computed length: kept only where the tokens name it back, never as the length a window gave)
       const viaVar = new Set();
@@ -6046,19 +6048,15 @@ async function main() {
       // a size the design states that the code renders the same: hug or fill where the code sets no size of its own
       // (an instance hugs what it holds), a number where the code's box is that number
       const boxes = boxesBy;
-      // (a number the reader keeps at two decimals, px(), that is the design's six-decimal one rounded there is that
-      // number, read: the design's taken as it stands, never an assist, as geometry compares at the decimals a reading
-      // keeps; seen: a library retaken at six decimals left every 14.666667 icon its code renders 14.67 assisted)
-      for (const [id, e] of Object.entries(fromCode.anatomy)) {
-        const fe = figmaContract.anatomy[id];
-        if (fe && fe.kind === e.kind) for (const dim of ['width', 'height']) if (roundedFrom(e[dim], fe[dim])) e[dim] = fe[dim];
-      }
       A.take('design-size', fromCode, () => {
       for (const [id, e] of Object.entries(fromCode.anatomy)) {
         const fe = figmaContract.anatomy[id], box = boxes[id] && boxes[id].box;
         if (!fe || fe.kind !== e.kind) continue;
         for (const [dim, i] of [['width', 0], ['height', 1]]) {
           const want = fe[dim], have = e[dim];
+          // (a number read that the compare already holds the same as the design's, rules.mjs sameAsRead, stays as read: the
+          // served 14.666672 of a 14.666667, a box's 14.67; never the design's written in its place)
+          if (typeof have === 'number' && sameAsRead(have, want)) continue;
           // fill only where the box spans its parent's room (its box less the parent's padding on that axis)
           const pe = e.parent && fromCode.anatomy[e.parent], pb = e.parent && boxes[e.parent] && boxes[e.parent].box;
           const pad = pe && pe.layout && pe.layout.padding ? (i ? ['top', 'bottom'] : ['start', 'end']).reduce((t, k) => t + (+val(pe.layout.padding[k]) || 0), 0) : 0;

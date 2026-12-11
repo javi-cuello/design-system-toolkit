@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
+import { sameAsRead } from './rules.mjs';
 import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
@@ -2801,10 +2802,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       // covers from-code: css-percent-size
       ok('the self leg reads a graphic the sheet sizes as a share of its icon at that share (5.7 of 16, not the 5.69 Chrome lays it out at): nothing assisted by design-size',
         !!v && v.height === 5.7 && v.width === 10 && !(j.assisted || {})['design-size'], JSON.stringify([v, j && j.assisted]));
-      // 2026-12-10: a library retaken at six decimals; its code renders 14.666667 as the 14.67 the reader keeps
+      // 2026-12-10: a library retaken at six decimals; its sheet writes 14.666667 as 0.9166666688rem, which Chrome serves at
+      // six significant digits, 0.916667rem (probed 2026-12-11)
       const dot = j && j.asFigma.anatomy.dot;
-      ok('the self leg reads a size its reader keeps at two decimals (14.67) as the design\'s six-decimal one it rounds from (14.666667): nothing assisted by design-size',
-        !!dot && dot.width === 14.666667 && dot.height === 13.333333 && !(j.assisted || {})['design-size'], JSON.stringify([dot, j && j.assisted]));
+      ok('the self leg keeps a written size as Chrome serves it (14.666672 of 0.916667rem), never the design\'s 14.666667 in its place: nothing assisted by design-size',
+        !!dot && dot.width === 14.666672 && dot.height === 13.333328 && !(j.assisted || {})['design-size'], JSON.stringify([dot, j && j.assisted]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
@@ -2841,8 +2843,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       ok('the self leg reads a vector\'s corners rounded vertex by vertex back off the arcs its clip draws: its vertices and radii, its radius mixed, its paths the design\'s',
         r.status === 0 && !!a.carat && JSON.stringify(a.carat.vertexRadii) === '[[7.5,0,1]]' && a.carat.radius === 'mixed' && JSON.stringify(at4(a.carat.paths)) === JSON.stringify(tri), JSON.stringify([r.status, a.carat, r.stderr.slice(-400)]));
       // covers from-code: css-percent-size
-      ok('the self leg reads a part placed and sized as a share of a six-decimal parent at that share of the parent as written: its point and size the design\'s to the reading\'s hundredth, nothing assisted by design-size',
-        !!a['frame/speck'] && !!a['frame/tall'] && Math.abs(a['frame/speck'].absolute.y - 31.304611) <= 0.005 && a['frame/tall'].height === 38.621063 && a['frame/speck'].height === 0.491484 && !!a['frame/mid'] && a['frame/mid'].height === 1.655045 && !(j.assisted || {})['design-size'],
+      ok('the self leg reads a part placed and sized as a share of a six-decimal parent at that share of the parent as written: its point and size kept as read, the design\'s to the compare (sameAsRead), never written in their place, nothing assisted by design-size',
+        !!a['frame/speck'] && !!a['frame/tall'] && sameAsRead(a['frame/speck'].absolute.y, 31.304611) && a['frame/tall'].height === 38.62 && a['frame/speck'].height === 0.49 && !!a['frame/mid'] && a['frame/mid'].height === 1.66
+        && [[a['frame/tall'].height, 38.621063], [a['frame/speck'].height, 0.491484], [a['frame/mid'].height, 1.655045]].every(([x, y]) => sameAsRead(x, y)) && !(j.assisted || {})['design-size'],
         JSON.stringify([a['frame/speck'], a['frame/tall'], a['frame/mid'], j && j.assisted]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
