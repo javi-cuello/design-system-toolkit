@@ -228,6 +228,8 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   ok('to-figma --screen refuses the source library as a target, and an in-place draw no version was saved before, ahead of its first call', /sourceLib === into/.test(main.slice(0, 800)) && /TOOLKIT_SCREEN_VERSION_SAVED/.test(main.slice(0, 1200)) && main.indexOf('drawRun(') > 1200);
   const mcp = fs.readFileSync(new URL('../snapshot/mcp.mjs', import.meta.url), 'utf8');
   const evSrc = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), stop = evSrc.indexOf('      broker.stop();');
+  ok('the in-place screens clear is gated on the file, never on the route', /const clearKept = async \(\) => \{ const \{ productionFile \}/.test(evSrc) && !/clearKept = async \(\) => \{ if \(!cloud\)/.test(evSrc));
+  ok('a component draw\'s names lookup keeps nothing in the drawn file', /namesOf\(preferredKeys\(c\), \{ at: L\.namesFile\(libKey\), cloud: await cloudFor\(into, \{ keep: false \}\) \}\)/.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
   ok('a component draw through the cloud into a project\'s own file clears what it kept there before its session ends (§D 29)', stop > 0 && evSrc.lastIndexOf('if (cd.productionFile(into))', stop) > evSrc.lastIndexOf('const x = await broker.spent();', stop));
   ok('the cloud screens snapshot clears what it kept in the screens file when it ends, and an in-place cloud draw clears it too', /finally \{ if \(forget\) await exec\(forget, 'clearing what the run kept'\)/.test(mcp) && /finally \{ await clearKept\(\); \}/.test(fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8')));
 }

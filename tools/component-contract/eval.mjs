@@ -2916,8 +2916,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       } catch (e) { console.log(`templates: ${id}'s properties not read (${String(e && e.message || e).split('\n')[0]}): its booleans left unbound`); return null; }
     };
     const exists = async (ids) => { const got = await exec(`const out = []; for (const id of ${JSON.stringify(ids)}) { try { if (await figma.getNodeByIdAsync(id)) out.push(id); } catch (e) { /* none */ } } return out;`, 60000); if (!Array.isArray(got)) throw new Error(`which screens the file still holds could not be read (${JSON.stringify(got).slice(0, 120)}): refused, never taken as all there`); return got; };
-    // (drawn through the cloud into a project's own file, in place: what the runs kept there is cleared when this run
-    // ends, success or failure, §D 29)
+    // (drawn into a project's own file, in place, on either route (the bridge route's lends keep through the cloud too):
+    // what the runs kept there is cleared when this run ends, success or failure, §D 29)
     const clearKept = async () => { const { productionFile } = await import('./cloud-draw.mjs'); if (!productionFile(into)) return; const { FORGET } = await import('../snapshot/mcp.mjs'); await exec(FORGET, 60000).catch((e) => console.error(`what the runs kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); };
     let r;
     try { r = await drawScreens(where, label, into, { reference, inPlace, redrawTemplates, pictures: picturesAt, exists, named, templateProps: templatePropsAt, library: sourceLibrary, only: argv.filter((a) => !a.startsWith('--')), readBack, saveVersion }); } finally { await clearKept(); }
@@ -3038,7 +3038,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   if (into) {
     const t0 = Date.now(), drawnNow = new Set();
-    draw(where, label, into, argv, { keepUnchanged, drawnNow });
+    // (a draw that throws still clears what it kept and stops its session, below, before the error goes on)
+    let thrown = null;
+    try { draw(where, label, into, argv, { keepUnchanged, drawnNow }); } catch (e) { thrown = e; }
     // (what the cloud's turns cost, for the run: its line, per component drawn)
     if (broker) {
       const x = await broker.spent();
@@ -3052,6 +3054,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       }
       broker.stop();
     }
+    if (thrown) throw thrown;
     // the leg's count as the run leaves it, a ledger line with the toolkit's commit (figmaRoundLines), so a fall between two
     // draws is bisected by commit; measured on the Figma leg's own inputs alone, as the report reads them (figmaToday)
     // (the held-out set measured apart: its own line, `set: held-out`, its counts alone, no component named in it; each

@@ -4924,8 +4924,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const svc = cloud ? null : drawServiceFor(where.audit) || (process.env.TOOLKIT_BRIDGE_PORT ? null : await ensureServiceFor(where.audit, { fileKey: into }).catch((e) => { console.error(`refused: ${e.message}`); process.exit(2); }));
   if (!cloud && !svc) { console.error(`refused: the bridge route, and no Desktop Bridge service runs for ${label}: draw through node tools/component-contract/eval.mjs --projects ${label} --draw, or set TOOLKIT_DRAW_ROUTE=cloud to draw through Figma's cloud`); process.exit(2); }
   // (one cloud session per file, shared with the lend and the readback's names: lend.mjs cloudRunner)
-  const cloudFor = async (fileKey) => {
-    try { return await (await import('./lend.mjs')).cloudRunner(where.repo, fileKey, { libKey, into }); } catch (e) { console.error(/^refused:/.test(e.message) ? e.message.replace(/^refused: the cloud/, 'refused: the cloud route') : `refused: ${e.message}`); process.exit(2); }
+  // (`keep` false: a short call that needs no kept parts, into a file that may be a project's own, §D 29)
+  const cloudFor = async (fileKey, { keep = null } = {}) => {
+    try { return await (await import('./lend.mjs')).cloudRunner(where.repo, fileKey, { libKey, into, keep }); } catch (e) { console.error(/^refused:/.test(e.message) ? e.message.replace(/^refused: the cloud/, 'refused: the cloud route') : `refused: ${e.message}`); process.exit(2); }
   };
   // (sent without its comments, as the snapshot's own cloud run sends its plugin: what the agent copies is half the size)
   const exec = cloud ? async (code, fileKey, timeout) => (await cloudFor(fileKey))(code, timeout) : (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout);
@@ -5008,7 +5009,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       let prefNames = {};
       if (!cloud) {
         const L = await import('./lend.mjs');
-        prefNames = await L.namesOf(preferredKeys(c), { at: L.namesFile(libKey), cloud: await cloudFor(into) });
+        // (the names lookup fits one call, so it keeps nothing in the drawn file: on the bridge route nothing else clears it)
+        prefNames = await L.namesOf(preferredKeys(c), { at: L.namesFile(libKey), cloud: await cloudFor(into, { keep: false }) });
       }
       // (where the library recorded an instance's layers, wholeAtOf: the drawing's read alike)
       let stored = null; try { stored = JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, 'figma.json'), 'utf8')); } catch { /* none stored: the walk as before */ }
