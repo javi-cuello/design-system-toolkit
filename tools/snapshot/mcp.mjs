@@ -870,13 +870,14 @@ export async function claimFile(exec, { token = Date.now(), every = 15000, forge
    its timers about once a minute: an open plugin missed a minute's wait, 2026-12-07) (files(svc) → the file keys connected). Resolves { svc, stop } (stop ends a started one, a no-op
    otherwise); throws with what to do, having stopped what it started. A docs service another checkout runs (ours(svc)
    false: a worktree's run, the main checkout's service supervised by the login item) is passed over and left running,
-   since every call to it would be refused (services.mjs vouch): one is started beside it, say(port, passedOver). */
+   since every call to it would be refused (services.mjs vouch): one is started beside it, or one the file is already
+   connected to used, said (say(startedPort, passedOver) or say(null, passedOver, used)). */
 export async function serviceForRun({ find, ours = () => true, connected = async () => null, start, files, fileKey, say = () => {}, wait = 180000, poll = 1000, now = () => Date.now(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
-  const found = find(), other = found && !ours(found) ? found : null;
+  const found = find(), other = found && !(await ours(found)) ? found : null;
   if (found && !other) return { svc: found, stop: async () => {} };
   // else a running one the file is already connected to (connectedService), before one the plugin would not dial
   const near = await connected();
-  if (near) return { svc: near, stop: async () => {} };
+  if (near) { if (other) say(null, other, near); return { svc: near, stop: async () => {} }; }
   let started;
   try { started = await start(); } catch (e) { throw new Error(`no docs service for the library, and none could be started for the run: ${e.message}`); }
   const svc = { port: started.port, data: started.data };
@@ -949,7 +950,7 @@ async function bridge(name, flag) {
         find: () => serviceFor(where.audit), ours, connected: () => connectedService([fileKey]), fileKey,
         start: async () => { const { startService, claimedPorts } = await import('../component-contract/eval.mjs'); return startService({ log, claimed: claimedPorts(contract, running), sweepList: running }); },
         files: async (s) => ((await statusOf(s, { timeout: 3000 })).files || []).map((f) => f.fileKey),
-        say: (port, other) => console.error(`${name}: ${other ? `the docs service for ${where.audit} on port ${other.port} runs another checkout (${other.server}), left running` : `no docs service for ${where.audit}`}: one started for this run on port ${port}, waiting for the file to connect (run the Desktop Bridge plugin in it; its log: ${log})`),
+        say: (port, other, near) => console.error(`${name}: ${other ? `the docs service for ${where.audit} on port ${other.port} runs another checkout${other.server ? ` (${other.server})` : ''}, left running` : `no docs service for ${where.audit}`}: ${near ? `the service on port ${near.port}, which the file is connected to, used` : `one started for this run on port ${port}, waiting for the file to connect (run the Desktop Bridge plugin in it; its log: ${log})`}`),
       }));
     } catch (e) { console.error(`${name}: ${e.message}`); process.exit(2); }
     // (a part took up to 132 s in the cloud, 2026-11-25: ten minutes a call)
@@ -1009,7 +1010,7 @@ async function screensBridge(project, flag, fileKey) {
       find: () => serviceFor(where.audit), ours, connected: () => connectedService([fileKey]), fileKey,
       start: async () => { const { startService, claimedPorts } = await import('../component-contract/eval.mjs'); return startService({ log, claimed: claimedPorts(contract, running), sweepList: running }); },
       files: async (s) => ((await statusOf(s, { timeout: 3000 })).files || []).map((f) => f.fileKey),
-      say: (port, other) => console.error(`${project.name}: ${other ? `the docs service for ${where.audit} on port ${other.port} runs another checkout (${other.server}), left running` : `no docs service for ${where.audit}`}: one started for this run on port ${port}, waiting for the screens file to connect (run the Desktop Bridge plugin in it; its log: ${log})`),
+      say: (port, other, near) => console.error(`${project.name}: ${other ? `the docs service for ${where.audit} on port ${other.port} runs another checkout${other.server ? ` (${other.server})` : ''}, left running` : `no docs service for ${where.audit}`}: ${near ? `the service on port ${near.port}, which the screens file is connected to, used` : `one started for this run on port ${port}, waiting for the screens file to connect (run the Desktop Bridge plugin in it; its log: ${log})`}`),
     }));
   } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(2); }
   const exec = async (code, what, timeout) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };

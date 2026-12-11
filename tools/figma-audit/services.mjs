@@ -94,9 +94,9 @@ export function pick(services, auditDir, server = SERVER) {
   return on.find((x) => x.server && samePath(x.server, server)) || on.find((x) => !x.server) || on[0] || null;
 }
 export const serviceFor = (auditDir) => pick(running(), auditDir);
-/* Whether a listed service runs this checkout: its script is this checkout's server.mjs, or the listing cannot name
-   it (call() asks the service itself, and refuses another checkout's). */
-export const ours = (svc) => !svc.server || samePath(svc.server, SERVER);
+/* Whether a listed service runs this checkout: its script is this checkout's server.mjs; one whose script the listing
+   cannot name is asked, as call() would ask it (vouch), and is not ours when it refuses. */
+export const ours = async (svc) => (svc.server ? samePath(svc.server, SERVER) : vouch(svc).then(() => true, () => false));
 
 /* A project's service, started if it is stopped: the dashboards are started on demand (dashboards.mjs, server.mjs
    --all), so a tool that needs one asks the front door for it by the project's label, and then finds it as ever. One

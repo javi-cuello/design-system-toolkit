@@ -419,9 +419,18 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   r = await serviceForRun({ find: () => main, ours: (s) => s !== main, start: f.start, files: async () => ['K'], fileKey: 'K', say: (port, other) => { said = [port, other]; } });
   ok('…the library\'s service another checkout runs: passed over, left running, one started beside it and named', r.svc.port === 9229 && f.ev.join() === 'start' && said[0] === 9229 && said[1] === main);
   await r.stop(); ok('…and only the started one stopped', f.ev.join() === 'start,stop');
+  f = fake(); said = null; const dialled = { port: 9226, data: '/q/audit' };
+  r = await serviceForRun({ find: () => main, ours: async (s) => s !== main, connected: async () => dialled, start: f.start, files: async () => [], fileKey: 'K', say: (...a) => { said = a; } });
+  ok('…passed over, with one of ours the file is already connected to: that one used, nothing started, both said', r.svc === dialled && f.ev.length === 0 && said[0] === null && said[1] === main && said[2] === dialled);
   const { ours } = await import('../figma-audit/services.mjs');
   const HERE_SERVER = new URL('../figma-audit/server.mjs', import.meta.url).pathname;
-  ok('ours: a service of this checkout, or one whose script the listing cannot name (asked at its call); never another checkout\'s', ours({ server: HERE_SERVER }) && ours({}) && !ours({ server: '/main/tools/figma-audit/server.mjs' }));
+  const http = await import('node:http');
+  // (a service the listing cannot name the script of, asked which checkout it runs, as call() asks)
+  const elsewhere = http.createServer((q, res) => res.end(JSON.stringify({ root: '/main', data: '/p/audit' })));
+  await new Promise((ok2) => elsewhere.listen(0, '127.0.0.1', ok2));
+  const unnamed = await ours({ port: elsewhere.address().port, data: '/p/audit' });
+  elsewhere.close();
+  ok('ours: a service of this checkout\'s script; never another checkout\'s; one the listing cannot name asked, and another checkout\'s answer is not ours', (await ours({ server: HERE_SERVER })) && !(await ours({ server: '/main/tools/figma-audit/server.mjs' })) && unnamed === false);
 }
 { // connectedService: a running service of this checkout every file is connected to, never a run's own
   const { connectedService } = await import('../figma-audit/services.mjs');
