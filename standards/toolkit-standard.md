@@ -884,4 +884,4 @@ A run writes into a project's own registered file (its library, screens or docs 
 
 *Evidence:* 2026-12-11, three cloud runs left 289 and 298 entries of their kept code in two projects' screens files, found by reading the files' shared plugin data and removed on the person's go. Keeping nothing instead broke every run whose code fits no single call (the library snapshot, a drawing in place), so the run keeps and then clears.
 
-*Checked:* `tools/snapshot/test-mcp.mjs` "a screens snapshot through the cloud clears what it kept, even when it fails" — the screens cloud run ends with FORGET, as the library snapshot's does; eval's in-place cloud draw clears a project's file (cloud-draw.mjs `productionFile`) the same way.
+*Checked:* `tools/snapshot/test-mcp.mjs` "a screens snapshot through the cloud clears what it kept, even when it fails" — the screens cloud run ends with FORGET, as the library snapshot's does when it lets the file go; eval's component draws and in-place screen draws through the cloud clear a project's registered file (cloud-draw.mjs `productionFile`) the same way before their session ends.

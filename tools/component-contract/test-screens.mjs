@@ -227,6 +227,8 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const tf = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'), main = tf.slice(tf.indexOf("if (screenAt) { const no = screenTargetRefusal"));
   ok('to-figma --screen refuses the source library as a target, and an in-place draw no version was saved before, ahead of its first call', /sourceLib === into/.test(main.slice(0, 800)) && /TOOLKIT_SCREEN_VERSION_SAVED/.test(main.slice(0, 1200)) && main.indexOf('drawRun(') > 1200);
   const mcp = fs.readFileSync(new URL('../snapshot/mcp.mjs', import.meta.url), 'utf8');
+  const evSrc = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), stop = evSrc.indexOf('      broker.stop();');
+  ok('a component draw through the cloud into a project\'s own file clears what it kept there before its session ends (§D 29)', stop > 0 && evSrc.lastIndexOf('if (cd.productionFile(into))', stop) > evSrc.lastIndexOf('const x = await broker.spent();', stop));
   ok('the cloud screens snapshot clears what it kept in the screens file when it ends, and an in-place cloud draw clears it too', /finally \{ if \(forget\) await exec\(forget, 'clearing what the run kept'\)/.test(mcp) && /finally \{ await clearKept\(\); \}/.test(fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8')));
 }
 // the component path is as it was (round-trip review 4): a binding refused there is said and no value drawn; a layer of

@@ -3043,6 +3043,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (broker) {
       const x = await broker.spent();
       if (x) console.log(`cloud: ${x.turns} turn(s) in ${Math.round((Date.now() - t0) / 1000)} s, $${x.cost.toFixed(4)}${drawnNow.size ? `, $${(x.cost / drawnNow.size).toFixed(4)} and ${Math.round((Date.now() - t0) / 1000 / drawnNow.size)} s a component` : ''}`);
+      // (drawn into a project's own registered file, its library drawn in itself: what the run's drawings kept there, their
+      // code's parts and large answers, cleared before the session ends, §D 29; a scratch or a copy keeps them for the next)
+      const cd = await import('./cloud-draw.mjs');
+      if (cd.productionFile(into)) {
+        const { FORGET } = await import('../snapshot/mcp.mjs');
+        try { await cd.cloudExec(into, req('../snapshot/version.cjs').tokenFor(where.repo, {}), { run: cd.brokered(broker.port), keep: false })(FORGET, 60000); console.log(`cleared what the drawings kept in ${into}`); } catch (e) { console.log(`what the drawings kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
+      }
       broker.stop();
     }
     // the leg's count as the run leaves it, a ledger line with the toolkit's commit (figmaRoundLines), so a fall between two
