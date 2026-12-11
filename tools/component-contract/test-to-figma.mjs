@@ -4622,4 +4622,20 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const r = await runOffline(code, f);
   ok('runs on a text rebuilt since are said, not skipped in silence', (r.missing || []).some((m) => /Count's colour runs \(its layer was rebuilt since/.test(m)), JSON.stringify({ error: r.error, missing: r.missing }));
 }
+// report 99ac9c48: a grid's tracks and each layer's cell carried from the walk through derive to the drawing; never
+// compared against a reading from code (no CSS grid of them yet), the layers counted
+{
+  const D = createRequire(import.meta.url)('./derive.cjs');
+  const cell = (i) => ({ type: 'FRAME', name: 'Card', w: 338, h: 430, cell: { row: Math.floor(i / 4), column: i % 4, rowSpan: 1, columnSpan: 1 } });
+  const g = { type: 'FRAME', name: 'Grid', w: 1400, h: 900, layout: 'GRID', pad: [0, 0, 0, 0], grid: { columns: 4, rows: 2, columnGap: 16, rowGap: 24, columnSizes: [0, 1, 2, 3].map(() => ({ type: 'FLEX', value: 1 })), rowSizes: [{ type: 'HUG' }, { type: 'HUG' }] }, children: [0, 1, 2, 3, 4].map(cell) };
+  const c = D.derive({ name: 'People', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'People', w: 1400, h: 900, children: [g] } });
+  const ge = c.anatomy.grid, last = c.anatomy[Object.keys(c.anatomy).filter((k) => /^grid\/card/.test(k)).pop()];
+  ok('derive: a grid frame keeps its tracks and each layer its cell', ge.layout && ge.layout.direction === 'grid' && ge.layout.grid.columns === 4 && last.cell && last.cell.row === 1 && last.cell.column === 0, JSON.stringify({ layout: ge.layout, cell: last.cell }));
+  const r = await drawnOffline(c);
+  const gridAt = Object.entries(r.shape).find(([k]) => /\/Grid$/.test(k))[1], cards = Object.entries(r.shape).filter(([k]) => /\/Grid\/Card/.test(k)).map(([, v]) => v.calls || []);
+  ok('drawing: the grid takes its tracks and each card its cell', gridAt.layoutMode === 'GRID' && gridAt.gridColumnCount === 4 && gridAt.gridRowCount === 2 && gridAt.gridColumnGap === 16 && cards.length === 5 && cards[4].some((x) => /^setGridChildPosition\(1, 0\)/.test(x)), JSON.stringify({ gridAt, cards: cards.map((x) => x.filter((y) => /Grid/.test(y))) }));
+  const flat = D.derive({ name: 'People', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'People', w: 1400, h: 900, children: [{ ...g, layout: 'VERTICAL', grid: undefined, children: g.children.map((x) => ({ ...x, cell: undefined })) }] } });
+  const rt = roundTrip(c, flat, { layoutUnit: true });
+  ok('a reading from code is never compared on grid tracks or cells: the layers counted in notCompared', !rt.rows.some((x) => /\.(layout\.grid|cell)/.test(x.at)) && (rt.notCompared || []).some((m) => /^grid tracks and cells not read from code: \d+$/.test(m)), JSON.stringify({ rows: rt.rows.filter((x) => /grid|cell/.test(x.at)), notCompared: rt.notCompared }));
+}
 console.log(`${n}/${n} passed`);

@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.132.0] - 2026-12-11
+### Added
+- A frame in Figma's grid layout records its tracks (`grid`: column and row counts, gaps, each track's sizing), and each layer in it its cell (`cell`: row and column anchors and spans). Only the layout's name was recorded, and a screen's grid of contact cards, four columns wide, drew back in one squeezed row. Report 99ac9c48.
+
 ## [0.131.0] - 2026-12-11
 ### Added
 - A text whose words carry more than one fill records each run of one fill (`fillRanges`: where it starts and ends, its paints and colour style named as a layer's are); the layer's own fills stay unrecorded, so every reader of a layer's fills reads it as before. It was stored with no colour at all, and a screen's "50 jobs of 586" drew back in Figma's default black, its grey half lost. Report dab3a7cf.

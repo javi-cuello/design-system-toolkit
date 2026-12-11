@@ -98,7 +98,7 @@ const RELAYS = new Set(['paddingTop', 'paddingRight', 'paddingBottom', 'paddingL
 const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'], cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'] };
 /* The node methods the stand-in does not act out that a drawing may call: each call kept in the shape (`calls`), with its
    arguments, and nothing done. Any other method the stand-in lacks throws, so a new call is met, never passed by. */
-export const STUBBED = new Set(['setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration',
+export const STUBBED = new Set(['setGridChildPosition', 'setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration',
   'setRangeBoundVariable', 'setRelaunchData', 'setReactionsAsync', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
 /* The properties the shape leaves out: identity, plugin bookkeeping, what the shape says its own way. */
 const SKIP = new Set(['id', 'parent', 'children', 'removed', 'mainComponent', 'componentPropertyDefinitions', 'variantProperties', 'componentProperties', 'defaultVariant', 'key', 'boundVariables']);

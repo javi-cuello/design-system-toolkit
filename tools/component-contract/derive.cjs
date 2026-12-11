@@ -90,6 +90,11 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (n.wrap) { e.layout.wrap = true; if (n.crossGap != null) e.layout.crossGap = b.crossGap ?? n.crossGap; }
     // canvas stacking first on top (snapshot 0.62.0 on): which of two overlapping children paints over the other
     if (n.firstOnTop) e.layout.firstOnTop = true;
+  } else if (n.layout === 'GRID') {
+    // Figma's grid layout (snapshot 0.132.0): its tracks as recorded, its padding as a row or column's
+    const pad = Array.isArray(b.pad) ? b.pad.map((t, i) => t ?? (Array.isArray(n.pad) ? n.pad[i] : 0)) : n.pad;
+    e.layout = { direction: 'grid', ...(n.grid && { grid: n.grid }) };
+    if (pad) e.layout.padding = { top: pad[0], end: pad[1], bottom: pad[2], start: pad[3] };
   } else if (Array.isArray(b.pad) && b.pad.some((t) => typeof t === 'string')) {
     // no auto layout, a padding the walk records only by its tokens: Figma keeps a frame's padding where its layout is none
     // (probed 2026-12-09), so each bound side is said, the others not (a cross glyph's frame bound at its two sides)
@@ -176,6 +181,8 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // a corner bound to a token is said by it even at 0; per corner, a bound corner's token beside the others' numbers
   const four = (bound, own) => (Array.isArray(bound) ? bound.map((t, i) => t ?? (Array.isArray(own) ? own[i] : own ?? 0)) : bound ?? own);
   if (n.radius || b.radius) e.radius = four(b.radius, n.radius);
+  // a layer's cell in a grid it sits in (snapshot 0.132.0)
+  if (n.cell) e.cell = n.cell;
   if (n.fills && n.fills.length) e[n.type === 'TEXT' ? 'color' : 'background'] = n.fills.length === 1 ? n.fills[0] : n.fills;
   // a text whose words carry more than one fill: each run's colour by where it starts and ends (the walk's fillRanges)
   // (its colour the first run's, the paint the text is drawn in before its runs)

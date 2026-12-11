@@ -529,7 +529,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const design = library.code?.from !== 'code';
   // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
   // never compared, never silent)
-  const runsUnread = new Set(), uncarriedMemo = new Map(), runsLibrary = library;
+  const runsUnread = new Set(), gridUnread = new Set(), uncarriedMemo = new Map(), runsLibrary = library;
   const uncarried = (id) => { if (!uncarriedMemo.has(id)) uncarriedMemo.set(id, runsUncarried(runsLibrary, id, ringSettings || undefined)); return uncarriedMemo.get(id); };
   // (the library's settings, which name its focus state: as given, else those the library or the pointer's contract carries)
   const ringSettings = settings ?? [library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean);
@@ -573,6 +573,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       const own = (r) => (layoutUnit && r && typeof r === 'object' ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'fillStyle')) : r);
       a.forEach((x, i) => diff(own(x), own(b[i]), `${at}.${i}`)); return;
     }
+    // a grid's tracks and a layer's cell (snapshot 0.132.0): code writes no CSS grid of them yet, so where one side is a
+    // browser's reading they are not compared, the layers counted in notCompared (never skipped in silence)
+    if (layoutUnit && /^[^.]+\.(layout\.grid|cell)(\.|$)/.test(at)) { gridUnread.add(at.slice(0, at.indexOf('.'))); return; }
     // another library component, named in the drawing's file by its set alone (house): the library's stored name
     // carries the path it sits under in its own file (Icon/house), which no other file can read
     // a placed instance's prop at a boolean word is that boolean in any spelling: the design's variant says true where a
@@ -811,6 +814,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma || k, q]));
   const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
   if (runsUnread.size) notCompared.push(`colour runs code draws in one colour (a prop's words, or words a variant or state changes): ${runsUnread.size}`);
+  if (gridUnread.size) notCompared.push(`grid tracks and cells not read from code: ${gridUnread.size}`);
   for (const [name, q] of ls) {
     const d = ds.get(name);
     if (!d) continue;
@@ -1855,6 +1859,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // set while the parent was still shrinking to hug what it holds stretched the part past nothing, and Figma
   // flipped it (a focus ring mirrored, off its box)
   const toPlace = [];
+  // (the layers of a grid, each placed in its cell once its grid's tracks are written)
+  const toCells = [];
   // a size an instance binds while it hugs or fills (derive's `bound`): bound once everything has its size, as Figma keeps a bound
   // width on an instance that hugs only when it is set after its sizing (a frame loses it, probed 2026-12-10)
   const toBound = [];
@@ -2483,7 +2489,18 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (a line too: its stroke is all it shows)
       if (['FRAME', 'COMPONENT', 'SLOT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE'].includes(n.type)) {
         if (e.layout) {
-          n.layoutMode = e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
+          n.layoutMode = e.layout.direction === 'grid' ? 'GRID' : e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
+          // a grid's tracks as the design has them: counts, gaps and each track's sizing; one Figma refuses is said
+          if (e.layout.direction === 'grid' && e.layout.grid) {
+            const g = e.layout.grid;
+            try {
+              if (g.rows) n.gridRowCount = g.rows; if (g.columns) n.gridColumnCount = g.columns;
+              if (typeof g.rowGap === 'number') n.gridRowGap = g.rowGap; if (typeof g.columnGap === 'number') n.gridColumnGap = g.columnGap;
+              const track = (xs) => xs.map((t) => ({ type: t.type, ...(typeof t.value === 'number' && { value: t.value }) }));
+              if (Array.isArray(g.columnSizes) && g.columnSizes.length === g.columns) n.gridColumnSizes = track(g.columnSizes);
+              if (Array.isArray(g.rowSizes) && g.rowSizes.length === g.rows) n.gridRowSizes = track(g.rowSizes);
+            } catch (err) { missing.add(`${e.name || id}'s grid tracks (${String(err && err.message || err).split('\n')[0]})`); }
+          }
           n.primaryAxisSizingMode = 'AUTO'; n.counterAxisSizingMode = 'AUTO';
           n.primaryAxisAlignItems = ALIGN[e.layout.align] || 'MIN'; n.counterAxisAlignItems = ALIGN[e.layout.crossAlign] || 'MIN';
           if (e.layout.gap != null) await num(n, 'itemSpacing', e.layout.gap);
@@ -2654,6 +2671,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (e.flip && !e.rotation && 'relativeTransform' in n) { try { n.relativeTransform = e.flip === 'x' ? [[-1, 0, n.x + n.width], [0, 1, n.y]] : [[1, 0, n.x], [0, -1, n.y + n.height]]; } catch { missing.add(`${e.name || id} (its mirror)`); } }
       if (e.modes) setModes(n, e, id);
       if (id !== 'root' && (e.absolute || e.constraints)) toPlace.push([n, e]);
+      if (id !== 'root' && e.cell) toCells.push([n, e, id]);
       if (e.bound && n.type === 'INSTANCE') toBound.push([n, e]);
       nodes[id] = n;
     }
@@ -2996,6 +3014,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // it 0.001 where the library's, exactly 24, stays (Figma gives a stretched layer no size of 0 on a resize: 2026-12-10)
   // each run of a text's words painted with its own fill, the words written by now (a count in dark, its total in grey:
   // drawn all in Figma's default black before, report dab3a7cf); a run Figma refuses is said
+  // each layer of a grid in its cell, by its row and column and spans, once the grid's tracks are written; one Figma
+  // refuses is said
+  for (const [n, e, id] of toCells) {
+    try {
+      if (!n || n.removed || !n.parent || n.parent.layoutMode !== 'GRID') continue;
+      n.setGridChildPosition(e.cell.row, e.cell.column);
+      if (e.cell.rowSpan > 1) n.gridRowSpan = e.cell.rowSpan; if (e.cell.columnSpan > 1) n.gridColumnSpan = e.cell.columnSpan;
+    } catch (err) { missing.add(`${e.name || id}'s cell in its grid (${String(err && err.message || err).split('\n')[0]})`); }
+  }
   for (const [n, e] of toRanges) {
     // (a layer an instance's props rebuilt since: said, never skipped in silence)
     let len;

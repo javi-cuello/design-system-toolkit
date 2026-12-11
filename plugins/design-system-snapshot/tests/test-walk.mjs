@@ -831,6 +831,15 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const weights = await walk({ ...text(""), fontName: Symbol("mixed"), getStyledTextSegments: () => [axes(400, 0, 2), axes(700, 2, 5)] }, 1);
   ok("…one face at two weights of its axes is two faces, and records none", !("fontFamily" in weights) && !("fontStyle" in weights));
 }
+// 0.132.0, report 99ac9c48: a frame in Figma's grid layout records its tracks, and each layer in it its cell
+{
+  const card = (i) => ({ name: "Card", type: "FRAME", width: 338, height: 430, x: 0, y: 0, visible: true, children: [], layoutMode: "NONE", gridRowAnchorIndex: Math.floor(i / 4), gridColumnAnchorIndex: i % 4, gridRowSpan: 1, gridColumnSpan: 1 });
+  const grid = { name: "Grid", type: "FRAME", width: 1400, height: 900, x: 0, y: 0, visible: true, layoutMode: "GRID", paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, layoutWrap: "NO_WRAP", primaryAxisAlignItems: "MIN", counterAxisAlignItems: "MIN",
+    gridColumnCount: 4, gridRowCount: 3, gridColumnGap: 16, gridRowGap: 24, gridColumnSizes: [0, 1, 2, 3].map(() => ({ type: "FLEX", value: 1 })), gridRowSizes: [0, 1, 2].map(() => ({ type: "HUG" })), children: [] };
+  grid.children = [0, 1, 2, 3, 4].map((i) => ({ ...card(i), parent: grid }));
+  const g = await walk(grid, 0);
+  ok("a grid records its columns, rows, gaps and tracks, and each layer its cell", g.grid && g.grid.columns === 4 && g.grid.rows === 3 && g.grid.columnGap === 16 && g.grid.rowGap === 24 && g.grid.columnSizes.length === 4 && g.grid.columnSizes[0].type === "FLEX" && g.children && g.children[4].cell && g.children[4].cell.row === 1 && g.children[4].cell.column === 0, JSON.stringify({ grid: g.grid, cell: g.children && g.children[4] && g.children[4].cell }));
+}
 // 0.131.0, report dab3a7cf: a text whose words carry two fills (a count in dark, its total in grey) read its fills mixed
 // and was stored with no colour; each run of one fill is recorded, and its own fills are the first run's
 {

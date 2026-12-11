@@ -1,4 +1,4 @@
-// Design system snapshot — v0.131.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.132.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1260,7 +1260,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.131.0';
+const VERSION = '0.132.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1573,6 +1573,13 @@ function autoLayout(n) {
   // and the unrecorded check skips a null (review of 2 October 2026,
   // round 3, S14).
   if (o.wrap) o.crossGap = typeof n.counterAxisSpacing === 'number' ? clean(n.counterAxisSpacing) : o.gap;
+  // Figma's grid layout (layoutMode GRID): its tracks, each column and row's count, gap and sizes (a FIXED track its px,
+  // a FLEX its share), which a grid of cards is laid out by; only GRID was recorded before 0.132.0, and nine cards drawn
+  // back in one row, four columns wide on the design (report 99ac9c48)
+  if (n.layoutMode === 'GRID') {
+    const sizes = (xs) => (Array.isArray(xs) ? xs.map((t) => ({ type: t.type, ...(typeof t.value === 'number' && { value: clean(t.value) }) })) : undefined);
+    o.grid = { columns: n.gridColumnCount, rows: n.gridRowCount, columnGap: clean(n.gridColumnGap), rowGap: clean(n.gridRowGap), columnSizes: sizes(n.gridColumnSizes), rowSizes: sizes(n.gridRowSizes) };
+  }
   // canvas stacking, first on top: which of two overlapping children paints over the other (0.62.0)
   if (n.itemReverseZIndex) o.firstOnTop = true;
   o.align = n.primaryAxisAlignItems + '/' + n.counterAxisAlignItems;
@@ -1622,6 +1629,8 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   }
   Object.assign(o, autoLayout(n));
   if ('layoutSizingHorizontal' in n) o.sizing = n.layoutSizingHorizontal + '/' + n.layoutSizingVertical;
+  // a layer in a grid: its cell, by the row and column it starts at and how many each it spans (0.132.0)
+  try { if (n.parent && n.parent.layoutMode === 'GRID' && typeof n.gridRowAnchorIndex === 'number') o.cell = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, rowSpan: n.gridRowSpan || 1, columnSpan: n.gridColumnSpan || 1 }; } catch (e) { /* a layer Figma gives no cell */ }
   if ('layoutPositioning' in n && n.layoutPositioning === 'ABSOLUTE') o.absolute = true;
   // how a layer no auto layout places follows its parent's size (a focus ring stretched round its button, a spinner
   // kept at its centre), left out at Figma's default, pinned top left (0.61.0)
