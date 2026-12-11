@@ -693,10 +693,17 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   add(K, 'k-after.txt', 'k: the next batch');
   o = await quiet(() => land(K)); assert.equal(o.code, 0, o.out);
   assert.equal(remoteHas('y-after.txt'), 'y-after.txt', 'Y lands once S is on main by content, under another sha');
-  // a hold met when asked is said and dropped: the branch lands at once
+  // a sha met when asked is said and dropped: the branch lands at once
   add(X, 'x-after.txt', 'x: after a commit already there');
-  o = await quiet(() => land(X, undefined, { after: 'af gate commit' })); assert.equal(o.code, 0, o.out);
-  assert.match(o.out, /on origin\/main already/, o.out); }
+  o = await quiet(() => land(X, undefined, { after: sSha })); assert.equal(o.code, 0, o.out);
+  assert.match(o.out, /on origin\/main already/, o.out);
+  // a subject an older commit on main already starts with keeps the hold: only a commit made since it was queued meets it
+  const V = wt('af-v'); add(V, 'v-after.txt', 'v: after a subject seen before');
+  o = await quiet(() => land(V, undefined, { after: 'af gate commit' })); assert.equal(o.code, 1, o.out);
+  assert.throws(() => remoteHas('v-after.txt'), 'V is held: the old commit of that subject does not meet it');
+  // a hex string no commit answers to is refused, never waited on as a subject
+  o = await quiet(() => land(V, undefined, { after: 'deadbeef12' })); assert.equal(o.code, 2, o.out);
+  assert.match(o.out, /no commit deadbeef12 here/, o.out); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

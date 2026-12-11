@@ -659,7 +659,13 @@ export async function land(from, target, { again = false, after = null } = {}) {
   }
   fs.mkdirSync(queueDir(main), { recursive: true });
   // (a hold already met when asked is said and dropped; one a plain re-run replaces is said, never dropped unseen)
-  if (after && afterMet(main, after)) { say(`${after} is on origin/main already: ${branch} queued with no hold`); after = null; }
+  // (a sha is exact: one on main already needs no hold, said; a hex string no commit here answers to is refused, never
+  // read as a subject no commit will meet. A subject is matched only among commits made after it is queued: an older
+  // one of a like subject never drops the hold. A commit reaching main by a push that keeps an older committer date is
+  // not seen by subject: wait on its sha then)
+  const asSha = after && /^[0-9a-f]{7,40}$/i.test(after);
+  if (asSha && !tryGit(main, 'cat-file', '-e', `${after}^{commit}`).ok) { say(`${branch} not queued: no commit ${after} here: fetch it, or give the start of its subject`); return 2; }
+  if (asSha && afterMet(main, after)) { say(`${after} is on origin/main already: ${branch} queued with no hold`); after = null; }
   const before = readJSON(qfile(main, branch));
   if (before?.after && !after) say(`${branch} was held back until ${before.after}: queued again without it, that hold is dropped`);
   const at = Date.now();
@@ -671,7 +677,7 @@ export async function land(from, target, { again = false, after = null } = {}) {
     await new Promise((r) => setTimeout(r, AFTER_POLL));
     // (its entry moved by another run, landed or queued again: that run says what became of it)
     const now = readJSON(qfile(main, branch));
-    if (!now || now.sha !== sha || now.after !== after) { const o = settled(main, { branch, sha }, { moved: 0, unheld: 0 }); say(`${branch}: ${o === 'landed' ? 'landed by another run' : 'queued again by another run, which waits on it now'}`); return o === 'landed' ? 0 : 1; }
+    if (!now || now.sha !== sha || now.after !== after) { const o = settled(main, { branch, sha }, { moved: 0, unheld: 0 }); if (o === 'landed') say(`${branch}: landed by another run`); else if (!o) say(`${branch}: queued again by another run, which waits on it now`); return o === 'landed' ? 0 : 1; }
     tryGit(main, 'fetch', '-q', 'origin');
   }
   // a run inside a holder (a test, a nested call) holds nothing new
@@ -696,7 +702,7 @@ export async function land(from, target, { again = false, after = null } = {}) {
     }
     let out;
     try { out = await step(main, { branch, sha }, state); } finally { heldSince = null; stepChecked = false; if (!outer) release(); }
-    if (out === 'held') { say(`${after} is no longer on origin/main: ${branch} stays queued, held back until it is`); return 1; }
+    if (out === 'held') { say(`${branch} stays queued, held back until ${readJSON(mine)?.after} is on origin/main`); return 1; }
     out ||= settled(main, { branch, sha }, state); // its own landing is read without another turn of the lock
     if (out) return out === 'landed' ? 0 : 1;
     // a waiter asks the lock once a second (lock.mjs HOLD): without a pause this holder takes it back first, every time
