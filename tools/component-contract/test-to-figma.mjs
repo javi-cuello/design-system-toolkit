@@ -28,7 +28,7 @@ const drawnOffline = async (contract, keys = {}, fakeOpts = {}) => { const { fak
   const r = await runOffline(pluginCode(contract, keys), fakeFigma(fakeOpts)); if (r.error) throw new Error(r.error);
   return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
 // (its root lays its parts out in a row, as a contract states it: a box with no layout whose parts carry no point is said, no-guess audit row 30)
-const bare = (anatomy, extra = {}) => ({ contract: 1, component: 'X', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row' } }, ...anatomy }, ...extra });
+const bare = (anatomy, extra = {}) => ({ contract: 1, component: 'X', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, ...anatomy }, ...extra });
 
 const contract = { contract: 1, component: 'chip',
   props: { label: { type: 'string', figma: 'Label' }, icon: { type: 'boolean', default: true, figma: 'Icon', shows: ['icon'] },
@@ -3392,7 +3392,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       && dot.x === 3 && dot.y === 5 && !r.missing.some((x) => /minWidth/.test(x)), JSON.stringify([root, box, dot, r.missing])); }
   // (2026-12-01: a layer the library drew as a group was drawn as a frame, its layers' points, stated in the frame that
   // holds the group, taken inside the frame: a checkbox's group read FRAME, its marks 28 off)
-  { const grouped = (parentLayout, kids = true, more = {}, props = {}) => ({ contract: 1, component: 'Mark', props, anatomy: { root: { kind: 'container', width: 60, height: 20, ...(parentLayout && { layout: { direction: 'row', gap: 8 } }) },
+  { const grouped = (parentLayout, kids = true, more = {}, props = {}) => ({ contract: 1, component: 'Mark', props, anatomy: { root: { kind: 'container', width: 60, height: 20, ...(parentLayout && { layout: { direction: 'row', gap: 8, align: 'start', crossAlign: 'start' } }) },
       lead: { kind: 'container', parent: 'root', order: 0, width: 20, height: 20, ...(!parentLayout && { absolute: { x: 0, y: 0 } }) },
       g: { kind: 'container', parent: 'root', order: 1, name: 'Cluster', width: 20, height: 20, ...(!parentLayout && { absolute: { x: 28, y: 0 } }), ...more },
       ...(kids && { 'g/a': { kind: 'graphic', parent: 'g', order: 0, name: 'A', shape: 'rectangle', width: 20, height: 20, absolute: { x: 28, y: 0 } },
@@ -3511,7 +3511,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // covers to-figma: explicit-mode
     ok('…and through the style a text already has, by its id, none queued for it', JSON.stringify(((r2.shape || {}).Card || {}).modes) === JSON.stringify({ '5. Responsive type': 'M:m' }) && asked.includes('S:k-had'), JSON.stringify([r2.error, asked, r2.shape && r2.shape.Card && r2.shape.Card.modes, r2.missing])); }
   // (2026-12-01: a library held two components of one last name, and a swap to it, said by that name, drew the first)
-  { const bar = { contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Button', key: 'kb', with: { Icon: 'settings' } } }, variants: [] };
+  { const bar = { contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start' }, width: 'hug', height: 'hug' }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Button', key: 'kb', with: { Icon: 'settings' } } }, variants: [] };
     const known = { kb: { name: 'Button', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: '' } } }, k1: { name: 'Icons/settings' }, k2: { name: 'Icons/settings' } };
     // (each import's node by its key, distinct ids for the two of one name, and the node the drawn instance's swap points at)
     const swapped = async (more) => { const f = fakeFigma({ known }), asked = [], byKey = {}, imp = f.figma.importComponentByKeyAsync; f.figma.importComponentByKeyAsync = async (k) => { asked.push(k); const c = await imp(k); byKey[k] = c.id; return c; };
@@ -3584,7 +3584,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // (2026-11-30: a minimum on a layer with no auto layout of its own, in one that has one, was never drawn: an image
   // tile at least 128 wide in a wrapping row; a root with no auto layout holds one too, set with its auto layout on)
   const tiles = await drawn({ contract: 1, component: 'Grid', props: {},
-    anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, wrap: true }, width: 400, height: 'hug' },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, wrap: true, align: 'start', crossAlign: 'start' }, width: 400, height: 'hug' },
       tile: { kind: 'container', parent: 'root', order: 0, width: 'fill', height: 176, minWidth: 128, maxWidth: 370 } }, variants: [] });
   const bare = await drawn({ contract: 1, component: 'Block', props: {}, anatomy: { root: { kind: 'container', width: 96, height: 96, minWidth: 96 } }, variants: [] });
   // covers to-figma: min-width max-width
@@ -4513,6 +4513,9 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const r = await runOffline(pluginCode(c, { variants: { Ic: { Ic: 'k-ic' } } }), fakeFigma({ known: lib })), g = Object.entries(r.shape).find(([k]) => k.endsWith('/Glyph'))[1];
     ok('row 59: a vector with both a fill and a stroke is not told which the colour is: neither painted, said; a graphic not found recolours no vector of its instance, said',
       !r.error && !('fills' in g) && g.strokes[0].color.r === 0 && r.missing.includes("Glyph's colour (its vector has both a fill and a stroke: which one the colour is not stated)") && r.missing.includes('Gone inside I'), JSON.stringify([r.error, g, r.missing])); }
+  const unaligned = await drawnOffline(bare({}, { anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'center' } } } }));
+  ok('a layout\'s alignment the contract does not state is not written as MIN, said (the walk records one on every auto layout, the typings give none)',
+    rootOf(unaligned).primaryAxisAlignItems === 'CENTER' && !('counterAxisAlignItems' in rootOf(unaligned)) && unaligned.missing.includes("Root's alignment (not stated: left at Figma's own)"), JSON.stringify([rootOf(unaligned), unaligned.missing]));
   const sided = await drawnOffline(bare({ b: { kind: 'container', parent: 'root', name: 'B', width: 10, height: 10, border: { color: '#000000', sides: { top: 2 } } } }));
   ok('row 91: a stroke side whose weight is not stated is not written as 1, said', sided.at('B').strokeTopWeight === 2 && ['strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].every((f) => !(f in sided.at('B'))) && sided.missing.includes("B's stroke weight (not stated on every side: those not written)"), JSON.stringify([sided.at('B'), sided.missing]));
   const dashed = await drawnOffline(bare({ b: { kind: 'container', parent: 'root', name: 'B', width: 10, height: 10, border: { color: '#000000', dash: true } } }));

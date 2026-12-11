@@ -2217,9 +2217,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const dir = e.layout.direction === 'grid' ? 'GRID' : e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
     if (n.layoutMode !== dir) n.layoutMode = dir;
     if (dir === 'GRID') await gridTracks(n, e, e.name);
-    const pa = ALIGN[e.layout.align] || 'MIN', ca = ALIGN[e.layout.crossAlign] || 'MIN';
-    if (n.primaryAxisAlignItems !== pa) n.primaryAxisAlignItems = pa;
-    if (n.counterAxisAlignItems !== ca) n.counterAxisAlignItems = ca;
+    // (an alignment the contract does not state is not written, said: the walk records one on every auto layout
+    // (code.js autoLayout, `align`), never leaving MIN out as a default, and the plugin typings give none)
+    const pa = ALIGN[e.layout.align], ca = ALIGN[e.layout.crossAlign];
+    if (pa && n.primaryAxisAlignItems !== pa) n.primaryAxisAlignItems = pa;
+    if (ca && n.counterAxisAlignItems !== ca) n.counterAxisAlignItems = ca;
+    if (!pa || !ca) missing.add(`${e.name || n.name}'s alignment (not stated: left as it is)`);
     // (which child paints on top, where the design turns it there: a toggletip instance's first layer on top, its
     // component's last. Only that way: a contract that says none cannot tell false from a walk before the snapshot
     // recorded stacking (0.62.0), so a component's own first-on-top is left as it is)
@@ -2711,7 +2714,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         if (e.layout) {
           n.layoutMode = e.layout.direction === 'grid' ? 'GRID' : e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
           n.primaryAxisSizingMode = 'AUTO'; n.counterAxisSizingMode = 'AUTO';
-          n.primaryAxisAlignItems = ALIGN[e.layout.align] || 'MIN'; n.counterAxisAlignItems = ALIGN[e.layout.crossAlign] || 'MIN';
+          // (an alignment the contract does not state is not written, said: the walk records one on every auto layout
+          // (code.js autoLayout, `align`), never leaving MIN out as a default, and the plugin typings give none)
+          if (ALIGN[e.layout.align]) n.primaryAxisAlignItems = ALIGN[e.layout.align];
+          if (ALIGN[e.layout.crossAlign]) n.counterAxisAlignItems = ALIGN[e.layout.crossAlign];
+          if (!ALIGN[e.layout.align] || !ALIGN[e.layout.crossAlign]) missing.add(`${e.name || id}'s alignment (not stated: left at Figma's own)`);
           if (e.layout.direction === 'grid') await gridTracks(n, e, id);
           if (e.layout.gap != null) await num(n, 'itemSpacing', e.layout.gap);
           if (e.layout.firstOnTop) n.itemReverseZIndex = true;
