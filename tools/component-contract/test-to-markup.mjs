@@ -1883,6 +1883,19 @@ else {
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
   }
 }
+// report b423ea43: a text whose words carry more than one colour (colorRanges) is a span per run, cut where any
+// combination's runs start or end, on the design's own words alone; a prop's words are the caller's: a gap, said
+{ const runs = (more = {}) => ({ component: 'Count', folder: 'count', props: { muted: { type: 'boolean', default: false, figma: 'Muted' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: '50 jobs of 586', color: 'Text/primary', colorRanges: [{ start: 0, end: 7, color: 'Text/primary' }, { start: 7, end: 14, color: 'Text/muted' }], ...more } }, variants: [{ when: { muted: true }, set: { 'label.colorRanges': [{ start: 0, end: 2, color: 'Text/muted' }, { start: 2, end: 14, color: 'Text/primary' }] } }] });
+  const out = toElement(runs(), 'count', { naming: ELEMENT, library: {} });
+  ok('a text of several colours is a span per run, cut where any combination\'s runs start or end, its words the design\'s',
+    /h\("span", \{ "data-run": "0" \},\s*"50"\)/.test(out) && /h\("span", \{ "data-run": "1" \},\s*" jobs"\)/.test(out) && /h\("span", \{ "data-run": "2" \},\s*" of 586"\)/.test(out), out);
+  ok('…in JSX as plain spans', /<span data-run="2">\{" of 586"\}<\/span>|<span data-run="2"> of 586<\/span>/.test(toReact(runs(), 'count', { naming: CLASS, library: {} })), toReact(runs(), 'count', { naming: CLASS, library: {} }));
+  ok('…in a Kirby snippet with nothing between the runs, as a line break there is a space on the page', /<span data-run="0"><\?= esc\('50'\) \?><\/span><span data-run="1"><\?= esc\(' jobs'\) \?><\/span>/.test(toSnippet(runs(), 'count', { naming: KIRBY, library: {} })), toSnippet(runs(), 'count', { naming: KIRBY, library: {} }));
+  const bound = { ...runs({ content: '{label}' }), props: { label: { type: 'string', default: '50 jobs of 586', figma: 'Label', sets: ['label'] } }, variants: [] };
+  const b = toElement(bound, 'count', { naming: ELEMENT, library: {} });
+  ok('…a text a prop gives its words holds no runs, and its colour runs are said as a gap', !/data-run/.test(b) && /Label's colour runs/.test(b), b);
+  const plain = toElement({ ...runs(), variants: [], anatomy: { ...runs().anatomy, label: { kind: 'text', parent: 'root', content: '50 jobs of 586', color: 'Text/primary' } } }, 'count', { naming: ELEMENT, library: {} });
+  ok('…and a text of one colour stays one text', !/data-run/.test(plain) && !/colour runs/.test(plain), plain); }
 
 /* ── a vector drawn as an SVG of its paths (S2 F25) ── */
 { // an open path, or a stroke along a path, no clip or mask draws: an svg of its own paths in its own pixels, its corners

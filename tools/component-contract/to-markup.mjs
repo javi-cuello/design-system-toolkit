@@ -32,7 +32,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf } from './to-code.mjs';
+import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
 import { PARAGRAPH_BREAK, roundPaths } from './rules.mjs';
 import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
@@ -968,7 +968,12 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       const ws = spoken.get(id);
       // (on a text the design spaces between paragraphs, the words one block per paragraph: to-code paragraphed)
       const para = paragraphed(c, id, settings), wordsOf = (w) => (para ? { paragraphs: textOf(id, e, w) } : textOf(id, e, w));
-      out = { tag, attrs: hook(id), children: !ws ? [wordsOf(part.words)] : [['rest', part.words], ...[...ws.at].map(([v, w]) => [v, [...part.words, ...w]])].map(([v, w]) => ({ tag: 'span', attrs: [['data-words', { lit: v }], ...(v !== 'rest' ? [['hidden', { lit: true }]] : [])], children: [wordsOf(w)] })) };
+      // (words of several colours: a span per piece the sheet colours, cut where any combination's runs start or end,
+      // to-code's runCuts; where the words are not the design's own literal, a prop's, the runs are a gap)
+      const cuts = !ws && !para && runCuts(c, id, settings), words = !ws ? textOf(id, e, part.words) : null;
+      if ((!cuts || !(words && words.lit === e.content)) && runsUncarried(c, id, settings)) { const g = `${partName(id)}'s colour runs are drawn only on the design's own words, and these are not (a prop's, or a state's): drawn in its one colour, frontend-build's to colour`; if (!gaps.includes(g)) gaps.push(g); }
+      if (cuts && words && words.lit === e.content) { out = { tag, attrs: hook(id), joined: true, children: cuts.slice(1).map((end, i) => ({ tag: 'span', attrs: [['data-run', { lit: String(i) }]], children: [{ lit: e.content.slice(cuts[i], end) }] })) }; return when ? { when, node: out } : out; }
+      out = { tag, attrs: hook(id), children: !ws ? [para ? { paragraphs: words } : words] : [['rest', part.words], ...[...ws.at].map(([v, w]) => [v, [...part.words, ...w]])].map(([v, w]) => ({ tag: 'span', attrs: [['data-words', { lit: v }], ...(v !== 'rest' ? [['hidden', { lit: true }]] : [])], children: [wordsOf(w)] })) };
       // (each state's but the rest's hidden, which the sheet shows at its state: without the sheet, the rest's words alone)
     } else {
       // (another library's instance drawn open: its glyphs boxes of their size and colour, no path data being recorded)
@@ -1214,6 +1219,7 @@ function jsxOf(item, depth) {
   if (item.tag === 'input' || !item.children.length) return `${pad}${open}${item.tag === 'input' ? ' />' : `></${item.tag}>`}`;
   const inline = item.children.length === 1 && (item.children[0].code !== undefined || item.children[0].lit !== undefined || !!item.children[0].paragraphs);
   if (inline) return `${pad}${open}>${jsxOf(item.children[0], 0)}</${item.tag}>`;
+  if (item.joined) return `${pad}${open}>${item.children.map((x) => jsxOf(x, 0)).join('')}</${item.tag}>`;
   return `${pad}${open}>\n${item.children.map((x) => jsxOf(x, depth + 1)).join('\n')}\n${pad}</${item.tag}>`;
 }
 
@@ -1493,6 +1499,8 @@ function phpOf(item, depth, base) {
   if (!item.children.length) return `${pad}${open}</${item.tag}>`;
   const inline = item.children.length === 1 && (item.children[0].code !== undefined || item.children[0].lit !== undefined || !!item.children[0].paragraphs);
   if (inline) return `${pad}${open}${phpOf(item.children[0], 0, base)}</${item.tag}>`;
+  // (words cut into runs, `joined`: written with nothing between them, as a line break there would be a space on the page)
+  if (item.joined) return `${pad}${open}${item.children.map((x) => phpOf(x, 0, base)).join('')}</${item.tag}>`;
   return `${pad}${open}\n${item.children.map((x) => phpOf(x, depth + 1, base)).join('\n')}\n${pad}</${item.tag}>`;
 }
 

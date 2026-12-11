@@ -395,6 +395,34 @@ export function pointerWordsOf(c, t = HOUSE) {
   return out;
 }
 
+/* A text's colour runs (the walk's fillRanges, derive's colorRanges) as the markup cuts its words: the places its words
+   are cut at, 0 first and their length last, where any combination's runs start or end (to-markup draws a span per
+   piece, data-run, and the sheet colours each piece with the run it lies in at each combination: drawn, `::run=<i>`).
+   Only a text of the component's own whose words are its own literal, the same at every variant, and whose every run
+   lies in those words (UTF-16 places, as Figma's and JavaScript's lengths count): a prop's words are the caller's, and
+   words a variant or a pointer state changes are other words than the runs were recorded on; nor a text drawn one block
+   per paragraph (paragraphed), whose blocks the pieces would cut across. Else null, and to-markup
+   says the runs as a gap where any are recorded (runsGap). Tested by test-to-markup.mjs and test-to-code.mjs. */
+const RUNS = new WeakMap();
+export function runCuts(c, id, t = HOUSE) {
+  const memo = RUNS.get(c) || new Map(), k = JSON.stringify([id, pseudoClasses(t)]); RUNS.set(c, memo);
+  if (memo.has(k)) return memo.get(k);
+  const D = variantDefaults(c), each = [expand(c, D), ...(c.variants || []).map((v) => expand(c, { ...D, ...(v.when || {}) }))].map((a) => a[id]).filter(Boolean);
+  const words = each.length && each[0].content, cuts = new Set([0]);
+  let ok = each.some((e) => Array.isArray(e.colorRanges) && e.colorRanges.length > 1) && each.every((e) => e.kind === 'text') && typeof words === 'string' && !/^\{.*\}$/.test(words) && each.every((e) => e.content === words)
+    && !(c.props && Object.values(c.props).some((p) => p.type === 'string' && (p.sets || []).includes(id))) && !pointerWordsOf(c, t).has(id) && !paragraphed(c, id, t);
+  for (const e of ok ? each : []) for (const r of e.colorRanges || []) { if (!(r.start >= 0 && r.end <= words.length && r.start < r.end)) ok = false; cuts.add(r.start); cuts.add(r.end); }
+  const out = ok ? [...cuts, words.length].filter((x, i, xs) => xs.indexOf(x) === i).sort((x, y) => x - y) : null;
+  memo.set(k, out);
+  return out;
+}
+/* Whether a text's colour runs are recorded somewhere and the markup cannot carry them (runCuts null): to-markup says
+   them as a gap, and roundTrip counts them in notCompared on a browser's reading, never a row. */
+export function runsUncarried(c, id, t = HOUSE) {
+  const D = variantDefaults(c), recorded = [expand(c, D), ...(c.variants || []).map((v) => expand(c, { ...D, ...(v.when || {}) }))].some((a) => a[id] && Array.isArray(a[id].colorRanges) && a[id].colorRanges.length > 1);
+  return recorded && !runCuts(c, id, t);
+}
+
 /* The placed components (the library's own, `mains`) whose props a pointer state changes (a checkbox's icon given
    Focused at focus, a slider's item Active at hover): a prop the markup passes is an attribute, which no pseudo-class
    sets, so the markup draws one copy of the placed component per such state beside the rest's (`data-pointer`, each
@@ -1945,6 +1973,21 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const shown = at.has(when[key]) ? when[key] : 'rest';
     for (const u of ['rest', ...at.keys()]) out[`${id}::words=${u}`] = { decls: new Map([['display', { v: u === shown ? 'inline' : 'none' }]]), unread: [] };
   }
+  // a text's colour runs: each piece of its words the markup cuts (runCuts, a span each) in the colour of the run it lies
+  // in here, its token's; where this combination draws the text in one colour, the pieces set none, so they take the
+  // text's again (rulesOf unsets what an earlier rule gave them)
+  for (const [id, e] of Object.entries(a)) {
+    const cuts = e && e.kind === 'text' && runCuts(c, id, t);
+    if (!cuts) continue;
+    const ranges = Array.isArray(e.colorRanges) && e.colorRanges.length > 1 ? e.colorRanges : [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const r = ranges.find((x) => x.start <= cuts[i] && x.end >= cuts[i + 1]), decls = new Map(), unread = [];
+      // (a run of several fills is no one colour: said, the text's own colour drawn there)
+      if (r && typeof r.color === 'string') decls.set('color', { v: rawColour(r.color) ? r.color : namesFor(t).token(r.color) });
+      else if (r) unread.push('colorRanges (a run of several fills)');
+      out[`${id}::run=${i}`] = { decls, unread };
+    }
+  }
   // a placed component whose props a pointer state changes: the copy the state drawn here gives shown, the others
   // hidden; all of them where the part is not drawn here (pointerWithOf; the markup draws each)
   // (the one shown at the display its component's own sheet gives its root, as the placed component draws itself: a
@@ -2240,7 +2283,7 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
 // keyed at no weight, so a variant's override on the part, written later, wins)
 // (the condition a size kept only while empty is written under: the box holding no element; from-code reads it back)
 export const EMPTY_ONLY = ':not(:has(*))';
-const pseudoSel = (p) => (!p || p === 'turn' ? '' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : p.startsWith('icon=') ? `:where([data-icon=${JSON.stringify(p.slice(5))}])` : `::${p}`);
+const pseudoSel = (p) => (!p || p === 'turn' ? '' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('run=') ? ` > [data-run="${p.slice(4)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : p.startsWith('icon=') ? `:where([data-icon=${JSON.stringify(p.slice(5))}])` : `::${p}`);
 /* A part's selector: the root, then each part on its way down, by child combinators (code-standard rule 5). */
 // (copyOf once per placed component and part: chain names every nested part through it, and a contract does not change)
 const COPIES = new WeakMap();

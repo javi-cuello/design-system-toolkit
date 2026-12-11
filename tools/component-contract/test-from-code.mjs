@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer } from './from-code.mjs';
+import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -4152,6 +4152,18 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
   const g = globalThis.getComputedStyle; delete globalThis.getComputedStyle;
   try { ok('…and with no computed style, the one not hidden', wordsAsDrawn({ childNodes: [bare('Search', false), bare('Typing', true)] }, { whiteSpaceCollapse: 'collapse' }) === 'Search'); }
   finally { if (g) globalThis.getComputedStyle = g; } }
+// report b423ea43: a text's colour runs (to-markup's data-run spans) read back as drawn: each piece's place in the words,
+// a space collapsed across two pieces counted once, in the first; the ends trimmed as the words are; one piece, none
+{ const text = (t) => ({ nodeType: 3, textContent: t }), run = (i, t) => ({ nodeType: 1, hasAttribute: (k) => k === 'data-run', getAttribute: () => String(i), ink: `c${i}`, childNodes: [text(t)] });
+  const ink = (x) => x.ink, S = { whiteSpaceCollapse: 'collapse' };
+  ok('a text\'s runs are read where its words as drawn put them, each with its colour and its span',
+    JSON.stringify(runsAsDrawn({ childNodes: [run(0, '50 jobs'), run(1, ' of 586')] }, S, ink)) === '[{"start":0,"end":7,"color":"c0","run":"0"},{"start":7,"end":14,"color":"c1","run":"1"}]'
+    && wordsAsDrawn({ childNodes: [run(0, '50 jobs'), run(1, ' of 586')] }, S) === '50 jobs of 586');
+  ok('…white space collapsed across two pieces counted once, the ends trimmed, an empty piece none',
+    JSON.stringify(runsAsDrawn({ childNodes: [text('\n  '), run(0, 'a  '), run(1, '  b'), run(2, ' '), text('\n')] }, S, ink).map((r) => [r.start, r.end])) === '[[0,2],[2,3]]', JSON.stringify(runsAsDrawn({ childNodes: [text('\n  '), run(0, 'a  '), run(1, '  b'), run(2, ' '), text('\n')] }, S, ink)));
+  ok('…words written beside the pieces, by hand, are in no run: each piece where its own words are',
+    JSON.stringify(runsAsDrawn({ childNodes: [text('Total: '), run(0, '50'), text(' jobs'), run(1, ' of 586')] }, S, ink).map((r) => [r.start, r.end])) === '[[7,9],[14,21]]', JSON.stringify(runsAsDrawn({ childNodes: [text('Total: '), run(0, '50'), text(' jobs'), run(1, ' of 586')] }, S, ink)));
+  ok('…and a text of one piece holds no runs', runsAsDrawn({ childNodes: [run(0, 'all')] }, S, ink) === null && runsAsDrawn({ childNodes: [text('all')] }, S, ink) === null); }
 // the mode an element computes at a pointer state, from the page's own rules under each mode's attribute (a probe)
 { const blocks = { a: { '--ink': 'A' }, p: { '--ink': 'P' } };
   const el = (attrs = {}, own = {}) => ({ attrs, own, kids: [], parentElement: null, style: {}, getAttribute(k) { return this.attrs[k] ?? null; }, setAttribute(k, v) { this.attrs[k] = v; }, appendChild(x) { x.parentElement = this; this.kids.push(x); }, remove() { const u = this.parentElement; u.kids = u.kids.filter((x) => x !== this); this.parentElement = null; } });
@@ -4334,6 +4346,45 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
       ok('…the plain radius is the closest at every smoothing up to 0.6, and off by under 1 pixel per edge pixel', rows.filter((r) => r.s <= 0.6).every((r) => r.plain <= r.raised && r.plain < 1), show);
       ok('…and at 1.0 off by under 2.5, where raising the radius wins only where the box leaves room and loses where it caps it (400×120, radius 40)', rows.filter((r) => r.s === 1).every((r) => r.plain < 2.5) && rows.some((r) => r.s === 1 && r.raised < r.plain) && rows.some((r) => r.s === 1 && r.raised > r.plain), show);
     } finally { await browser.close(); }
+  }
+}
+// report b423ea43, end to end: the self leg draws a text of two colours as a span per run, coloured by the sheet, and
+// the reading reads the runs back at the design's places in the design's colours: no row on them
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
+  const { roundTrip } = await import('./to-figma.mjs');
+  const { derive } = createRequire(import.meta.url)('./derive.cjs');
+  const spec = { name: 'Count', id: '9:8', props: {}, variants: [{ name: 'Count', type: 'COMPONENT', w: 200, h: 30, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ type: 'TEXT', name: 'Label', text: '50 jobs of 586', w: 150, h: 26, x: 0, y: 0, textStyle: 'literal', fontSize: 20, fills: ['#161616'], fillRanges: [{ start: 0, end: 7, fills: ['#161616'] }, { start: 7, end: 14, fills: ['#8f8f8f'] }] }] }] };
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a text of two colours in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'colour-runs-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
+    try {
+      put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
+      put(path.join(repo, 'styles', '_tokens.scss'), ':root { --text-primary: #161616; --text-muted: #8f8f8f; }\n');
+      put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n'); put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
+      put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), { collections: { Text: { modes: ['Light'], values: { Light: { 'Text/primary': '#161616', 'Text/muted': '#8f8f8f' } } } }, textStyles: [] });
+      put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+      const contract = derive(spec);
+      for (const e of Object.values(contract.anatomy)) if (e.kind === 'text') e.typography = 'literal 20/26 regular Kit Sans';
+      // (the runs bound to tokens, and a variant whose runs are cut elsewhere: the markup cuts at both, the reading merges
+      // the pieces of one colour back into the runs of each)
+      const [tid, t] = Object.entries(contract.anatomy).find(([, e]) => e.kind === 'text');
+      t.color = 'Text/primary'; t.colorRanges = [{ start: 0, end: 7, color: 'Text/primary' }, { start: 7, end: 14, color: 'Text/muted' }];
+      contract.props = { ...contract.props, muted: { type: 'boolean', default: false, figma: 'Muted', axis: true } };
+      contract.variants = [...(contract.variants || []), { when: { muted: true }, set: { [`${tid}.colorRanges`]: [{ start: 0, end: 2, color: 'Text/muted' }, { start: 2, end: 14, color: 'Text/primary' }] } }];
+      put(path.join(comps, 'count', 'contract.json'), contract); put(path.join(comps, 'count', 'figma.json'), spec);
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'count', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'count.json');
+      const got = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null;
+      const label = got && Object.values(got.anatomy).find((e) => e.kind === 'text'), rows = got ? roundTrip(contract, got, { layoutUnit: true }).rows : null;
+      ok('the self leg reads a text of two colours back as its two runs, at the design\'s places in its tokens, the pieces cut for another combination merged: no row on them',
+        r.status === 0 && !!label && JSON.stringify(label.colorRanges) === '[{"start":0,"end":7,"color":"Text/primary"},{"start":7,"end":14,"color":"Text/muted"}]' && !rows.some((x) => /colorRanges/.test(x.at)) && label.content === '50 jobs of 586',
+        JSON.stringify([r.status, label, rows, r.stderr.slice(-600)]));
+      // (roundTrip holds every combination, Muted on among them: there the runs start at 0 and 2)
+      const muted = got && roundTrip(contract, got, { layoutUnit: true, whens: true }).rows;
+      ok('…and at the combination that cuts them elsewhere, its own runs read back: no row there either', !!muted && !muted.some((x) => /colorRanges/.test(x.at)) && JSON.stringify(Object.keys(contract.props)) === '["muted"]', JSON.stringify([muted, Object.keys(contract.props)]));
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
   }
 }
 console.log(`${n}/${n} passed`);

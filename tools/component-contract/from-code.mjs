@@ -258,9 +258,33 @@ export function turnOf(n, style) {
    at the state the page is in, else by its hidden attribute), which draws nothing. Shared by wordsRect and wordsAsDrawn; runs in the page (passed as source), where they are handed it. */
 export function wordNodes(n, whole = false) {
   const shown = (x) => x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-words') && (typeof getComputedStyle === 'function' ? getComputedStyle(x).display !== 'none' : !x.hidden);
-  const own = [...n.childNodes].flatMap((x) => (shown(x) ? [...x.childNodes] : x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-words') ? [] : [x]));
+  // (and a run of its colours, to-markup's data-run: its words are the text's, in their place)
+  const run = (x) => x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-run');
+  const own = [...n.childNodes].flatMap((x) => (shown(x) || run(x) ? [...x.childNodes] : x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-words') ? [] : [x]));
   // (and words drawn one block per paragraph, to-markup's data-paragraph: each block's own, unless asked for the blocks whole)
   return whole ? own : own.flatMap((x) => (x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-paragraph') ? [...x.childNodes] : [x]));
+}
+
+/* A text's colour runs as drawn (to-markup's data-run spans, one per piece of its words the sheet colours): each
+   piece's place in the words as drawn, start and end in UTF-16 units as Figma's are, its computed colour (`color`,
+   the page's getComputedStyle colour of the span) and which span it is (`run`, its data-run); null with fewer than two. A piece ends where the words drawn up to
+   its end end, white space collapsed as the whole text's is, so a space shared across two pieces is counted once, in
+   the first, and words beside the pieces (hand-written) in none (`drawn`, wordsAsDrawn; `nodes`, wordNodes). Runs in the page (passed as source); tested by
+   test-from-code.mjs. */
+export function runsAsDrawn(n, s, color, drawn = wordsAsDrawn, nodes = wordNodes) {
+  const runs = [...n.childNodes].filter((x) => x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-run'));
+  if (runs.length < 2) return null;
+  const all = drawn(n, s, nodes).length, kids = [...n.childNodes], out = [];
+  // (where the words drawn up to the `k`th node end, a mark after them so white space at their end is kept as the whole
+  // text keeps it: words between two pieces, written by hand, are the text's own colour, in no run)
+  const upTo = (k) => Math.min(all, drawn({ childNodes: [...kids.slice(0, k), { nodeType: 3, textContent: '\u0001' }] }, s, nodes).length - 1);
+  let last = 0;
+  for (const r of runs) {
+    const at = kids.indexOf(r), start = Math.max(last, upTo(at)), end = upTo(at + 1);
+    if (end > start) out.push({ start, end, color: color(r), run: r.getAttribute('data-run') });
+    last = Math.max(last, end);
+  }
+  return out.length > 1 ? out : null;
 }
 
 /* The boxes a box's own words take on the page: each text node's box, run by run, by `range` (a DOM Range), each
@@ -4433,7 +4457,7 @@ async function main() {
         // (an id taken: read already, or a layer the mapping places, so a repeat's number never lands on it: repeatId)
         const taken = (x) => !!seen[x] || named.some((y) => y[1] === x);
         const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
-        const [wordsOf, wordNodes] = new Function(`return ${wordsSrc}`)(), wordsAsDrawn = (n, s) => wordsOf(n, s, wordNodes), textType = new Function(`return ${textTypeSrc}`)(), typeOf = (n, s) => textType(n, s, WEIGHT);
+        const [wordsOf, wordNodes, runsOf] = new Function(`return ${wordsSrc}`)(), wordsAsDrawn = (n, s) => wordsOf(n, s, wordNodes), runsAsDrawn = (n, s) => runsOf(n, s, (x) => getComputedStyle(x).color, wordsOf, wordNodes), textType = new Function(`return ${textTypeSrc}`)(), typeOf = (n, s) => textType(n, s, WEIGHT);
         const slot = (n) => { if (partRe) for (const c of n.classList) { const x = c.match(new RegExp(partRe)); if (x && !(modRe && new RegExp(modRe).test(x[1]))) return x[1]; } return n.tagName.toLowerCase() === 'svg' ? 'icon' : n.tagName.toLowerCase(); };
         // where code placed a box over its parent, and, where it sits at its parent's centre on an axis (inset 50% and a
         // translate back, a spinner over a button), that it is centred there, as Figma's constraint says it
@@ -4493,7 +4517,7 @@ async function main() {
           const fills = inside && n.getAttribute('data-slot');
           // (or a box that only wraps one svg and names it, an icon component's host around its inlined glyph: glyphBox)
           const boxGlyph = glyphBox(n, (named.find((x) => x[1] === n.getAttribute('data-figma-id')) || [])[2] || null);
-          const kind = filled || fills ? 'slot' : tag === 'svg' || boxGlyph || (n.hasAttribute('data-icon') && !n.children.length && !n.textContent.trim()) ? 'graphic' : text && [...n.children].every((x) => x.hasAttribute('data-words') || x.hasAttribute('data-paragraph')) && (entryEl || !n.hasAttribute('data-figma-text')) ? 'text' : 'container';
+          const kind = filled || fills ? 'slot' : tag === 'svg' || boxGlyph || (n.hasAttribute('data-icon') && !n.children.length && !n.textContent.trim()) ? 'graphic' : text && [...n.children].every((x) => x.hasAttribute('data-words') || x.hasAttribute('data-paragraph') || x.hasAttribute('data-run')) && (entryEl || !n.hasAttribute('data-figma-text')) ? 'text' : 'container';
           // the design's own name for a layer whose name its id does not give back, where the markup carries it (to-markup's data-figma-name)
           // (inside a placed component, the design's for the layer the mapping places there: nameInside)
           const figmaName = nameInside(inside, n.getAttribute('data-figma-id'), n.getAttribute('data-figma-name'), designNames);
@@ -4600,7 +4624,7 @@ async function main() {
           // paths, its fill and its stroke as the sheet gives them to the path, read below (vectorRead); no icon's colour
           if (kind === 'graphic' && tag === 'svg' && n.hasAttribute('data-vector')) { e.width = px(s.width); e.height = px(s.height); e.vectorSvg = { paths: [...n.querySelectorAll(':scope > path')].map((x) => x.getAttribute('d') || ''), fill: s.fill, stroke: s.stroke, width: s.strokeWidth, cap: s.strokeLinecap, dash: s.strokeDasharray }; }
           else if (kind === 'graphic') { e.width = px(s.width); e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
-          else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; }
+          else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; { const runs = !entryEl && runsAsDrawn(n, s); if (runs) e.colorRanges = runs; } }
           // an icon mark, a placed component drawn as the empty element to-markup leaves for it (one the store does not hold),
           // is a box to-code styles as the instance's own: its stroke, corners and clipping read as a box's, its fill
           // staying the glyph's colour (above)
@@ -4762,7 +4786,7 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
       if (!raw) throw new Error(`${rootAt} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),
@@ -5246,6 +5270,16 @@ async function main() {
         // (an entry's Placeholder is read from its ::placeholder, its colour and the token it was written with alike)
         // (a text read from its ::placeholder, as the walk marked it, names its token from there too)
         if (x.color) x.color = await tok('text', x.color, `${id}.color`, [x.placeheld ? 'color::placeholder' : 'color']);
+        // each colour run of a text (runsAsDrawn) its token, read off its own span's rule (to-code's `::run=`), and the runs
+        // of one colour side by side one, as Figma's own are; fewer than two left, none
+        if (Array.isArray(x.colorRanges)) {
+          const runs = [];
+          for (const r of x.colorRanges) {
+            const color = await tok('text', r.color, `${id}.colorRanges`, ['color'], `${styledAt(id)} > [data-run="${r.run}"]`), last = runs[runs.length - 1];
+            if (last && JSON.stringify(last.color) === JSON.stringify(color) && last.end === r.start) last.end = r.end; else runs.push({ start: r.start, end: r.end, color });
+          }
+          if (runs.length > 1) x.colorRanges = runs; else delete x.colorRanges;
+        }
         delete x.placeheld;
         // a corner rounder than the element's longest side asks for a full round: the library's fullest radius
         // a size the code wrote as a token (a column span, the screen's width): that token

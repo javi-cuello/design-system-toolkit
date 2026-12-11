@@ -43,7 +43,7 @@ import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf } from './rules.mjs';
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
-import { turnedParts, ringOf, ringOver } from './to-code.mjs';
+import { turnedParts, ringOf, ringOver, runsUncarried } from './to-code.mjs';
 import { geometry, TOLERANCE, knownOf, mainsIn, releaseOf, openedAs, oldestRelease, pathsAtRead, collectionAliases } from './geometry.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -524,8 +524,10 @@ const PX_FIELD = /(^|\.)(radius|topLeft|topRight|bottomRight|bottomLeft|width|he
 
 export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined, settings = undefined } = {}) {
   const design = library.code?.from !== 'code';
-  // (the texts whose colour runs a browser's reading does not hold: counted and said, never compared, never silent)
-  const runsUnread = new Set();
+  // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
+  // never compared, never silent)
+  const runsUnread = new Set(), uncarriedMemo = new Map(), runsLibrary = library;
+  const uncarried = (id) => { if (!uncarriedMemo.has(id)) uncarriedMemo.set(id, runsUncarried(runsLibrary, id, ringSettings || undefined)); return uncarriedMemo.get(id); };
   // (the library's settings, which name its focus state: as given, else those the library or the pointer's contract carries)
   const ringSettings = settings ?? [library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean);
   // (the gap tokens below 0, rules.mjs belowZero: as given, else the settings the library or the contract the pointer
@@ -562,9 +564,12 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     if (layoutUnit && /^[^.]+\.smoothing$/.test(at)) return;
     // a colour style is Figma's alone: where one side is a browser's reading (`layoutUnit`), it is not held to one
     if (layoutUnit && /^[^.]+\.fillStyle$/.test(at)) return;
-    // a text's colour runs (the walk's fillRanges): code writes one colour and reads one, so where one side is a
-    // browser's reading they are not compared, and the texts are counted in notCompared (report: the runs as spans)
-    if (layoutUnit && /^[^.]+\.colorRanges(\.|$)/.test(at)) { runsUnread.add(at.slice(0, at.indexOf('.'))); return; }
+    // a text's colour runs (the walk's fillRanges; code's data-run spans, from-code runsAsDrawn): run by run, each field
+    // as any is (a raw colour in any spelling); a run's colour style is Figma's alone, never held to on a browser's reading
+    if (/^[^.]+\.colorRanges$/.test(at) && Array.isArray(a) && Array.isArray(b) && a.length === b.length) {
+      const own = (r) => (layoutUnit && r && typeof r === 'object' ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'fillStyle')) : r);
+      a.forEach((x, i) => diff(own(x), own(b[i]), `${at}.${i}`)); return;
+    }
     // another library component, named in the drawing's file by its set alone (house): the library's stored name
     // carries the path it sits under in its own file (Icon/house), which no other file can read
     // a placed instance's prop at a boolean word is that boolean in any spelling: the design's variant says true where a
@@ -621,6 +626,10 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       if (unplaced) add(at ? `${at}.placeUnrecorded` : 'placeUnrecorded', { placeUnrecorded: true, notChecked: ['absolute', 'constraints', 'a width or height its stretched insets give'] }, null);
       for (const k of ks) {
         if (k === 'key' && other) continue;
+        // (a text's colour runs the markup cannot carry, to-code runsUncarried: on a prop's words, the caller's, or on words
+        // a variant or a pointer state changes; code draws them in the text's one colour, to-markup's gap, so a browser's
+        // reading holds none there: counted in notCompared, never a row, never silent)
+        if (k === 'colorRanges' && layoutUnit && b[k] == null && uncarried(at)) { runsUnread.add(at); continue; }
         // (the collection a mode names, derive's modeIn: what the drawing sets it on, never a field the two readings are held to)
         if (k === 'modeIn') continue;
         // (a slot's `filled`, derive's word from what the slot holds: those layers are compared themselves, so a fill
@@ -796,7 +805,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   // (2026-12-09: three slots of one library, drawn from a contract with no settings, were refused as not compared)
   const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma || k, q]));
   const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
-  if (runsUnread.size) notCompared.push(`colour runs not read from code: ${runsUnread.size}`);
+  if (runsUnread.size) notCompared.push(`colour runs code draws in one colour (a prop's words, or words a variant or state changes): ${runsUnread.size}`);
   for (const [name, q] of ls) {
     const d = ds.get(name);
     if (!d) continue;

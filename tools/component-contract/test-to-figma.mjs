@@ -4581,8 +4581,22 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('runs recorded on other words than those drawn are not painted, and said', !calls2.some((c) => /^setRangeFills/.test(c)) && r2.missing.some((m) => /Count's colour runs \(its words are not the ones/.test(m)), JSON.stringify({ calls2, missing: r2.missing }));
   const plain = runs('50 jobs of 586', [{ start: 0, end: 14, fills: ['#161616'] }]);
   const two = runs('50 jobs of 586', [{ start: 0, end: 7, fills: ['#161616'] }, { start: 7, end: 14, fills: ['#8f8f8f'] }]);
+  // (report b423ea43: code carries the runs as spans, from-code reads them back, so a reading from code is compared on them)
   const rt = roundTrip(two, plain, { layoutUnit: true });
-  ok('a reading from code is never compared on colour runs: the texts counted in notCompared', !rt.rows.some((x) => /colorRanges/.test(x.at)) && (rt.notCompared || []).includes('colour runs not read from code: 1'), JSON.stringify({ rows: rt.rows, notCompared: rt.notCompared }));
+  ok('a reading from code that lost a text\'s colour runs is a row on them, nothing excused', rt.rows.some((x) => /^[^.]+\.colorRanges$/.test(x.at)) && !(rt.notCompared || []).some((x) => /colour runs/.test(x)), JSON.stringify({ rows: rt.rows, notCompared: rt.notCompared }));
+  const read = runs('50 jobs of 586', [{ start: 0, end: 7, fills: ['#161616'] }, { start: 7, end: 14, fills: ['#8f8f8f'] }]);
+  for (const e of Object.values(read.anatomy)) if (e.colorRanges) e.colorRanges = e.colorRanges.map((r) => ({ ...r, color: r.color === '#161616' ? 'rgba(22, 22, 22, 1)' : 'rgba(143, 143, 143, 1)' }));
+  ok('…one that reads them back, the browser\'s spelling of each colour and no colour style, is no row', !roundTrip(styled, read, { layoutUnit: true }).rows.some((x) => /colorRanges/.test(x.at)), JSON.stringify(roundTrip(styled, read, { layoutUnit: true }).rows));
+  const moved = runs('50 jobs of 586', [{ start: 0, end: 3, fills: ['#161616'] }, { start: 3, end: 14, fills: ['#8f8f8f'] }]);
+  ok('…one whose run ends elsewhere is a row at that run', roundTrip(two, moved, { layoutUnit: true }).rows.some((x) => /colorRanges\.0\.end$/.test(x.at)), JSON.stringify(roundTrip(two, moved, { layoutUnit: true }).rows));
+  const bound = structuredClone(two); for (const e of Object.values(bound.anatomy)) if (e.colorRanges) e.content = '{count}';
+  const rb = roundTrip(bound, plain, { layoutUnit: true });
+  ok('…runs on a prop\'s words, the caller\'s, which code draws in one colour: counted in notCompared, no row', !rb.rows.some((x) => /colorRanges/.test(x.at)) && (rb.notCompared || []).includes('colour runs code draws in one colour (a prop\'s words, or words a variant or state changes): 1'), JSON.stringify({ rows: rb.rows, notCompared: rb.notCompared }));
+  // (review: the texts excused are the ones the markup does not cut, one predicate: words a variant changes too)
+  const said = structuredClone(two), [tid] = Object.entries(said.anatomy).find(([, e]) => e.colorRanges);
+  said.props = { ...said.props, more: { type: 'boolean', default: false, figma: 'More' } }; said.variants = [...(said.variants || []), { when: { more: true }, set: { [`${tid}.content`]: '51 jobs of 586' } }];
+  const rs = roundTrip(said, plain, { layoutUnit: true });
+  ok('…as are runs on words a variant changes, which the markup does not cut either', !rs.rows.some((x) => /colorRanges/.test(x.at)) && (rs.notCompared || []).some((x) => /^colour runs code draws in one colour/.test(x)), JSON.stringify({ rows: rs.rows, notCompared: rs.notCompared }));
   const rd = roundTrip(two, plain);
   ok('…a drawing read back is compared on them', rd.rows.some((x) => /colorRanges/.test(x.at)), JSON.stringify(rd.rows));
 }

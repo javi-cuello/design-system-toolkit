@@ -2269,4 +2269,14 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const at = sheetRules(css).filter((r) => /\[data-show-trail="false"\]\) > \.panel__group$/.test(r.sel)).map((r) => r.d)[0];
   ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): a part placed nowhere recorded is drawn at no inset there, and said by name',
     !!at && at['inset-inline-start'] === 'unset' && at['inset-block-start'] === 'unset' && /absolute \(placeUnrecorded[^)]*\) on group/.test(css), css); }
+// report b423ea43: each run of a text's colours (to-markup's data-run spans) is coloured with its token by a child
+// combinator, at each combination; a combination of one colour hands the runs back to the text's; markup with no
+// spans, a project's own, draws as before (no rule but the runs' names a run)
+{ const runs = (ranges = true) => ({ component: 'Count', folder: 'count', props: { muted: { type: 'boolean', default: false, figma: 'Muted' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: '50 jobs of 586', color: 'Text/primary', ...(ranges && { colorRanges: [{ start: 0, end: 7, color: 'Text/primary' }, { start: 7, end: 14, color: 'Text/muted' }] }) } }, variants: [{ when: { muted: true }, set: { 'label.colorRanges': null } }] });
+  const css = toCss(runs(), 'count', { naming: ELEMENT });
+  const rules = sheetRules(css), run = (i) => rules.filter((r) => r.sel.endsWith(`> [data-part="label"] > [data-run="${i}"]`));
+  ok('each run is coloured with its token, the text\'s own part by a child combinator', run(0).some((r) => /--text-primary/.test(r.d.color || '')) && run(1).some((r) => /--text-muted/.test(r.d.color || '')), css);
+  ok('…and where a combination draws one colour, its runs take the text\'s again', run(1).some((r) => /\[data-muted\]|muted/.test(r.sel) && r.d.color === 'unset'), css);
+  const strip = (x) => sheetRules(x).filter((r) => !/data-run/.test(r.sel)).map((r) => `${r.sel}{${JSON.stringify(r.d)}}`).join('\n');
+  ok('…a project\'s own markup, with no spans, draws as before: every other rule the same as for a text of one colour', strip(css) === strip(toCss(runs(false), 'count', { naming: ELEMENT })), css); }
 console.log(`${n} passed`);

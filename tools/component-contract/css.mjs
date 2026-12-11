@@ -163,6 +163,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const bg = bg0 === CLEARED ? undefined : bg0;
   // (a colour style is Figma's name for the colour beside it, which background or color writes: nothing of its own)
   take('fillStyle');
+  // (a text's colour runs: each its own span's colour, which to-code writes there (runCuts), never the text's)
+  take('colorRanges');
   // (a vector the markup draws as an SVG of its paths, to-code vectorSvgOf: its fill the path's, inherited by it, none
   // where it has none, as SVG paints black by default; its fill rule beside it, written only where Figma records one, so
   // NONE, an open path's, reads back as none written; rules.mjs vectorAsSvg)
