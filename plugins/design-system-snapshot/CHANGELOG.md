@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.131.0] - 2026-12-11
+### Added
+- A text whose words carry more than one fill records each run of one fill (`fillRanges`: where it starts and ends, its paints named as a layer's are), and its own fills are the first run's. It was stored with no colour at all, and a screen's "50 jobs of 586" drew back in Figma's default black, its grey half lost. Report dab3a7cf.
+
 ## [0.130.9] - 2026-12-11
 ### Fixed
 - A reading of a drawing (WHOLE_AT given) opens an instance whose main is remote only where the library recorded that instance's layers. Drawn into another file than the library, every one of the library's own components is a remote main there, and the library's own walk, whose mains were its own, opened none of them: a library's chevron icon read bare in the library and with its glyph in the drawing, four components of one library flipped once its library of record moved to a copy (2026-12-11). Another library's main, which the library's walk opened, WHOLE_AT names, and it is opened as before.

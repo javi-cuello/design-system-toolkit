@@ -4546,4 +4546,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const ids = await run(figma);
   ok('the drawing\'s walk is handed the collections the library\'s own component sets modes on, its layers\' too, never the drawing\'s or another component\'s', JSON.stringify(ids.sort()) === JSON.stringify(['C/18658:5', 'D/1']), JSON.stringify(ids));
 }
+// report dab3a7cf: a text whose words carry two fills keeps each run's colour, from the walk's fillRanges through
+// derive (colorRanges) to the drawing (one setRangeFills a run, after the words)
+{
+  const tree = { type: 'FRAME', name: 'Title', w: 200, h: 30, children: [{ type: 'TEXT', name: 'Count', text: '50 jobs of 586', w: 150, h: 26, textStyle: 'literal', fontSize: 20, fills: ['#161616'], fillRanges: [{ start: 0, end: 7, fills: ['#161616'] }, { start: 7, end: 14, fills: ['#8f8f8f'] }] }] };
+  const c = createRequire(import.meta.url)('./derive.cjs').derive({ name: 'Title', id: '1:1', page: 'P', props: {}, key: null, default: tree, variants: [] });
+  const t = Object.values(c.anatomy).find((e) => e.kind === 'text');
+  ok('derive: a text of two fills carries each run\'s colour by where it starts and ends', JSON.stringify(t.colorRanges) === JSON.stringify([{ start: 0, end: 7, color: '#161616' }, { start: 7, end: 14, color: '#8f8f8f' }]), JSON.stringify(t.colorRanges));
+  const r = await drawnOffline(c);
+  const calls = (Object.entries(r.shape).find(([k]) => /Count$/.test(k)) || [, {}])[1].calls || [];
+  ok('drawing: each run painted with its own fill, after the words', calls.length === 2 && /^setRangeFills\(0, 7,/.test(calls[0]) && /^setRangeFills\(7, 14, .*0\.561/.test(calls[1]), JSON.stringify(calls));
+}
 console.log(`${n}/${n} passed`);

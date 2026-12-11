@@ -1,4 +1,4 @@
-// Design system snapshot — v0.130.9 · plugin-standard v1.1.0
+// Design system snapshot — v0.131.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1260,7 +1260,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.130.9';
+const VERSION = '0.131.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1711,6 +1711,14 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     } else if (turned(n)) o.rotation = turned(n);
   } else if (turned(n)) o.rotation = turned(n);
   if ('fills' in n && Array.isArray(n.fills) && n.fills.length) { const f = await paintNames(n.fills); if (f.length) o.fills = f; }
+  // A text whose words carry more than one fill (a count in dark, its total in grey) reads its fills mixed, and was
+  // stored with no colour at all: drawn back in Figma's default black. Each run of one fill is recorded by where it
+  // starts and ends, its paints named as a layer's are, and the layer's own fills are the first run's (0.131.0).
+  else if (n.type === 'TEXT' && typeof n.fills === 'symbol' && typeof n.getStyledTextSegments === 'function') {
+    const ranges = [];
+    for (const seg of n.getStyledTextSegments(['fills'])) { const f = await paintNames(seg.fills); ranges.push({ start: seg.start, end: seg.end, fills: f }); }
+    if (ranges.length) { o.fills = ranges[0].fills; o.fillRanges = ranges; }
+  }
   if ('fillStyleId' in n) { const fs = await styleName(clean(n.fillStyleId)); if (fs) o.fillStyle = fs; }
   await strokeOf(n, o);
   if ('effectStyleId' in n && n.effectStyleId) o.effect = await styleName(n.effectStyleId);

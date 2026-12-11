@@ -1354,7 +1354,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const names = new Set();
   // (and the variables the library's set binds its stroke's weight to, setStroke's `bound`)
   for (const t of ((P.setSize || {}).stroke || {}).bound || []) if (typeof t === 'string') names.add(t);
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && ((t.includes('/') && !COLOUR_FUNCTION.test(t)) || (K.vars && t in K.vars))) names.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && ((t.includes('/') && !COLOUR_FUNCTION.test(t)) || (K.vars && t in K.vars))) names.add(t);
   // in the library's own file, each variable its own component binds, by name: the one to draw with, over the snapshot's
   // key, which can name another variable of that name (two collections of one name, from two copies of a library)
   // and, where it is hidden from publishing, one no import reaches
@@ -2106,12 +2106,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // with the others at the end (a time picker's option text whose fills the library set by hand kept its component's
   // style, 2026-12-01); not a nested instance, whose style is its own component's
   const unstyleOpen = (n, e) => { if (e.fillStyle === undefined && e.kind !== 'instance' && n.type !== 'INSTANCE' && 'fillStyleId' in n && typeof n.fillStyleId === 'string' && n.fillStyleId) toFill.push([n, { id: '' }, 'an open layer\'s colour style']); };
+  // texts whose words carry more than one fill (colorRanges): each run painted once the words are written (rangeFills)
+  const toRanges = [];
   const override = async (n, e) => {
     // (the swap first: a layout written before it lands on the old main, then the new main's own values show through it)
     if (e.kind === 'instance' && e.component && n.type === 'INSTANCE') { await swapTo(n, e); await withProps(n, e); }
     await layoutOver(n, e, true);
     if (e.kind === 'text' && n.type === 'TEXT') {
       await paintIf(n, 'fills', e.color);
+      if (Array.isArray(e.colorRanges) && e.colorRanges.length) toRanges.push([n, e]);
       const words = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
       if (words !== null && n.characters !== words && n.fontName !== figma.mixed) { if (await loadFont(n.fontName)) n.characters = words; }
       // a text style the design sets on the placed text over its main's (a cell's body text in another size): set at the
@@ -2339,6 +2342,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           if (e.hangingList) n.hangingList = true;
         }
         if (e.color) n.fills = await paints(e.color);
+        if (Array.isArray(e.colorRanges) && e.colorRanges.length) toRanges.push([n, e]);
         styleFill(n, e, e.color);
         // its typography variables, bound on the layer where no style gives them (K.textVars: the field each one's scopes
         // name), over the values just set; one whose field its scopes do not tell, not found, or that Figma refuses, said;
@@ -2955,6 +2959,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // booleans hide afterwards still counted in its hugging parent (a select's label row 0.001 high with its toggletip,
   // the library's 24), it kept that size once the parent was left at its own, and a flip that shrank the parent then left
   // it 0.001 where the library's, exactly 24, stays (Figma gives a stretched layer no size of 0 on a resize: 2026-12-10)
+  // each run of a text's words painted with its own fill, the words written by now (a count in dark, its total in grey:
+  // drawn all in Figma's default black before, report dab3a7cf); a run Figma refuses is said
+  for (const [n, e] of toRanges) {
+    try {
+      if (n.removed || n.type !== 'TEXT') continue;
+      const len = n.characters.length;
+      for (const r of e.colorRanges) { if (r.start >= len) continue; const ps = await paints(r.color); if (ps.length) n.setRangeFills(r.start, Math.min(r.end, len), ps); }
+    } catch (err) { missing.add(`${e.name || 'a text'}'s colour runs (${String(err && err.message || err).split('\n')[0]})`); }
+  }
   for (const [n, e] of toPlace) {
     if (!e.absolute || n.removed || !['FRAME', 'RECTANGLE', 'INSTANCE', 'ELLIPSE'].includes(n.type)) continue;
     const c = e.constraints || {}, up = frameOf(n), at = e.absolute;
@@ -3305,7 +3318,7 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
     return Object.entries(e.with || {}).filter(([k, v]) => typeof v === 'string' && (!typed || typed.has(low(bareProp(k))))).map(([, v]) => v);
   };
   const vars = new Set();
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
   // (and the variables the library's set binds its stroke's weight to, as arrangementOf gives the set: setStroke's `bound`)
   for (const t of ((set && set.stroke) || {}).bound || []) if (isVar(t)) vars.add(t);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)

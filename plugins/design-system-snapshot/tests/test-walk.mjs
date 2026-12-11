@@ -831,6 +831,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const weights = await walk({ ...text(""), fontName: Symbol("mixed"), getStyledTextSegments: () => [axes(400, 0, 2), axes(700, 2, 5)] }, 1);
   ok("…one face at two weights of its axes is two faces, and records none", !("fontFamily" in weights) && !("fontStyle" in weights));
 }
+// 0.131.0, report dab3a7cf: a text whose words carry two fills (a count in dark, its total in grey) read its fills mixed
+// and was stored with no colour; each run of one fill is recorded, and its own fills are the first run's
+{
+  const solid = (v) => ({ type: "SOLID", visible: true, opacity: 1, blendMode: "NORMAL", color: { r: v, g: v, b: v } });
+  const runs = await walk({ name: "Count", type: "TEXT", width: 150, height: 26, x: 0, y: 0, characters: "50 jobs of 586", textStyleId: "", textAlignHorizontal: "LEFT", fontSize: 20, fontName: { family: "Inter", style: "Medium" }, fills: Symbol("mixed"),
+    getStyledTextSegments: (f) => (f.includes("fills") ? [{ start: 0, end: 7, fills: [solid(0.0863)] }, { start: 7, end: 14, fills: [solid(0.5608)] }] : []) }, 1);
+  ok("a text of two fills records each run, and the first run's as its own", Array.isArray(runs.fillRanges) && runs.fillRanges.length === 2 && runs.fillRanges[1].start === 7 && runs.fillRanges[1].end === 14 && JSON.stringify(runs.fills) === JSON.stringify(runs.fillRanges[0].fills) && runs.fillRanges[0].fills[0] !== runs.fillRanges[1].fills[0], JSON.stringify({ fills: runs.fills, ranges: runs.fillRanges }));
+}
 
 // 2026-11-24, the Figma oracle: a text past 400 characters (a project's multi-line code snippet, 648) was cut there, and
 // the contract kept the cut copy as the layer's content
