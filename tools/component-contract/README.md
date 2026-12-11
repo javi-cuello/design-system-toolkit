@@ -34,7 +34,8 @@ node tools/component-contract/from-code.mjs --project <label> <component>
 node tools/component-contract/from-code.mjs --project <label> <component> --rebuild --code-only
 node tools/component-contract/to-figma.mjs <contract> --run --project <label> --into <scratch fileKey> [--looked <keys file>]
 node tools/component-contract/to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey> [--drew <set id>]
-node tools/component-contract/to-figma.mjs <contract>… --lookup <keys file> --project <label>
+node tools/component-contract/to-figma.mjs <contract>… --lookup <keys file> --project <label> --into <scratch fileKey>
+# (a library not drawn into is looked up over REST, read-only, no plugin run in it: rest-lookup.mjs)
 node tools/component-contract/to-figma.mjs <contract> --patch <set id> --base <contract> --project <label> --library <key> --folder <name>
 node tools/component-contract/looks.mjs --project <label> [components…] --out <dir>
 # --verify reads the drawn set over REST where it can (rest-read.mjs, the snapshot walk in rest-walk.mjs), proved by:

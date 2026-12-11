@@ -7,13 +7,14 @@
  *   node tools/component-contract/to-figma.mjs <contract> <keys.json>  > plugin.js
  *   node tools/component-contract/to-figma.mjs <contract> --run --project <label> --into <scratch fileKey>
  *   node tools/component-contract/to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey>
- *   node tools/component-contract/to-figma.mjs <contract>… --lookup <keys file> --project <label>
+ *   node tools/component-contract/to-figma.mjs <contract>… --lookup <keys file> --project <label> --into <scratch fileKey>
  *
  * prints plugin code for the Desktop Bridge, or runs it through the project's
  * docs service (figma-audit services.mjs): the set drawn on a page of the
  * component's own name in the scratch file, one drawing at a time. Keys come
  * from the snapshot (text styles, the components it places); what it lacks
- * is looked up by name in the library file (LOOKUP), once for a whole run with
+ * is looked up by name in the library file (LOOKUP: over REST where the library is not the file drawn
+ * into, read-only, else through the plugin in it: libraryLookup), once for a whole run with
  * `--lookup` (a `--run` given `--looked <keys file>` takes its own from it);
  * `keys.json` names them when the code is only printed. `--verify` reads the drawing back and holds
  * it to the contract.
@@ -48,6 +49,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
+import { lookupFigma, unreadVars, lookupOverRest } from './rest-lookup.mjs';
 
 import { realpathSync } from 'node:fs';
 const req = createRequire(import.meta.url);
@@ -3363,6 +3365,17 @@ export const drawSettings = ({ libKey = null, lib = {} } = {}) => ({ libKey: lib
   ...(((lib || {}).tokens || {}).imageVariant && { imageVariant: lib.tokens.imageVariant }) });
 /* A run's wants, every component's in one: each list's names once; the icon container is the library's, one for all. */
 export const lookupWants = (wants) => ({ ...Object.fromEntries(LISTS.map((k) => [k, [...new Set(wants.flatMap((w) => w[k] || []))]])), container: (wants.find((w) => w.container) || {}).container || null });
+/* The lookup's code as it is sent: run in the library file by a plugin, or over its REST answer in Node (rest-lookup.mjs),
+   the one LOOKUP either way. */
+export const lookupSource = (missing) => `const DATA_NS = ${DQ};\nconst styleIdsOf = ${styleIdsOf.toString()};\nconst DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};\nconst drawnPageOf = ${drawnPageOf.toString()};\nreturn (${LOOKUP.toString()})(${JSON.stringify(missing)});`;
+/* Where the lookup runs: a plugin runs only in the file drawn into (`into`), so the library's own file, drawn into, is
+   asked through it (`plugin()`); any other library file is read over REST (`rest()`), read-only, published or not, and
+   where REST cannot read it the lookup is refused, named, never opened with a plugin: a library another file is drawn
+   from may be the project's production file (2026-12-11). */
+export async function libraryLookup({ into, libKey, rest, plugin }) {
+  if (libKey && into === libKey) return plugin();
+  try { return await rest(); } catch (e) { throw new Error(`no plugin is run in the library file ${libKey}, which is not the file drawn into${into ? ` (${into})` : ''}, and its lookup over REST failed: ${e.message.split('\n')[0]}`); }
+}
 /* Whether a run's lookup was made for everything this component wants. */
 export const covers = (run, want) => (run.container || null) === (want.container || null) && LISTS.every((k) => (want[k] || []).every((n) => (run[k] || []).includes(n)));
 /* What LOOKUP would have found for this component alone, from what it found for the run: its names only, and of the
@@ -4419,7 +4432,8 @@ export function drawingSource(c, where, o) {
   // (the code drawRun runs, as it builds it, with the run's token 0, into the file drawingOf was told)
   const code = runCode(c, d.keys, { own: d.keys.ownFile, token: 0, ...d.opts });
   // (and the house's settings, which a contract with none of its library's is read under)
-  return [JSON.stringify(o.settings), JSON.stringify(houseSettings()), code, LOOKED_UP()].join('\0');
+  // (the REST lookup's own code where the library is not the file drawn into: libraryLookup)
+  return [JSON.stringify(o.settings), JSON.stringify(houseSettings()), code, LOOKED_UP(!!(o.settings || {}).libKey && o.into !== o.settings.libKey)].join('\0');
 }
 /* A contract read from a file, given the settings of the library its folder is in (projects.cjs librarySettingsFor, as
    official.mjs records them), so the drawing reads its conventions as eval.mjs keys it; none with no folder. */
@@ -4446,7 +4460,7 @@ export function unfoundOf(missing, found) {
 /* The source of the code that asks the library file and shapes its answer into a drawing's keys, for drawingKey. */
 // (drawRun among them: the claim, the token and what it hands runCode. What plan does, holdsAt among it, and what the
 // drawing runs inside Figma, shownInside among it, are in the plugin code itself, as its data and its text)
-const LOOKED_UP = () => [LOOKUP, styleIdsOf, keptFor, covers, lookupWants, mergeFound, drawRun].map(String).join('\0') + JSON.stringify(LISTS);
+const LOOKED_UP = (overRest = false) => [LOOKUP, styleIdsOf, keptFor, covers, lookupWants, mergeFound, drawRun, ...(overRest ? [lookupFigma, unreadVars, lookupOverRest] : [])].map(String).join('\0') + JSON.stringify(LISTS);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   // a refused call (a file to reopen, a service gone) is its message, not a stack trace
@@ -4469,7 +4483,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const drew = opt('--drew');
   if (target && !check) run = true;
   const [report, keysFile] = argv;
-  if (!report || (!run && !check && !lookupOut && !keysFile) || ((run || check) && (!label || !into)) || (lookupOut && !label)) { console.error('usage: to-figma.mjs <from-code report> <keys.json>            prints the plugin code\n       to-figma.mjs <from-code report> --run --project <label> --into <scratch fileKey>   draws it through the project\'s docs service\n       to-figma.mjs <contract> --patch <set id> [--base <contract>] --project <label> --into <fileKey>   updates that component set in place, refused where the set is no longer the base\n       to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey> [--patch <set id>] [--drew <set id>] [--library <contract> --folder <component folder>]   reads the drawing back and holds it to the contract, and to the library\'s own (its contract.json, or the one --library names)\n       to-figma.mjs <contract>… --lookup <keys file> --project <label>   looks up in the library file, once, the keys every one of them wants; a --run given --looked <keys file> takes its own from there'); process.exit(2); }
+  if (!report || (!run && !check && !lookupOut && !keysFile) || ((run || check) && (!label || !into)) || (lookupOut && (!label || !into))) { console.error('usage: to-figma.mjs <from-code report> <keys.json>            prints the plugin code\n       to-figma.mjs <from-code report> --run --project <label> --into <scratch fileKey>   draws it through the project\'s docs service\n       to-figma.mjs <contract> --patch <set id> [--base <contract>] --project <label> --into <fileKey>   updates that component set in place, refused where the set is no longer the base\n       to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey> [--patch <set id>] [--drew <set id>] [--library <contract> --folder <component folder>]   reads the drawing back and holds it to the contract, and to the library\'s own (its contract.json, or the one --library names)\n       to-figma.mjs <contract>… --lookup <keys file> --project <label> --into <scratch fileKey>   looks up in the library file, once, the keys every one of them wants; a --run given --looked <keys file> takes its own from there'); process.exit(2); }
   // --verify writes its reading beside the contract it is given, --lookup the file it names: into a real project only from
   // a toolkit checkout on its upstream (shared/trial.cjs); a drawing goes to Figma, never the tree
   { const { refuseProjectWrite } = req('../shared/trial.cjs'); if (check) refuseProjectWrite(path.resolve(report)); if (lookupOut) refuseProjectWrite(path.resolve(lookupOut)); }
@@ -4512,15 +4526,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const p = plan(c, { axisOrder });
   const pageName = drawingPage(p.name, !!libKey && into === libKey);
   const container = settings.iconContainer;
-  const lookupCode = (missing) => `const DATA_NS = ${DQ};\nconst styleIdsOf = ${styleIdsOf.toString()};\nconst DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};\nconst drawnPageOf = ${drawnPageOf.toString()};\nreturn (${LOOKUP.toString()})(${JSON.stringify(missing)});`;
-  // the lookup in the library file: in the cloud, where nothing is kept in that file and an answer is at most INLINE, its
-  // answer is read in pages (lookupPaged), the same walk made once a page
-  const lookIn = async (missing, ms) => {
-    if (!cloud) return exec(lookupCode(missing), libKey, ms);
-    const pages = [];
-    for (let i = 0, n = 1; i < n; i++) { const r = await exec(lookupPaged(lookupCode(missing), i), libKey, ms); n = r.n; pages.push(r.page); }
-    return JSON.parse(pages.join(''));
-  };
+  // the lookup in the library file (libraryLookup): over REST where the library is not the file drawn into (rest-lookup.mjs,
+  // read-only); in the library's own file through the plugin, where in the cloud, which keeps nothing in that file and
+  // answers at most INLINE, its answer is read in pages (lookupPaged), the same walk made once a page
+  const lookIn = (missing, ms) => libraryLookup({ into, libKey,
+    rest: () => lookupOverRest({ fileKey: libKey, token: req('../snapshot/version.cjs').tokenFor(where.repo, {}), want: missing, source: lookupSource(missing), tokens: tokenFile, timeout: ms }),
+    plugin: async () => {
+      if (!cloud) return exec(lookupSource(missing), libKey, ms);
+      const pages = [];
+      for (let i = 0, n = 1; i < n; i++) { const r = await exec(lookupPaged(lookupSource(missing), i), libKey, ms); n = r.n; pages.push(r.page); }
+      return JSON.parse(pages.join(''));
+    } });
   if (lookupOut) {
     if (!libKey) { console.log('no library file to look keys up in: each drawing takes what the snapshot keys'); process.exit(0); }
     const tokenFile = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
@@ -4674,9 +4690,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const once = !!(libKey && shared && shared.found && shared.wants && covers(shared.wants, missing));
   // (a drawing that wants nothing the snapshot does not key asks nothing of the library file)
   if (libKey && (LISTS.some((k) => (missing[k] || []).length) || missing.container)) {
-    // the rest where the library uses them, in the library file itself, which must be open with the Desktop Bridge
-    const found = once ? keptFor(shared.found, missing) : await lookIn(missing, 60000).catch((e) => { notOpen.push(`the library file (${libKey}) is not open with the Desktop Bridge, so only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
-    if (found) { mergeFound(keys, found); unfound.push(...unfoundOf(missing, found)); }
+    // the rest where the library uses them, in the library file (libraryLookup: over REST, or through the plugin in the
+    // library's own file)
+    const found = once ? keptFor(shared.found, missing) : await lookIn(missing, 60000).catch((e) => { notOpen.push(`only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
+    // (a wanted variable REST could not tell absent: this drawing's own, or the run's where this drawing wants it)
+    const unread = once ? shared.found.unread && { ...shared.found.unread, vars: shared.found.unread.vars.filter((v) => (missing.vars || []).includes(v)) } : found && found.unread;
+    if (unread && unread.vars.length) notOpen.push(`variable(s) ${unread.vars.join(', ')} not told absent over REST: ${unread.why}`);
+    if (found) { mergeFound(keys, found); unfound.push(...unfoundOf(missing, found).filter((x) => !(unread && unread.vars.some((v) => x === `vars ${v}`)))); }
   }
   // a variable the library hides from publishing cannot be imported here: its name, said with why it is not bound
   const hidden = new Set(Object.values(tokenFile.collections || {}).flatMap((col) => col.hidden || []));

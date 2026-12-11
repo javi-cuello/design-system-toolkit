@@ -1787,6 +1787,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const go = (o = {}) => quiet(() => { calls.length = 0; draw(where, 'x', o.into || 'F', [], { run: fake, settings: S, ...o }); });
   let said = go();
   ok('draw: the keys are looked up once for every component, and each drawing is given them', calls.filter((a) => a.includes('--lookup')).length === 1 && runs().length === 2 && calls.filter((a) => a.includes('--run')).every((a) => a.includes('--looked')), calls);
+  { const l = calls.find((a) => a.includes('--lookup')); ok('draw: the run\'s lookup is told the file drawn into, so a library that is not it is read over REST, never opened (libraryLookup)', l[l.indexOf('--into') + 1] === 'F', l); }
   ok('draw: to-figma\'s own timing line is kept in the log, beside each step\'s time', said.some((l) => /keys looked up: .* drawn in 3\.2s/.test(l)) && said.includes('tag: lookup 0.1s, draw 3.2s, readback 2.5s, geometry 0.3s') && said.includes('keys looked up once for 2 component(s) in 4.5s'), said);
   const first = taken().figma.tag, clock = readTimes(home).figma.tag;
   ok('draw: each step\'s time and when it was drawn are in times.json, the run\'s one lookup too; taken.json says into which file, and holds no clock',

@@ -1531,7 +1531,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   // the library file's keys every drawing wants, looked up in one walk of it (each drawing looked them up on its own)
   let lookedHere = null;
   if (!looked && todo.length) {
-    const file = path.join(dir, `.looked-${process.pid}.json`), l = run([...todo.map((x) => x.file), '--lookup', file, '--project', label]);
+    const file = path.join(dir, `.looked-${process.pid}.json`), l = run([...todo.map((x) => x.file), '--lookup', file, '--project', label, '--into', into]);
     const said = l.out.trim().split('\n').pop();
     if (l.ok && fs.existsSync(file)) { looked = lookedHere = file; console.log(said); runLookup = +((said.match(/ in ([\d.]+)s$/) || [])[1]) || null; } else console.log(`keys not looked up once for the run${said ? ` (${said})` : ''}: each drawing looks up its own`);
   }

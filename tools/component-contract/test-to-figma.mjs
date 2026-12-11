@@ -2471,6 +2471,69 @@ delete globalThis.figma;
   } finally { globalThis.figma = saved; }
 }
 
+// a library the drawing is not drawn into is looked up over REST, read-only: LOOKUP's own code over one GET of the file,
+// no plugin run there (2026-12-11: a production library the user ruled never to be touched left 21 of 30 drawings stale,
+// its lookup asking the Desktop Bridge in a file that was not open)
+{
+  const { lookupOverRest, lookupFigma } = await import('./rest-lookup.mjs');
+  const { lookupSource, libraryLookup } = await import('./to-figma.mjs');
+  const alias = (id) => ({ type: 'VARIABLE_ALIAS', id });
+  const page = (id, name, children, drawings) => ({ id, type: 'PAGE', name, children, ...(drawings && { sharedPluginData: { [DATA_NS]: { drawings: '{"by":{}}' } } }) });
+  const file = (extra = []) => ({
+    document: { id: '0:0', type: 'DOCUMENT', children: [
+      // (a page of drawings first in the file, by its record: its set is never taken, though the walk meets it first)
+      page('3:0', 'Drawn', [{ id: '10:5', type: 'COMPONENT_SET', name: 'Button', children: [] }], true),
+      page('1:0', 'Components', [
+        { id: '1:1', type: 'FRAME', name: 'f', boundVariables: { itemSpacing: alias('VariableID:kvb/2:2') }, fills: [{ type: 'SOLID', boundVariables: { color: alias('VariableID:kva/2:1') } }], styles: { fill: 'S:p1' }, children: [
+          { id: '1:2', type: 'TEXT', name: 't', styles: { text: 'S:s1' } },
+          { id: '1:3', type: 'INSTANCE', name: 'i', componentId: 'C:x1' }] },
+        { id: '10:1', type: 'COMPONENT_SET', name: 'Button', children: [] },
+        { id: '1:4', type: 'TEXT', name: 't2', styles: { text: 'S:s2', fill: 'S:p2' } },
+        { id: '1:5', type: 'INSTANCE', name: 'i2', componentId: 'C:x2' },
+        { id: '10:2', type: 'COMPONENT_SET', name: 'Icons/sun', children: [] }, { id: '10:3', type: 'COMPONENT_SET', name: 'Icon container', children: [] }, ...extra]),
+      page('2:0', 'Round trip · Late', [{ id: '10:4', type: 'COMPONENT_SET', name: 'Late', children: [] }]),
+      ] },
+    styles: { 'S:s1': { key: 'kBody1', name: 'Body', styleType: 'TEXT' }, 'S:s2': { key: 'kBody2', name: 'Body', styleType: 'TEXT', remote: true }, 'S:p1': { key: 'kRed1', name: 'Brand/red', styleType: 'FILL', remote: true },
+      'S:p2': { key: 'kRed2', name: 'Brand/red', styleType: 'FILL', remote: true }, 'S:b': { key: 'kBlue', name: 'Brand/blue', styleType: 'FILL' } },
+    components: { 'C:x1': { key: 'kx1', name: 'Icon/x', remote: true }, 'C:x2': { key: 'kx2', name: 'Icon/x' } },
+    componentSets: { '10:1': { key: 'kButton1', name: 'Button' }, '10:2': { key: 'kSun', name: 'Icons/sun' }, '10:3': { key: 'kCont', name: 'Icon container' }, '10:4': { key: 'kLate', name: 'Late' }, '10:5': { key: 'kDrawn', name: 'Button' } },
+  });
+  const tokens = { collections: { C: { modes: ['Light'], defaultMode: 'Light', keys: { 'Colour/a': 'kva', 'Colour/b': 'kvb' }, values: { Light: { 'Colour/a': '#000000', 'Colour/b': '#ffffff', 'Colour/c': '#111111' } } } } };
+  const asked = [];
+  const answer = (body, status = 200) => async (url, init) => { asked.push({ url, init }); return { ok: status === 200, status, json: async () => body, headers: { get: () => null } }; };
+  const want = { styles: ['Body'], fillStyles: ['Brand/red', 'Brand/blue'], icons: ['Icon/x'], container: 'Icon container', vars: ['Colour/a', 'Colour/b'], components: ['Button', 'Late'], swaps: ['sun'] };
+  const found = await lookupOverRest({ fileKey: 'LIB', token: 'tok', want, source: lookupSource(want), tokens, fetch: answer(file()) });
+  ok('REST lookup: each name at its first layer in the file\'s order, a lent one too, a local colour style by name, a set on a page of drawings never taken',
+    found.styles.Body === 'kBody1' && found.fillStyles['Brand/red'] === 'kRed1' && found.fillStyles['Brand/blue'] === 'kBlue' && found.icons['Icon/x'] === 'kx1' && found.iconContainer === 'kCont'
+    && found.vars['Colour/a'] === 'kva' && found.vars['Colour/b'] === 'kvb' && found.sets.Button === 'kButton1' && !('Late' in found.sets) && found.swaps['Icons/sun'] === 'kSun' && !found.unread, found);
+  ok('REST lookup: where each was found, so keptFor hands a component what its own walk would reach', typeof found.at.container === 'number' && typeof found.at.styles.Body === 'number' && !('Late' in keptFor(found, { ...want, components: ['Button', 'Late'] }).sets));
+  ok('REST lookup: one GET of the library file, with the token, shared plugin data asked, nothing written',
+    asked.length === 1 && asked[0].url === 'https://api.figma.com/v1/files/LIB?plugin_data=shared' && asked[0].init.headers['X-Figma-Token'] === 'tok' && !asked[0].init.method, asked);
+  // the same LOOKUP the plugin runs, over the same layers as the plugin API gives them: the same answer
+  { const { figma } = lookupFigma(file(), tokens); const saved = globalThis.figma; globalThis.figma = figma;
+    try { ok('REST lookup: the answer of LOOKUP itself over the stand-in, so the lookup has one owner', isDeepStrictEqual(await LOOKUP(want), found)); } finally { globalThis.figma = saved; } }
+  // a variable REST names by id alone: told absent only where the stored tokens do not name it
+  const local = [{ id: '1:9', type: 'FRAME', name: 'own', boundVariables: { opacity: alias('VariableID:3:3') }, children: [] }];
+  const unread = await lookupOverRest({ fileKey: 'LIB', token: 't', want: { ...want, vars: ['Colour/c', 'rgb(0 0 0 / 0.5)'] }, source: lookupSource({ ...want, vars: ['Colour/c', 'rgb(0 0 0 / 0.5)'] }), tokens, fetch: answer(file(local)) });
+  ok('REST lookup: a wanted variable the tokens name unkeyed, behind an id REST names alone, is unread, said; one they never name is unfound',
+    isDeepStrictEqual(unread.unread && unread.unread.vars, ['Colour/c']) && /by id alone/.test(unread.unread.why) && !unread.vars['rgb(0 0 0 / 0.5)'], unread.unread);
+  const none = await lookupOverRest({ fileKey: 'LIB', token: 't', want: { ...want, vars: ['rgb(0 0 0 / 0.5)'] }, source: lookupSource({ ...want, vars: ['rgb(0 0 0 / 0.5)'] }), tokens, fetch: answer(file(local)) });
+  ok('…and a lookup wanting only names the library cannot hold is answered whole', !none.unread);
+  await assert.rejects(lookupOverRest({ fileKey: 'LIB', token: null, want, source: lookupSource(want), tokens, fetch: answer(file()) }), /no Figma token/);
+  await assert.rejects(lookupOverRest({ fileKey: 'LIB', token: 't', want, source: lookupSource(want), tokens, fetch: answer({}, 403) }), /Figma answered 403/);
+  ok('REST lookup: no token, or Figma\'s refusal, is said', true);
+  // the route: a plugin runs only in the file drawn into; any other library is read over REST, refused (named) where it cannot be
+  const calls = [];
+  const rest = (r) => async () => { calls.push('rest'); if (r instanceof Error) throw r; return r; }, plugin = async () => { calls.push('plugin'); return 'P'; };
+  const viaRest = await libraryLookup({ into: 'SCRATCH', libKey: 'LIB', rest: rest('R'), plugin });
+  ok('libraryLookup: a library not drawn into is read over REST, no plugin run in it', viaRest === 'R' && isDeepStrictEqual(calls, ['rest']), calls);
+  calls.length = 0;
+  await assert.rejects(libraryLookup({ into: 'SCRATCH', libKey: 'LIB', rest: rest(new Error('Figma answered 500')), plugin }), (e) => /no plugin is run in the library file LIB/.test(e.message) && /Figma answered 500/.test(e.message));
+  ok('libraryLookup: where REST fails, refused with why, never opened with a plugin', isDeepStrictEqual(calls, ['rest']), calls);
+  calls.length = 0;
+  ok('libraryLookup: the library\'s own file, drawn into, is asked through the plugin as before', await libraryLookup({ into: 'LIB', libKey: 'LIB', rest: rest('R'), plugin }) === 'P' && isDeepStrictEqual(calls, ['plugin']), calls);
+}
+
 // a raw colour is that colour in any spelling: Figma's hex beside a browser's rgba(), channel for channel; another stays a row
 { const c = (color) => ({ contract: 1, component: 'T', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root', color } }, variants: [] });
   ok('a raw colour in another spelling is the same colour; another colour is a row', roundTrip(c('#ae2a19'), c('rgba(174, 42, 25, 1)'), { layoutUnit: true }).rows.length === 0
@@ -3199,6 +3262,9 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const src = quiet(() => drawingSource(tag, where, { settings: S, into: 'F', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), index: {} }));
   ok('drawingKey: hashes the source of the lookup, of what merges its answer into the keys, and of the runner', [LOOKUP, styleIdsOf, keptFor, covers, lookupWants, mergeFound, drawRun].every((f) => src.includes(String(f))));
   ok('drawingKey: hashes the house\'s settings, which a contract with none of its library\'s is read under', src.includes(JSON.stringify(houseSettings())));
+  { const { lookupFigma, unreadVars, lookupOverRest } = await import('./rest-lookup.mjs');
+    const own = quiet(() => drawingSource(tag, where, { settings: S, into: 'L', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), index: {} }));
+    ok('drawingKey: hashes the REST lookup\'s stand-in where the library is not the file drawn into, and only there', [lookupFigma, unreadVars, lookupOverRest].every((f) => src.includes(String(f)) && !own.includes(String(f)))); }
   { // a contract read from a file carries no library settings (a symbol JSON drops): --run gives it its library's
     // (withLibrarySettings), so to-code's conventions read in the drawing are the ones drawingKey hashed. Here the
     // library names its text entry's props, the house would guess them by name and find none
