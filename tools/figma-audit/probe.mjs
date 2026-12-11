@@ -15,7 +15,8 @@
  *              desktop app's stalled lookup, not checked, the library step deciding)
  *   library    a font loads and a library component imports (both hang in a file whose library API stalled: mode 3,
  *              reopen the plugin in that file; an import that only met that connection error is asked again in the
-              other open files: one importing there puts it in this file's plugin, every one failing is an outage)
+ *              other open files: one importing there puts it in this file's plugin, every one failing is an outage),
+ *              and a library style and component not yet in the file import too, each bounded (FRESH)
  *
  * A payload bug (mode 2) is what is left when every check passes and one script still fails. A check with nothing to
  * check on the file's current page (no instance, no library instance) is said as skipped, never as passed.
@@ -29,6 +30,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { drawServiceFor, running, call, figmaExec } from './services.mjs';
 import { samePath } from '../shared/real-path.mjs';
+import { NS } from '../component-contract/cloud-draw.mjs';
+import { lentFile } from '../component-contract/lend.mjs';
 
 const req = createRequire(import.meta.url);
 
@@ -140,6 +143,44 @@ await step('library', async () => {
   if (unreached) return { unreachable: waited, keys };
   return 'no library instance on this page';
 });
+// A library style and component this file was never given (FRESH, picked by probe()), each import bounded: the keys above
+// are lent or long imported, and Figma's docs say nothing of a second import of a key being fetched rather than served
+// from the file's copy (figma.importStyleByKeyAsync, importComponentByKeyAsync: "Loads a ... from the team library",
+// https://developers.figma.com/docs/plugins/api/figma/). A probe passed a scratch file whose two keys were lent while the
+// draw's text styles and a component never imported: one screen 208 s against 3 s an hour before (2026-12-11). What it
+// imports is kept on the file's root ('probe-imported'), so the next probe takes another; every one taken, the first is
+// asked again and said as maybe the file's copy. Per kind: a refusal tries the next (three at most); one past its bound
+// or meeting the connection error ends the kind, so the step waits at most two bounds
+if (typeof FRESH !== 'undefined' && !(typeof OWN !== 'undefined' && OWN)) await step('fresh', async () => {
+  // (not asked where the library step did not pass, which probe() reads first, nor once the three waits are spent: an
+  // outage's 10 s waits here would push the whole check past its 65 s, said as mode 3, never as Figma's servers down)
+  if ((out.library && typeof out.library === 'object') || waits >= 3) return 'not asked: the library step did not pass';
+  let had = []; try { had = JSON.parse(figma.root.getSharedPluginData(${JSON.stringify(NS)}, 'probe-imported') || '[]'); } catch (e) { had = []; }
+  if (!Array.isArray(had)) had = [];
+  const late = [], cached = [], keys = [];
+  let refused = null, unreached = null, t0 = Date.now(), any = false;
+  for (const list of [FRESH.styles || [], FRESH.components || []]) {
+    if (!list.length) continue;
+    const left = list.filter(([k]) => !had.includes(k));
+    if (!left.length) cached.push(list[0][0]);
+    let done = false, why = null;
+    for (const [key, kind] of (left.length ? left : list).slice(0, 3)) {
+      const what = (kind === 'style' ? 'style ' : 'component ') + key;
+      try {
+        const n = await bounded(kind === 'style' ? figma.importStyleByKeyAsync(key) : kind ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key));
+        if (n === LATE) { late.push(what); break; }
+        if (!had.includes(key)) had.push(key);
+        done = any = true; break;
+      } catch (e) { const msg = String(e && e.message || e); if (offline(msg)) { unreached = unreached || msg; keys.push([key, kind]); break; } why = why || msg; }
+    }
+    if (!done && why && !late.length && !unreached) refused = refused || why;
+  }
+  if (any) try { figma.root.setSharedPluginData(${JSON.stringify(NS)}, 'probe-imported', JSON.stringify(had.slice(-200))); } catch (e) { /* a file that keeps nothing: the next probe takes the same keys */ }
+  if (late.length) return { unanswered: late };
+  if (unreached) return { unreachable: unreached, keys };
+  if (refused) return { error: refused };
+  return any ? { ms: Date.now() - t0, ...(cached.length && { cached }) } : 'no library style or component in the snapshot';
+});
 return out;`;
 
 /* In another open file: the keys whose import met only the connection error, imported there. 'imports' when one does;
@@ -147,7 +188,7 @@ return out;`;
 export const ELSEWHERE = `
 let offline = null, other = null;
 for (const [key, isSet] of KEYS) {
-  try { await (isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)); return 'imports'; }
+  try { await (isSet === 'style' ? figma.importStyleByKeyAsync(key) : isSet ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)); return 'imports'; }
   catch (e) { const msg = String(e && e.message || e); if (/unable to establish connection to figma/i.test(msg)) offline = offline || msg; else other = other || msg; }
 }
 return other ? { error: other } : { offline };`;
@@ -183,7 +224,11 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // (only the keys the check imports, the first two: IN_FILE's KEYS.slice(0, 2); io.lend checks each alive in this file
   // before it is given, lend.mjs, so a lent id the desktop app's copy does not hold falls to the import, bounded here)
   if (!io.own && io.lend && io.keys && io.keys.length) { try { lentKeys = (await io.lend(fileKey, io.keys.slice(0, 2).map(([key]) => ({ key })), (code, ms) => io.exec(svc, fileKey, code, ms))).lent || {}; } catch { lentKeys = {}; } }
-  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + (Object.keys(lentKeys).length ? `const LENT = ${JSON.stringify(lentKeys)};\n` : '') + IN_FILE, 65000), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
+  // (the fresh keys: a library style and component this file was never given, none lent nor checked above: FRESH in IN_FILE)
+  const given = new Set([...Object.keys(lentKeys), ...(io.keys || []).map(([k]) => k)]);
+  const cand = !io.own && io.fresh ? io.fresh(fileKey) : null;
+  const fresh = cand && { styles: (cand.styles || []).filter(([k]) => !given.has(k)), components: (cand.components || []).filter(([k]) => !given.has(k)) };
+  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + (Object.keys(lentKeys).length ? `const LENT = ${JSON.stringify(lentKeys)};\n` : '') + (fresh ? `const FRESH = ${JSON.stringify(fresh)};\n` : '') + IN_FILE, 65000), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
   const err = (x) => x && typeof x === 'object' && x.error;
   // Figma's servers out of reach (an instance's insides or an import met only "Unable to establish connection to
   // Figma") says nothing of the plugin, but no draw goes through it: every library import waits out its bound, and the
@@ -220,7 +265,14 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
   if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`, false, err(r.font) ? 'plugin' : 'library'); return out; }
   if (r.library && r.library.unreachable) return down('library', r.library.unreachable, r.library.keys);
-  say('library', true, `font in ${r.font} ms; ${typeof r.library === 'number' ? `a library component imported in ${r.library} ms` : `import not checked: ${r.library}`}`, typeof r.library !== 'number');
+  // (a fresh import past its bound is the bridge's: the draw's own imports of keys the file lacks would hang the same, and
+  // the cloud, which imports them in under a second, draws instead: cause 'plugin', chooseRoute)
+  const f = r.fresh;
+  if (f && f.unanswered) { say('library', false, `mode 3: an import of a library key not yet in this file never answered (${f.unanswered.join(', ')}) in 11 s, while the keys it already holds answer: close and reopen the Desktop Bridge plugin in ${name}`); return out; }
+  if (f && f.unreachable) return down('library', f.unreachable, f.keys);
+  if (err(f)) { say('library', false, `a library key not yet in this file did not import (${f.error}): unpublished, or this file cannot reach its library`, false, 'library'); return out; }
+  const freshSaid = f && typeof f.ms === 'number' ? `; a style and a component not yet in this file imported in ${f.ms} ms${f.cached ? ` (${f.cached.join(', ')} imported by an earlier probe: the answer may be the file's own copy)` : ''}` : typeof f === 'string' ? `; fresh imports not checked: ${f}` : '';
+  say('library', true, `font in ${r.font} ms; ${typeof r.library === 'number' ? `a library component imported in ${r.library} ms` : `import not checked: ${r.library}`}${freshSaid}`, typeof r.library !== 'number' && !(f && typeof f.ms === 'number'));
   return out;
 }
 
@@ -229,20 +281,30 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
    service, as the caller would have it taken (eval.mjs --draw names its own); by default the service started by hand. */
 /* Up to two of the library's own published keys, from its stored snapshot (each component's figma.json: its set's key,
    else its own), by folder name: none hidden from publishing (a name starting _ or .), never one the snapshot lacks. */
-export const keysOf = (dir) => {
+export const keysOf = (dir, n = 2) => {
   let names = []; try { names = fs.readdirSync(dir).sort(); } catch { return []; }
   const out = [];
   for (const f of names) {
-    if (out.length >= 2) break;
+    if (out.length >= n) break;
     let j; try { j = JSON.parse(fs.readFileSync(path.join(dir, f, 'figma.json'), 'utf8')); } catch { continue; }
     if (!j || typeof j.key !== 'string' || /^[_.]/.test(String(j.name || ''))) continue;
     out.push([j.key, !!j.set]);
   }
   return out;
 };
+/* The candidates for the fresh imports (IN_FILE's FRESH): up to six library text then paint styles from the stored tokens,
+   and up to six components from the stored snapshot (keysOf), none the cloud lent into this file (its cache, `lent`,
+   lend.mjs lentFile): a lent key is in the file already. { styles: [[key, 'style']], components: [[key, isSet]] }. */
+export const freshOf = (paths, lent) => {
+  let held = {}; try { held = JSON.parse(fs.readFileSync(lent, 'utf8')) || {}; } catch { held = {}; }
+  let t = {}; try { t = JSON.parse(fs.readFileSync(paths.tokens, 'utf8')) || {}; } catch { t = {}; }
+  const styles = [...(t.textStyles || []), ...(t.paintStyles || [])].filter((x) => x && typeof x.key === 'string' && !/^[_.]/.test(String(x.name || '')) && !held[x.key]).slice(0, 6).map((x) => [x.key, 'style']);
+  return { styles, components: keysOf(paths.components, 1e4).filter(([k]) => !held[k]).slice(0, 6) };
+};
 export const world = (where, own = false, fix = null) => ({
   own,
   keys: own ? [] : keysOf((where.paths || {}).components),
+  fresh: own ? null : (fileKey) => freshOf(where.paths || {}, lentFile(fileKey)),
   serviceFix: process.env.TOOLKIT_BRIDGE_PORT ? `nothing serves port ${process.env.TOOLKIT_BRIDGE_PORT}, which TOOLKIT_BRIDGE_PORT names: the run that set it has ended; unset it` : fix || `the dashboards service starts it when it is opened (http://127.0.0.1:9220/); if that page does not answer, start the service: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist`,
   service: () => drawServiceFor(where.audit), listeners,
   servicePids: (svc) => { try { return running().filter((x) => x.data && samePath(x.data, svc.data)).map((x) => x.pid); } catch { return []; } },

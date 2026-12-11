@@ -235,4 +235,67 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   assert.deepEqual(keysOf(path.join(d, 'none')), [], 'no stored snapshot: no keys, the page instances as before');
   fs.rmSync(d, { recursive: true, force: true });
 }
-console.log('probe: 77 passed');
+// (2026-12-11) the library step imports a style and a component not yet in this file: the check passed a scratch file
+// whose two keys were lent (read by id, no import asked of the bridge) while the draw's own imports of text styles and a
+// component never answered (one screen 208 s against 3 s an hour before). Figma's docs say nothing of a key imported
+// twice being served from the file's copy, so the check imports keys the file was never given: none lent, none an
+// earlier probe imported (kept on the file's root, 'probe-imported'), each import bounded
+{
+  const { IN_FILE, ELSEWHERE, freshOf, keysOf } = await import('./probe.mjs');
+  const OFF = 'Unable to establish connection to Figma after 10 seconds';
+  const runF = async (fresh, answer = () => null, had = null) => {
+    const asked = [], data = { 'probe-imported': had ? JSON.stringify(had) : '' };
+    const imp = (kind) => (key) => { asked.push(kind + ':' + key); const a = answer(key); if (a === 'hang') return new Promise(() => {}); if (a) return Promise.reject(new Error(a)); return Promise.resolve({ id: '1:1', key }); };
+    const figma = { root: { getSharedPluginData: (ns, k) => data[k] || '', setSharedPluginData: (ns, k, v) => { data[k] = v; } }, currentPage: { findAllWithCriteria: () => [] }, getNodeByIdAsync: async () => null, loadFontAsync: async () => {}, importComponentByKeyAsync: imp('c'), importComponentSetByKeyAsync: imp('s'), importStyleByKeyAsync: imp('t') };
+    const r = await new (async () => {}).constructor('figma', `const READ_MS = 30;\nconst KEYS = [["L", false]];\nconst FRESH = ${JSON.stringify(fresh)};\n` + IN_FILE)(figma);
+    return { r: r.fresh, asked, had: JSON.parse(data['probe-imported'] || '[]') };
+  };
+  const F = { styles: [['s1', 'style'], ['s2', 'style']], components: [['c1', true], ['c2', false]] };
+  const ok = await runF(F);
+  assert.equal(typeof ok.r.ms, 'number', 'a style and a component imported: the time');
+  assert.deepEqual(ok.asked, ['c:L', 't:s1', 's:c1'], 'one style imported as a style, one set key as a set');
+  assert.deepEqual(ok.had, ['s1', 'c1'], 'what it imported is kept on the file, never imported as fresh again');
+  const next = await runF(F, () => null, ['s1', 'c1']);
+  assert.deepEqual(next.asked.slice(1), ['t:s2', 'c:c2'], 'the next probe takes keys no earlier probe imported');
+  const spent = await runF(F, () => null, ['s1', 's2', 'c1', 'c2']);
+  assert.deepEqual(spent.r.cached, ['s1', 'c1'], 'every key imported before: the first asked again, said as possibly the file\'s copy');
+  const late = await runF(F, (k) => (k === 's1' ? 'hang' : null));
+  assert.deepEqual(late.r.unanswered, ['style s1'], 'a fresh import past its bound is unanswered');
+  assert.ok(!late.asked.includes('t:s2'), 'and no second style is waited on');
+  const off = await runF(F, (k) => (k === 'c1' ? OFF : null));
+  assert.deepEqual([off.r.unreachable, off.r.keys], [OFF, [['c1', true]]], 'the connection error: unreachable, with the key to ask elsewhere');
+  // (the library step not passing: nothing fresh asked, so an outage's waits never push the check past its 65 s)
+  const notAsked = await runF(F, (k) => (k === 'L' ? OFF : null));
+  assert.deepEqual([notAsked.r, notAsked.asked], ['not asked: the library step did not pass', ['c:L']], 'the library step unreachable: nothing fresh asked');
+  const refused = await runF(F, (k) => (/^s/.test(k) ? 'Style not found' : null));
+  assert.match(refused.r.error, /Style not found/, 'every style refused: a refusal');
+  assert.deepEqual((await runF(F, (k) => (k === 's1' ? 'Style not found' : null))).asked.slice(1), ['t:s1', 't:s2', 's:c1'], 'one refused, the next tried');
+  // the probe's reading of it: unanswered is the plugin's (the cloud draws instead), a refusal the library's, the
+  // connection error asked in the other open files as before, a style imported there as a style
+  const verdict = async (fresh, extra = {}) => (await probe('lib', 'F', { ...world({ inFile: { instances: 'ok', font: 1, library: 5, fresh } }), ...extra })).at(-1);
+  const hung = await verdict({ unanswered: ['style s1'] });
+  assert.ok(!hung.ok && hung.cause === 'plugin' && /mode 3: an import of a library key not yet in this file never answered \(style s1\)/.test(hung.said), `unanswered fresh import: the plugin (${hung.said})`);
+  assert.equal((await verdict({ error: 'Style not found' })).cause, 'library', 'a fresh key refused: the library');
+  assert.ok((await verdict({ unreachable: OFF, keys: [['s1', 'style']] })).unreachable, 'the connection error: unreachable, asked elsewhere');
+  const passed = await verdict({ ms: 40 });
+  assert.ok(passed.ok && !passed.skipped && /a style and a component not yet in this file imported in 40 ms/.test(passed.said), passed.said);
+  assert.ok(/may be the file's own copy/.test((await verdict({ ms: 4, cached: ['s1'] })).said), 'a key imported before is said so');
+  const runE = (answer) => new (async () => {}).constructor('figma', 'const KEYS = [["S", "style"]];\n' + ELSEWHERE)({ importStyleByKeyAsync: async (k) => { const a = answer(k); if (a) throw new Error(a); }, importComponentByKeyAsync: async () => { throw new Error('a component asked'); } });
+  assert.equal(await runE(() => null), 'imports', 'a style key elsewhere is imported as a style');
+  // the keys sent: from the snapshot's styles and components, none lent into this file (its cache, or this run's)
+  { const sent = [];
+    const w = { ...world({}), keys: [['A', false]], fresh: (f) => (f === 'F' ? { styles: [['s1', 'style'], ['A2', 'style']], components: [['A', false], ['c9', true]] } : null), lend: async () => ({ lent: { A2: { id: '1:2' } } }), exec: async (svc, f, code) => { sent.push(code); return code === 'return 1' ? 1 : { instances: 'ok', font: 1, library: 5, fresh: { ms: 1 } }; } };
+    await probe('lib', 'F', w);
+    assert.ok(sent.some((c) => c.includes('const FRESH = {"styles":[["s1","style"]],"components":[["c9",true]]};')), 'lent keys and the checked keys are never fresh'); }
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-fresh-')), comps = path.join(d, 'components');
+  fs.mkdirSync(comps);
+  for (const [f, j] of [['a', { name: 'Avatar', key: 'k1' }], ['b', { name: 'Badge', key: 'k2', set: {} }], ['c', { name: '_Base', key: 'k3' }]]) { fs.mkdirSync(path.join(comps, f)); fs.writeFileSync(path.join(comps, f, 'figma.json'), JSON.stringify(j)); }
+  fs.writeFileSync(path.join(d, 'tokens.json'), JSON.stringify({ textStyles: [{ name: 'Body', key: 't1' }, { name: 'Head' }, { name: '_Hidden', key: 't0' }], paintStyles: [{ name: 'Fill', key: 'p1' }] }));
+  const lent = path.join(d, 'lent.json'); fs.writeFileSync(lent, JSON.stringify({ k1: { id: '1:1', at: Date.now() } }));
+  assert.deepEqual(freshOf({ components: comps, tokens: path.join(d, 'tokens.json') }, lent), { styles: [['t1', 'style'], ['p1', 'style']], components: [['k2', true]] }, 'styles text then paint, none hidden from publishing, components from the snapshot, a lent one left out');
+  assert.deepEqual(freshOf({ components: path.join(d, 'none'), tokens: path.join(d, 'none.json') }, lent), { styles: [], components: [] }, 'no snapshot: none');
+  assert.deepEqual(keysOf(comps, 5), [['k1', false], ['k2', true]], 'keysOf takes a count');
+  fs.rmSync(d, { recursive: true, force: true });
+}
+console.log('probe: 98 passed');
