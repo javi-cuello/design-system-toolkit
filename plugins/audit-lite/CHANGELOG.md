@@ -4,7 +4,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 ## [0.25.41] - 2026-12-11
 
 ### Added
-- The screens stage names a placed component, bound variable or text style that is the file's own (`screen-local`, figma-screens-audit 0.3.0).
+- The screens stage names a placed component, bound variable or text style that is the file's own (`screen-local`, figma-screens-audit 0.3.0), under its own box, Parts not from the library; a run with every older Screens box off runs Screens again for it.
 
 ## [0.25.40] - 2026-12-11
 ### Changed

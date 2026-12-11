@@ -580,8 +580,11 @@ const FCA_FACTORY = function () {
     // (one finding per layer and part: four paddings bound to one variable are one part of that layer)
     const told = new Set();
     const outside = (what, x, keys, path, id) => {
-      if (!x || told.has(id + "|" + what + "|" + x.name)) return;
-      told.add(id + "|" + what + "|" + x.name);
+      // (keyed by the part itself: two variables of one name on a layer stay two; four paddings on one variable are one)
+      if (!x) return;
+      const k = id + "|" + what + "|" + (x.id || x.key || x.name);
+      if (told.has(k)) return;
+      told.add(k);
       if (x.remote === false) findings.push({ kind: "local", what, name: x.name, path, id });
       else if (keys && x.key && !keys.has(x.key)) findings.push({ kind: "foreign", what, name: x.name, path, id });
     };
@@ -640,7 +643,8 @@ const FCA_FACTORY = function () {
         const set = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : null;
         const c = set || main, id = c.key || c.id;
         // (a local main gone from the document is an orphan, said above; a library's is known by its set's key or its own)
-        if (main.remote === false) { if (main.parent) findings.push({ kind: "local", what: "component", name: c.name, path: at(t), id: n.id }); }
+        if (!(opts && opts.sources)) { /* asked by a caller only: a library or a prototype grades its own components */ }
+        else if (main.remote === false) { if (main.parent) findings.push({ kind: "local", what: "component", name: c.name, path: at(t), id: n.id }); }
         else if (sources.components && !sources.components.has(main.key) && !(set && sources.components.has(set.key))) findings.push({ kind: "foreign", what: "component", name: c.name, path: at(t), id: n.id });
         const u = (uses[id] = uses[id] || { name: c.name, count: 0, variants: {}, descriptions: c.description ? [c.description] : [], byVariant: {} });
         u.count++;

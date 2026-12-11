@@ -86,6 +86,8 @@ ok('…and one from another library a screen-foreign row', ob['screen-foreign'] 
         { type: 'FRAME', name: 'Row', id: '7', visible: true, layoutMode: 'VERTICAL', itemSpacing: 4, boundVariables: { itemSpacing: { id: 'V:lib' } }, fills: [], strokes: [], children: [] }] };
     const mainOf = async (n) => mains[n._m];
     const said = (r) => r.findings.filter((x) => x.kind === 'local' || x.kind === 'foreign').map((x) => `${x.kind}:${x.what}:${x.name}`).sort().join(',');
+    const unasked = await FCA.composedFindings(root, mainOf, undefined, {});
+    ok('the walk: a caller that never asks (a prototype\'s grade, the components audit) is told nothing of outside parts', said(unasked) === '', said(unasked));
     const bare = await FCA.composedFindings(root, mainOf, undefined, { sources: {} });
     ok('the walk: with no sources, only what is the file\'s own (a local main, a local variable)', said(bare) === 'local:component:_h2,local:variable:gap/local', said(bare));
     const judged = await FCA.composedFindings(root, mainOf, undefined, { sources: { components: new Set(['ck']), variables: new Set(['vk']), styles: new Set(['sk']) } });
