@@ -407,7 +407,7 @@ const PAD_FIELDS = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'
 const RADIUS_FIELDS = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'];
 const STROKE_FIELDS = ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'];
 const SIZE_FIELDS = ['minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'width', 'height'];
-const NUMBER_FIELDS = new Set([...PAD_FIELDS, 'itemSpacing', 'counterAxisSpacing', ...RADIUS_FIELDS, ...STROKE_FIELDS, 'strokeWeight', 'opacity', ...SIZE_FIELDS, 'visible']);
+const NUMBER_FIELDS = new Set([...PAD_FIELDS, 'itemSpacing', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap', ...RADIUS_FIELDS, ...STROKE_FIELDS, 'strokeWeight', 'opacity', ...SIZE_FIELDS, 'visible']);
 /** @param {SceneNode} n */
 async function numberBindings(n) {
   const bv = /** @type {Record<string, {id: string} | undefined>} */ (('boundVariables' in n && n.boundVariables) || {});
@@ -417,6 +417,9 @@ async function numberBindings(n) {
   const pad = await four(PAD_FIELDS); if (pad) out.pad = pad;
   const gap = await name('itemSpacing'); if (gap) out.gap = gap;
   const crossGap = await name('counterAxisSpacing'); if (crossGap) out.crossGap = crossGap;
+  // (a grid's gaps bound to a token, as a row's gap is: 0.132.0)
+  const rowGap = await name('gridRowGap'); if (rowGap) out.gridRowGap = rowGap;
+  const columnGap = await name('gridColumnGap'); if (columnGap) out.gridColumnGap = columnGap;
   const radius = await four(RADIUS_FIELDS);
   if (radius) out.radius = radius.every((r) => r === radius[0]) ? radius[0] : radius;
   const stroke = await four(STROKE_FIELDS);
@@ -1630,7 +1633,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   Object.assign(o, autoLayout(n));
   if ('layoutSizingHorizontal' in n) o.sizing = n.layoutSizingHorizontal + '/' + n.layoutSizingVertical;
   // a layer in a grid: its cell, by the row and column it starts at and how many each it spans (0.132.0)
-  try { if (n.parent && n.parent.layoutMode === 'GRID' && typeof n.gridRowAnchorIndex === 'number') o.cell = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, rowSpan: n.gridRowSpan || 1, columnSpan: n.gridColumnSpan || 1 }; } catch (e) { /* a layer Figma gives no cell */ }
+  try { if (n.parent && n.parent.layoutMode === 'GRID' && typeof n.gridRowAnchorIndex === 'number') o.cell = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, rowSpan: n.gridRowSpan || 1, columnSpan: n.gridColumnSpan || 1, ...(n.gridChildHorizontalAlign && n.gridChildHorizontalAlign !== 'AUTO' && { alignX: n.gridChildHorizontalAlign }), ...(n.gridChildVerticalAlign && n.gridChildVerticalAlign !== 'AUTO' && { alignY: n.gridChildVerticalAlign }) }; } catch (e) { /* a layer Figma gives no cell */ }
   if ('layoutPositioning' in n && n.layoutPositioning === 'ABSOLUTE') o.absolute = true;
   // how a layer no auto layout places follows its parent's size (a focus ring stretched round its button, a spinner
   // kept at its centre), left out at Figma's default, pinned top left (0.61.0)

@@ -1393,7 +1393,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const names = new Set();
   // (and the variables the library's set binds its stroke's weight to, setStroke's `bound`)
   for (const t of ((P.setSize || {}).stroke || {}).bound || []) if (typeof t === 'string') names.add(t);
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && ((t.includes('/') && !COLOUR_FUNCTION.test(t)) || (K.vars && t in K.vars))) names.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && ((t.includes('/') && !COLOUR_FUNCTION.test(t)) || (K.vars && t in K.vars))) names.add(t);
   // in the library's own file, each variable its own component binds, by name: the one to draw with, over the snapshot's
   // key, which can name another variable of that name (two collections of one name, from two copies of a library)
   // and, where it is hidden from publishing, one no import reaches
@@ -2328,6 +2328,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           foundAs.set(at, id);
           nodes[id] = at;
           shownInside(at, e, P.booleans, missing);
+          // (a layer of an instance's grid the design moves to another cell: placed there as one the drawing makes is)
+          if (e.cell) toCells.push([at, e, id]);
           await override(at, e);
           if (host && (variant.anatomy[host] || {}).open) { unpaintOpen(at, e); unstyleOpen(at, e); }
           for (const k of e.hugHeld || []) heldInside.push([id, k]);
@@ -2495,7 +2497,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
             const g = e.layout.grid;
             try {
               if (g.rows) n.gridRowCount = g.rows; if (g.columns) n.gridColumnCount = g.columns;
-              if (typeof g.rowGap === 'number') n.gridRowGap = g.rowGap; if (typeof g.columnGap === 'number') n.gridColumnGap = g.columnGap;
+              // (a gap by its token where the design binds one, as a row's gap is; else its px)
+              if (g.rowGap != null) await num(n, 'gridRowGap', g.rowGap); if (g.columnGap != null) await num(n, 'gridColumnGap', g.columnGap);
               const track = (xs) => xs.map((t) => ({ type: t.type, ...(typeof t.value === 'number' && { value: t.value }) }));
               if (Array.isArray(g.columnSizes) && g.columnSizes.length === g.columns) n.gridColumnSizes = track(g.columnSizes);
               if (Array.isArray(g.rowSizes) && g.rowSizes.length === g.rows) n.gridRowSizes = track(g.rowSizes);
@@ -3021,6 +3024,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!n || n.removed || !n.parent || n.parent.layoutMode !== 'GRID') continue;
       n.setGridChildPosition(e.cell.row, e.cell.column);
       if (e.cell.rowSpan > 1) n.gridRowSpan = e.cell.rowSpan; if (e.cell.columnSpan > 1) n.gridColumnSpan = e.cell.columnSpan;
+      if (e.cell.alignX) n.gridChildHorizontalAlign = e.cell.alignX; if (e.cell.alignY) n.gridChildVerticalAlign = e.cell.alignY;
     } catch (err) { missing.add(`${e.name || id}'s cell in its grid (${String(err && err.message || err).split('\n')[0]})`); }
   }
   for (const [n, e] of toRanges) {
@@ -3395,7 +3399,7 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
     return Object.entries(e.with || {}).filter(([k, v]) => typeof v === 'string' && (!typed || typed.has(low(bareProp(k))))).map(([, v]) => v);
   };
   const vars = new Set();
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
   // (and the variables the library's set binds its stroke's weight to, as arrangementOf gives the set: setStroke's `bound`)
   for (const t of ((set && set.stroke) || {}).bound || []) if (isVar(t)) vars.add(t);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)

@@ -93,7 +93,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   } else if (n.layout === 'GRID') {
     // Figma's grid layout (snapshot 0.132.0): its tracks as recorded, its padding as a row or column's
     const pad = Array.isArray(b.pad) ? b.pad.map((t, i) => t ?? (Array.isArray(n.pad) ? n.pad[i] : 0)) : n.pad;
-    e.layout = { direction: 'grid', ...(n.grid && { grid: n.grid }) };
+    e.layout = { direction: 'grid', ...(n.grid && { grid: { ...n.grid, ...(b.gridRowGap && { rowGap: b.gridRowGap }), ...(b.gridColumnGap && { columnGap: b.gridColumnGap }) } }) };
     if (pad) e.layout.padding = { top: pad[0], end: pad[1], bottom: pad[2], start: pad[3] };
   } else if (Array.isArray(b.pad) && b.pad.some((t) => typeof t === 'string')) {
     // no auto layout, a padding the walk records only by its tokens: Figma keeps a frame's padding where its layout is none

@@ -4638,4 +4638,14 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const rt = roundTrip(c, flat, { layoutUnit: true });
   ok('a reading from code is never compared on grid tracks or cells: the layers counted in notCompared', !rt.rows.some((x) => /\.(layout\.grid|cell)/.test(x.at)) && (rt.notCompared || []).some((m) => /^grid tracks and cells not read from code: \d+$/.test(m)), JSON.stringify({ rows: rt.rows.filter((x) => /grid|cell/.test(x.at)), notCompared: rt.notCompared }));
 }
+// (review of 99ac9c48) a grid gap bound to a token is carried and drawn bound, and a cell's alignment drawn
+{
+  const D = createRequire(import.meta.url)('./derive.cjs');
+  const g = { type: 'FRAME', name: 'Grid', w: 800, h: 400, layout: 'GRID', pad: [0, 0, 0, 0], bindings: { gridRowGap: 'Spacing/24' }, grid: { columns: 2, rows: 1, columnGap: 16, rowGap: 24 }, children: [{ type: 'FRAME', name: 'Card', w: 300, h: 300, cell: { row: 0, column: 1, rowSpan: 1, columnSpan: 1, alignX: 'CENTER' } }] };
+  const c = D.derive({ name: 'G', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'G', w: 800, h: 400, children: [g] } });
+  ok('derive: a grid gap bound to a token is carried by its name', c.anatomy.grid.layout.grid.rowGap === 'Spacing/24' && c.anatomy.grid.layout.grid.columnGap === 16, JSON.stringify(c.anatomy.grid.layout));
+  const r = await drawnOffline(c, { vars: { 'Spacing/24': 'k-24' } });
+  const gridAt = Object.entries(r.shape).find(([k]) => /\/Grid$/.test(k))[1], card = Object.entries(r.shape).find(([k]) => /\/Grid\/Card$/.test(k))[1];
+  ok('drawing: the gap is bound to its token, the other written as its px, and the card aligned in its cell', gridAt.bound && gridAt.bound.gridRowGap === 'var k-24' && gridAt.gridColumnGap === 16 && card.gridChildHorizontalAlign === 'CENTER', JSON.stringify({ gridAt, card }));
+}
 console.log(`${n}/${n} passed`);

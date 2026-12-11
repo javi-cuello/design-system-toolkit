@@ -837,7 +837,13 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const grid = { name: "Grid", type: "FRAME", width: 1400, height: 900, x: 0, y: 0, visible: true, layoutMode: "GRID", paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, layoutWrap: "NO_WRAP", primaryAxisAlignItems: "MIN", counterAxisAlignItems: "MIN",
     gridColumnCount: 4, gridRowCount: 3, gridColumnGap: 16, gridRowGap: 24, gridColumnSizes: [0, 1, 2, 3].map(() => ({ type: "FLEX", value: 1 })), gridRowSizes: [0, 1, 2].map(() => ({ type: "HUG" })), children: [] };
   grid.children = [0, 1, 2, 3, 4].map((i) => ({ ...card(i), parent: grid }));
+  grid.boundVariables = { gridRowGap: { type: "VARIABLE_ALIAS", id: "v:rowgap" } };
+  grid.children[1].gridChildHorizontalAlign = "CENTER"; grid.children[1].gridChildVerticalAlign = "AUTO";
+  const getVar = figma.variables.getVariableByIdAsync;
+  figma.variables.getVariableByIdAsync = async (id) => (id === "v:rowgap" ? { id, name: "Spacing/24", key: "krow", remote: true, scopes: [], variableCollectionId: "c", valuesByMode: { m: 24 } } : getVar(id));
   const g = await walk(grid, 0);
+  figma.variables.getVariableByIdAsync = getVar;
+  ok("…its gaps bound to a token are recorded by the token, and a layer's alignment in its cell where it is not AUTO", g.bindings && g.bindings.gridRowGap === "Spacing/24" && g.children[1].cell.alignX === "CENTER" && !("alignY" in g.children[1].cell), JSON.stringify({ bindings: g.bindings, cell: g.children[1].cell }));
   ok("a grid records its columns, rows, gaps and tracks, and each layer its cell", g.grid && g.grid.columns === 4 && g.grid.rows === 3 && g.grid.columnGap === 16 && g.grid.rowGap === 24 && g.grid.columnSizes.length === 4 && g.grid.columnSizes[0].type === "FLEX" && g.children && g.children[4].cell && g.children[4].cell.row === 1 && g.children[4].cell.column === 0, JSON.stringify({ grid: g.grid, cell: g.children && g.children[4] && g.children[4].cell }));
 }
 // 0.131.0, report dab3a7cf: a text whose words carry two fills (a count in dark, its total in grey) read its fills mixed
