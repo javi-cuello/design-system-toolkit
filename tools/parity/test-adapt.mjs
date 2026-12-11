@@ -408,6 +408,15 @@ ok('a line is a border on its leading edge whatever its alignment; any other pat
   return line['border-top-width'] === '1px' && line['border-right-width'] === '0px' && upright['border-left-width'] === '1px'
     && path.stroke === 'rgba(18, 18, 18, 1)' && path['stroke-width'] === '2px' && path['border-left-width'] === undefined;
 })());
+// a library swapped so its stored sizes carry float noise: 22 assertions failed on 0.00003px, and a divider 0.0001 high
+// stopped reading as a line (report 9d3cb84f)
+ok('a size is written to four places, as a line height is; a vector under 0.001 on one axis is a line', (() => {
+  const g = of(F({ w: 324.0000305, h: 243.00002, sizing: 'FIXED/FIXED', minWidth: 40.00001 }));
+  const flat = of(S({ type: 'VECTOR', w: 378, h: 0.0001, sizing: 'FILL/FIXED', strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }));
+  const thin = of(S({ type: 'VECTOR', w: 10, h: 0.001, sizing: 'FIXED/FIXED', strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }));
+  return g.width === '324px' && g.height === '243px' && g['min-width'] === '40px' && of(F({ w: 12.34567, h: 1, sizing: 'FIXED/FIXED' })).width === '12.3457px'
+    && flat['border-top-width'] === '1px' && flat['border-right-width'] === '0px' && flat.stroke === undefined && thin.stroke === 'rgba(18, 18, 18, 1)';
+})());
 // A4: Project D's adapter asserted nothing for OUTSIDE; Project C an inset edge
 // covers probe: box-shadow
 // covers parity: stroke-outside stroke-center stroke-per-side
@@ -547,7 +556,9 @@ ok('a focus ring asserts its outer corners as the ring layer draws them, a pill 
   const ring = (radius) => ({ name: 'Focus ring', type: 'RECTANGLE', w: 74, h: 52, x: -4, y: -4, radius, strokes: ['Colour/Text/inverse'], strokeSides: [2, 2, 2, 2], strokeAlign: 'INSIDE' });
   const P = { parity: { variants: { focusRing: 'focus ring' } } };
   const at = (r) => of(F({ w: 66, h: 44, sizing: 'FIXED/FIXED', children: [r] }), P, 'Focus ring', { 'Focus ring': '.root' });
-  return at(ring(16))['-ring-radius'] === '16px' && at(ring(9999))['-ring-radius'] === '26px' && at(ring(undefined))['-ring-radius'] === undefined;
+  const noisy = of(F({ w: 66.00002, h: 44, sizing: 'FIXED/FIXED', children: [{ ...ring(9999), w: 74.00003, h: 52.00001 }] }), P, 'Focus ring', { 'Focus ring': '.root' });
+  return at(ring(16))['-ring-radius'] === '16px' && at(ring(9999))['-ring-radius'] === '26px' && at(ring(undefined))['-ring-radius'] === undefined
+    && noisy['-ring-radius'] === '26px' && noisy['-ring-offset'] === '2px';
 })());
 // Review 2026-10-02 item 24: the adapter matched /focus ring/ while the gate
 // that maps the layer honoured the project's own name for it.

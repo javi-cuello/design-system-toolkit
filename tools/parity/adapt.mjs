@@ -46,6 +46,11 @@ const { valueOf } = require('../snapshot/tokens.cjs');
 const { slug } = require('../snapshot/spec.cjs');
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
+/* A size the snapshot stored, written to four places as a line height is: a library swapped in Figma stores float noise
+   (a 4:3 preview 324.0000305 high), which no browser draws and no design meant. */
+const px4 = (v) => `${+Number(v).toFixed(4)}px`;
+/* No extent on an axis at the store's precision: a divider stored 0.0001 high is a line. */
+const flat = (v) => Math.abs(v) < 0.001;
 // The custom property a token becomes, named by the token build (tools/tokens/names.mjs), for a builder's hint: by the
 // collection the layer records (snapshot 0.96.0) where the build writes the name per collection (`prefixed`,
 // names.mjs prefixedIn); one it records none for is said so, never given the bare name the build does not write.
@@ -376,8 +381,8 @@ export function assertionsFor(at, ctx) {
        It is the one width with nothing to observe. */
     const unseen = node.type === 'TEXT' && hSizing === 'FILL' && (!node.textAlign || node.textAlign === 'LEFT' || node.textAlign === 'JUSTIFIED');
     const data = (axis) => (dataSized(node, axis, ancestors) ? { data: DATA } : null);
-    if (!unseen) add(hSizing === 'FIXED' ? 'length' : 'hugLength', 'width', `${box.w}px`, node.sizing, hSizing === 'FIXED' ? undefined : { within: sizeSlack(node, 'w', ancestors), ...data('w') });
-    add(vSizing === 'FIXED' ? 'length' : 'hugLength', 'height', `${box.h}px`, node.sizing, vSizing === 'FIXED' ? undefined : { within: sizeSlack(node, 'h', ancestors), ...data('h') });
+    if (!unseen) add(hSizing === 'FIXED' ? 'length' : 'hugLength', 'width', px4(box.w), node.sizing, hSizing === 'FIXED' ? undefined : { within: sizeSlack(node, 'w', ancestors), ...data('w') });
+    add(vSizing === 'FIXED' ? 'length' : 'hugLength', 'height', px4(box.h), node.sizing, vSizing === 'FIXED' ? undefined : { within: sizeSlack(node, 'h', ancestors), ...data('h') });
   }
   // min/max are CSS properties of their own (A7: never `width == minWidth`).
   // A token that names the canvas a frame was drawn in (`parity.canvas`) is
@@ -387,7 +392,7 @@ export function assertionsFor(at, ctx) {
     if (typeof node[key] !== 'number') continue;
     const name = bound(node, key);
     if (name && canvas.some((c) => name.startsWith(c))) continue;
-    put('length', prop, name ? V.length(name) : { value: `${node[key]}px` }, name || node[key], hint(prop, name, `${node[key]}px`));
+    put('length', prop, name ? V.length(name) : { value: px4(node[key]) }, name || node[key], hint(prop, name, px4(node[key])));
   }
 
   // ---- radius (A9) --------------------------------------------------------------
@@ -493,14 +498,14 @@ export function assertionsFor(at, ctx) {
       const name = bound(node, 'strokeWeight', i);
       return name ? V.length(name) : { value: `${weights[i] || node.strokeWeight || 1}px` };
     };
-    const isLine = node.type === 'VECTOR' && (node.w === 0 || node.h === 0);
+    const isLine = node.type === 'VECTOR' && (flat(node.w) || flat(node.h));
     const align = isLine ? 'INSIDE' : node.strokeAlign;
     if (node.type === 'VECTOR' && !isLine) {
       put('colour', 'stroke', colour, strokes[0]);
       put('strokeWidth', 'stroke-width', width(0), bound(node, 'strokeWeight', 0) || weights[0]);
     } else {
       let on = weights.map((w) => w > 0);
-      if (isLine) on = node.h === 0 ? [true, false, false, false] : [false, false, false, true];
+      if (isLine) on = flat(node.h) ? [true, false, false, false] : [false, false, false, true];
       if (align === 'OUTSIDE' && ancestors.length) {
         // cut off at a clipping ancestor's edge, whichever generation it is
         let x = node.x || 0, y = node.y || 0;
@@ -820,14 +825,14 @@ function ringAssertions({ node, parent }, ctx) {
   if (width.unresolved === undefined) {
     const over = (node.w - parent.w) / 2, w = parseFloat(width.value);
     const offset = node.strokeAlign === 'OUTSIDE' ? over : node.strokeAlign === 'CENTER' ? over - w / 2 : over - w;
-    out.push({ kind: 'length', prop: '-ring-offset', expected: `${offset}px`, from: `a ${node.strokeAlign} stroke on a ${node.w}-wide ring around ${parent.w}` });
+    out.push({ kind: 'length', prop: '-ring-offset', expected: px4(offset), from: `a ${node.strokeAlign} stroke on a ${node.w}-wide ring around ${parent.w}` });
   }
   put('colour', '-ring-color', colour, (node.strokes || [])[0]);
   // The ring's outer corners, as the ring layer draws them: the box under it
   // takes this radius less how far the ring reaches past it, and writing the
   // layer's radius on the box rounded one project's rings 4px too much.
   if (typeof node.radius === 'number')
-    out.push({ kind: 'length', prop: '-ring-radius', expected: `${Math.min(node.radius, Math.min(node.w, node.h) / 2)}px`, from: `the ring layer's corner radius ${node.radius} on a ${node.w}×${node.h} ring` });
+    out.push({ kind: 'length', prop: '-ring-radius', expected: px4(Math.min(node.radius, Math.min(node.w, node.h) / 2)), from: `the ring layer's corner radius ${node.radius} on a ${node.w}×${node.h} ring` });
   return out;
 }
 
