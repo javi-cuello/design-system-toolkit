@@ -959,34 +959,28 @@ export function keepsRing(c, id, settings = undefined) {
   return !!c && ([c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})].some((a) => own in a) || ringKeyOf(c, id, {}, null, settings).key !== own);
 }
 
-/* A render's rings read from outlines (`ring`: [box id, layer]) placed in its reading as the design's ring layers
-   (ringKeyOf), at the place the design gives that layer at this render among the box's other children (an outline holds
-   no place, as it holds no name: both are the design's), after them where the design names none; the keys listed on the
-   reading as `rings` (not enumerable), so delta knows them whatever they are called; `combo` the render's design props.
-   A box the code's module names a ring layer for (`said`, to-markup's label `rings`: { key, name }) takes that key and
-   name from the code, placed where Chrome paints it: an outline over its box's children in the flow and under those
+/* A render's rings read from outlines (`ring`: [box id, layer, { after }]) keyed and named in its reading as the design's
+   ring layers (ringKeyOf), or, on a box the code's module names a ring layer for (`said`, to-markup's label `rings`:
+   { key, name }), as the code names it; the keys listed on the reading as `rings` (not enumerable), so delta knows them
+   whatever they are called; `combo` the render's design props. Each placed where Chrome paints it, on every leg (S2 F10:
+   a place taken from the design was a guess, and where it paints nothing different the normal form holds it unstated): an outline over its box's children in the flow and under those
    placed out of it, an ::after over both, either under all of a box whose children say their stacking by z-index (read
    first on top, two or more: last), never the design's place (to-figma's ringUnplaced compares only what that place
    paints). Known limit: a box restacked by z-index but not first on top is read as plain. Tested by test-from-code.mjs. */
 export function placeRings(anatomy, ring, design, combo, settings = undefined, said = {}) {
   // (the render's props, each it leaves unset at its default: an unset prop never matches another value's variant)
   const when = combo && design && design.props ? { ...variantDefaults(design), ...combo } : combo, rings = [];
-  const drawn = when && design && design.props ? expand(design, when) : {};
   for (const [id, e, how = {}] of ring) {
     const own = said && Object.hasOwn(said, id) && said[id] && typeof said[id].key === 'string' && !(said[id].key in anatomy) ? said[id] : null;
     const { key, name } = own || ringKeyOf(design, id, anatomy, when, settings); rings.push(key);
     const sibs = Object.values(anatomy).filter((y) => y.parent === id).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
-    // before the first sibling the design draws after the ring here (one the design lacks keeps its place)
-    const at = (k) => (drawn[k] && drawn[k].parent === id ? drawn[k].order ?? 0 : null);
-    const mine = own ? null : at(key), ids = new Map(Object.entries(anatomy).map(([k, y]) => [y, k]));
     // (Chrome paints a box's outline over its children in the flow and under those it positions or stacks by z-index; a
     // ring drawn as the box's ::after (`how.after`) over all but those stacked by z-index. A box the code restacks, read
     // first on top with two or more children, paints the ring under them all: last. Else, in the order read (first on
     // top: the first is the top), an outline between those out of the flow and those in it, an ::after on top)
     const outOf = (y) => y.position === 'absolute' || !!y.absolute, top = !!((anatomy[id] || {}).layout || {}).firstOnTop;
     const edge = (i) => (i < 0 ? sibs.length : i);
-    const onTop = top && sibs.length > 1 ? sibs.length : top ? (how.after ? 0 : edge(sibs.findIndex((y) => !outOf(y)))) : how.after ? sibs.length : edge(sibs.findIndex(outOf));
-    const place = mine == null ? onTop : (((i) => (i < 0 ? sibs.length : i))(sibs.findIndex((y) => at(ids.get(y)) != null && at(ids.get(y)) > mine)));
+    const place = top && sibs.length > 1 ? sibs.length : top ? (how.after ? 0 : edge(sibs.findIndex((y) => !outOf(y)))) : how.after ? sibs.length : edge(sibs.findIndex(outOf));
     sibs.forEach((y, i) => { y.order = i < place ? i : i + 1; });
     anatomy[key] = { ...e, ...(name && { name }), order: place };
   }
@@ -2710,7 +2704,11 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   // z-index, rules.mjs stackedFirst, or by paint), never copied; a box with one child there has nothing to stack
   // (a focus ring the reading makes of an outline, to-code's ringOf, is absolute but no child: it stacks with nothing;
   // read under the library's settings, as the reading made it, at the combination as expanded, each unset prop its default)
-  const several = (x, id, i) => Object.entries(x).filter(([k, c]) => c && c.parent === id && !ringOf(code, { ...variantDefaults(code), ...theirs[i] }, k, c, x, settings)).length > 1;
+  // (which layer code draws as an outline is the design's to say where the design holds it, to-code ringOf on the design
+  // at this combination: the reading's own contract has no say in how its rings were drawn, its ring read from an outline
+  // and placed where the outline paints, which ringOf's coverage would judge afresh)
+  const outlined = (x, k, c, i) => (D[i] && D[i][k] ? !!ringOf(design, { ...variantDefaults(design), ...combos[i] }, k, D[i][k], D[i], settings) : !!ringOf(code, { ...variantDefaults(code), ...theirs[i] }, k, c, x, settings));
+  const several = (x, id, i) => Object.entries(x).filter(([k, c]) => c && c.parent === id && !outlined(x, k, c, i)).length > 1;
   // every layout the contract writes, marked so each combination's expanded layout names the one it came from
   const sources = [];
   const mark = (l) => { if (!l || typeof l !== 'object') return; if (!sources.includes(l)) sources.push(l); Object.defineProperty(l, '__src', { value: sources.indexOf(l), enumerable: true, configurable: true }); };

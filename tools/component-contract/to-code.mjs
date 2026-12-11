@@ -1640,6 +1640,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const entry = entryOf(c);
     if (entry && (id === entry.value || id === entry.placeholder)) continue;
     const ring = ringOf(c, when, id, e, a, t);
+    // (a ring drawn as a layer of its own, its place painting something, ringCovered: its box's own outline off there, as
+    // for an ::after ring (code-standard rule 40), or the browser's focus outline shows beside it and is read as the ring)
+    if (!ring && e.position === 'absolute' && e.parent && ringCovered(c, t).has(id) && ringShape(c, when, id, e, a, t) && !ownOutline(a[e.parent] || {})) extra.push([e.parent, [['outline', '0']]]);
     // (a layer the markup draws as an element of its own, a box at another combination, draws nothing where its outline
     // rings: a rule of that combination would otherwise reach here and draw the layer twice, the box and the outline)
     if (ring && boxedSomewhere(c, id, t)) out[id] = { decls: new Map([['display', { v: 'none' }]]), unread: [] };

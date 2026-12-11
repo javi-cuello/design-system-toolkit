@@ -1645,7 +1645,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // under those it positions or stacks by z-index (Blink's paint layers; an absolute part, every child of a restacked
   // box). Where a sibling that may reach the ring's band is painted otherwise in the design, the ring is a layer of its
   // own at its place (ringCovered); else the outline (S2 F10, 2026-12-10; the review's Chrome probe)
-  const { ringOf, ringCovered, paintReach } = await import('./to-code.mjs');
+  const { ringOf, ringCovered, paintReach, drawn: drawnOf } = await import('./to-code.mjs');
   const state = { type: 'enum', values: ['default', 'focus'], default: 'default', role: 'interaction', pointer: ['focus'], figma: 'State' };
   // (a box of 48 high, padded 15 and 16, an 18-high box clipping its words centred in it; a filled layer `fill` at an inset)
   const c = ({ pad = 15, top = false, ringAt = 1, wordsAt = 0, fill = null, text = {}, words = {}, width = 2, layout = {} } = {}) => ({ component: 'In', props: { state }, anatomy: {
@@ -1696,6 +1696,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // restacked reads it through the component's main, not held here)
   ok('…content in the flow of a box holding a placed component at any depth: where code paints it is not known, so a layer of its own',
     isRing(c({ ...flush, wordsAt: 0 })) && !isRing((() => { const x = c({ ...flush, wordsAt: 0 }); x.anatomy['words/chip'] = { kind: 'instance', component: 'Chip', parent: 'words', width: 8, height: 8, order: 1 }; return x; })()));
+  // (land refused, 2026-12-11: a project's button, its ring covered, drew it as a layer but left the browser's own focus
+  // outline on the box, which the reading took for the ring: -1 out, the browser's blue. The box's outline goes off where
+  // its ring is drawn as a layer, as where it is drawn as an ::after. Here the design paints the box's shadowed content
+  // over the ring, which code would paint under an outline)
+  { const btn = { component: 'Btn', props: { state }, anatomy: {
+      root: { kind: 'container', layout: { direction: 'column', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 'hug', height: 'hug' },
+      container: { kind: 'container', parent: 'root', order: 1, width: 'hug', height: 'hug', radius: 16, background: 'Fill', shadow: 'Elevation/raised', layout: { direction: 'row', gap: 0, padding: { top: 16, end: 16, bottom: 16, start: 16 } } } },
+    variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, radius: 20, border: { color: 'Focus', width: 2 }, shape: 'rectangle', order: 0 } } }] };
+    const at = (w) => (drawnOf(btn, w).root || { decls: new Map() }).decls.get('outline');
+    ok('…a box whose ring is drawn as a layer of its own turns its own focus outline off where the ring shows, never elsewhere',
+      ringCovered(btn).has('focusRing') && (at({ state: 'focus' }) || {}).v === '0' && !at({ state: 'rest' })); }
   // (a ring a variant of another prop adds, drawn wherever focus also holds: judged too, never passed unchecked)
   const bySize = (() => { const x = c({ ...flush, wordsAt: 2 }); x.props.size = { type: 'enum', values: ['md', 'lg'], default: 'md' }; x.variants[0].when = { size: 'lg' }; return x; })();
   ok('…a ring a variant of another prop adds, drawn where focus holds too, is judged at those combinations',

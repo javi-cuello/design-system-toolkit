@@ -921,6 +921,17 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   // to-figma unstacked, so it follows whatever the layout says; 2026-12-10)
   ok('a ring stacks with nothing under the library\'s settings: the box of one child takes the design\'s stacking at that state; under the house\'s, the ring a child, the stacking read is kept',
     topAt(lib, 'keyboard') && !topAt(house, 'keyboard') && !topAt(house, 'rest'), JSON.stringify([lib, house].map((c) => [c.anatomy.root.layout, c.variants])));
+  // (land refused, 2026-12-11, a project's button: which layer code draws as an outline is the design's to say. Here the
+  // design's ring is an outline (its box surely restacked, a placed icon beside the words at rest), while the reading's
+  // own contract, its box stacked by nothing it read and holding that placed icon, would judge the ring covered and count
+  // it a child, keeping the stacking read at the one-child focus state)
+  const S = { pseudoClasses: { keyboard: ':focus-visible' } }, R = { ...ring, absolute: { x: 0, y: 0, end: 0, bottom: 0 } };
+  const own = (top, withRing) => ({ props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, ...(top && { firstOnTop: true }) } }, label: { kind: 'text', parent: 'root', order: 0 } },
+    variants: [{ when: { state: 'rest' }, add: { icon: { kind: 'instance', component: 'Icon', parent: 'root', width: 8, height: 8, order: 1 } } }, ...(withRing ? [{ when: { state: 'keyboard' }, add: { focusRing: { ...R, order: 2 } } }] : [])] });
+  const D = own(true, true), C = own(false, true);
+  stackLikeDesign(C, D, (t) => t, null, S, { ownPage: true });
+  ok('…a ring the design draws as an outline stacks with nothing, whatever the reading\'s own contract would judge of it: the box of one child there takes the design\'s stacking',
+    topAt(C, 'keyboard'), JSON.stringify([C.anatomy.root.layout, C.variants]));
 }
 // a placed component's flag, as markup that writes every flag as a string carries it
 ok('a flag written "false" is off, and one written "true", bare or empty is on', !carries({ selected: 'false' }, 'selected', true) && carries({ selected: 'false' }, 'selected', false) && carries({ selected: 'true' }, 'selected', true) && carries({ selected: '' }, 'selected', true) && carries({ 'data-selected': 'true' }, 'selected', true) && carries({}, 'selected', false) && !carries({}, 'selected', true));
@@ -1269,10 +1280,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ringKeyOf({ props, anatomy: { ...anatomy, focusBorder: { ...ring, parent: 'root', visible: false } }, variants: [{ when: { state: 'focus' }, set: { 'focusBorder.visible': true } }] }, 'root', {}, { state: 'focus' }).key === 'focusRing');
   // (a box padded clear of the ring's band, so the icon painted over the ring cannot reach it: to-code ringCovered)
   const padded = { root: { kind: 'container', layout: { direction: 'row', padding: { top: 8, end: 8, bottom: 8, start: 8 } } } };
-  ok('a ring read from an outline takes the place the design gives it among the box\'s children, not the last',
+  // (S2 F10, land refused 2026-12-11: the design's place was a guess on the browser leg, three of a project's ring order
+  // fields taken; where it paints nothing different the normal form holds it unstated, and where it does it is a row)
+  ok('a ring read from an outline takes the place Chrome paints it, never the design\'s, though the design keys and names it',
     (() => { const d = { props, anatomy: { ...anatomy, ...padded, icon: { kind: 'graphic', parent: 'root', order: 1 } }, variants: [{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root', order: 1 } }, set: { 'icon.order': 2 } }] };
       const got = placeRings({ root: {}, input: { kind: 'container', parent: 'root', order: 0 }, icon: { kind: 'graphic', parent: 'root', order: 1 } }, [['root', { ...ring, parent: 'root' }]], d, { state: 'focus' });
-      return got.input.order === 0 && got.focusBorder.order === 1 && got.icon.order === 2; })());
+      return got.rings.join() === 'focusBorder' && got.input.order === 0 && got.icon.order === 1 && got.focusBorder.order === 2; })());
   // (2026-12-10, S2 F8: a library's dropdown, tile and text input took their ring's key, name and place from the design)
   ok('a ring the module\'s label names (to-markup ringKeys) takes that key and name from the code, last among the box\'s children where code paints an outline, with no design or against one; a label key the reading already holds, or another box\'s, is not taken',
     (() => { const d = { props, anatomy: { ...anatomy, ...padded, icon: { kind: 'graphic', parent: 'root', order: 1 } }, variants: [{ when: { state: 'focus' }, add: { focusBorder: { ...ring, parent: 'root', order: 1 } }, set: { 'icon.order': 2 } }] };
