@@ -64,7 +64,7 @@ async function selected(selection, exempt) {
 // in `failed`, and the rest still walked. skipInvisibleInstanceChildren stays as Figma has it, as for the components
 // stage: with it on, a main's hidden nested layers go unread, and a slot's default would read as the designer's own.
 async function walk(exempt, only, sources) {
-  const walked = [], failed = [], ownOf = new Map(), keep = only && only.length ? new Set(only) : null;
+  const walked = [], failed = [], ownOf = new Map(), lookups = new Map(), keep = only && only.length ? new Set(only) : null;
   const sets = {};
   for (const k of ["components", "variables", "styles"]) if (sources && Array.isArray(sources[k])) sets[k] = new Set(sources[k]);
   for (const page of await pages(exempt))
@@ -72,7 +72,7 @@ async function walk(exempt, only, sources) {
       if (keep && !keep.has(s.id)) continue;
       // read before the walk: a node removed mid-run throws on any read, its name included
       const screen = s.name, id = s.id;
-      try { walked.push({ screen, id, page: page.name, pageId: page.id, result: await FCA.composedFrame(s, undefined, { ownOf, sources: sets }) }); }
+      try { walked.push({ screen, id, page: page.name, pageId: page.id, result: await FCA.composedFrame(s, undefined, { ownOf, lookups, sources: sets }) }); }
       catch (e) { failed.push({ screen, id }); }
     }
   return { walked, failed };
@@ -110,7 +110,7 @@ function candidatesOf({ screen, id, page, result }) {
     "Swap each for the source library's component, variable or text style of the same purpose, or add it to the library if it is new.");
   add("screen-foreign", "warning", f.filter((x) => x.kind === "foreign"), from,
     ["part from another library", "parts from another library"], "The source library does not own them, so its changes miss them.",
-    "Swap each for the source library's own, or make that library a source in the project's context document if it is one.");
+    "Swap each for the source library's own, or make that library a source if it is one. A part the source has since unpublished reads as another library's too: swap it for what replaced it.");
   add("screen-unbound", "warning", f.filter((x) => x.kind === "unbound"), (x) => x.path + " " + x.prop,
     ["value not bound to a token", "values not bound to tokens"], "A theme or token change misses them.",
     "Bind each to its token: a colour variable or style, a spacing or radius variable.");

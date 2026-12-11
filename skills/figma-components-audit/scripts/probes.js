@@ -421,7 +421,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
   // `local`; one from a library whose published keys `opts.sources` does not
   // hold ({ components, variables, styles }, Sets, each optional) is
   // `foreign`; each says `what` (component, variable, text style) and its
-  // `name`.
+  // `name`. Lookups are shared across a run through `opts.lookups`.
   const FRAME_NUMS = ["paddingLeft", "paddingRight", "paddingTop", "paddingBottom", "topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius"];
   FCA.composedFindings = async (root, mainOf, componentNames, opts) => {
     const findings = [], seen = new Set(componentNames || []), frames = [], detached = new Set();
@@ -431,8 +431,11 @@ globalThis.__FCA_PROBES_FACTORY = function () {
     const sources = (opts && opts.sources) || {};
     // (bound variables and text styles, gathered while walking and resolved after it, each id once)
     const boundIds = [], styleIds = [];
+    // (one finding per layer and part: four paddings bound to one variable are one part of that layer)
+    const told = new Set();
     const outside = (what, x, keys, path, id) => {
-      if (!x) return;
+      if (!x || told.has(id + "|" + what + "|" + x.name)) return;
+      told.add(id + "|" + what + "|" + x.name);
       if (x.remote === false) findings.push({ kind: "local", what, name: x.name, path, id });
       else if (keys && x.key && !keys.has(x.key)) findings.push({ kind: "foreign", what, name: x.name, path, id });
     };
@@ -521,11 +524,14 @@ globalThis.__FCA_PROBES_FACTORY = function () {
       delete u.byVariant;
     }
     for (const { n, t } of frames) if (seen.has(n.name) && !detached.has(n.id)) findings.push({ kind: "detached", path: at(t), id: n.id, by: "name" });
-    // each variable and text style read once, however often it is bound
-    const got = new Map();
+    // each variable and text style read once for a whole run (`opts.lookups`, as `ownOf`), and only when a caller asks
+    // what is outside its library (`opts.sources`): a caller that never asks pays no lookup
+    const got = (opts && opts.lookups) || new Map();
+    if (opts && opts.sources) {
     const once = async (k, read) => { if (!got.has(k)) { let x = null; try { x = await read(); } catch (e) { x = null; } got.set(k, x); } return got.get(k); };
     for (const b of boundIds) outside("variable", await once("v" + b.vid, () => figma.variables.getVariableByIdAsync(b.vid)), sources.variables, b.path, b.id);
     for (const st of styleIds) outside("text style", await once("s" + st.sid, () => figma.getStyleByIdAsync(st.sid)), sources.styles, st.path, st.id);
+    }
     // an agent's frame carries its receipt (shared plugin data `fca` /
     // `receipt`, JSON, so any plugin or bridge reads it): with
     // `receipt: true` a frame with none, or one naming no reference screen,

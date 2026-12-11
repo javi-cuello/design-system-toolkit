@@ -775,6 +775,8 @@ In what was composed, it raises:
 | `unbound` | A frame's non-zero gap or wrap gap (unless spaced between), grid gaps, padding (with auto layout) or corner radius. Also each visible solid fill and stroke without a style. |
 | `orphan` | A placed instance whose main does not resolve, or is a local main gone from the document |
 | `detached` | A non-root frame named like a component placed in the frame, or one in `componentNames`. Also any frame Figma marks detached (`detachedInfo`). |
+| `local` | With `opts.sources` given: a placed instance's main, a bound variable or a text style that is the file's own (`remote` false). |
+| `foreign` | With `opts.sources` given: one from a library whose published keys `sources` does not hold (`components`, `variables`, `styles`, each a Set). |
 
 A `detached` finding's `by` says which test caught it (`figma` or `name`). Its `root` is set when the root itself is the detached copy, typically a screen detached from a template.
 

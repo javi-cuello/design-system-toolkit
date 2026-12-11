@@ -78,6 +78,7 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
 
 ## Limits
 
+- What is outside the library is read on the screen's own layers, the bindings of a frame's gaps, padding, radius, fills and strokes, and a text's whole style. A part swapped inside a placed instance, a variable bound to a text's size or colour, a text of mixed styles, and a fill or effect style are not read.
 - Audit lite names only what is the file's own: telling one library from another needs the source's published keys, which only a session reads (`--library`). A kind of key the REST API refuses (published variables, on a plan without them) is said and left unjudged.
 - It never sees layout: a guideline about position, order or spacing is not judged.
 - Usage is judged only for components whose description has Usage or Don't lines (the format the Component guidelines plugin reads). A library without them gets defect rows only.
