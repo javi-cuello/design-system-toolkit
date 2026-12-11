@@ -999,6 +999,8 @@ export const SPEC_KEYS = {
   column: why('carried', 'the column a layer\'s cell starts at, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
   rowSpan: why('carried', 'how many rows a layer\'s cell spans, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
   columnSpan: why('carried', 'how many columns a layer\'s cell spans, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
+  alignX: why('carried', 'a layer\'s horizontal place in its cell, inside cell (snapshot 0.132.0); carried and counted as grid is'),
+  alignY: why('carried', 'a layer\'s vertical place in its cell, inside cell (snapshot 0.132.0); carried and counted as grid is'),
   // recorded since snapshot 0.114.0 for the component contract (F4c); parity measures none of them yet
   textDecorationStyle: why('carried', 'the underline\'s style (wavy, dotted), for the component contract: to-code writes text-decoration-style; parity reads the box, not the line\'s face'),
   textDecorationOffset: why('carried', 'the underline\'s distance from the text, for the component contract: to-code writes text-underline-offset; not measured'),
