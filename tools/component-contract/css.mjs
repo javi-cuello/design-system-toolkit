@@ -86,7 +86,7 @@ export function strokeChannel(e) {
 export const outlineOf = (e) => ({ dashed: 'stroke', outline: 'stroke', inset: 'transparent', split: 'transparent', shadow: 'transparent' })[strokeChannel(e)] || null;
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
-export function declarations(e, { root = false, holds = false, row = true, wrap = false, flow = false, anchors = false, box = null, pull = null, words = null, paragraphs = false } = {}, names) {
+export function declarations(e, { vector = false, root = false, holds = false, row = true, wrap = false, flow = false, anchors = false, box = null, pull = null, words = null, paragraphs = false } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero;
@@ -163,7 +163,11 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   const bg = bg0 === CLEARED ? undefined : bg0;
   // (a colour style is Figma's name for the colour beside it, which background or color writes: nothing of its own)
   take('fillStyle');
-  const fill = fillCss(bg, { w: e.width, h: e.height }, (f) => (raw(f) ? f : names.token(f)));
+  // (a vector the markup draws as an SVG of its paths, to-code vectorSvgOf: its fill the path's, inherited by it, none
+  // where it has none, as SVG paints black by default; its fill rule beside it, written only where Figma records one, so
+  // NONE, an open path's, reads back as none written; rules.mjs vectorAsSvg)
+  if (vector) { put('fill', bg === undefined ? 'none' : raw(bg) ? bg : names.token(bg), raw(bg) ? NOTE : undefined); const rule = ((e.paths || [])[0] || {}).windingRule; if (rule === 'EVENODD' || rule === 'NONZERO') put('fill-rule', rule.toLowerCase()); }
+  const fill = vector ? { value: undefined, unread: [] } : fillCss(bg, { w: e.width, h: e.height }, (f) => (raw(f) ? f : names.token(f)));
   put('background', fill.value, [].concat(bg ?? []).some((f) => raw(f) || (f && Array.isArray(f.stops) && f.stops.some((st) => raw(st.color)))) ? NOTE : undefined);
   unread.push(...fill.unread);
   const color = take('color');
@@ -195,7 +199,9 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   // (a clip is in fixed pixels: only on a vector drawn at its own size on both axes, and with no stroke or shadow the clip
   // would cut; elsewhere its box stays and the paths are said unread)
   const paths0 = take('paths'), paths = rounded || paths0;
-  if (paths !== undefined) {
+  // (an SVG's own: its paths are the markup's, rounded there, to-markup)
+  if (vector) cornersDrawn = !!rounded;
+  else if (paths !== undefined) {
     const sized = ['width', 'height'].every((k) => e[k] === undefined || typeof e[k] === 'number') && !['horizontal', 'vertical'].some((k) => /^(scale|stretch)$/.test((e.constraints || {})[k] || ''));
     const painted = (e.border && e.border !== CLEARED) || (e.shadow && e.shadow !== CLEARED);
     const clip = sized && !painted ? pathsToCss(paths) : null;
@@ -217,7 +223,21 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   // a gradient stroke: box-shadow and outline paint one colour, so its one channel is border-image over a border, which
   // takes room as a stroke Figma puts in the layout does, all round at one width with square corners (border-image draws
   // no rounded corner, CSS Backgrounds 3 §6); any other gradient stroke is said, not painted one colour
-  const ch = strokeChannel(e);
+  // (on a vector drawn as an SVG, its stroke the path's, centred on it as Figma draws this one (rules.mjs vectorAsSvg):
+  // its colour, width, ends and dashes, inherited by the path; none where it has none, as an ancestor's would reach it)
+  if (vector) {
+    if (!b || b === CLEARED) put('stroke', 'none');
+    else {
+      put('stroke', raw(b.color) ? b.color : names.token(b.color), raw(b.color) ? NOTE : undefined);
+      put('stroke-width', len(b.width ?? 1, true), literal(b.width ?? 1));
+      if (b.cap === 'round' || b.cap === 'square') put('stroke-linecap', b.cap);
+      // (Figma's NONE is SVG's butt, its default: nothing written)
+      else if (b.cap && b.cap !== 'none') unread.push(`border.cap (${b.cap}: no SVG line cap draws it)`);
+      if (Array.isArray(b.dash) && b.dash.length) put('stroke-dasharray', b.dash.map((x) => len(x, true)).join(' '));
+      else if (b.dash) unread.push('border.dash (no pattern recorded)');
+    }
+  }
+  const ch = vector ? null : strokeChannel(e);
   if (ch === 'gradient') {
     const W = Array.isArray(b.width) ? b.width : [b.width ?? 1];
     const g = typeof b.color === 'object' ? gradientCss(b.color, { w: e.width, h: e.height }, (f) => (f == null ? undefined : raw(f) ? f : names.token(f))) : { unread: [`border (a ${b.color.toLowerCase().replace(/_/g, ' ')} stroke recorded without its stops)`] };

@@ -1043,6 +1043,51 @@ else if (!sampled) console.log(`skip: none of the ${stored} stored contracts is 
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 }
 
+// a vector the toolkit's markup draws as an SVG of its paths (vectorSvgOf, S2 F25) only where the markup the sheet serves
+// is the toolkit's own: markup written by hand holds no such svg, and a sheet that gave its element the path's fill and
+// stroke would paint nothing there, so its sheet draws the vector as before, the box's paint and stroke (hand-written
+// markup guard, as F10's focus rings taught)
+{
+  const { execFileSync } = await import('node:child_process');
+  const os = await import('node:os');
+  const { MARKUP_BANNER, ringSettings } = await import('./to-code.mjs');
+  const pin = { contract: 1, component: 'Vec pin', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 40, height: 10 },
+    wave: { kind: 'graphic', parent: 'root', order: 0, width: 20, height: 4, paths: [{ windingRule: 'NONE', data: 'M 0 4 L 10 0 L 20 4' }], border: { color: 'Line', width: 2 } } }, variants: [] };
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'to-code-vector-'));
+  try {
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    const own = path.join(repo, 'components', 'vec-pin');
+    fs.mkdirSync(own, { recursive: true });
+    fs.writeFileSync(path.join(own, 'contract.json'), JSON.stringify(pin));
+    const sheet = () => { execFileSync(process.execPath, [new URL('./to-code.mjs', import.meta.url).pathname, '--repo', repo], { stdio: 'pipe' }); return fs.readFileSync(path.join(repo, 'styles', 'vec-pin.css'), 'utf8'); };
+    const rule = (css) => (css.match(/\.ds-vec-pin__wave \{[^}]*\}/) || [''])[0];
+    fs.writeFileSync(path.join(own, 'vec-pin.tsx'), 'export const VecPin = () => <div className="ds-vec-pin"><span className="ds-vec-pin__wave" /></div>;\n');
+    const hand = rule(sheet());
+    // covers to-code: vector-shape
+    ok('under markup written by hand a vector the toolkit would draw as an SVG keeps the box\'s stroke: no fill or stroke for a path that is not there', !!hand && /outline|box-shadow/.test(hand) && !/(^|[\s;{])(fill|stroke)(-[a-z]+)?:/.test(hand), hand);
+    fs.writeFileSync(path.join(own, 'vec-pin.tsx'), `/* ${MARKUP_BANNER} */\nexport const VecPin = () => null;\n`);
+    const mine = rule(sheet());
+    ok('…under the toolkit\'s own markup the sheet gives the svg\'s path its fill and stroke, and no box stroke', /fill: none/.test(mine) && /stroke: var\(/.test(mine) && /stroke-width: 2px/.test(mine) && !/outline|box-shadow/.test(mine), mine);
+    ok('…one decision, ringSettings, which from-code\'s reading of a project\'s code takes too', ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'vec-pin', contract: pin, naming: { kind: 'class', prefix: 'ds-', part: '__' } }).vectorSvg !== false
+      && (fs.writeFileSync(path.join(own, 'vec-pin.tsx'), 'export const X = 1;\n'), ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'vec-pin', contract: pin, naming: { kind: 'class', prefix: 'ds-', part: '__' } }).vectorSvg === false));
+    // (review: no markup yet where the repo names a framework is to-markup's, written next; with none named, hand-written)
+    fs.rmSync(own, { recursive: true, force: true });
+    ok('…and a component with no markup yet where the repo names a framework is drawn for to-markup\'s, written next', ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'vec-pin', contract: pin, naming: { kind: 'class', prefix: 'ds-', part: '__' }, framework: 'react' }).vectorSvg !== false
+      && ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'vec-pin', contract: pin, naming: { kind: 'class', prefix: 'ds-', part: '__' } }).vectorSvg === false);
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+}
+
+{ // (review, S2 F25) a vector a held component draws as an SVG, its stroke overridden by the component placing it: the
+  // override is the path's stroke, never a box outline round the svg
+  const line = { kind: 'graphic', parent: 'root', width: 20, height: 4, paths: [{ windingRule: 'NONE', data: 'M 0 4 L 10 0 L 20 4' }], border: { color: 'Line/a', width: 2 } };
+  const arrow = { component: 'Arrow', folder: 'arrow', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, line }, variants: [] };
+  const host = { component: 'Host', folder: 'host', props: { off: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, arrow: { kind: 'instance', parent: 'root', component: 'Arrow' }, 'arrow/line': { ...line, parent: 'arrow' } },
+    variants: [{ when: { off: true }, set: { 'arrow/line.border': { color: 'Line/b', width: 2 } } }] };
+  const css = toCss(host, 'host', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Arrow: arrow, Host: host } });
+  const off = css.split('}').filter((r) => /data-off/.test(r) && /arrow__line/.test(r)).join('}');
+  // covers to-code: vector-shape
+  ok('an override of a held component\'s SVG vector\'s stroke is the path\'s stroke, no outline round its box', /stroke: var\(--line-b\)/.test(off) && !/outline|box-shadow/.test(off), off || css);
+}
 /* The states and the disabled axis are read through the settings (§C F), never by the house's words. */
 {
   const own = { ...HOUSE, pseudoClasses: { Hovered: ':hover', Pressed: ':active' }, disabledAxis: 'Inactive' };

@@ -1948,6 +1948,15 @@ delete globalThis.figma;
     roundTrip(c({ width: 0, height: 'fill' }, 'center'), c({ width: 0, height: 'fill' })).rows.length === 0
     && roundTrip(c({ width: 'fill', height: 0 }), c({ width: 'fill', height: 0 }, 'center')).rows.length === 0
     && roundTrip(c({ width: 10, height: 10 }, 'center'), c({ width: 10, height: 10 })).rows.length === 1);
+  // (S2 F25) an open path's stroke alignment shows nowhere either: Figma strokes it centred whatever it records
+  // (figma-fact:open-path-stroke-centred), code's SVG stroke so; a closed path's is compared
+  const open = [{ windingRule: 'NONE', data: 'M 0 4 L 10 0 L 20 4' }], shut = [{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 L 10 10 Z' }];
+  // covers to-figma: vector-shape
+  ok('an open path\'s stroke alignment is not compared; a closed path\'s is',
+    roundTrip(c({ width: 20, height: 4, paths: open }, 'outside'), c({ width: 20, height: 4, paths: open }, 'center')).rows.length === 0
+    && roundTrip(c({ width: 20, height: 4, paths: open }), c({ width: 20, height: 4, paths: open }, 'center')).rows.length === 0
+    && roundTrip(c({ width: 10, height: 10, paths: shut }, 'outside'), c({ width: 10, height: 10, paths: shut }, 'center')).rows.length === 1
+    && roundTrip(c({ width: 20, height: 4, paths: [...open, ...shut] }, 'outside'), c({ width: 20, height: 4, paths: [...open, ...shut] }, 'center')).rows.length === 1);
   // an outside or centre stroke is out of the layout whatever the frame says (Figma lays it out as an outline): its
   // inLayout is not compared; an inside stroke's is
   const s = (align, inLayout) => ({ component: 'S', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, border: { color: 'C/s', width: 'S/1', align, ...(inLayout && { inLayout }) } } }, variants: [] });

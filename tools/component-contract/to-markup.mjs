@@ -32,9 +32,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings } from './to-code.mjs';
+import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
-import { PARAGRAPH_BREAK } from './rules.mjs';
+import { PARAGRAPH_BREAK, roundPaths } from './rules.mjs';
 import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
@@ -309,7 +309,9 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // override one placed component deep): what the design draws there that the placed component's part does not
     if (!sheet && L.kind !== 'instance' && L.kind === X.kind) {
       const up = (k) => inner[k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : ''] || e;
-      const css = (y, par) => new Map(declarations(y, { holds: y.kind === 'container', row: !par.layout || par.layout.direction !== 'column', words: y.kind === 'text' ? y.content : null }, namesFor(settings)).decls.map(([k, v]) => [k, v]));
+      // (a vector the placed component's markup draws as an SVG of its paths: its fill and stroke the path's, vectorSvgOf)
+      const vector = vectorSvgOf(m, back[mk] || mk, settings);
+      const css = (y, par) => new Map(declarations(y, { vector, holds: y.kind === 'container', row: !par.layout || par.layout.direction !== 'column', words: y.kind === 'text' ? y.content : null }, namesFor(settings)).decls.map(([k, v]) => [k, v]));
       const mine = css(L, up(rel)), theirs = css(X, M[X.parent] || M.root || {});
       const placing = /^(position|inset|top|right|bottom|left|order|z-index|translate)/;
       // (and a paint the placed part draws that the design takes away, unset)
@@ -950,6 +952,13 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       const openAttrs = opens.length ? [...said('component', 'data-component', (x) => (typeof x === 'string' ? x : '')), ...said('key', 'data-key', (x) => (typeof x === 'string' ? x : '')), ...said('with', 'data-with', (w) => (w && typeof w === 'object' && Object.keys(w).length ? JSON.stringify(w) : ''))] : [];
       const frame = { tag: control || inline ? 'span' : 'div', attrs: [...hook(id), ...openAttrs], children: (kids.get(id) || []).flatMap((k) => node(k, { yes: new Set([...known.yes, d]), no: known.no }, true)).filter(Boolean) };
       return [...(d === 'true' ? [] : instanceOut(and(when, `!${wrap(d)}`))), d === 'true' && !when ? frame : { when: d === 'true' ? when : and(when, d), node: frame }];
+    } else if (e.kind === 'graphic' && vectorSvgOf(c, id)) {
+      // a vector no clip or mask of a box draws (an open path, a stroke along it: rules.mjs vectorAsSvg), as an SVG of its
+      // own paths in its own pixels, its corners rounded vertex by vertex drawn as arcs (rules.mjs roundPaths), stretched
+      // over its box; its stroke may run past the box, as Figma's does (overflow visible, over SVG's own hidden); the
+      // sheet gives the path its fill and stroke (css.mjs); data-vector says the drawing is the design's, no icon's
+      const ps = (e.vertexRadii && roundPaths(e.paths, e.vertexRadii)) || e.paths;
+      out = { tag: 'svg', attrs: [...hook(id), ['data-vector', { lit: true }], ['viewBox', { lit: `0 0 ${e.width} ${e.height}` }], ['preserveAspectRatio', { lit: 'none' }], ['overflow', { lit: 'visible' }], ['aria-hidden', { lit: 'true' }]], children: ps.map((p) => ({ tag: 'path', attrs: [['d', { lit: p.data }]], children: [] })) };
     } else if (e.kind === 'graphic') {
       // (a shape a variant turns into a frame of shapes, a radio's circle that holds a dot once checked: those, inside it)
       out = { tag: 'span', attrs: [...hook(id), ['aria-hidden', { lit: 'true' }]], children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
@@ -1390,7 +1399,8 @@ export function glyphKeys(c, library = {}) {
    is left out, true is an attribute with no value, a function on an on- name is a listener. */
 export const DOM = `/* ${BANNER} */
 export function h(tag, attrs = {}, ...children) {
-  const e = document.createElement(tag);
+  // (a vector's drawing, its svg and paths, in SVG's namespace: an svg made as HTML draws nothing)
+  const e = tag === 'svg' || tag === 'path' ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
     if (typeof v === 'function' && /^on[A-Z]/.test(k)) e.addEventListener(k === 'onDoubleClick' ? 'dblclick' : k.slice(2).toLowerCase(), v);

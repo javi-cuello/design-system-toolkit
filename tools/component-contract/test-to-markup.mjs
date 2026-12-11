@@ -1884,4 +1884,44 @@ else {
   }
 }
 
+/* ── a vector drawn as an SVG of its paths (S2 F25) ── */
+{ // an open path, or a stroke along a path, no clip or mask draws: an svg of its own paths in its own pixels, its corners
+  // rounded vertex by vertex drawn as arcs, made in SVG's namespace by dom.js (an svg made as HTML draws nothing); a
+  // closed fill alone stays the empty span its clip cuts; and a variant that turns it into a box keeps the span throughout
+  const NS = [];
+  globalThis.document = { createElement: tinyElement, createElementNS: (ns, tag) => { NS.push([ns, tag]); return tinyElement(tag); } };
+  const find = (root, f) => { if (f(root)) return root; for (const k of root.kids || []) if (typeof k !== 'string') { const x = find(k, f); if (x) return x; } return null; };
+  const tri = [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }];
+  const pin = (o = {}, variants = []) => ({ component: 'Pin', folder: 'pin', props: { on: { type: 'boolean', default: false, figma: 'On' } }, variants, anatomy: { root: { kind: 'container' },
+    wave: { kind: 'graphic', parent: 'root', order: 0, width: 20, height: 4, paths: [{ windingRule: 'NONE', data: 'M 0 4 L 10 0 L 20 4' }], border: { color: 'Line/x', width: 2 } },
+    tip: { kind: 'graphic', parent: 'root', order: 1, width: 15, height: 9, paths: tri, radius: 'mixed', vertexRadii: [[7.5, 0, 1]], background: 'Fill/x', border: { color: 'Line/x', width: 1, align: 'center' }, ...o },
+    dot: { kind: 'graphic', parent: 'root', order: 2, width: 15, height: 9, paths: tri, background: 'Fill/x' } } });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vector-svg-'));
+  try {
+    const draw = async (c, name) => { const dir = path.join(tmp, name); fs.mkdirSync(path.join(dir, 'pin'), { recursive: true }); fs.writeFileSync(path.join(dir, 'dom.js'), DOM); fs.writeFileSync(path.join(dir, 'pin', 'pin.js'), toElement(c, 'pin', { naming: ELEMENT, library: {} })); return (await import(path.join(dir, 'pin', 'pin.js'))).renderPin({}); };
+    const d = await draw(pin(), 'a'), part = (x, id) => find(x, (y) => y.attrs && y.attrs['data-part'] === id);
+    const wave = part(d, 'wave'), tip = part(d, 'tip'), dot = part(d, 'dot');
+    // covers to-markup: vector-shape
+    ok('a vector no clip or mask draws is an svg of its own paths in its own pixels, stretched over its box and drawn past it, made in SVG\'s namespace; its rounded corners arcs in its path',
+      !!wave && wave.tag === 'svg' && 'data-vector' in wave.attrs && wave.attrs.viewBox === '0 0 20 4' && wave.attrs.preserveAspectRatio === 'none' && wave.attrs.overflow === 'visible' && wave.attrs['aria-hidden'] === 'true'
+      && wave.kids.length === 1 && wave.kids[0].tag === 'path' && wave.kids[0].attrs.d === 'M 0 4 L 10 0 L 20 4'
+      && !!tip && tip.tag === 'svg' && / A 1 1 0 0 1 /.test(tip.kids[0].attrs.d) && NS.filter(([ns]) => ns === 'http://www.w3.org/2000/svg').length >= 4
+      && !!dot && dot.tag === 'span' && !dot.kids.length, JSON.stringify([wave && wave.attrs, tip && tip.kids[0] && tip.kids[0].attrs, dot && dot.tag]));
+    const boxed = await draw(pin({}, []), 'b0');
+    const turned = await draw({ ...pin(), variants: [{ when: { on: true }, set: { 'tip.border': { color: 'Line/x', width: 1 } } }] }, 'b');
+    ok('…and a vector a variant strokes inside its closed path (a box\'s stroke there) is the span throughout, so the markup holds one drawing the sheet paints at every combination',
+      part(boxed, 'tip').tag === 'svg' && part(turned, 'tip').tag === 'span' && part(turned, 'wave').tag === 'svg');
+    const resized = await draw({ ...pin(), variants: [{ when: { on: true }, set: { 'wave.width': 40 } }] }, 'c');
+    ok('…and one a variant resizes keeps the span too: one viewBox would stretch its stroke (review)', part(resized, 'wave').tag === 'span');
+    // (review) a held vector's stroke overridden two placed components deep, where no sheet reaches: inline, as the path's stroke
+    { const v = { kind: 'graphic', width: 20, height: 4, paths: [{ windingRule: 'NONE', data: 'M 0 4 L 10 0 L 20 4' }], border: { color: 'Line/a', width: 2 } };
+      const line = { component: 'Line', folder: 'line', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, v: { ...v, parent: 'root' } }, variants: [] };
+      const mid = { component: 'Mid', folder: 'mid', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, line: { kind: 'instance', parent: 'root', component: 'Line' }, 'line/v': { ...v, parent: 'line' } }, variants: [] };
+      const host = { component: 'Host', folder: 'host', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, mid: { kind: 'instance', parent: 'root', component: 'Mid' }, 'mid/line': { kind: 'instance', parent: 'mid', component: 'Line' }, 'mid/line/v': { ...v, parent: 'mid/line', border: { color: 'Line/b', width: 2 } } }, variants: [] };
+      const out = toElement(host, 'host', { naming: ELEMENT, library: { Line: line, Mid: mid, Host: host } });
+      ok('…an override of its stroke two placed components deep is inline as the path\'s stroke, never a box ring', /"v": \{ attrs: \{ "style": "stroke: var\(--line-b\)" \} \}/.test(out) && !/box-shadow/.test(out), out.split('\n').filter((l) => /line-b/.test(l)).join('\n')); }
+    ok('React writes the same svg, its attributes as React spells them', /<svg[^>]*data-vector[^>]*viewBox="0 0 20 4"[^>]*preserveAspectRatio="none"[^>]*>\s*<path d="M 0 4 L 10 0 L 20 4"/.test(toReact(pin(), 'pin', { naming: CLASS, library: {}, stylesheet: '../styles/pin.css' })), toReact(pin(), 'pin', { naming: CLASS, library: {}, stylesheet: '../styles/pin.css' }).slice(0, 1500));
+  } finally { delete globalThis.document; fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
 console.log(`${n} passed`);

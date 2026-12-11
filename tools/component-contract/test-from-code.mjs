@@ -2806,6 +2806,43 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+// 2026-12-11 (S2 F25): a vector no clip or mask can draw, an open path or a stroke along it, is drawn as an inline SVG
+// of its own paths (to-markup's svg data-vector, css.mjs's fill and stroke on it) and read back off it: its paths, its
+// corners rounded vertex by vertex, its fill and its stroke, centred as Figma strokes an open path whatever it records
+// (figma-fact:open-path-stroke-centred); before, its paths, radii and the stroke's line were said unread
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vector-svg-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const wave = [{ windingRule: 'NONE', data: 'M 0 4 L 10 0 L 20 4' }], tip = [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }], hair = [{ windingRule: 'NONE', data: 'M 0 0 L 12 6' }];
+    put(path.join(comps, 'pin', 'contract.json'), { contract: 1, component: 'Pin', props: {},
+      anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 }, width: 80, height: 20, background: '#000000' },
+        wave: { kind: 'graphic', parent: 'root', order: 0, width: 20, height: 4, paths: wave, border: { color: '#ff0000', width: 2, cap: 'round' } },
+        tip: { kind: 'graphic', parent: 'root', order: 1, width: 15, height: 9, radius: 'mixed', vertexRadii: [[7.5, 0, 1]], paths: tip, background: '#ffffff', border: { color: '#00ff00', width: 1, align: 'center' } },
+        hair: { kind: 'graphic', parent: 'root', order: 2, width: 12, height: 6, paths: hair } }, variants: [] });
+    put(path.join(comps, 'pin', 'figma.json'), { name: 'Pin', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Pin', type: 'COMPONENT', w: 80, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'Wave', type: 'VECTOR', w: 20, h: 4 }, { name: 'Tip', type: 'VECTOR', w: 15, h: 9 }, { name: 'Hair', type: 'VECTOR', w: 12, h: 6 }] }, variants: [] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a vector drawn as an SVG in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'pin', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'pin.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = (j && j.asFigma.anatomy) || {};
+      const at4 = (ps) => (ps || []).map((p) => ({ ...p, data: p.data.replace(/-?\d*\.?\d+/g, (x) => String(+(+x).toFixed(4) + 0)) }));
+      // covers to-markup,to-code,from-code: vector-shape
+      ok('the self leg reads an open stroked vector drawn as an SVG back: its paths, its stroke\'s colour, width and round ends, centred, and no fill',
+        r.status === 0 && !!a.wave && JSON.stringify(at4(a.wave.paths)) === JSON.stringify(wave) && !!a.wave.border && a.wave.border.width === 2 && a.wave.border.cap === 'round' && a.wave.border.align === 'center' && /^(#ff0000|rgba?\(255, 0, 0(, 1)?\))$/i.test(a.wave.border.color) && a.wave.background === undefined && a.wave.icon === undefined && !a.wave.asset,
+        JSON.stringify([r.status, a.wave, r.stderr.slice(-600)]));
+      ok('the self leg reads a closed vector with a centred stroke drawn as an SVG back: its corners rounded vertex by vertex, radius mixed, its fill and stroke',
+        !!a.tip && JSON.stringify(a.tip.vertexRadii) === '[[7.5,0,1]]' && a.tip.radius === 'mixed' && JSON.stringify(at4(a.tip.paths)) === JSON.stringify(tip) && /^(#ffffff|rgba?\(255, 255, 255(, 1)?\))$/i.test(a.tip.background) && !!a.tip.border && a.tip.border.align === 'center' && a.tip.border.width === 1,
+        JSON.stringify(a.tip));
+      ok('the self leg reads an open vector that paints nothing back as its paths alone', !!a.hair && JSON.stringify(at4(a.hair.paths)) === JSON.stringify(hair) && a.hair.border === undefined && a.hair.background === undefined, JSON.stringify(a.hair));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 // (review of 2026-11-30: on the self leg a swap and the icon it places are read from the module's label end to end: declared
 // as prop-swaps and glyph-instances, no field of either assisted; a component with no text, so no face is asked for)
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');

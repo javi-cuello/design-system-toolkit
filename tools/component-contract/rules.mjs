@@ -371,6 +371,29 @@ export function pathsFromCss(v) {
   const m = /^\s*path\(\s*(?:(nonzero|evenodd)\s*,\s*)?"([^"]*)"\s*\)\s*$/i.exec(String(v || ''));
   return m && m[2] ? [{ windingRule: (m[1] || 'nonzero').toUpperCase(), data: m[2] }] : null;
 }
+/* Whether a vector is drawn as an inline SVG of its own paths (to-markup's <svg data-vector>, css.mjs's fill and stroke
+   on it), where no clip or mask of its box can draw it: a path open (clip-path draws no open path, a mask fills none) or
+   a stroke painted (a clip or mask would cut it). An SVG stroke runs along the path centred on it (SVG 2 §13.5,
+   svgwg.org/svg2-draft/painting.html#StrokeProperties), which is how Figma strokes an open path whatever alignment it
+   records (figma-fact:open-path-stroke-centred) and a closed one whose stroke is centred; a closed path's inside or
+   outside stroke, a shadow, several fills or stroke paints, a gradient, sides of their own and paths of different fill
+   rules no one SVG path's fill and stroke say, so those stay on the box as before. Only at the vector's own size on both
+   axes (no scale or stretch), as the clip is: the viewBox is its own pixels. */
+export function vectorAsSvg(e) {
+  if (!e || e.kind !== 'graphic' || !Array.isArray(e.paths) || !e.paths.length || e.arc) return false;
+  if (!e.paths.every((p) => p && typeof p.data === 'string' && p.data && !/['"<>&]/.test(p.data) && ['NONZERO', 'EVENODD', 'NONE'].includes(p.windingRule))) return false;
+  // (one fill rule for them all, the sheet's on the svg: NONE, an open path's, is none written, so never beside another)
+  if (new Set(e.paths.map((p) => p.windingRule)).size > 1) return false;
+  if (!['width', 'height'].every((k) => typeof e[k] === 'number') || ['horizontal', 'vertical'].some((k) => /^(scale|stretch)$/.test((e.constraints || {})[k] || ''))) return false;
+  if (e.shadow && e.shadow !== CLEARED) return false;
+  // (corners only as Figma's paths round them, vertex by vertex (vertexRadii, radius mixed): one radius for every vertex
+  // is no box's border-radius on an svg, so that vector stays the box it was)
+  if (e.radius !== undefined && e.radius !== 0 && !(e.radius === 'mixed' && Array.isArray(e.vertexRadii))) return false;
+  if (e.background !== undefined && e.background !== CLEARED && typeof e.background !== 'string') return false;
+  const open = e.paths.every((p) => !closedPath(p.data)), b = e.border && e.border !== CLEARED ? e.border : null;
+  if (b && (typeof b.color !== 'string' || b.color.startsWith('GRADIENT_') || Array.isArray(b.width) || b.sides || b.inLayout || !(open || b.align === 'center'))) return false;
+  return !!b || e.paths.some((p) => !closedPath(p.data));
+}
 
 /* A vector's corners rounded vertex by vertex (derive's vertexRadii, [x, y, radius] in its paths' own pixels) drawn in
    its paths: each rounded vertex's two straight sides cut back to where a circle of that radius touches both, joined by

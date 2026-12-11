@@ -4596,7 +4596,10 @@ async function main() {
             if (opensPlaced(inside, id, n.hasAttribute('data-figma-id'))) { let i = 0; for (const c of n.children) { const cs = getComputedStyle(c); if (cs.display === 'none' || cs.visibility === 'hidden') continue; walk(c, id, i++, id); } }
             return; }
           // an icon set's name for it, where its markup says it (data-icon) or its class carries one (lucide-circle-x), as Figma's swap names it
-          if (kind === 'graphic') { e.width = px(s.width); e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
+          // a vector the markup draws as an SVG of its own paths (to-markup's svg data-vector, rules.mjs vectorAsSvg): its
+          // paths, its fill and its stroke as the sheet gives them to the path, read below (vectorRead); no icon's colour
+          if (kind === 'graphic' && tag === 'svg' && n.hasAttribute('data-vector')) { e.width = px(s.width); e.height = px(s.height); e.vectorSvg = { paths: [...n.querySelectorAll(':scope > path')].map((x) => x.getAttribute('d') || ''), fill: s.fill, stroke: s.stroke, width: s.strokeWidth, cap: s.strokeLinecap, dash: s.strokeDasharray }; }
+          else if (kind === 'graphic') { e.width = px(s.width); e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
           else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; }
           // an icon mark, a placed component drawn as the empty element to-markup leaves for it (one the store does not hold),
           // is a box to-code styles as the instance's own: its stroke, corners and clipping read as a box's, its fill
@@ -5283,6 +5286,22 @@ async function main() {
           // one; a raw transparent ring is a placeholder a transition starts from, drawing nothing: no border)
           if (clearRing && typeof x.border.color === 'string' && /^(rgba?\(|transparent$)/.test(x.border.color)) delete x.border;
           lineEdge(x, width, raw0);
+        }
+        // a vector drawn as an SVG of its paths (vectorSvg, above): each path's d, its fill rule the one the sheet writes
+        // (nonzero or evenodd; none written is Figma's NONE, css.mjs), its corners rounded vertex by vertex back off the
+        // arcs (rules.mjs unroundPaths), its fill and stroke the path's, their tokens from the sheet's words; the stroke
+        // centred, as an SVG strokes and as Figma strokes the vectors drawn so (rules.mjs vectorAsSvg)
+        if (x.vectorSvg) {
+          const v = x.vectorSvg, num = (w) => +(+parseFloat(w) || 0).toFixed(2), rule = String(await authoredValue(L.tab, styledAt(id), 'fill-rule', styles) || '').trim().toUpperCase();
+          const ps = v.paths.filter(Boolean).map((d) => ({ windingRule: ['NONZERO', 'EVENODD'].includes(rule) ? rule : 'NONE', data: d }));
+          const u = ps.length ? unroundPaths(ps) : null;
+          if (u) Object.assign(x, { paths: u.paths, vertexRadii: u.vertexRadii }, x.radius === undefined || x.radius === 0 ? { radius: 'mixed' } : {}); else if (ps.length) x.paths = ps;
+          if (v.fill && v.fill !== 'none') x.background = await tok('background', v.fill, `${id}.background`, ['fill']);
+          if (v.stroke && v.stroke !== 'none' && num(v.width) > 0) {
+            const dash = v.dash && v.dash !== 'none' ? v.dash.split(/[\s,]+/).filter(Boolean).map(px) : null;
+            x.border = { color: await tok('stroke', v.stroke, `${id}.border`, ['stroke']), width: await tok('width', num(v.width), `${id}.border-width`, ['stroke-width']), align: 'center', ...(dash && { dash }), ...(/^(round|square)$/.test(v.cap) && { cap: v.cap }) };
+          }
+          delete x.vectorSvg;
         }
         // an outline is the design's focus ring: a stroke-only box stretched past this one by how far the outline's outer
         // edge clears it, its corners this box's own grown by as much, as to-code's ringOf writes it the other way

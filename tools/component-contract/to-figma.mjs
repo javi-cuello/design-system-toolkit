@@ -198,6 +198,21 @@ function line(x) {
   return out;
 }
 
+/* An open path's stroke (a vector none of whose paths closes): Figma strokes it centred on the path whatever alignment it
+   records (figma-fact:open-path-stroke-centred), and code draws it so (an SVG's stroke, rules.mjs vectorAsSvg), so the
+   alignment shows nowhere: compared without it, as a line's is. */
+const PATH_CLOSED = (d) => String(d).trim().split(/(?=M)/i).every((sub) => /Z\s*$/i.test(sub));
+function openStroke(x) {
+  if (!x) return x;
+  const out = { ...x };
+  for (const [id, e] of Object.entries(x)) {
+    if (!e || e.kind !== 'graphic' || !Array.isArray(e.paths) || !e.paths.length || e.paths.some((p) => !p || PATH_CLOSED(p.data)) || !e.border || typeof e.border !== 'object' || e.border.align == null) continue;
+    const { align: _, ...border } = e.border;
+    out[id] = { ...e, border };
+  }
+  return out;
+}
+
 /* A stroke outside or across its edge: Figma lays it out as an outline, out of the layout, whatever the frame's
    "include stroke in layout" says (help.figma.com, "Use auto layout with CSS Flexbox in mind"; only an inside stroke
    takes room), so its inLayout shows nowhere: compared without it. */
@@ -718,7 +733,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       return !ss.some((v) => !pointerAt(v.when) && said(v) === said(last));
     };
     // the named equivalences, each the same on both sides
-    const same = (x) => spread(atDefault(iconSize(glyph(line(dashes(arcs(outer(words(paint(unstroked(room(x)))))))), mains, opened)), mains));
+    const same = (x) => spread(atDefault(iconSize(glyph(line(openStroke(dashes(arcs(outer(words(paint(unstroked(room(x))))))))), mains, opened)), mains));
     const A = expanded[i];
     // (both sides as compared, from an anatomy of the design's at this combination and this combination's drawing, made
     // afresh: a rest's too, restAt above)

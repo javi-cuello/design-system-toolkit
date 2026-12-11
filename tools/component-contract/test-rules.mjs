@@ -306,6 +306,30 @@ ok('a literal colour is recognised in every CSS form; a token name is not, a low
 // covers parity: padding
 { const l = layoutFromCss({ display: 'flex', 'flex-direction': 'row', 'padding-block': '4px 6px', 'padding-inline': '8px 12px' });
   ok('layoutFromCss reads logical padding, block and inline, as top bottom and start end', l && l.padding && l.padding.top === '4px' && l.padding.bottom === '6px' && l.padding.start === '8px' && l.padding.end === '12px'); }
+{ // 2026-12-11 (S2 F25): a vector no clip or mask draws, an open path or a stroke along it, is an SVG of its paths: which
+  // ones (rules.mjs vectorAsSvg), and the sheet's fill and stroke on it (css.mjs `vector`), its corners in the markup's paths
+  const { vectorAsSvg } = await import('./rules.mjs');
+  const open = [{ windingRule: 'NONE', data: 'M 0 4 L 10 0 L 20 4' }], tri = [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }];
+  const g = (o) => ({ kind: 'graphic', width: 20, height: 9, ...o });
+  // covers to-code,to-markup: vector-shape
+  ok('an open path, or a stroke along a path an SVG strokes as Figma does (an open one\'s whatever it records, a closed one\'s centred), is drawn as an SVG; a closed fill alone stays a clip',
+    vectorAsSvg(g({ paths: open })) && vectorAsSvg(g({ paths: open, border: { color: 'Line/x', width: 2, align: 'outside' } })) && vectorAsSvg(g({ paths: tri, background: 'Fill/x', border: { color: 'Line/x', width: 1, align: 'center' } }))
+    && !vectorAsSvg(g({ paths: tri, background: 'Fill/x' })) && !vectorAsSvg({ kind: 'graphic', width: 20, height: 9 }));
+  ok('…but not a closed path stroked inside or outside, a shadow, a gradient or several stroke paints, sides of their own, paths of two fill rules, a vector that scales, or a path a quote would break; nor one radius for every vertex (review: no box\'s border-radius rounds a path), nor an open path beside a filled one (one fill rule)',
+    !vectorAsSvg(g({ paths: tri, border: { color: 'Line/x', width: 1 } })) && !vectorAsSvg(g({ paths: tri, border: { color: 'Line/x', width: 1, align: 'outside' } }))
+    && !vectorAsSvg(g({ paths: open, shadow: 'Shadow/x' })) && !vectorAsSvg(g({ paths: open, border: { color: 'GRADIENT_LINEAR', width: 1 } })) && !vectorAsSvg(g({ paths: open, border: { color: ['Line/x', 'Line/y'], width: 1 } }))
+    && !vectorAsSvg(g({ paths: open, border: { color: 'Line/x', width: [1, 0, 1, 0] } })) && !vectorAsSvg(g({ paths: [...open, { windingRule: 'EVENODD', data: 'M 0 0 L 1 0 L 1 1 Z' }] }))
+    && !vectorAsSvg(g({ paths: open, radius: 4 })) && !vectorAsSvg(g({ paths: [...open, ...tri] })) && vectorAsSvg(g({ paths: open, radius: 0 }))
+    && !vectorAsSvg(g({ paths: open, constraints: { horizontal: 'scale', vertical: 'min' } })) && !vectorAsSvg(g({ paths: [{ windingRule: 'NONE', data: 'M 0 0 L "1 0' }] })) && !vectorAsSvg(g({ paths: open, width: 'fill' })));
+  const d = (o) => declarations(g(o), { vector: true, holds: false, row: true }, names), at = (x, p) => (x.decls.find(([k]) => k === p) || [])[1];
+  const line = d({ paths: open, border: { color: 'Line/x', width: 2, cap: 'round', dash: [4, 2] } }), tip = d({ paths: tri, background: 'Fill/x', radius: 'mixed', vertexRadii: [[7.5, 0, 1]], border: { color: 'Line/x', width: 1, align: 'center' } }), bare = d({ paths: open });
+  ok('css.mjs gives an SVG vector its fill and stroke as the path\'s (fill none where it has none, the stroke\'s width, ends and dashes), its fill rule only where Figma records one, and no box paint, clip or mask; its rounded corners the markup\'s, never said unread',
+    at(line, 'fill') === 'none' && /var\(/.test(at(line, 'stroke')) && at(line, 'stroke-width') === '2px' && at(line, 'stroke-linecap') === 'round' && at(line, 'stroke-dasharray') === '4px 2px' && at(line, 'fill-rule') === undefined
+    && /var\(/.test(at(tip, 'fill')) && at(tip, 'fill-rule') === 'nonzero' && !tip.unread.some((u) => /radius|vertexRadii|paths/.test(u))
+    && ![line, tip].some((x) => x.decls.some(([k]) => /^(background|clip-path|mask|outline|box-shadow|border(-|$))/.test(k)))
+    && at(bare, 'stroke') === 'none' && at(bare, 'fill') === 'none' && !bare.unread.length
+    && !d({ paths: open, border: { color: 'Line/x', width: 1, cap: 'none' } }).unread.length && d({ paths: open, border: { color: 'Line/x', width: 1, cap: 'arrow_lines' } }).unread.some((u) => /^border\.cap/.test(u)));
+}
 // noPaintEither: a paint cleared on one side, unrecorded on the other
 ok('a paint cleared on one side and unrecorded on the other is no paint either way; two cleared or two paints are no such pair',
   noPaintEither(CLEARED, null) && noPaintEither(undefined, CLEARED) && !noPaintEither(CLEARED, CLEARED) && !noPaintEither(CLEARED, 'Fill/red') && !noPaintEither(null, undefined));

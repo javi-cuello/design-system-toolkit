@@ -40,7 +40,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional, outlineOf } from './css.mjs';
-import { belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED } from './rules.mjs';
+import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, glyphCollections, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -858,6 +858,25 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
   return value === p.default ? `:is([${a}="${value}"], :not([${a}]))` : `[${a}="${value}"]`;
 }
 
+/* Whether the markup draws a vector as an inline SVG of its paths (rules.mjs vectorAsSvg): one owner, so the markup's
+   element (to-markup) and the sheet's fill and stroke on it (declarations' `vector`) never disagree. At its defaults and
+   at every variant that sets anything of it, an SVG, of the same paths and corners: the markup holds one drawing. */
+const VECTOR_SVG = new WeakMap();
+export function vectorSvgOf(c, id, t = null) {
+  // (markup written by hand holds none: ringSettings)
+  if (t && t.vectorSvg === false) return false;
+  if (!VECTOR_SVG.has(c)) VECTOR_SVG.set(c, new Map());
+  const memo = VECTOR_SVG.get(c);
+  if (memo.has(id)) return memo.get(id);
+  // (the defaults expanded once per contract, and a variant's only where it sets something of a vector drawn so)
+  if (!memo.has(' D')) memo.set(' D', [variantDefaults(c), expand(c, variantDefaults(c))]);
+  const [D, at] = memo.get(' D'), base = at[id], same = (x) => JSON.stringify([x.paths, x.vertexRadii, x.width, x.height]) === JSON.stringify([base.paths, base.vertexRadii, base.width, base.height]);
+  const yes = !!base && vectorAsSvg(base) && (c.variants || []).filter((v) => Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`)) || (v.add || {})[id])
+    .every((v) => { const x = expand(c, { ...D, ...(v.when || {}) })[id]; return !x || (vectorAsSvg(x) && same(x)); });
+  memo.set(id, yes);
+  return yes;
+}
+
 /*
  * A focus ring drawn as a layer of its own, present only on the focus variant: a box stretched past its parent by
  * the same amount on every side, a stroke and nothing else. In code it is the parent's outline, taking no room,
@@ -1317,7 +1336,7 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   if (!a[host]) return null;
   // the component as placed (swaps applied, as derive compares it); a layer derive dropped here (equal to the
   // component's) is matched by its name at the defaults (B), and draws as the component does
-  const { M } = placedAs(a, host, m, mains), e = a[`${host}/${rel}`];
+  const { M, back } = placedAs(a, host, m, mains), e = a[`${host}/${rel}`];
   // placed inside another placed component (a stop's dot in Stops): what that one draws there is the base, its own
   // override where it keeps one, else the inner component's part; never the inner one's alone, or the middle's rule
   // (painted over the inner's) would stand where this one goes back to the inner's value
@@ -1334,7 +1353,9 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || (par.layout || {}).direction !== 'column', wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), anchors: false, box: null, pull: null, words: wordsAt(x) });
   // a nested instance is placed, never restyled here: where it sits and how big (PLACED), as any placed instance
   // (and its own styling over its component's root, drawn whole on both sides: an override set on the nested instance itself)
-  const styled = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x, placedSettings(m, mains, t)) : declarations(x, ctx(x, par), namesFor(placedSettings(m, mains, t))).decls);
+  // (a vector the placed component's markup draws as an SVG of its paths, vectorSvgOf: its fill and stroke the path's here too)
+  const mk = placedOf(e ? a : B, host, M)[rel], vector = !!mk && vectorSvgOf(m, (back || {})[mk] || mk, placedSettings(m, mains, t));
+  const styled = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x, placedSettings(m, mains, t)) : declarations(x, { ...ctx(x, par), vector }, namesFor(placedSettings(m, mains, t))).decls);
   const theirs = new Map(styled(own, mid ? ownUp[mid.e.parent] : M[own.parent]).map(([p, v]) => [p, v]));
   if (!e) return { mine: [...theirs], theirs, removed: [], changed: [] };
   // the instance lays its insides out as its component's root does, where it states no layout of its own
@@ -1750,7 +1771,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // only its insides are this component's own parts)
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
-    const { decls, unread } = declarations(e, { root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
+    const { decls, unread } = declarations(e, { vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
@@ -2448,22 +2469,26 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
    writes), or a project's whose markup files or parity mapping carry the ring part's hook. Markup written by hand holds
    none, and a sheet that turned its box's outline off for an element that is not there shows no focus ring at all (S2
    F23, 2026-12-11: a project's icon button, 432 parity rows of a ring at 0px): there `ringElements: false`, and every
-   ring stays the box's outline. One owner for to-code's command and from-code's reading of a project's code. Tested by
-   test-to-code.mjs. */
+   ring stays the box's outline. So too a vector the toolkit's markup draws as an SVG of its paths (vectorSvgOf): markup
+   written by hand holds no such svg, so there `vectorSvg: false` and the box draws it as before (S2 F25). One owner for
+   to-code's command and from-code's reading of a project's code. Tested by test-to-code.mjs. */
 export function ringSettings(settings, { dir, folder, contract, naming, library = {}, draft = false, framework = null }) {
   const c = Object.keys(library || {}).length ? openForeign(contract, library) : contract;
-  const covered = ringCovered(c, settings);
-  if (!covered.size || (draft && framework)) return settings;
-  const off = { ...settings, ringElements: false }, own = dir && path.join(dir, folder);
-  if (!own || !fs.existsSync(own)) return off;
-  const files = fs.readdirSync(own).filter((x) => /\.(tsx|jsx|js|php|mjs)$/.test(x) && !/\.(stories|test)\./.test(x)).map((x) => fs.readFileSync(path.join(own, x), 'utf8'));
-  if (files.some((x) => x.includes(MARKUP_BANNER))) return settings;
+  const covered = ringCovered(c, settings), vectors = Object.keys(c.anatomy || {}).some((id) => vectorSvgOf(c, id, settings));
+  if ((!covered.size && !vectors) || (draft && framework)) return settings;
+  // (and a vector the toolkit's markup draws as an SVG of its paths, vectorSvgOf: markup written by hand holds no such
+  // svg, and the sheet's fill and stroke on its element would draw nothing, so there the box draws it as before)
+  const handWritten = (ringOk) => ({ ...settings, ...(covered.size && !ringOk && { ringElements: false }), ...(vectors && { vectorSvg: false }) }), own = dir && path.join(dir, folder);
+  const files = own && fs.existsSync(own) ? fs.readdirSync(own).filter((x) => /\.(tsx|jsx|js|php|mjs)$/.test(x) && !/\.(stories|test)\./.test(x)).map((x) => fs.readFileSync(path.join(own, x), 'utf8')) : [];
+  // (no markup yet where the repo names a framework: to-markup's, written next, as a draft's is; review, S2 F25)
+  if (files.some((x) => x.includes(MARKUP_BANNER)) || (!files.length && framework)) return settings;
+  if (!files.length) return handWritten(false);
   // (read as text, never run, its comments out and its quotes one kind: a selector JSON wrote escaped is the same
   // selector; the hook a whole word, a class name or a data-part value)
   const text = files.map((x) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\\/g, '').replace(/'/g, '"')).join('\n');
   const n = namer(folder, naming), esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const hook = (id) => (n.element ? new RegExp(`data-part"?\\s*[:=]\\s*"${esc(partSeg(c, id))}"`) : new RegExp(`(?<![\\w-])${esc(n.part(partSeg(c, id)).slice(1))}(?![\\w-])`));
-  return [...covered].every((id) => hook(id).test(text)) ? settings : off;
+  return handWritten([...covered].every((id) => hook(id).test(text)));
 }
 
 /* ── the command ─────────────────────────────────────────────────────── */
