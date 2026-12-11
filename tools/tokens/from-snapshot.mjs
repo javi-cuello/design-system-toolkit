@@ -281,7 +281,35 @@ export function toDtcgSnapshot(t) {
   for (const v of weighs) v.font = 'fontWeight';
   // (a number left a length is no reference for a weight: the style's own weight stands)
   const asWeight = (b) => { const v = variableAt(b); return v?.type === 'FLOAT' && !weighs.has(v) ? null : b; };
-  const boundOf = (s) => ({ fontFamily: own(s.bound.fontFamily), fontSize: own(s.bound.fontSize), fontWeight: asWeight(own(s.bound.fontWeight)) });
+  // A line height bound to a variable with a value per mode is px (Figma binds no percentage: KB figma-handoff, Text
+  // styles to type tokens), and in code it is that mode's px over that mode's size, unitless, switched by mode as the
+  // size is: a length breaks inheritance (MDN line-height), and dividing two lengths in calc() is not Baseline widely
+  // available (code-standard rule 68). The variable itself is written as those ratios, so no px length is left that
+  // nothing reads. Only where each mode of its collection has one ratio: the size bound in that collection or not at
+  // all, every style binding it agreeing, nothing aliasing it; otherwise the style keeps the snapshot mode's ratio, said.
+  const colOf = new Map(out.flatMap((c) => c.variables.map((v) => [v, c])));
+  const aliased = new Set(links.map(([, to]) => to));
+  // (one bound anywhere else, a style's other field or an effect's, is a length there: a ratio would break it)
+  const lengthElse = new Set([...(t.textStyles || []).flatMap((s) => Object.keys(s.bound).filter((k) => k !== 'lineHeight').map((k) => s.bound[k])),
+    ...(t.effects || []).flatMap((e) => (e.layers || []).flatMap((l) => Object.values(l.bound || {})))].map((b) => variableAt(own(b))));
+  const ratios = new Map();
+  for (const s of t.textStyles || []) {
+    const L = variableAt(own(s.bound.lineHeight)), c = L && colOf.get(L);
+    if (!c || c.modes.length < 2 || ratios.get(L) === null) continue;
+    const raw = byCollection.get(c.figmaName || c.name), at = (m, n) => ((raw.values || {})[m] || {})[n];
+    // (a size with one value, unbound or in a one-mode collection, is that value in every mode)
+    const S = variableAt(own(s.bound.fontSize)), sc = S && colOf.get(S), one = sc && byCollection.get(sc.figmaName || sc.name);
+    const size = (m) => (!S ? s.size : sc === c ? at(m, S.name) : sc.modes.length === 1 ? ((one.values || {})[sc.modes[0]] || {})[S.name] : undefined);
+    const per = Object.fromEntries(c.modes.map((m) => [m, +(at(m, L.name) / size(m)).toFixed(4)]));
+    const why = aliased.has(L) ? 'another variable aliases it' : lengthElse.has(L) ? 'an effect or another text field binds it as a length'
+      : !Object.values(per).every((x) => Number.isFinite(x) && x > 0) ? `no line height and size hold in every mode of ${c.figmaName || c.name}`
+        : ratios.get(L) && JSON.stringify(ratios.get(L).per) !== JSON.stringify(per) ? `${ratios.get(L).by} binds it over another size` : null;
+    if (why) { unfollowed.push({ name: `${c.figmaName || c.name}/${L.name}`, reason: `line height of ${s.name}, by mode in Figma: one ratio for every mode in code, as ${why}` }); ratios.set(L, null); continue; }
+    if (!ratios.has(L)) ratios.set(L, { by: s.name, per });
+  }
+  for (const [L, r] of ratios) if (r) { L.values = r.per; L.lineHeight = true; }
+  const boundOf = (s) => ({ fontFamily: own(s.bound.fontFamily), fontSize: own(s.bound.fontSize), fontWeight: asWeight(own(s.bound.fontWeight)),
+    ...(ratios.get(variableAt(own(s.bound.lineHeight))) && { lineHeight: own(s.bound.lineHeight) }) });
   const textStyles = (t.textStyles || []).map((s) => ({
     name: s.name,
     description: s.description || '',

@@ -181,6 +181,8 @@
   function classify(variable, opts) {
     var groups = (opts && opts.groups) || {};
     var segments = String(variable.name).split('/');
+    // (a line height per mode, written as each mode's ratio by from-snapshot.mjs, is a number whatever its group or scope)
+    if (variable.lineHeight) return 'number';
     var hinted = groups[segments[0]];
     if (hinted) return hinted;
     if (variable.type === 'COLOR') return 'color';
@@ -294,7 +296,7 @@
     var opacityValues = [];
     for (var a = 0; a < collection.variables.length; a++) {
       var ov = collection.variables[a];
-      if (ov.type === 'FLOAT' && classify(ov, o) === 'number') {
+      if (ov.type === 'FLOAT' && !ov.lineHeight && classify(ov, o) === 'number') {
         var raw = ov.values[mode];
         if (typeof raw === 'number') opacityValues.push(raw);
       }
@@ -319,7 +321,7 @@
       } else if (type === 'dimension') {
         value = dimension(raw, unit, rootSize);
       } else if (type === 'number') {
-        value = round(raw / opacityDivisor, 6);
+        value = v.lineHeight ? raw : round(raw / opacityDivisor, 6);
       } else if (type === 'fontWeight') {
         var w = fontWeight(raw);
         if (w === null) { skipped.push({ name: v.name, reason: 'font weight "' + raw + '" is not a DTCG weight' }); continue; }
@@ -384,7 +386,8 @@
     if (!lh || lh.unit === 'AUTO') {
       warnings.push({ name: style.name, reason: 'line height is AUTO and could not be measured — omitted, so this typography token lacks a member DTCG 2025.10 requires' });
     } else {
-      value.lineHeight = perFontSize(lh, style.fontSize);
+      // (bound to a variable written per mode as ratios, from-snapshot.mjs: the reference, which switches with the size)
+      value.lineHeight = bound.lineHeight ? refFor(pathFor(bound.lineHeight.collection, bound.lineHeight.name)) : perFontSize(lh, style.fontSize);
     }
 
     // DTCG's typography requires all five members (Format 2025.10 §9.8): a

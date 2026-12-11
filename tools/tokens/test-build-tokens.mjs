@@ -369,3 +369,29 @@ test("a breakpoint group's own token is named as the group", () => {
   assert.equal(breakpointName(['breakpoints', 'md', '$root']), 'md');
   assert.equal(breakpointName(['breakpoints', 'md', 'wide']), 'md-wide');
 });
+
+// A Figma snapshot, not a hand-written DTCG folder, driven through the export (from-snapshot.mjs) and Style Dictionary
+// to the stylesheet: a text style whose line height is bound to a px variable with a value per mode (53px on 48px
+// Desktop, 34px on 28px Mobile) writes that mode's px over that mode's size, unitless (KB figma-handoff: Text styles
+// to type tokens), switched by mode as the size is; the px variable is not written as a length nothing reads.
+test("a line height bound to a variable per mode reaches the stylesheet as each mode's own ratio, switched like the size", { skip }, async () => {
+  const { writeDtcg } = await import('./from-snapshot.mjs');
+  const { snapshot } = await import('./fixture-snapshot.mjs');
+  const t = snapshot();
+  t.collections.Primitives = { modes: ['Value'], values: { Value: { 'Breakpoint/md': 1024 } }, alias: {} };
+  const type = t.collections['Responsive type'];
+  type.values.Desktop['Heading/lg/leading'] = 53;
+  type.values.Mobile['Heading/lg/leading'] = 34;
+  type.values.Mobile['Heading/lg/size'] = 28;
+  t.textStyles[0].lineHeight = 53 / 48;
+  t.textStyles[0].bound.lineHeight = { collection: 'Responsive type', name: 'Heading/lg/leading' };
+  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  writeDtcg(t, dir);
+  const css = (await buildTokens(SD, { tokens: dir, out: '', write: false })).get('_tokens.scss');
+  const block = (sel) => css.slice(css.indexOf(sel)).split('}')[0];
+  assert.match(block('[data-responsive-type="desktop"]'), /--heading-lg-leading: 1\.1042;/);
+  assert.match(block('[data-responsive-type="mobile"]'), /--heading-lg-leading: 1\.2143;/);
+  assert.match(css, /--heading-lg-line-height: var\(--heading-lg-leading\);/);
+  assert.doesNotMatch(css, /--heading-lg-leading: [\d.]+rem/, 'the px line height is no length in code');
+  assert.doesNotMatch(css, /--heading-lg-line-height: [\d.]+;/, 'no one ratio for every mode');
+});

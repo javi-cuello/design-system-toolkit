@@ -520,3 +520,57 @@ test('both discover() walks list collections in code-point order, whatever order
     assert.deepEqual([...b(dir).keys()], ['Mid', 'alpha', 'beta', 'zeta']);
   } finally { fs.default.readdirSync = real; mod.syncBuiltinESMExports(); }
 });
+
+test("a line height bound to a variable per mode is that mode's px over its size; where one ratio per mode cannot hold, the style keeps the snapshot's ratio and says why", () => {
+  const leading = (t, d, m) => { const c = t.collections['Responsive type']; c.values.Desktop['Heading/lg/leading'] = d; c.values.Mobile['Heading/lg/leading'] = m; c.values.Mobile['Heading/lg/size'] = 28; };
+  const bind = (s) => { s.bound.lineHeight = { collection: 'Responsive type', name: 'Heading/lg/leading' }; return s; };
+  const varOf = (snap) => snap.collections.find((c) => c.name === 'Responsive type').variables.find((v) => v.name === 'Heading/lg/leading');
+  const t = snapshot(); leading(t, 53, 34); bind(t.textStyles[0]);
+  const ok = toDtcgSnapshot(t);
+  assert.deepEqual(varOf(ok).values, { Desktop: 1.1042, Mobile: 1.2143 });
+  assert.deepEqual(ok.textStyles[0].bound.lineHeight, { collection: 'Responsive type', name: 'Heading/lg/leading' });
+  assert.equal(DTCG.classify(varOf(ok)), 'number');
+  // a second style binding it over a size of its own (unbound, 40px): no one ratio per mode, both keep their own
+  const two = snapshot(); leading(two, 53, 34); bind(two.textStyles[0]);
+  two.textStyles.push(bind({ ...structuredClone(two.textStyles[0]), name: 'Heading/alt', size: 40, bound: {} }));
+  const split = toDtcgSnapshot(two);
+  assert.equal(varOf(split).values.Desktop, 53);
+  assert.ok(split.textStyles.every((s) => !s.bound.lineHeight));
+  assert.ok(split.unfollowed.some((u) => /Heading\/lg\/leading/.test(u.name) && /binds it over another size/.test(u.reason)), JSON.stringify(split.unfollowed));
+  // a size in another collection with modes of its own does not switch with this one
+  const apart = snapshot(); leading(apart, 53, 34); bind(apart.textStyles[0]);
+  apart.collections.Other = { modes: ['A', 'B'], values: { A: { 'Size/lg': 48 }, B: { 'Size/lg': 20 } }, alias: {} };
+  apart.textStyles[0].bound.fontSize = { collection: 'Other', name: 'Size/lg' };
+  const other = toDtcgSnapshot(apart);
+  assert.equal(varOf(other).values.Mobile, 34);
+  assert.ok(other.unfollowed.some((u) => /in every mode of Responsive type/.test(u.reason)), JSON.stringify(other.unfollowed));
+  // a variable another aliases stays px, as the alias reads it
+  const held = snapshot(); leading(held, 53, 34); bind(held.textStyles[0]);
+  held.collections.Semantic.values.Light['Space/lead'] = 53; held.collections.Semantic.values.Dark['Space/lead'] = 53;
+  held.collections.Semantic.alias.Light['Space/lead'] = 'Heading/lg/leading'; held.collections.Semantic.alias.Dark['Space/lead'] = 'Heading/lg/leading';
+  const kept = toDtcgSnapshot(held);
+  assert.equal(varOf(kept).values.Desktop, 53);
+  assert.ok(kept.unfollowed.some((u) => /aliases it/.test(u.reason)), JSON.stringify(kept.unfollowed));
+  // an effect binding it as a length keeps it px
+  const blur = snapshot(); leading(blur, 53, 34); bind(blur.textStyles[0]);
+  blur.effects[0].layers[0].bound = { blur: { collection: 'Responsive type', name: 'Heading/lg/leading' } };
+  const asBlur = toDtcgSnapshot(blur);
+  assert.equal(varOf(asBlur).values.Desktop, 53);
+  assert.ok(asBlur.unfollowed.some((u) => /binds it as a length/.test(u.reason)), JSON.stringify(asBlur.unfollowed));
+  // a size in a one-mode collection is one size in every mode: still a ratio per mode
+  const fixed = snapshot(); leading(fixed, 53, 34); bind(fixed.textStyles[0]);
+  fixed.collections.Prim = { modes: ['Value'], values: { Value: { 'Size/48': 48 } }, alias: {} };
+  fixed.textStyles[0].bound.fontSize = { collection: 'Prim', name: 'Size/48' };
+  assert.deepEqual(varOf(toDtcgSnapshot(fixed)).values, { Desktop: 1.1042, Mobile: 0.7083 });
+  // one in a one-mode collection keeps the style's own ratio, unsaid: it has no mode to switch by
+  const flat = snapshot(); bind(flat.textStyles[0]);
+  flat.collections.Prim = { modes: ['Value'], values: { Value: { 'Heading/lg/leading': 53 } }, alias: {} };
+  flat.textStyles[0].bound.lineHeight = { collection: 'Prim', name: 'Heading/lg/leading' };
+  const single = toDtcgSnapshot(flat);
+  assert.ok(!single.textStyles[0].bound.lineHeight);
+  assert.equal(single.collections.find((c) => c.name === 'Prim').variables[0].values.Value, 53);
+  assert.ok(!single.unfollowed.some((u) => /line height/.test(u.reason)));
+  // refused once, said once, however many styles bind it
+  for (const size of [40, 36]) held.textStyles.push(bind({ ...structuredClone(held.textStyles[0]), name: `Heading/${size}`, size, bound: {} }));
+  assert.equal(toDtcgSnapshot(held).unfollowed.filter((u) => /line height/.test(u.reason)).length, 1);
+});
