@@ -3373,8 +3373,8 @@ export const lookupSource = (missing) => `const DATA_NS = ${DQ};\nconst styleIds
    where REST cannot read it the lookup is refused, named, never opened with a plugin: a library another file is drawn
    from may be the project's production file (2026-12-11). */
 export async function libraryLookup({ into, libKey, rest, plugin }) {
-  if (libKey && into === libKey) return plugin();
-  try { return await rest(); } catch (e) { throw new Error(`no plugin is run in the library file ${libKey}, which is not the file drawn into${into ? ` (${into})` : ''}, and its lookup over REST failed: ${e.message.split('\n')[0]}`); }
+  if (libKey && into === libKey) { try { return await plugin(); } catch (e) { throw new Error(`the library file (${libKey}) is not open with the Desktop Bridge: ${e.message.split('\n')[0]}`); } }
+  try { return await rest(); } catch (e) { throw Object.assign(new Error(`no plugin is run in the library file ${libKey}, which is not the file drawn into${into ? ` (${into})` : ''}, and its lookup over REST failed: ${e.message.split('\n')[0]}`), { refused: true }); }
 }
 /* Whether a run's lookup was made for everything this component wants. */
 export const covers = (run, want) => (run.container || null) === (want.container || null) && LISTS.every((k) => (want[k] || []).every((n) => (run[k] || []).includes(n)));
@@ -4545,8 +4545,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (and each set's own bound stroke weight, from the spec beside its contract: drawingOf's arrangement)
     const wants = lookupWants(argv.map((f) => { const x = JSON.parse(fs.readFileSync(f, 'utf8')), q = plan(x.asFigma || x, { axisOrder }); let spec = null; try { spec = JSON.parse(fs.readFileSync(path.join(path.dirname(f), 'figma.json'), 'utf8')); } catch { /* no spec beside it */ } const arr = arrangementOf(spec, q.variants.map((v) => v.name)); return storeKeys(needs(q, isVar, mains, arr && arr.set), tokenFile, where.paths.components, container).missing; }));
     const t = Date.now();
-    const found = await lookIn(wants, 180000).catch((e) => { console.error(`not looked up: the library file (${libKey}) did not answer: ${e.message.split('\n')[0]}`); process.exit(1); });
-    fs.writeFileSync(lookupOut, JSON.stringify({ wants, found }));
+    // (a refusal over REST is the run's answer, kept for every drawing, which would only be refused again: libraryLookup)
+    let refused = null;
+    const found = await lookIn(wants, 180000).catch((e) => { if (!e.refused) { console.error(`not looked up: the library file (${libKey}) did not answer: ${e.message.split('\n')[0]}`); process.exit(1); } refused = e.message.split('\n')[0]; return null; });
+    fs.writeFileSync(lookupOut, JSON.stringify({ wants, ...(refused ? { refused } : { found }) }));
+    if (refused) { console.log(`keys not looked up for ${argv.length} component(s): ${refused}`); process.exit(0); }
     console.log(`keys looked up once for ${argv.length} component(s) in ${((Date.now() - t) / 1000).toFixed(1)}s`);
     process.exit(0);
   }
@@ -4687,14 +4690,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the run's one lookup, where it was made for everything this drawing wants (covers); else this drawing's own
   let shared = null;
   if (lookedFile) { try { shared = JSON.parse(fs.readFileSync(lookedFile, 'utf8')); } catch { /* none: looked up here */ } }
-  const once = !!(libKey && shared && shared.found && shared.wants && covers(shared.wants, missing));
+  const once = !!(libKey && shared && (shared.found || shared.refused) && shared.wants && covers(shared.wants, missing));
   // (a drawing that wants nothing the snapshot does not key asks nothing of the library file)
   if (libKey && (LISTS.some((k) => (missing[k] || []).length) || missing.container)) {
     // the rest where the library uses them, in the library file (libraryLookup: over REST, or through the plugin in the
     // library's own file)
-    const found = once ? keptFor(shared.found, missing) : await lookIn(missing, 60000).catch((e) => { notOpen.push(`only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
+    if (once && shared.refused) notOpen.push(`only what the snapshot names was found: ${shared.refused}`);
+    const found = once ? shared.found && keptFor(shared.found, missing) : await lookIn(missing, 60000).catch((e) => { notOpen.push(`only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
     // (a wanted variable REST could not tell absent: this drawing's own, or the run's where this drawing wants it)
-    const unread = once ? shared.found.unread && { ...shared.found.unread, vars: shared.found.unread.vars.filter((v) => (missing.vars || []).includes(v)) } : found && found.unread;
+    const unread = once ? shared.found && shared.found.unread && { ...shared.found.unread, vars: shared.found.unread.vars.filter((v) => (missing.vars || []).includes(v)) } : found && found.unread;
     if (unread && unread.vars.length) notOpen.push(`variable(s) ${unread.vars.join(', ')} not told absent over REST: ${unread.why}`);
     if (found) { mergeFound(keys, found); unfound.push(...unfoundOf(missing, found).filter((x) => !(unread && unread.vars.some((v) => x === `vars ${v}`)))); }
   }
