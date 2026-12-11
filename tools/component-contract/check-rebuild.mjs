@@ -30,7 +30,8 @@ export function checkStore(dir) {
   const files = fs.readdirSync(dir).map((f) => [f, path.join(dir, f, 'contract.json')]).filter(([, file]) => fs.existsSync(file));
   const all = [];
   for (const [f, file] of files) {
-    try { all.push([f, JSON.parse(fs.readFileSync(file, 'utf8'))]); } catch (e) { out.stored++; out.problems.push(`${f}: its contract does not parse (${e.message})`); }
+    // (one that parses to no object, a half-written file, is named as one that does not parse: never a crash of the whole check)
+    try { const c = JSON.parse(fs.readFileSync(file, 'utf8')); if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('not an object'); all.push([f, c]); } catch (e) { out.stored++; out.problems.push(`${f}: its contract does not parse (${e.message})`); }
   }
   // (each under its library's settings, recorded as officials(where).of records it)
   const settingsOf = projects.librarySettingsFor(dir);
