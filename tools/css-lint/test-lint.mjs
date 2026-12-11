@@ -178,4 +178,11 @@ ok('review, 2026-10-03: indented Sass keeps its reduced-motion block by indentat
     && none.status === 1 && /no `styles` block in empty\.json/.test(none.stdout));
 }
 
+// report 7f8dcde5: in Sass a /* inside a // line comment opens no block comment, so what follows it is still read
+{
+  // (sheets read together: a later sheet's block comment closed the false one and hid the declaration between)
+  const sass = '@media (prefers-color-scheme: dark)\n  :root\n    --c: #000\n.a\n  // a Prose/* token\n  color: red\n:root\n  color-scheme: light dark\n.b\n  /* a later comment */\n  color: blue\n';
+  ok('a /* inside a // line comment opens no block: the color-scheme after it is read', L.colorSchemeMissing(sass) === false);
+  ok('…a block comment still blanks, and a // inside a string or a url stays', L.blankComments('a /* x */ b // c\nurl(http://x) "//y"').replace(/\s+/g, ' ').trim() === 'a b url(http://x) "//y"', JSON.stringify(L.blankComments('a /* x */ b // c\nurl(http://x) "//y"')));
+}
 console.log(`${n}/${n} passed`);

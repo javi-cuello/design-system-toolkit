@@ -20,9 +20,21 @@ import { cssFamily } from '../tokens/names.mjs';
    comments only: one `url(//cdn…)` in a minified sheet otherwise blanked
    the rest of its single line, and every gate read a third of it. Sass's
    `//` is blanked where it can be one — never after `:`, `(` or a quote. */
+// (comments read in the order they open, in one pass, outside a string: in Sass a /* inside a // line comment opens no
+// block, and read block-first it ran on to a later sheet's */ and hid what lay between, a color-scheme declaration among
+// it, report 7f8dcde5; a // after a colon, a paren or a quote is a url's or a string's, as before)
 export const blankComments = (text, { line = true } = {}) => {
-  const blocks = text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
-  return line ? blocks.replace(/(^|[^:("'])\/\/[^\n]*/g, (m, p1) => p1 + ' '.repeat(m.length - p1.length)) : blocks;
+  const out = text.split('');
+  const blank = (a, b) => { for (let k = a; k < b; k++) if (out[k] !== '\n') out[k] = ' '; };
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) { if (ch === '\\') i++; else if (ch === quote || ch === '\n') quote = null; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === '/' && text[i + 1] === '*') { const end = text.indexOf('*/', i + 2), stop = end < 0 ? text.length : end + 2; blank(i, stop); i = stop - 1; continue; }
+    if (line && ch === '/' && text[i + 1] === '/' && !/[:("']/.test(text[i - 1] || '')) { const end = text.indexOf('\n', i); const stop = end < 0 ? text.length : end; blank(i, stop); i = stop - 1; }
+  }
+  return out.join('');
 };
 
 /* A compiled sheet as style rules and its top-level statements. Small on
