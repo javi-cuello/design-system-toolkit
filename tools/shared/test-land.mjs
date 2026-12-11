@@ -665,7 +665,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.notEqual(p1, p2, 'a modified file edited again moves the print');
   assert.ok(dirtyPrint(d, st()).includes('n/f'), 'a file in an untracked folder is listed'); }
 
-// (af) a branch queued --after a commit not on origin/main stays out of every batch, its run given up with it still
+// (af) a branch queued --after a commit not on origin/main stays out of every batch not carrying it, its run given up with it still
 // queued, and rides, after it, in the batch that carries that commit (report 3352f258)
 { const add = (dir, file, msg) => { fs.writeFileSync(path.join(dir, file), `${file}\n`); git(dir, 'add', file); git(dir, 'commit', '-qm', msg); };
   const Z = wt('af-z'), W = wt('af-w'), G = wt('af-g');
@@ -699,6 +699,16 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const V = wt('af-v'); add(V, 'v-after.txt', 'v: after a subject seen before');
   o = await quiet(() => land(V, undefined, { after: 'af gate commit' })); assert.equal(o.code, 1, o.out);
   assert.throws(() => remoteHas('v-after.txt'), 'V is held: the old commit of that subject does not meet it');
+  // a red carrier with a rider: the split checks the carrier alone and refuses it; the rider stays held, never looped on
+  const R = wt('af-r'), C = wt('af-c');
+  add(R, 'r-after.txt', 'r: waits on a red gate');
+  o = await quiet(() => land(R, undefined, { after: 'af red gate' })); assert.equal(o.code, 1, o.out);
+  fs.writeFileSync(path.join(C, 'c-after.txt'), 'BAD STEP=s_suite:tools/af/test-af.mjs STEPRED=s_suite:tools/af/test-af.mjs\n'); git(C, 'add', 'c-after.txt'); git(C, 'commit', '-qm', 'af red gate');
+  const before = runs();
+  o = await quiet(() => land(C)); assert.equal(o.code, 1, o.out);
+  assert.ok(runs() - before <= 3, `a bounded number of full checks, not a loop: ${runs() - before}`);
+  assert.throws(() => remoteHas('r-after.txt'), 'the rider never lands without its carrier');
+  assert.ok(queued(main).some((q) => q.branch === 'worktree-af-r' && q.after === 'af red gate'), 'the rider stays held');
   // a hex string no commit answers to is refused, never waited on as a subject
   o = await quiet(() => land(V, undefined, { after: 'deadbeef12' })); assert.equal(o.code, 2, o.out);
   assert.match(o.out, /no commit deadbeef12 here/, o.out); }

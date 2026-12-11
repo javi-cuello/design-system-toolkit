@@ -3,7 +3,7 @@
  * Landing: the one way work reaches main. A session commits on its own branch (a worktree per piece of work,
  * worktree.mjs) and runs bin/land; a quick check of the commit merged with main runs first (red, or not merging: not
  * queued), then the branch joins a queue, and whoever holds the measuring lock lands every queued branch together (one
- * queued --after a commit not on main yet aside):
+ * queued --after a commit rides only with the batch carrying that commit):
  * their new commits replayed onto origin/main in an integration worktree, one full check of the
  * result, and a push from there. N sessions landing at once cost one check, not N (the bors model: test main with the
  * change applied, then move main; github.com/bors-ng/bors-ng). A branch whose commits do not apply is dropped and told;
@@ -301,7 +301,9 @@ async function step(main, me, state) {
     .map((x) => ({ ...x, m: x.m.map((e) => q.find((y) => y.branch === e.branch)).filter(Boolean).map(key) })).filter((x) => x.m.length);
   // a branch queued since the split rides with an open first group, rather than waiting for every group to clear
   const grouped = new Set(g.flatMap((x) => x.m.map((e) => e.branch)));
-  const batch = holdsIn(main, g.length ? q.filter((y) => g[0].m.some((e) => e.branch === y.branch) || (g[0].open && !grouped.has(y.branch))) : q, all);
+  // (riders join only a batch no split has narrowed: a red batch with a rider splits into groups that check the carrier
+  // alone, and the rider lands once its carrier is on main; joined to every group, the two re-checked red for ever)
+  const batch = g.length ? q.filter((y) => g[0].m.some((e) => e.branch === y.branch) || (g[0].open && !grouped.has(y.branch))) : holdsIn(main, q, all.filter((x) => !q.includes(x)));
   // (this run's own branch held back, its commit neither on main nor in this batch: left queued, said by land())
   if (!batch.some((y) => y.branch === me.branch) && !q.some((y) => y.branch === me.branch) && readJSON(qfile(main, me.branch))) return 'held';
   const rest = g.slice(1);
@@ -626,15 +628,17 @@ export function afterMet(main, after, since = 0) {
 /* The batch with each held branch whose commit one of its branches carries (a sha in its history past origin/main, or a
    subject starting so among those commits), each placed after the batch so it replays after that commit; again until
    none joins (a branch held on a held one). Said per branch. */
-function holdsIn(main, batch, all) {
+function holdsIn(main, batch, held) {
   const out = [...batch];
+  // (a subject among the commits main does not hold by content, git cherry's '+': one landed before under another sha
+  // never carries it)
   const carries = (y, after) => (/^[0-9a-f]{7,40}$/i.test(after)
     ? tryGit(main, 'merge-base', '--is-ancestor', after, y.sha).ok
-    : (tryGit(main, 'log', `origin/main..${y.sha}`, '--format=%s').out || '').split('\n').some((l) => l.startsWith(after)));
+    : (tryGit(main, 'cherry', '-v', 'origin/main', y.sha).out || '').split('\n').some((l) => /^\+ \S+ /.test(l) && l.replace(/^\+ \S+ /, '').startsWith(after)));
   for (let added = true; added;) {
     added = false;
-    for (const x of all) {
-      if (!x.after || out.some((y) => y.branch === x.branch)) continue;
+    for (const x of held) {
+      if (out.some((y) => y.branch === x.branch)) continue;
       const by = out.find((y) => carries(y, x.after));
       if (by) { say(`${x.branch}: rides with ${by.branch}, which carries ${x.after}`); out.push(x); added = true; }
     }
