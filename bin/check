@@ -994,6 +994,8 @@ case "$INNER" in
 --step)
     # one step, alone: its failed, skipped and warned names go where the scheduler reads them
     case "${1:-}" in s_*) ;; *) echo "bin/check --step: no step $1" >&2; exit 2 ;; esac
+    # a step this toolkit lacks (main's, judging a step a branch adds: project_bad) is said, never run as nothing and green
+    command -v "$1" >/dev/null || { echo "bin/check --step: no step $1" >&2; exit 2; }
     call_step "$@"
     [ "$FAIL" = "0" ] || rerun_note "$@"
     printf '%s' "$FAILED" > "$TOOLKIT_CHECK_STATE.failed"; printf '%s' "$SKIPPED" > "$TOOLKIT_CHECK_STATE.skipped"; printf '%s' "$WARNED" > "$TOOLKIT_CHECK_STATE.warned"
