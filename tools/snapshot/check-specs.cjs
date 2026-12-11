@@ -255,13 +255,32 @@ if (require.main === module) {
     console.log(JSON.stringify(out));
     process.exit(Object.values(out).some((r) => !r.specs || r.bad.length) ? 1 : 0);
   }
-  const dir = path.resolve(dirs[0]);
+  let dir = path.resolve(dirs[0]);
+  // (the land's reading, of a project named: the store as a land judges it, trial.cjs judgedAt. A checkout a session left
+  // off its default branch is checked at that branch's tip, in a copy routed as the project is, said in a line; its own
+  // work on the default branch is checked as it stands)
+  // A copy that cannot be made (the project not on its default branch at all) leaves the store checked in place, said:
+  // never a new red of its own.
+  const label = opt('--label'), T = require('../shared/trial.cjs');
+  let judged = base && label && T.offDefault(label).length > 0;
+  if (judged) {
+    const into = fs.realpathSync(fs.mkdtempSync(path.join(require('os').tmpdir(), 'check-specs-judged-')));
+    process.on('exit', () => fs.rmSync(into, { recursive: true, force: true }));
+    let c = null; try { c = T.copy(label, { into, judged: true }); } catch (e) { console.log(`  ${label}: not taken at its default branch, checked as checked out (${e.message})`); }
+    if (c && !c.at(dir)) { console.log(`  ${label}: ${dir} lies in none of the repos its copy took: checked as checked out`); c = null; }
+    if (c) {
+      for (const j of c.judged) console.log(`  ${label}: ${T.judgedNote(j)}`);
+      dir = c.at(dir);
+      process.env.TOOLKIT_PROJECTS_ROOT = c.root;
+    } else judged = false;
+  }
   const { specs, variants, full, bad, rederive = [] } = base ? againstBase(dir, base) : checkSpecs(dir);
   console.log(`${specs} specs, ${variants} variants, ${full} full trees, the rest deltas`);
-  if (rederive.length) console.log(`  re-derived at land: ${opt('--label') ? `${opt('--label')}: ` : ''}${rederive.join(', ')}`);
+  // (land re-derives only a repo on its default branch: a judged one waits until its checkout is back there)
+  if (rederive.length) console.log(`  re-derived at land: ${opt('--label') ? `${opt('--label')}: ` : ''}${rederive.join(', ')}${judged ? ', once its checkout is back on its default branch' : ''}`);
   // a repo holding commits its upstream does not (a re-derive whose push was refused) is named, never failed: the next
   // bin/land pushes a re-derive's commit, and anything else there is its session's
-  if (base) {
+  if (base && !judged) {
     let up = null, n = 0;
     try { up = run('git', ['-C', dir, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']); n = +run('git', ['-C', dir, 'rev-list', '--count', '@{u}..HEAD']); } catch { /* no repo, or no upstream */ }
     if (up && n) console.log(`  ${opt('--label') || dir}: ${n} commit(s) not on its upstream ${up}: the next bin/land pushes re-derived contracts; any other is its session's to push`);

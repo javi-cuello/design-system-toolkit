@@ -486,6 +486,19 @@ try {
   const twice = gate();
   ok('…and the next land over that base and those inputs reuses the base\'s drawing, drawing nothing of it', twice.status === 0 && /p: .*drawing reused/.test(twice.stdout) && !/drawn once for/.test(twice.stdout), said(twice));
 
+  { // a library a session left on a side branch is drawn at its default branch's tip (trial.cjs judgedAt), said in a line;
+    // 2026-12-11: one project left on a local branch refused every toolkit land for 2.5 h
+    const P = path.join(R, 'p'), pg = (...a) => spawnSync('git', ['-C', P, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+    const ruleSpec = path.join(P, 'figma-design-system', 'snapshot', 'components', 'rule', 'figma.json'), ruleWas = fs.readFileSync(ruleSpec, 'utf8');
+    pg('init', '-q', '-b', 'main'); pg('add', '.'); pg('commit', '-qm', 'p');
+    pg('checkout', '-q', '-b', 'local/redraw'); fs.writeFileSync(ruleSpec, '{ not a spec'); pg('commit', '-qam', 'WIP, not for push');
+    const side = gate();
+    ok('a library checked out on a side branch is drawn at its default branch: the side branch\'s broken spec unread, the gate passes, said in a line', side.status === 0 && /^p: judged at its default branch main \([0-9a-f]{8}\), not the checkout's local\/redraw$/m.test(side.stdout) && /p: every offline drawing as at the base/.test(side.stdout) && /q: every offline drawing as at the base|q: .*drawing reused/.test(side.stdout), said(side));
+    ok('…and its checkout is left on that branch, nothing written', pg('symbolic-ref', '--short', 'HEAD').stdout.trim() === 'local/redraw' && pg('status', '--porcelain').stdout === '', pg('status', '--porcelain').stdout);
+    pg('checkout', '-q', 'main'); fs.rmSync(path.join(P, '.git'), { recursive: true, force: true });
+    ok('(the library as it was)', fs.readFileSync(ruleSpec, 'utf8') === ruleWas);
+  }
+
 
   { // the base moved to here, drawn once by a land that touches the drawing code; then a land of docs alone over it
     const main = git('rev-parse', 'main').stdout.trim(), here = git('rev-parse', 'HEAD').stdout.trim();
@@ -546,6 +559,11 @@ try {
     git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: p/rule, q/rule: a line takes its stroke from its style now');
     const named = gate({ TOOLKIT_PROJECTS_ROOT: R2, TOOLKIT_ALIAS_KEY_FILE: path.join(root, 'nokeys', 'alias-key') });
     ok('…marked public and registered, by its label, which then excuses, with no alias key to be had: a public root needs none', opened.status === 1 && opened.stdout.includes('Figma-shape: p/rule: <why>') && named.status === 0, said(opened) + said(named));
+    // (a public root's library left on a side branch: drawn at its default branch in a copy that stays public, its label excusing)
+    const pg2 = (...a) => spawnSync('git', ['-C', path.join(R2, 'p'), '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+    pg2('init', '-q', '-b', 'main'); pg2('add', '.'); pg2('commit', '-qm', 'p'); pg2('checkout', '-q', '-b', 'local/x'); pg2('commit', '-q', '--allow-empty', '-m', 'WIP');
+    const pubSide = gate({ TOOLKIT_PROJECTS_ROOT: R2, TOOLKIT_ALIAS_KEY_FILE: path.join(root, 'nokeys', 'alias-key') });
+    ok('…and one of its libraries left on a side branch is judged at its default branch in a copy still public: its label excuses', pubSide.status === 0 && /^p: judged at its default branch main/m.test(pubSide.stdout) && /rule: \d+ change\(s\), as the change says/.test(pubSide.stdout), said(pubSide));
     fs.rmSync(reg, { force: true }); fs.rmSync(R2, { recursive: true, force: true });
   }
 

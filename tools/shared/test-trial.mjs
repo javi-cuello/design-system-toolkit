@@ -263,6 +263,54 @@ try {
   const cu = node([trialCjs, 'copy', 'pu']);
   ok('copy: one whose context document no repo tracks refuses, saying so', cu.status === 2 && /holds no context document/.test(cu.stderr), said(cu));
 
+  // the state a land judges (judged: true, the land's gates): a checkout a session left on a side branch is judged at its
+  // default branch's tip, never the side branch; the project's own work on its default branch, committed or not, as it
+  // stands. 2026-12-11: one project left on a local branch refused every toolkit land for 2.5 h.
+  {
+    const judgedAll = mk('trial-judged-');
+    const judgedCopy = (label, envMore = {}) => {
+      const to = fs.mkdtempSync(path.join(judgedAll, 'c-'));
+      const r = node(['-e', `const c = require(${JSON.stringify(trialCjs)}).copy(${JSON.stringify(label)}, { into: ${JSON.stringify(to)}, judged: true }); console.log(JSON.stringify(c.judged || null))`], { TOOLKIT_PROJECTS_ROOT: shared, ...envMore });
+      const read = (f) => { try { return fs.readFileSync(path.join(to, label, f), 'utf8'); } catch { return null; } };
+      return { r, to, read, judged: r.status === 0 ? JSON.parse(r.stdout.trim().split('\n').pop()) : undefined };
+    };
+    const judgedRead = (f) => node(['-e', `const b = require(${JSON.stringify(trialCjs)}).judgedRead(${JSON.stringify(f)}); console.log(JSON.stringify(b === null ? null : b.toString()))`]);
+    git(shared, 'checkout', '-q', '-b', 'local/redraw');
+    fs.writeFileSync(path.join(shared, 'la', 'zz-last.json'), '{"side":1}'); fs.writeFileSync(path.join(shared, 'la', 'side-only.json'), '{}');
+    git(shared, 'add', '.'); git(shared, 'commit', '-qm', 'WIP, not for push');
+    const side = judgedCopy('la');
+    ok('judged copy: a checkout on a side branch is taken at its default branch\'s tip, the side branch\'s files left out', side.r.status === 0 && side.read('zz-last.json') === '{}' && side.read('side-only.json') === null && side.read('figma-design-system/design-system-context.md') !== null, said(side.r));
+    ok('…and it says which branch it judged and which it left', Array.isArray(side.judged) && side.judged.length === 1 && side.judged[0].def === 'main' && side.judged[0].head === 'local/redraw' && /^[0-9a-f]{40}$/.test(side.judged[0].sha), side.judged);
+    ok('…its neighbours left out as from the working tree', fs.readdirSync(side.to).join() === 'la', fs.readdirSync(side.to).join());
+    ok('…and the checkout is left as it was: still on its side branch, nothing written', git(shared, 'symbolic-ref', '--short', 'HEAD') === 'local/redraw' && git(shared, 'status', '--porcelain') === '');
+    const trialCopy = node(['-e', `const to = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'trial-own-')); require(${JSON.stringify(trialCjs)}).copy('la', { into: to }); console.log(require('fs').readFileSync(require('path').join(to, 'la', 'zz-last.json'), 'utf8'))`], { TOOLKIT_PROJECTS_ROOT: shared });
+    ok('a trial\'s own copy (not judged) still takes the working tree, its side branch included', trialCopy.status === 0 && trialCopy.stdout.trim() === '{"side":1}', said(trialCopy));
+    ok('judgedRead: a file as the land judges it, its default branch\'s on a side branch', JSON.parse(judgedRead(path.join(shared, 'la', 'zz-last.json')).stdout) === '{}');
+    ok('…and null for one the default branch does not hold', JSON.parse(judgedRead(path.join(shared, 'la', 'side-only.json')).stdout) === null);
+    git(shared, 'checkout', '-q', '--detach');
+    const detached = judgedCopy('la');
+    ok('judged copy: a detached HEAD is off its default branch too', detached.r.status === 0 && detached.read('zz-last.json') === '{}' && detached.judged && detached.judged[0].head === 'a detached HEAD', said(detached.r));
+    git(shared, 'checkout', '-q', 'main');
+    fs.writeFileSync(path.join(shared, 'la', 'main-new.json'), '{}'); git(shared, 'add', 'la/main-new.json'); git(shared, 'commit', '-qm', 'unpushed on main');
+    fs.writeFileSync(path.join(shared, 'la', 'zz-last.json'), '{"uncommitted":1}');
+    const own = judgedCopy('la');
+    ok('judged copy: on its default branch the project is judged as it stands, unpushed and uncommitted work included', own.r.status === 0 && own.read('zz-last.json') === '{"uncommitted":1}' && own.read('main-new.json') === '{}' && own.judged.length === 0, said(own.r));
+    ok('judgedRead: on its default branch, the working tree\'s bytes', JSON.parse(judgedRead(path.join(shared, 'la', 'zz-last.json')).stdout) === '{"uncommitted":1}');
+    git(shared, 'checkout', '-q', '--', 'la/zz-last.json');
+    git(shared, 'checkout', '-q', '--detach'); fs.writeFileSync(path.join(shared, 'la', 'zz-last.json'), '{"at the tip":1}');
+    const atTip = judgedCopy('la');
+    ok('…and a detached HEAD at the tip itself is the default branch\'s state: judged as it stands', atTip.r.status === 0 && atTip.read('zz-last.json') === '{"at the tip":1}' && atTip.judged.length === 0, said(atTip.r));
+    git(shared, 'checkout', '-q', '--', 'la/zz-last.json'); git(shared, 'checkout', '-q', 'main');
+    // (a project over several repos: its routed code repo off its default branch, its home on it)
+    const offOf = () => node(['-e', `console.log(JSON.stringify(require(${JSON.stringify(trialCjs)}).offDefault('pc').map((j) => [j.top, j.head])))`]);
+    ok('offDefault: a project whose repos are all on their default branch has none', offOf().stdout.trim() === '[]', said(offOf()));
+    git(code, 'checkout', '-q', '-b', 'local/code');
+    const codeOff = offOf();
+    ok('offDefault: its routed code repo left on a side branch is named, though its home is on its own', codeOff.stdout.trim() === JSON.stringify([[fs.realpathSync(code), 'local/code']]), said(codeOff));
+    git(code, 'checkout', '-q', '-'); git(code, 'branch', '-q', '-D', 'local/code');
+    fs.rmSync(judgedAll, { recursive: true, force: true });
+  }
+
   // the override writes the real project on purpose, and says the guard is off
   const wf = writeContracts(repo, { TOOLKIT_WRITE_PROJECT: '1' });
   ok('TOOLKIT_WRITE_PROJECT=1: write.cjs writes the real project from a branch, saying once that the guard is off', wf.status === 0 && fs.existsSync(path.join(compsOf(repo), 'button', 'contract.json')) && (wf.stderr.match(/the project-write guard is off/g) || []).length === 1, said(wf));

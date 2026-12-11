@@ -170,6 +170,21 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const counts = gate({ ...kept('counts'), REFUSE: 'box=unsaid-why', REFUSE_HEAD: '-' });
   ok('…and a base that refuses where this change reads a count is judged as a gap too: a skip', counts.status === 77 && !/^stale:/m.test(counts.stdout) && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: .*self box`, 'm').test(counts.stdout), said(counts));
 
+  // (a project a session left on a local branch is judged at its default branch's tip, said in a line; its own work on
+  // the default branch, uncommitted, is judged as it stands. 2026-12-11: a contract and an acceptance on one project's
+  // local branch, which the base could not read, refused every toolkit land for 2.5 h)
+  const accFile = path.join(home, 'round-trip', 'accepted.json'), accWas = fs.readFileSync(accFile, 'utf8');
+  pgit('checkout', '-q', '-b', 'local/redraw');
+  fs.writeFileSync(accFile, JSON.stringify({ ...JSON.parse(accWas), self: { ...JSON.parse(accWas).self, ghost: 0 } })); pgit('commit', '-qam', 'WIP, not for push');
+  const sideGate = gate({ MISS: 'ghost', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-side') });
+  ok('a project checked out on a side branch is judged at its default branch: the side branch\'s acceptance unread, the gate passes, said in a line', sideGate.status === 0 && !/ghost/.test(sideGate.stdout) && new RegExp(`^${aliasOf('p')}: judged at its default branch main \\([0-9a-f]{8}\\), not the checkout's local/redraw$`, 'm').test(sideGate.stdout), said(sideGate));
+  ok('…and its checkout is left on that branch, nothing written', pgit('symbolic-ref', '--short', 'HEAD').stdout.trim() === 'local/redraw' && untouched(), pgit('status', '--porcelain').stdout);
+  pgit('checkout', '-q', 'main');
+  fs.writeFileSync(accFile, JSON.stringify({ ...JSON.parse(accWas), self: { ...JSON.parse(accWas).self, ghost: 0 } }));
+  const ownGate = gate({ MISS: 'ghost', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-own') });
+  ok('…while on its default branch its uncommitted acceptance is judged as it stands: the component the base gives no count is a skip', ownGate.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self ghost`, 'm').test(ownGate.stdout) && !/judged at its default branch/.test(ownGate.stdout), said(ownGate));
+  fs.writeFileSync(accFile, accWas); pgit('branch', '-q', '-D', 'local/redraw');
+
   const lostNow = gate({ ...kept('lost'), REFUSE_HEAD: 'box=read-stopped' });
   ok('a reading this change could not measure says why, from eval\'s own record of its refusal', lostNow.status === 1 && /self box: 0 → not measured \(box: the mapping says no why\)/.test(lostNow.stdout), said(lostNow));
 

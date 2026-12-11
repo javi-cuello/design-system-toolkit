@@ -366,7 +366,8 @@ s_mcp() {
 # its push (tools/shared/land.mjs rederive), said as "re-derived at land". The base is the merge base with origin/main,
 # as the offline Figma step's (offline-figma.mjs baseOf); in bin/land's integration worktree, main before the batch.
 # One origin/main's derive made is red as a branch to rebase, never as a hand edit; a project repo ahead of its
-# upstream (a re-derive whose push was refused) is named, never failed.
+# upstream (a re-derive whose push was refused) is named, never failed. A repo a session left off its default branch is
+# checked at that branch's tip, said (trial.cjs judgedAt, as the reading gate and the offline Figma step judge it).
 # $2 is the store, or projects.cjs stores' note for a project whose store cannot be checked: a layout not read fails
 # (a malformed routing never goes green), a store not there yet skips, said once.
 s_specs() {
@@ -380,7 +381,7 @@ s_specs() {
     # (if/else, never `&& { …; grep; } ||`: that took grep's exit, and a clean store with nothing to list said ok, then
     # FAIL; tools/snapshot/test-check-specs.cjs runs this body)
     if OUT=$(node tools/snapshot/check-specs.cjs "$d" ${BASE:+--against "$BASE" --label "$label"} 2>&1); then
-        ok; printf '%s\n' "$OUT" | grep -E 're-derived at land: |not on its upstream' || true
+        ok; printf '%s\n' "$OUT" | grep -E 're-derived at land: |not on its upstream|judged at its default branch' || true
     else project_bad "$(printf '%s' "$OUT" | tail -8)" "$OUT"; fi
 }
 

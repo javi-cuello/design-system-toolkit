@@ -1142,19 +1142,42 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   if (process.argv[2] !== '--check-registered' || process.argv.length > 3) { console.error('usage: offline-figma.mjs --check-registered\n       offline-figma.mjs --draw <out.json> <label,label…>\n       offline-figma.mjs --node-sets <plugin-api.d.ts>'); process.exit(2); }
   let checked = 0, failed = false, seen = 0;
+  // (a library a session left off its default branch is drawn as a land judges it, trial.cjs judgedAt: copied at that
+  // branch's tip into a root of its own (marked public where its root is), said in a line; the rest in place)
+  const T = req('../shared/trial.cjs'), judgedWork = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-judged-')));
+  process.on('exit', () => fs.rmSync(judgedWork, { recursive: true, force: true }));
   // (the run's own root first, the default where none is set)
-  for (const root of [...new Set([process.env.TOOLKIT_PROJECTS_ROOT || null, ...registeredRoots()])]) {
+  for (const [i, root] of [...new Set([process.env.TOOLKIT_PROJECTS_ROOT || null, ...registeredRoots()])].entries()) {
     if (root && !fs.existsSync(root)) { console.log(`skip: ${root} (registered in ${rootsFile()}) is not there`); continue; }
     const env = { ...process.env };
     if (root) env.TOOLKIT_PROJECTS_ROOT = root; else delete env.TOOLKIT_PROJECTS_ROOT;
     const h = spawnSync(process.execPath, [path.join(HERE, '..', 'snapshot', 'projects.cjs'), 'homes'], { encoding: 'utf8', env });
-    const labels = (h.stdout || '').split('\n').filter(Boolean).map((l) => l.split('\t')).filter(([, home]) => { try { return home && readDrawSet(home); } catch { return true; } }).map(([label]) => label);
-    if (!labels.length) continue;
-    seen += labels.length;
-    const r = spawnSync(process.execPath, [path.join(HERE, 'eval.mjs'), '--projects', labels.join(','), '--offline-figma', '--check'], { encoding: 'utf8', env, maxBuffer: 1 << 26 }); // not-shared: eval.mjs's --offline-figma --check draws in Node, never the lock or Chrome its other routes take
-    process.stdout.write(r.stdout.split('\n').filter((l) => !/^(guess|settings): /.test(l)).join('\n'));
-    if (r.status === 1 || (r.status !== 0 && r.status !== 77)) { failed = true; process.stdout.write(r.stderr); }
-    if (r.status !== 77) checked++;
+    const libs = (h.stdout || '').split('\n').filter(Boolean).map((l) => l.split('\t')).filter(([, home]) => { try { return home && readDrawSet(home); } catch { return true; } });
+    if (!libs.length) continue;
+    seen += libs.length;
+    // (a library is off where any of its repos is: its home, its store's, a routed code repo)
+    const was = process.env.TOOLKIT_PROJECTS_ROOT, atRoot = (f) => { if (root) process.env.TOOLKIT_PROJECTS_ROOT = root; else delete process.env.TOOLKIT_PROJECTS_ROOT; try { return f(); } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; } };
+    const off = libs.map(([label]) => label).filter((label) => atRoot(() => T.offDefault(label)).length);
+    const runs = [{ labels: libs.map(([label]) => label).filter((label) => !off.includes(label)), env }];
+    if (off.length) {
+      const into = path.join(judgedWork, String(i));
+      fs.mkdirSync(into);
+      // (a public root's copy is public too: marked, and registered in a roots file of the run's own, so its libraries
+      // keep their labels in what is said and excused)
+      const pub = publicRoot(root || req('../snapshot/projects.cjs').root()), rootsAt = path.join(judgedWork, `roots-${i}`);
+      if (pub) { fs.writeFileSync(path.join(into, PUBLIC_MARK), ''); fs.writeFileSync(rootsAt, [...registeredRoots(), into].join('\n') + '\n'); }
+      const copied = [];
+      for (const label of off) {
+        try { for (const j of atRoot(() => T.copy(label, { into, judged: true })).judged) console.log(`${label}: ${T.judgedNote(j)}`); copied.push(label); } catch (e) { console.log(`skip: ${label}: it could not be taken at its default branch (${e.message})`); }
+      }
+      runs.push({ labels: copied, env: { ...env, TOOLKIT_PROJECTS_ROOT: into, ...(pub ? { TOOLKIT_ROUND_TRIP_ROOTS: rootsAt } : {}) } });
+    }
+    for (const run of runs.filter((x) => x.labels.length)) {
+      const r = spawnSync(process.execPath, [path.join(HERE, 'eval.mjs'), '--projects', run.labels.join(','), '--offline-figma', '--check'], { encoding: 'utf8', env: run.env, maxBuffer: 1 << 26 }); // not-shared: eval.mjs's --offline-figma --check draws in Node, never the lock or Chrome its other routes take
+      process.stdout.write(r.stdout.split('\n').filter((l) => !/^(guess|settings): /.test(l)).join('\n'));
+      if (r.status === 1 || (r.status !== 0 && r.status !== 77)) { failed = true; process.stdout.write(r.stderr); }
+      if (r.status !== 77) checked++;
+    }
   }
   if (failed) process.exit(1);
   if (!checked) { console.log(`skip: ${seen ? 'no library could be judged here (each said above)' : 'no round-trip library with a panel or an accepted Figma leg under the projects root or a registered one'}`); process.exit(77); }

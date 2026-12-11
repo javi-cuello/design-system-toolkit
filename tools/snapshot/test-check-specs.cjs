@@ -199,6 +199,35 @@ ok('the command takes several stores and answers each by its folder', mo && mo[g
   const s = said();
   ok('a store whose repo is ahead of its upstream is named, not failed', s.status === 0 && /p: 1 commit\(s\) not on its upstream origin\/main/.test(s.stdout), s.stdout + s.stderr); }
 
+// a project a session left on a side branch is judged at its default branch's tip (trial.cjs judgedAt), said in a line,
+// never at the side branch's store; on its default branch, its own uncommitted work is judged as it stands. 2026-12-11:
+// one project left on a local branch refused every toolkit land for 2.5 h.
+{ const projRoot = folder('judged-root'), repo = path.join(projRoot, 'p');
+  const run = (...a) => require('node:child_process').execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
+  const homeDir = path.join(repo, 'figma-design-system'), comps = path.join(homeDir, 'snapshot', 'components');
+  fs.mkdirSync(homeDir, { recursive: true }); fs.writeFileSync(path.join(homeDir, 'design-system-context.md'), '# p\n');
+  write(comps, 'button', compact(button));
+  run('init', '-q', '-b', 'main'); run('add', '.'); run('commit', '-qm', 'start');
+  const handEdit = () => fs.writeFileSync(path.join(comps, 'button', 'contract.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(comps, 'button', 'contract.json'), 'utf8')), name: 'Hand edit' }));
+  run('checkout', '-q', '-b', 'local/redraw'); handEdit(); run('commit', '-qam', 'WIP, not for push');
+  const said = () => spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), comps, '--against', 'HEAD', '--label', 'p'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: projRoot } });
+  const side = said();
+  ok('a store whose checkout is on a side branch is checked at its default branch\'s tip, said in a line', side.status === 0 && /^ {2}p: judged at its default branch main \([0-9a-f]{8}\), not the checkout's local\/redraw$/m.test(side.stdout), side.stdout + side.stderr);
+  ok('…and its checkout is left as it was', run('symbolic-ref', '--short', 'HEAD') === 'local/redraw' && run('status', '--porcelain') === '');
+  run('checkout', '-q', 'main'); handEdit();
+  const own = said();
+  ok('…while on its default branch its uncommitted work is judged as it stands: the hand edit red', own.status === 1 && !/judged at its default branch/.test(own.stdout), own.stdout + own.stderr);
+  // (a project its default branch does not hold yet, made on the side branch: no copy at that tip, so checked as checked
+  // out, said, never a red of its own)
+  const q = path.join(projRoot, 'q'), qrun = (...a) => require('node:child_process').execFileSync('git', ['-C', q, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
+  fs.mkdirSync(q); fs.writeFileSync(path.join(q, 'README'), 'q\n'); qrun('init', '-q', '-b', 'main'); qrun('add', '.'); qrun('commit', '-qm', 'start');
+  qrun('checkout', '-q', '-b', 'local/new');
+  const qComps = path.join(q, 'figma-design-system', 'snapshot', 'components');
+  fs.writeFileSync(path.join(fs.mkdirSync(path.join(q, 'figma-design-system'), { recursive: true }) || path.join(q, 'figma-design-system'), 'design-system-context.md'), '# q\n');
+  write(qComps, 'button', compact(button)); qrun('add', '.'); qrun('commit', '-qm', 'WIP');
+  const qs = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), qComps, '--against', 'HEAD', '--label', 'q'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: projRoot } });
+  ok('…and one its default branch does not hold is checked as checked out, said, never a red of its own', qs.status === 0 && /^ {2}q: not taken at its default branch, checked as checked out/m.test(qs.stdout), qs.stdout + qs.stderr); }
+
 // bin/check's own step, its function body as bin/check holds it, run under bin/check-lib.sh's helpers: ok on a clean
 // store and nothing after it, FAIL on a red one (review, 2026-12-01: its `&& { ok; … | grep …; } ||` took grep's exit,
 // so a clean store printed ok and then FAIL, and every land would have gone red; a test of the script alone never ran

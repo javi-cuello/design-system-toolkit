@@ -241,42 +241,111 @@ function refuseProjectWrite(where, opts) {
   process.exit(2);
 }
 
+/* The state a land judges a repo at: the one owner of it, for every gate that reads a project (the reading gate's
+   copy, the stored specs, the offline Figma drawing). Null where the checkout is on its default branch, or no default
+   branch can be named: the working tree is judged then, the project's uncommitted and unpushed work included, its real
+   state. Off it (another branch, or a detached HEAD) { top, sha, def, head }: the default branch's own tip (its local
+   branch, else origin's), never what a session left checked out. The default branch is origin/HEAD's, else main, else
+   master. 2026-12-11: one project left on a session's local branch (a WIP commit, no upstream) carried a contract the
+   base toolkit could not read, and the reading gate refused every land that moved the browser read for 2.5 h, though
+   none of them touched that project. */
+function judgedAt(dir) {
+  let at = path.resolve(dir); while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
+  if (!fs.statSync(at).isDirectory()) at = path.dirname(at);
+  const t = git(at, 'rev-parse', '--show-toplevel');
+  if (t.status !== 0) return null;
+  const top = real(t.stdout.trim());
+  const o = git(top, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD');
+  const def = o.status === 0 ? o.stdout.trim().replace(/^origin\//, '') : ['main', 'master'].find((b) => git(top, 'rev-parse', '--verify', '-q', `refs/heads/${b}`).status === 0);
+  if (!def) return null;
+  const head = git(top, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || null;
+  if (head === def) return null;
+  const tip = [`refs/heads/${def}`, `refs/remotes/origin/${def}`].map((r) => git(top, 'rev-parse', '--verify', '-q', `${r}^{commit}`)).find((r) => r.status === 0);
+  if (!tip) return null;
+  // (a detached HEAD at the tip itself is the default branch's state, its uncommitted work with it)
+  if (!head && git(top, 'rev-parse', 'HEAD').stdout.trim() === tip.stdout.trim()) return null;
+  return { top, sha: tip.stdout.trim(), def, head: head || 'a detached HEAD' };
+}
+/* A judged repo said in a line: which branch's tip was read, and which checkout was left alone. */
+const judgedNote = (j) => `judged at its default branch ${j.def} (${j.sha.slice(0, 8)}), not the checkout's ${j.head}`;
+/* A file as a land judges it (judgedAt): its bytes on disk, or its default branch's where the checkout is off it; null
+   where it is not there. */
+function judgedRead(file) {
+  const j = judgedAt(file);
+  if (!j) { try { return fs.readFileSync(file); } catch { return null; } }
+  const r = spawnSync('git', ['-C', j.top, 'cat-file', 'blob', `${j.sha}:${path.relative(j.top, real(file)).split(path.sep).join('/')}`], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 30 });
+  return r.status === 0 ? r.stdout : null;
+}
+
 /* A project copied for a trial: the tracked files of every repo its paths lie in (its folder, a home that is its own
    repo, a code repo routed elsewhere), under <default root>/temp/trial/<branch>/ (`into`: another root, the land's
    reading gate's in the temp folder); the snapshot-routing block's repo pointed at the copy of it. A project folder
    inside a larger repo (round-trip libraries kept side by side in one) takes that repo's files under its own folder
-   only. Refused, saying so, where a path lies in no repo, or the copy holds no context document.
-   { root, dest }: root is the TOOLKIT_PROJECTS_ROOT to run under. */
-function copy(label, { into = null } = {}) {
+   only. Refused, saying so, where a path lies in no repo, or the copy holds no context document. `judged` (a land's
+   gates): each repo as a land judges it (judgedAt), its default branch's tip taken out (git archive, nothing written to
+   the repo) where its checkout is off that branch; a trial takes the working tree, whatever is checked out.
+   { root, dest, judged, at }: root is the TOOLKIT_PROJECTS_ROOT to run under; judged, each repo taken at its default
+   branch ({ top, sha, def, head }); at(p), where a real path of the project lies in the copy. */
+/* A project's repos, each as the folder a copy lists it from: its folder, a home that is its own repo, a code repo
+   routed elsewhere, every "repo" the routing block names (code.repo nested too); a project folder inside a larger repo
+   gives that repo's files under its own folder only. { where, src, froms, routedIn }; throws where a path lies in no repo. */
+function reposOf(label) {
   const P = require('../snapshot/projects.cjs');
   const where = P.layout(null, label);
   if (where.error) throw new Error(where.error);
   const src = P.repoDirOf(where.projectDir) || where.projectDir;
-  const root = into || path.join(TRIAL, standing().branch.replace(/[^\w.-]+/g, '-'));
-  const dest = path.join(root, path.basename(src));
-  // where each repo lands: one inside the project's folder at its place there, one outside it under _repos/<label>/, so
-  // two projects' repos of one name never land on each other
-  const landing = (top) => (inside(src, top) ? path.join(dest, path.relative(real(src), real(top))) : path.join(root, '_repos', label, path.basename(top)));
   // every "repo" the routing block names, nested ones included (code.repo): each is copied and pointed at its copy, never
   // left at the real checkout (2026-12-09: a project whose code repo is its own folder kept code.repo at the real one)
-  const home = (p) => (typeof p === 'string' && /^~(?=$|\/)/.test(p) ? path.join(require('node:os').homedir(), p.slice(1)) : p);
-  const ROUTING = /(```json snapshot-routing\s*\n)([\s\S]*?)(\n```)/;
   const routed = [];
   { const m = ROUTING.exec(fs.readFileSync(where.doc, 'utf8')); let json = null; try { json = m && JSON.parse(m[2]); } catch { /* read by layout already */ }
-    const walk = (o) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'repo' && typeof v === 'string' && path.isAbsolute(home(v))) routed.push(home(v)); else walk(v); } };
+    const walk = (o) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'repo' && typeof v === 'string' && path.isAbsolute(homeOf(v))) routed.push(homeOf(v)); else walk(v); } };
     walk(json); }
-  const tops = new Map();
+  const froms = [];
   for (const p of [src, ...pathsOf(where), ...routed]) {
     let at = p; while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
     const t = git(fs.statSync(at).isDirectory() ? at : path.dirname(at), 'rev-parse', '--show-toplevel');
     if (t.status !== 0) throw new Error(`${p} is in no git repo: a copy takes tracked files only, and this has none to take`);
     // (listed from the project's folder where the repo holds it: its files only, not its neighbours')
     const top = real(t.stdout.trim()), from = top !== real(src) && inside(top, src) && inside(src, p) ? real(src) : top;
-    if (!tops.has(from)) tops.set(from, landing(from));
+    if (!froms.includes(from)) froms.push(from);
   }
+  return { where, src, froms };
+}
+/* The project's repos a land would judge at their default branch's tip (judgedAt, each non-null), [] where every one is
+   on its default branch or its repos cannot be read (judged in place, as before). */
+function offDefault(label) {
+  try { return reposOf(label).froms.map(judgedAt).filter(Boolean); } catch { return []; }
+}
+// (`~` and `~/…` as projects.cjs reads them: the routing's repo is often written so)
+const homeOf = (p) => (typeof p === 'string' && /^~(?=$|\/)/.test(p) ? path.join(os.homedir(), p.slice(1)) : p);
+const ROUTING = /(```json snapshot-routing\s*\n)([\s\S]*?)(\n```)/;
+
+function copy(label, { into = null, judged = false } = {}) {
+  const { where, src, froms } = reposOf(label);
+  const root = into || path.join(TRIAL, standing().branch.replace(/[^\w.-]+/g, '-'));
+  const dest = path.join(root, path.basename(src));
+  // where each repo lands: one inside the project's folder at its place there, one outside it under _repos/<label>/, so
+  // two projects' repos of one name never land on each other
+  const landing = (top) => (inside(src, top) ? path.join(dest, path.relative(real(src), real(top))) : path.join(root, '_repos', label, path.basename(top)));
+  const tops = new Map(froms.map((f) => [f, landing(f)]));
   fs.rmSync(dest, { recursive: true, force: true });
+  const taken = [];
   for (const [top, to] of tops) {
     if (to !== dest && !inside(dest, to)) fs.rmSync(to, { recursive: true, force: true });
+    const j = judged && judgedAt(top);
+    if (j) {
+      // (the folder's own tree at the default branch's tip: its files only, as ls-files lists them from it)
+      const sub = path.relative(j.top, top).split(path.sep).join('/');
+      const tar = `${to}.judged.tar`;
+      fs.mkdirSync(to, { recursive: true });
+      const a = spawnSync('git', ['-C', j.top, 'archive', `--output=${tar}`, sub ? `${j.sha}:${sub}` : `${j.sha}^{tree}`], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
+      if (a.status !== 0) { fs.rmSync(tar, { force: true }); throw new Error(`could not take ${top} at its default branch ${j.def} (${j.sha.slice(0, 8)}), its checkout being on ${j.head}: ${(a.stderr || '').trim().split('\n').pop() || `git exited ${a.status}`}`); }
+      const x = spawnSync('tar', ['-xf', tar, '-C', to], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
+      fs.rmSync(tar, { force: true });
+      if (x.status !== 0) throw new Error(`could not unpack ${top} at ${j.def}: ${(x.stderr || '').trim()}`);
+      taken.push(j);
+      continue;
+    }
     const files = git(top, 'ls-files', '-z');
     if (files.status !== 0) throw new Error(`could not list ${top}'s tracked files (${files.error ? files.error.message : `git exited ${files.status}`}): a part copy would stand in for the project`);
     for (const f of files.stdout.split('\0').filter(Boolean)) {
@@ -293,16 +362,17 @@ function copy(label, { into = null } = {}) {
   const md = fs.readFileSync(doc, 'utf8');
   fs.writeFileSync(doc, md.replace(ROUTING, (all, a, body, z) => a + body.replace(/("repo"\s*:\s*)("(?:[^"\\]|\\.)*")/g, (k0, k, v) => {
     // (`~` and `~/…` as projects.cjs reads them: the routing's repo is often written so)
-    const at = home(JSON.parse(v));
+    const at = homeOf(JSON.parse(v));
     if (!path.isAbsolute(at)) return k0;
     const top = [...tops.keys()].find((t) => inside(t, at));
     if (!top) throw new Error(`the copy of ${label} would still route to ${at}, a real checkout: refused`);
     return `${k}${JSON.stringify(path.join(tops.get(top), path.relative(top, real(at))))}`;
   }) + z));
-  return { root, dest };
+  const at = (p) => { const top = [...tops.keys()].find((t) => inside(t, p)); return top ? path.join(tops.get(top), path.relative(top, real(p))) : null; };
+  return { root, dest, judged: taken, at };
 }
 
-module.exports = { refuseProjectWrite, projectWriteRefusal, refuseLabelWrite, labelRefusal, standing, newRun, copy, real, underTemp, DEFAULT_ROOT };
+module.exports = { refuseProjectWrite, projectWriteRefusal, refuseLabelWrite, labelRefusal, standing, newRun, copy, judgedAt, judgedNote, judgedRead, offDefault, real, underTemp, DEFAULT_ROOT };
 
 if (require.main === module) {
   const [cmd, label] = process.argv.slice(2);

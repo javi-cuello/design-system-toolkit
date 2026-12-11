@@ -20,7 +20,8 @@
  * the self legs' code (READER: eval.mjs's and from-code.mjs's import closure and the house settings they read, by git
  * blob id) is its base's, nothing can move and nothing runs; the browser leg is left out of the legs read unless its own
  * code (BROWSER_READER) moved. Otherwise the project is copied into the temp folder
- * (trial.cjs copy: a land writes nothing into a project's tree), its accepted components read on the legs it accepted and
+ * (trial.cjs copy: a land writes nothing into a project's tree; as a land judges it, judgedAt: a repo a session left off
+ * its default branch taken at that branch's tip, and what it accepted read there, said in a line), its accepted components read on the legs it accepted and
  * measured by the working tree's eval.mjs, and the same done by the base's own eval.mjs (its tools and standards taken
  * out once with git archive, on a copy of its own). Each side's counts are cached by its reader code, what the
  * project gives it (every file of the copy but its readings, and what it accepted) and the Chrome major (countsKey), so
@@ -70,8 +71,11 @@ const legOf = (key) => LEGS.find((l) => key === l || key.startsWith(`${l} `));
 
 /* What a project accepted on the self, second and browser legs: every count of theirs accepted.json holds (eval.mjs counts()'s
    keys), the legs with rows, their components, and the file's hash; null where it holds none on either. */
-export function acceptedOf(home) {
-  let raw, a; try { raw = fs.readFileSync(acceptedFile(home)); a = JSON.parse(raw); } catch { return null; }
+export function acceptedOf(home, { inPlace = false } = {}) {
+  // (as a land judges the project, trial.cjs judgedRead: its default branch's where a session left it on another;
+  // inPlace, the checkout's own, for a warning read against the checkout)
+  let raw, a; try { raw = inPlace ? fs.readFileSync(acceptedFile(home)) : req('../shared/trial.cjs').judgedRead(acceptedFile(home)); a = raw && JSON.parse(raw); } catch { return null; }
+  if (!a || typeof a !== 'object') return null;
   // (a leg is accepted by any count of its own, a component by any count it is held to: one under `self predicted`
   // alone is read too)
   const accepted = Object.fromEntries(Object.entries(a).filter(([k, cs]) => legOf(k) && cs && typeof cs === 'object' && Object.keys(cs).length));
@@ -266,7 +270,10 @@ const underRoot = (root, f) => {
    it, or one of its components, could not be judged, so the gate is a skip at best). */
 async function judgeProject({ root, label, name, acc, excused }, { base, baseCode, headCode, baseTools, work, limit }) {
   const lines = [], t = Date.now(), dir = path.join(work, sha(`${root}\0${label}`).slice(0, 12)), headRoot = path.join(dir, 'head'), baseRoot = path.join(dir, 'base');
-  const copyInto = (into) => { try { underRoot(root, () => req('../shared/trial.cjs').copy(label, { into })); return null; } catch (e) { return `skip: ${name}: it cannot be copied to read (${sentence(e.message)})`; } };
+  // (each copy as a land judges the project, trial.cjs judgedAt: a repo a session left off its default branch is taken at
+  // that branch's tip, said once)
+  const T = req('../shared/trial.cjs');
+  const copyInto = (into) => { try { const c = underRoot(root, () => T.copy(label, { into, judged: true })); if (into === headRoot) for (const j of c.judged) lines.push(`${name}: ${T.judgedNote(j)}`); return null; } catch (e) { return `skip: ${name}: it cannot be copied to read (${sentence(e.message)})`; } };
   // (its copies gone once judged: a library's previews run to hundreds of megabytes)
   try { return await judgeCopied(); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   async function judgeCopied() {
@@ -445,7 +452,7 @@ export function staleAccepted({ say = console.log } = {}) {
     if (!fs.existsSync(root)) continue;
     underRoot(root, () => {
       for (const h of projects.homes()) {
-        const acc = acceptedOf(h.home);
+        const acc = acceptedOf(h.home, { inPlace: true });
         const comps = acc && acc.legs.includes('browser') ? Object.keys(acc.accepted.browser || {}).sort() : [];
         if (!comps.length) continue;
         const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'stale-accepted-')), 'outcomes.json');
