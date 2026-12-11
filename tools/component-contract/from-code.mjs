@@ -51,7 +51,7 @@ import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
-import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
+import { ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID } from './to-markup.mjs';
 import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
@@ -4128,12 +4128,19 @@ async function main() {
   const official = new Map(officialContracts(req('../snapshot/projects.cjs').layout(null, label)).map((x) => [x.folder, x.contract]));
   // the library's own settings, the ones to-code and to-markup write its sheet under (its pointer states' pseudo-classes:
   // which outline is a focus ring, and which design value a forced state is)
-  const settings = librarySettings(req('../snapshot/projects.cjs').layout(null, label).paths.components)(name);
+  let settings = librarySettings(req('../snapshot/projects.cjs').layout(null, label).paths.components)(name);
   // (the names its token build writes per collection: a token read from one of them says which, heldBy)
   const prefixed = new Set((settings && settings.prefixedTokens) || []);
   // a component only in code has no Figma contract: nothing to pair its elements with or compare it to
   const figmaContract = codeOnly ? null : official.get(name);
   if (!codeOnly && !figmaContract) { console.error(`from-code: ${name} has no contract: snapshot the library first`); process.exit(2); }
+  // (a project's own code is read under the settings its sheet was written under: a ring its markup holds no element for
+  // is its box's outline there, to-code ringSettings; the toolkit's own page, self and second, holds the element)
+  if (!self && figmaContract) {
+    const where = req('../snapshot/projects.cjs').layout(null, label), naming = ((where.repo && req('../shared/repo-config.cjs').repoConfig(where.repo, 'from-code').styles) || {}).naming;
+    const library = Object.fromEntries([...official].map(([f, x]) => [x.component, { ...x, folder: x.folder || f }]));
+    settings = ringSettings(settings, { dir: where.paths.components, folder: name, contract: figmaContract, naming, library });
+  }
   const t0 = Date.now();
   // which element is which Figma element: the mapping's, where it states them, else the pairing rule's
   let m = { ...L.m, elements: await L.elements(figmaContract) };

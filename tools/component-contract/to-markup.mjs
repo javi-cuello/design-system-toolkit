@@ -41,7 +41,8 @@ const require = createRequire(import.meta.url);
 const opened = (c, library) => (library && Object.keys(library).length ? openForeign(c, library) : c);
 const MODES = require('../tokens/modes.cjs');
 const { atProps, asPlaced, placedAs, placedMatch, wholeIn } = require('./derive.cjs');
-export const BANNER = "Generated from the component's contract by the toolkit's to-markup. A gap marked frontend-build: is that skill's to fill; once filled, take this line out and the file is the project's.";
+export { MARKUP_BANNER as BANNER } from './to-code.mjs';
+import { MARKUP_BANNER as BANNER } from './to-code.mjs';
 export const FRAMEWORKS = ['react', 'web-components', 'kirby'];
 // the naming each framework's markup is written to: a React root is the native element, a class its hook; a web
 // component is a custom element, its parts by data-part

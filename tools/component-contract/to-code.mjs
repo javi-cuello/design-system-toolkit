@@ -20,6 +20,9 @@
  * Names: `styles.naming` there — `{ kind: 'class', prefix, part }` gives `.ds-chip` and `.ds-chip__label`,
  * `{ kind: 'element', prefix }` gives `ds-chip` and `[data-part="label"]` — and the token build's for tokens
  * (`tools/tokens/names.mjs`, the text style's fields from build-tokens' `textStyleFields`).
+ * A focus ring code cannot paint as its box's outline (ringCovered) is drawn as an element of its own only for markup
+ * that holds it: to-markup's (its banner in `<folder>.tsx|jsx|js|php`) or one whose `parity.mjs` names the ring's hook;
+ * for markup written by hand it stays the box's outline (S2 F23).
  *
  * A prop value is an attribute on the root (`data-tone="info"` with class naming, `tone="info"` with element naming,
  * `data-size` there too where the name is an HTML attribute's: tools/shared/prop-attr.mjs,
@@ -48,6 +51,9 @@ const require = createRequire(import.meta.url);
 const BANNER = "Generated from the component's contract by the toolkit's to-code. Do not edit: change Figma, snapshot, and this regenerates.";
 // a draft's sheet is not one of the generated set: no check holds it and no write removes it, and once its component
 // is in the snapshot the generated sheet is written over it
+/* to-markup's banner, owned here so the sheet's command can tell the toolkit's markup from a project's own without
+   importing to-markup, which imports this module (to-markup re-exports it as its BANNER). */
+export const MARKUP_BANNER = "Generated from the component's contract by the toolkit's to-markup. A gap marked frontend-build: is that skill's to fill; once filled, take this line out and the file is the project's.";
 const DRAFT = "Written by the toolkit's to-code from a draft contract. Once the component is in the snapshot, to-code generates this file over it.";
 // a prop's key as its words (showIcon → show-icon) and as its attribute: one rule, parity's -attr check's too
 const words = attrWords;
@@ -912,7 +918,11 @@ function ringBox(e, P, ring) {
    form holds its order unstated (to-figma roundTrip's ringUnplaced, by ringOver on both sides). Only the combinations that
    draw a focus state are walked; memoised per contract and settings. Tested by test-to-code.mjs. */
 const COVERED = new WeakMap();
+const UNCOVERED = Object.freeze(new Set());
 export function ringCovered(c, t = HOUSE) {
+  // (a sheet for markup that holds no ring element, a project's own written by hand (the command's ringElements): there
+  // the layer would be drawn on nothing and the box's outline turned off, so no ring shows; the outline stays the ring)
+  if (t && t.ringElements === false) return UNCOVERED;
   if (!COVERED.has(c)) COVERED.set(c, new WeakMap());
   const memo = COVERED.get(c), key = t || HOUSE;
   if (memo.has(key)) return memo.get(key);
@@ -2401,6 +2411,30 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   return lines.join('\n');
 }
 
+/* The settings a sheet for a project's markup is written, and its code read, under. A ring code cannot paint as its box's
+   outline (ringCovered) is drawn as an element of its own only where the markup holds that element: the toolkit's own
+   (to-markup's banner in `<folder>.tsx|jsx|js|php`, or a draft where the repo names a framework, which to-markup then
+   writes), or a project's whose markup files or parity mapping carry the ring part's hook. Markup written by hand holds
+   none, and a sheet that turned its box's outline off for an element that is not there shows no focus ring at all (S2
+   F23, 2026-12-11: a project's icon button, 432 parity rows of a ring at 0px): there `ringElements: false`, and every
+   ring stays the box's outline. One owner for to-code's command and from-code's reading of a project's code. Tested by
+   test-to-code.mjs. */
+export function ringSettings(settings, { dir, folder, contract, naming, library = {}, draft = false, framework = null }) {
+  const c = Object.keys(library || {}).length ? openForeign(contract, library) : contract;
+  const covered = ringCovered(c, settings);
+  if (!covered.size || (draft && framework)) return settings;
+  const off = { ...settings, ringElements: false }, own = dir && path.join(dir, folder);
+  if (!own || !fs.existsSync(own)) return off;
+  const files = fs.readdirSync(own).filter((x) => /\.(tsx|jsx|js|php|mjs)$/.test(x) && !/\.(stories|test)\./.test(x)).map((x) => fs.readFileSync(path.join(own, x), 'utf8'));
+  if (files.some((x) => x.includes(MARKUP_BANNER))) return settings;
+  // (read as text, never run, its comments out and its quotes one kind: a selector JSON wrote escaped is the same
+  // selector; the hook a whole word, a class name or a data-part value)
+  const text = files.map((x) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\\/g, '').replace(/'/g, '"')).join('\n');
+  const n = namer(folder, naming), esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hook = (id) => (n.element ? new RegExp(`data-part"?\\s*[:=]\\s*"${esc(partSeg(c, id))}"`) : new RegExp(`(?<![\\w-])${esc(n.part(partSeg(c, id)).slice(1))}(?![\\w-])`));
+  return [...covered].every((id) => hook(id).test(text)) ? settings : off;
+}
+
 /* ── the command ─────────────────────────────────────────────────────── */
 
 const isMain = (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url));
@@ -2450,10 +2484,11 @@ if (isMain) {
   for (const f of folders) {
     // (a draft, read by no loader, under the settings of the folder the store would give it)
     const c = draft ? PROJECTS.recordSettings(draft, settingsOf(f)) : of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f);
-    const { rules } = rulesOf(c, mains, settingsOf(f));
-    const off = selfCheck(c, rules, mains, settingsOf(f));
+    const s = ringSettings(settingsOf(f), { dir, folder: f, contract: c, naming: styles.naming, library, draft: !!draft, framework: config.framework });
+    const { rules } = rulesOf(c, mains, s);
+    const off = selfCheck(c, rules, mains, s);
     if (off.length) { broken++; console.error(`to-code: ${f}: ${off.length} declaration(s) the stylesheet does not rebuild, first ${JSON.stringify(off[0])}`); }
-    const { css, missing: unnamed } = sheetAndGaps(c, f, { naming: styles.naming, layer: styles.componentsLayer || 'components', settings: settingsOf(f), library, settingsOf });
+    const { css, missing: unnamed } = sheetAndGaps(c, f, { naming: styles.naming, layer: styles.componentsLayer || 'components', settings: s, library, settingsOf });
     // a token the build writes per collection that the stored spec gives none for: written invalid, said, and the run fails
     if (unnamed.size) { broken++; for (const line of missingSaid(f, unnamed)) console.error(`to-code: ${line}`); }
     files.set(`${f}.css`, draft ? css.replace(BANNER, DRAFT) : css);

@@ -965,6 +965,51 @@ else if (!sampled) console.log(`skip: none of the ${stored} stored contracts is 
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 }
 
+// a ring code draws as an element of its own (ringCovered) only where the markup the sheet serves holds that element: the
+// toolkit's own (to-markup's banner) or a project's whose parity mapping names the ring's hook. Markup written by hand
+// holds none, and there the sheet turned the box's outline off for an element that is not there: no focus ring at all,
+// 432 parity rows of a project's ring at 0px (S2 F23, 2026-12-11). There the ring stays the box's outline
+{
+  const { execFileSync } = await import('node:child_process');
+  const os = await import('node:os');
+  const { MARKUP_BANNER } = await import('./to-code.mjs');
+  const state = { type: 'enum', values: ['default', 'focus'], default: 'default', role: 'interaction', pointer: ['focus'], figma: 'State' };
+  const btn = { contract: 1, component: 'Ring btn', props: { state }, anatomy: {
+      root: { kind: 'container', layout: { direction: 'column', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 'hug', height: 'hug' },
+      container: { kind: 'container', parent: 'root', order: 1, width: 'hug', height: 'hug', radius: 16, background: 'Fill', shadow: 'Elevation/raised', layout: { direction: 'row', gap: 0, padding: { top: 16, end: 16, bottom: 16, start: 16 } } } },
+    variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, radius: 20, border: { color: 'Focus', width: 2 }, shape: 'rectangle', order: 0 } } }] };
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'to-code-ring-'));
+  try {
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    const own = path.join(repo, 'components', 'ring-btn');
+    fs.mkdirSync(own, { recursive: true });
+    fs.writeFileSync(path.join(own, 'contract.json'), JSON.stringify(btn));
+    const sheet = () => { execFileSync(process.execPath, [new URL('./to-code.mjs', import.meta.url).pathname, '--repo', repo], { stdio: 'pipe' }); return fs.readFileSync(path.join(repo, 'styles', 'ring-btn.css'), 'utf8'); };
+    const outlined = (css) => /\.ds-ring-btn:where\([^{]*focus-visible[^{]*\{[^}]*outline: [^;]*solid/.test(css) && !/outline: 0;/.test(css) && !/__focus-ring \{/.test(css);
+    const element = (css) => /outline: 0;/.test(css) && /__focus-ring \{/.test(css);
+    fs.writeFileSync(path.join(own, 'ring-btn.tsx'), 'export const RingBtn = () => <button className="ds-ring-btn"><span className="ds-ring-btn__container" /></button>;\n');
+    const hand = sheet();
+    ok('a covered ring under markup written by hand, which holds no ring element, stays its box\'s outline: no outline turned off', outlined(hand));
+    fs.writeFileSync(path.join(own, 'parity.mjs'), "export const parity = { root: '.ds-ring-btn', layers: { 'Focus ring': '.ds-ring-btn' } };\nexport default parity;\n");
+    ok('…and a parity mapping that names the ring by its box keeps it the outline', outlined(sheet()));
+    fs.writeFileSync(path.join(own, 'parity.mjs'), "export const parity = { root: '.ds-ring-btn', layers: { 'Focus ring': '.ds-ring-btn__focus-ring' } };\nexport default parity;\n");
+    ok('a project mapping that names the ring part\'s hook holds the element: the ring is drawn as one, the box\'s outline off', element(sheet()));
+    fs.rmSync(path.join(own, 'parity.mjs'));
+    fs.writeFileSync(path.join(own, 'ring-btn.tsx'), `/* ${MARKUP_BANNER} */\nexport const RingBtn = () => null;\n`);
+    ok('the toolkit\'s own markup (to-markup\'s banner) holds the element: the ring is drawn as one', element(sheet()));
+    // (the one decision, ringSettings, which from-code's reading of a project's code takes too: review, 2026-12-11)
+    const { ringSettings } = await import('./to-code.mjs');
+    const held = (files, o = {}) => { fs.rmSync(own, { recursive: true, force: true }); fs.mkdirSync(own, { recursive: true }); for (const [f, x] of Object.entries(files)) fs.writeFileSync(path.join(own, f), x); return ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'ring-btn', contract: btn, naming: { kind: 'class', prefix: 'ds-', part: '__' }, ...o }).ringElements !== false; };
+    const el = { kind: 'element', prefix: 'ds-' };
+    ok('…markup written by hand that carries the ring part\'s class holds the element', held({ 'ring-btn.tsx': 'x = <span className="ds-ring-btn__focus-ring" />;' }) && !held({ 'ring-btn.tsx': 'x = <span className="ds-ring-btn__focus-ring-glow" />;' }) && !held({ 'ring-btn.tsx': 'x = <span className="my-ds-ring-btn__focus-ring" />;' }));
+    ok('…a mapping as to-markup writes it for element naming, its quotes escaped by JSON, names the hook; written by hand with single quotes too',
+      held({ 'parity.mjs': 'export const parity = {"layers": {"Focus ring": "ds-ring-btn > [data-part=\\"focus-ring\\"]"}};' }, { naming: el })
+      && held({ 'ring-btn.js': "h('span', { 'data-part': 'focus-ring' })" }, { naming: el }) && !held({ 'ring-btn.js': "h('span', { 'data-part': 'focus-ring-x' })" }, { naming: el }));
+    ok('…a hook named only in a comment holds nothing', !held({ 'ring-btn.tsx': '/* no .ds-ring-btn__focus-ring here */\n// nor ds-ring-btn__focus-ring\nexport const B = 1;' }));
+    ok('…a draft where the repo names a framework is drawn for the markup to-markup writes next; one where it names none is not', held({}, { draft: true, framework: 'react' }) && !held({}, { draft: true }));
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+}
+
 /* The states and the disabled axis are read through the settings (§C F), never by the house's words. */
 {
   const own = { ...HOUSE, pseudoClasses: { Hovered: ':hover', Pressed: ':active' }, disabledAxis: 'Inactive' };
