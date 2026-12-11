@@ -334,31 +334,33 @@ const bareShell = (cmd) => String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\
    assignments aside) one that writes nothing, and no redirect but to /dev/null or a stream. Unknown is a write.
    (Report 42e49d14: a read-only call's window credited the session with another session's writes, three turns
    blocked asking it to commit them.) */
-const READS = /^(ls|cat|head|tail|wc|grep|egrep|fgrep|echo|printf|pwd|true|test|\[|stat|file|du|df|which|type|date|cut|tr|diff|cmp|basename|dirname|realpath|readlink|column|nl|fold|tac|less|more)$/;
-const GIT_READS = /^(status|diff|log|show|fetch|rev-parse|rev-list|branch|cherry|merge-base|ls-files|ls-tree|cat-file|blame|grep|describe|shortlog|remote|config|for-each-ref|show-ref|name-rev|whatchanged|reflog)$/;
+const READS = /^(ls|cat|head|tail|wc|grep|egrep|fgrep|echo|printf|pwd|true|test|stat|du|df|which|date|cut|tr|diff|cmp|basename|dirname|realpath|readlink|column|nl|fold|tac)$/;
+const GIT_READS = /^(status|diff|log|show|fetch|rev-parse|rev-list|cherry|merge-base|ls-files|ls-tree|cat-file|blame|describe|shortlog|for-each-ref|show-ref|name-rev)$/;
+/* A word the shell takes as it is: plain characters, or a quoted literal holding nothing the shell expands. */
+const PLAIN = /^(?:[A-Za-z0-9_./:@%+,=~^-]+|'[^'\n]*'|"[^"$`\\!\n]*")+$/;
 export function readOnlyShell(cmd) {
-  const raw = String(cmd || '');
-  // (what quotes hide is read on the raw command: a substitution in double quotes runs, an escaped quote pairs the
-  // wrong quotes; a sed or awk script is quoted, so only a sed that prints lines is a read, and awk never)
-  if (/\$\(|`|<\(|\\["']/.test(raw)) return false;
-  const bare = bareShell(raw);
-  if (/>(?!\s*&|\s*\/dev\/null(\s|$))/.test(bare.replace(/\d?>&\d/g, ''))) return false;
-  for (const part of bare.split(/\n|;|&&|\|\||\||&/)) {
-    const words = part.trim().split(/\s+/).filter((w) => w && !/^\w+=/.test(w));
-    if (!words.length || words[0] === 'cd') continue;
+  // (a strict plain form, not a model of the shell: words, simple quoted literals, pipes, && || ; and a stream sent to
+  // /dev/null; anything else, a comment, a heredoc, an expansion, a glob, a subshell, a function, a prefix assignment,
+  // another redirect, is read as a write. Report 42e49d14, two reviews: every regex model of the shell had a gap)
+  const raw = String(cmd || '').replace(/\s+\d?>\s*\/dev\/null(?=\s|$)|\s+2>&1(?=\s|$)/g, ' ');
+  for (const part of raw.split(/\s*(?:&&|\|\||;|\||\n)\s*/)) {
+    if (!part.trim()) continue;
+    const words = part.trim().match(/(?:'[^']*'|"[^"]*"|[^\s'"])+/g) || [];
+    if (!words.every((w) => PLAIN.test(w))) return false;
     const [c, ...rest] = words;
+    if (c === 'cd') continue;
     if (c === 'git') {
-      if (rest.includes('-c') || rest.some((w) => /^--(output|ext-diff)/.test(w))) return false;
-      const sub = rest.find((w, i) => !w.startsWith('-') && rest[i - 1] !== '-C');
-      if (!GIT_READS.test(sub || '') || (sub === 'branch' && rest.some((w) => /^-[dDmMcCf]$|^--(delete|move|copy|set-upstream|force)/.test(w))) || (sub === 'config' && !rest.some((w) => /^--(get|list|get-all)/.test(w))) || (sub === 'remote' && rest.some((w) => /^(add|remove|rm|rename|set-url|prune|update)$/.test(w))) || (sub === 'reflog' && rest.some((w) => /^(expire|delete)$/.test(w)))) return false;
+      // (only -C before the subcommand: every other global option can name another tree, run a command, or hide the subcommand)
+      let k = 0;
+      while (rest[k] === '-C') k += 2;
+      const sub = rest[k], args = rest.slice(k + 1);
+      if (!GIT_READS.test(sub || '') || args.some((w) => /^(-O|--open-files-in-pager|--output|--ext-diff|--config-env|--exec|--upload-pack|--receive-pack)/.test(w.replace(/^['"]/, '')))) return false;
       continue;
     }
-    if (c === 'sed') continue; // (judged below, on the raw command, where its script is)
-    if (c === 'find') { if (rest.some((w) => /^-(delete|exec|execdir|ok|okdir|fprint|fprintf|fprint0|fls)$/.test(w))) return false; continue; }
+    if (c === 'sed') { if (!(rest[0] === '-n' && /^(['"]?)\d+(,\d+)?p\1$/.test(rest[1] || '') && rest.slice(2).every((w) => !w.startsWith('-')))) return false; continue; }
+    if (c === 'find') { if (rest.some((w) => !/^-(name|iname|path|type|maxdepth|mindepth|newer|mtime|size|not|o|a|print)$/.test(w) && w.startsWith('-'))) return false; continue; }
     if (!READS.test(c)) return false;
   }
-  // (a sed is a read only as `sed -n '<lines>p'`: any other script may write with w, or edit in place)
-  for (const m of raw.matchAll(/(^|[\s;&|(])sed\s+([^;&|\n]*)/g)) if (!/^-n\s+(['"]?)[\d,$]+p\1(\s|$)/.test(m[2].trim())) return false;
   return true;
 }
 const shellDir = (bare, cwd) => path.resolve(cwd, expandHome((bare.match(/^\s*cd\s+([^\s;&|]+)\s*&&/) || [])[1] || '.'));
@@ -745,6 +747,9 @@ function record(st, line, repos, sub) {
       if (r.type !== 'tool_result') continue;
       // a call that failed or was refused changed nothing: take back what it added
       if (r.is_error && st.counted[r.tool_use_id]) uncount(st, r.tool_use_id);
+      // (a job refused never runs; one the tool moved to the background runs on, as if asked to)
+      if (r.is_error && st.bg) st.bg = st.bg.filter((id) => id !== r.tool_use_id);
+      if (!r.is_error && /running in background with ID/i.test(typeof r.content === 'string' ? r.content : JSON.stringify(r.content || '')) && !(st.bg ||= []).includes(r.tool_use_id)) st.bg.push(r.tool_use_id);
       const sh = st.shell[r.tool_use_id];
       // a subagent's call that ended before the session's last review is that review's
       // (a call that only reads wrote nothing: files changed in its window are another writer's)
@@ -771,6 +776,8 @@ function record(st, line, repos, sub) {
     return;
   }
   if (rec.type !== 'assistant' || !Array.isArray(content)) return;
+  // (this message's background shell jobs first: a read beside one in the same message is not read-only)
+  if (rec.type === 'assistant' && Array.isArray(content)) for (const c of content) if (c.type === 'tool_use' && c.name === 'Bash' && c.id && c.input?.run_in_background) (st.bg ||= []).push(c.id);
   for (const c of content) {
     if (c.type !== 'tool_use' || st.denied.includes(c.id)) continue;
     // a subagent's own reviews are not the session's; its edits are
@@ -800,7 +807,7 @@ function record(st, line, repos, sub) {
     // (a call that only reads, while none of this session's background shell jobs runs: one polling a background build
     // still credits what the build writes, as before)
     if (c.name === 'Bash' && c.id) st.shell[c.id] = { start: Date.parse(rec.timestamp) || Date.now(), dir: shellDir(bareShell(c.input?.command), rec.cwd || process.cwd()), sub, ...(!st.bg?.length && readOnlyShell(c.input?.command) && { ro: true }) };
-    if (c.name === 'Bash' && c.id && c.input?.run_in_background) (st.bg ||= []).push(c.id);
+
     if (c.id && st.counted[c.id]) continue; // counted when the plan gate saw it pending
     // a subagent's edit the session's review already covered (one in a worktree is judged by its tree: the review may not have named it)
     if (sub && st.reviewedAt && rec.timestamp && rec.timestamp < st.reviewedAt && !writes(c, rec.cwd || process.cwd()).some((f) => agentsDir(st, f, repos))) continue;
