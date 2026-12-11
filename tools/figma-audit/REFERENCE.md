@@ -263,8 +263,10 @@ case — a `--data` naming a missing `<fileKey>.json` still starts), and
 actually have. With no service running it passes on nothing, so its verdicts
 are held by `test-check-services.mjs`, fed a list in place of the process
 table (`judge`): healthy, none running, the supervisor's duplicate pair, a
-process older than its source, `--data` pinned to a record, and a path no
-project claims. With `--heal` (run by `bin/land` before queuing, outside the
+process older than its source, `--data` pinned to a record, a path no
+project claims, and a service of a project whose layout does not read (its
+context document broken), which is that project's own and warned, never a
+failure (`claims`). With `--heal` (run by `bin/land` before queuing, outside the
 measuring lock; `bin/check` only judges), a process older than its source is
 first asked to restart (`POST /restart-when-idle`, `heal`) and waited for up
 to two minutes, since a

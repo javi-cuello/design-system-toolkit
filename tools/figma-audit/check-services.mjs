@@ -17,7 +17,8 @@
  *
  * This compares what is RUNNING against what the contract says each project's
  * records are. Services are optional: none running is not a failure. One
- * running against a path no project claims is.
+ * running against a path no project claims is; one of a project whose layout
+ * does not read is that project's, warned.
  */
 import { statusOf, running, call } from './services.mjs';
 import { existsSync, statSync, realpathSync } from 'node:fs';
@@ -41,13 +42,13 @@ const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
  */
 // What is running against what the projects claim: `found` is running()'s list,
 // `wanted` each project's audit folder → its label, `newest` the most recently
-// changed file server.mjs binds at start ({ f, mtime }). Exported for its test,
-// which feeds it a list in place of the process table.
-export function judge(found, wanted, newest) {
+// changed file server.mjs binds at start ({ f, mtime }), `broken` each project whose layout does not read: its audit
+// folder → { label, why }. Exported for its test, which feeds it a list in place of the process table.
+export function judge(found, wanted, newest, broken = new Map()) {
   const serverChanged = newest ? newest.mtime : null;
   // One line per service: the supervisor and each child both carry a pair.
   found = [...new Map(found.map((r) => [r.data + '|' + r.port, r])).values()];
-  const bad = [], stale = [];
+  const bad = [], stale = [], warned = [];
   const seen = new Set();
   for (const r of found) {
     const label = wanted.get(r.data);
@@ -57,6 +58,10 @@ export function judge(found, wanted, newest) {
       continue;
     }
     if (label) { seen.add(label); continue; }
+    // A project that exists but whose layout does not read (its context document broken): its service is that
+    // project's to fix, warned, never a failure of the toolkit's check (2026-12-11: one project's document refused every land).
+    const own = [...broken.entries()].find(([dir]) => r.data === dir || r.data.startsWith(dir + '/'));
+    if (own) { warned.push(`${own[1].label} (port ${r.port || '?'}) serves ${r.data}, and ${own[1].label}'s layout does not read, so it is not judged: ${own[1].why}`); continue; }
     // A path inside a project's audit folder but not the folder itself: the old
     // one-record-per-project argument, or a record named for a library, which a
     // service must not be pinned to — the page chooses the library, not the flag.
@@ -65,7 +70,19 @@ export function judge(found, wanted, newest) {
       ? `${inside[1]} (port ${r.port || '?'}) serves ${r.data} — point --data at ${inside[0]}, the folder`
       : `port ${r.port || '?'} serves ${r.data}, which no project claims`);
   }
-  return { bad, seen, found, stale };
+  return { bad, seen, found, stale, warned };
+}
+
+/* What the projects claim: `wanted`, each readable project's audit folder → its label; `broken`, each project that
+   exists but whose layout does not read → { label, why }, its folder where its audit folder would be. */
+export function claims() {
+  const wanted = new Map(), broken = new Map();
+  for (const { name: label, home } of contract.homes()) {
+    const where = contract.layout(null, label);
+    if (where && !where.error && where.audit) wanted.set(resolve(where.audit), label);
+    else broken.set(resolve((where && where.audit) || join(home, 'audit')), { label, why: (where && where.error) || 'no layout' });
+  }
+  return { wanted, broken };
 }
 
 /*
@@ -149,16 +166,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const BOUND = importClosure(boundBy(SERVED));
   const newest = BOUND.map((f) => ({ f, mtime: statSync(f).mtime })).sort((a, b) => b.mtime - a.mtime)[0];
 
-  const wanted = new Map();
-  for (const { name: label } of contract.homes()) {
-    const where = contract.layout(null, label);
-    if (!where || where.error || !where.audit) continue;
-    wanted.set(resolve(where.audit), label);
-  }
+  const { wanted, broken } = claims();
 
   // a test's server (its --data in the temp folder) is not a dashboard, whichever session ran it
   const all = running();
-  const judged = judge(all.filter((r) => !r.test && !r.transient), wanted, newest);
+  const judged = judge(all.filter((r) => !r.test && !r.transient), wanted, newest, broken);
   const { seen, found } = judged;
   let bad = judged.bad.concat(strayRuns(all, { ppidOf }));
   // --heal (bin/land, before queuing, outside the lock) restarts what it can first; bin/check only judges
@@ -175,6 +187,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     bad = bad.filter((b) => !held.some((s) => s.msg === b));
   }
   // a plugin open keeps a service on the old code until it closes, by design: said, never failed
+  for (const w of judged.warned) console.log(`dashboards: warning: ${w}`);
   for (const s of held) { seen.add(s.label); console.log(`dashboards: warning: ${s.msg.replace(/; kickstart the agent$/, '')}, while a plugin is connected; it restarts itself once the plugin closes`); }
   if (bad.length) {
     console.log(`dashboards: ${bad.length} service(s) serving something the projects do not have`);

@@ -34,6 +34,30 @@ ok('--data pinned to a record inside the audit folder points at the folder', rec
 const stranger = judge([{ data: '/elsewhere/audit', port: null, started: after }], wanted, newest);
 ok('a path no project claims is a failure', stranger.bad.length === 1 && /port \? serves \/elsewhere\/audit, which no project claims/.test(stranger.bad[0]));
 
+// one project's broken context document is that project's warning, never a failure of everyone's check (a land's quick
+// check refused every toolkit land until one project fixed its document, 2026-12-11); a folder truly no one's still fails
+{
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const { claims } = await import('./check-services.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-services-claims-'));
+  const home = path.join(dir, 'gamma', 'figma-design-system');
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# gamma\n\n```json project\n{ not json\n```\n');
+  const was = process.env.TOOLKIT_PROJECTS_ROOT;
+  process.env.TOOLKIT_PROJECTS_ROOT = dir; // projects-path: a scratch root, on purpose
+  try {
+    const { wanted: w, broken } = claims();
+    const G = path.resolve(home, 'audit');
+    const r = judge([{ data: G, port: '9228', started: after }, { data: '/elsewhere/audit', port: '9', started: after }], w, newest, broken);
+    ok('a running service of a project whose context document does not read is warned, naming the project and why, never failed; a folder no project has still fails',
+      r.bad.length === 1 && /no project claims/.test(r.bad[0]) && !r.bad.some((b) => b.includes(G))
+      && r.warned.length === 1 && /^gamma \(port 9228\)/.test(r.warned[0]) && /not valid JSON/.test(r.warned[0]), JSON.stringify(r));
+  } finally {
+    if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const mixed = judge([{ data: A, port: '9231', started: after }, { data: '/elsewhere/audit', port: '9', started: after }], wanted, newest);
 ok('one bad service among good ones fails', mixed.bad.length === 1 && mixed.seen.has('alpha'));
 

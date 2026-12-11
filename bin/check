@@ -280,7 +280,10 @@ OUT=$(node tools/toolkit-check/twins.mjs 2>&1)
 s_services() {
 step "the running dashboards serve what the projects have"
 OUT=$(node tools/figma-audit/check-services.mjs 2>&1)
-[ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$OUT"
+# a project's own state (its layout unreadable, a plugin holding its service) is warned, never failed
+if [ $? -ne 0 ]; then bad "$OUT"
+elif printf '%s\n' "$OUT" | grep -q '^dashboards: warning'; then echo "warn $(took)"; printf '%s\n' "$OUT" | sed 's/^/  /'
+else ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; fi
 }
 
 # Every project's audit record against its change log's live grades (tools/figma-audit/check-breaking.mjs): warned,
