@@ -61,6 +61,7 @@ const PAGE = `<!doctype html><html data-theme="dark"><head><style>
   <input id="aw" style="outline-width: 0"><input id="ao" style="outline: 0"><div id="ad" style="width: 10px; height: 10px; border-radius: 4px"></div>
   <input id="ab" style="outline-width: 0; border: 0; border-radius: 6px"><div id="aa" style="position: relative; width: 20px; height: 20px"></div>
   <style>#aa::after { content: ""; position: absolute; inset: 0; border-radius: 4px; outline-style: auto; outline-width: 5px; }</style>
+  <div id="parabox" style="display: grid; row-gap: 8px; width: 200px"><span id="paras"><span data-paragraph>First one</span><span data-paragraph>second</span></span></div>
   <div id="wobble"></div><script>let w = 1; setInterval(() => { document.getElementById('wobble').style.width = (w++) + 'px'; }, 30);</script>
 </body></html>`;
 const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE); });
@@ -74,6 +75,10 @@ const read = (layers, opts, scope = '#one') => tab.evaluate(`${probeSource()}(${
 const one = async (selector, props, opts) => (await read({ L: { selector, props } }, opts)).k.L;
 
 try {
+  // 2026-12-11 (S2 F19): words drawn one block per paragraph (to-markup's data-paragraph) are the text's own: its words a
+  // space apart, never run together, and its lines read
+  { const p = (await read({ L: { selector: '#paras', props: ['-text', '-max-lines'] } }, {}, '#parabox')).k.L;
+    ok('a text drawn one block per paragraph reads its words a space apart and its lines', p['-text'] === 'First one second' && p['-max-lines'] != null, JSON.stringify(p)); }
   ok('an edge is a border or an inset shadow; a transparent one draws nothing',
     (await one('#edge', ['-stroke']))['-stroke'] === 'a border' && (await one('#inset', ['-stroke']))['-stroke'] === 'an inset ring' && (await one('#ghost', ['-stroke']))['-stroke'] === 'none');
   ok('a line clamp is its lines, a nowrap one line, and either is a cut with an ellipsis',

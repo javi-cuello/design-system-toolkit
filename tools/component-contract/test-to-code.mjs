@@ -276,6 +276,16 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
   ok('…a grid at every state, spaced only where the design spaces it', /display: grid;/.test(base) && !/row-gap/.test(base) && /row-gap: 0\.75rem;/.test(hover), b);
   // covers to-code: list-spacing
   ok('…its list spacing said unwritten, the snapshot recording no list', /Not written[^\n]*listSpacing[^\n]*label/.test(a) && /Not written[^\n]*listSpacing[^\n]*title/.test(b), a + b);
+  // (review: a part a pointer state takes away is hidden in the generated markup and in markup written by hand alike, the
+  // none repeated under :has, which outweighs the plain rule; an empty paragraph keeps its line, on the blocks alone)
+  const gone = toCss({ ...lozenge, props: { ...lozenge.props, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } }, variants: [{ when: { state: 'hover' }, remove: ['label'] }] }, 'para-tag', naming);
+  const goneRules = [...gone.matchAll(/([^\n{}]*hover[^\n{}]*\.para-tag__label[^\n{]*)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2]]);
+  // covers to-code: paragraph-spacing
+  ok('…a part a pointer state takes away is none for hand-written markup and for the blocks alike', goneRules.some(([sel, d]) => !/:has/.test(sel) && /display: none/.test(d)) && goneRules.some(([sel, d]) => /:has\(> \[data-paragraph\]\)/.test(sel) && /display: none/.test(d)), gone);
+  ok('…and an empty paragraph keeps its line', /:has\(> \[data-paragraph\]\) > \[data-paragraph\]:empty::before \{ content: "\\200b"; \}/.test(a), a);
+  // (review: words a pointer state changes are a span per state, which no grid of blocks holds: one run, the spacing said unwritten)
+  const worded = toCss({ ...lozenge, props: { ...lozenge.props, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } }, variants: [{ when: { state: 'hover' }, set: { 'label.content': 'Go' } }] }, 'para-tag', naming);
+  ok('…words a pointer state changes stay one run, their spacing said unwritten', !/data-paragraph|row-gap/.test(worded) && /Not written[^\n]*paragraphSpacing/.test(worded), worded);
   const plain = toCss({ ...lozenge, anatomy: { ...lozenge.anatomy, label: { ...lozenge.anatomy.label, paragraphSpacing: undefined, listSpacing: undefined } } }, 'para-tag', naming);
   ok('…and a text spaced nowhere is no grid', !/display: grid/.test(plain), plain); }
 // 2026-11-22: a text with no style, its values known (snapshot 0.82.0 on), is written as values, never a var() no token

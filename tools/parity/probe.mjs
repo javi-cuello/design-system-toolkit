@@ -110,7 +110,8 @@ export function probe(sections, opts) {
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return !!(el.value || el.placeholder);
     if (el.tagName === 'SELECT') return true;
     for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) return true;
-    return false;
+    // (or words drawn one block per paragraph, to-markup's data-paragraph)
+    return [...el.children].some((k) => k.hasAttribute('data-paragraph') && k.textContent.trim());
   };
   const CLIPS = ['hidden', 'clip', 'auto', 'scroll'];
   // per axis: `overflow-x: clip` cuts nothing vertically (hidden on one axis
@@ -170,8 +171,12 @@ export function probe(sections, opts) {
   // the boxes cannot say: no child with room, no free space.
   // A text leaf's lines, top to bottom, each as tall as its line-height:
   // the glyphs' own box widened by the half-leading on either side.
+  // an element's words, spaces collapsed; words drawn one block per paragraph (to-markup's data-paragraph) a space apart,
+  // as textContent would run them together
+  const wordsOf = (el) => ([...el.children].some((k) => k.hasAttribute('data-paragraph')) ? [...el.childNodes].map((k) => k.textContent).join(' ') : el.textContent).replace(/\s+/g, ' ').trim();
   const textLines = (el, cs) => {
-    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return null;
+    // (its own words, or its words drawn one block per paragraph, to-markup's data-paragraph)
+    if (![...el.childNodes].flatMap((n) => (n.nodeType === 1 && n.hasAttribute('data-paragraph') ? [...n.childNodes] : [n])).some((n) => n.nodeType === 3 && n.textContent.trim())) return null;
     const range = document.createRange();
     range.selectNodeContents(el);
     const rects = [...range.getClientRects()].filter((q) => q.height > 0);
@@ -348,7 +353,7 @@ export function probe(sections, opts) {
       if (pseudo) return seen && cs.content !== 'none' && cs.content !== 'normal' && cs.display !== 'none' ? 'yes' : 'no';
       return seen && paints(el) ? 'yes' : 'no';
     }
-    if (p === '-text') return el.textContent.replace(/\s+/g, ' ').trim();
+    if (p === '-text') return wordsOf(el);
     // the axis a box is mirrored on, from transform and scale (`rotate` turns
     // and never mirrors): a mirror is a matrix whose determinant is negative,
     // a horizontal one is 'x', as the design records it (`flip`); a mirror
@@ -382,7 +387,7 @@ export function probe(sections, opts) {
     const px = (v) => parseFloat(v);
     return {
       self: at.get(el), anc, w: pseudo ? px(cs.width) || b.width : b.width, h: pseudo ? px(cs.height) || b.height : b.height,
-      left: b.left + scrollX, top: b.top + scrollY, text: el.textContent.replace(/\s+/g, ' ').trim(), attrs,
+      left: b.left + scrollX, top: b.top + scrollY, text: wordsOf(el), attrs,
       pad: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px),
       rowGap: px(cs.rowGap) || 0, columnGap: px(cs.columnGap) || 0, justify: cs.justifyContent.replace(/\bflow-(start|end)\b/g, 'flex-$1'),
       radius: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(px),

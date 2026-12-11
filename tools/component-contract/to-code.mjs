@@ -94,8 +94,6 @@ export const PREFIX = /^[a-z][a-z0-9]*(-[a-z0-9]+)*-$/;
    value (code-standard rule 68): hanging-punctuation is Safari's alone (MDN browser-compat-data, 2026-12). from-code
    reads it back from the rule's condition where the browser lacks it (textTypeOf). */
 const UNDER_TEST = new Set(['hanging-punctuation']);
-/* What a text drawn one block per paragraph sets on itself (css.mjs `paragraphs`): written under :has(> [data-paragraph]). */
-const PARAGRAPHED = new Set(['display', 'row-gap']);
 export const said = (x) => String(x).replace(/\*\//g, '* /').replace(/[\r\n\u2028\u2029]+/g, ' ');
 export function namer(folder, naming = { kind: 'class', prefix: '', part: '__' }) {
   const block = `${naming.prefix || ''}${folder}`;
@@ -372,6 +370,10 @@ export function partsOf(c, t = HOUSE) {
    slot, and not an entry's input), whose every such state has a pseudo-class: any other stays to-markup's gap. Tested
    by test-to-markup.mjs. */
 const POINTER_WORDS = new WeakMap();
+/* Whether a text part is drawn one block per paragraph: rules.mjs splitsParagraphs, but for one whose words a pointer
+   state changes (pointerWordsOf: its words in a span per state, which no sheet lays out as the blocks' grid), whose
+   spacing is then said unwritten. The one decision to-markup's blocks and this sheet's grid both take. */
+export const paragraphed = (c, id, t = HOUSE) => splitsParagraphs(c, id) && !pointerWordsOf(c, t).has(id);
 export function pointerWordsOf(c, t = HOUSE) {
   const memo = POINTER_WORDS.get(c) || new Map(); POINTER_WORDS.set(c, memo);
   if (memo.has(t)) return memo.get(t);
@@ -1748,7 +1750,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // only its insides are this component's own parts)
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
-    const { decls, unread } = declarations(e, { root: id === 'root', paragraphs: splitsParagraphs(c, id), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
+    const { decls, unread } = declarations(e, { root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
@@ -2389,7 +2391,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const dis = disabledKey(c, settings);
   // (a text drawn one block per paragraph, rules.mjs splitsParagraphs: its grid and row gap only where it holds the
   // blocks, so markup written by hand, its words one run, renders as it did; :has is Baseline widely available)
-  const paragraphed = new Set(rules.flatMap((r) => Object.keys(r.parts)).filter((id) => splitsParagraphs(c, id)));
+  const blocked = new Set(rules.flatMap((r) => Object.keys(r.parts)).filter((id) => paragraphed(c, id, settings)));
   for (const r of rules) {
     // each condition weighs nothing (:where), so rules meet by source order alone, the order selfCheck replays: a
     // condition reaching a control two boxes down would otherwise outweigh an attribute and reorder the cascade
@@ -2404,7 +2406,11 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
       const tested = [], blocks = [];
       for (const [p, { v, note, knob: k }] of decls) {
         if (UNDER_TEST.has(p)) { tested.push([p, v]); continue; }
-        if (paragraphed.has(id) && PARAGRAPHED.has(p)) { blocks.push(`    ${p}: ${v};${note ? ` /* ${said(note)} */` : ''}`); continue; }
+        // (what the blocks' grid sets, under :has alone; a part taken away, display: none, in both, as the :has rule
+        // outweighs the plain one)
+        const line = `    ${p}: ${v};${note ? ` /* ${said(note)} */` : ''}`;
+        if (blocked.has(id) && ((p === 'display' && v === 'grid') || p === 'row-gap')) { blocks.push(line); continue; }
+        if (blocked.has(id) && p === 'display' && v === 'none') blocks.push(line);
         const dims = id === 'root' && p === 'opacity' && dis && r.when[dis] === true && v !== 'unset';
         dimmed ||= dims;
         // only where disabled: elsewhere the knob a holder set is the holder's dim, and its parts keep it
@@ -2415,7 +2421,10 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         own.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
       }
       if (own.length || !(tested.length || blocks.length)) lines.push(`  ${selector} {`, ...own, '  }');
-      if (blocks.length) lines.push(`  ${selector.includes(',') ? `:is(${selector})` : selector}:has(> [data-paragraph]) {`, ...blocks, '  }');
+      const paragraphs = `${selector.includes(',') ? `:is(${selector})` : selector}:has(> [data-paragraph])`;
+      if (blocks.length) lines.push(`  ${paragraphs} {`, ...blocks, '  }');
+      // (an empty paragraph keeps its line, as Figma draws one: a zero-width space in it, on the blocks alone)
+      if (blocked.has(id) && blocks.some((l) => /display: grid/.test(l))) lines.push(`  ${paragraphs} > [data-paragraph]:empty::before { content: "\\200b"; }`);
       // a property outside Baseline widely available, behind its feature test (code-standard rule 68)
       for (const [p, v] of tested) lines.push(`  @supports (${p}: ${v}) {`, `    ${selector} { ${p}: ${v}; }`, '  }');
       // an interaction state (hover, press, focus) that differs from the box before it by its fill alone: forced colours replace every fill, so the

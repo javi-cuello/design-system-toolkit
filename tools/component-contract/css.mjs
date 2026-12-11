@@ -388,12 +388,14 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   if (oneParagraph(e)) for (const k of PARAGRAPH_SPACING) take(k);
   // words drawn one block per paragraph (`paragraphs`, rules.mjs splitsParagraphs: to-markup's data-paragraph) are a grid
   // of them, the spacing its row gap, where the design spaces them (from-code reads it back off the gap, which a grid
-  // computes whatever its paragraphs); a list's spacing has no list to space, as the snapshot records no list formatting
+  // computes whatever its paragraphs); a list's spacing has no list to space: Figma exposes a text's list formatting
+  // (TextNode getRangeListOptions, TextListOptions ORDERED | UNORDERED | NONE, developers.figma.com, read 2026-12-11), but
+  // the snapshot's walk does not record it, so the contract holds no list
   else if (paragraphs) {
     put('display', 'grid');
     const g = take('paragraphSpacing');
     if (g != null) put('row-gap', len(g), literal(g));
-    if (take('listSpacing') != null) unread.push('listSpacing (no list to space: the snapshot records no list formatting)');
+    if (take('listSpacing') != null) unread.push('listSpacing (no list to space: the snapshot walk does not record a text\'s list formatting, which Figma exposes as getRangeListOptions)');
   }
   if (own) for (const [p, v] of UNSAID) if (!decls.some(([q]) => q === p)) put(p, v);
   // the alignment, start too: text-align is inherited, so one left out takes its host's (a <button> centres its

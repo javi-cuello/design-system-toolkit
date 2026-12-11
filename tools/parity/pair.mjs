@@ -234,14 +234,17 @@ export function collect(rootSel) {
   };
   const out = [];
   const indexOf = new Map(all.map((el, i) => [el, i]));
+  // (words drawn one block per paragraph, to-markup's data-paragraph: the text's own, never elements of their own)
+  const block = (x) => x.nodeType === 1 && x.hasAttribute('data-paragraph');
   for (const el of all) {
+    if (block(el)) continue;
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden') continue;
     const box = el.getBoundingClientRect();
     if (!box.width || !box.height) continue;
     const tag = el.tagName.toLowerCase();
     const inSvg = !!el.closest('svg') && tag !== 'svg';
-    const text = [...el.childNodes].filter((x) => x.nodeType === 3 && x.textContent.trim()).map((x) => x.textContent.trim()).join(' ');
+    const text = [...el.childNodes].flatMap((x) => (block(x) ? [...x.childNodes] : [x])).filter((x) => x.nodeType === 3 && x.textContent.trim()).map((x) => x.textContent.trim()).join(' ');
     let border = { 'border-width': 0, 'border-color': s.borderTopColor };
     // the side that draws it: all four for a box, one for a line (a divider's bottom border)
     const side = ['Top', 'Right', 'Bottom', 'Left'].find((x) => s[`border${x}Style`] !== 'none' && px(s[`border${x}Width`]) > 0);

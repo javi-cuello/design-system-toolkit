@@ -1851,6 +1851,11 @@ else {
   delete globalThis.document; fs.rmSync(dir, { recursive: true, force: true });
   ok('web component: a words prop on a spaced text is one block per paragraph, at every state, one paragraph one block; unspaced or its own one paragraph, one run',
     JSON.stringify(got) === JSON.stringify(['[p:a][p:b]', '[p:a][p:b]', '[p:one]', 'a\nb', 'Hi']), JSON.stringify(got));
+  // (review: words a pointer state changes stay one run; words of its own split as generated, no dead expression)
+  const worded = toElement({ ...lozenge, props: { ...lozenge.props, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } }, variants: [{ when: { state: 'hover' }, set: { 'label.content': 'Go' } }] }, 'para-tag', { naming: ELEMENT, library: {} });
+  ok('…words a pointer state changes stay one run', /data-words/.test(worded) && !/data-paragraph/.test(worded), worded);
+  const ownTwo = toElement({ ...own, anatomy: { ...own.anatomy, label: { ...own.anatomy.label, content: 'a\nb' } } }, 'para-own', { naming: ELEMENT, library: {} });
+  ok('…words of its own are split as generated, a list of literals', /\["a", "b"\]\.map\(\(p\) => h\('span', \{ 'data-paragraph': '' \}, p\)\)/.test(ownTwo) && !/String\("/.test(ownTwo), ownTwo);
   const react = toReact(lozenge, 'para-tag', { naming: CLASS, library: {}, stylesheet: '../styles/para-tag.css' });
   ok('React: the same split, each paragraph a keyed span', /\{String\(label \?\? ''\)\.split\(\/\\r\\n\|\\r\|\\n\|\\u2029\/\)\.map\(\(p, i\) => <span key=\{i\} data-paragraph="">\{p\}<\/span>\)\}/.test(react) && !/data-paragraph/.test(toReact(plain, 'para-plain', { naming: CLASS, library: {}, stylesheet: '../styles/para-plain.css' })), react);
   if (hasPhp) {

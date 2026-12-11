@@ -1490,7 +1490,7 @@
   "figma": "listSpacing; setRangeListOptions",
   "css": "<ul>/<ol> + li margin",
   "relation": "synonym",
-  "note": "Not written: the snapshot's walk records no list formatting (setRangeListOptions), so no list is drawn to space; to-code says it unwritten.",
+  "note": "Not written: Figma exposes a text's list formatting (TextNode getRangeListOptions, TextListOptions ORDERED | UNORDERED | NONE; developers.figma.com/docs/plugins/api/TextListOptions/, read 2026-12-11), but the snapshot's walk does not record it, so the contract holds no list to space; to-code says it unwritten.",
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/"
  },
  {

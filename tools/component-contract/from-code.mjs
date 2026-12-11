@@ -4562,7 +4562,8 @@ async function main() {
               })),
               // (its own root's included; none hidden, read to screen readers only, or of another instance nested in it)
               texts: [n, ...n.querySelectorAll('*')].filter((t) => {
-                if (!t.getClientRects().length || ![...t.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) return false;
+                // (words drawn one block per paragraph, to-markup's data-paragraph, are their text's: one text, never one per block)
+                if (t.hasAttribute('data-paragraph') || !t.getClientRects().length || ![...t.childNodes].some((c) => (c.nodeType === 3 && c.textContent.trim()) || (c.nodeType === 1 && c.hasAttribute('data-paragraph') && c.textContent.trim()))) return false;
                 const cs = getComputedStyle(t), r = t.getBoundingClientRect();
                 if (cs.visibility === 'hidden' || +cs.opacity === 0 || r.width <= 1 || r.height <= 1 || t.closest('[aria-hidden="true"]')) return false;
                 for (let up = t === n ? null : t; up && up !== n; up = up.parentElement) if (isRoot(up)) return false;

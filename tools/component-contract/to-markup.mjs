@@ -32,9 +32,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing } from './to-code.mjs';
+import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
-import { splitsParagraphs, PARAGRAPH_BREAK } from './rules.mjs';
+import { PARAGRAPH_BREAK } from './rules.mjs';
 import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
@@ -957,8 +957,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // (words a pointer state changes: a span of the rest's words and one of each such state's, the sheet showing the one
       // its state draws, to-code's pointerWordsOf; each state's over the rest's where its variants say nothing)
       const ws = spoken.get(id);
-      // (on a text the design spaces between paragraphs, the words one block per paragraph: rules.mjs splitsParagraphs)
-      const para = splitsParagraphs(c, id), wordsOf = (w) => (para ? { paragraphs: textOf(id, e, w) } : textOf(id, e, w));
+      // (on a text the design spaces between paragraphs, the words one block per paragraph: to-code paragraphed)
+      const para = paragraphed(c, id, settings), wordsOf = (w) => (para ? { paragraphs: textOf(id, e, w) } : textOf(id, e, w));
       out = { tag, attrs: hook(id), children: !ws ? [wordsOf(part.words)] : [['rest', part.words], ...[...ws.at].map(([v, w]) => [v, [...part.words, ...w]])].map(([v, w]) => ({ tag: 'span', attrs: [['data-words', { lit: v }], ...(v !== 'rest' ? [['hidden', { lit: true }]] : [])], children: [wordsOf(w)] })) };
       // (each state's but the rest's hidden, which the sheet shows at its state: without the sheet, the rest's words alone)
     } else {
@@ -1182,9 +1182,10 @@ const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'val
 
 /* A text's words one block per paragraph (rules.mjs PARAGRAPH_BREAK, the one splitter), as each language spells it:
    the words' expression split, each paragraph a span the sheet lays out as a block (data-paragraph). */
-const paragraphsJs = (x) => `String(${x} ?? '').split(${PARAGRAPH_BREAK})`;
-const paragraphsPhp = (x) => `preg_split(${phpStr(`/${PARAGRAPH_BREAK.source.replace(/\\u([0-9a-f]{4})/gi, '\\x{$1}')}/u`)}, (string) (${x} ?? ''))`;
-const wordsCode = (w, lang) => (w.code !== undefined ? w.code : lang.str(w.lit));
+// (words of its own split as they are generated, a list of literals)
+const paragraphsJs = (w) => (w.code !== undefined ? `String(${w.code} ?? '').split(${PARAGRAPH_BREAK})` : `[${String(w.lit).split(PARAGRAPH_BREAK).map((x) => str(x)).join(', ')}]`);
+// (a string PCRE cannot read as UTF-8 kept whole rather than dropped)
+const paragraphsPhp = (w) => (w.code !== undefined ? `(preg_split(${phpStr(`/${PARAGRAPH_BREAK.source.replace(/\\u([0-9a-f]{4})/gi, '\\x{$1}')}/u`)}, (string) (${w.code} ?? '')) ?: [(string) (${w.code} ?? '')])` : `[${String(w.lit).split(PARAGRAPH_BREAK).map((x) => phpStr(x)).join(', ')}]`);
 
 function jsxOf(item, depth) {
   const pad = '  '.repeat(depth);
@@ -1193,7 +1194,7 @@ function jsxOf(item, depth) {
   if (item.when) return `${pad}{${/\|\|/.test(item.when) ? `(${item.when})` : item.when} && (\n${jsxOf(item.node, depth + 1)}\n${pad})}`;
   if (item.code !== undefined) return `${pad}{${item.code}}`;
   if (item.lit !== undefined) return `${pad}{${str(item.lit)}}`;
-  if (item.paragraphs) return `${pad}{${paragraphsJs(wordsCode(item.paragraphs, JS))}.map((p, i) => <span key={i} data-paragraph="">{p}</span>)}`;
+  if (item.paragraphs) return `${pad}{${paragraphsJs(item.paragraphs)}.map((p, i) => <span key={i} data-paragraph="">{p}</span>)}`;
   const attr = ([k, v]) => (v.nodes ? ` ${k}={<>\n${v.nodes.map((x) => jsxOf(x, depth + 2)).join('\n')}\n${pad}  </>}` : v.lit === true ? ` ${k}` : typeof v.lit === 'boolean' || typeof v.lit === 'number' ? ` ${k}={${v.lit}}` : v.lit !== undefined ? ` ${k}=${/^[^"{}<>&\\\n\r\t]*$/.test(v.lit) ? str(v.lit) : `{${str(v.lit)}}`}` : ` ${k}={${v.code}}`);
   if (item.placed) {
     // its class and its layer name; data-part is the element's own, and a placed component renders its own root
@@ -1265,7 +1266,7 @@ function hOf(item, depth) {
   if (item.when) return `${pad}(${item.when}) && ${hOf(item.node, depth).trimStart()}`;
   if (item.code !== undefined) return `${pad}${item.code}`;
   if (item.lit !== undefined) return `${pad}${str(item.lit)}`;
-  if (item.paragraphs) return `${pad}${paragraphsJs(wordsCode(item.paragraphs, JS))}.map((p) => h('span', { 'data-paragraph': '' }, p))`;
+  if (item.paragraphs) return `${pad}${paragraphsJs(item.paragraphs)}.map((p) => h('span', { 'data-paragraph': '' }, p))`;
   const obj = (list) => `{ ${list.map(([k, v]) => `${IDENT.test(k) ? k : str(k)}: ${v.nodes ? `[${v.nodes.map((x) => hOf(x, 0)).join(', ')}]` : v.lit !== undefined ? str(v.lit) : v.code}`).join(', ')} }`;
   // (a placed part as its holder sets it, `parts` by its data-part name: dom.js placed; the rest, dressed)
   const seg = (list) => (list.find(([k]) => k === 'data-part') || [])[1];
@@ -1465,7 +1466,7 @@ function phpOf(item, depth, base) {
   if (item.when) return `${pad}<?php if (${item.when}): ?>\n${phpOf(item.node, depth + 1, base)}\n${pad}<?php endif ?>`;
   if (item.code !== undefined) return `${pad}<?= ${item.raw ? item.code : `esc(${item.code})`} ?>`;
   if (item.lit !== undefined) return `${pad}<?= esc(${phpStr(item.lit)}) ?>`;
-  if (item.paragraphs) return `${pad}<?php foreach (${paragraphsPhp(wordsCode(item.paragraphs, PHP))} as $paragraph): ?><span data-paragraph><?= esc($paragraph) ?></span><?php endforeach ?>`;
+  if (item.paragraphs) return `${pad}<?php foreach (${paragraphsPhp(item.paragraphs)} as $__paragraph): ?><span data-paragraph><?= esc($__paragraph) ?></span><?php endforeach ?>`;
   const pairs = (list) => list.map(([k, v]) => `${phpStr(k)} => ${v.lit !== undefined ? phpLit(v.lit) : v.code}`).join(', ');
   if (item.placed) {
     // its own props by name; anything else (an aria-label, a field's value) reaches its control through its attrs

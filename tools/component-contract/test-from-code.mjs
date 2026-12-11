@@ -3449,6 +3449,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const [spaced, unspaced] = [await hand(handSheet(true)), await hand(handSheet(false))];
       // covers from-code: paragraph-spacing
       ok('markup written by hand, its words one run, renders under a sheet that spaces paragraphs exactly as under one that does not', spaced === unspaced && spaced.length > 100, handSheet(true));
+      // (and at a combination only a variant spaces, a message's title at hover, the same)
+      const msgSheet = (spacing) => toCss({ contract: 1, component: 'Para message', props: { title: { type: 'string', default: 'Title', figma: 'Title', sets: ['title'] }, state: { type: 'enum', values: ['default', 'hover'], default: 'default', figma: 'State' } }, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 } }, title: { kind: 'text', parent: 'root', content: '{title}', width: 'hug', height: 'hug', typography: 'literal 14/20 medium Glyphic Sans' } }, variants: spacing ? [{ when: { state: 'hover' }, set: { 'title.paragraphSpacing': 12 } }] : [] }, 'para-message', { naming: { kind: 'class', prefix: '', part: '__' } });
+      const handMsg = async (sheet) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${sheet}</style><span class="para-message" data-state="hover"><span class="para-message__title">Two words</span></span>` }); return call(tab, () => { const n = document.querySelector('.para-message__title'), s = getComputedStyle(n), r = n.getBoundingClientRect(); return JSON.stringify([[...s].map((p) => [p, s.getPropertyValue(p)]), [r.width, r.height]]); }, []); };
+      ok('…and at a combination only a variant spaces', (await handMsg(msgSheet(true))) === (await handMsg(msgSheet(false))), msgSheet(true));
     } finally { await browser.close(); }
   }
 }
