@@ -53,7 +53,7 @@ export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
 import { ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID } from './to-markup.mjs';
-import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { lengthPx, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -610,7 +610,7 @@ export function roomTaken(e, room, own = false) {
 export function rootSaysWidth(own, resolved = null) {
   const v = sizeFromCss('width', own, {}, { root: true }).value;
   if (v === 'fill' || v === 'hug') return false;
-  if (/var\(/.test(v)) return /^var\(/.test(v) && typeof resolved === 'string' && /^(-?[\d.]+(px|rem|em)|0)$/.test(resolved.trim());
+  if (/var\(/.test(v)) return /^var\(/.test(v) && typeof resolved === 'string' && new RegExp(`^(${NUMBER}(px|rem|em)|0)$`).test(resolved.trim());
   // (a guard, not a reading: sizeFromCss already turns a bare percentage away, so only a calc() holding one gets here)
   return !/%/.test(v);
 }
@@ -666,7 +666,7 @@ export function shadowOnlyRings(bs) {
   if (!bs || bs === 'none') return true;
   // (a ring: unblurred, unmoved and spread all round; a side's edge: unblurred, unspread, moved along one axis only)
   return bs.split(/,(?![^(]*\))/).every((l) => {
-    const [x, y, blur, spread] = (l.replace(/[a-z-]+\([^)]*\)/g, '').match(/-?[\d.]+px/g) || []).map(parseFloat);
+    const [x, y, blur, spread] = (l.replace(/[a-z-]+\([^)]*\)/g, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px/g) || []).map(parseFloat);
     if (x === undefined || y === undefined || (blur || 0) !== 0) return false;
     return (spread || 0) !== 0 ? x === 0 && y === 0 : (x === 0) !== (y === 0);
   });
@@ -1086,7 +1086,7 @@ export function lineCap(bw, colour, layers) {
   layers.forEach((layer, i) => {
     const c = (layer.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
     if (/\binset\b/.test(layer) || c.replace(/\s/g, '') !== String(colour).replace(/\s/g, '')) return;
-    const len = (layer.replace(c, '').match(/-?[\d.]+px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
+    const len = (layer.replace(c, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
     if (len.length < 2 || len.slice(2).some((v) => v !== 0)) return;
     const [along, across] = down ? [len[1], len[0]] : [len[0], len[1]];
     if (across !== 0 || Math.abs(Math.abs(along) - half) > 0.01) return;
@@ -1102,7 +1102,7 @@ export function lineCap(bw, colour, layers) {
 export function centreRing(layers) {
   const read = (layer) => {
     const c = (layer.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
-    const len = (layer.replace(c, '').match(/-?[\d.]+px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
+    const len = (layer.replace(c, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
     return len.length === 4 && len.slice(0, 3).every((v) => v === 0) && len[3] > 0 ? { c, spread: len[3], inset: /\binset\b/.test(layer) } : null;
   };
   const all = layers.map(read);
@@ -1124,7 +1124,7 @@ export function centreRing(layers) {
 export function outsideRing(layers, o) {
   if (!o || o.style !== 'solid' || parseFloat(o.offset) !== 0 || !/^(transparent|rgba\(\s*0,\s*0,\s*0,\s*0\s*\))$/i.test(String(o.colour).trim())) return null;
   const first = String(layers[0] || ''), c = (first.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
-  const len = (first.replace(c, '').match(/-?[\d.]+px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
+  const len = (first.replace(c, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
   if (/\binset\b/.test(first) || len.length !== 4 || !len.slice(0, 3).every((v) => v === 0) || !(len[3] > 0) || Math.abs(len[3] - parseFloat(o.width)) >= 1) return null;
   return { colour: c, width: len[3], used: [0] };
 }
@@ -1147,7 +1147,7 @@ export async function shadowLayers(parsed, colourOf) {
    background blur, each at twice its length (Figma's radius, which css.mjs halves); [] where neither is. Tested by
    test-from-code.mjs. */
 export function blurLayers(filter, backdrop) {
-  const one = (v) => { const m = /^\s*blur\(\s*(-?[\d.]+)px\s*\)\s*$/.exec(String(v || '')); return m ? +(2 * +m[1]).toFixed(4) : null; };
+  const one = (v) => { const m = /^\s*blur\(\s*(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)px\s*\)\s*$/.exec(String(v || '')); return m ? +(2 * +m[1]).toFixed(4) : null; };
   return [['LAYER_BLUR', filter], ['BACKGROUND_BLUR', backdrop]].filter(([, v]) => one(v) !== null).map(([type, v]) => ({ type, blur: one(v) }));
 }
 /* A shadow read (a style's name, or `{ layers }`) with the blurs read beside it: after its shadows, as the contract's
@@ -2302,7 +2302,7 @@ export function roundedFrom(read, design) {
    min or max size, or a padding the reading's length leaves out, moves the box further and the box stands. Else null. Tested by
    test-from-code.mjs. */
 export function shareOf(written, room, { positioned = false, border = false, box = null } = {}) {
-  const m = /^\s*(\d*\.?\d+)%\s*$/.exec(String(written ?? ''));
+  const m = /^\s*((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)%\s*$/.exec(String(written ?? ''));
   if (!m || !positioned || border || typeof room !== 'number' || !Number.isFinite(room) || typeof box !== 'number') return null;
   // (the box is laid out in 1/64 px against a containing block laid out so too: off the share by up to 1/64 px of its
   // own and the share's part of the block's 1/64 px, plus the half hundredth the reading rounds the box to)
@@ -2807,7 +2807,7 @@ export function drawsPast(box, style, clips = clipsOverflow) {
     const out = [0, 0, 0, 0];
     for (const sh of String(x.boxShadow || 'none').replace(/\([^)]*\)/g, '').split(',')) {
       if (/none|inset/.test(sh)) continue;
-      const [dx = 0, dy = 0, blur = 0, spread = 0] = (sh.match(/-?[\d.]+px/g) || []).map(px), e = blur + spread;
+      const [dx = 0, dy = 0, blur = 0, spread = 0] = (sh.match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px/g) || []).map(px), e = blur + spread;
       out[0] = Math.max(out[0], e - dx); out[1] = Math.max(out[1], e - dy); out[2] = Math.max(out[2], e + dx); out[3] = Math.max(out[3], e + dy);
     }
     if (x.outlineStyle && x.outlineStyle !== 'none') { const o = px(x.outlineWidth) + px(x.outlineOffset); for (let k = 0; k < 4; k++) out[k] = Math.max(out[k], o); }
@@ -4017,10 +4017,11 @@ export function emptyRuleOf(n, forms, min, within = null) {
     return out + v.slice(at);
   };
   const toPx = (v) => {
-    const t = (v || '').trim(), m = /^(-?[\d.]+)(px|rem)$/.exec(t);
+    // (a number as rules.mjs NUMBER reads one, its exponent too: this runs in the page, which imports nothing)
+    const t = (v || '').trim(), m = /^(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(px|rem)$/.exec(t);
     if (m) return `${+(+m[1] * (m[2] === 'rem' ? rootPx : 1)).toFixed(2)}px`;
     if (!/^calc\(/.test(t)) return null;
-    try { return `${+CSSNumericValue.parse(t.replace(/(-?[\d.]+)rem\b/g, (_, x) => `${+x * rootPx}px`)).to('px').value.toFixed(2)}px`; } catch { return null; }
+    try { return `${+CSSNumericValue.parse(t.replace(/(?<![\w.])(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)rem\b/g, (_, x) => `${+x * rootPx}px`)).to('px').value.toFixed(2)}px`; } catch { return null; }
   };
   const sides = {};
   for (const [side, props] of Object.entries(min)) {
@@ -4917,7 +4918,9 @@ async function main() {
         // (the overflow a cut needs is the cut's, as css.mjs writes it for one: no clip of the text's own beside it)
         if (lines) { Object.assign(e, lines); if (e.kind === 'text' && e.overflow === 'hidden') delete e.overflow; }
       };
-      const lengthOf = (v) => { const m = /^\s*(-?[\d.]+)(px|rem)\s*$/.exec(v || ''); return m ? +(+m[1] * (m[2] === 'rem' ? C.remPx : 1)).toFixed(2) : null; };
+      // (at the reading's two decimals: a frame Figma keeps at 0.001, written so, reads 0, a length all the same, which
+      // roundedFrom then takes as the design's 0.001; never hug)
+      const lengthOf = (v) => { const px = lengthPx(v, C.remPx); return px == null ? null : +px.toFixed(2); };
       // a minimum or maximum the code writes (a set size is the size's own, read with the sizing below)
       // (one taken from a var's computed length: kept only where the tokens name it back, never as the length a window gave)
       const viaVar = new Set();
@@ -5008,7 +5011,7 @@ async function main() {
       const writtenRoom = async (u, axis) => {
         if (!(u.id in shown)) return u[axis];
         // (the logical property first, as css.mjs writes it, else the physical one; one that is no px or rem length, none)
-        const sel = boxSelector(u.id, shown[u.id][0]), len = (w) => { const m = /^\s*(\d*\.?\d+)(px|rem)\s*$/.exec(String(w ?? '')); return m ? +m[1] * (m[2] === 'rem' ? C.remPx : 1) : null; };
+        const sel = boxSelector(u.id, shown[u.id][0]), len = (w) => { const px = lengthPx(w, C.remPx); return px != null && px >= 0 ? px : null; };
         return len(await authoredWidth(L.tab, sel, axis === 'width' ? 'inline-size' : 'block-size', { raw: true, cache: styles })) ?? len(await authoredWidth(L.tab, sel, axis, { raw: true, cache: styles })) ?? u[axis];
       };
       // (whether a part's parent is positioned, so the containing block a share of it resolves against: shareOf)
@@ -5486,7 +5489,7 @@ async function main() {
           const sel = `[data-contract-id="${id in shown ? id : x.parent}"]`;
           // (the toolkit's own rendering writes a style's fields var() for var(): a size it wrote raw is the design's own
           // values, never a style that happens to share them, as a raw colour is never a token guessed by value)
-          const raw = self && /^\s*-?[\d.]+(px|rem)\s*$/.test(String(await authoredWidth(L.tab, sel, 'font-size', { raw: true, cache: styles }) || ''));
+          const raw = self && lengthPx(await authoredWidth(L.tab, sel, 'font-size', { raw: true, cache: styles })) != null;
           const { pick, fields } = codeStyled(x.type, namedHere, L.tokens.textStyles || [], { raw, designed: (drawnHere()[id] || {}).typography || null });
           if (pick.tie) ties.push({ at: `${id}.typography`, token: pick.token, tie: pick.tie });
           Object.assign(x, fields); delete x.type;

@@ -2212,6 +2212,14 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // menu's chrome read `none` where its component's own shadow is unrecorded, 2026-11-28)
   const L = { component: 'Chrome', props: {}, anatomy: { root: { kind: 'container', shadow: 'literal' } }, variants: [] };
   ok('a placed component whose own shadow is unrecorded, drawn with none, is not read cleared', readCleared({ root: { kind: 'container' }, a: { kind: 'instance', component: 'Chrome', shadowless: true } }, (n) => (n === 'Chrome' ? L : null)).a.shadow === undefined);
+  { const { shadowOnlyRings, blurLayers, shareOf, centreRing } = await import('./from-code.mjs');
+    // (Chrome hands a length below 1e-4 back in exponent form, 6.25e-05px; CSS Syntax 3 §4.3.13 lets a number carry one:
+    // read whole, never as 6.25 and -05)
+    ok('a length in exponent form is one number in a shadow, a blur and a share, never two',
+      JSON.stringify(centreRing(['rgb(1, 2, 3) 0px 0px 0px 6.25e-05px inset', 'rgb(1, 2, 3) 0px 0px 0px 6.25e-05px'])) === '{"colour":"rgb(1, 2, 3)","width":0.0001,"used":[0,1]}'
+      && !shadowOnlyRings('rgb(0, 0, 0) 0px 0px 6.25e-05px 0px')
+      && JSON.stringify(blurLayers('blur(6.25e-05px)', 'none')) === JSON.stringify([{ type: 'LAYER_BLUR', blur: 0.0001 }])
+      && shareOf('3.5625e1%', 16, { positioned: true, box: 5.69 }) === 5.7); }
   { const { shadowOnlyRings, clearValue } = await import('./from-code.mjs');
     ok('a box-shadow of stroke rings alone is no shadow; a blurred one is',
       shadowOnlyRings('none') && shadowOnlyRings('rgb(0, 0, 0) 0px 0px 0px 1px inset') && shadowOnlyRings('rgb(1, 2, 3) 0px -1px 0px 0px inset, rgb(1, 2, 3) 0px 1px 0px 0px inset')

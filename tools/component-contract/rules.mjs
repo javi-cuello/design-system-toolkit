@@ -747,7 +747,19 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
   return { fills, unread };
 }
 
-const LENGTH = /^(-?[\d.]+(px|rem|em)|0|var\(--[\w-]+\)|calc\(.+\))$/;
+/* A CSS number as the tokenizer reads one (CSS Syntax 3 §4.3.13, https://www.w3.org/TR/css-syntax-3/#consume-number):
+   digits with an optional fraction, or a fraction alone, and an optional exponent. Chrome hands an authored length back in
+   exponent form below 1e-4 (a 0.001 px frame Figma keeps for a layer it never sizes to 0, written 0.0000625rem, comes back
+   from CSS.getMatchedStylesForNode as 6.25e-05rem, probed in Chrome 2026-12-11), so a reader of lengths takes this, never
+   [\d.]+, which reads that one as no length (a size then read as hug). */
+export const NUMBER = '-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
+/* A px or rem length, in px (rem at `remPx`); null for anything else (a percentage, a var(), calc(), a bare number). */
+export function lengthPx(v, remPx = 16) {
+  const m = new RegExp(`^\\s*(${NUMBER})(px|rem)\\s*$`).exec(v == null ? '' : String(v));
+  return m ? +m[1] * (m[2] === 'rem' ? remPx : 1) : null;
+}
+const BARE = new RegExp(`^${NUMBER}$`), DIMENSION = new RegExp(`^${NUMBER}[a-z%]+$`);
+const LENGTH = new RegExp(`^(${NUMBER}(px|rem|em)|0|var\\(--[\\w-]+\\)|calc\\(.+\\))$`);
 const word = (v) => (v == null ? '' : String(v).trim());
 const grows = (flex, grow) => {
   const g = word(grow);
@@ -756,7 +768,7 @@ const grows = (flex, grow) => {
   if (!f || f === 'none' || f === 'initial') return false;
   if (f === 'auto') return true;
   // a lone basis (flex: 0px) is 1 1 <basis> (css-flexbox-1 §7.1.1)
-  if (/^-?[\d.]+[a-z%]+$/.test(f) && !/^-?[\d.]+$/.test(f)) return true;
+  if (DIMENSION.test(f) && !BARE.test(f)) return true;
   return parseFloat(f.split(/\s+/)[0]) > 0;
 };
 
@@ -771,7 +783,7 @@ export function sizeFromCss(axis, own, parent, { root = false } = {}) {
     // its values, a var() or calc() with spaces inside kept whole
     const parts = word(own.flex).match(/(?:[^\s(]+|\([^)]*\))+/g) || [];
     // a basis that is a length, not growing: flex: 0 0 24px, or flex: 0 24px
-    const basis = word(own['flex-basis']) || (parts.length === 3 ? parts[2] : parts.length === 2 && LENGTH.test(parts[1]) && !/^-?[\d.]+$/.test(parts[1]) ? parts[1] : '');
+    const basis = word(own['flex-basis']) || (parts.length === 3 ? parts[2] : parts.length === 2 && LENGTH.test(parts[1]) && !BARE.test(parts[1]) ? parts[1] : '');
     // (a zero basis is no size: the item is its content's)
     if (LENGTH.test(basis) && !/%/.test(basis) && !/^0(px|rem|em)?$/.test(basis)) return { value: basis };
   }
