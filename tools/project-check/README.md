@@ -35,9 +35,10 @@ It redirects the one design system it found; in a repo with several, the others 
 | `check.mjs` | every gate the toolkit holds a project to, in one entry |
 | `loop.mjs` | the helpers the gates share for trailers and renders |
 | `pre-push.mjs` | the push hook, which runs the repo's `bin/check`; a `wip/*` branch is pushed unchecked. Merge one into main by a checked push, never on the server. `tools/shared/wip.mjs` parks a main's commits there itself once they are an hour unpushed. |
+| `commit-msg.mjs` | the commit hook: the push gate's trailer checks, run on the message as it is made |
 | `validate.mjs` | what the code target cannot draw as designed, off the stored snapshot |
 | `init.mjs` | connects a code repo, as below |
-| `test-loop.mjs`, `test-init.mjs`, `test-pre-push.mjs`, `test-check.mjs` | the tests, each over a throwaway repo |
+| `test-loop.mjs`, `test-init.mjs`, `test-pre-push.mjs`, `test-commit-msg.mjs`, `test-check.mjs` | the tests, each over a throwaway repo |
 
 [REFERENCE.md](REFERENCE.md#files) says what each file does in full, and lists the gates.
 
@@ -57,7 +58,7 @@ It overwrites nothing. A file or setting already there is kept and reported, wit
 2. **Writes `snapshot.config.json`**, whose `after` runs `bin/tokens` after every library snapshot.
 3. **Writes `bin/tokens`**, the token build ([tools/tokens](../tokens/README.md)).
 4. **Writes `bin/check`**, running `check.mjs`. The repo's own steps go beside that line.
-5. **Writes the push hook** `.githooks/pre-push`, a shim handing the push to `pre-push.mjs`, and sets `core.hooksPath`.
+5. **Writes the push and commit hooks** `.githooks/pre-push` and `.githooks/commit-msg`, and sets `core.hooksPath`.
 6. **Runs `check.mjs --plan`** and lists what is left to a person.
 
 [REFERENCE.md](REFERENCE.md#what-initmjs-writes) has each step in full. What it leaves to a person, because each is a decision:

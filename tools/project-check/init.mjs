@@ -97,6 +97,9 @@ const hooks = git('config', 'core.hooksPath');
 const hookDir = hooks || '.githooks';
 file(path.join(hookDir, 'pre-push'), `${SHIM('tools/project-check/pre-push.mjs')} "$REPO"\n`, {
   mode: 0o755, holds: /tools\/project-check\/pre-push\.mjs/, why: 'does not hand the push to tools/project-check/pre-push.mjs' });
+// (the message's trailers held at commit, as the push gate holds them, while a bad one is fixed by editing the message: report dfd8ec88)
+file(path.join(hookDir, 'commit-msg'), `${SHIM('tools/project-check/commit-msg.mjs')} "$1" "$REPO"\n`, {
+  mode: 0o755, holds: /tools\/project-check\/commit-msg\.mjs/, why: 'does not hand the commit message to tools/project-check/commit-msg.mjs' });
 if (hooks) kept(`core.hooksPath ${hooks}`);
 else { did('set', 'core.hooksPath .githooks'); if (!DRY) git('config', 'core.hooksPath', '.githooks'); }
 
