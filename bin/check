@@ -304,6 +304,15 @@ OUT=$(node tools/docs-site/check-parity-pages.mjs 2>&1)
 [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || { echo "warn $(took)"; printf '%s\n' "$OUT" | sed 's/^/  /'; }
 }
 
+# Every project's change log: each note stamped with a rule has a graded change of it (tools/snapshot/check-stamps.cjs):
+# warned, never failed, since it reads a project's own log; a project whose layout did not resolve, or a machine with
+# no stamped note, failed test-changes.cjs and so every land (2026-12-11).
+s_stamps() {
+step "every project's stamped change notes are graded"
+OUT=$(node tools/snapshot/check-stamps.cjs 2>&1)
+[ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || { echo "warn $(took)"; printf '%s\n' "$OUT" | sed 's/^/  /'; }
+}
+
 # The dashboard is one long script in one scope; its check lives with the page, in the docs engine.
 # A fresh clone has no packages: a skip here (a failure in CI, which installs them), never a red that hides new reds.
 s_docs_engine() {
@@ -929,6 +938,7 @@ steps_list() {
     l -        s_services
     l -        s_breaking_rows
     l -        s_parity_pages
+    l -        s_stamps
     l -        s_docs_engine
     l -        s_docs_sheets
     l -        s_audit_rows

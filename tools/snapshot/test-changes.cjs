@@ -15,11 +15,29 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const store = require('./store.cjs');
 const contract = require('./projects.cjs');
 const { atRev, snapshotCommits } = require('./at-rev.cjs');
+
+/*
+ * A stand-in projects root holding one project, `sample`: with grades, a change log of one entry stamping "a property
+ * removed" prop-removed on chip and grading those changes; with null, no log. The suite's own root is one whose stamp no
+ * grade gives, so nothing here reads a real project (each one's log is its own state, check-stamps.cjs's warning).
+ */
+function standIn(grades) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stamps-')); // projects-path: the run's own root
+  process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
+  const home = path.join(root, 'sample', 'figma-design-system');
+  fs.mkdirSync(path.join(home, 'snapshot'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# Sample\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'KEY1', id: 'doc1', roles: ['components'] } } }) + '\n```\n');
+  if (grades) store.writeChanges(path.join(home, 'snapshot', 'changes.json'), [{ at: '2026-10-01T10:00:00.000Z', file: 'KEY1',
+    components: { added: [], removed: [], changed: ['chip'], detail: { chip: [{ what: 'a property removed', rule: 'prop-removed' }] } }, grade: { level: grades.length ? 'BREAKING' : 'NONE', changes: grades } }]);
+  return root;
+}
+const STAND_IN = standIn([]);
+process.env.TOOLKIT_PROJECTS_ROOT = STAND_IN;
 
 /*
  * A project whose snapshot lives in its OWN git repo, at paths its
@@ -327,34 +345,30 @@ test('tokens a live entry logged in a window are not logged again by the backfil
 });
 
 /*
- * The stored logs themselves: every note stamped with a rule has a graded
- * change of that rule on its subject in the same entry. The stamps were
- * first made from the notes' wording, and 1,468 of them named a change the
- * detector does not give (round 3, S2). Read across every project.
+ * The stored logs themselves, check-stamps.cjs: every note stamped with a rule has a graded change of that rule on its
+ * subject in the same entry. It reads each project's own log, so bin/check runs it on the real projects as a warning;
+ * here it runs on stand-in roots, and this suite reads no project (STAND_IN, set at the top, is a root whose one
+ * project's log is stamped with no grade: a project read slipped back in goes red at once).
  */
-test('every stamped note in every project\'s change log has a graded change of its rule on its subject', (t) => {
-  // no project at all (a fresh clone, CI): nothing to read, said as a skip, never a pass
-  if (!contract.projects().list.length) { console.log('skip: no project is registered, so no change log was read'); return t.skip('no project is registered'); }
-  const bad = [];
-  let logs = 0, stamped = 0;
-  const noLog = [], unresolved = [];
-  for (const p of contract.projects().list) {
-    const w = contract.layout(null, p.name);
-    // a layout that does not resolve is a failure; a project with no change log yet is said, and not counted
-    if (!w || w.error || !w.paths) { unresolved.push(p.name); continue; }
-    if (!fs.existsSync(w.paths.changes)) { noLog.push(p.name); continue; }
-    logs++;
-    for (const o of store.readChanges(w.paths.changes)) {
-      const has = new Set(((o.grade && o.grade.changes) || []).map((x) => `${x.rule}\u0000${x.subject}`));
-      const c = o.components || {};
-      const notes = [...Object.entries(c.detail || {}).flatMap(([f, ns]) => (ns || []).map((n) => [f, n])), ...(c.renamed || []).flatMap((r) => (r.notes || []).map((n) => [r.folder, n]))];
-      for (const [f, n] of notes) { if (!n || !n.rule) continue; stamped++; if (!has.has(`${n.rule}\u0000${f}`)) bad.push(`${p.name} ${o.at} ${f}: "${n.what}" stamped ${n.rule}`); }
-    }
-  }
-  if (noLog.length) console.log(`skip: no change log yet in ${noLog.join(', ')}`);
-  assert.deepEqual(unresolved, [], 'every registered project\'s layout resolves');
-  assert.ok(logs > 0 && logs === contract.projects().list.length - noLog.length && stamped > 0, `read ${logs} logs of ${contract.projects().list.length} registered projects and ${stamped} stamped notes`);
-  assert.deepEqual(bad.slice(0, 10), [], `${bad.length} stamped notes with no graded change of their rule`);
+test('the stamp check names a stamped note with no graded change as its project\'s problem, never this suite\'s red', () => {
+  const script = path.join(__dirname, 'check-stamps.cjs');
+  const run = (root) => spawnSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+  const none = run(path.join(STAND_IN, 'sample', 'no-projects-here'));
+  assert.ok(none.status === 0 && /^skip: no project is registered/m.test(none.stdout), 'no project: a skip, said: ' + none.stdout);
+  const noLog = run(standIn(null));
+  assert.ok(noLog.status === 0 && /^skip: no change log yet in sample/m.test(noLog.stdout), 'no log yet: said, not counted: ' + noLog.stdout);
+  const good = run(standIn([{ rule: 'prop-removed', subject: 'chip' }]));
+  assert.ok(good.status === 0 && /sample: 1 stamped notes, 0 with no graded change/.test(good.stdout), 'a stamp with its graded change passes: ' + good.stdout);
+  const off = run(STAND_IN);
+  assert.ok(off.status === 1 && /^sample 2026-10-01T10:00:00.000Z chip: "a property removed" stamped prop-removed, with no graded change/m.test(off.stdout), 'a stamp with no grade is named: ' + off.stdout);
+  const unstamped = standIn([]);
+  store.writeChanges(path.join(unstamped, 'sample', 'figma-design-system', 'snapshot', 'changes.json'), [{ at: '2026-10-01T10:00:00.000Z', file: 'KEY1', components: { added: [], removed: [], changed: [] } }]);
+  const nothing = run(unstamped);
+  assert.ok(nothing.status === 1 && /1 logs read and no stamped note in any, so nothing was compared/.test(nothing.stdout), 'logs with no stamp compared nothing: said: ' + nothing.stdout);
+  const lost = standIn(null);
+  fs.writeFileSync(path.join(lost, 'sample', 'figma-design-system', 'design-system-context.md'), '# Sample\n\n```json project\n{"phase": "bogus"}\n```\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'KEY1', id: 'doc1', roles: ['components'] } } }) + '\n```\n');
+  const unresolved = run(lost);
+  assert.ok(unresolved.status === 1 && /^sample: its layout does not resolve/m.test(unresolved.stdout), 'a layout that does not resolve is named: ' + unresolved.stdout);
 });
 
 test('a text\'s own face is named in a designer\'s words', () => {

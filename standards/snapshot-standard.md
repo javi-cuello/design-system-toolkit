@@ -1,6 +1,6 @@
 # Snapshot standard — how a design file reaches a project's snapshot, and how readers find it
 
-**Version 2.29.7** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
+**Version 2.29.8** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
 
 Governs the chain from a Figma file to a project's stored snapshot: the
 **plugin** (`plugins/design-system-snapshot`), the **router**
@@ -426,7 +426,7 @@ still filed.
 *Why:* a stored log that a fixed grader cannot reach keeps the old verdicts
 forever. Absence alone cannot tell a field the plugin began to record from one the
 library began to use. (Mechanism, not an incident.)
-*Checked:* `tools/snapshot/test-changes.cjs` "every project".
+*Checked:* `tools/snapshot/test-changes.cjs` "the stamp check names a stamped note with no graded change", on stand-ins; on every project's stored log `tools/snapshot/check-stamps.cjs`, a warning in bin/check, since a log is the project's own state.
 
 **23 · One detector finds the changes.**
 `tokenFacts`, `componentFacts` and their parts in `store.cjs` find every change;

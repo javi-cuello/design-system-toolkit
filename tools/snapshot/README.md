@@ -77,6 +77,7 @@ A file no project claims is refused. When a write fails, the router keeps the pa
 | `tokens.cjs` | a token's value by name and mode |
 | `graph.cjs` | the component dependency graph |
 | `check-specs.cjs` | checks every stored spec |
+| `check-stamps.cjs` | checks each change log's stamped notes (a warning in bin/check) |
 | `backfill-changes.cjs` | rebuilds the changes log from git |
 | `at-rev.cjs` | a stored library at a git revision |
 | `recipes.cjs` | what a project's screens repeat |
