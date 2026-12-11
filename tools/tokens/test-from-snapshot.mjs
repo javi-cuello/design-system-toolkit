@@ -570,6 +570,11 @@ test("a line height bound to a variable per mode is that mode's px over its size
   assert.ok(!single.textStyles[0].bound.lineHeight);
   assert.equal(single.collections.find((c) => c.name === 'Prim').variables[0].values.Value, 53);
   assert.ok(!single.unfollowed.some((u) => /line height/.test(u.reason)));
+  // a size that aliases a primitive per mode (Font size/48, Font size/28) is read at the value Figma resolved
+  const prim = snapshot(); leading(prim, 53, 34); bind(prim.textStyles[0]);
+  prim.collections.Prim = { modes: ['Value'], values: { Value: { 'Font size/48': 48, 'Font size/28': 28 } }, alias: {} };
+  prim.collections['Responsive type'].alias = { Desktop: { 'Heading/lg/size': 'Font size/48' }, Mobile: { 'Heading/lg/size': 'Font size/28' } };
+  assert.deepEqual(varOf(toDtcgSnapshot(prim)).values, { Desktop: 1.1042, Mobile: 1.2143 });
   // refused once, said once, however many styles bind it
   for (const size of [40, 36]) held.textStyles.push(bind({ ...structuredClone(held.textStyles[0]), name: `Heading/${size}`, size, bound: {} }));
   assert.equal(toDtcgSnapshot(held).unfollowed.filter((u) => /line height/.test(u.reason)).length, 1);
