@@ -335,7 +335,7 @@ const bareShell = (cmd) => String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\
    (Report 42e49d14: a read-only call's window credited the session with another session's writes, three turns
    blocked asking it to commit them.) */
 const READS = /^(ls|cat|head|tail|wc|grep|egrep|fgrep|echo|printf|pwd|true|test|stat|du|df|which|date|cut|tr|diff|cmp|basename|dirname|realpath|readlink|column|nl|fold|tac)$/;
-const GIT_READS = /^(status|diff|log|show|fetch|rev-parse|rev-list|cherry|merge-base|ls-files|ls-tree|cat-file|blame|describe|shortlog|for-each-ref|show-ref|name-rev)$/;
+const GIT_READS = /^(status|diff|log|show|rev-parse|rev-list|cherry|merge-base|ls-files|ls-tree|cat-file|blame|describe|shortlog|for-each-ref|show-ref|name-rev)$/;
 /* A word the shell takes as it is: plain characters, or a quoted literal holding nothing the shell expands. */
 const PLAIN = /^(?:[A-Za-z0-9_./:@%+,=~^-]+|'[^'\n]*'|"[^"$`\\!\n]*")+$/;
 /* A command's parts and words as the shell reads them: split at ; & | and line ends outside quotes only; each word
@@ -768,7 +768,8 @@ function record(st, line, repos, sub) {
       if (r.is_error && st.counted[r.tool_use_id]) uncount(st, r.tool_use_id);
       // (a job refused never runs; one the tool moved to the background runs on, as if asked to)
       if (r.is_error && st.bg) st.bg = st.bg.filter((id) => id !== r.tool_use_id);
-      if (!r.is_error && /running in background with ID|moved to the background|manually backgrounded/i.test(typeof r.content === 'string' ? r.content : JSON.stringify(r.content || '')) && !(st.bg ||= []).includes(r.tool_use_id)) st.bg.push(r.tool_use_id);
+      // (only a shell call's own reply: a read whose output quotes these words is no background job)
+      if (!r.is_error && st.shell[r.tool_use_id] && /^Command running in background with ID|moved to the background \(ID|manually backgrounded by user with ID/im.test(typeof r.content === 'string' ? r.content : JSON.stringify(r.content || '')) && !(st.bg ||= []).includes(r.tool_use_id)) st.bg.push(r.tool_use_id);
       const sh = st.shell[r.tool_use_id];
       // a subagent's call that ended before the session's last review is that review's
       // (a call that only reads wrote nothing: files changed in its window are another writer's)
