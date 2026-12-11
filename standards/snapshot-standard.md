@@ -1,6 +1,6 @@
 # Snapshot standard — how a design file reaches a project's snapshot, and how readers find it
 
-**Version 2.29.6** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
+**Version 2.29.7** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
 
 Governs the chain from a Figma file to a project's stored snapshot: the
 **plugin** (`plugins/design-system-snapshot`), the **router**
@@ -513,9 +513,10 @@ the tokens call and then the components call on the tokens it read, each cut to
 what it reaches, and a call whose code still passes 40,000 characters is sent in
 parts, so none sits at `use_figma`'s 50,000 characters. A library too
 large for one call's time limit is taken in parts (`mcp.mjs parts`): a
-read-only plan, a walk of what the components bind handed to the tokens call, a
-tokens call, then parts of about 500 variant walks, the
-walk stored once on the temporary page and run by each part; `collect` joins
+read-only plan, a walk of what the components bind handed to the tokens call
+(itself in calls of about 15 seconds, each taking up where the one before
+stopped), a tokens call, then parts of about 500 variant walks, the
+walk stored once on the temporary page (in parts past 50,000 characters) and run by each part; `collect` joins
 the holders and refuses unless the parts walked every set the tokens call
 found, each once, in its order. The parts name icons and send no icon files,
 graphics or previews, as a run with icons off does. A project that

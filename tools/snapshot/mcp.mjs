@@ -324,9 +324,9 @@ figma.skipInvisibleInstanceChildren = true;
 const __t0 = Date.now();
 globalThis.__step = 'loading pages';
 await loadPages(true);
-// (what the components bind, where this run's call before walked it: BOUND; another run's is never taken, and it is
-// removed once read)
-{ const __b = __get('bound', null); if (__b && __b.run && __tag && __b.run === __tag.split(' ')[0]) boundGiven = Object.assign(new Set(__b.ids), { effectStyles: new Set(__b.fx) }); for (const f of scratch().children.filter((x) => x.name === 'handover bound')) f.remove(); }
+// (what the components bind, where this run's calls before walked it whole: BOUND; another run's, or one not finished, is
+// never taken, and it is removed once read)
+{ const __b = __get('bound', null); if (__b && __b.run && __tag && __b.run === __tag.split(' ')[0] && __b.at === undefined) boundGiven = Object.assign(new Set(__b.ids), { effectStyles: new Set(__b.fx) }); for (const f of scratch().children.filter((x) => x.name === 'handover bound')) f.remove(); }
 globalThis.__step = 'reading tokens';
 const tokens = await collectTokens();
 globalThis.__step = 'keeping what it read';
@@ -361,23 +361,42 @@ ${written('{ components: __components, sets: __walked, unrecorded: __groups, unr
 /* A cloud run's first call: every layer under the stored pages' components walked once, for the variables and the effect
    styles they use, handed to the tokens call on the temporary page. One call that walked and read the tokens too ran
    Figma's cloud out of memory wherever it stood (Atlassian, 2026-12-10: at the tokens read, then at writing its
-   answer); a call is its own memory, as a part of up to 500 walks passes alone. It leaves no holder. */
+   answer); a call is its own memory, as a part of up to 500 walks passes alone. It leaves no holder.
+   And the walk itself in calls: past BOUND_BUDGET ms a call stops after the component it is in, hands over what it
+   found and where it stopped (`at`, of the stored pages' components in order), and says `more`; bridged makes the same
+   call again, which takes up there. Carbon's one walk ran the cloud out of memory, a bare null thrown, at 75 000 and
+   78 000 layers, 46 s in (2 runs of 2, 2026-12-11, 48e118c8, once 0.130.7 built the instances Figma had not). A
+   call with no run's tag (an agent making the calls by hand) walks whole, as it cannot be taken up. One component
+   past what a call can hold is not split. */
+export const BOUND_BUDGET = 15000;
 const BOUND = `
 {
 globalThis.__step = 'starting';
 ${HANDOVER}
 ${TAG}
 figma.skipInvisibleInstanceChildren = true;
+const __t0 = Date.now();
 globalThis.__step = 'loading pages';
 await loadPages(true);
 globalThis.__step = 'walking the components';
-const __b = boundOn(storedPages());
+// (stamped with its run, the tag's first word: only that run's next call takes it up, and only that run's tokens call
+// takes it once finished)
+const __run = __tag ? __tag.split(' ')[0] : null;
+const __was = __get('bound', null), __on = __run && __was && __was.run === __run && __was.at ? __was : null;
+const __roots = storedPages().flatMap((p) => p.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((c) => c.type === 'COMPONENT_SET' || !c.parent || c.parent.type !== 'COMPONENT_SET'));
+const __b = Object.assign(new Set(__on ? __on.ids : []), { effectStyles: new Set(__on ? __on.fx : []) });
+let __i = __on ? __on.at : 0;
+for (const __from = __i; __i < __roots.length && (__i === __from || !__run || Date.now() - __t0 < %BUDGET%); __i++) {
+  const __one = boundOn([{ findAllWithCriteria: () => [__roots[__i]] }]);
+  for (const x of __one) __b.add(x);
+  for (const x of __one.effectStyles) __b.effectStyles.add(x);
+}
 globalThis.__step = 'handing it over';
-// (stamped with its run, the tag's first word: only that run's tokens call takes it)
-__put('bound', { run: __tag ? __tag.split(' ')[0] : null, ids: [...__b], fx: [...__b.effectStyles] });
-return { handed: __b.size, effectStyles: __b.effectStyles.size };
+const __more = __i < __roots.length;
+__put('bound', { run: __run, ids: [...__b], fx: [...__b.effectStyles], ...(__more && { at: __i }) });
+return { handed: __b.size, effectStyles: __b.effectStyles.size, ...(__more && { more: true, at: __i, of: __roots.length }) };
 }`;
-export const boundCode = (settings = {}) => capped(`${shaped(BOUND, settings).join('\n')}\n${BOUND}`, 'bound call');
+export const boundCode = (settings = {}, budget = BOUND_BUDGET) => { const code = BOUND.replace('%BUDGET%', String(budget)); return capped(`${shaped(code, settings).join('\n')}\n${code}`, 'bound call'); };
 
 export function tokensCode(settings = {}) {
   const source = plugin();
@@ -416,30 +435,40 @@ export const componentsCalls = (settings = {}) => shipped(shaped(COMPONENTS, set
    never calls (code carried as a string would need the escapes the tool call decodes), under the code's own stamp, so a
    run another version of the code kept is never joined; the last joins every run kept, in order, with its own and the
    call's code (`run`), and runs them as one body. Code within SHARE is one call, as it was. Each call is held to
-   SHARE, not only to the cap. `pieces`: the statements' code, as shaped gives it. */
+   SHARE, not only to the cap. `pieces`: the statements' code, as shaped gives it. `stored` (the store call's): the
+   body is not run as it is but kept whole on the temporary page as the function `__snap(<params>)`, which each later part
+   runs (partCode), and run once with `args`, in one call or in the last of its parts, each held to the cap rather than
+   SHARE (98baaee8: material3's store call was 50 175 characters). */
 export const SHARE = 40000;
 const WRAP = 1200; // (what a part adds round its statements, the last's join, at most)
-export function shipped(pieces, run, what) {
+export function shipped(pieces, run, what, stored = null) {
   const whole = pieces.join('\n');
-  if (whole.length + run.length + 1 <= SHARE) return [capped(`${whole}\n${run}`, what, SHARE)];
-  const n = Math.ceil((whole.length + run.length) / (SHARE - WRAP)), each = (whole.length + run.length) / n;
+  const page = `figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)})`;
+  const keepPage = `const __page = ${page} || Object.assign(figma.createPage(), { name: ${JSON.stringify(SCRATCH)} });`;
+  // (the store call is held to the cap itself, as it was sent whole up to it: no run pays a call more for it)
+  const LIM = stored ? CAP : SHARE;
+  const one = stored ? `async function __snap(${stored.params}) {\n${whole}\n${run}}
+${keepPage}
+__page.setSharedPluginData('${NS}', 'code', __snap.toString());
+return await __snap(${stored.args});` : `${whole}\n${run}`;
+  if (one.length <= LIM) return [capped(one, what, LIM)];
+  const n = Math.ceil((whole.length + run.length) / (LIM - WRAP)), each = (whole.length + run.length) / n;
   const runs = [[]];
   let size = 0;
   for (const piece of pieces) {
-    if (size && (size + piece.length > SHARE - WRAP || (runs.length < n && size + piece.length > each))) { runs.push([]); size = 0; }
+    if (size && (size + piece.length > LIM - WRAP || (runs.length < n && size + piece.length > each))) { runs.push([]); size = 0; }
     runs.at(-1).push(piece); size += piece.length + 1;
   }
   // the last part carries the run too: pieces it cannot hold beside the run go in a part of their own before it
   const len = (r) => r.reduce((x, p) => x + p.length + 1, 0), last = runs.at(-1), head = [];
-  while (last.length > 1 && len(last) + run.length > SHARE - WRAP) head.push(last.shift());
+  while (last.length > 1 && len(last) + run.length > LIM - WRAP) head.push(last.shift());
   if (head.length) runs.splice(runs.length - 1, 0, head);
   const stamp = createHash('sha1').update(whole + run).digest('hex').slice(0, 8), key = (i) => `code ${stamp} ${i}`;
-  const page = `figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)})`;
-  const kept = runs.slice(0, -1).map((r, i) => capped(`const __page = ${page} || Object.assign(figma.createPage(), { name: ${JSON.stringify(SCRATCH)} });
+  const kept = runs.slice(0, -1).map((r, i) => capped(`${keepPage}
 __page.setSharedPluginData('${NS}', '${key(i)}', (async function () {
 ${r.join('\n')}
 }).toString());
-return { kept: '${i + 1} of ${runs.length}' };`, `${what}, part ${i + 1} of ${runs.length}`, SHARE));
+return { kept: '${i + 1} of ${runs.length}' };`, `${what}, part ${i + 1} of ${runs.length}`, LIM));
   return [...kept, capped(`const __page = ${page};
 const __runs = [];
 for (let i = 0; i < ${runs.length - 1}; i++) {
@@ -451,7 +480,10 @@ __runs.push((async function () {
 ${runs.at(-1).join('\n')}
 ${run}
 }).toString());
-return await new (Object.getPrototypeOf(async () => {}).constructor)(__runs.map((t) => t.slice(t.indexOf('{') + 1, t.lastIndexOf('}'))).join(String.fromCharCode(10)))();`, `${what}, part ${runs.length} of ${runs.length}`, SHARE)];
+const __body = __runs.map((t) => t.slice(t.indexOf('{') + 1, t.lastIndexOf('}'))).join(String.fromCharCode(10));
+${stored ? `const __src = 'async function __snap(${stored.params}) {' + String.fromCharCode(10) + __body + String.fromCharCode(10) + '}';
+__page.setSharedPluginData('${NS}', 'code', __src);
+return await (new Function('return ' + __src)())(${stored.args});` : 'return await new (Object.getPrototypeOf(async () => {}).constructor)(__body)();'}`, `${what}, part ${runs.length} of ${runs.length}`, LIM)];
 }
 
 /* A whole run: the tokens call, then the components call on the tokens it read, in as many calls as its code takes
@@ -462,14 +494,9 @@ export function scriptCalls(settings = {}) {
 }
 
 const args = (part) => `${JSON.stringify(part.pages)}, ${JSON.stringify(part.scope)}, ${JSON.stringify(part.slice || null)}`;
-/* The store call: the walk as one function, kept as shared plugin data on the temporary page, and its first part. */
-export function storeCode(first, settings = {}) {
-  const fn = `async function __snap(__PAGES, __SCOPE, __SLICE) {\n${shaped(PART, settings).join('\n')}\n${PART}}`;
-  return capped(`${fn}
-const __page = figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)}) || Object.assign(figma.createPage(), { name: ${JSON.stringify(SCRATCH)} });
-__page.setSharedPluginData('${NS}', 'code', __snap.toString());
-return await __snap(${args(first)});`, 'store call');
-}
+/* The store call: the walk as one function, kept as shared plugin data on the temporary page, and its first part; in
+   as many calls as its code takes (shipped), each but the last keeping its share of the walk. */
+export const storeCode = (first, settings = {}) => shipped(shaped(PART, settings), PART, 'store call', { params: '__PAGES, __SCOPE, __SLICE', args: args(first) });
 export const partCode = (part) => capped(`const __page = figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)});
 const __src = __page ? __page.getSharedPluginData('${NS}', 'code') : '';
 if (!__src) throw new Error('no stored walk on the temporary page: make the store call first');
@@ -497,7 +524,7 @@ export function calls(plan, settings = {}) {
   return [
     { call: 'what the components bind', code: boundCode(settings), handover: true },
     { call: 'tokens', code: tokensCode(settings) },
-    { call: `${say(parts[0], 0)}, storing the walk`, code: storeCode(parts[0], settings), part: parts[0] },
+    ...storeCode(parts[0], settings).map((code, i, all) => (i < all.length - 1 ? { call: `${say(parts[0], 0)}, storing the walk: its code, part ${i + 1} of ${all.length}, kept for the last`, code, keeps: true } : { call: `${say(parts[0], 0)}, storing the walk`, code, part: parts[0] })),
     ...parts.slice(1).map((p, i) => ({ call: say(p, i + 1), code: partCode(p), part: p })),
   ];
 }
@@ -701,7 +728,8 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
       const tag = `${run} ${c.call}`;
       let r;
       try { r = await exec(`${guard}globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN;${after ? ` ${after}` : ''} }`, c.call); } catch (e) {
-        if (!TIMED_OUT.test(e.message)) throw e;
+        // (a store call's kept part writes no holder: never waited on for one)
+        if (!TIMED_OUT.test(e.message) || c.keeps) throw e;
         // (a handover call outlasting the bridge leaves the tokens call to walk for itself: nothing it holds is lost)
         if (c.handover) continue;
         const id = await late(tag, c.call);
@@ -711,8 +739,11 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
         let stopped = null; try { stopped = typeof st === 'string' && st ? JSON.parse(st) : null; } catch { /* a stamp nobody can read is none */ }
         r = { holder: id, ...(stopped && { stopped }) };
       }
-      // (a call that hands its read to the next leaves no holder: BOUND)
-      if (c.handover) continue;
+      // (a call that hands its read to the next leaves no holder: BOUND, made again from where it stopped for its time
+      // until it finishes, each time from further on; and a store call's part that keeps its code for the last)
+      // (one that took up nowhere further, its handover lost, is left: the tokens call walks for itself, as after a timeout)
+      if (c.handover && r && r.more && r.at > (c.at || 0)) queue.splice(i + 1, 0, { ...c, call: `what the components bind, from component ${r.at + 1} of ${r.of}`, at: r.at });
+      if (c.handover || c.keeps) continue;
       if (!r || !r.holder) throw new Error(`${c.call} left no holder (${JSON.stringify(r).slice(0, 200)})`);
       holders.push(r.holder);
       if (r.stopped && c.part) {

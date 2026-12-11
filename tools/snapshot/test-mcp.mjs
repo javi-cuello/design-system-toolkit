@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { settleUnseen, FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry , continued, continuedName, STAMP, BUDGET} from './mcp.mjs';
+import { settleUnseen, FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, boundCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry , continued, continuedName, STAMP, BUDGET} from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -96,7 +96,7 @@ const parts = sized(plan, 1500);
 ok(`parts are sized at the limit given (1500 here), a set over the limit walked in even slices of its walks, each a part, the plan's order kept; a part names its sets only where it takes part of a page`,
   JSON.stringify(parts.map((p) => [p.pages, p.scope, p.slice || null])) === JSON.stringify([[[1], null, null], [[2], ['2:1'], { '2:1': [0, 1334] }], [[2], ['2:1'], { '2:1': [1334, 2668] }], [[2], ['2:1'], { '2:1': [2668, 4000] }], [[4], ['4:1', '4:2'], null], [[4], ['4:3'], null]]) && parts.map((p) => p.walks).join() === '1000,1334,1334,1332,1100,450', JSON.stringify(parts));
 const made = calls(plan);
-ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, then one call a part', made.length === 16 && made[0].handover === true && /boundOn\(storedPages\(\)\)/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(made[1].code) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call), made.map((c) => c.call));
+ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, then one call a part', made.length === 16 && made[0].handover === true && /boundOn\(\[/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(made[1].code) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call), made.map((c) => c.call));
 ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, each call saying which walks of the set it takes (2026-12-07: the cloud ends a call at about 200 s)`, LIMIT === 500 && made.filter((c) => /of one set/.test(c.call)).length === 10 && /^part 3 of 14: walks 1–500 of 4000 of one set on page 2$/.test(made[4].call) && !made.some((c) => /cannot be split/.test(c.call)), made.map((c) => c.call));
 { // a part that stopped for its time: the part that takes up there, made at once after it, its own slice's end kept
   const pl = [{ index: 3, name: 'P', sets: [{ id: 'a', walks: 100 }, { id: 'b', walks: 40 }, { id: 'c', walks: 5 }] }];
@@ -221,7 +221,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   for (const [p, f] of kept) { p.findAllWithCriteria = ({ types }) => f.call(p, (c) => types.includes(c.type)); p.findAll = () => { throw new Error('a findAll over every layer of ' + p.name); }; }
   let partsRan = 0;
   try {
-    holders.push((await run(storeCode(steps[0]))).holder); partsRan++;
+    holders.push((await run(storeCode(steps[0])[0])).holder); partsRan++;
     for (const c of rest.reverse()) { holders.push((await run(c)).holder); partsRan++; }
   } finally { for (const [p, f, w] of kept) { p.findAll = f; p.findAllWithCriteria = w; } }
   ok('…and each part finds them so, never a findAll over a page\'s layers', partsRan === steps.length, `${partsRan} of ${steps.length}`);
@@ -303,16 +303,48 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     const r = writeLibrary(p, {});
     ok('a run whose list of the file\'s own variables Figma never answers is refused by the store, which names the list', r.refused && /went unanswered in Figma \(.*list local variables/.test(r.refused) && p.components.length > 0, r.refused || JSON.stringify(r).slice(0, 300));
   }
+  { // a store call past use_figma's cap goes in parts, each within it, as a large components call does (held to the cap, not SHARE): each but the last keeps its
+    // run of the walk on the temporary page, the last joins them, stores the walk and runs the first part (98baaee8:
+    // material3's store call was 50 175 characters)
+    const big = { iconPages: `^(${Array.from({ length: 400 }, (_, i) => `Icons ${i}`).join('|')})$` };
+    const split = storeCode(steps[0], big), one = storeCode(steps[0]);
+    const outs = []; for (const c of split) outs.push(await run(c));
+    const after = await run(partCode(steps[1]));
+    ok('a store call past the cap is sent in parts, each within it, the last storing the walk and leaving the first part\'s holder, which the next part runs', one.length === 1 && split.length >= 2 && split.every((c) => c.length <= CAP) && outs.slice(0, -1).every((o) => o.kept && !o.holder) && outs.at(-1).holder && after.holder, `${split.length} calls of ${split.map((c) => c.length).join(', ')}; ${JSON.stringify(outs)}`);
+    const at = (id) => joined(asRest(tmp.children.find((h) => h.id === id)));
+    ok('…and its holder holds what the store call in one gives', JSON.stringify(at(outs.at(-1).holder).components) === JSON.stringify(found[0].components) && found[0].components.length > 0);
+  }
   { // in a host that defines __html__ (the Desktop Bridge does), no call opens the plugin's window or writes its
     // relaunch data: every call's code is made headless by the one shaping (mcp.mjs shaped)
     const did = [];
     globalThis.__html__ = '<p>window</p>';
     Object.assign(globalThis.figma, { showUI: () => did.push('showUI') });
     Object.assign(globalThis.figma.root, { getRelaunchData: () => ({}), setRelaunchData: () => did.push('setRelaunchData') });
-    const each = [planCode(), tokensCode(), ...componentsCalls(), storeCode(steps[0]), ...steps.slice(1).map(partCode)];
+    const each = [planCode(), tokensCode(), ...componentsCalls(), ...storeCode(steps[0]), ...steps.slice(1).map(partCode)];
     for (const c of each) await run(c);
     delete globalThis.__html__; delete globalThis.figma.showUI; delete globalThis.figma.root.getRelaunchData; delete globalThis.figma.root.setRelaunchData;
     ok(`with __html__ defined, none of the ${each.length} calls (plan, tokens, components, store, parts) opens the window or writes relaunch data`, each.length >= 6 && !did.length, did.join());
+  }
+  { // the walk of what the components bind, in calls bounded by time (a budget of 0: one component a call), each taking up
+    // where the one before stopped; the tokens call takes only a walk that finished (48e118c8: carbon's one walk ran
+    // Figma's cloud out of memory, a null thrown, at ~78 000 layers, 2 runs of 2)
+    const tmp0 = pages.find((p) => p.name === 'Snapshot (temporary)');
+    const handedBound = () => { const f = tmp0.children.find((x) => x.name === 'handover bound'); return f ? JSON.parse(Array.from({ length: Number(f.getSharedPluginData(NS, 'n')) }, (_, i) => f.getSharedPluginData(NS, `c${i}`)).join('')) : null; };
+    globalThis.__RUN = 'W1 what the components bind';
+    await run(boundCode());
+    const whole = handedBound();
+    globalThis.__RUN = 'W2 what the components bind';
+    const rs = []; let r; do { r = await run(boundCode({}, 0)); rs.push(r); } while (r && r.more && rs.length < 50);
+    const parted = handedBound();
+    delete globalThis.__RUN;
+    ok('the walk of what the components bind, with no time left a call, walks one component a call, each from where the one before stopped, and hands over what one whole walk does', rs.length > 2 && rs.slice(0, -1).every((x, i) => x.more && x.at === i + 1) && !rs.at(-1).more && JSON.stringify(parted.ids.sort()) === JSON.stringify(whole.ids.sort()) && whole.ids.length > 0 && parted.run === 'W2' && parted.at === undefined, JSON.stringify(rs));
+    globalThis.__RUN = 'W3 what the components bind';
+    await run(boundCode({}, 0));
+    const unfinished = handedBound();
+    globalThis.__RUN = 'W3 tokens';
+    await run(made[1].code);
+    delete globalThis.__RUN;
+    ok('…and a walk not finished is not taken by the tokens call (it walks for itself)', unfinished.at === 1 && !tmp0.children.some((f) => f.name === 'handover bound'), JSON.stringify(unfinished && unfinished.at));
   }
   globalThis.setTimeout = realTimeout;
   delete globalThis.figma;
@@ -341,6 +373,26 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const ran = [];
   const polled = (code) => /getSharedPluginData\("toolkit\.snapshot", 'run'\)|'run'\) ===/.test(code) && !/^globalThis/.test(code);
   const exec = (fail) => async (code, what) => { if (polled(code)) return []; ran.push(what); if (code === CLEANUP) return { removed: 1 }; if (/componentSets/.test(code) && what === 'the plan') return plan; if (fail && ran.length === fail) throw new Error('bridge gave up'); return { holder: `H${ran.length}` }; };
+  { // the walk of what the components bind, stopped for its time, is made again at once until it finishes; a store
+    // call's kept parts leave no holder (48e118c8, 98baaee8)
+    const said = [];
+    let left = 2;
+    await bridged(async (code, what) => { if (polled(code)) return []; said.push(what); if (what === 'the plan') return plan; if (/^what the components bind/.test(what)) return left ? { handed: 1, more: true, at: 3 - left--, of: 3 } : { handed: 2 }; return { holder: 'H' }; }, {}, { run: 'RB' });
+    ok('bridged: a walk of what the components bind stopped for its time is made again, saying where it takes up, until it finishes, then the tokens call', said.slice(0, 5).join(' | ') === 'the plan | what the components bind | what the components bind, from component 2 of 3 | what the components bind, from component 3 of 3 | tokens', said.join(' | '));
+    const kept = [];
+    await bridged(async (code, what) => { if (polled(code)) return []; kept.push(what); if (what === 'the plan') return plan; if (/kept for the last/.test(what)) return { kept: '1 of 2' }; return /bind/.test(what) ? { handed: 0 } : { holder: 'H' }; }, { iconPages: `^(${Array.from({ length: 400 }, (_, i) => `Icons ${i}`).join('|')})$` }, { run: 'RK' });
+    ok('…and a store call in parts is made part by part, the kept ones leaving no holder', kept.filter((w) => /storing the walk/.test(w)).length >= 2, kept.join(' | '));
+  }
+  { // review: a bound call that made no progress (its handover lost) leaves the tokens call to walk for itself, never
+    // stops the run; a store call's kept part that times out fails at once, never waited on for a holder it never writes
+    const said = [];
+    await bridged(async (code, what) => { if (polled(code)) return []; said.push(what); if (what === 'the plan') return plan; if (/^what the components bind/.test(what)) return { handed: 1, more: true, at: 1, of: 3 }; return { holder: 'H' }; }, {}, { run: 'RN' });
+    ok('bridged: a walk of what the components bind that takes up nowhere further is left, and the tokens call follows', said.filter((w) => /bind/.test(w)).length === 2 && said.includes('tokens'), said.join(' | '));
+    const waits = [];
+    const big = { iconPages: `^(${Array.from({ length: 400 }, (_, i) => `Icons ${i}`).join('|')})$` };
+    const e = await bridged(async (code, what) => { if (polled(code)) { waits.push(what); return []; } if (what === 'the plan') return plan; if (/kept for the last/.test(what)) throw new Error('plugin_timeout'); return /bind/.test(what) ? { handed: 0 } : code === CLEANUP ? {} : { holder: 'H' }; }, big, { run: 'RT', sleep: async () => {}, every: 1, within: 10 }).then(() => null, (x) => x);
+    ok('…and a store call\'s kept part that times out fails at once, with no wait for a holder', e && /plugin_timeout/.test(e.message) && !waits.length, `${e && e.message}; ${waits.join(' | ')}`);
+  }
   const holders = await bridged(exec(0));
   ok('bridged: the plan, then the walk handed over, the tokens call and each part in order, their holders returned (none for the walk) and the page left for the read',
     JSON.stringify(holders) === JSON.stringify(['H3', 'H4', 'H5']) && ran[0] === 'the plan' && ran[1] === 'what the components bind' && ran[2] === 'tokens' && ran.length === 5 && !ran.includes('cleanup'));

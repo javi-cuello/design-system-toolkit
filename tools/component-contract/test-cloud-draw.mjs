@@ -70,6 +70,8 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   ok('an answer JSON cannot hold is refused by name', /^its answer cannot be made text: /.test(big2 || ''), big2);
   let mute = null; try { answerOf(await inFile(file, callsFor("throw { get message() { throw 1; }, toString() { throw 1; } };", new Set(), 'r8').at(-1).code)); } catch (e) { mute = e.message; }
   ok('…and a throw that cannot be said is named by its type, tag and keys', mute === 'a value that cannot be said (object; [object Object]; keys message,toString; name undefined)', mute);
+  let nul = null; try { answerOf(await inFile(file, callsFor("globalThis.__step = 'walking the components'; throw null;", new Set(), 'r11').at(-1).code)); } catch (e) { nul = e.message; }
+  ok('…and a throw of no error (null, as Figma\'s cloud threw out of memory, 48e118c8) is named as the value thrown', nul === 'it threw null, not an error (at walking the components)', nul);
   let stepped = null; try { answerOf(await inFile(file, callsFor("globalThis.__step = 'reading tokens'; throw { get message() { throw 1; }, toString() { throw 1; } };", new Set(), 'r9').at(-1).code)); } catch (e) { stepped = e.message; }
   ok('…and the step the code had reached, where it names one', /\(at reading tokens\)$/.test(stepped || ''), stepped);
   let fresh = null; globalThis.__step = 'left by an earlier call'; try { answerOf(await inFile(file, callsFor("throw new Error('plain');", new Set(), 'r10').at(-1).code)); } catch (e) { fresh = e.message; }

@@ -1,5 +1,6 @@
 # History — snapshot-standard
 
+- 2.29.7 (2026-12-11): rule 26 says the walk of what the components bind runs in calls of about 15 seconds, and the store call goes in parts past 50,000 characters: carbon's one walk ran Figma's cloud out of memory, and material3's store call was 50,175 characters. No requirement changed.
 - 2.29.6 (2026-12-10): a run in parts walks what the components bind in a call of its own before the tokens call; parts hold about 500 walks, not 1,500.
 - 2.29.5 (2026-12-09): rule 18 says the `--all` service starts each dashboard on demand and stops it when idle, a project with `publish` kept on: six dashboards held the Desktop Bridge's ports from login, and a run's drawing found one free. No requirement changed.
 - 2.29.4 (2026-12-04): a ruling is recorded in the project's rulings log, `decisions.md` beside the context document, no longer its §6 (toolkit-standard §D 12, report 76a11917).
