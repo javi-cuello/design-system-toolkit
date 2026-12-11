@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /*
  * Parity's pages, as a reader sees them: the formatting rules in
- * src/lib/parity.js, and every built Parity › Visual page
- * (<project home>/site/parity/visual/index.html) held to the rules a person
- * set for it on 2026-10-06. A project with no built site is said, not passed.
+ * src/lib/parity.js, and check-parity-pages.mjs, which holds every built
+ * Parity › Visual page to the rules a person set for it on 2026-10-06, run on
+ * fixture roots only (bin/check runs it on the real projects, as a warning).
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { colour, shown, props, componentTitle, brief } from './src/lib/parity.js';
 
 let n = 0;
@@ -38,50 +39,37 @@ ok("a combination names only what it changes from the contract's defaults; a tex
 ok('a component\'s title drops its folder and status marker, never the words after a " / " in its own name',
   componentTitle('x', { figma: 'Stepper/Stepper - Step item / Vertical' }) === 'Stepper - Step item / Vertical' && componentTitle('x', { figma: 'Accordion/🚧 Accordion' }) === 'Accordion');
 
-// the built pages
-const { homes } = createRequire(import.meta.url)('../snapshot/projects.cjs');
-const homeOf = Object.fromEntries(homes().map((h) => [h.name, h.home]));
-const labels = Object.keys(homeOf);
-let built = 0;
-for (const label of labels) {
-  const f = path.join(homeOf[label], 'site', 'parity', 'visual', 'index.html');
-  if (!fs.existsSync(f)) continue;
-  built++;
-  const html = fs.readFileSync(f, 'utf8');
-  // a page with no table of differences has nothing to hold to these rules: said, not counted
-  if (!/<table class="table diffs"/.test(html)) { console.log(`-- ${label}: its Visual page has no table yet (no code audit run), so nothing was checked there`); built--; continue; }
-  const tables = [...html.matchAll(/<table class="table diffs"[^>]*>([\s\S]*?)<\/table>/g)].map((m) => m[1]);
-  const rows = tables.flatMap((t) => [...t.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => m[1]).filter((r) => /<td/.test(r)));
-  // the row's header cell (What) and its data cells, in column order
-  const cells = (r) => [...r.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((m) => m[1]);
-  const text = (h) => h.replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-  ok(`${label}: no colour in the tables written as rgb(), rgba() or color()`, !rows.some((r) => /\b(rgba?|color)\(/.test(text(r))));
-  // a differing row's Code cell: the value, then the token or text style it uses, or why there is none
-  const differing = rows.filter((r) => /Code differs|Code looks the same/.test(r));
-  // a second line with words in it, not a line break alone
-  const bare = differing.filter((r) => { const c = cells(r)[3] || ''; return !/<br[^>]*>\s*<span[^>]*>[^<\s][^<]*/.test(c) && !/>0<\/code>/.test(c); });
-  ok(`${label}: every differing code value says its token, its text style, or why there is none (${differing.length} rows)`, !bare.length || console.log(bare.map((r) => text(cells(r)[0]))));
-  // the rule as built: the five data columns share one width, Details is narrower than it
-  // the page's own CSS and the stylesheets it links, as the browser reads them
-  const site = path.join(homeOf[label], 'site');
-  const linked = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="\/([^"]+\.css)"/g)].map((m) => path.join(site, m[1])).filter((x) => fs.existsSync(x));
-  const css = [html, ...linked.map((x) => fs.readFileSync(x, 'utf8'))].join('\n').replace(/\[data-astro-cid-[^\]]+\]/g, '');
-  // the last rule naming the column itself (not a descendant of it) and its own inline-size, as the browser applies it
-  const widths = Object.fromEntries(['what', 'where', 'design', 'code', 'verdict', 'details'].map((k) => [k, ([...css.matchAll(new RegExp(`\\.diffs__${k}(?=[\\s,{])[^{]*\\{[^}]*?(?<![\\w-])inline-size:\\s*([\\d.]+)%`, 'g'))].pop() || [])[1]]));
-  ok(`${label}: five columns of one width and a narrower Details (${JSON.stringify(widths)})`, ['what', 'where', 'design', 'code', 'verdict'].every((k) => widths[k] && widths[k] === widths.what) && widths.details && +widths.details < +widths.what);
-  ok(`${label}: the values dialog marks nothing on Parity`, !/values-dialog[\s\S]*?<mark/.test(html));
-  // nothing left out of the comparison goes unsaid: each gap the report holds is a row on the page
-  const reportFile = path.join(homeOf[label], 'parity', 'report.json');
-  const gaps = fs.existsSync(reportFile) ? Object.values(JSON.parse(fs.readFileSync(reportFile, 'utf8')).components || {}).filter((c) => !c.draft && !c.error).reduce((n, c) => n + (c.notCompared || []).length, 0) : 0;
-  // rows that read the same are one row with a count, so the page's rows and counts add up to the report's
-  const shownGaps = [...html.matchAll(/<tr[^>]*>(?:(?!<\/tr>)[\s\S])*?>Not compared<(?:(?!<\/tr>)[\s\S])*?<\/tr>/g)].reduce((n, m) => n + (+((m[0].match(/×(\d+)/) || [])[1] || 1)), 0);
-  ok(`${label}: every value not compared is a row saying why (${gaps} in the report)`, shownGaps === gaps);
-  ok(`${label}: no combination lists a text prop`, !/labelText|valueText|titleText/.test(html));
-  // one wording on every Parity page: a difference is said of the code against Figma, a thing one side has alone is
-  // "Only in Figma" or "Only in code"; the retired words read as comparing both ways
-  const retired = /\b(Not in code|Missing in code|Same on screen|Named differently|Code has more|Code lacks it|Code adds it)\b/;
-  const pages = ['', 'overview', 'tokens', 'properties', 'visual'].map((p) => path.join(homeOf[label], 'site', 'parity', p, 'index.html')).filter((x) => fs.existsSync(x));
-  const stale = pages.filter((x) => retired.test(fs.readFileSync(x, 'utf8').replace(/<script[\s\S]*?<\/script>/g, '')));
-  ok(`${label}: no Parity page uses a retired verdict word (${pages.length} pages)`, !stale.length || console.log(stale));
-}
-console.log(built ? `${n}/${n} passed` : `${n}/${n} passed; no project has a built Parity page, so only the formatting was checked`);
+// The built pages, check-parity-pages.mjs, run here on fixture roots: a project's live built site and report are its
+// own state, and one built before its newest report never fails this suite; bin/check runs it on the real projects as a
+// warning. The suite itself reads no project: its root is a stand-in holding one broken project, so a read of the
+// projects slipped back in here goes red at once.
+const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-parity-pages.mjs');
+const roots = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-pages-')); // projects-path: the run's own roots
+process.on('exit', () => fs.rmSync(roots, { recursive: true, force: true }));
+const standIn = (name, { report, table = true, verdict = 'Code differs' } = {}) => {
+  const home = path.join(roots, name, 'sample', 'figma-design-system');
+  fs.mkdirSync(path.join(home, 'site', 'parity', 'visual'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# Sample\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'KEY1', id: 'doc1', roles: ['components'] } } }) + '\n```\n');
+  const css = '<style>' + ['what', 'where', 'design', 'code', 'verdict'].map((k) => `.diffs__${k}{inline-size:18%}`).join('') + '.diffs__details{inline-size:10%}</style>';
+  const rows = '<tr><th>Label color</th><td>root</td><td>#111111</td><td>#222222<br><span>Color/Text/primary</span></td><td>' + verdict + '</td></tr>'
+    + '<tr><th>Radius</th><td>root</td><td>-</td><td>-</td><td>Not compared</td><td>×2</td></tr>';
+  fs.writeFileSync(path.join(home, 'site', 'parity', 'visual', 'index.html'), css + (table ? `<table class="table diffs">${rows}</table>` : '<p>No audit yet</p>'));
+  if (report !== undefined) { fs.mkdirSync(path.join(home, 'parity')); fs.writeFileSync(path.join(home, 'parity', 'report.json'), report); }
+  return path.join(roots, name);
+};
+const gaps = (k) => JSON.stringify({ components: { button: { notCompared: Array.from({ length: k }, (_, i) => `v${i}`) } } });
+process.env.TOOLKIT_PROJECTS_ROOT = standIn('broken', { report: gaps(3) });
+const run = (root) => spawnSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+const none = run(fs.mkdtempSync(path.join(roots, 'none-')));
+ok('no project: a skip, said, and no page passed as checked', none.status === 0 && /^skip: no project has a built Parity page/m.test(none.stdout));
+const bare = run(standIn('bare', { table: false }));
+ok('a Visual page with no table yet is said, not checked', bare.status === 0 && /-- sample: its Visual page has no table yet/.test(bare.stdout) && /^skip:/m.test(bare.stdout));
+const good = run(standIn('good', { report: gaps(2) }));
+ok('a page that says every gap its report holds passes, and says what it read', good.status === 0 && /sample: 2 rows, 1 differing, 2 not compared, 1 pages/.test(good.stdout) && /1 built Parity pages checked, 0 problems/.test(good.stdout));
+const newer = run(process.env.TOOLKIT_PROJECTS_ROOT);
+ok("a report newer than the built site is the project's problem the check names, never this suite's red", newer.status === 1 && /^sample: 2 values not compared on the page, 3 in the report/m.test(newer.stdout));
+const unread = run(standIn('unread', { report: '{"components": ' }));
+ok('a report that does not parse is named, never a crash', unread.status === 1 && /^sample: its parity report does not parse/m.test(unread.stdout) && !/at .*check-parity-pages/.test(unread.stderr));
+const retired = run(standIn('worded', { report: gaps(2), verdict: 'Missing in code' }));
+ok('no Parity page uses a retired verdict word: one that does is named by the check', retired.status === 1 && /^sample: a Parity page uses a retired verdict word: site\/parity\/visual\/index.html/m.test(retired.stdout));
+console.log(`${n}/${n} passed`);
