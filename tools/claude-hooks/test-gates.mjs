@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { planGate, inlineScript, stopGate, shellWrites, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
+import { planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
 
@@ -1386,4 +1386,26 @@ test('plan gate: a call that writes no repo never asks git for the open work', (
     assert.match(fs.readFileSync(log, 'utf8'), /merge-base/, 'a write does');
     s.clean();
   } finally { process.env.PATH = was; L.done(); }
+});
+
+test('readOnlyShell: a call that only reads, and one that may write (report 42e49d14)', () => {
+  for (const c of ['git status --porcelain && git log --oneline -3', 'cd /x && git -C /y diff HEAD | head -5', 'ls ~/a; grep -n foo bar.js 2>/dev/null', 'sed -n 1,20p f.js', 'git fetch -q origin', 'find . -name "*.md" | wc -l', 'git config --get user.name'])
+    assert.equal(readOnlyShell(c), true, c);
+  for (const c of ['sed -i "" s/a/b/ f.js', 'echo hi > f.txt', 'node script.mjs', 'git commit -m x', 'find . -name x -delete', 'cat a | tee b', 'git branch -D x', 'python3 - <<EOF\nprint(1)\nEOF', 'ls $(pwd)', 'git config user.name x', 'bin/land', 'grep x f >> log'])
+    assert.equal(readOnlyShell(c), false, c);
+});
+
+test("a file another session writes during this session's read-only call is never this session's to commit (report 42e49d14)", () => {
+  const dir = fs.mkdtempSync(path.join(TOOLKIT, '.gates-test-'));
+  try {
+    const t0 = Date.now() - 20000;
+    const credited = (command, name) => {
+      const f = path.join(dir, name);
+      fs.writeFileSync(f, 'x\n'); fs.utimesSync(f, new Date(t0 + 2000), new Date(t0 + 2000)); // written mid-call
+      const s = session([user('go'), at(withId(call('Bash', { command }), `b-${name}`), t0), at(result(`b-${name}`, false), t0 + 5000)], { checked: false });
+      try { advance(s.id, s.file, REPOS); return f in scriptWritten(s.id); } finally { s.clean(); }
+    };
+    assert.equal(credited(`git -C ${dir} status --porcelain && ls ${dir}`, 'read.md'), false, 'a call that only reads is credited with nothing');
+    assert.equal(credited(`node gen.mjs ${dir}`, 'gen.md'), true, 'a call that may write is credited, as before');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

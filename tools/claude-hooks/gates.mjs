@@ -330,6 +330,32 @@ function where(raw, repos) {
    cannot be. A write it cannot see (a script's own open()) is found on disk
    after the call (scriptWrites). */
 const bareShell = (cmd) => String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2').replace(/'[^']*'|"[^"]*"/g, "''");
+/* Whether a shell call only reads: every command in it (split at ; & | and line ends, a leading `cd` and VAR=value
+   assignments aside) one that writes nothing, and no redirect but to /dev/null or a stream. Unknown is a write.
+   (Report 42e49d14: a read-only call's window credited the session with another session's writes, three turns
+   blocked asking it to commit them.) */
+const READS = /^(ls|cat|head|tail|wc|grep|rg|egrep|fgrep|echo|printf|pwd|true|test|\[|stat|file|du|df|which|type|date|sort|uniq|cut|tr|diff|cmp|basename|dirname|realpath|readlink|jq|column|nl|fold|tac|less|more)$/;
+const GIT_READS = /^(status|diff|log|show|fetch|rev-parse|rev-list|branch|cherry|merge-base|ls-files|ls-tree|cat-file|blame|grep|describe|shortlog|remote|config|for-each-ref|show-ref|name-rev|whatchanged|reflog)$/;
+export function readOnlyShell(cmd) {
+  const bare = bareShell(cmd);
+  if (/>(?!\s*&|\s*\/dev\/null)/.test(bare.replace(/\d?>&\d/g, ''))) return false;
+  if (/<\(|\$\(|`/.test(bare)) return false;
+  for (const part of bare.split(/\n|;|&&|\|\||\||&/)) {
+    const words = part.trim().split(/\s+/).filter((w) => w && !/^\w+=/.test(w));
+    if (!words.length || words[0] === 'cd') continue;
+    const [c, ...rest] = words;
+    if (c === 'git') {
+      const sub = rest.find((w, i) => !w.startsWith('-') && rest[i - 1] !== '-C' && rest[i - 1] !== '-c');
+      if (!GIT_READS.test(sub || '') || (sub === 'branch' && rest.some((w) => /^-[dDmMcC]$|^--(delete|move|copy|set-upstream)/.test(w))) || (sub === 'config' && !rest.some((w) => /^--(get|list|get-all)/.test(w))) || (sub === 'remote' && rest.some((w) => /^(add|remove|rm|rename|set-url|prune)$/.test(w)))) return false;
+      continue;
+    }
+    if (c === 'sed') { if (rest.some((w) => /^-[a-zA-Z]*i|^--in-place/.test(w))) return false; continue; }
+    if (c === 'find') { if (rest.some((w) => /^-(delete|exec|execdir|ok|fprint)/.test(w))) return false; continue; }
+    if (c === 'awk') { if (/system\(|print\s*>|>>/.test(part)) return false; continue; }
+    if (!READS.test(c)) return false;
+  }
+  return true;
+}
 const shellDir = (bare, cwd) => path.resolve(cwd, expandHome((bare.match(/^\s*cd\s+([^\s;&|]+)\s*&&/) || [])[1] || '.'));
 /* The files an in-place sed edits, each command read as words: a line (a
    backslash continuation joined) or ; & | ends it; a redirect and its target
@@ -452,7 +478,7 @@ function diffs(repo) {
    falls inside the call, each by what its diff grew beyond the snapshot the
    edit hook took before the call ran. A review launched after the call
    covers it, a subagent's call too (its file is read after the session's). Another session writing the same repo
-   in the same seconds is counted too: the error is toward a review. */
+   in the same seconds is counted too, the error toward a review, unless the call only reads (readOnlyShell). */
 function scriptWrites(st, win, repos) {
   const before = win.pre;
   const repo = before?.repo || where(win.dir, repos)?.repo;
@@ -715,7 +741,8 @@ function record(st, line, repos, sub) {
       if (r.is_error && st.counted[r.tool_use_id]) uncount(st, r.tool_use_id);
       const sh = st.shell[r.tool_use_id];
       // a subagent's call that ended before the session's last review is that review's
-      if (sh && !st.denied.includes(r.tool_use_id) && !(sub && st.reviewedAt && rec.timestamp && rec.timestamp < st.reviewedAt && !agentsDir(st, sh.dir, repos))) scriptWrites(st, { ...sh, pre: st.pre[r.tool_use_id], end: Date.parse(rec.timestamp) || Date.now() }, repos);
+      // (a call that only reads wrote nothing: files changed in its window are another writer's)
+      if (sh && !sh.ro && !st.denied.includes(r.tool_use_id) && !(sub && st.reviewedAt && rec.timestamp && rec.timestamp < st.reviewedAt && !agentsDir(st, sh.dir, repos))) scriptWrites(st, { ...sh, pre: st.pre[r.tool_use_id], end: Date.parse(rec.timestamp) || Date.now() }, repos);
       if (sh) { delete st.shell[r.tool_use_id]; delete st.pre[r.tool_use_id]; }
       // a push or land that went through shipped its repo's committed work: it leaves the review window (a failed one shipped nothing)
       const pushed = st.pushes?.[r.tool_use_id];
@@ -764,7 +791,7 @@ function record(st, line, repos, sub) {
     // worktree, whose tree is not the repo's
     if (c.name === 'Bash' && c.id && CHECK_RUN.test(bareShell(c.input?.command))) { const d = checkDir(bareShell(c.input?.command), rec.cwd || process.cwd()); const w = d && where(d, repos); if (!(sub && subagentTree(w))) st.checks[c.id] = w?.repo || ''; }
     if (c.name === 'Bash' && c.id && isPush(c.input?.command)) (st.pushes ||= {})[c.id] = where(pushDir(c.input.command, rec.cwd || process.cwd(), repos), repos)?.repo || '';
-    if (c.name === 'Bash' && c.id) st.shell[c.id] = { start: Date.parse(rec.timestamp) || Date.now(), dir: shellDir(bareShell(c.input?.command), rec.cwd || process.cwd()), sub };
+    if (c.name === 'Bash' && c.id) st.shell[c.id] = { start: Date.parse(rec.timestamp) || Date.now(), dir: shellDir(bareShell(c.input?.command), rec.cwd || process.cwd()), sub, ...(readOnlyShell(c.input?.command) && { ro: true }) };
     if (c.id && st.counted[c.id]) continue; // counted when the plan gate saw it pending
     // a subagent's edit the session's review already covered (one in a worktree is judged by its tree: the review may not have named it)
     if (sub && st.reviewedAt && rec.timestamp && rec.timestamp < st.reviewedAt && !writes(c, rec.cwd || process.cwd()).some((f) => agentsDir(st, f, repos))) continue;
