@@ -283,6 +283,13 @@ try {
     ok('…and it says which branch it judged and which it left', Array.isArray(side.judged) && side.judged.length === 1 && side.judged[0].def === 'main' && side.judged[0].head === 'local/redraw' && /^[0-9a-f]{40}$/.test(side.judged[0].sha), side.judged);
     ok('…its neighbours left out as from the working tree', fs.readdirSync(side.to).join() === 'la', fs.readdirSync(side.to).join());
     ok('…and the checkout is left as it was: still on its side branch, nothing written', git(shared, 'symbolic-ref', '--short', 'HEAD') === 'local/redraw' && git(shared, 'status', '--porcelain') === '');
+    // judged-run: a check's command over the project as judged, TOOLKIT_PROJECTS_ROOT at the copy, the branch said (report c9464d93)
+    const runner = path.join(TOP, 'tools', 'shared', 'judged-run.mjs');
+    const readZz = ['-e', "console.log(require('fs').readFileSync(require('path').join(process.env.TOOLKIT_PROJECTS_ROOT, 'la', 'zz-last.json'), 'utf8'))"];
+    const jr = node([runner, 'la', '--', process.execPath, ...readZz], { TOOLKIT_PROJECTS_ROOT: shared });
+    ok('judged-run: off its default branch, the command reads the default branch\'s file, the branch said', jr.status === 0 && /judged at its default branch main/.test(jr.stdout) && jr.stdout.trim().split('\n').pop() === '{}', said(jr));
+    const jrSite = node([runner, 'la', '--site', '/live/site', '--', process.execPath, '-e', 'console.log(process.argv[1])', '{site}'], { TOOLKIT_PROJECTS_ROOT: shared });
+    ok('…and a {site} is one built from the copy, never the live one', !/\/live\/site/.test(jrSite.stdout), said(jrSite));
     const trialCopy = node(['-e', `const to = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'trial-own-')); require(${JSON.stringify(trialCjs)}).copy('la', { into: to }); console.log(require('fs').readFileSync(require('path').join(to, 'la', 'zz-last.json'), 'utf8'))`], { TOOLKIT_PROJECTS_ROOT: shared });
     ok('a trial\'s own copy (not judged) still takes the working tree, its side branch included', trialCopy.status === 0 && trialCopy.stdout.trim() === '{"side":1}', said(trialCopy));
     ok('judgedRead: a file as the land judges it, its default branch\'s on a side branch', JSON.parse(judgedRead(path.join(shared, 'la', 'zz-last.json')).stdout) === '{}');
@@ -296,6 +303,8 @@ try {
     const own = judgedCopy('la');
     ok('judged copy: on its default branch the project is judged as it stands, unpushed and uncommitted work included', own.r.status === 0 && own.read('zz-last.json') === '{"uncommitted":1}' && own.read('main-new.json') === '{}' && own.judged.length === 0, said(own.r));
     ok('judgedRead: on its default branch, the working tree\'s bytes', JSON.parse(judgedRead(path.join(shared, 'la', 'zz-last.json')).stdout) === '{"uncommitted":1}');
+    const jrOwn = node([runner, 'la', '--site', '/live/site', '--', process.execPath, '-e', "console.log(process.env.TOOLKIT_PROJECTS_ROOT + ' ' + process.argv[1])", '{site}'], { TOOLKIT_PROJECTS_ROOT: shared });
+    ok('judged-run: on its default branch, the command as given: the projects in place, the live site', jrOwn.status === 0 && jrOwn.stdout.trim() === `${shared} /live/site`, said(jrOwn));
     git(shared, 'checkout', '-q', '--', 'la/zz-last.json');
     git(shared, 'checkout', '-q', '--detach'); fs.writeFileSync(path.join(shared, 'la', 'zz-last.json'), '{"at the tip":1}');
     const atTip = judgedCopy('la');

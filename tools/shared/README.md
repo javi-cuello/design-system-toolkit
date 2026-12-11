@@ -56,6 +56,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `figma-rest.cjs` | the one rule for a Figma REST call that is rate-limited (429) |
 | `real-path.mjs` | a path in its on-disk spelling |
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
+| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy |
 | `output.mjs` | the same written file for the same input |
 | `import-closure.mjs` | the files a module runs through |
 | `stale-self.mjs` | a service restarting once a file it bound changes |

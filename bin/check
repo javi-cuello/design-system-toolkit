@@ -342,16 +342,18 @@ s_structure() {
     step "page structure: $label"
     # a code-only project (no design) has no site: not applicable; one that cannot be read is said
     LIB=$(has_library "$label"); case $? in 3) echo "not applicable: no design"; return 0;; 2) project_bad "$label: $LIB"; return 0;; esac
-    OUT=$(node tools/docs-site/check-structure.mjs --project "$label" 2>&1)
+    OUT=$(node tools/shared/judged-run.mjs "$label" -- node tools/docs-site/check-structure.mjs --project "$label" 2>&1)
     [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | sed -n '1p;$p' | sed 's/^/  /'; } || project_bad "$(printf '%s\n' "$OUT" | sed -n '1p'; printf '%s' "$OUT" | sed '1d' | tail -20)" "$OUT"
 }
+# Page structure, the system MCP and the contract editor read a project as a land judges it (tools/shared/judged-run.mjs:
+# a repo a session left off its default branch is read at that branch's tip, the MCP over a site built from it; report c9464d93).
 # the system MCP over the same built site, every tool called as a client would (tools/system-mcp/smoke.mjs); run by
 # nothing until 2026-10-31. Its packages are its own install: without them a skip, never a pass.
 s_mcp() {
     label=$1; d="$2/site"
     step "system MCP: $label"
     library_or_skip "$label" || return 0
-    OUT=$(node tools/system-mcp/smoke.mjs "$d" 2>&1)
+    OUT=$(node tools/shared/judged-run.mjs "$label" --site "$d" -- node tools/system-mcp/smoke.mjs {site} 2>&1)
     RC=$?
     if [ $RC -eq 0 ]; then ok; elif [ $RC -eq 77 ]; then skip "$OUT"; else project_bad "$(printf '%s' "$OUT" | tail -8)" "$OUT"; fi
 }
@@ -470,7 +472,7 @@ s_editor() {
     label=$1
     step "contract editor: $label"
     library_or_skip "$label" || return 0
-    OUT=$(node tools/contract-editor/test-editor.mjs --project "$label" 2>&1)
+    OUT=$(node tools/shared/judged-run.mjs "$label" -- node tools/contract-editor/test-editor.mjs --project "$label" 2>&1)
     RC=$?
     [ $RC -eq 77 ] && { skip "$(printf '%s\n' "$OUT" | grep -m1 '^skip:')"; return 0; }
     [ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep -E 'passed' | tail -1 | sed 's/^/  /'; } || project_bad "$(printf '%s' "$OUT" | grep -A3 -E 'Error' | head -8)" "$OUT"
