@@ -67,6 +67,11 @@ test('screens: a draft travels as its name, a ready frame needs its tree', () =>
   assert.ok(payload.screens(ok).some((e) => e.startsWith('screens[1].tree')));
 });
 
+test('screens: a read back of chosen frames (snapshot 0.131.0, SCREENS a list of ids) is refused as a snapshot', () => {
+  const back = { _meta: { fileId: 'x', scoped: ['1:2'] }, screens: [{ page: 'P', frame: 'Drawn', id: '1:2', devStatus: null, tree: node('Drawn') }] };
+  assert.ok(payload.screens(back).some((e) => e.startsWith('_meta.scoped')));
+});
+
 test('a layer whose visibility a boolean variable binds (plugin 0.95.0, bindings.visible) passes, sent and stored', () => {
   const c = component();
   c.variants[0].children[0].bindings = { visible: 'Show/Label' };

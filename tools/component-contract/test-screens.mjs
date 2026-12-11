@@ -1,0 +1,365 @@
+#!/usr/bin/env node
+// node tools/component-contract/test-screens.mjs — the screens leg's drawing (to-figma screenContract + pluginCode's
+// `screen`, S2c): a stored screen drawn on the stand-in for Figma (offline-figma.mjs) as a frame, from the source library
+// by published name, in place by frame id.
+import assert from 'node:assert/strict';
+import { screenContract, pluginCode } from './to-figma.mjs';
+import { fakeFigma, runOffline } from './offline-figma.mjs';
+import { NS } from './cloud-draw.mjs';
+
+let n = 0;
+const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name} ${why}`); console.log('ok', name); };
+const text = (name, words) => ({ type: 'TEXT', name, text: words, w: 80, h: 20 });
+// a screen as the store keeps it: a frame of library instances, one holding a slot whose content is wrapped in a frame
+// (an empty side panel one project's readback missed), one an instance of a component the library does not publish
+const screen = { id: 'settings--delete', name: 'Settings - Delete', page: 'Screens', figmaId: '1:100', tree: {
+  type: 'FRAME', name: 'Settings - Delete', w: 400, h: 300, layout: 'VERTICAL', children: [
+    { type: 'INSTANCE', name: 'Dialog', instanceOf: 'Dialog', instanceOfKey: 'old-dialog', props: { Title: 'Delete account' }, w: 300, h: 200, children: [
+      { type: 'SLOT', name: 'Content slot', w: 300, h: 100, layout: 'VERTICAL', children: [
+        { type: 'FRAME', name: 'List', w: 300, h: 40, layout: 'VERTICAL', children: [text('Line', 'You will leave')] }] }] },
+    { type: 'INSTANCE', name: 'Ghost', instanceOf: 'Ghost', instanceOfKey: 'k-ghost', props: {}, w: 40, h: 40, children: [] }] } };
+const known = { 'k-dialog': { name: 'Dialog', props: { 'Title#1:0': { type: 'TEXT', defaultValue: 'Title' } }, layers: [{ name: 'Content slot', type: 'SLOT' }] } };
+const keys = { variants: { Dialog: { Dialog: 'k-dialog' } } };
+const drawn = async (prep = () => {}) => {
+  const f = fakeFigma({ known }), asked = [];
+  for (const k of ['importComponentByKeyAsync', 'importComponentSetByKeyAsync']) { const was = f.figma[k]; f.figma[k] = async (key) => { asked.push(key); return was(key); }; }
+  const into = await prep(f);
+  const started = []; globalThis.__drawingStarted = (id) => started.push(id);
+  const r = await runOffline(pluginCode(screenContract(screen), keys, { screen: { ...(into && { into }) } }), f);
+  delete globalThis.__drawingStarted;
+  if (r.error) throw new Error(r.error);
+  return { ...r, asked, f, into, started };
+};
+const at = (r, tail) => Object.entries(r.shape).find(([k]) => k.endsWith(tail));
+
+const r = await drawn();
+const root = Object.values(r.shape)[0];
+ok('a screen is drawn as a frame, never a component', root && root.type === 'FRAME', JSON.stringify(Object.keys(r.shape).slice(0, 3)));
+ok('its instance comes from the library by published name: the snapshot\'s old key is never asked', r.asked.includes('k-dialog') && !r.asked.includes('old-dialog'), JSON.stringify(r.asked));
+const list = at(r, '/List'), line = at(r, '/Line');
+ok('slot content wrapped in a frame is drawn inside the slot', list && line && /Content slot\/List$/.test(list[0]) && line[1].characters === 'You will leave', JSON.stringify(Object.keys(r.shape)));
+ok('a component the library does not publish is never imported, and is said', !r.asked.includes('k-ghost') && r.missing.some((m) => /Ghost/.test(m)), JSON.stringify(r.missing));
+// in place: the frame the copy holds keeps its id; what it held is drawn again
+const inPlace = await drawn(async (f) => { const fr = f.figma.createFrame(); fr.name = 'Old name'; fr.x = 640; fr.y = 320; fr.strokes = [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 } }]; f.figma.currentPage.appendChild(fr); const old = f.figma.createText(); fr.appendChild(old); old.name = 'Stale'; return fr.id; });
+const frame = inPlace.f.byId.get(inPlace.into);
+ok('in place: the screen is drawn into the frame of its id, kept', inPlace.set === inPlace.into, `${inPlace.set} vs ${inPlace.into}`);
+ok('…what that frame held before is gone, and the screen\'s own is there', !Object.keys(inPlace.shape).some((k) => /Stale$/.test(k)) && Object.keys(inPlace.shape).some((k) => /\/List$/.test(k)), JSON.stringify(Object.keys(inPlace.shape)));
+// a swap set through the INSTANCE_SWAP prop of an instance above the icon (its own instance nested deeper, as the snapshot
+// records it: the prop on the outer instance, by the icon's component name, never a key)
+{
+  const sw = { ...screen, tree: { type: 'FRAME', name: 'S', w: 200, h: 60, children: [
+    { type: 'INSTANCE', name: 'Toolbar', instanceOf: 'Toolbar', instanceOfKey: 'old-tb', props: { Icon: 'house' }, w: 200, h: 40, children: [
+      { type: 'INSTANCE', name: 'Icon button', instanceOf: 'Icon button', instanceOfKey: 'old-ib', props: {}, w: 40, h: 40, children: [
+        { type: 'INSTANCE', name: 'house', instanceOf: 'house', instanceOfKey: 'old-house', props: {}, w: 20, h: 20, children: [] }] }] }] } };
+  const kn = { 'k-tb': { name: 'Toolbar', props: { 'Icon#2:0': { type: 'INSTANCE_SWAP', defaultValue: 'k-x' } }, layers: [{ name: 'Icon button', type: 'INSTANCE', of: 'k-ib' }] },
+    'k-ib': { name: 'Icon button', layers: [{ name: 'x', type: 'INSTANCE', of: 'k-x' }] }, 'k-x': { name: 'x' }, 'k-house': { name: 'house' } };
+  const f = fakeFigma({ known: kn }), asked = [];
+  for (const k of ['importComponentByKeyAsync', 'importComponentSetByKeyAsync']) { const was = f.figma[k]; f.figma[k] = async (key) => { asked.push(key); return was(key); }; }
+  const r = await runOffline(pluginCode(screenContract(sw), { variants: { Toolbar: { Toolbar: 'k-tb' }, 'Icon button': { 'Icon button': 'k-ib' }, house: { house: 'k-house' }, x: { x: 'k-x' } } }, { screen: {} }), f);
+  if (r.error) throw new Error(r.error);
+  const props = (() => { for (const node of f.byId.values()) if (node.type === 'INSTANCE' && node.name === 'Toolbar') return node.componentProperties; })();
+  const icon = props && Object.entries(props).find(([k]) => k.startsWith('Icon#'));
+  ok('a swap through the prop of the instance above: the library\'s house is set there, by name, no old key asked', icon && f.byId.get(icon[1].value)?.name === 'house' && !asked.some((k) => k.startsWith('old-')), JSON.stringify({ icon, asked, missing: r.missing }));
+}
+ok('…it is never recorded as this drawing\'s own, so no failed or later run can sweep it away', !inPlace.started.includes(inPlace.into) && !frame.getSharedPluginData(NS, 'to-figma-made'), JSON.stringify(inPlace.started.slice(0, 5)));
+ok('…it keeps its place on the page, takes the screen\'s stored name, and loses a stroke the screen does not state', frame.x === 640 && frame.y === 320 && frame.name === 'Settings - Delete' && frame.strokes.length === 0, JSON.stringify({ x: frame.x, y: frame.y, name: frame.name, strokes: frame.strokes }));
+// the frame in place ends as a new drawing would: an auto layout, a padding and a radius it held, which the screen does
+// not state, are gone; and a drawing that fails leaves it as it was
+{
+  const flat = { ...screen, tree: { type: 'FRAME', name: 'Flat', w: 200, h: 100, children: [text('A', 'a')] } };
+  const draw = async (prep, contract = screenContract(flat)) => {
+    const f = fakeFigma({ known }); const into = await prep(f);
+    const r = await runOffline(pluginCode(contract, keys, { screen: { ...(into && { into }) } }), f);
+    return { r, f, into };
+  };
+  const stale = (f) => { const fr = f.figma.createFrame(); f.figma.currentPage.appendChild(fr); fr.layoutMode = 'VERTICAL'; fr.paddingTop = 24; fr.itemSpacing = 12; fr.cornerRadius = 8; fr.opacity = 0.5; const t = f.figma.createText(); fr.appendChild(t); t.name = 'Old'; return fr.id; };
+  const fresh = await draw(() => null), again = await draw(stale);
+  // (the stand-in's shape lists what was written: the frame in place has every property written, a new one only those
+  // the drawing set, so each the new drawing set must agree, and the stale ones be back at a new frame's)
+  const top = (r) => Object.values(r.shape)[0];
+  const a = top(fresh.r), b = top(again.r);
+  const differ = Object.keys(a).filter((k) => !['x', 'y', 'index'].includes(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+  const reset = { layoutMode: 'NONE', paddingTop: 0, itemSpacing: 0, cornerRadius: 0, opacity: 1 };
+  const left = Object.entries(reset).filter(([k, v]) => !(k in a) && b[k] !== undefined && b[k] !== v);   // (one the drawing states is held by `differ`)
+  ok('in place, the frame ends as a new drawing of the screen: what it states agrees, its old layout, padding, radius and opacity gone', !differ.length && !left.length && JSON.stringify(Object.keys(fresh.r.shape).slice(1)) === JSON.stringify(Object.keys(again.r.shape).slice(1)), JSON.stringify({ differ, left }));
+  // (Figma refusing a text partway: the drawing stops after its new frame was made)
+  const failed = await draw((f) => { const id = stale(f); f.figma.createText = () => { throw new Error('refused'); }; return id; });
+  const kept = failed.f.byId.get(failed.into);
+  ok('a drawing that fails leaves the frame in place as it was: its children and layout untouched', failed.r.error && kept && kept.children.some((c) => c.name === 'Old') && kept.layoutMode === 'VERTICAL', JSON.stringify({ error: failed.r.error, kids: kept && kept.children.map((c) => c.name) }));
+  // a picture is the screen's content (a company's logo): the snapshot keeps only IMAGE:FILL, so the picture comes read
+  // over REST from the screens file (rest-walk picturesOf), put by place and name, never from the frame drawn over
+  const pic = { ...screen, tree: { type: 'FRAME', name: 'Pic', w: 200, h: 100, children: [{ type: 'RECTANGLE', name: 'Logo', w: 40, h: 40, fills: ['IMAGE:FILL'] }, { type: 'RECTANGLE', name: 'Gone', w: 40, h: 40, fills: ['IMAGE:FILL'] }] } };
+  const rest = { name: 'Pic', children: [{ name: 'Hidden', visible: false }, { name: 'Logo', fills: [{ type: 'IMAGE', imageRef: 'h-logo', scaleMode: 'FILL' }] }, { name: 'Renamed', fills: [{ type: 'IMAGE', imageRef: 'h-gone', scaleMode: 'FIT' }] }] };
+  const { picturesOf } = await import('./rest-walk.mjs');
+  const withPic = await draw(stale, { ...screenContract(pic), pictures: picturesOf(rest) });
+  const got = withPic.f.byId.get(withPic.into), shown = got && got.children.find((c) => c.name === 'Logo'), gone = got && got.children.find((c) => c.name === 'Gone');
+  ok('a screen\'s picture is put from the screens file\'s, by place and name; one with no such place is said, never guessed', shown && shown.fills.length === 1 && shown.fills[0].imageHash === 'h-logo' && gone && !gone.fills.some((f) => f.type === 'IMAGE') && withPic.r.missing.includes('1 picture(s) with no place in the drawing') && !withPic.r.missing.some((m) => /image fill/.test(m)), JSON.stringify({ fills: shown && shown.fills, missing: withPic.r.missing, error: withPic.r.error }));
+}
+// a screen built on a template the screens file holds itself (a private main, `_…`): placed from the main its snapshot
+// recorded by id, in a copy of that file, never imported, never redrawn
+{
+  const f = fakeFigma({}), asked = [];
+  for (const k of ['importComponentByKeyAsync', 'importComponentSetByKeyAsync']) { const was = f.figma[k]; f.figma[k] = async (key) => { asked.push(key); return was(key); }; }
+  const v = f.figma.createComponent(); v.name = 'Device=Desktop'; f.figma.currentPage.appendChild(v);
+  const set = f.figma.combineAsVariants([v], f.figma.currentPage); set.name = '_Screen templates/_Home';
+  const tpl = { ...screen, tree: { type: 'FRAME', name: 'Home', w: 400, h: 300, children: [
+    { type: 'INSTANCE', name: '_Home', instanceOf: '_Screen templates/_Home / Device=Desktop', instanceOfId: v.id, instanceOfKey: 'old-tpl', props: {}, w: 400, h: 300, children: [] }] } };
+  const c = screenContract(tpl);
+  const r = await runOffline(pluginCode(c, { localMains: c.localMains }, { screen: {} }), f);
+  if (r.error) throw new Error(r.error);
+  const inst = [...f.byId.values()].find((x) => x.type === 'INSTANCE' && x.name === '_Home');
+  ok('a template the screens file holds is placed from the main its snapshot recorded, never imported', inst && inst.mainComponent === v && !asked.length, JSON.stringify({ main: inst && inst.mainComponent && inst.mainComponent.name, asked, missing: r.missing }));
+}
+// layers named with `#` ("#Item list"), repeated inside an instance: derive numbers them inside the id (row2Layer, no `_2`),
+// so each is found by its place among its same-named siblings, never all as the first
+{
+  const rows = { ...screen, tree: { type: 'FRAME', name: 'S', w: 200, h: 100, children: [{ type: 'INSTANCE', name: 'List', instanceOf: 'List', instanceOfKey: 'old-list', props: {}, w: 200, h: 90, children: ['one', 'two', 'three'].map((w) => text('#Row', w)) }] } };
+  const kn = { 'k-list': { name: 'List', layers: [0, 1, 2].map(() => ({ name: '#Row', type: 'TEXT', characters: 'sample' })) } };
+  const f = fakeFigma({ known: kn });
+  const r = await runOffline(pluginCode(screenContract(rows), { variants: { List: { List: 'k-list' } } }, { screen: {} }), f);
+  const got = Object.entries(r.shape || {}).filter(([k, v]) => /\/List\/#Row/.test(k) && v.type === 'TEXT').map(([, v]) => v.characters);
+  ok('repeated layers named with # are each given their own words, not all the first\'s', JSON.stringify(got) === '["one","two","three"]', JSON.stringify({ got, error: r.error, missing: r.missing }));
+}
+// a library layer hidden by default (a button only a boolean shows) before one of the same name: the snapshot records the
+// layers that show alone, so the screen's first is the first that shows, never the hidden one (which, shown, flips its
+// boolean on: a top navigation's secondary button, live 2026-12-11)
+{
+  const tb = { ...screen, tree: { type: 'FRAME', name: 'S', w: 200, h: 100, children: [{ type: 'INSTANCE', name: 'Bar', instanceOf: 'Bar', instanceOfKey: 'old-bar', props: {}, w: 200, h: 40, children: [text('Button', 'Go')] }] } };
+  const kn = { 'k-bar': { name: 'Bar', layers: [{ name: 'Button', type: 'TEXT', characters: 'Extra', visible: false }, { name: 'Button', type: 'TEXT', characters: 'sample' }] } };
+  const f = fakeFigma({ known: kn });
+  const r = await runOffline(pluginCode(screenContract(tb), { variants: { Bar: { Bar: 'k-bar' } } }, { screen: {} }), f);
+  const got = Object.entries(r.shape || {}).filter(([k, v]) => /\/Bar\/Button/.test(k) && v.type === 'TEXT').map(([, v]) => [v.characters, v.visible !== false]);
+  ok('a screen\'s layer is the first of its name that shows, never a hidden one before it', got.length === 2 && got[0][0] !== 'Go' && got[1][0] === 'Go', JSON.stringify({ got, error: r.error, missing: r.missing }));
+}
+// a binding Figma refuses on that node (a text's maxWidth, "invalid field for text node"; it takes the number, probed live):
+// the variable's value is drawn in its place, so the heading wraps where the design's does, and the lost binding said
+{
+  const head = { ...screen, tree: { type: 'FRAME', name: 'S', w: 800, h: 200, layout: 'VERTICAL', children: [{ ...text('Heading', 'Land a job in design systems'), bindings: { maxWidth: 'Column/span-6' }, maxWidth: 600 }] } };
+  // (the stand-in refuses the binding as Figma does any it will not take: here by the variable's type)
+  const f = fakeFigma({ types: { 'k-col': 'BOOLEAN' } });
+  const imp = f.figma.variables.importVariableByKeyAsync;
+  f.figma.variables.importVariableByKeyAsync = async (key) => ({ ...(await imp(key)), resolveForConsumer: () => ({ value: 600, resolvedType: 'FLOAT' }) });
+  const r = await runOffline(pluginCode(screenContract(head), { vars: { 'Column/span-6': 'k-col' } }, { screen: {} }), f);
+  if (r.error) throw new Error(r.error);
+  const h = at(r, '/Heading');
+  ok('a binding Figma refuses on a text draws the variable\'s value there, and says the binding is lost', h && h[1].maxWidth === 600 && r.missing.some((m) => /Column\/span-6 on Heading's maxWidth .*its value 600 drawn unbound/.test(m)), JSON.stringify({ h: h && h[1], missing: r.missing, error: r.error }));
+}
+// a layer of a library instance the original hid by hand (no property hides it): the drawing shows it, the compare lists
+// it apart as the original's custom override, never as the drawing's difference
+{
+  const { compareScreen } = await import('./eval.mjs');
+  const av = (kids) => ({ type: 'FRAME', name: 'S', w: 100, h: 100, children: [{ type: 'INSTANCE', name: 'Avatar', instanceOf: 'Avatar', instanceOfKey: 'k-av', props: {}, w: 48, h: 48, children: kids }] });
+  const img = { type: 'RECTANGLE', name: 'Image', w: 48, h: 48 }, icon = { type: 'FRAME', name: 'Icon', w: 16, h: 16, children: [] };
+  const c = await compareScreen({ ...screen, tree: av([img]) }, av([icon, img]));
+  ok('a library layer hidden by hand in the original is listed as its override, not as a difference', c.overrides.length === 1 && /avatar\/icon$/.test(c.overrides[0].at) && !c.rows.some((x) => /icon/.test(x.at)), JSON.stringify(c));
+  const withProp = (show, kids) => ({ type: 'FRAME', name: 'S', w: 100, h: 100, children: [{ type: 'INSTANCE', name: 'Avatar', instanceOf: 'Avatar', instanceOfKey: 'k-av', props: { Badge: show }, w: 48, h: 48, children: kids }] });
+  const p = await compareScreen({ ...screen, tree: withProp(false, [img]) }, withProp(true, [icon, img]));
+  ok('…but one shown under an instance whose props the drawing set otherwise stays the drawing\'s difference', !p.overrides.length && p.rows.some((x) => /avatar\/icon$/.test(x.at)), JSON.stringify(p));
+}
+// eval.mjs --screens (drawScreens): a registered file is refused; each stored screen drawn by to-figma --screen, read
+// back by id and compared part by part; a reference read at a git revision
+{
+  const fs = (await import('node:fs')).default, os = (await import('node:os')).default, path = (await import('node:path')).default, { execFileSync } = await import('node:child_process');
+  const { drawScreens } = await import('./eval.mjs');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-leg-'));
+  const g = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' } });
+  try {
+    const dir = path.join(repo, 'screens', 'settings--delete');
+    fs.mkdirSync(dir, { recursive: true });
+    const stored = { name: screen.name, page: screen.page, id: screen.figmaId, devStatus: 'READY_FOR_DEV', tree: screen.tree };
+    fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(stored));
+    g('init', '-q'); g('add', '-A'); g('commit', '-q', '-m', 'one'); const rev = g('rev-parse', 'HEAD').trim();
+    // the screen as committed then; changed in the tree since
+    fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify({ ...stored, tree: { ...stored.tree, name: 'Changed since' } }));
+    const where = { repo, paths: { screens: path.join(repo, 'screens') }, files: { library: { key: 'LIB' }, screens: { key: 'PROD' } } };
+    const ran = [];
+    const run = (args) => { ran.push(args); return { ok: true, out: `drawn screen ${args[args.indexOf('--screen') + 1]} in 1.0s\nscreen missing: ["Ghost"]\n` }; };
+    const refused = await drawScreens(where, 'p', 'PROD', { run, log: () => {} });
+    ok('a file the project registers is refused without --in-place, nothing drawn', /registered screens file \(production\)/.test(refused.refused || '') && !ran.length, JSON.stringify(refused));
+    const lib = await drawScreens(where, 'p', 'LIB', { run, inPlace: true, log: () => {} });
+    ok('a project\'s library is refused even with --in-place, nothing drawn', /library: the screens leg never draws into a library/.test(lib.refused || '') && !ran.length, JSON.stringify(lib));
+    // read back: the same tree but one text changed
+    const back = JSON.parse(JSON.stringify(screen.tree)); back.children[0].children[0].children[0].children[0].text = 'Other words';
+    const r = await drawScreens(where, 'p', 'COPY', { run, reference: rev, log: () => {}, readBack: async (ids) => ({ _meta: { scoped: ids, notFound: [] }, screens: ids.map((id) => ({ id, tree: back })) }) });
+    ok('a copy is drawn: each screen by its own frame id, to-figma --screen', r.drawn === 1 && ran.length === 1 && ran[0].includes('--screen') && ran[0][ran[0].indexOf('--screen') + 1] === '1:100', JSON.stringify(ran));
+    ok('…read at the reference revision, not the tree changed since', r.results[0] && !r.results[0].rows.some((x) => /Changed since/.test(JSON.stringify(x))), JSON.stringify(r.results[0] && r.results[0].rows.slice(0, 2)));
+    ok('…read back and compared by roundTrip: the changed text is a row; what the library lacks is said', r.results[0].rows.length >= 1 && r.results[0].rows.some((x) => /line/i.test(JSON.stringify(x)) && /Other words/.test(JSON.stringify(x))) && r.results[0].missing.includes('Ghost'), JSON.stringify(r.results[0].rows));
+    const saved = [];
+    const inPlace = await drawScreens(where, 'p', 'PROD', { run, inPlace: true, log: () => {}, saveVersion: async (t) => { saved.push(t); return 'v1'; } });
+    ok('--in-place (the skill\'s ask) draws into the registered file, a version saved first', inPlace.drawn === 1 && saved.length === 1, JSON.stringify({ inPlace, saved }));
+    // an empty file (none of the frames there): each screen drawn new, never into an id the file does not hold
+    const ranNew = [];
+    await drawScreens(where, 'p', 'EMPTY', { run: (a) => { ranNew.push(a); return run(a); }, log: () => {}, exists: async () => [] });
+    ok('into a file that holds none of the frames, each screen is drawn as a new frame', ranNew.length === 1 && ranNew[0][ranNew[0].indexOf('--screen') + 1] === 'new', JSON.stringify(ranNew));
+    // a binding Figma refuses, its value drawn and said: listed apart, never a difference
+    fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify({ ...stored, tree: { type: 'FRAME', name: 'S', w: 800, h: 100, layout: 'VERTICAL', children: [{ ...text('Heading', 'Words'), bindings: { maxWidth: 'Column/span-6' }, maxWidth: 600 }] } }));
+    const runRefused = (args) => ({ ok: true, out: `drawn screen ${args[args.indexOf('--screen') + 1]} in 1.0s\nscreen missing: ${JSON.stringify(["Column/span-6 on Heading's maxWidth (in setBoundVariable: invalid field for text node: 'maxWidth'): its value 600 drawn unbound"])}\n` });
+    const backRefused = { type: 'FRAME', name: 'S', w: 800, h: 100, layout: 'VERTICAL', children: [{ ...text('Heading', 'Words'), maxWidth: 600 }] };
+    const rr = await drawScreens(where, 'p', 'COPY', { run: runRefused, log: () => {}, readBack: async (ids) => ({ _meta: { scoped: ids, notFound: [] }, screens: ids.map((id) => ({ id, tree: backRefused })) }) });
+    ok('a binding Figma refuses, its value drawn, is listed apart as Figma\'s, never as a difference', rr.results[0] && !rr.results[0].rows.some((w) => /maxWidth$/.test(w.at)) && (rr.results[0].figmaRefused || []).length === 1, JSON.stringify(rr.results[0] && { rows: rr.results[0].rows, refused: rr.results[0].figmaRefused }));
+    // a source library named: every screen and template drawn by to-figma told it
+    const ranLib = [];
+    await drawScreens(where, 'p', 'COPY', { run: (a) => { ranLib.push(a); return run(a); }, log: () => {}, library: 'SRC' });
+    ok('a source library named is handed to every drawing (to-figma --library)', ranLib.length && ranLib.every((a) => a[a.indexOf('--library') + 1] === 'SRC'), JSON.stringify(ranLib));
+    // a read back Figma does not answer: those screens said unread with why, the run kept
+    const slow = await drawScreens(where, 'p', 'COPY', { run, log: () => {}, readBack: async () => { throw new Error('plugin_timeout: no answer'); } });
+    ok('a read back that times out leaves its screens unread with why, never the run lost', slow.results.length === 1 && /plugin_timeout/.test(slow.results[0].unread || ''), JSON.stringify(slow.results));
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+}
+// the one gate, asked by to-figma --screen as by eval --screens: a direct to-figma call cannot draw a production file
+{
+  const { screenTargetRefusal } = await import('./to-figma.mjs');
+  const where = { files: { library: { key: 'LIB' }, screens: [{ key: 'SCR' }], docs: { key: 'DOC' } } };
+  const say = (k, o) => screenTargetRefusal(where, 'p', k, o);
+  ok('the gate: the library never, the screens file only in place, another registered file never, a copy always', /never draws into a library/.test(say('LIB', { inPlace: true })) && /registered screens file/.test(say('SCR')) && say('SCR', { inPlace: true }) === null && /not its screens file/.test(say('DOC', { inPlace: true })) && say('COPY') === null);
+  const src = (await import('node:fs')).default.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  ok('…and to-figma --screen asks it before the drawing starts, a refusal its exit', /if \(screenAt\) \{ const no = screenTargetRefusal\(where, label, into, \{ inPlace: inPlaceAsked \}\); if \(no\) \{ console\.error\(`refused: \$\{no\}`\); process\.exit\(2\);/.test(src) && src.indexOf('screenTargetRefusal(where, label, into') < src.indexOf('await drawRun('));
+}
+// every live call of the leg refuses a production target before anything is read from or written to it (round-trip's
+// review): eval --screens before its probe, its lock and its lookups; to-figma --screen before its first call to Figma; the
+// cloud screens snapshot keeps nothing in the file it reads
+{
+  const fs = (await import('node:fs')).default;
+  const ev = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), block = ev.slice(ev.indexOf('  if (screensAsked) {'));
+  const at = (re) => { const m = re.exec(block); return m ? m.index : Infinity; };
+  const refuse = at(/screenTargetRefusal\(where, label, into, \{ inPlace \}\)/), sameLib = at(/sourceLibrary === into/);
+  ok('eval --screens refuses a production target and a target that is the source library before it probes, locks or looks anything up', refuse < at(/probe\(label, into/) && refuse < at(/L\.hold\(/) && refuse < at(/const named = async/) && refuse < at(/const exists = async/) && sameLib < at(/probe\(label, into/), JSON.stringify({ refuse, sameLib }));
+  const tf = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'), main = tf.slice(tf.indexOf("if (screenAt) { const no = screenTargetRefusal"));
+  ok('to-figma --screen refuses the source library as a target, and an in-place draw no version was saved before, ahead of its first call', /sourceLib === into/.test(main.slice(0, 800)) && /TOOLKIT_SCREEN_VERSION_SAVED/.test(main.slice(0, 1200)) && main.indexOf('drawRun(') > 1200);
+  const mcp = fs.readFileSync(new URL('../snapshot/mcp.mjs', import.meta.url), 'utf8');
+  ok('the cloud screens snapshot keeps nothing in the screens file it reads', /cloudRunner\(where\.repo, fileKey, \{[^}]*keep: false \}\)/.test(mcp));
+}
+// the component path is as it was (round-trip review 4): a binding refused there is said and no value drawn; a layer of
+// one name counted among all, hidden ones too; a `#` name numbered by derive's id
+{
+  const comp = (tree) => screenContract({ ...screen, tree });
+  const head = { type: 'FRAME', name: 'S', w: 800, h: 200, layout: 'VERTICAL', children: [{ ...text('Heading', 'Words'), bindings: { maxWidth: 'Column/span-6' }, maxWidth: 600 }] };
+  const f = fakeFigma({ types: { 'k-col': 'BOOLEAN' } });
+  const imp = f.figma.variables.importVariableByKeyAsync;
+  f.figma.variables.importVariableByKeyAsync = async (key) => ({ ...(await imp(key)), resolveForConsumer: () => ({ value: 600, resolvedType: 'FLOAT' }) });
+  const r = await runOffline(pluginCode({ ...comp(head), screen: undefined }, { vars: { 'Column/span-6': 'k-col' } }, {}), f);
+  const h = Object.entries(r.shape || {}).find(([k]) => k.endsWith('/Heading'));
+  ok('a component: a refused binding is said, the drawing goes on, and no value is drawn in its place', !r.error && h && h[1].maxWidth === undefined && r.missing.some((m) => /Column\/span-6 on Heading's maxWidth \(in setBoundVariable/.test(m) && !/drawn unbound/.test(m)), JSON.stringify({ h: h && h[1], missing: r.missing, error: r.error }));
+  const tb = { type: 'FRAME', name: 'S', w: 200, h: 100, children: [{ type: 'INSTANCE', name: 'Bar', instanceOf: 'Bar', instanceOfKey: 'old-bar', props: {}, w: 200, h: 40, children: [text('Button', 'Go')] }] };
+  const kn = { 'k-bar': { name: 'Bar', layers: [{ name: 'Button', type: 'TEXT', characters: 'Extra', visible: false }, { name: 'Button', type: 'TEXT', characters: 'sample' }] } };
+  const g = fakeFigma({ known: kn });
+  const r2 = await runOffline(pluginCode({ ...comp(tb), screen: undefined }, { variants: { Bar: { Bar: 'k-bar' } } }, {}), g);
+  const got = Object.entries(r2.shape || {}).filter(([k, v]) => /\/Bar\/Button/.test(k) && v.type === 'TEXT').map(([, v]) => v.characters);
+  ok('a component: a layer of one name is counted among all of that name, hidden ones too, as derive counts them there', got[0] === 'Go', JSON.stringify({ got, error: r2.error }));
+}
+// a slot's samples the design did not put there are taken out at the drawing's end (a clean instance), not left hidden
+{
+  const kn = { 'k-dialog': { name: 'Dialog', props: {}, layers: [{ name: 'Content slot', type: 'SLOT', layers: [{ name: 'Sample', type: 'TEXT', characters: 'sample' }] }] } };
+  const f = fakeFigma({ known: kn });
+  const r = await runOffline(pluginCode(screenContract(screen), keys, { screen: {} }), f);
+  const left = Object.keys(r.shape || {}).filter((k) => /Content slot\/Sample$/.test(k));
+  const kept = Object.keys(r.shape || {}).some((k) => /Content slot\/List$/.test(k));
+  ok('a screen\'s slot keeps what the design put there, and its samples are taken out, not hidden', !r.error && kept && !left.length, JSON.stringify({ left, keys: Object.keys(r.shape || {}), error: r.error }));
+}
+// a slot the screen left empty keeps none of its component's samples
+{
+  const empty = { ...screen, tree: { type: 'FRAME', name: 'S', w: 400, h: 300, layout: 'VERTICAL', children: [{ type: 'INSTANCE', name: 'Dialog', instanceOf: 'Dialog', instanceOfKey: 'old-dialog', props: {}, w: 300, h: 200, children: [{ type: 'SLOT', name: 'Content slot', w: 300, h: 100, layout: 'VERTICAL', children: [] }] }] } };
+  const kn = { 'k-dialog': { name: 'Dialog', props: {}, layers: [{ name: 'Content slot', type: 'SLOT', layers: [{ name: 'Sample', type: 'TEXT', characters: 'sample' }] }] } };
+  const f = fakeFigma({ known: kn });
+  const r = await runOffline(pluginCode(screenContract(empty), keys, { screen: {} }), f);
+  const left = Object.keys(r.shape || {}).filter((k) => /Content slot\/Sample$/.test(k));
+  ok('a slot the screen left empty is drawn empty: its samples taken out', !r.error && !left.length && Object.keys(r.shape || {}).some((k) => /Content slot$/.test(k)), JSON.stringify({ keys: Object.keys(r.shape || {}), error: r.error }));
+}
+// a template drawn from every layer its screens show: two cases side by side, each screen's own kept in place
+{
+  const { unionTree } = await import('./eval.mjs');
+  const t = (kids) => ({ type: 'INSTANCE', name: '_Home', children: [{ type: 'FRAME', name: 'Main', children: kids }] });
+  const u = unionTree(t([{ type: 'FRAME', name: 'Header' }, { type: 'FRAME', name: 'Content' }]), t([{ type: 'FRAME', name: 'Header' }, { type: 'FRAME', name: 'Empty state' }, { type: 'FRAME', name: 'Footer' }]));
+  ok('a template holds every case its screens show, each before the next layer both hold, else last', JSON.stringify(u.children[0].children.map((c) => c.name)) === '["Header","Content","Empty state","Footer"]', JSON.stringify(u.children[0].children.map((c) => c.name)));
+  const twice = unionTree(t([{ type: 'FRAME', name: 'Row' }]), t([{ type: 'FRAME', name: 'Row' }, { type: 'FRAME', name: 'Row' }]));
+  ok('…a second layer of one name held as a second, not merged into the first', twice.children[0].children.length === 2);
+}
+// a screen's template instance is kept whole (a layer it does not list is hidden there), a library instance in it cut
+{
+  const tpl = { ...screen, tree: { type: 'FRAME', name: 'S', w: 400, h: 300, children: [{ type: 'INSTANCE', name: '_Home', instanceOf: '_Home', instanceOfId: '9:1', props: {}, w: 400, h: 300, children: [{ type: 'FRAME', name: 'Content', w: 10, h: 10 }] }] } };
+  const code = pluginCode(screenContract(tpl), {}, { screen: {} });
+  ok('a screen keeps its template\'s instance whole', /"whole":\["_home"\]/i.test(code) || /"whole":\["[^"]*home[^"]*"\]/i.test(code), (code.match(/"whole":[^\]]*\]/) || [''])[0]);
+}
+// a component no other component places is keyed by its own stored spec, the key the library publishes it under
+{
+  const { variantKeys } = await import('./to-figma.mjs');
+  const specs = () => [{ spec: { name: 'Select list', key: 'k-sl', variants: [] } }, { spec: { name: 'Dialog', key: 'k-set', default: { children: [{ type: 'INSTANCE', instanceOf: 'Button / Size=md', instanceOfKey: 'k-btn-md' }] } } }];
+  const vk = variantKeys('', ['Select list', 'Button'], [], specs, { own: true });
+  ok('…a screen\'s only: a component drawing keeps the keys its library places, its draw unmoved', !variantKeys('', ['Select list'], [], specs)['Select list']);
+  ok('a component no other places is keyed by its own spec; one another places keeps the key it is placed by', vk['Select list'] && vk['Select list']['Select list'] === 'k-sl' && vk.Button && vk.Button['Size=md'] === 'k-btn-md' && !vk.Button.Button, JSON.stringify(vk));
+}
+// a new screen goes on the page the screens file held it on, made where the file has none
+{
+  const f = fakeFigma({ known });
+  const r = await runOffline(pluginCode({ ...screenContract(screen), screenPage: 'Settings screens' }, keys, { screen: {} }), f);
+  const fr = f.byId.get(r.set), pg = fr && fr.parent;
+  ok('a new screen is drawn on its own page, by name, made where the file has none', !r.error && pg && pg.type === 'PAGE' && pg.name === 'Settings screens', JSON.stringify({ error: r.error, page: pg && [pg.type, pg.name] }));
+}
+// a template drawn new takes the booleans its screens set, each showing the layer the original bound it to; one whose
+// layer is not known is left unbound and said, never bound by its name (a guess)
+{
+  const tpl = { name: '_Home', page: '', figmaId: '9:1', tree: { type: 'FRAME', name: '_Home', w: 400, h: 300, children: [{ type: 'FRAME', name: 'Main', w: 10, h: 10 }, { type: 'FRAME', name: 'Modal - Filter', w: 10, h: 10 }, { type: 'FRAME', name: 'Banner', w: 10, h: 10 }] } };
+  const f = fakeFigma({});
+  const r = await runOffline(pluginCode({ ...screenContract(tpl), templateProps: { 'Modal - Filter': { type: 'BOOLEAN', default: false, layers: [[['Modal - Filter', 0]]] }, Banner: { type: 'BOOLEAN', default: true } } }, {}, { screen: { template: true } }), f);
+  const main = f.byId.get(r.set), defs = main && main.componentPropertyDefinitions || {}, key = Object.keys(defs).find((k) => k.startsWith('Modal - Filter'));
+  const modal = main && main.children.find((c) => c.name === 'Modal - Filter'), banner = main && main.children.find((c) => c.name === 'Banner');
+  ok('a template drawn new holds the boolean its screens set, bound to the layer the original bound it to', !r.error && main.type === 'COMPONENT' && key && defs[key].defaultValue === false && modal && modal.componentPropertyReferences && modal.componentPropertyReferences.visible === key, JSON.stringify({ error: r.error, defs }));
+  ok('…one whose layer is not known is left unbound and said, never bound by its name', !Object.keys(defs).some((k) => k.startsWith('Banner')) && !(banner && banner.componentPropertyReferences && banner.componentPropertyReferences.visible) && (r.missing || []).some((m) => /^Banner \(a property its screens set: the template's layer it shows is not known, left unbound\)/.test(m)), JSON.stringify(r.missing));
+}
+// a screen's template instance clears a bound its template took from another screen
+{
+  const f = fakeFigma({});
+  const main = f.figma.createComponent(); main.name = '_Home'; main.layoutMode = 'VERTICAL'; main.maxHeight = 900; f.figma.currentPage.appendChild(main);
+  const tpl = { ...screen, tree: { type: 'FRAME', name: 'S', w: 400, h: 300, children: [{ type: 'INSTANCE', name: '_Home', instanceOf: '_Home', instanceOfId: main.id, props: {}, w: 400, h: 300, children: [] }] } };
+  const c = screenContract(tpl);
+  const r = await runOffline(pluginCode(c, { localMains: c.localMains }, { screen: {} }), f);
+  const inst = [...f.byId.values()].find((x) => x.type === 'INSTANCE' && x.name === '_Home');
+  ok('a screen\'s template instance clears a maximum its screen does not state', !r.error && inst && inst.maxHeight == null, JSON.stringify({ error: r.error, max: inst && inst.maxHeight }));
+}
+// the read back goes in batches, never one call for a whole file
+{
+  const { READ_BATCH } = await import('./eval.mjs');
+  const src = (await import('node:fs')).default.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8');
+  ok('screens are read back in batches of a few, never all in one call', READ_BATCH > 0 && READ_BATCH <= 10 && /drawn\.slice\(i, i \+ READ_BATCH\)/.test(src));
+}
+// a template's boolean bound to the layer the original bound it to, by path, whatever that layer is named
+{
+  const tpl = { name: '_Home', page: '', figmaId: '9:1', tree: { type: 'FRAME', name: '_Home', w: 400, h: 300, children: [{ type: 'FRAME', name: 'Main', w: 10, h: 10, children: [{ type: 'FRAME', name: 'Overlay', w: 10, h: 10 }] }] } };
+  const f = fakeFigma({});
+  const r = await runOffline(pluginCode({ ...screenContract(tpl), templateProps: { 'Show filters': { type: 'BOOLEAN', default: false, layers: [[['Main', 0], ['Overlay', 0]]] } } }, {}, { screen: { template: true } }), f);
+  const main = f.byId.get(r.set), key = main && Object.keys(main.componentPropertyDefinitions || {}).find((k) => k.startsWith('Show filters'));
+  const overlay = main && main.children[0].children.find((c) => c.name === 'Overlay');
+  ok('a template\'s boolean binds the layer the original bound, by its path, not by a matching name', !r.error && key && overlay && overlay.componentPropertyReferences && overlay.componentPropertyReferences.visible === key && !r.missing.some((m) => /Show filters/.test(m)), JSON.stringify({ error: r.error, refs: overlay && overlay.componentPropertyReferences, missing: r.missing }));
+}
+// inside a library instance only what its component lets a screen set is drawn: a fill and a corner radius changed by
+// hand on a layer there are never drawn; the comparison lists each as the original's hand override, never a blocking row
+// (the user, 2026-12-11); props, words and slot content are drawn
+{
+  const handmade = { ...screen, tree: { type: 'FRAME', name: 'S', w: 400, h: 300, layout: 'VERTICAL', children: [
+    { type: 'INSTANCE', name: 'Dialog', instanceOf: 'Dialog', instanceOfKey: 'old-dialog', props: { Title: 'Delete account' }, w: 300, h: 200, fills: ['#ff0000'], radius: 24, children: [
+      { type: 'FRAME', name: 'Header', w: 300, h: 40, fills: ['#00ff00'], children: [text('Heading', 'Delete account')] },
+      { type: 'SLOT', name: 'Content slot', w: 300, h: 100, layout: 'VERTICAL', children: [{ type: 'FRAME', name: 'List', w: 300, h: 40, fills: ['#0000ff'], layout: 'VERTICAL', children: [text('Line', 'You will leave')] }] }] }] } };
+  const c = screenContract(handmade);
+  const dialog = Object.entries(c.anatomy).find(([, e]) => e.component === 'Dialog'), header = Object.entries(c.anatomy).find(([k]) => /header$/.test(k)), list = Object.entries(c.anatomy).find(([k]) => /list$/.test(k));
+  ok('inside a library instance the contract keeps only what the component lets a screen set', dialog && !('background' in dialog[1]) && !('radius' in dialog[1]) && dialog[1].with && header && !('background' in header[1]) && (c.handMade[dialog[0]] || []).includes('background') && (c.handMade[header[0]] || []).includes('background'), JSON.stringify({ dialog: dialog && dialog[1], header: header && header[1], handMade: c.handMade }));
+  ok('…slot content is the screen\'s own, drawn whole, and words are kept', list && list[1].background === '#0000ff' && Object.values(c.anatomy).some((e) => e.content === 'You will leave'), JSON.stringify(list));
+  const f = fakeFigma({ known });
+  const r = await runOffline(pluginCode(c, keys, { screen: {} }), f);
+  const drawn = Object.entries(r.shape || {}).find(([k]) => /\/Dialog$/.test(k));
+  ok('…and the drawing paints none of the hand changes on the instance', !r.error && drawn && !JSON.stringify(drawn[1].fills || '').includes('"r":1,"g":0,"b":0') && drawn[1].cornerRadius !== 24, JSON.stringify({ error: r.error, dialog: drawn && drawn[1] }));
+  const { compareScreen } = await import('./eval.mjs');
+  const back = JSON.parse(JSON.stringify(handmade.tree)); delete back.children[0].fills; delete back.children[0].radius; delete back.children[0].children[0].fills;
+  const cmp = await compareScreen(handmade, back);
+  ok('the comparison lists each hand change as the original\'s override, never a row', !cmp.rows.some((x) => /(background|radius)$/.test(x.at) && !/list/.test(x.at)) && cmp.overrides.filter((o) => /visual change by hand/.test(o.override)).length >= 3, JSON.stringify({ rows: cmp.rows.map((x) => x.at), overrides: cmp.overrides.map((o) => o.at) }));
+}
+// an icon swapped by hand inside a library instance (no prop of its component swaps it) is never drawn, and listed
+{
+  const btn = (icon) => ({ type: 'FRAME', name: 'S', w: 200, h: 60, children: [{ type: 'INSTANCE', name: 'Compact button', instanceOf: 'Compact button', instanceOfKey: 'old-cb', props: {}, w: 40, h: 40, children: [{ type: 'INSTANCE', name: 'Icon', instanceOf: icon, instanceOfKey: `old-${icon}`, props: {}, w: 20, h: 20, children: [] }] }] });
+  const c = screenContract({ ...screen, tree: btn('chevron-up') });
+  const inner = Object.entries(c.anatomy).find(([k]) => /compactButton\/icon$/.test(k));
+  ok('a nested instance swapped by hand keeps no component in the screen\'s contract', inner && !('component' in inner[1]) && (c.handMade[inner[0]] || []).includes('component'), JSON.stringify({ inner, handMade: c.handMade }));
+  const { compareScreen } = await import('./eval.mjs');
+  const cmp = await compareScreen({ ...screen, tree: btn('chevron-up') }, btn('chevron-down'));
+  ok('…and the comparison lists the swap as the original\'s hand override, never a row', !cmp.rows.some((x) => /icon\.component$/.test(x.at)) && cmp.overrides.some((o) => /icon\.component$/.test(o.at) && /by hand/.test(o.override)), JSON.stringify({ rows: cmp.rows.map((x) => x.at), overrides: cmp.overrides.map((o) => o.at) }));
+}
+console.log(`${n}/${n} passed`);

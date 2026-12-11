@@ -196,5 +196,11 @@
       "literal": "/^#{2,6}\\s+Component kinds\\s*$/i",
       "reason": "the context document's Component kinds heading, which the reader finds by name: not the page template's Component section"
     }
+  ],
+  "tools/component-contract/eval.mjs": [
+    {
+      "literal": "/^(refused|failed|Error)\\b|^\\S*Error:/",
+      "reason": "a thrown error's own name in a child process's output (whyNot), not a house value"
+    }
   ]
 }

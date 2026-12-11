@@ -1,8 +1,11 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
-## [0.25.41] - 2026-12-11
+## [0.25.42] - 2026-12-11
+### Changed
+- The code it shares with the snapshot plugin (0.133.0) is regenerated: a screens run can be told which frames to read, or list them by name alone (for a screens snapshot through Figma's cloud), and reads 32 levels deep.
 
+## [0.25.41] - 2026-12-11
 ### Added
 - The screens stage names a placed component, bound variable or text style that is the file's own (`screen-local`, figma-screens-audit 0.3.0), under its own box, Parts not from the library; a run with every older Screens box off runs Screens again for it.
 

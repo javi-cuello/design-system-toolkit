@@ -142,6 +142,9 @@ function screens(p) {
   if (!need(isObj(p), 'screens payload', 'must be an object')) return errors;
   if (need(isObj(p._meta), '_meta', 'must be an object')) {
     need(isStr(p._meta.fileKey) || isStr(p._meta.fileId), '_meta', 'must carry fileKey or fileId');
+    // a read of chosen frames (the screens leg's read back) is no snapshot of the file: never stored
+    need(!p._meta.scoped, '_meta.scoped', 'a read back of chosen frames is never stored as the file\'s screens');
+    need(!p._meta.names, '_meta.names', 'a list of the frames\' names is never stored as the file\'s screens');
   }
   if (need(Array.isArray(p.screens), 'screens', 'must be an array')) {
     p.screens.forEach((s, i) => {

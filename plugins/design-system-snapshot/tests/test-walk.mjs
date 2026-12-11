@@ -771,6 +771,16 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 }
 
 // 0.81.0: the facts mode the audit's tokens and icons stages read live (figma-project-audit stages.json),
+// 0.131.0: a screens run told which frames to read (the screens leg's read back) reads those alone, each with its tree,
+// marked ready for dev or not; told nothing, a marked frame is read whole and an unmarked one by name
+{
+  const read = vm.runInContext(src + "\n;screenRead", vm.createContext({ figma, console }));
+  const ready = { type: "FRAME", id: "1:1", devStatus: { type: "READY_FOR_DEV" } }, drawn = { type: "FRAME", id: "1:2", devStatus: null }, other = { type: "FRAME", id: "1:3", devStatus: { type: "READY_FOR_DEV" } };
+  ok("screens: every frame at a page's top, a marked one whole, an unmarked one by name", read(ready, null) === "tree" && read(drawn, null) === "name" && read({ type: "TEXT" }, null) === null);
+  const wanted = new Set(["1:2"]);
+  ok("…told which, those frames alone, whole, even one no person marked", read(drawn, wanted) === "tree" && read(ready, wanted) === null && read(other, wanted) === null);
+}
+
 // run as another plugin runs it: `__html__` shadowed, `FACTS` set, `return __headless()` appended.
 {
   const vars = { "V:1": { id: "V:1", name: "Icon/default", remote: false }, "V:2": { id: "V:2", name: "Space/4", remote: false }, "V:3": { id: "V:3", name: "Scratch/only", remote: false } };
@@ -1218,6 +1228,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     await lv("VariableID:1:9");
     ok("…and a list met after the third strike is never asked, and its entry says so", waits.filter((w) => w === 30000).length === 1 && JSON.stringify(vm.runInContext("unread", lc)[0]) === JSON.stringify({ id: "local variables", kind: "list", notAsked: true }), JSON.stringify(vm.runInContext("unread", lc)));
   }
+  // 0.132.0: a screen built on a template holds the library's components deeper than a library's do (a job card's tags
+  // at 12, never read): a screens run reads 32 levels, a library run 12
+  ok("a screens run reads 32 levels deep, a library run 12", (() => { const at = (f) => src.slice(src.indexOf(f), src.indexOf(f) + 400); return /depthCap = 32;/.test(at("async function collectScreens")) && /depthCap = 12;/.test(at("async function collectLibrary")) && (src.match(/depth < depthCap/g) || []).length === 3 && !/depth < 12/.test(src); })());
   ok("…a library run and a screens run each start so",["async function collectTokens", "async function collectScreens"].every((f) => src.slice(src.indexOf(f), src.indexOf(f) + 300).includes("freshLookups();")));
   ok("…and a wait past a second says so, a step with no count (a bar that runs)", posted.some((m) => m.type === "progress" && /Figma is slow/.test(m.text) && m.total === undefined));
 }

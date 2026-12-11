@@ -924,7 +924,8 @@ export async function serviceForRun({ find, ours = () => true, connected = async
    plugin's whole file is sent as one body (HEADLESS, `SCREENS`): no temporary page, no REST read and no token, and
    nothing written in the file. `__html__` is shadowed, as the bridge has a window of its own the plugin would take
    over; the file's settings are sent as the router answers the plugin (projects.cjs fileSettings). */
-export const screensCode = (settings = {}) => `const __html__ = undefined;\nconst SCREENS = true;\n${withSettings(fs.readFileSync(PLUGIN, 'utf8'), settings)}\nreturn __headless();\n`;
+/* (`ids`: the frames to read alone, the screens leg's read back; none, every screen) */
+export const screensCode = (settings = {}, ids = null) => `const __html__ = undefined;\nconst SCREENS = ${ids === 'names' || (ids && ids.length) ? JSON.stringify(ids) : 'true'};\n${withSettings(fs.readFileSync(PLUGIN, 'utf8'), settings)}\nreturn __headless();\n`;
 /* The run: one call (a screens file read slowly took minutes, 2026-12-04: ten allowed, as a library part is), its
    payload held to what the router holds a post to before it is delivered: the shape (payload.cjs screens, `check`), and
    the file routed to this project as its screens file (`route` → null, or why not). Throws with the refusal. */
@@ -932,12 +933,50 @@ export const screensCode = (settings = {}) => `const __html__ = undefined;\ncons
 export async function screensRun(exec, { settings = {}, check, route, largest = require('./projects.cjs').LARGEST }) {
   const payload = await exec(screensCode(settings), 'the screens', 600000);
   if (!payload || !Array.isArray(payload.screens)) throw new Error(`the screens call returned no payload (${JSON.stringify(payload).slice(0, 200)})`);
+  return held(payload, { check, route, largest });
+}
+/* A screens payload held to what the router holds a post to: its size, its shape, its routing. Throws with the refusal. */
+function held(payload, { check, route, largest }) {
   if (Buffer.byteLength(JSON.stringify(payload)) > largest) throw new Error(`A snapshot is at most ${largest >> 20} MB, so nothing was written.`);
   const problems = check(payload);
   if (problems.length) throw new Error(`the screens payload does not match payload.cjs: ${problems.slice(0, 3).join('; ')}`);
   const no = route(payload);
   if (no) throw new Error(no);
   return payload;
+}
+
+/* A screens snapshot through Figma's cloud (report 519a5f59: one call of the whole file runs past the cloud's ~200 s
+   a call): the frames listed first (`SCREENS = 'names'`), then the ready ones read by id, `per` to a call, as the
+   screens leg reads its frames back; joined (joinScreens) into the payload one bridge call returns, then held to what
+   screensRun holds it to. `exec(code, what)`. */
+export const SCREENS_PER_CALL = 2;
+export async function screensCloudRun(exec, { settings = {}, check, route, largest = require('./projects.cjs').LARGEST, per = SCREENS_PER_CALL }) {
+  const names = await exec(screensCode(settings, 'names'), 'the screens\' names');
+  if (!names || !Array.isArray(names.screens)) throw new Error(`the screens' names call returned no payload (${JSON.stringify(names).slice(0, 200)})`);
+  const ready = names.screens.filter((x) => x.devStatus).map((x) => x.id), parts = [];
+  for (let i = 0; i < ready.length; i += per) parts.push(await exec(screensCode(settings, ready.slice(i, i + per)), `frames ${i + 1}-${Math.min(i + per, ready.length)} of ${ready.length}`));
+  return held(joinScreens(names, parts), { check, route, largest });
+}
+/* The names call's list with each ready frame's read in its place: the payload a whole-file read returns, its _meta the
+   names call's, unmarked, with every part's unrecorded and guessed kinds. A ready frame no part returned, or one a part
+   did not find, throws: a snapshot missing a frame is never delivered. */
+export function joinScreens(names, parts) {
+  const byId = new Map(), unrecorded = new Set(names._meta.unrecorded || []), guessed = new Set(names._meta.guessed || []);
+  for (const p of parts) {
+    if (!p || !Array.isArray(p.screens)) throw new Error(`a frames call returned no payload (${JSON.stringify(p).slice(0, 200)})`);
+    if ((p._meta.notFound || []).length) throw new Error(`frames not found at a page's top: ${p._meta.notFound.join(', ')}`);
+    for (const x of p.screens) byId.set(x.id, x);
+    for (const u of p._meta.unrecorded || []) unrecorded.add(u);
+    for (const g of p._meta.guessed || []) guessed.add(g);
+  }
+  const screens = names.screens.map((x) => {
+    if (!x.devStatus) return x;
+    const got = byId.get(x.id);
+    if (!got) throw new Error(`the ready frame ${x.page} / ${x.frame} (${x.id}) was not read`);
+    return got;
+  });
+  const { names: _n, guessed: _g, ...meta } = names._meta;
+  return { _meta: { ...meta, unrecorded: [...unrecorded].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }) }, screens };
 }
 
 async function bridge(name, flag) {
@@ -949,8 +988,7 @@ async function bridge(name, flag) {
   // a screens file named, by its key or its stamped id: its own route (screensBridge), the library's left as it is
   const screens = screensEntry(contract.entries(project.files.screens), flag('--file'));
   if (screens && screens.error) { console.error(`${name}: ${screens.error}`); process.exit(2); }
-  if (screens && process.argv.includes('--cloud')) { console.error(`${name}: a screens snapshot runs through the Desktop Bridge alone, never --cloud`); process.exit(2); }
-  if (screens) return screensBridge(project, flag, screens.key);
+  if (screens) return screensBridge(project, flag, screens.key, process.argv.includes('--cloud'));
   const { key: fileKey, error } = libraryKey(contract.entries(project.files.library), flag('--file'));
   if (error) { console.error(`${name}: ${error}`); process.exit(2); }
   const token = tokenFor(project.repo, {});
@@ -1025,14 +1063,29 @@ export function screensEntry(entries, chosen) {
   if (!e) return null;
   return e.key ? { key: e.key } : { error: `the screens file ${chosen} has no key in the project's routing, and the bridge reaches a file by its key: add it` };
 }
-async function screensBridge(project, flag, fileKey) {
+async function screensBridge(project, flag, fileKey, cloud = false) {
   const contract = require('./projects.cjs');
-  const { deliver, refusalOf } = require('./deliver.cjs');
+  const { refusalOf } = require('./deliver.cjs');
   const schema = require('./payload.cjs');
   const where = contract.layout(null, contract.labelOf(project.home));
   if (where.error) { console.error(where.error); process.exit(2); }
   const target = flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project;
   { const no = refusalOf(target); if (no) { console.error(no); process.exit(2); } }
+  const settings = contract.fileSettings([project], [fileKey]);
+  const check = (p) => schema.screens(p);
+  const route = (p) => { const { list } = contract.projects(); const r = contract.route(list, 'screens', contract.identify(p), (p._meta || {}).fileId); return !r.project ? r.error : r.project.name !== project.name ? `the file routes to ${r.project.name}, not ${project.name}` : null; };
+  // (--cloud: through Figma's cloud with no Figma app, the file's one cloud runner, as the screens leg draws and reads
+  // back; its kept code is the screens file's own, cleared as cloud-draw clears it: report 519a5f59)
+  if (cloud) {
+    const { cloudRunner } = await import('../component-contract/lend.mjs');
+    let runner;
+    // (nothing kept in the screens file: a production file this run only reads, report 519a5f59's review)
+    try { runner = await cloudRunner(where.repo, fileKey, { libKey: libraryKey(contract.entries(project.files.library)).key || null, into: fileKey, keep: false }); } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(2); }
+    const exec = async (code, what) => { const t = Date.now(); const r = await runner(code, 600000); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
+    let payload;
+    try { payload = await screensCloudRun(exec, { settings, check, route }); } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(1); }
+    return delivered(project, target, flag, payload);
+  }
   const { serviceFor, figmaExec, statusOf, running, connectedService, ours } = await import('../figma-audit/services.mjs');
   const log = path.join((await import('node:os')).tmpdir(), `bridge-service-${process.pid}.log`);
   let svc, stopStarted;
@@ -1047,13 +1100,14 @@ async function screensBridge(project, flag, fileKey) {
   const exec = async (code, what, timeout) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
   let payload;
   try {
-    payload = await screensRun(exec, {
-      settings: contract.fileSettings([project], [fileKey]),
-      check: (p) => schema.screens(p),
-      route: (p) => { const { list } = contract.projects(); const r = contract.route(list, 'screens', contract.identify(p), (p._meta || {}).fileId); return !r.project ? r.error : r.project.name !== project.name ? `the file routes to ${r.project.name}, not ${project.name}` : null; },
-    });
+    payload = await screensRun(exec, { settings, check, route });
   } catch (e) { await stopStarted(); console.error(`${project.name}: ${e.message}`); process.exit(1); }
   await stopStarted();
+  return delivered(project, target, flag, payload);
+}
+/* A screens payload, taken through the bridge or the cloud, delivered as the router delivers the plugin's post. */
+async function delivered(project, target, flag, payload) {
+  const { deliver } = require('./deliver.cjs');
   if (flag('--save')) fs.writeFileSync(flag('--save'), JSON.stringify(payload));
   const r = await deliver(target, 'screens', payload);
   console.log(`${project.name}: ${r.result}${r.why ? ` — ${r.why}` : ''} (${payload.screens.filter((x) => x.tree).length} of ${payload.screens.length} frames ready for dev, ${payload.screens.filter((x) => x.image).length} with a PNG)`);

@@ -98,7 +98,7 @@ const RELAYS = new Set(['paddingTop', 'paddingRight', 'paddingBottom', 'paddingL
 const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'], cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'] };
 /* The node methods the stand-in does not act out that a drawing may call: each call kept in the shape (`calls`), with its
    arguments, and nothing done. Any other method the stand-in lacks throws, so a new call is met, never passed by. */
-export const STUBBED = new Set(['setGridChildPosition', 'setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration',
+export const STUBBED = new Set(['setGridChildPosition', 'loadAsync', 'setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration',
   'setRangeBoundVariable', 'setRelaunchData', 'setReactionsAsync', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
 /* The properties the shape leaves out: identity, plugin bookkeeping, what the shape says its own way. */
 const SKIP = new Set(['id', 'parent', 'children', 'removed', 'mainComponent', 'componentPropertyDefinitions', 'variantProperties', 'componentProperties', 'defaultVariant', 'key', 'boundVariables']);
@@ -718,7 +718,7 @@ export async function runOffline(code, fake) {
     const res = await new Async(`const __token = 1;\n${code}`)();
     const set = fake.byId.get(res.set);
     if (!set) return { error: 'the drawing made no set' };
-    return { shape: drawnShape(set, fake.varNames), missing: [...(res.missing || [])].sort() };
+    return { set: res.set, shape: drawnShape(set, fake.varNames), missing: [...(res.missing || [])].sort() };
   } catch (e) {
     return { error: String((e && e.message) || e).split('\n')[0] };
   } finally { if (saved === undefined) delete globalThis.figma; else globalThis.figma = saved; }

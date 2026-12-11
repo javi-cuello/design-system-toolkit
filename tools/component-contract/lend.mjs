@@ -53,18 +53,20 @@ return out;`;
 /* One cloud session per file for the run (cloud-draw.mjs's cloudExec, the machine's Figma token for its answers over
    REST), each turn's cost said on stderr. Refused, thrown, where the machine has no token. */
 const runners = new Map();
-export async function cloudRunner(repo, fileKey, { libKey = null, into = fileKey } = {}) {
-  if (!runners.has(fileKey)) {
+export async function cloudRunner(repo, fileKey, { libKey = null, into = fileKey, keep = null } = {}) {
+  // (`keep` false: nothing of the run is kept in the file, a production file a run only reads or writes as asked)
+  const at = `${fileKey}\0${keep}`;
+  if (!runners.has(at)) {
     const token = req('../snapshot/version.cjs').tokenFor(repo, {});
     if (!token) throw new Error('refused: the cloud reads its answers over REST, and this machine has no Figma token: bin/set-key figma');
     const { cloudExec, keepsIn } = await import('./cloud-draw.mjs');
     const { stripped } = await import('../snapshot/mcp.mjs');
     // (nothing is kept in the project's library file itself unless the drawing goes there: keepsIn)
-    const exec = cloudExec(fileKey, token, { keep: keepsIn(fileKey, { libKey, into }), say: (x, calls, why) => console.error(why ? `cloud: ${why}` : `cloud: ${x.sent.length} call(s), ${x.ms} ms, $${x.cost.toFixed(4)}, tokens in ${((x.usage || {}).input_tokens || 0) + ((x.usage || {}).cache_creation_input_tokens || 0)}, cached ${(x.usage || {}).cache_read_input_tokens || 0}, out ${(x.usage || {}).output_tokens || 0}`) });
+    const exec = cloudExec(fileKey, token, { keep: keep === null ? keepsIn(fileKey, { libKey, into }) : keep, say: (x, calls, why) => console.error(why ? `cloud: ${why}` : `cloud: ${x.sent.length} call(s), ${x.ms} ms, $${x.cost.toFixed(4)}, tokens in ${((x.usage || {}).input_tokens || 0) + ((x.usage || {}).cache_creation_input_tokens || 0)}, cached ${(x.usage || {}).cache_read_input_tokens || 0}, out ${(x.usage || {}).output_tokens || 0}`) });
     // (sent without its comments, as the snapshot's own cloud run sends its plugin: what the agent copies is half the size)
-    runners.set(fileKey, (code, ms) => exec(stripped(code), ms));
+    runners.set(at, (code, ms) => exec(stripped(code), ms));
   }
-  return runners.get(fileKey);
+  return runners.get(at);
 }
 
 /* `want` ([{ key, style?, variable? }]) lent into the file `at` keeps the cache of: each kept from an earlier run taken

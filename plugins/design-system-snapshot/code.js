@@ -1,4 +1,4 @@
-// Design system snapshot — v0.132.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.133.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -61,7 +61,13 @@ let unpaired = '';
  * `const FACTS = true` returns what the audit's tokens and icons stages read
  * (collectFacts): the tokens, the icons without SVGs, what the components
  * bind. `const SCREENS = true` returns a screens file's payload, as the
- * window posts it to the router (collectScreens, its PNGs included).
+ * window posts it to the router (collectScreens, its PNGs included);
+ * `const SCREENS = [ids]` reads those frames alone, each whole, its `_meta`
+ * marked `scoped` (with `notFound`), never stored as the file's screens.
+ * `const SCREENS = 'names'` lists every frame as a draft travels, its own
+ * dev status kept, nothing walked or exported, its `_meta` marked `names`:
+ * the first call of a screens snapshot through the cloud, which then reads
+ * the ready frames by id, a few to a call (tools/snapshot/mcp.mjs).
  * Inside another plugin, which has a `__html__` of its own, the caller
  * shadows it first (`const __html__ = undefined;`), as Audit lite does.
  */
@@ -1250,6 +1256,10 @@ async function collectTokens() {
 // screens walk their instances whole (a screen IS an instance of its screen
 // component); the library walks only what an override touched
 let walkWhole = false;
+/* How deep the walk reads: a library's component at 12 levels; a screen at 32, since a screen built as an instance of a
+   template holds the library's components inside the template's layers (a job card's tags sat at 12 and were never read,
+   their words drawn back as the library's samples, 2026-12-11). */
+let depthCap = 12;
 // Where a reader says the library recorded an instance's layers (WHOLE_AT, a tree's name → the places, in the tree as
 // recorded, of its instances that held layers): a drawing is read the same, `trail` being where the walk is in the tree
 // it is recording (each layer's number among the recorded ones of its parent, the root's none) and `treeName` that tree
@@ -1263,7 +1273,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.132.0';
+const VERSION = '0.133.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1927,10 +1937,10 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     const asLibrary = !!(wholeAt && wholeAt.has(treeName) && wholeAt.get(treeName).has(trail.join('.')));
     // An instance holding a nested instance of another component than its main's copy there is walked too: Figma lists
     // that change in no `overrides` (swappedInside). Asked only where nothing else opens it.
-    const swapped = !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary) && depth < 12 && await swappedInside(n, mc, cps);
+    const swapped = !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary) && depth < depthCap && await swappedInside(n, mc, cps);
     const forForeign = foreign && !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary || swapped);
     if (forForeign && foreignLeft <= 0) { const name = componentName(owner); if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: `another library's component left bare: the run's ${FOREIGN_BUDGET} layers inside such instances were spent` }); }
-    else if ((overrides.length || walkWhole || exposing || flips > 1 || foreign || asLibrary || swapped) && depth < 12) {
+    else if ((overrides.length || walkWhole || exposing || flips > 1 || foreign || asLibrary || swapped) && depth < depthCap) {
       // (`overrides` said wherever the library's instance says it, even of none the drawing has: it is what a reader tells an instance read through its overrides by)
       if (overrides.length || walkWhole || asLibrary) o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
       const kids = [];
@@ -1941,7 +1951,12 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     return o;
   }
   if (unrecordedSeen.length < 200) unrecordedSeen.push(...unrecorded(n, o));
-  if ('children' in n && depth < 12) {
+  // (a layer with children past the cap is marked `cut`: its children were not read, never that it has none, so a reader
+  // compares nothing below it and never takes what it lacks as hidden)
+  if ('children' in n && depth >= depthCap && n.children.some(isShown)) o.cut = true;
+  // (a whole screen's root says the cap it was walked to: a reader knows where an absent child is the walk's cut)
+  if (depth === 0 && walkWhole) o.cap = depthCap;
+  if ('children' in n && depth < depthCap) {
     const kids = [];
     for (const [i, c] of n.children.entries()) if (isShown(c)) { trail.push(kids.length); try { kids.push(await walk(c, depth + 1, inInstance ? undefined : i, inInstance)); } finally { trail.pop(); } }
     o.children = kids;
@@ -2087,6 +2102,7 @@ const componentSets = (scope) => /** @type {(ComponentSetNode | ComponentNode)[]
 // (`given`: tokens a call before this one read, a whole run's tokens call through the MCP, tools/snapshot/mcp.mjs scriptCalls)
 async function collectLibrary(withIcons, given = null) {
   walkWhole = false;
+  depthCap = 12;
   guessed.clear();
   await loadPages(true);
   say('reading the variables and styles');
@@ -2747,10 +2763,21 @@ class Cancelled extends Error {}
 // ---- the window and the headless entry: everything below runs from the UI or a bridge, never from use_figma's run,
 // which calls collectLibrary itself and is cut here to stay under its size cap (tools/snapshot/mcp.mjs, CUT).
 
+/* Which frames a screens run reads (snapshot-standard rule 24): with SCREENS true, every frame and section at a page's
+   top; a frame ready for dev with its tree, the rest by name alone. With SCREENS a list of frame ids (the screens leg's
+   read back, tools/component-contract/eval.mjs --screens), those frames alone, each with its tree, marked or not: a
+   frame a drawing just made carries no dev status, and is read for what it holds. */
+function screenRead(f, wanted) {
+  if (f.type !== 'FRAME' && f.type !== 'SECTION') return null;
+  if (wanted) return wanted.has(f.id) ? 'tree' : null;
+  return f.devStatus ? 'tree' : 'name';
+}
+
 async function collectScreens() {
   freshLookups();
   guessed.clear();
   walkWhole = true;
+  depthCap = 32;
   sourceSeen.clear(); // a component's notes are read fresh each run
   await loadPages(true);
   const screens = [];
@@ -2760,21 +2787,24 @@ async function collectScreens() {
   // a header and starts one. Two sections may each hold a "-- Main screens",
   // so a screen is addressed by section, page and name: snapshot-standard rule 24.
   let section = null, read = 0;
-  const ready = figma.root.children.reduce((n, page) => n + page.children.filter((f) => (f.type === 'FRAME' || f.type === 'SECTION') && f.devStatus).length, 0);
+  const wanted = typeof SCREENS !== 'undefined' && Array.isArray(SCREENS) ? new Set(SCREENS) : null;
+  const names = typeof SCREENS !== 'undefined' && SCREENS === 'names';
+  const ready = figma.root.children.reduce((n, page) => n + page.children.filter((f) => screenRead(f, wanted) === 'tree').length, 0);
   for (const page of figma.root.children) {
     const role = sectionRole(page.name);
     if (role === 'divider') { section = null; continue; }
     if (role === 'header') section = page.name.trim();
     for (const f of page.children) {
-      if (f.type !== 'FRAME' && f.type !== 'SECTION') continue;
+      const reads = screenRead(f, wanted) && (names ? 'name' : screenRead(f, wanted));
+      if (!reads) continue;
       // Ready for dev (or Completed) is the designer's own "this one counts",
       // and the API allows it only on a node directly under a page or section
       // — which is exactly this loop. An unmarked frame is a draft: its name
       // travels so the receiver can say what it passed over, its tree does
       // not. A name prefix was the alternative and would have been silent
-      // when forgotten; this control is visible in the file.
+      // when forgotten; this control is visible in the file. (Told which frames to read, each is read whole: screenRead.)
       const devStatus = (f.devStatus && f.devStatus.type) || null;
-      if (!devStatus) { screens.push({ section, page: page.name, frame: f.name, id: f.id, devStatus: null }); continue; }
+      if (reads === 'name') { screens.push({ section, page: page.name, frame: f.name, id: f.id, devStatus: names ? devStatus : null }); continue; }
       say('reading frames', read++, ready);
       // The frame as a picture, beside the frame as numbers. Every property
       // can match while the composition does not: an upside-down image, a
@@ -2796,7 +2826,10 @@ async function collectScreens() {
       screens.push({ section, page: page.name, frame: f.name, id: f.id, devStatus, image, tree });
     }
   }
-  return { _meta: { file: figma.root.name, fileKey: figma.fileKey, fileId: fileId(), snapshot: new Date().toISOString().slice(0, 10), plugin: VERSION, unrecorded: [...new Set(unrecordedSeen)].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }) }, screens };
+  // (a read of chosen frames says so, and which it did not find at a page's top, so it is never stored as the file's
+  // screens (payload.cjs) and its reader can fail on a frame missing)
+  const scoped = wanted && { scoped: [...wanted], notFound: [...wanted].filter((id) => !screens.some((x) => x.id === id)) };
+  return { _meta: { file: figma.root.name, fileKey: figma.fileKey, fileId: fileId(), snapshot: new Date().toISOString().slice(0, 10), plugin: VERSION, unrecorded: [...new Set(unrecordedSeen)].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }), ...scoped, ...(names && { names: true }) }, screens };
 }
 
 /*
@@ -2943,6 +2976,7 @@ async function __headless() {
   const skip = figma.skipInvisibleInstanceChildren;
   figma.skipInvisibleInstanceChildren = true;
   walkWhole = false;
+  depthCap = 12;
   await loadPages();
   const scope = typeof SCOPE !== 'undefined' && Array.isArray(SCOPE) && SCOPE.length ? new Set(SCOPE) : null;
   const pages = typeof PAGES === 'string' && PAGES ? new RegExp(PAGES) : null;

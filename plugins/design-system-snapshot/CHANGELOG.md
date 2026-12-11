@@ -1,6 +1,15 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.133.0] - 2026-12-11
+
+### Added
+- A screens run reads chosen frames: with `SCREENS` a list of frame ids, those frames alone, each with its tree, marked ready for dev or not (a frame a drawing just made carries no dev status). `SCREENS = true` reads as before. Its `_meta` carries `scoped` and `notFound`, and the store refuses such a read as the file's screens. For the screens leg's read back (tools/component-contract/eval.mjs --screens).
+- `const SCREENS = 'names'` lists every frame of a screens file as a draft travels, its dev status kept, nothing walked or exported, its `_meta` marked `names` (never stored): the first call of a screens snapshot through Figma's cloud, which then reads the ready frames by id (report 519a5f59).
+
+### Fixed
+- A screens run reads 32 levels deep, a library run 12 as before. A screen built as an instance of a template holds the library's components inside the template's layers, deeper than a library's: a job card's tags sat at the twelfth level, were never read, and the screens leg drew their words back as the library's samples, with no row to say so.
+
 ## [0.132.0] - 2026-12-11
 ### Added
 - A frame in Figma's grid layout records its tracks (`grid`: column and row counts, gaps, each track's sizing), and each layer in it its cell (`cell`: row and column anchors and spans). Only the layout's name was recorded, and a screen's grid of contact cards, four columns wide, drew back in one squeezed row. Report 99ac9c48.

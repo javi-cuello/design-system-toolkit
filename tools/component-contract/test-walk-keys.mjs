@@ -42,6 +42,7 @@ const NOT_DRAWN = {
 /* Keys the walk writes that derive.cjs (and the files it runs) never reads, so no contract carries them, each with why. A
    key on this list the walk no longer writes, or derive reads now, fails. */
 const NOT_DERIVED = {
+  cut: 'a layer whose children the walk did not read: read by the screens leg compare from the stored tree, a mark of the read, never of the design',
   fillRotation: 'an image fill\'s own turn: the drawing copies the picture whole from the library\'s layer, so no contract states it',
   instanceOfId: 'an instance\'s component id: the store resolves it to the key (store.cjs keyOf) before derive reads the spec, so the contract holds the key',
   notes: 'a designer\'s Dev Mode annotations: behaviour to build, listed by the store and the docs, never a part of a contract',

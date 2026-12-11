@@ -5,7 +5,7 @@ description: Draw a Figma product file's screens again from scratch with clean i
 
 # Figma Screens Rebuild
 
-**Version 0.1.0** — history in CHANGELOG.md.
+**Version 0.4.0** — history in CHANGELOG.md.
 
 Use this skill when a product file's screens must be remade with clean instances of a library. That is after the library was replaced or duplicated, or when the screens hold overrides nobody can trace. The result is what remaking each screen by hand from clean library instances would give. None of the old screens' own overrides is left in it.
 
@@ -28,13 +28,13 @@ Ask these before a run, each once; a recorded answer is not asked again:
 1. **The source library.** Every component, variable and style must come from it. Nothing comes from the old library, or from the snapshot's own component keys. Components are matched by the name the source library publishes them under.
 2. **The reference.** The screens snapshot to draw from: the stored one, or one at a git revision from before the screens were touched.
 3. **The target.** A copy of the file, by default. The file itself is drawn into only when the person asks for it in so many words.
-4. **Custom overrides.** Whether to carry what no component property sets, such as a layer hidden by hand or an image fill. Recommended: no. Each one is then a gap.
 
 ## The run
 
-1. Run the screens leg once, with the four answers. Its call, its options and how it makes the copy are stated in `tools/component-contract/README.md`. How it finds, orders and draws library parts is stated there too, never here.
+1. Run the screens leg once, with the three answers. Its call and options are stated in `tools/component-contract/README.md`. So are how it finds, orders and draws library parts, and which of the original's overrides it carries or lists; never here.
 2. Hold the run to the person's two requirements:
-   - **Mechanical, no approvals.** A screen is kept only when the readback compares clean. The person rules on the outcome, not on each screen. A whole file is meant to take minutes.
+   - **Mechanical, no approvals.** Every screen is drawn and read back. One whose readback differs is listed with its rows, never reverted. The person rules on the outcome, not on each screen. A whole file is meant to take minutes.
+   - **Hand-made changes are reported, never carried.** What no component property sets, such as a layer hidden by hand, is listed as an override. It is never applied and never blocks the run.
    - **In place only when asked, by frame id.** A file the person asked for is updated in place, a version saved first. Each screen frame keeps its id, so prototype links, comments and the dev handoff survive.
    - **No rebuild inside a used screen component.** Its instances' overrides hang on its inner layers' ids. A rebuild drops them all without an error, so it changes only through its props and contents.
 3. Word the leg's report as the outcome below.
@@ -43,7 +43,7 @@ Ask these before a run, each once; a recorded answer is not asked again:
 
 The leg's rows, worded for the person, in one table, never re-applied by hand:
 
-- **Not carried:** each custom override the reference had on an instance, with its gap named. Each is a property to add in the library, or a difference to accept.
+- **Not carried:** each custom override the reference had on an instance, as the leg lists it (its `overrides`). Each is a property to add in the library, or a difference to accept.
 - **Not from the source library:** any component, variable or style in the rebuilt screens keyed outside it. This is the rebuild's own readback row. Whether a file's own components still link to a library is figma-variable-audit's.
 - **Not applied:** each screen left as it was, and why.
 

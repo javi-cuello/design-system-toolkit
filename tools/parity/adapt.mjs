@@ -978,6 +978,8 @@ export const SPEC_KEYS = {
   hidden: rule('out of the flow, as absolute'),
   exposed: why('carried', 'a nested instance Figma exposes to its holder (isExposedInstance, snapshot 0.93.0): the component contract forwards or holds back its overrides by it; nothing of it is drawn to measure'),
   overrides: why('carried', 'names which fields an instance overrode; the overridden values themselves are compared'),
+  cap: why('carried', 'the depth a screen was walked to, on its root (snapshot 0.133.0): read with `cut` by the screens leg compare; not a design value'),
+  cut: why('carried', 'marks a layer whose children the walk did not read, past its depth cap (snapshot 0.133.0): a reader compares nothing below it and never takes a child it lacks as hidden; the mark is not compared'),
   foreign: why('carried', 'marks an instance of another library walked inside (snapshot 0.124.0) so the store tells an older snapshot apart; its layers are compared, the mark is not'),
   instanceOfKey: why('identity', 'the published key of the component an instance places'),
   instanceOfId: why('identity', 'the node id of the component an instance places'),

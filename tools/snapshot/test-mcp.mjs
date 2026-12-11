@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { settleUnseen, FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, boundCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry , continued, continuedName, STAMP, BUDGET} from './mcp.mjs';
+import { settleUnseen, FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, boundCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry, screensCloudRun, joinScreens, continued, continuedName, STAMP, BUDGET} from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -705,6 +705,20 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const big = await screensRun(async () => viaBridge, { settings, largest: 100, check: () => [], route: () => null }).catch((e) => e.message);
   ok('…and a payload past the router\'s limit is refused as the router refuses it', /^A snapshot is at most \d+ MB, so nothing was written/.test(big), big);
   ok('…its limit the router\'s own by default', (await screensRun(async () => viaBridge, { settings, check: () => [], route: () => null })) === viaBridge);
+  // through the cloud (report 519a5f59): the names first, then the ready frames by id, two to a call; joined, the same
+  // frames as one whole-file call returns, its _meta unmarked
+  const cloudCalls = [];
+  const viaCloud = await screensCloudRun(async (c, what) => { cloudCalls.push(what); return vm.runInContext(`(async function() {\n${c}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout })); }, { settings, check: (p) => (p.screens ? [] : ['no screens']), route: () => null });
+  const ready = viaBridge.screens.filter((x) => x.devStatus).length;
+  ok('screensCloudRun: the names, then the ready frames two to a call', cloudCalls[0] === 'the screens\' names' && cloudCalls.length === 1 + Math.ceil(ready / 2), JSON.stringify(cloudCalls));
+  const bare = (p) => JSON.stringify(p.screens.map((x) => ({ ...x, image: x.image && x.image.data })));
+  ok('…the same frames, drafts, sections and PNGs as one whole-file call', bare(viaCloud) === bare(viaBridge), `${bare(viaCloud).slice(0, 400)}\n${bare(viaBridge).slice(0, 400)}`);
+  ok('…its _meta neither names nor scoped, the file\'s own', !viaCloud._meta.names && !viaCloud._meta.scoped && viaCloud._meta.fileKey === viaBridge._meta.fileKey && viaCloud._meta.plugin === viaBridge._meta.plugin);
+  const names = { _meta: { fileKey: 'S', names: true, unrecorded: ['a'] }, screens: [{ id: '1', page: 'P', frame: 'A', devStatus: { type: 'READY_FOR_DEV' } }, { id: '2', page: 'P', frame: 'B', devStatus: null }] };
+  ok('joinScreens: a ready frame no call read refuses the snapshot', /was not read/.test((() => { try { joinScreens(names, []); return ''; } catch (e) { return e.message; } })()));
+  ok('…and so does a frame a call did not find', /not found/.test((() => { try { joinScreens(names, [{ _meta: { notFound: ['1'] }, screens: [] }]); return ''; } catch (e) { return e.message; } })()));
+  const joinedOne = joinScreens(names, [{ _meta: { scoped: ['1'], notFound: [], unrecorded: ['b'], guessed: ['g'] }, screens: [{ id: '1', page: 'P', frame: 'A', devStatus: { type: 'READY_FOR_DEV' }, tree: {} }] }]);
+  ok('…the parts\' unrecorded and guessed kinds kept, a draft left as named', joinedOne._meta.unrecorded.join() === 'a,b' && joinedOne._meta.guessed.join() === 'g' && !joinedOne._meta.names && joinedOne.screens[1].devStatus === null && joinedOne.screens[0].tree);
   // the screens route is chosen by a screens entry's key or its stamped id, and runs on its key
   const entries = [{ key: 'SK', id: 'fID' }, { id: 'fNOKEY' }];
   ok('screensEntry: a screens file named by its key or its id, run on its key; another file is none', screensEntry(entries, 'SK').key === 'SK' && screensEntry(entries, 'fID').key === 'SK' && screensEntry(entries, 'LIB') === null && !screensEntry(entries, null));

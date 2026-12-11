@@ -702,6 +702,7 @@ tools/component-contract/test-reading-gate.mjs                   -
 tools/component-contract/test-resnapshot.mjs                     -
 tools/component-contract/test-rest-walk.mjs                       -
 tools/component-contract/test-rules.mjs                          -
+tools/component-contract/test-screens.mjs                        -
 tools/component-contract/test-to-code.mjs                        -
 tools/component-contract/test-to-figma.mjs                       -
 tools/component-contract/test-to-markup.mjs                      chrome

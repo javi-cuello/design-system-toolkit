@@ -47,6 +47,20 @@ node tools/component-contract/eval.mjs --project <label> --accept [--lose <compo
 node tools/component-contract/eval.mjs --project <label> --make-panel <n>
 node tools/component-contract/eval.mjs --project <label> --make-held-out <n> [--seed S]   # components off the panel, drawn with it by --held-out, reported apart, never accepted
 node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> --keep-unchanged --panel --held-out
+# the screens leg: each stored screen remade from clean library instances in a copy of the screens file, read back by id
+# and compared part by part (rows in round-trip/screens.json). A project's library is never drawn into; its screens file
+# only with --in-place (the figma-screens-rebuild skill's ask), a version saved first; any other file it registers never
+# (to-figma screenTargetRefusal, asked by both commands). --reference reads the stored screens at a git revision (one
+# taken before a library swap). A screen's template the screens file holds is placed from the main its snapshot
+# recorded; everything else comes from the source library by published name. What the clean drawing carries and what it
+# does not: props, words, slot content and a screen's pictures (read over REST from the screens file at the reference's
+# time, put by name and place) are carried; a library layer the original hid by hand, which no property of its component
+# hides, is not: the drawing shows it and the leg lists it apart as the original's override (`overrides`), for a person
+# to rule on, never as the drawing's difference. A binding Figma refuses on a node (a text's maxWidth) is drawn as its
+# value and said.
+node tools/component-contract/eval.mjs --project <label> --screens --draw <copy or empty fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]   # templates first, each drawn from every layer its screens show (two cases side by side, a list and its empty state, as the original held them), each screen an instance showing its own and hiding the rest by hand; --redraw-templates: a template the file holds with content drawn again; into a file that holds none of the frames, each drawn new
+node tools/component-contract/to-figma.mjs <screen contract> --run --project <label> --into <fileKey> --screen <frame id|new> [--template] [--redraw-template] [--in-place] [--library <fileKey>]   # one screen, as --screens draws each
+# screens through the Desktop Bridge by default; Figma's cloud is the backup when no bridge is connected to the copy, or where TOOLKIT_DRAW_ROUTE=cloud asks (the user, 2026-12-11: "cloud is backup when bridge unavailable"); each screen's pictures read over REST from the screens file at the reference's time; a library layer the original hid by hand listed apart as its override
 node tools/component-contract/eval.mjs --project <label> --figma-stale   # each ledger set's Figma readings stale by today's inputs, one JSON line
 node tools/component-contract/eval.mjs --project <label> --stale-today --legs figma,self,second   # each ledger set's readings stale, unread or (self) not read twice the same today, one JSON line (status.mjs --meets reads it)
 node tools/component-contract/eval.mjs --project <label> --self --twice --panel --held-out   # read twice; each reading the same both times marked `repeated` in taken.json

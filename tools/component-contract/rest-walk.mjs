@@ -75,7 +75,17 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
   const styleOf = (id) => (styles[id] ? { id, name: styles[id].name, type: styles[id].styleType } : null);
   const paintsOf = (list, at) => (list || []).map((p) => {
     if (/^GRADIENT/.test(p.type)) say(`a gradient paint (${at}): REST gives its handles, not the plugin's transform`);
-    return { visible: true, opacity: 1, ...p, ...(p.type === 'SOLID' && p.color ? { color: p.color } : {}) };
+    // (the transform made from the handles, so a walk that goes on past what it said (walkRest's partial) reads one: the
+    // gradient's space puts its start at (0, 0.5), its end at (1, 0.5) and its width's handle at (0, 1); inverted)
+    const h = p.gradientHandlePositions;
+    const tf = /^GRADIENT/.test(p.type) && !p.gradientTransform && Array.isArray(h) && h.length >= 3 ? (() => {
+      const gx = [h[1].x - h[0].x, h[1].y - h[0].y], gy = [(h[2].x - h[0].x) * 2, (h[2].y - h[0].y) * 2];
+      const t = [h[0].x - 0.5 * gy[0], h[0].y - 0.5 * gy[1]], det = gx[0] * gy[1] - gy[0] * gx[1];
+      if (!det) return null;
+      const ia = gy[1] / det, ib = -gy[0] / det, id = -gx[1] / det, ie = gx[0] / det;
+      return [[ia, ib, -(ia * t[0] + ib * t[1])], [id, ie, -(id * t[0] + ie * t[1])]];
+    })() : null;
+    return { visible: true, opacity: 1, ...p, ...(tf && { gradientTransform: tf }), ...(p.type === 'SOLID' && p.color ? { color: p.color } : {}) };
   });
   const boundOf = (b = {}) => {
     const o = {};
@@ -259,7 +269,9 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
 /* The plugin's walk of the set `doc` (REST's node, with its maps), the shape `__headless` returns for it: the component
    (`comp`), or `{ unmeasured: [...] }` where REST cannot give all of it. A set with a boolean property is refused at once: its
    flipped trees are an instance Figma lays out again. */
-export async function walkRest({ doc, components, componentSets, styles, pageName, tokens, shared = [], lookup = null, textDefaults = false, wholeAt = null }) {
+/* (`partial`: the walk returned with what REST could not give said beside it, never refused for it: the screens leg
+   rebuilding a template from a saved version, where each such field is a row to flag, not a reason to draw nothing) */
+export async function walkRest({ doc, components, componentSets, styles, pageName, tokens, shared = [], lookup = null, textDefaults = false, wholeAt = null, partial = false }) {
   const defs = doc.componentPropertyDefinitions || {};
   if (Object.values(defs).some((d) => d.type === 'BOOLEAN')) return { unmeasured: [`a boolean property (${Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').join(', ')}): its flipped trees are an instance Figma lays out again, which REST cannot do`] };
   // the components an instance swap names that REST left out (another file's, an icon not placed): asked once, by id, of
@@ -272,9 +284,29 @@ export async function walkRest({ doc, components, componentSets, styles, pageNam
   const run = new (Object.getPrototypeOf(async () => {}).constructor)('figma', 'SCOPE', 'SHARED', 'WHOLE_AT', `${code}\nreturn __headless();`);
   let out;
   try { out = await run(figma, [doc.id], shared, wholeAt); } catch (e) { return { unmeasured: [...unmeasured, `the walk stopped: ${(process.env.DEBUG ? String(e && e.stack) : String(e && e.message || e)).split('\n').slice(0, process.env.DEBUG ? 4 : 1).join(' / ')}`] }; }
-  if (unmeasured.length) return { unmeasured };
+  if (unmeasured.length && !partial) return { unmeasured };
   const comp = (out.components || []).find((x) => x.id === doc.id);
   if (!comp) return { unmeasured: [`the walk found no component ${doc.id}`] };
   if (out.unanswered) return { unmeasured: [`${out.unanswered} lookup(s) unanswered`] };
-  return { comp };
+  return partial && unmeasured.length ? { comp, unmeasured } : { comp };
+}
+
+/* Each picture a node read over REST holds (an image fill: a company's logo, a photo), by its place under that node: at
+   each level the child's name and which of its same-named siblings it is, so a hidden layer the snapshot leaves out
+   (outside an instance; inside one the library's layers are all drawn) shifts nothing; its paints as the Plugin API takes
+   them (REST's imageRef is the image's hash). A screen's pictures are its content, as its texts are, and the snapshot
+   keeps only that one is there (IMAGE:FILL), so the screens leg draws them from here (to-figma's `pictures`). */
+export function picturesOf(doc) {
+  const out = [];
+  const paint = (p) => p.type === 'IMAGE'
+    ? { type: 'IMAGE', imageHash: p.imageRef, ...(p.scaleMode && { scaleMode: p.scaleMode }), ...(p.imageTransform && { imageTransform: p.imageTransform }), ...(p.scalingFactor != null && { scalingFactor: p.scalingFactor }), ...(p.rotation && { rotation: p.rotation }), ...(p.opacity != null && { opacity: p.opacity }), ...(p.visible === false && { visible: false }) }
+    : p.type === 'SOLID' && p.color ? { type: 'SOLID', color: { r: p.color.r, g: p.color.g, b: p.color.b }, opacity: p.opacity != null ? p.opacity : p.color.a != null ? p.color.a : 1, ...(p.visible === false && { visible: false }) } : null;
+  const walk = (n, at, inside) => {
+    const fills = Array.isArray(n.fills) ? n.fills : [];
+    if (at.length && n.visible !== false && fills.some((p) => p.type === 'IMAGE' && p.imageRef)) { const ps = fills.map(paint); if (ps.every(Boolean)) out.push({ at, fills: ps }); }
+    const kids = (n.children || []).filter((c) => inside || c.visible !== false), seen = {};
+    for (const c of kids) { const k = seen[c.name] = (seen[c.name] ?? -1) + 1; walk(c, [...at, [c.name, k]], inside || c.type === 'INSTANCE'); }
+  };
+  if (doc) walk(doc, [], doc.type === 'INSTANCE');
+  return out;
 }

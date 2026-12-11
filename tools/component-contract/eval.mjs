@@ -22,6 +22,7 @@
  *   node tools/component-contract/eval.mjs --project <label> [--fields] [--check | --accept [--lose <component,…>]]   an accept refuses to give up a component accepted as the same unless named (lostOf)
  *   node tools/component-contract/eval.mjs --project <label> --check --pinned   the push gate's: each reading held to the toolkit commit it was read on, stale only by the project's own inputs (measure `pinned`)
  *   node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]
+ *   node tools/component-contract/eval.mjs --project <label> --screens --draw <copy fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]
  *   node tools/component-contract/eval.mjs --project <label> --self [--twice] [--panel [--held-out]] [components…]
  *   node tools/component-contract/eval.mjs --project <label> --browser [--jobs N] [components…]   the browser leg read from the project's code (from-code)
  *   node tools/component-contract/eval.mjs --project <label> --causes
@@ -58,6 +59,7 @@
  * ended with rc 2 or more, else 0.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { isColourFunction } from '../shared/colour.js';
 import { execFileSync, execFile, spawnSync, spawn as spawnChild } from 'node:child_process';
@@ -1501,6 +1503,174 @@ export function report(label, { legs }, fields, byCause) {
 }
 
 /* to-figma.mjs with these arguments: { out, ok }. */
+/* The screens leg (S2c): a project's screens remade in Figma from its stored screens, each from clean library instances
+   (to-figma.mjs --screen, screenContract), read back by id (the snapshot plugin's SCREENS = [ids]) and compared, part
+   by part, with the stored screen it was drawn from. It draws into a copy of the screens file only: a file the project
+   registers (its library or screens file) is production, refused unless the screens skill passes its in-place ask
+   (--in-place, the user's ruling, 2026-12-11). The reference is the stored screens as committed now, or at a git
+   revision (--reference <rev>: a snapshot taken after a library swap can hold slot fills fallen back to their default). */
+export function screensAt(where, rev = null) {
+  const { readScreens } = req('../snapshot/store.cjs');
+  if (!rev) return readScreens(where.paths.screens);
+  if (!where.repo) throw new Error('--reference reads the stored screens at a git revision, and this project names no repo');
+  // (./: the path from where.repo, a project folder inside a larger repo too)
+  const rel = `./${path.relative(where.repo, where.paths.screens)}`;
+  const git = (args) => execFileSync('git', ['-C', where.repo, ...args], { encoding: 'utf8', maxBuffer: 1 << 28 });
+  return git(['ls-tree', '-d', '--name-only', `${rev}:${rel}`]).split('\n').filter(Boolean).flatMap((id) => {
+    let j; try { j = JSON.parse(git(['show', `${rev}:${rel}/${id}/figma.json`])); } catch { return []; }
+    return [{ id, name: j.name, page: j.page, figmaId: j.id, devStatus: j.devStatus, tree: j.tree }];
+  });
+}
+/* One screen read back against the one it was drawn from, by the one comparer (to-figma roundTrip, as the Figma leg
+   compares a component): both trees read as contracts the same way (screenContract), each row a place where the drawing
+   differs from the stored screen. */
+export async function compareScreen(stored, read) {
+  const { screenContract, roundTrip } = await import('./to-figma.mjs');
+  // (the read back held to where the stored read stopped: a layer the store marked `cut` (its children past the walk's cap,
+  // snapshot 0.133.0) keeps none of its read-back layers; a reference older than the mark is cut at its plugin's cap, 12)
+  const cap = (stored.tree && stored.tree.cap) || 12;
+  const cut = (st, rd, d = 0) => { if (!rd) return rd; if ((st && st.cut) || (d >= cap && !(st && (st.children || []).length))) { const { children, ...own } = rd; return own; } if (!rd.children) return rd; const seen = {}; return { ...rd, children: rd.children.map((c) => { const k = seen[c.name] = (seen[c.name] ?? -1) + 1; const sc = st && (st.children || []).filter((x) => x.name === c.name)[k]; return cut(sc, c, d + 1); }) }; };
+  // (both sides whole, keepAll: what the drawing left to the library inside an instance is compared too, so a change the
+  // original made there by hand comes back as a row, listed below as its hand override, never lost)
+  const back = screenContract({ ...stored, tree: cut(stored.tree, read) }, { keepAll: true });
+  const r = roundTrip(screenContract(stored, { keepAll: true }), back);
+  const handMade = screenContract(stored).handMade || {};
+  // a library layer the drawing shows and the stored screen lacks, inside an instance (no slot between): the original hid
+  // it by hand, with no property of the component's to say so, a custom override the clean drawing does not carry. Its
+  // row is listed apart (`overrides`), for a person to rule on, never counted as the drawing's difference
+  const an = back.anatomy || {};
+  // (never under an instance whose props differ: a boolean drawn otherwise shows or hides its layers, the drawing's row)
+  const propsDiffer = new Set(r.rows.filter((x) => /\.with\./.test(x.at)).map((x) => x.at.slice(0, x.at.indexOf('.with.'))));
+  const byHand = (at) => { for (let x = an[at] && an[at].parent; x && an[x]; x = an[x].parent) { if (an[x].kind === 'slot') return false; if (an[x].kind === 'instance') return !propsDiffer.has(x); } return false; };
+  const overrides = r.rows.filter((x) => x.library == null && x.drawn && typeof x.drawn === 'object' && x.drawn.kind && byHand(x.at));
+  // (a field of a layer in a library instance the drawing left to the library (screenContract's handMade): where the
+  // original differs, its change made by hand, not drawn, listed, never blocking)
+  const visual = r.rows.filter((x) => !overrides.includes(x) && (() => { const i = x.at.indexOf('.'); if (i < 0) return false; const id = x.at.slice(0, i), f = x.at.slice(i + 1).split('.')[0]; return (handMade[id] || []).includes(f); })());
+  return { rows: r.rows.filter((x) => !overrides.includes(x) && !visual.includes(x)), overrides: [...overrides.map((x) => ({ at: x.at, override: 'a library layer hidden by hand: no property of its component hides it' })), ...visual.map((x) => ({ at: x.at, override: 'a visual change by hand on a library instance: no property of its component sets it, not drawn', original: x.library, library: x.drawn }))], combinations: r.combinations };
+}
+// (why a drawing did not happen: its refusal or failure line, never the cloud's cost line after it)
+const whyNot = (out) => { const ls = out.trim().split('\n'); return ls.find((l) => /^(refused|failed|Error)\b|^\S*Error:/.test(l)) || ls.filter((l) => !/^cloud: \d+ call/.test(l)).pop() || ls.pop(); };
+/* Two readings of one template's instance laid together: every layer either holds, matched by name and which of its
+   same-named siblings it is, a layer only the second holds placed before the next layer both hold, else last. The first's own
+   values stand where both hold a layer. */
+export function unionTree(a, b) {
+  if (!b) return a;
+  const ac = a.children || [], bc = b.children || [];
+  if (!bc.length) return a;
+  const key = (list) => { const seen = {}; return list.map((c) => `${c.name}\0${seen[c.name] = (seen[c.name] ?? -1) + 1}`); };
+  const ak = key(ac), bk = key(bc), out = ac.map((c, i) => { const j = bk.indexOf(ak[i]); return j >= 0 ? unionTree(c, bc[j]) : c; }), outK = [...ak];
+  bk.forEach((k, j) => { if (outK.includes(k)) return; const next = bk.slice(j + 1).find((x) => ak.includes(x)); const at = next ? outK.indexOf(next) : out.length; out.splice(at, 0, bc[j]); outK.splice(at, 0, k); });
+  return { ...a, children: out };
+}
+/* How many drawn screens one read back asks for. */
+export const READ_BATCH = 2;
+export async function drawScreens(where, label, into, { reference = null, inPlace = false, redrawTemplates = false, pictures = null, exists = null, named = null, templateProps = null, library = null, only = [], run = toFigma, readBack = null, saveVersion = null, log = console.log } = {}) {
+  if (redrawTemplates && inPlace) return { refused: '--redraw-templates rebuilds a template with content, which drops its instances\' overrides: in a copy only, never with --in-place' };
+  const { screenTargetRefusal } = await import('./to-figma.mjs');
+  { const no = screenTargetRefusal(where, label, into, { inPlace }); if (no) return { refused: no }; }
+  const all = screensAt(where, reference).filter((s) => s.tree && (!only.length || only.includes(s.id)));
+  if (!all.length) return { refused: `no stored screen with a tree to draw${only.length ? ` among ${only.join(', ')}` : ''}${reference ? ` at ${reference}` : ''}` };
+  const { screenContract } = await import('./to-figma.mjs');
+  // in place (the skill's ask): a version saved first, the way back if the person rejects the outcome
+  // (drawn in place only once a version is saved: to-figma's own --in-place refuses unless this run says it saved one)
+  if (inPlace && !saveVersion) return { refused: 'a screen is drawn in place only once a version of the file is saved, and this run cannot save one' };
+  if (inPlace) { const v = await saveVersion(`Before the screens leg, ${new Date().toISOString().slice(0, 16)}`); log(`saved a version of ${into} first: ${v}`); process.env.TOOLKIT_SCREEN_VERSION_SAVED = '1'; }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-'));
+  const drawn = [], failed = [];
+  // templates first: a screen built as an instance of the screens file's own component (its template, its main
+  // `_`-named or the library's no name) is drawn from every layer its screens' instances show (unionTree), into the
+  // main's own id where the file holds it empty (to-figma refuses one with content), else as a new component. Each
+  // screen then shows its own layers on its instance and hides the rest
+  const { hiddenFromPublishing } = await import('./layers.mjs');
+  const templates = new Map();
+  for (const s of all) for (const n of s.tree.children || []) if (n.type === 'INSTANCE' && n.instanceOfId && hiddenFromPublishing(String(n.instanceOf || n.name)) && !templates.has(n.instanceOfId)) templates.set(n.instanceOfId, { name: String(n.instanceOf).split(' / ')[0], node: n, from: s.id, uses: [] });
+  for (const s of all) for (const n of s.tree.children || []) if (n.type === 'INSTANCE' && templates.has(n.instanceOfId)) templates.get(n.instanceOfId).uses.push({ s, n });
+  // (a file that does not hold the screens' frames or templates yet, an empty one: each drawn new, a template as a new
+  // component, and the screens' instances of it placed from that new main)
+  const missingIds = new Set(exists ? await exists([...templates.keys(), ...all.map((s) => s.figmaId).filter(Boolean)]).then((found) => [...templates.keys(), ...all.map((s) => s.figmaId)].filter((x) => x && !found.includes(x))) : []);
+  const newMains = new Map();
+  // (what drawing each template said: a binding Figma refused there is its screens' too)
+  const templateNotes = [];
+  // (a template a run before drew new in this file, found by its name: placed from there, drawn into again only with
+  // --redraw-templates, never drawn new a second time)
+  const drawnBefore = named ? await named([...templates].filter(([id]) => missingIds.has(id)).map(([, t]) => t.node.name)) : {};
+  for (const [id, t] of templates) if (missingIds.has(id) && drawnBefore[t.node.name]) { newMains.set(id, drawnBefore[t.node.name]); missingIds.delete(id); }
+  try {
+    for (const [id, t] of templates) {
+      const file = path.join(tmp, `template-${id.replace(/\W/g, '_')}.json`);
+      // the template's layers as its screens built on it: every layer any of its screens' instances shows, each case
+      // (a list and its empty state) side by side, as the original template held them; each screen then shows its own
+      // and hides the rest by hand (to-figma keeps a template's instance whole)
+      const { instanceOf, instanceOfId, instanceOfKey, props, overrides, exposed, ...own } = t.uses.reduce((u, x) => unionTree(u, x.n), t.node);
+      let tree = { ...own, type: 'FRAME' };
+      if (t.uses.length > 1) log(`template ${t.name}: drawn from the ${t.uses.length} screens built on it, every layer one of them shows`);
+      // (its pictures: each of its screens', under its instance, rebased onto the template; one place taken once)
+      const pics = [], seenAt = new Set();
+      if (pictures) for (const { s: sc, n } of t.uses) {
+        const kids = sc.tree.children || [], i = kids.indexOf(n), k = kids.slice(0, i).filter((c) => c.name === n.name).length;
+        if (i < 0 || !sc.figmaId) continue;
+        for (const p of (await pictures(sc.figmaId)).filter((p) => p.at[0][0] === n.name && p.at[0][1] === k)) { const at = p.at.slice(1), key = JSON.stringify(at); if (!seenAt.has(key)) { seenAt.add(key); pics.push({ ...p, at }); } }
+      }
+      fs.writeFileSync(file, JSON.stringify({ ...screenContract({ name: t.name.split('/').pop(), page: '', figmaId: id, tree: { ...tree, name: t.node.name, type: 'FRAME' } }), ...(pics.length && { pictures: pics }), ...(t.name.includes('/') && { screenPage: t.name.slice(0, t.name.lastIndexOf('/')) }), templateProps: await (async () => {
+        // (the template's own properties, read from the screens file; none read, none guessed from a screen's values: its
+        // screens' booleans are then said unset, never given a default the template never had)
+        const got = templateProps && await templateProps(id);
+        if (got) return got;
+        const asked = [...new Set(t.uses.flatMap(({ n }) => Object.entries(n.props || {})).filter(([, v]) => typeof v === 'boolean').map(([k]) => k))];
+        if (asked.length) console.log(`templates: ${t.name}'s properties were not read, so its screens' booleans (${asked.join(', ')}) are not set`);
+        return {};
+      })() }));
+      if (newMains.has(id) && !redrawTemplates) { log(`template ${t.name}: placed from the one drawn before in this file (${newMains.get(id)})`); continue; }
+      const r = run([file, '--run', '--project', label, '--into', into, ...(library ? ['--library', library] : []), ...(missingIds.has(id) ? ['--screen', 'new', '--template'] : ['--screen', newMains.get(id) || id, ...(redrawTemplates ? ['--redraw-template'] : [])])]);
+      const made = (/drawn screen (\S+)/.exec(r.out) || [])[1];
+      if (r.ok && made && missingIds.has(id)) newMains.set(id, made);
+      let tm = []; try { tm = JSON.parse((/screen missing: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
+      templateNotes.push(...tm);
+      if (r.ok && /drawn screen/.test(r.out)) log(`template ${t.name}: drawn from ${t.from}${tm.length ? `; not drawn from the library: ${tm.slice(0, 6).join(', ')}${tm.length > 6 ? ` (and ${tm.length - 6} more)` : ''}` : ''}`);
+      else log(`template ${t.name}: left as it is: ${whyNot(r.out)}`);
+    }
+    for (const s of all) {
+      const file = path.join(tmp, `${s.id}.json`);
+      const pics = pictures && s.figmaId ? await pictures(s.figmaId) : [];
+      const sc = screenContract(s);
+      if (newMains.size && sc.localMains) sc.localMains = Object.fromEntries(Object.entries(sc.localMains).map(([k, v]) => [k, newMains.get(v) || v]));
+      fs.writeFileSync(file, JSON.stringify({ ...sc, ...(pics.length && { pictures: pics }), ...(s.page && { screenPage: s.page }) }));
+      const t = Date.now();
+      const r = run([file, '--run', '--project', label, '--into', into, ...(library ? ['--library', library] : []), '--screen', s.figmaId && !missingIds.has(s.figmaId) ? s.figmaId : 'new', ...(inPlace ? ['--in-place'] : [])]);
+      const id = (/drawn screen (\S+)/.exec(r.out) || [])[1];
+      let missing = []; try { missing = JSON.parse((/screen missing: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
+      if (r.ok && id) { drawn.push({ screen: s, id, missing, ms: Date.now() - t }); log(`${s.id}: drawn in ${((Date.now() - t) / 1000).toFixed(1)}s${missing.length ? `, ${missing.length} not drawn from the library` : ''}`); }
+      else { failed.push({ screen: s.id, why: whyNot(r.out) }); log(`${s.id}: not drawn: ${whyNot(r.out)}`); }
+    }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  // read back, all at once by id, and compared
+  const results = [];
+  if (drawn.length && readBack) {
+    // (in batches: a whole file's screens read in one call ran past Figma's execution deadline in its cloud, 54 screens,
+    // 2026-12-11, every drawing done and none compared)
+    const payload = { screens: [], _meta: { notFound: [] } }, unreadWhy = new Map();
+    for (let i = 0; i < drawn.length; i += READ_BATCH) {
+      // (a batch Figma does not answer in time: its screens unread, said, the rest read on; six of a project's larger
+      // screens outran the bridge's ten minutes and the run was lost, 2026-12-11)
+      const ids = drawn.slice(i, i + READ_BATCH).map((d) => d.id);
+      let part = null; try { part = await readBack(ids); } catch (e) { for (const id of ids) unreadWhy.set(id, String(e && e.message || e).split('\n')[0].slice(0, 160)); continue; }
+      payload.screens.push(...((part && part.screens) || [])); payload._meta.notFound.push(...((part && part._meta && part._meta.notFound) || []));
+    }
+    const notFound = (payload && payload._meta && payload._meta.notFound) || [];
+    for (const d of drawn) {
+      const back = ((payload && payload.screens) || []).find((x) => x.id === d.id);
+      if (!back || !back.tree) { results.push({ screen: d.screen.id, frame: d.id, unread: unreadWhy.get(d.id) || (notFound.includes(d.id) ? 'not found at a page\'s top' : 'no tree read back'), missing: d.missing }); continue; }
+      const c = await compareScreen(d.screen, back.tree);
+      // (a binding Figma will not take on that layer, its value drawn in its place and said by the drawing: listed apart
+      // as Figma's, never as the drawing's difference (a text's maxWidth))
+      const refusedHere = (w) => typeof w.library === 'string' && typeof w.drawn === 'number' && [...d.missing, ...templateNotes].some((m) => m.startsWith(`${w.library} on `) && m.includes(`'s ${w.at.split('.').pop()} (`) && m.includes(`its value ${w.drawn} drawn unbound`));
+      const figmaRefused = c.rows.filter(refusedHere);
+      results.push({ screen: d.screen.id, frame: d.id, ...c, rows: c.rows.filter((w) => !figmaRefused.includes(w)), ...(figmaRefused.length && { figmaRefused }), missing: d.missing });
+    }
+  }
+  return { into, reference, drawn: drawn.length, failed, results };
+}
+
 const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(HERE, 'to-figma.mjs'), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), ok: true }; } catch (e) { return { out: `${e.stdout || ''}${e.stderr || ''}`, ok: false }; } };
 
 /* contract → to-figma → the scratch file → the snapshot's walk and derive → contract, per component: to-figma's own
@@ -2607,6 +2777,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   const figmaStaleAsked = flag('--figma-stale'), staleTodayAsked = flag('--stale-today');
   const outcomesFile = opt('--outcomes'), refusalsOnly = flag('--refusals'), label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
+  // (the screens leg's source library, where it is not the project's registered one: --library <fileKey>)
+  const sourceLibrary = opt('--library');
+  const screensAsked = flag('--screens'), reference = opt('--reference'), inPlace = flag('--in-place'), redrawTemplates = flag('--redraw-templates'), templatesAt = opt('--pictures-at');
   const browser = flag('--browser'), refreshing = flag('--refresh'), legsAsked = opt('--legs');
   const pinned = flag('--pinned'), acceptStale = flag('--accept-stale'), round = flag('--round'), fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
   const makeAt = argv.indexOf('--make-panel'), makePanel = makeAt >= 0 ? argv.splice(makeAt, 2)[1] : null;
@@ -2627,7 +2800,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --figma-stale\n       eval.mjs --project <label> --stale-today [--legs figma,self,second]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check [--pinned] | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [--outcomes <file>] [components…]\n       eval.mjs --project <label> --refusals [--outcomes <file>] [components…]\n       eval.mjs --project <label> --screens --draw <copy fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]\n       eval.mjs --project <label> --figma-stale\n       eval.mjs --project <label> --stale-today [--legs figma,self,second]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   // (read only: each ledger set's Figma readings stale today, one JSON line last, for status.mjs --meets: figmaStaleToday)
@@ -2637,6 +2810,121 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const legs = (legsAsked || 'figma,self,second').split(',');
     if (!legs.length || legs.some((l) => !['figma', 'self', 'second'].includes(l))) { console.error('--stale-today judges the figma, self and second legs: --legs names some of them'); process.exit(2); }
     console.log(JSON.stringify(await staleToday(where, label, legs))); process.exit(0);
+  }
+  // the screens leg: each stored screen drawn into a copy of the screens file, read back and compared (drawScreens)
+  if (screensAsked) {
+    if (!into) { console.error('usage: eval.mjs --project <label> --screens --draw <fileKey of a copy of the screens file, or an empty file> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]'); process.exit(2); }
+    req('../shared/trial.cjs').refuseProjectWrite(where);
+    // (a production target refused before anything is read from or written to it: the probe, the lock, the lookups below)
+    { const { screenTargetRefusal } = await import('./to-figma.mjs'); const no = screenTargetRefusal(where, label, into, { inPlace }); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
+    if (sourceLibrary && sourceLibrary === into) { console.error('refused: --library names the file the screens would be drawn into: the source library is never drawn in'); process.exit(2); }
+    const contract = req('../snapshot/projects.cjs');
+    const project = contract.projects().list.find((p) => p.name === label);
+    const screensKey = (contract.entries(project.files.screens)[0] || {}).key;
+    const settings = contract.fileSettings([project], [screensKey]);
+    const { figmaExec, statusOf, running, call } = await import('../figma-audit/services.mjs');
+    const { screensCode } = await import('../snapshot/mcp.mjs');
+    // a service of this checkout's code the file is connected to, if one is running; a service of another checkout is
+    // never borrowed: it would answer with that checkout's code (services.mjs vouch). None: the cloud, the backup
+    const ours = async () => { for (const svc of running()) { try { await call(svc, '/status'); if (((await statusOf(svc, { timeout: 3000 })).files || []).some((f) => f.fileKey === into)) return svc; } catch { /* another checkout's, or gone */ } } return null; };
+    // (in Figma's cloud no Figma app or service: the drawing, the readback and the saved version each through the file's
+    // one cloud runner, lend.mjs cloudRunner, as to-figma's own calls are)
+    // (the bridge by default; the cloud where TOOLKIT_DRAW_ROUTE=cloud asks, or as the backup where no bridge is connected
+    // to the file: the user, 2026-12-11, "cloud is backup when bridge unavailable", as for components)
+    let cloud = (() => { try { return drawRoute() === 'cloud'; } catch (e) { console.error(e.message); process.exit(2); } })();
+    let svc = cloud ? { cloud: true } : await ours();
+    if (!svc && !process.env.TOOLKIT_DRAW_ROUTE) { cloud = true; svc = { cloud: true }; process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; console.log(`no Desktop Bridge is connected to ${into}: drawn through Figma's cloud, the backup`); }
+    // (the bridge asked for by name and none connected: refused, never a request to run the plugin again (2026-12-07))
+    if (!svc) { console.error(`refused: TOOLKIT_DRAW_ROUTE=bridge and no Desktop Bridge of this checkout is connected to ${into}; leave it unset for the cloud's backup`); process.exit(2); }
+    // (a bridge connected is probed as --draw probes it, and the route chosen by to-figma chooseRoute, the one owner: one
+    // unfit for a cause of its own (imports that do not answer, 2026-12-11) falls back to the cloud, said first)
+    // (the measuring slot taken before the bridge is probed: the probe imports through the app the slot guards; let go
+    // again where the probe sends the run to the cloud, which waits on Figma's cloud, not this machine)
+    const L = await import('../shared/lock.mjs');
+    let slot = !cloud && holdsLock({ into, route: 'bridge' }) ? (await L.hold(`eval.mjs ${process.argv.slice(2).join(' ')}`), true) : false;
+    if (!cloud) {
+      process.env.TOOLKIT_BRIDGE_PORT = String(svc.port);
+      const { probe, world } = await import('../figma-audit/probe.mjs');
+      const { libraryOf } = await import('../parity/project.mjs');
+      // (a source library named (--library): the store's keys are another library's, never the probe's test of this one)
+      const health = await probe(label, into, { ...world(where, libraryOf(label).libKey === into, null), ...(sourceLibrary && { keys: [] }),
+        lend: async (f, list, ex) => { const L = await import('./lend.mjs'); return L.lend(list, { at: L.lentFile(f), exec: ex, cloud: await L.cloudRunner(where.repo, f, { libKey: libraryOf(label).libKey, into: f }) }); } });
+      const taken = chooseRoute(process.env, health);
+      if (taken.said) console.log(taken.said);
+      if (taken.refuse) process.exit(1);
+      if (taken.route === 'cloud') { cloud = true; svc = { cloud: true }; process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; }
+    }
+    // (a measuring slot as --draw takes one: every bridge drawing does, a cloud one, which waits on Figma's cloud, not)
+    if (slot && cloud) { L.release(); slot = false; }
+    if (!slot && holdsLock({ into, route: cloud ? 'cloud' : 'bridge' })) await L.hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
+    let exec;
+    if (cloud) {
+      const { libraryOf } = await import('../parity/project.mjs');
+      const runner = await (await import('./lend.mjs')).cloudRunner(where.repo, into, { libKey: libraryOf(label).libKey, into }).catch((e) => { console.error(e.message); process.exit(2); });
+      exec = (code, ms) => runner(code, ms);
+      console.log(`drawing through Figma's cloud: no Figma app needed`);
+    } else {
+      process.env.TOOLKIT_BRIDGE_PORT = String(svc.port);
+      exec = (code, ms) => figmaExec(svc, into, code, ms);
+    }
+    const readBack = (ids) => exec(screensCode(settings, ids), 600000);
+    const saveVersion = async (title) => { const v = await exec(`const v = await figma.saveVersionHistoryAsync(${JSON.stringify(title)}); return v && v.id;`, 60000); return v || title; };
+    // the version the pictures are read at: the screens file as it stood when the reference was taken (the store's
+    // snapshotAt for that file, at the reference's revision), the newest saved version at or before it (--pictures-at names one)
+    let at = templatesAt;
+    if (!at) {
+      try {
+        const rel = path.relative(where.repo, where.paths.index);
+        const index = JSON.parse(reference ? execFileSync('git', ['-C', where.repo, 'show', `${reference}:./${rel}`], { encoding: 'utf8', maxBuffer: 1 << 28 }) : fs.readFileSync(where.paths.index, 'utf8'));
+        const when = Date.parse(((index.screens || {})[screensKey] || {}).snapshotAt || '');
+        const { tokenFor } = req('../snapshot/version.cjs');
+        const res = await fetch(`https://api.figma.com/v1/files/${screensKey}/versions?page_size=100`, { headers: { 'X-Figma-Token': tokenFor(where.repo, {}) } });
+        const v = res.ok && when ? ((await res.json()).versions || []).filter((x) => Date.parse(x.created_at) <= when).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] : null;
+        if (v) { at = v.id; console.log(`pictures read as the screens file stood when the reference was taken: version ${v.id} (${v.created_at})`); }
+        else console.log('no saved version of the screens file at the reference\'s time: pictures read as it stands');
+      } catch (e) { console.log(`templates: the reference's version not found (${e.message.split('\n')[0]})`); }
+    }
+    // each screen's pictures, read over REST from the screens file as it stood at the reference's time (never from the
+    // copy, whose frames an earlier run may have drawn over without them)
+    const picturesAt = async (id) => {
+      try {
+        const { tokenFor } = req('../snapshot/version.cjs');
+        const res = await fetch(`https://api.figma.com/v1/files/${screensKey}/nodes?ids=${encodeURIComponent(id)}${at ? `&version=${encodeURIComponent(at)}` : ''}`, { headers: { 'X-Figma-Token': tokenFor(where.repo, {}) } });
+        if (!res.ok) { console.log(`pictures of ${id}: Figma answered ${res.status}; drawn without them, each a row`); return []; }
+        const d = Object.values((await res.json()).nodes || {})[0];
+        return (await import('./rest-walk.mjs')).picturesOf(d && d.document);
+      } catch (e) { console.log(`pictures of ${id}: ${e.message.split('\n')[0]}; drawn without them, each a row`); return []; }
+    };
+    // (each page loaded by itself: Figma's cloud refuses loadAllPagesAsync, and the lookup found nothing there, a template
+    // drawn a second time)
+    const named = async (names) => { const got = await exec(`const out = {}; for (const p of figma.root.children) { await p.loadAsync(); for (const n of p.children) if (n.type === 'COMPONENT' && ${JSON.stringify(names)}.includes(n.name) && !out[n.name]) out[n.name] = n.id; } return out;`, 60000).catch((e) => { throw new Error(`the screens file's own templates could not be looked up (${String(e && e.message || e).split('\n')[0]}): refused, so none is drawn twice`); }); if (!got || typeof got !== 'object' || Array.isArray(got)) throw new Error(`the screens file's own templates could not be looked up (${JSON.stringify(got).slice(0, 120)}): refused, so none is drawn twice`); return got; };
+    // a template's own boolean properties and the layer each shows, as the screens file held them at the reference's
+    // time (REST: its componentPropertyDefinitions, and each of its own layers' componentPropertyReferences, never one
+    // inside a library instance it holds), each layer by name and same-named sibling
+    const templatePropsAt = async (id) => {
+      try {
+        const { tokenFor } = req('../snapshot/version.cjs');
+        const res = await fetch(`https://api.figma.com/v1/files/${screensKey}/nodes?ids=${encodeURIComponent(id)}${at ? `&version=${encodeURIComponent(at)}` : ''}`, { headers: { 'X-Figma-Token': tokenFor(where.repo, {}) } });
+        if (!res.ok) { console.log(`templates: ${id}'s properties not read (REST ${res.status}): its booleans left unbound`); return null; }
+        const d = Object.values((await res.json()).nodes || {})[0], doc = d && d.document;
+        if (!doc || !doc.componentPropertyDefinitions) { console.log(`templates: ${id} has no properties in the screens file${at ? ` at ${at}` : ''}: its booleans left unbound`); return null; }
+        const out = {}, bare = (k) => k.replace(/#[^#]*$/, '');
+        for (const [k, def] of Object.entries(doc.componentPropertyDefinitions)) if (def.type === 'BOOLEAN') out[bare(k)] = { type: 'BOOLEAN', default: def.defaultValue, layers: [] };
+        const walk = (n, at) => { const seen = {}; for (const c of n.children || []) { const kk = seen[c.name] = (seen[c.name] ?? -1) + 1, here = [...at, [c.name, kk]]; const v = c.componentPropertyReferences && c.componentPropertyReferences.visible; if (v && out[bare(v)]) out[bare(v)].layers.push(here); if (c.type !== 'INSTANCE') walk(c, here); } };
+        walk(doc, []);
+        return Object.keys(out).length ? out : null;
+      } catch (e) { console.log(`templates: ${id}'s properties not read (${String(e && e.message || e).split('\n')[0]}): its booleans left unbound`); return null; }
+    };
+    const exists = async (ids) => { const got = await exec(`const out = []; for (const id of ${JSON.stringify(ids)}) { try { if (await figma.getNodeByIdAsync(id)) out.push(id); } catch (e) { /* none */ } } return out;`, 60000); if (!Array.isArray(got)) throw new Error(`which screens the file still holds could not be read (${JSON.stringify(got).slice(0, 120)}): refused, never taken as all there`); return got; };
+    const r = await drawScreens(where, label, into, { reference, inPlace, redrawTemplates, pictures: picturesAt, exists, named, templateProps: templatePropsAt, library: sourceLibrary, only: argv.filter((a) => !a.startsWith('--')), readBack, saveVersion });
+    if (r.refused) { console.error(`refused: ${r.refused}`); process.exit(2); }
+    const out = path.join(where.projectDir, 'round-trip', 'screens.json');
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), ...r }, null, 1) + '\n');
+    for (const x of r.results) console.log(x.unread ? `${x.screen}: unread (${x.unread})` : `${x.screen}: ${x.rows.length ? `${x.rows.length} row(s) where the drawing differs from the stored screen` : 'as stored'}${(x.overrides || []).length ? `; ${x.overrides.length} of the original's custom overrides not carried (a library layer hidden by hand)` : ''}${(x.figmaRefused || []).length ? `; ${x.figmaRefused.length} binding(s) Figma refuses, drawn as their value` : ''}${x.missing.length ? `; not drawn from the library: ${x.missing.slice(0, 4).join(', ')}${x.missing.length > 4 ? ' …' : ''}` : ''}`);
+    const same = r.results.filter((x) => !x.unread && !x.rows.length).length;
+    console.log(`screens: ${r.drawn} drawn into ${into}${r.failed.length ? `, ${r.failed.length} not drawn` : ''}; ${same} of ${r.results.length} read back as stored; the rows in ${path.relative(where.repo, out)}`);
+    process.exit(r.failed.length || same < r.results.length ? 1 : 0);
   }
   if (makePanel || makeHeld || into || self || second || browser || refreshing || accept || round) req('../shared/trial.cjs').refuseProjectWrite(where);
   if (makePanel) {

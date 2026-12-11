@@ -18,6 +18,7 @@ The same file runs with no UI as a function body, through the Desktop Bridge or 
 | `FULL = true` | the whole library payload | a caller that posts it itself |
 | `FACTS = true` | tokens, icon facts without SVGs, what components off the icon and scratch pages bind | the audit's tokens and icons stages |
 | `SCREENS = true` | a screens file's payload, as the window posts it to the router, frame PNGs included | `tools/snapshot/mcp.mjs bridge` with a screens file |
+| `SCREENS = [ids]` | those frames alone, each with its tree, marked for dev or not; `_meta.scoped` and `_meta.notFound` say so, and the store refuses it | the screens leg's read back (`eval.mjs --screens`) |
 
 Inside a plugin with a UI of its own, the caller first declares `const __html__ = undefined;`, so this file stays headless.
 
