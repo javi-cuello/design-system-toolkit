@@ -1,0 +1,167 @@
+// A project-data step's red, judged against main's toolkit over the same project (bin/check-lib.sh project_bad,
+// tools/toolkit-check/project-red.mjs): red on both with the same failures warns and never blocks; red only on the
+// branch, a failure line main does not print, or a step main's toolkit cannot run or skips, blocks, each said why.
+// A stand-in toolkit in a temp repo: its bin/check sources this tree's check-lib.sh and runs one step, s_structure,
+// whose failure lines are the project's (fail.txt in a project folder outside the repo) plus the toolkit tree's own
+// (extra.txt). Its origin/main is the base commit, so main's toolkit is that commit's tree.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const LIB = path.join(HERE, '..', '..', 'bin', 'check-lib.sh');
+const JUDGE = path.join(HERE, 'project-red.mjs');
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'project-red-')));
+process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true })); // a failed case too
+const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+// the step as bin/check's own steps are written, and bin/check's --step dispatch (its state files included)
+const CHECK = (withStep) => `#!/bin/sh
+REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
+FAIL=0
+. "$REPO/bin/check-lib.sh"
+${withStep ? `s_structure() {
+    label=$1; home=$2
+    step "page structure: $label"
+    [ -f "$home/skip.txt" ] && [ -f skip-here.txt ] && { skip "no Chrome"; return 0; }
+    # this tree's own finding first (extra.txt), above the project's; hide.txt drops the project's last line (a check lost)
+    OUT=$(cat extra.txt "$home/fail.txt" 2>/dev/null)
+    [ -f hide.txt ] && OUT=$(printf '%s\n' "$OUT" | sed '$d')
+    [ -z "$OUT" ] && { ok; return 0; }
+    # what a real build log carries around its finding, different on every run: a temp folder, a clock time, a duration
+    T=$(mktemp -d); rmdir "$T"
+    OUT="$(date +%H:%M:%S) [build] directory: $T/
+  built in $$ms
+$OUT
+    at file://$REPO/chunk.mjs:1:2"
+    # the detail shown is the last lines, as the real steps' tail -8: the whole output goes beside it
+    project_bad "$(printf '%s\n' "$OUT" | tail -3)" "$OUT"
+}` : ''}
+case "$1" in --step) shift
+    case "\${1:-}" in s_*) ;; *) echo "bin/check --step: no step $1" >&2; exit 2 ;; esac
+    command -v "$1" >/dev/null || { echo "bin/check --step: no step $1" >&2; exit 2; }
+    call_step "$@"
+    printf '%s' "$FAILED" > "$TOOLKIT_CHECK_STATE.failed"; printf '%s' "$SKIPPED" > "$TOOLKIT_CHECK_STATE.skipped"; printf '%s' "$WARNED" > "$TOOLKIT_CHECK_STATE.warned"
+    exit $FAIL ;;
+esac
+`;
+
+let n = 0;
+/* A stand-in toolkit: base commit (origin/main) with `base` files, then HEAD with `head` files; a project folder with `project` files. */
+function fixture(name, { base = {}, head = { 'other.txt': 'a change' }, project = {}, baseStep = true, olderMain = false }) {
+  const repo = path.join(tmp, name), proj = path.join(tmp, `${name}-project`);
+  fs.mkdirSync(path.join(repo, 'bin'), { recursive: true }); fs.mkdirSync(path.join(repo, 'tools', 'toolkit-check'), { recursive: true }); fs.mkdirSync(proj);
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'config', 'user.email', 't@t'); git(repo, 'config', 'user.name', 't');
+  fs.copyFileSync(LIB, path.join(repo, 'bin', 'check-lib.sh'));
+  // the judge, through a shim: the module under test runs on this stand-in repo
+  fs.writeFileSync(path.join(repo, 'tools', 'toolkit-check', 'project-red.mjs'), `import { cli } from ${JSON.stringify(pathToFileURL(JUDGE).href)};\nprocess.exitCode = cli(process.argv.slice(2));\n`);
+  const write = (files) => { for (const [f, v] of Object.entries(files)) if (v === null) fs.rmSync(path.join(repo, f), { force: true }); else fs.writeFileSync(path.join(repo, f), v); };
+  fs.writeFileSync(path.join(repo, 'bin', 'check'), CHECK(baseStep), { mode: 0o755 });
+  // a main from before the judge: its project_bad keeps no whole output
+  const lib = fs.readFileSync(LIB, 'utf8'), keep = '    [ -n "${TOOLKIT_CHECK_FULL:-}" ] && printf \'%s\' "${2:-}" > "$TOOLKIT_CHECK_FULL"\n';
+  assert.ok(lib.includes(keep), 'check-lib.sh keeps main\'s whole output as this test expects');
+  if (olderMain) fs.writeFileSync(path.join(repo, 'bin', 'check-lib.sh'), lib.replace(keep, ''));
+  write(base);
+  git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'base');
+  git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  fs.writeFileSync(path.join(repo, 'bin', 'check'), CHECK(true), { mode: 0o755 });
+  fs.copyFileSync(LIB, path.join(repo, 'bin', 'check-lib.sh'));
+  write(head);
+  git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'head', '--allow-empty');
+  for (const [f, v] of Object.entries(project)) fs.writeFileSync(path.join(proj, f), v);
+  // the project is a repo of its own, so its commit is said
+  git(proj, 'init', '-q'); git(proj, 'add', '-A'); git(proj, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'p', '--allow-empty');
+  return { repo, proj, sha: git(proj, 'rev-parse', '--short=11', 'HEAD') };
+}
+function step({ repo, proj }) {
+  const st = path.join(tmp, `st-${n++}`);
+  const r = spawnSync('sh', [path.join(repo, 'bin', 'check'), '--step', 's_structure', 'acme', proj], { cwd: repo, encoding: 'utf8',
+    env: { ...process.env, TOOLKIT_CHECK_STATE: st, TOOLKIT_CHECK_ON_BASE: '', CI: '' } });
+  const read = (f) => { try { return fs.readFileSync(st + f, 'utf8'); } catch { return ''; } };
+  return { code: r.status, out: r.stdout + r.stderr, failed: read('.failed'), warned: read('.warned') };
+}
+const worktreesLeft = (repo) => git(repo, 'worktree', 'list').split('\n').length;
+
+// Red on both, the same failure: the project's own red. A warning naming the project, the step and its commit; no block.
+const both = fixture('both', { project: { 'fail.txt': 'the page list for F is keyed by different identities of one file\n' } });
+const b = step(both);
+assert.equal(b.code, 0, `red on main too, the same lines (a temp folder, a time, a duration and a stack frame apart): not a block\n${b.out}`);
+assert.match(b.out, /^page structure: acme\s+warn \(\d+s\)$/m, 'the step says warn, never ok or FAIL');
+assert.match(b.out, new RegExp(`acme's own red, at its commit ${both.sha}`), 'the project and its commit are named');
+assert.match(b.out, /the same on main's toolkit at [0-9a-f]{8}/, 'and how it was judged: main\'s toolkit, by commit');
+assert.match(b.out, /keyed by different identities/, 'the failure itself stays shown');
+assert.equal(b.failed, '', 'nothing failed');
+assert.equal(b.warned, 'page structure: acme\n', 'the step is recorded as warned, for the closing lines');
+assert.equal(worktreesLeft(both.repo), 1, 'main\'s toolkit was checked out in a worktree that is gone');
+
+// Red only on the branch: the change made it red. Blocks.
+const only = fixture('only', { head: { 'extra.txt': 'a check this change broke\n' } });
+const o = step(only);
+assert.equal(o.code, 1, `red here, green on main: a block\n${o.out}`);
+assert.match(o.out, /FAIL \(\d+s\)/);
+assert.match(o.out, /green on main's toolkit at [0-9a-f]{8}: this change's red/, 'said why it blocks');
+assert.equal(o.failed, 'page structure: acme\n');
+assert.equal(o.warned, '');
+
+// Red on both, but this tree prints a failure main does not: the change made it worse. Blocks, naming the new line.
+const worse = fixture('worse', { project: { 'fail.txt': 'the project\'s own failure\n' }, head: { 'extra.txt': 'a new failure from this change\n' } });
+const w = step(worse);
+assert.equal(w.code, 1, `a failure line main does not print: a block\n${w.out}`);
+assert.match(w.out, /red on main's toolkit at [0-9a-f]{8} too, but not the same red: 1 failure line not there/, 'said why it blocks');
+assert.match(w.out, /\+ a new failure from this change/, 'the new line is named');
+assert.equal(w.warned, '');
+
+// A failure above the last lines shown, with the project's own many lines below it: the whole output is compared, so
+// it blocks though the shortened detail is the same on both.
+const above = fixture('above', { project: { 'fail.txt': 'own 1\nown 2\nown 3\nown 4\n' }, head: { 'extra.txt': 'a regression listed first\n' } });
+const ab = step(above);
+assert.equal(ab.code, 1, `a new line above the shown window: a block\n${ab.out}`);
+assert.match(ab.out, /\+ a regression listed first/, 'the new line is named');
+
+// Fewer failures than main: a check this change dropped reads as a fix. Not the same red, so it blocks, said.
+const fewer = fixture('fewer', { project: { 'fail.txt': 'own 1\nown 2\n' }, head: { 'hide.txt': '' } });
+const fw = step(fewer);
+assert.equal(fw.code, 1, `a line fewer than main: a block\n${fw.out}`);
+assert.match(fw.out, /1 of main's not here/);
+assert.match(fw.out, /- own 2/);
+
+// A main from before the judge keeps no whole output: the shortened details are compared, and it says so.
+const older = fixture('older', { olderMain: true, project: { 'fail.txt': 'own 1\n' } });
+const ol = step(older);
+assert.equal(ol.code, 0, `an older main, the same red: a warning\n${ol.out}`);
+assert.match(ol.out, /compared on the shortened detail/, 'said');
+
+// This tree is main's toolkit itself (nothing of its own): its red is the project's, said, with no second run.
+const same = fixture('same', { head: {}, project: { 'fail.txt': 'own 1\n' } });
+const sm = step(same);
+assert.equal(sm.code, 0, `main's own tree: a warning\n${sm.out}`);
+assert.match(sm.out, /this tree is main's toolkit at [0-9a-f]{8} itself/);
+
+// What is taken out of a line is a build log's own noise, never a value a step finds.
+const { lines } = await import(pathToFileURL(JUDGE).href);
+assert.deepEqual([...lines('motion: duration 150ms, expected 200ms\nat Button/primary: no label\n    at run (file:///x/y.mjs:1:2)\n[vite] built in 348ms (4s)').keys()],
+  ['motion: duration 150ms, expected 200ms', 'at Button/primary: no label', '[vite] built <took> <took>'], 'a found value and a finding worded "at" are kept; a frame and build times are not');
+
+// Main's toolkit cannot run the step (its bin/check has no such step): not judged, so it blocks, said why.
+const cant = fixture('cant', { baseStep: false, project: { 'fail.txt': 'the project\'s own failure\n' } });
+const c = step(cant);
+assert.equal(c.code, 1, `main cannot run it: a block\n${c.out}`);
+assert.match(c.out, /main's toolkit at [0-9a-f]{8} could not run s_structure/, 'said why');
+assert.match(c.out, /no step s_structure/, 'with main\'s own reason');
+assert.equal(c.warned, '');
+
+// Main's toolkit skips it (no Chrome there): nothing to compare, so it blocks, said why.
+const skips = fixture('skips', { base: { 'skip-here.txt': '' }, head: { 'skip-here.txt': null }, project: { 'fail.txt': 'the project\'s own failure\n', 'skip.txt': '' } });
+const s = step(skips);
+assert.equal(s.code, 1, `main skipped it: a block\n${s.out}`);
+assert.match(s.out, /main's toolkit at [0-9a-f]{8} skipped s_structure/, 'said why');
+
+// Run as main's toolkit itself (the judge's own run), a red is a plain red: no judging of main against itself.
+const self = spawnSync('sh', ['-c', `FAIL=0; . "${LIB}"; STEP_FN=s_x; step "page structure: acme"; project_bad "boom"; echo "FAIL=$FAIL"`], { encoding: 'utf8', env: { ...process.env, TOOLKIT_CHECK_ON_BASE: '1', CI: '' } });
+assert.match(self.stdout, /FAIL \(\d+s\)\nboom\nFAIL=1/, 'on main\'s toolkit itself, project_bad is bad');
+
+console.log('test-project-red: 11 cases passed (red on both warns, an older main and main\'s own tree too; branch only, a new line, one above the window, one fewer, main cannot run, main skips block; on main itself plain)');

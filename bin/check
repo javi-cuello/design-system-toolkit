@@ -340,9 +340,9 @@ s_structure() {
     label=$1
     step "page structure: $label"
     # a code-only project (no design) has no site: not applicable; one that cannot be read is said
-    LIB=$(has_library "$label"); case $? in 3) echo "not applicable: no design"; return 0;; 2) bad "$label: $LIB"; return 0;; esac
+    LIB=$(has_library "$label"); case $? in 3) echo "not applicable: no design"; return 0;; 2) project_bad "$label: $LIB"; return 0;; esac
     OUT=$(node tools/docs-site/check-structure.mjs --project "$label" 2>&1)
-    [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | sed -n '1p;$p' | sed 's/^/  /'; } || bad "$(printf '%s\n' "$OUT" | sed -n '1p'; printf '%s' "$OUT" | sed '1d' | tail -20)"
+    [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | sed -n '1p;$p' | sed 's/^/  /'; } || project_bad "$(printf '%s\n' "$OUT" | sed -n '1p'; printf '%s' "$OUT" | sed '1d' | tail -20)" "$OUT"
 }
 # the system MCP over the same built site, every tool called as a client would (tools/system-mcp/smoke.mjs); run by
 # nothing until 2026-10-31. Its packages are its own install: without them a skip, never a pass.
@@ -352,7 +352,7 @@ s_mcp() {
     library_or_skip "$label" || return 0
     OUT=$(node tools/system-mcp/smoke.mjs "$d" 2>&1)
     RC=$?
-    if [ $RC -eq 0 ]; then ok; elif [ $RC -eq 77 ]; then skip "$OUT"; else bad "$(printf '%s' "$OUT" | tail -8)"; fi
+    if [ $RC -eq 0 ]; then ok; elif [ $RC -eq 77 ]; then skip "$OUT"; else project_bad "$(printf '%s' "$OUT" | tail -8)" "$OUT"; fi
 }
 
 # Every registered project's stored specs, wherever its layout keeps them (projects.cjs stores, the resolver the store,
@@ -372,7 +372,7 @@ s_specs() {
     label=$1; d=$2
     step "stored specs: $label"
     case "$d" in
-        "layout not read: "*) bad "stored specs: $label: $d"; return 0 ;;
+        "layout not read: "*) project_bad "stored specs: $label: $d"; return 0 ;;
         "no store at "*) skip "$label: $d"; return 0 ;;
     esac
     BASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
@@ -380,7 +380,7 @@ s_specs() {
     # FAIL; tools/snapshot/test-check-specs.cjs runs this body)
     if OUT=$(node tools/snapshot/check-specs.cjs "$d" ${BASE:+--against "$BASE" --label "$label"} 2>&1); then
         ok; printf '%s\n' "$OUT" | grep -E 're-derived at land: |not on its upstream' || true
-    else bad "$(printf '%s' "$OUT" | tail -8)"; fi
+    else project_bad "$(printf '%s' "$OUT" | tail -8)" "$OUT"; fi
 }
 
 # The contract editor on the toolkit's own sample library (tools/contract-editor/sample/), with every check that names
@@ -471,7 +471,7 @@ s_editor() {
     OUT=$(node tools/contract-editor/test-editor.mjs --project "$label" 2>&1)
     RC=$?
     [ $RC -eq 77 ] && { skip "$(printf '%s\n' "$OUT" | grep -m1 '^skip:')"; return 0; }
-    [ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep -E 'passed' | tail -1 | sed 's/^/  /'; } || bad "$(printf '%s' "$OUT" | grep -A3 -E 'Error' | head -8)"
+    [ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep -E 'passed' | tail -1 | sed 's/^/  /'; } || project_bad "$(printf '%s' "$OUT" | grep -A3 -E 'Error' | head -8)" "$OUT"
 }
 
 # $1: what failed, "homes", "stores" or both, each said with what it leaves unchecked; one step, however many failed
@@ -842,6 +842,7 @@ tools/toolkit-check/test-missing-input.mjs                       -
 tools/toolkit-check/test-owned-check.mjs                         -
 tools/toolkit-check/test-paste-hash.mjs                          -
 tools/toolkit-check/test-pre-push-names.mjs                      -
+tools/toolkit-check/test-project-red.mjs                         -
 tools/toolkit-check/test-readability.mjs                         -
 tools/toolkit-check/test-readmes.mjs                             -
 tools/toolkit-check/test-research-index.mjs                      -
@@ -958,18 +959,17 @@ EOF
 case "$INNER" in
 --list) steps_list; exit 0 ;;
 --step)
-    # one step, alone: its failed and skipped names go where the scheduler reads them
+    # one step, alone: its failed, skipped and warned names go where the scheduler reads them
     case "${1:-}" in s_*) ;; *) echo "bin/check --step: no step $1" >&2; exit 2 ;; esac
-    fn=$1; shift
-    "$fn" "$@"
-    [ "$FAIL" = "0" ] || rerun_note "$fn" "$@"
-    printf '%s' "$FAILED" > "$TOOLKIT_CHECK_STATE.failed"; printf '%s' "$SKIPPED" > "$TOOLKIT_CHECK_STATE.skipped"
+    call_step "$@"
+    [ "$FAIL" = "0" ] || rerun_note "$@"
+    printf '%s' "$FAILED" > "$TOOLKIT_CHECK_STATE.failed"; printf '%s' "$SKIPPED" > "$TOOLKIT_CHECK_STATE.skipped"; printf '%s' "$WARNED" > "$TOOLKIT_CHECK_STATE.warned"
     exit $FAIL ;;
 esac
 
 if [ "$WORKERS" = "1" ]; then
     # read on fd 3, so a step keeps the run's stdin
-    while IFS="$TAB" read -r shares fn a1 a2 <&3; do f0=$FAILED; "$fn" "$a1" "$a2"; [ "$FAILED" = "$f0" ] || rerun_note "$fn" ${a1:+"$a1"} ${a2:+"$a2"}; done 3<<EOF
+    while IFS="$TAB" read -r shares fn a1 a2 <&3; do f0=$FAILED; call_step "$fn" "$a1" "$a2"; [ "$FAILED" = "$f0" ] || rerun_note "$fn" ${a1:+"$a1"} ${a2:+"$a2"}; done 3<<EOF
 $(steps_list)
 EOF
 else

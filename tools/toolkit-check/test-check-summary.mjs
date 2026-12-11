@@ -29,6 +29,14 @@ assert.equal(run('step "a suite"; ok; green').trim().split('\n').at(-1), 'green'
 const per = run('step "stored specs: acme-web"; skip "no store"; step "stored specs: other-app"; skip; step "contract editor: the sample library, from bin/get"; skip; step "system MCP: acme-web"; skip; green').trim().split('\n');
 assert.deepEqual(per.slice(-4), ['green, 4 skipped (could not run here):', '  - stored specs: 2 projects (each named above)', '  - contract editor: the sample library, from bin/get', '  - system MCP: 1 project (each named above)'], 'a per-project step is counted, never named, in the closing lines');
 assert.ok(per.some((l) => /^stored specs: acme-web\s+skip/.test(l)), 'and the step line above still names its project');
+// A project's own red (bin/check-lib.sh project_bad, judged the same on main's toolkit) is warned in the closing lines,
+// after the skips, folded per project as they are, so a green run never hides it; a red run names it after its failures.
+const warnedGreen = run('step "a suite"; ok; step "page structure: acme-web"; echo warn; WARNED="page structure: acme-web\n"; step "x"; skip; green').trim().split('\n');
+assert.deepEqual(warnedGreen.slice(-4), ['green, 1 skipped (could not run here):', '  - x', "   and 1 red on a project's own data, the same on main's toolkit: not this change's, warned:", '  - page structure: 1 project (each named above)'], 'a green run names its projects\' own reds last');
+const warnedOnly = run('step "page structure: acme-web"; echo warn; WARNED="page structure: acme-web\n"; green').trim().split('\n');
+assert.deepEqual(warnedOnly.slice(-3), ['green', "   and 1 red on a project's own data, the same on main's toolkit: not this change's, warned:", '  - page structure: 1 project (each named above)'], 'with no skip too');
+const warnedRed = run('WARNED="stored specs: acme-web\n"; step "y"; bad "boom"; summary').trim().split('\n');
+assert.deepEqual(warnedRed.slice(-4), ['== 1 FAILED (detail above each):', '  - y', "   and 1 red on a project's own data, the same on main's toolkit: not this change's, warned:", '  - stored specs: 1 project (each named above)'], 'a red run names them after its failures');
 const both = run('step "x"; skip; step "y"; bad "boom"; summary').trim().split('\n');
 assert.ok(both.includes('  - y') && both.includes('  - x') && both.indexOf('  - y') < both.indexOf('  - x'), 'a red run names its skips after its failures');
 

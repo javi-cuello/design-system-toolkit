@@ -37,6 +37,7 @@ fs.writeFileSync(D + '/done.' + name, '');
 log('end ' + name);
 if (outcome === 'fail') { fs.writeFileSync(process.env.TOOLKIT_CHECK_STATE + '.failed', name + '\\n'); process.exit(1); } // not-shared: the scheduler's state, a temp folder this test passes
 if (outcome === 'skip') fs.writeFileSync(process.env.TOOLKIT_CHECK_STATE + '.skipped', name + '\\n'); // not-shared: the scheduler's state, a temp folder this test passes
+if (outcome === 'warn') fs.writeFileSync(process.env.TOOLKIT_CHECK_STATE + '.warned', name + '\\n'); // not-shared: the scheduler's state, a temp folder this test passes
 if (outcome === 'crash') process.exit(3);
 `);
 
@@ -50,7 +51,7 @@ function run(lines, args = []) {
   const with_ = {}; const waited = {}; const at = (e, n) => log.indexOf(`${e} ${n}`);
   for (const l of log) { const [e, n, x, y] = l.split(' '); if (e === 'start') with_[n] = x === '-' ? [] : x.split(','); if (e === 'waited') waited[n] = y === 'yes'; }
   const read = (f) => { try { return fs.readFileSync(path.join(state, f), 'utf8'); } catch { return null; } };
-  return { out: r.stdout, err: r.stderr, with: with_, waited, log, at: (n) => log.findIndex((l) => l.startsWith(`start ${n} `)), end: (n) => at('end', n), failed: read('failed'), skipped: read('skipped') };
+  return { out: r.stdout, err: r.stderr, with: with_, waited, log, at: (n) => log.findIndex((l) => l.startsWith(`start ${n} `)), end: (n) => at('end', n), failed: read('failed'), skipped: read('skipped'), warned: read('warned') };
 }
 
 // Output whole per step, in list order, though the first ends last (it waits for the second's end); stderr apart.
@@ -88,6 +89,10 @@ assert.ok(one.with.b.length === 0 && one.at('b') > one.end('a'), 'one worker run
 const f = run([['-', 'a', 'end:c', 'fail'], ['-', 'b', '-', 'skip'], ['-', 'c', '-', 'fail'], ['-', 'd', '-', 'crash'], ['-', 'e', '-', 'skip']], ['--workers', '3']);
 assert.equal(f.failed, 'a\nc\nstep 4 (d - crash) ended with exit 3 and no result\n', 'failures in list order, the silent one named');
 assert.equal(f.skipped, 'b\ne\n', 'skips in list order');
+// a project's own red, warned (bin/check-lib.sh project_bad), comes back the same way, for the closing lines
+const wr = run([['-', 'a', 'end:b', 'warn'], ['-', 'b', '-', 'ok'], ['-', 'c', '-', 'warn']], ['--workers', '2']);
+assert.equal(wr.warned, 'a\nc\n', 'warned steps in list order');
+assert.equal(wr.failed, '', 'a warned step is no failure');
 assert.equal(run([['-', 'a', '-', 'ok']]).failed, '', 'a green run has an empty failed list');
 
 // Usage: no runner, or a bad worker count, is refused.

@@ -5,7 +5,8 @@
  *   node tools/toolkit-check/check-parallel.mjs [--workers N] [--limit tag=n]… [--durations <file>] --state <dir> -- <runner…>
  *
  * stdin: one step per line, `<shares>\t<field>\t…`; each runs as `<runner…> <field>…`, with TOOLKIT_CHECK_STATE set to
- * a path of its own: the step writes its failed names to `<path>.failed` and its skipped ones to `<path>.skipped`.
+ * a path of its own: the step writes its failed names to `<path>.failed`, its skipped ones to `<path>.skipped` and those
+ * warned as a project's own red (bin/check-lib.sh project_bad) to `<path>.warned`.
  * <shares> is what the step uses that another step could disturb (bin/check's step list says which): comma-separated
  * tags, `-` for none, and `alone` or nothing for a step nobody declared, which then runs with nothing beside it and
  * nothing listed after it starts before it ends.
@@ -18,8 +19,8 @@
  * once): a long step started last holds the whole run past the floor (2026-12-04: holds of 11–24 min against a 381 s
  * floor, the first fitting step started, not the longest). Without the file, the list's order, as before.
  * Each step's stdout and stderr are kept apart, as a serial run keeps them, and printed whole, in list order, once it
- * and every step before it ended, so the output reads as a serial run's. At the end <dir>/failed and <dir>/skipped
- * hold every step's names in list order; a step that exited non-zero and named nothing is named there, never lost.
+ * and every step before it ended, so the output reads as a serial run's. At the end <dir>/failed, <dir>/skipped and
+ * <dir>/warned hold every step's names in list order; a step that exited non-zero and named nothing is named there, never lost.
  * A step that runs past a ceiling is killed, its whole process group (a headless Chrome child included), and named a
  * failure with the ceiling and the elapsed time; it is noted for bin/land's one re-run like any red step
  * (TOOLKIT_CHECK_RERUN_FILE). The ceiling is 30 min, the same for every step: the durations kept only order the start
@@ -128,7 +129,7 @@ export function schedule({ steps, workers, limits, state, runner, last = null, c
             const rf = process.env.TOOLKIT_CHECK_RERUN_FILE; // the step died before it could note itself
             if (rf) try { fs.appendFileSync(rf, s.fields.join('\t') + '\n'); } catch { /* the re-run is a courtesy */ }
           } else if (code !== 0 && !failed) failed = `step ${s.i + 1} (${s.fields.join(' ')}) ended with exit ${code} and no result\n`;
-          done[s.i] = { out, err, failed, skipped: read('.skipped'), ms: killed !== null ? null : Number((process.hrtime.bigint() - t0) / 1000000n) };
+          done[s.i] = { out, err, failed, skipped: read('.skipped'), warned: read('.warned'), ms: killed !== null ? null : Number((process.hrtime.bigint() - t0) / 1000000n) };
           flush();
           if (printed === steps.length) resolve(done); else pump();
         };
@@ -158,4 +159,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   fs.writeFileSync(path.join(o.state, 'failed'), done.map((d) => d.failed).join(''));
   fs.writeFileSync(path.join(o.state, 'skipped'), done.map((d) => d.skipped).join(''));
+  fs.writeFileSync(path.join(o.state, 'warned'), done.map((d) => d.warned).join(''));
 }
