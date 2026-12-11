@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.76.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.77.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -875,3 +875,13 @@ A piece that spends its appetite is split, parked or killed, never extended (the
 *Evidence:* the round trip's master plan (2026-12-05) held 1552 lines with a 157-line head whose Handover contradicted its Goal twice in a day; five stages ahead read "command written when it opens"; a Figma-leg target (72/90 by 2026-12-02) was moved once and expired with no decision recorded; one gate fix took three 30-minute lands before it was split, which a breaker after the second red would have decided at once; four reviews each returned 6–10 findings built in place, doubling the piece; and the exit sweep was added mid-run. Validated by the round-trip session against that day's run before it was written. Asked for by the maintainer, 2026-12-05: "a tight system that we can adopt for everything we do of this size, but can also scale up and down". And the same day: "a goal per project and per phase and everything we do should help us get there, working top-down not getting lost in the details"; the method's own first piece had measured itself by a count of passing tests. And: success "measured and demonstrated per phase and per project", the method not to "tax small pieces of work" with bureaucracy, and "something that is not optional to follow": so the card carries only what an agent must decide, and the gate reads what a tool knows (the check's run from the transcript; who reads a file, impact.mjs, offered in the refusal), where a piece once pasted a Before section, the answers to §D 1, §D 2 and §D 5 (asked at the close with §D 0's questions), impact.mjs's output, a Beyond scope and a Review section (the review gate's).
 
 *Checked:* `tools/claude-hooks/test-gates.mjs` "a piece states its appetite before it starts", "a piece closes on one of four outcomes", "a stage ahead without an exit command is backlog", "a staged plan's head stays short", "history below a top-level heading is not the head"; "each stage says its goal and its measure"; "a card of five sections is a plan"; "a plan of stages says what success is for the whole"; `tools/claude-hooks/stages.mjs` "HEAD_LINES = 80". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — whether a spent appetite was split, parked or killed rather than extended, whether a front displaced another or went to the backlog, the go/kill/hold/recycle line at a stage's exit, each ruling's home before a plan closes, each stage's exit sweep before its exit, whether a piece's Measure is its stage's goal moved in plain words, and whether a status leads with where each goal stands.
+
+### 29 · A run leaves nothing behind in a file it does not own
+
+A run writes into a project's own registered file (its library, screens or docs file) only what the person asked for, and keeps nothing of its own there: no code parts, no answers, no scratch layers. What a run needs to keep goes in a scratch file or a copy.
+
+*Why:* a production file is the project's, read by its designers and its own gates. Data a run leaves there is invisible in the canvas, survives the run, and is found only by someone who knows to look for it.
+
+*Evidence:* 2026-12-11, three cloud runs left 289 and 298 entries of their kept code in two projects' screens files, found by reading the files' shared plugin data and removed on the person's go.
+
+*Checked:* `tools/component-contract/test-cloud-draw.mjs` "a project's registered screens and library files are its own: a run keeps nothing there" — cloud-draw.mjs `productionFile` makes `keepsIn` and `cloudExec` keep nothing in any project's registered file, whoever calls them.

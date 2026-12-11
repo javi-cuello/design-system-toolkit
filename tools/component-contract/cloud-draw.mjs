@@ -47,7 +47,23 @@ export const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim().slice(
 /* Whether a run keeps its parts and large answers in a file: everywhere but the project's library file, unless that file
    is where the run draws (a library drawn in itself: the drawing writes its pages there anyway, and without kept parts
    no drawing fits a call; 2026-12-06, three libraries drawn in their own files refused every component). */
-export const keepsIn = (fileKey, { libKey, into }) => fileKey !== libKey || fileKey === into;
+export const keepsIn = (fileKey, { libKey, into }) => !productionFile(fileKey) && (fileKey !== libKey || fileKey === into);
+/* Whether a file is one of a project's own registered files (its library, screens or docs file, under the projects
+   root): a run never keeps its parts or answers there, whoever calls it, so it leaves nothing behind in a file the
+   toolkit only reads or writes as asked (2026-12-11: runs left 289 and 587 entries in two screens files). A scratch or
+   a copy keeps them, as the drawing's speed needs. `registered` is the projects' keys, read once per run. */
+let productionKeys = null;
+export function productionFile(fileKey, registered = null) {
+  if (registered) return registered.has(fileKey);
+  if (!productionKeys) {
+    productionKeys = new Set();
+    try {
+      const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
+      for (const p of P.projects().list) for (const f of Object.values(p.files || {})) for (const e of P.entries(f)) if (e && e.key) productionKeys.add(e.key);
+    } catch { /* no registry: nothing is known production, said by no file */ }
+  }
+  return productionKeys.has(fileKey);
+}
 /* A part ends after a line whose hash ends in this many zero bits, or at PART characters. */
 const BITS = 4;
 export const PART = 12000;
@@ -464,7 +480,9 @@ export function startBroker({ node = process.execPath, log = 'ignore' } = {}) {
    part or not at all, or no answer) is made again, twice at most; a call in another file is refused (heldTo). With
    `keep` false, nothing is written into the file but what the code itself does. `say` hears each turn's cost; `run`
    is the session: the run's broker where one runs, else a session of its own. */
-export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROKER ? brokered(process.env.TOOLKIT_CLOUD_BROKER) : session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3, keep = true, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), limitWait = 65000, limitWaits = 3, jitter = Math.random } = {}) {
+export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROKER ? brokered(process.env.TOOLKIT_CLOUD_BROKER) : session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3, keep: asked = true, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), limitWait = 65000, limitWaits = 3, jitter = Math.random } = {}) {
+  // (a project's own file keeps nothing, whatever the caller asked: productionFile)
+  const keep = asked && !productionFile(fileKey);
   let kept = null, cap = CAP, shrunk = 0;
   const spent = { sessions: 0, cost: 0, input: 0, output: 0, cached: 0 };
   const exec = async (code, ms = 120000) => {
