@@ -634,16 +634,16 @@ export function overlaps(main, me, q) {
   // (a branch's own commits, and the files they touch in one git call; a commit two branches share, stacked or built on
   // one unlanded commit, replays as a no-op, so it is no overlap)
   const commits = (sha) => fresh(main, sha) || [];
-  const files = (cs) => { if (!cs.length) return new Set(); const r = tryGit(main, 'show', '--name-only', '--format=', ...cs); return new Set(r.ok ? r.out.split('\n').filter(Boolean) : []); };
+  const files = (cs) => { if (!cs.length) return new Set(); const r = tryGit(main, 'show', '--name-only', '--no-renames', '--no-show-signature', '--format=', ...cs); return new Set(r.ok ? r.out.split('\n').filter(Boolean) : []); };
   const mine = commits(me.sha), out = [];
   if (!mine.length) return [];
   for (const x of others) {
-    const theirs = commits(x.sha), both = [...files(theirs.filter((c) => !mine.includes(c)))].filter((f) => files(mine.filter((c) => !theirs.includes(c))).has(f));
+    const theirs = commits(x.sha), ours = files(mine.filter((c) => !theirs.includes(c)));
+    const both = [...files(theirs.filter((c) => !mine.includes(c)))].filter((f) => ours.has(f));
     if (!both.length) continue;
     const said = `${both.slice(0, 3).join(', ')}${both.length > 3 ? ` and ${both.length - 3} more` : ''}`;
-    out.push(x.after
-      ? `${x.branch}, queued and held until ${x.after}, also touches ${said}: it lands after this one, and is dropped to rebase where the two conflict`
-      : `${x.branch}, queued too, also touches ${said}: where the two conflict this one, queued later, is dropped to rebase; to land after it, bin/land --after ${x.sha.slice(0, 10)}`);
+    // (the order a batch replays them in is queue order, holds aside: so only what is certain is said)
+    out.push(`${x.branch}, queued too, also touches ${said}: where the two conflict, the one replayed second is dropped to rebase${x.after ? '' : `; to land after it, bin/land --after ${x.sha.slice(0, 10)}`}`);
   }
   return out;
 }
