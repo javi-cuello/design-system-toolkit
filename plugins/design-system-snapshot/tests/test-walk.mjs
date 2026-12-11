@@ -1734,7 +1734,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const placed = (mc, overrides = []) => ({ ...box("chevron-down", "INSTANCE", [vec("Vector", [solid(0, 0, 0)])]), id: "I1:" + mc.id, componentProperties: { Size: { type: "VARIANT", value: "20" } }, overrides, getMainComponentAsync: async () => mc });
   const icon = main("20:1", "\u2756 Icon", [{ ...box("Frame", "FRAME"), children: [vec("Vector", [solid(0, 0, 0)]), vec("Vector 2", [], [solid(0, 0, 0)])] }]);
   const bare = await walk(placed(icon), 1);
-  // covers walk: bare-icon-glyph
+  // covers walk: nested-instance
   ok("a bare instance of the library's own icon records the one colour its main paints, the main's own root fill aside", bare.glyph === "#000000" && !bare.children, JSON.stringify(bare));
   const two = await walk(placed(main("20:2", "\u2756 Icon", [vec("A", [solid(0, 0, 0)]), vec("B", [solid(1, 0, 0)])])), 1);
   ok("…none where its main paints two colours", !("glyph" in two), JSON.stringify(two));
