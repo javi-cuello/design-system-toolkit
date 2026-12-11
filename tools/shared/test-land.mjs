@@ -666,7 +666,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.ok(dirtyPrint(d, st()).includes('n/f'), 'a file in an untracked folder is listed'); }
 
 // (af) a branch queued --after a commit not on origin/main stays out of every batch, its run given up with it still
-// queued, and lands with the first batch after that commit is (report 3352f258)
+// queued, and rides, after it, in the batch that carries that commit (report 3352f258)
 { const add = (dir, file, msg) => { fs.writeFileSync(path.join(dir, file), `${file}\n`); git(dir, 'add', file); git(dir, 'commit', '-qm', msg); };
   const Z = wt('af-z'), W = wt('af-w'), G = wt('af-g');
   add(Z, 'z-after.txt', 'z: waits for the gate');
@@ -679,8 +679,9 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.throws(() => remoteHas('z-after.txt'), 'Z is not landed with W: its commit is not on main');
   add(G, 'g-after.txt', 'af gate commit');
   o = await quiet(() => land(G)); assert.equal(o.code, 0, o.out);
-  assert.equal(remoteHas('z-after.txt'), 'z-after.txt', 'Z is landed by the run that put its commit on main, its own run gone');
-  assert.match(o.out, /worktree-af-z: its hold on af gate commit met by this landing/, o.out);
+  assert.equal(remoteHas('z-after.txt'), 'z-after.txt', 'Z rides in the batch that carries its commit, its own run gone');
+  assert.match(o.out, /worktree-af-z: rides with worktree-af-g, which carries af gate commit/, o.out);
+  assert.doesNotMatch(o.out, /hold is dropped/, o.out);
   assert.ok(!queued(main).some((q) => q.branch === 'worktree-af-z'), 'Z is off the queue');
   // by sha: a commit a land replayed (a new sha on main) meets it by its content
   const S = wt('af-s'), Y = wt('af-y'), X = wt('af-x');

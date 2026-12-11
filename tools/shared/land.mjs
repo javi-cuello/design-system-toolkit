@@ -14,7 +14,8 @@
  *   bin/land --again [<branch or folder>]       a commit red before, checked once more: a red a rerun passes (a flake)
  *                                              cost an empty rebase or a dummy commit to land (2026-12-09)
  *   bin/land --after <sha|subject> [<branch>]   queued now, landed once that commit is on origin/main: the queue holds
- *                                              it back, so a lander lands it then even if this run is gone (report
+ *                                              it back, and the batch that carries that commit lands it after it,
+ *                                              at the commit it was queued at, even if this run is gone (report
  *                                              3352f258: hand-rolled waiters died at exit 144 and never landed)
  *
  * After a landing, best effort and never a failed landing: the main checkout is fast-forwarded (git refuses when
@@ -291,17 +292,18 @@ async function step(main, me, state) {
   tryGit(main, 'fetch', '-q', 'origin');
   const done = settled(main, me, state);
   if (done) return done;
-  // (a branch queued --after a commit not on origin/main yet stays queued, out of this batch)
-  const q = queued(main).filter((x) => afterMet(main, x.after, x.at));
-  // (this run's own branch held back again, its commit gone from main since its wait: left queued, said by land())
-  if (!q.some((y) => y.branch === me.branch) && readJSON(qfile(main, me.branch))) return 'held';
+  // (a branch queued --after a commit not on origin/main yet waits; one whose commit rides in this batch comes along,
+  // after it, so the landing that carries the commit lands it too, at the commit it was queued at: holdsIn)
+  const all = queued(main), q = all.filter((x) => afterMet(main, x.after, x.at));
   // a group's member follows its branch to the commit it is queued at now (2026-12-03: ai-copilot, queued again with
   // its fix, sat in no group behind every half of an older split); a branch off the queue leaves its group
   const g = (readJSON(splitFile(main)) || []).filter((x) => Array.isArray(x?.m))
     .map((x) => ({ ...x, m: x.m.map((e) => q.find((y) => y.branch === e.branch)).filter(Boolean).map(key) })).filter((x) => x.m.length);
   // a branch queued since the split rides with an open first group, rather than waiting for every group to clear
   const grouped = new Set(g.flatMap((x) => x.m.map((e) => e.branch)));
-  const batch = g.length ? q.filter((y) => g[0].m.some((e) => e.branch === y.branch) || (g[0].open && !grouped.has(y.branch))) : q;
+  const batch = holdsIn(main, g.length ? q.filter((y) => g[0].m.some((e) => e.branch === y.branch) || (g[0].open && !grouped.has(y.branch))) : q, all);
+  // (this run's own branch held back, its commit neither on main nor in this batch: left queued, said by land())
+  if (!batch.some((y) => y.branch === me.branch) && !q.some((y) => y.branch === me.branch) && readJSON(qfile(main, me.branch))) return 'held';
   const rest = g.slice(1);
   const base = tryGit(dir, 'rev-parse', 'origin/main').out;
   const { applied, conflicted } = replay(dir, 'origin/main', batch);
@@ -621,6 +623,24 @@ export function afterMet(main, after, since = 0) {
   const subjects = tryGit(main, 'log', 'origin/main', '--format=%s', ...(since ? [`--since=@${Math.floor(since / 1000)}`] : ['-n', '400']));
   return subjects.ok && subjects.out.split('\n').some((l) => l.startsWith(after));
 }
+/* The batch with each held branch whose commit one of its branches carries (a sha in its history past origin/main, or a
+   subject starting so among those commits), each placed after the batch so it replays after that commit; again until
+   none joins (a branch held on a held one). Said per branch. */
+function holdsIn(main, batch, all) {
+  const out = [...batch];
+  const carries = (y, after) => (/^[0-9a-f]{7,40}$/i.test(after)
+    ? tryGit(main, 'merge-base', '--is-ancestor', after, y.sha).ok
+    : (tryGit(main, 'log', `origin/main..${y.sha}`, '--format=%s').out || '').split('\n').some((l) => l.startsWith(after)));
+  for (let added = true; added;) {
+    added = false;
+    for (const x of all) {
+      if (!x.after || out.some((y) => y.branch === x.branch)) continue;
+      const by = out.find((y) => carries(y, x.after));
+      if (by) { say(`${x.branch}: rides with ${by.branch}, which carries ${x.after}`); out.push(x); added = true; }
+    }
+  }
+  return out;
+}
 const AFTER_POLL = +process.env.TOOLKIT_LAND_AFTER_POLL || 60000, AFTER_MAX = +process.env.TOOLKIT_LAND_AFTER_MAX || 6 * 3600000;
 export async function land(from, target, { again = false, after = null } = {}) {
   const main = mainOf(from);
@@ -672,9 +692,9 @@ export async function land(from, target, { again = false, after = null } = {}) {
   const at = Date.now();
   writeJSON(qfile(main, branch), { branch, sha, at, ...(after && { after }) });
   say(`${branch} queued at ${sha.slice(0, 8)}${after ? `, held back until ${after} is on origin/main` : ''}`);
-  // (waited for here, no lock taken; this run gone, the queue still holds it back, and a lander lands it then)
+  // (waited for here, no lock taken; this run gone, the queue holds it back, and the batch carrying the commit lands it)
   for (const t0 = Date.now(); after && !afterMet(main, after, at);) {
-    if (Date.now() - t0 > AFTER_MAX) { say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 60000)} min: ${branch} stays queued, landed by the first land after it is`); return 1; }
+    if (Date.now() - t0 > AFTER_MAX) { say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 60000)} min: ${branch} stays queued, landed with the batch that carries it`); return 1; }
     await new Promise((r) => setTimeout(r, AFTER_POLL));
     // (its entry moved by another run, landed or queued again: that run says what became of it)
     const now = readJSON(qfile(main, branch));
@@ -710,12 +730,6 @@ export async function land(from, target, { again = false, after = null } = {}) {
     try { out = await step(main, { branch, sha }, state); } finally { heldSince = null; stepChecked = false; if (!outer) release(); }
     if (out === 'held') { say(`${branch} stays queued, held back until ${readJSON(mine)?.after} is on origin/main`); return 1; }
     out ||= settled(main, { branch, sha }, state); // its own landing is read without another turn of the lock
-    if (out === 'landed') {
-      // (a hold this landing met is landed now, by this run, not left for whichever land comes next: report 3352f258)
-      tryGit(main, 'fetch', '-q', 'origin');
-      const next = queued(main).find((x) => x.after && x.branch !== branch && afterMet(main, x.after, x.at));
-      if (next) { say(`${next.branch}: its hold on ${next.after} met by this landing: landed now`); await land(from, next.branch); }
-    }
     if (out) return out === 'landed' ? 0 : 1;
     // a waiter asks the lock once a second (lock.mjs HOLD): without a pause this holder takes it back first, every time
     if (!outer) await new Promise((r) => setTimeout(r, PAUSE));
