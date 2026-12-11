@@ -804,7 +804,7 @@ try {
     !r.error && asked === 4 && r.missing.some((m) => /Star.*no answer/.test(m)), { asked, r });
 }
 { // an icon is imported as a component, once per key: one the library does not have is one row and the drawing is kept;
-  // a key that is a set's places its default variant
+  // a key that is a set's places none of its variants, said
   const known = { kC: { name: 'Icon container', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: 'none' } }, variants: { 'Size=24': 'kC24' } },
     kSet: { name: 'Stars', variants: { 'Style=Filled': 'kSetF' } } };
   const fake = fakeFigma({ known });
@@ -817,9 +817,10 @@ try {
   for (const [i, asset] of ['gone', 'gone', 'stars', 'stars'].entries()) anatomy[`i${i}`] = { kind: 'graphic', parent: 'root', name: `Icon ${i}`, asset, width: 24, height: 24 };
   const r = await runOffline(T.pluginCode({ contract: 1, component: 'Bar', props: {}, anatomy, variants: [] }, { iconContainer: 'kC', icons: { gone: 'kGone', stars: 'kSet' } }), fake);
   const rows = (r.missing || []).filter((m) => /gone/.test(m)), placed = Object.values(r.shape || {}).filter((x) => x.props && x.props.Icon);
-  ok('an icon the library does not have is one row and the drawing kept; each icon key asked once, as a component; (defensive, stubbed) one answered with a set places its default variant',
+  // (2026-12-11, no-guess audit row 91: a set's key placed its default variant; which variant is not stated, so none, said)
+  ok('an icon the library does not have is one row and the drawing kept; each icon key asked once, as a component; (defensive, stubbed) one answered with a set places no variant of it, said',
     !r.error && rows.length === 1 && asks.filter((a) => a === 'c:kGone').length === 1 && asks.filter((a) => a === 'c:kSet').length === 1 && !asks.some((a) => a === 's:kGone' || a === 's:kSet')
-    && placed.length === 2 && placed.every((x) => x.props.Icon === 'node Style=Filled'), { r, asks });
+    && !placed.some((x) => x.props.Icon === 'node Style=Filled') && r.missing.includes("icon stars (its key is a set's: which variant is not stated)"), { r, asks });
 }
 { // the auto layout version (figma-fact:fixed-size-clamped-to-padding, figma-fact:space-between-lone-child-stored-centred):
   // a frame made here is on the new one, a copy of a library's legacy frame keeps the legacy one, a copy of that copy too,
