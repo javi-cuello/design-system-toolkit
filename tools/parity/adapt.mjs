@@ -48,7 +48,7 @@ const { slug } = require('../snapshot/spec.cjs');
 const SIDES = ['top', 'right', 'bottom', 'left'];
 /* A size the snapshot stored, written to four places as a line height is: a library swapped in Figma stores float noise
    (a 4:3 preview 324.0000305 high), which no browser draws and no design meant. */
-const px4 = (v) => `${+Number(v).toFixed(4)}px`;
+const px4 = (v) => (Number.isFinite(v) ? `${+v.toFixed(4)}px` : `${v}px`);
 /* No extent on an axis at the store's precision: a divider stored 0.0001 high is a line. */
 const flat = (v) => Math.abs(v) < 0.001;
 // The custom property a token becomes, named by the token build (tools/tokens/names.mjs), for a builder's hint: by the

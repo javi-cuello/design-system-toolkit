@@ -414,7 +414,7 @@ ok('a size is written to four places, as a line height is; a vector under 0.001 
   const g = of(F({ w: 324.0000305, h: 243.00002, sizing: 'FIXED/FIXED', minWidth: 40.00001 }));
   const flat = of(S({ type: 'VECTOR', w: 378, h: 0.0001, sizing: 'FILL/FIXED', strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }));
   const thin = of(S({ type: 'VECTOR', w: 10, h: 0.001, sizing: 'FIXED/FIXED', strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }));
-  return g.width === '324px' && g.height === '243px' && g['min-width'] === '40px' && of(F({ w: 12.34567, h: 1, sizing: 'FIXED/FIXED' })).width === '12.3457px'
+  return g.width === '324px' && g.height === '243px' && g['min-width'] === '40px' && of(F({ w: 12.34567, h: 1, sizing: 'FIXED/FIXED' })).width === '12.3457px' && of(F({ w: null, h: 1, sizing: 'FIXED/FIXED' })).width !== '0px'
     && flat['border-top-width'] === '1px' && flat['border-right-width'] === '0px' && flat.stroke === undefined && thin.stroke === 'rgba(18, 18, 18, 1)';
 })());
 // A4: Project D's adapter asserted nothing for OUTSIDE; Project C an inset edge
