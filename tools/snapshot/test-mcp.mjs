@@ -95,7 +95,10 @@ const plan = [
 const parts = sized(plan, 1500);
 ok(`parts are sized at the limit given (1500 here), a set over the limit walked in even slices of its walks, each a part, the plan's order kept; a part names its sets only where it takes part of a page`,
   JSON.stringify(parts.map((p) => [p.pages, p.scope, p.slice || null])) === JSON.stringify([[[1], null, null], [[2], ['2:1'], { '2:1': [0, 1334] }], [[2], ['2:1'], { '2:1': [1334, 2668] }], [[2], ['2:1'], { '2:1': [2668, 4000] }], [[4], ['4:1', '4:2'], null], [[4], ['4:3'], null]]) && parts.map((p) => p.walks).join() === '1000,1334,1334,1332,1100,450', JSON.stringify(parts));
-const made = calls(plan);
+// (the store call's code in as many parts as it needs past the cap, each kept for the last: the walk outgrew one, 2026-12-11;
+// left out here, the assertions below are of the parts that follow)
+const kept = (w) => /its code, part \d+ of \d+, kept for the last/.test(w);
+const made = calls(plan).filter((c) => !kept(c.call));
 ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, then one call a part', made.length === 16 && made[0].handover === true && /boundOn\(\[/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(made[1].code) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call), made.map((c) => c.call));
 ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, each call saying which walks of the set it takes (2026-12-07: the cloud ends a call at about 200 s)`, LIMIT === 500 && made.filter((c) => /of one set/.test(c.call)).length === 10 && /^part 3 of 14: walks 1–500 of 4000 of one set on page 2$/.test(made[4].call) && !made.some((c) => /cannot be split/.test(c.call)), made.map((c) => c.call));
 { // a part that stopped for its time: the part that takes up there, made at once after it, its own slice's end kept
@@ -107,7 +110,7 @@ ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, ea
   let none = null; try { continued(pl, { pages: [3], scope: ['b'], slice: { b: [7, 40] } }, { id: 'b', at: 7, of: 40 }); } catch (e) { none = e.message; }
   ok('…one that made no walk is refused, never run again forever', /no walk was made/.test(none || ''), none);
   const said = []; await bridged(async (code, what) => { said.push(what); if (what === 'the plan') return pl; if (/^part 1 of 1:.*storing/.test(what)) return { holder: 'H1', stopped: { id: 'b', at: 7, of: 40 } }; if (/continued \(1\) at walk 8 of 40 of set b/.test(what) && !said.some((w, i) => i < said.length - 1 && /continued/.test(w))) return { holder: 'H2', stopped: { id: 'c', at: 2, of: 5 } }; return { holder: 'H' }; }, {}, { run: 'R2' });
-  ok('bridged: each part that stops is followed at once by the part taking up there, until one finishes', said.filter((w) => /^part 1 of 1/.test(w)).map((w) => w.replace(/^part 1 of 1: \d+ walks on page 3/, '')).join('|') === ', storing the walk|, continued (1) at walk 8 of 40 of set b|, continued (2) at walk 3 of 5 of set c', said.join(' | '));
+  ok('bridged: each part that stops is followed at once by the part taking up there, until one finishes', said.filter((w) => /^part 1 of 1/.test(w) && !kept(w)).map((w) => w.replace(/^part 1 of 1: \d+ walks on page 3/, '')).join('|') === ', storing the walk|, continued (1) at walk 8 of 40 of set b|, continued (2) at walk 3 of 5 of set c', said.join(' | '));
   ok(`a part's time is ${BUDGET / 1000} s of the cloud's ~200 s`, BUDGET === 120000);
   { // (review round 1) each call ends with a beat, no timer; a late holder's stop is read off it and taken up too
     const sent2 = [], said2 = [];
@@ -164,8 +167,17 @@ ok(`every call fits use_figma's ${CAP} characters, and holds no \\u or \\\\ esca
 }
 let allParse = true; for (const c of every) { try { new vm.Script(`(async () => {\n${c}\n})`); } catch { allParse = false; } }
 ok('…and each parses as the body use_figma runs', allParse);
-const store = made[2].code;
-const snap = new Function(store.slice(0, store.indexOf('\nconst __page')) + '\nreturn __snap;')();
+// (the stored walk as the store call keeps it: one call's __snap, or, where the code is in parts past the cap, the text the
+// last part joins from the kept ones, captured as it is stored, before the walk would run)
+const storedWalk = () => {
+  const parts = calls(plan).filter((c) => /storing the walk/.test(c.call)).map((c) => c.code);
+  if (parts.length === 1) return new Function(parts[0].slice(0, parts[0].indexOf('\nconst __page')) + '\nreturn __snap;')();
+  const data = {}, STOP = {}, page = { name: 'Snapshot (temporary)', getSharedPluginData: (ns, k) => data[k] || '', setSharedPluginData: (ns, k, v) => { if (k === 'code') { data.code = v; throw STOP; } data[k] = v; } };
+  const figma = { root: { children: [page] }, createPage: () => page };
+  const Async = Object.getPrototypeOf(async () => {}).constructor;
+  return (async () => { for (const code of parts) { try { await new Async('figma', code)(figma); } catch (e) { if (e !== STOP) throw e; } } return new Function('return ' + data.code)(); })();
+};
+const snap = await storedWalk();
 ok("the stored walk round-trips: new Function('return ' + its text) gives the same function", typeof snap === 'function' && new Function('return ' + snap.toString())().toString() === snap.toString());
 
 // the calls run against a stand-in figma: the parts walk what one whole walk does, and join in its order
@@ -221,7 +233,9 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   for (const [p, f] of kept) { p.findAllWithCriteria = ({ types }) => f.call(p, (c) => types.includes(c.type)); p.findAll = () => { throw new Error('a findAll over every layer of ' + p.name); }; }
   let partsRan = 0;
   try {
-    holders.push((await run(storeCode(steps[0])[0])).holder); partsRan++;
+    // (every part of the store call, its code kept part by part where it is past the cap, the last one storing and walking)
+    let stored = null; for (const code of storeCode(steps[0])) stored = await run(code);
+    holders.push(stored.holder); partsRan++;
     for (const c of rest.reverse()) { holders.push((await run(c)).holder); partsRan++; }
   } finally { for (const [p, f, w] of kept) { p.findAll = f; p.findAllWithCriteria = w; } }
   ok('…and each part finds them so, never a findAll over a page\'s layers', partsRan === steps.length, `${partsRan} of ${steps.length}`);
@@ -310,7 +324,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     const split = storeCode(steps[0], big), one = storeCode(steps[0]);
     const outs = []; for (const c of split) outs.push(await run(c));
     const after = await run(partCode(steps[1]));
-    ok('a store call past the cap is sent in parts, each within it, the last storing the walk and leaving the first part\'s holder, which the next part runs', one.length === 1 && split.length >= 2 && split.every((c) => c.length <= CAP) && outs.slice(0, -1).every((o) => o.kept && !o.holder) && outs.at(-1).holder && after.holder, `${split.length} calls of ${split.map((c) => c.length).join(', ')}; ${JSON.stringify(outs)}`);
+    ok('a store call past the cap is sent in parts, each within it, the last storing the walk and leaving the first part\'s holder, which the next part runs', split.length >= 2 && split.length >= one.length && [...split, ...one].every((c) => c.length <= CAP) && outs.slice(0, -1).every((o) => o.kept && !o.holder) && outs.at(-1).holder && after.holder, `${split.length} calls of ${split.map((c) => c.length).join(', ')}; ${JSON.stringify(outs)}`);
     const at = (id) => joined(asRest(tmp.children.find((h) => h.id === id)));
     ok('…and its holder holds what the store call in one gives', JSON.stringify(at(outs.at(-1).holder).components) === JSON.stringify(found[0].components) && found[0].components.length > 0);
   }
@@ -372,7 +386,9 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const plan = [{ index: 0, name: 'Page', sets: [{ id: '1:1', walks: 3 }] }, { index: 1, name: 'Other', sets: [{ id: '2:1', walks: 498 }] }];
   const ran = [];
   const polled = (code) => /getSharedPluginData\("toolkit\.snapshot", 'run'\)|'run'\) ===/.test(code) && !/^globalThis/.test(code);
-  const exec = (fail) => async (code, what) => { if (polled(code)) return []; ran.push(what); if (code === CLEANUP) return { removed: 1 }; if (/componentSets/.test(code) && what === 'the plan') return plan; if (fail && ran.length === fail) throw new Error('bridge gave up'); return { holder: `H${ran.length}` }; };
+  // (a store call's kept part answers as the plugin's does, no holder, and is no call of the run's order: the walk is
+  // past the cap, 2026-12-11)
+  const exec = (fail) => async (code, what) => { if (polled(code)) return []; if (kept(what)) return { kept: what }; ran.push(what); if (code === CLEANUP) return { removed: 1 }; if (/componentSets/.test(code) && what === 'the plan') return plan; if (fail && ran.length === fail) throw new Error('bridge gave up'); return { holder: `H${ran.length}` }; };
   { // the walk of what the components bind, stopped for its time, is made again at once until it finishes; a store
     // call's kept parts leave no holder (48e118c8, 98baaee8)
     const said = [];
@@ -400,10 +416,10 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const failed = await bridged(exec(3)).then(() => null, (e) => e);
   ok('…a call that fails removes the temporary page and stops the run, saying why', failed && /bridge gave up/.test(failed.message) && ran.at(-1) === 'cleanup' && ran.length === 4);
   ran.length = 0;
-  const empty = await bridged(async (code, what) => { if (polled(code)) return []; ran.push(what); return code === CLEANUP ? {} : what === 'the plan' ? plan : {}; }).then(() => null, (e) => e);
+  const empty = await bridged(async (code, what) => { if (polled(code)) return []; if (kept(what)) return { kept: what }; ran.push(what); return code === CLEANUP ? {} : what === 'the plan' ? plan : {}; }).then(() => null, (e) => e);
   ok('…and so does one that leaves no holder', empty && /left no holder/.test(empty.message) && ran.at(-1) === 'cleanup');
   ran.length = 0;
-  const outlasted = await bridged(async (code, what) => { if (polled(code)) return []; ran.push(what); if (what === 'what the components bind') throw new Error('plugin_timeout'); return what === 'the plan' ? plan : code === CLEANUP ? {} : { holder: `H${ran.length}` }; });
+  const outlasted = await bridged(async (code, what) => { if (polled(code)) return []; if (kept(what)) return { kept: what }; ran.push(what); if (what === 'what the components bind') throw new Error('plugin_timeout'); return what === 'the plan' ? plan : code === CLEANUP ? {} : { holder: `H${ran.length}` }; });
   ok('…a walk handed over that outlasts the bridge is passed: the tokens call walks for itself, nothing waits for a holder', JSON.stringify(outlasted) === JSON.stringify(['H3', 'H4', 'H5']) && ran[2] === 'tokens' && !ran.includes('cleanup'), JSON.stringify(ran));
   // each call says its run and its name to the holder it writes (on the global: a part runs the stored walk as a new
   // Function), and the holder the walk writes takes it
