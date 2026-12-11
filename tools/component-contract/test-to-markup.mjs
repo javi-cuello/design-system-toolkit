@@ -27,9 +27,11 @@ const throws = (fn) => { try { fn(); return ''; } catch (e) { return e.message; 
 const SAMPLE = fileURLToPath(new URL('../contract-editor/sample', import.meta.url));
 const DIR = path.join(SAMPLE, 'components');
 const folders = fs.readdirSync(DIR).filter((f) => fs.existsSync(path.join(DIR, f, 'contract.json'))).sort();
-// (each under the house's settings, recorded as officials(where).of records a library it reads)
+// (each under the house's settings, recorded as officials(where).of records a library it reads, with the range each of the
+// sample's number tokens takes, as librarySettingsFor gives a project's: tokenRange)
 const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs');
-const library = Object.fromEntries(folders.map((f) => { const c = JSON.parse(fs.readFileSync(path.join(DIR, f, 'contract.json'), 'utf8')); return [c.component, PROJECTS.recordSettings({ ...c, folder: f }, HOUSE)]; }));
+const SAMPLE_SETTINGS = { ...HOUSE, tokenRange: PROJECTS.tokenRangeOf(JSON.parse(fs.readFileSync(path.join(SAMPLE, 'tokens.json'), 'utf8'))) };
+const library = Object.fromEntries(folders.map((f) => { const c = JSON.parse(fs.readFileSync(path.join(DIR, f, 'contract.json'), 'utf8')); return [c.component, PROJECTS.recordSettings({ ...c, folder: f }, SAMPLE_SETTINGS)]; }));
 const CLASS = { kind: 'class', prefix: 'ds-', part: '__' }, ELEMENT = { kind: 'element', prefix: 'ds-' }, KIRBY = ELEMENT;
 
 // a tiny document, enough for dom.js: the generated modules run here as they run in Chrome
@@ -85,7 +87,7 @@ const tinyElement = (tag) => ({ tag, tagName: tag.toUpperCase(), attrs: {}, kids
 }
 
 /* ── React, as text ── */
-const button = toReact(library.Button, 'button', { naming: CLASS, library, stylesheet: '../styles/button.css' });
+const button = toReact(library.Button, 'button', { naming: CLASS, library, stylesheet: '../styles/button.css', settings: SAMPLE_SETTINGS });
 // covers markup: button
 ok('React: its own props typed, and every other prop the button takes, its ref and its events with them', /export type ButtonProps = Own & Omit<ComponentPropsWithRef<"button">, keyof Own>;/.test(button) && /type = "button", className, onClick, \.\.\.rest \}: ButtonProps/.test(button));
 // covers markup: button
@@ -114,7 +116,15 @@ ok('React: a busy state keeps the button focusable and refuses its action, and i
 ok('React: a pointer state is the browser\'s, so State offers only what the product sets', /state\?: "rest" \| "loading";/.test(button));
 ok('React: a part a later layer takes away is drawn where its own layer adds it and the other does not', /\{showIcon && !\(state === "loading"\) && \(/.test(button) && /\{state === "loading" && \(/.test(button));
 ok('React: a placed component is imported and given its values by its own names', /import \{ IconContainer \} from '\.\.\/icon-container\/icon-container';/.test(button) && /<IconContainer className="ds-button__spinner" icon="loader-circle" size="16" \/>/.test(button));
-ok('React: a focus ring drawn as a layer is the sheet\'s outline, not markup', !/focus/i.test(button.split('export function')[1]));
+// (S2 F10: a ring is the sheet's outline only where nothing code paints otherwise than the design may reach its band,
+// to-code ringCovered: the sample's ring, 4 out at a width its token holds to 1, is clear of the content: the outline; of
+// a width no range numbers, it may reach the content, which code may paint otherwise (a placed component under the box
+// may restack it): a layer of its own)
+{ const { ringCovered } = await import('./to-code.mjs');
+  const unranged = PROJECTS.recordSettings(JSON.parse(JSON.stringify(library.Button)), HOUSE);
+  const drawn = (c, settings) => /focus/i.test(toReact(c, 'button', { naming: CLASS, library, stylesheet: '../styles/button.css', settings }).split('export function')[1]);
+  ok('React: a focus ring drawn as the sheet\'s outline is not markup; one ringCovered takes for a layer of its own is',
+    !ringCovered(library.Button, SAMPLE_SETTINGS).size && !drawn(library.Button, SAMPLE_SETTINGS) && ringCovered(unranged, HOUSE).has('focusRing') && drawn(unranged, HOUSE)); }
 ok('React: each prop says its default, for the editor and the docs table', /\/\*\* @default "md" \*\/\n  size\?/.test(button));
 const navItem = toReact(library['Nav item'], 'nav-item', { naming: CLASS, library });
 ok('React: a swap of a part inside a placed component is passed to that component\'s own prop', /<IconContainer className="ds-nav-item__icon" size="20" icon=\{icon\} \/>/.test(navItem) && /icon = "home"/.test(navItem));
@@ -939,12 +949,12 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
     !!sel && d.sheet.includes(`${sel} {`), JSON.stringify({ sel, parts: d.parts, sheet: d.sheet })); }
 
 /* ── the mapping and the stories ── */
-const parity = toParity(library.Button, 'button', { naming: CLASS, library });
+const parity = toParity(library.Button, 'button', { naming: CLASS, library, settings: SAMPLE_SETTINGS });
 const every = Object.entries(library.Button.props).filter(([, p]) => p.type === 'enum' || p.axis || (p.shows || []).length || p.role === 'interaction');
 ok('the mapping names every option of every axis, so the run measures the whole set (code-standard rule 33)', every.every(([, p]) => parity.axes[p.figma] && Object.keys(parity.axes[p.figma]).length === (p.type === 'boolean' ? 2 : p.values.length)));
 ok('a pointer state is forced on the element that takes it; a state the product sets is an arg by its name in code', parity.state === '.ds-button' && parity.axes.State.Hover.pseudo === 'hover' && parity.axes.State.Focus.pseudo === 'focus-visible' && parity.axes.State.Loading.state === 'loading' && parity.axes.Role.Secondary.appearance === 'secondary');
 ok('its layers are the stored paths, by the sheet\'s own selectors; the ring the root; a part kept inside a placed component by that component\'s own name (Glyph, its Icon renamed in the instance)', parity.layers['Content > Label'] === '.ds-button > .ds-button__content > .ds-button__label' && parity.layers['Focus ring'] === '.ds-button' && parity.layers['Content > Spinner > Glyph'] === '.ds-button > .ds-button__content > .ds-button__spinner > .ds-icon-container__icon');
-ok('one whose component the library does not hold is that component\'s, not read here', toParity(library.Button, 'button', { naming: CLASS, library: {} }).layers['Content > Spinner > Glyph'].skip);
+ok('one whose component the library does not hold is that component\'s, not read here', toParity(library.Button, 'button', { naming: CLASS, library: {}, settings: SAMPLE_SETTINGS }).layers['Content > Spinner > Glyph'].skip);
 // a part of a placed component at the props one variant places it with is that component's, though another variant
 // places it at props that draw none (a status icon's Warning--filled at Failed, gone at Warning alt): read, not skipped
 { const status = { contract: 1, component: 'Status', props: { status: { type: 'enum', values: ['failed', 'alt'], figmaValues: ['Failed', 'Alt'], default: 'failed', figma: 'Status' } },
@@ -1322,7 +1332,9 @@ else {
         for (const part of all.values()) {
           // what a pointer state adds or takes away is the stylesheet's or a gap; a field's two texts are its one input
           if (part.id === 'root' || part.inside || part.ring || part.slotted || part.pointerOnly || (pointer && part.pointerGone) || (entry && (part.id === entry.value || part.id === entry.placeholder))) continue;
-          const got = await tab.evaluate(`!!document.querySelector(${JSON.stringify(partSelector(c, nm, part.id, part, library))})`);
+          // (drawn: held in the markup and shown; a part the markup holds for a pointer state alone, partsOf's pointerHeld,
+          // is hidden by the sheet elsewhere)
+          const got = await tab.evaluate(`((e) => !!e && getComputedStyle(e).display !== 'none')(document.querySelector(${JSON.stringify(partSelector(c, nm, part.id, part, library))}))`);
           parts++;
           if (there.has(part.id) !== got) wrong.push(`${c.component} at ${JSON.stringify(m)}: ${part.id} ${got ? 'drawn where the contract draws none' : 'missing'}`);
         }

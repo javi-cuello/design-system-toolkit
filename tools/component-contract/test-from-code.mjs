@@ -1289,7 +1289,11 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     (() => { const read = (top) => ({ root: { layout: { direction: 'row', ...(top && { firstOnTop: true }) } }, input: { kind: 'container', parent: 'root', order: 0 }, fill: { kind: 'graphic', parent: 'root', position: 'absolute', order: 1 } });
       const plain = placeRings(read(false), [['root', { ...ring, parent: 'root' }]], null, null, undefined, { root: { key: 'focusBorder' } });
       const top = placeRings(read(true), [['root', { ...ring, parent: 'root' }]], null, null, undefined, { root: { key: 'focusBorder' } });
-      return plain.input.order === 0 && plain.focusBorder.order === 1 && plain.fill.order === 2 && top.input.order === 0 && top.fill.order === 1 && top.focusBorder.order === 2; })());
+      // (second review, 2026-12-11: an ::after ring over all of a plain box; one child read first on top is no restacking)
+      const after = placeRings(read(false), [['root', { ...ring, parent: 'root' }, { after: true }]], null, null, undefined, { root: { key: 'focusBorder' } });
+      const lone = placeRings({ root: { layout: { direction: 'row', firstOnTop: true } }, input: { kind: 'container', parent: 'root', order: 0 } }, [['root', { ...ring, parent: 'root' }]], null, null, undefined, { root: { key: 'focusBorder' } });
+      return plain.input.order === 0 && plain.focusBorder.order === 1 && plain.fill.order === 2 && top.input.order === 0 && top.fill.order === 1 && top.focusBorder.order === 2
+        && after.focusBorder.order === 2 && lone.focusBorder.order === 0 && lone.input.order === 1; })());
   ok('a design keeps a ring on a box by its focusRing or a ring layer of its own name, and on no other box',
     keepsRing(errored, 'input') && keepsRing({ props, anatomy, variants: [{ when: { state: 'focus' }, add: { 'input/focusRing': { parent: 'input' } } }] }, 'input') && !keepsRing(errored, 'root') && !keepsRing(null, 'input'));
   ok('the rings a render reads reach delta by the design\'s name: the corner shaped for the ring stays the box\'s own',

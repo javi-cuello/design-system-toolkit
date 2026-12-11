@@ -1666,13 +1666,13 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     && !isRing(c({ ringAt: 1, fill: { at: 1 } })) && isRing(c({ top: true, ringAt: 1, fill: { at: 1 } })));
   ok('…content in the flow of a box that may be restacked (a part out of the flow under it), reaching the band: where code paints it is not known here, so a layer of its own',
     isRing(c({ ...flush, wordsAt: 0 })) && !isRing(c({ ...flush, wordsAt: 0, fill: { at: 2, inset: 10 } })));
-  ok('…a shadow or a turn on the content stands out past its box (a clip holds its insides\' in): a drop shadow by its offset, blur and spread; one by a style, anywhere',
+  ok('…a shadow or a turn on the content stands out past its box (a clip holds its insides\' in): a drop shadow by its offset, blur and spread; one by a style, anywhere; a turned part is lifted over the outline, as the design paints it over the ring or not',
     isRing(c({ wordsAt: 2, words: { shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0 }] } } }))
     && !isRing(c({ wordsAt: 2, words: { shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 4, blur: 8, spread: 2 }] } } }))
-    && !isRing(c({ wordsAt: 2, words: { shadow: 'Elevation/raised' } })) && !isRing(c({ wordsAt: 2, words: { rotation: 45 } })));
-  ok('…a placed component\'s own paint is its component\'s, which the contract does not hold: one over the ring reaches its band wherever it stands',
+    && !isRing(c({ wordsAt: 2, words: { shadow: 'Elevation/raised' } })) && !isRing(c({ wordsAt: 0, words: { rotation: 45 } })) && isRing(c({ wordsAt: 2, words: { rotation: 45 } })));
+  ok('…a slot\'s paint is its caller\'s, which the contract does not hold: one over the ring reaches its band wherever it stands; a placed component is held to its box',
     (() => { const placed = (kind) => { const x = c({ wordsAt: 2, words: { kind, component: 'Chip', background: 'X', overflow: undefined, layout: undefined } }); delete x.anatomy['words/text']; return isRing(x); };
-      return placed('container') && !placed('instance') && !placed('slot'); })());
+      return placed('container') && placed('instance') && !placed('slot'); })());
   ok('…in a box the code surely restacks (two or more stacked first on top), content in the flow is over the outline: the ring stays the outline where the design paints it over the ring too',
     (() => { const box = (n) => { const x = c({ ...flush, top: true, wordsAt: 0, ringAt: 1 }); if (n > 1) x.anatomy.tail = { kind: 'container', parent: 'root', width: 10, height: 10, order: 2 }; return isRing(x); };
       // (one child is no restacking: in the flow of a plain box it is under the outline, the design's over it)
@@ -1681,6 +1681,29 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     a: { kind: 'graphic', parent: 'root', width: 80, height: 18, background: 'X', order: 0 }, b: { kind: 'graphic', parent: 'root', width: 80, height: 18, background: 'X', order: 1 } };
   ok('paintReach: a flow its children at their most, a gap between, may outgrow is anywhere on its far side; one that fits keeps the bound',
     paintReach(R2, 'root', 'b', HOUSE) === 15 && paintReach({ ...R2, b: { ...R2.b, width: 120 } }, 'root', 'b', HOUSE) === -Infinity && paintReach({ ...R2, b: { ...R2.b, width: 120 } }, 'root', 'a', HOUSE) === -Infinity);
+  // (second review, 2026-12-11: a ring the sheet draws as its box's ::after, ringBox, a painted box ringed rounder,
+  // paints over the box's parts out of the flow too; a placed component or slot in the flow may be positioned by its own
+  // sheet or caller; a flip or a vector's paths lift a child as a turn does)
+  // (content flush with the box and flipped, so lifted: over an outline, under an ::after drawn after it)
+  const lift = (after, wordsAt) => { const x = c({ ...flush, wordsAt, words: { background: 'X', flip: 'x' } }); delete x.anatomy['words/text']; if (after) { x.anatomy.root.background = 'Bg'; x.anatomy.root.radius = 8; x.variants[0].add.ring.radius = 11; } return isRing(x); };
+  ok('…a ring drawn as its box\'s ::after paints over a lifted part that stacks by no z-index, where an outline paints under it',
+    lift(false, 2) && !lift(false, 0) && lift(true, 0) && !lift(true, 2));
+  ok('…a placed component or a slot in the flow of a plain box, reaching the band: where code paints it is not known, so a layer of its own; a flipped or clipped-to-paths part is lifted as a turn is',
+    (() => { const at = (words) => { const x = c({ ...flush, wordsAt: 0, words }); delete x.anatomy['words/text']; return isRing(x); };
+      return at({ background: 'X' }) && !at({ kind: 'instance', component: 'Btn', overflow: undefined, layout: undefined }) && !at({ kind: 'slot', overflow: undefined, layout: undefined })
+        && !at({ background: 'X', flip: 'x' }) && !at({ background: 'X', paths: [] }); })());
+  // (a placed component under the box may hold a part out of the flow of its own, which restacks the box: to-code's
+  // restacked reads it through the component's main, not held here)
+  ok('…content in the flow of a box holding a placed component at any depth: where code paints it is not known, so a layer of its own',
+    isRing(c({ ...flush, wordsAt: 0 })) && !isRing((() => { const x = c({ ...flush, wordsAt: 0 }); x.anatomy['words/chip'] = { kind: 'instance', component: 'Chip', parent: 'words', width: 8, height: 8, order: 1 }; return x; })()));
+  // (a ring a variant of another prop adds, drawn wherever focus also holds: judged too, never passed unchecked)
+  const bySize = (() => { const x = c({ ...flush, wordsAt: 2 }); x.props.size = { type: 'enum', values: ['md', 'lg'], default: 'md' }; x.variants[0].when = { size: 'lg' }; return x; })();
+  ok('…a ring a variant of another prop adds, drawn where focus holds too, is judged at those combinations',
+    ringCovered(bySize).has('ring') && !ringOf(bySize, { size: 'lg', state: 'focus' }, 'ring', bySize.variants[0].add.ring, { ...bySize.anatomy, ...bySize.variants[0].add }));
+  const capped = { root: { kind: 'container', width: 'hug', maxWidth: 50, height: 28, layout: { direction: 'row', gap: 0, crossAlign: 'center', padding: { top: 4, end: 4, bottom: 4, start: 4 } } },
+    a: { kind: 'graphic', parent: 'root', width: 80, height: 20, background: 'X', order: 0 } };
+  ok('paintReach: a box that hugs up to a most size lets children past its cap spill; under it, the bound holds',
+    paintReach(capped, 'root', 'a', HOUSE) === -Infinity && paintReach({ ...capped, a: { ...capped.a, width: 30 } }, 'root', 'a', HOUSE) === 4);
   // (a ring 3 out from a box whose content paints flush with it, over the ring: the band is outside the box at a width of 2, inside at 4)
   const out = (width, t) => { const x = c({ ...flush, wordsAt: 2, width }); x.variants[0].add.ring.absolute = { x: -3, y: -3, end: -3, bottom: -3 }; return isRing(x, t); };
   ok('…a band outside the box is clear of content inside it; a stroke width bound to a token is held at the most it takes (the settings\' tokenRange), unknown as reaching anywhere',

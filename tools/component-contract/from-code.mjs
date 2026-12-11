@@ -964,24 +964,28 @@ export function keepsRing(c, id, settings = undefined) {
    no place, as it holds no name: both are the design's), after them where the design names none; the keys listed on the
    reading as `rings` (not enumerable), so delta knows them whatever they are called; `combo` the render's design props.
    A box the code's module names a ring layer for (`said`, to-markup's label `rings`: { key, name }) takes that key and
-   name from the code, placed where Chrome paints an outline: over its box's children in the flow, under those placed out
-   of it, and under all of a box whose children say their stacking by z-index (read first on top: last), never the
-   design's place (to-figma's ringUnplaced compares only what that place paints). Tested by test-from-code.mjs. */
+   name from the code, placed where Chrome paints it: an outline over its box's children in the flow and under those
+   placed out of it, an ::after over both, either under all of a box whose children say their stacking by z-index (read
+   first on top, two or more: last), never the design's place (to-figma's ringUnplaced compares only what that place
+   paints). Known limit: a box restacked by z-index but not first on top is read as plain. Tested by test-from-code.mjs. */
 export function placeRings(anatomy, ring, design, combo, settings = undefined, said = {}) {
   // (the render's props, each it leaves unset at its default: an unset prop never matches another value's variant)
   const when = combo && design && design.props ? { ...variantDefaults(design), ...combo } : combo, rings = [];
   const drawn = when && design && design.props ? expand(design, when) : {};
-  for (const [id, e] of ring) {
+  for (const [id, e, how = {}] of ring) {
     const own = said && Object.hasOwn(said, id) && said[id] && typeof said[id].key === 'string' && !(said[id].key in anatomy) ? said[id] : null;
     const { key, name } = own || ringKeyOf(design, id, anatomy, when, settings); rings.push(key);
     const sibs = Object.values(anatomy).filter((y) => y.parent === id).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
     // before the first sibling the design draws after the ring here (one the design lacks keeps its place)
     const at = (k) => (drawn[k] && drawn[k].parent === id ? drawn[k].order ?? 0 : null);
     const mine = own ? null : at(key), ids = new Map(Object.entries(anatomy).map(([k, y]) => [y, k]));
-    // (Chrome paints a box's outline over its children in the flow and under those it positions or stacks by z-index:
-    // in a box the code restacks, read first on top, under them all, last; else before the first part out of the flow)
-    const outOf = (y) => y.position === 'absolute' || !!y.absolute, firstOut = sibs.findIndex(outOf);
-    const onTop = ((anatomy[id] || {}).layout || {}).firstOnTop || firstOut < 0 ? sibs.length : firstOut;
+    // (Chrome paints a box's outline over its children in the flow and under those it positions or stacks by z-index; a
+    // ring drawn as the box's ::after (`how.after`) over all but those stacked by z-index. A box the code restacks, read
+    // first on top with two or more children, paints the ring under them all: last. Else, in the order read (first on
+    // top: the first is the top), an outline between those out of the flow and those in it, an ::after on top)
+    const outOf = (y) => y.position === 'absolute' || !!y.absolute, top = !!((anatomy[id] || {}).layout || {}).firstOnTop;
+    const edge = (i) => (i < 0 ? sibs.length : i);
+    const onTop = top && sibs.length > 1 ? sibs.length : top ? (how.after ? 0 : edge(sibs.findIndex((y) => !outOf(y)))) : how.after ? sibs.length : edge(sibs.findIndex(outOf));
     const place = mine == null ? onTop : (((i) => (i < 0 ? sibs.length : i))(sibs.findIndex((y) => at(ids.get(y)) != null && at(ids.get(y)) > mine)));
     sibs.forEach((y, i) => { y.order = i < place ? i : i + 1; });
     anatomy[key] = { ...e, ...(name && { name }), order: place };
@@ -5202,7 +5206,7 @@ async function main() {
           ring.push([id, { kind: 'graphic', shape: 'rectangle', parent: id, position: 'absolute', absolute: { x: -clear, y: -clear, end: -clear, bottom: -clear }, constraints: { horizontal: 'stretch', vertical: 'stretch' },
             // (its tokens where the ring was written: the box's own outline, or its ::after's)
             border: { color: await tok('stroke', o.color, `${id}.outline`, (o.after ? ['outline-color::after', 'outline::after'] : ['outline-color', 'outline'])), width: await tok('width', o.width, `${id}.outline-width`, (o.auto ? [] : o.after ? ['outline-width::after', 'outline::after'] : ['outline-width', 'outline'])) },
-            ...(o.radius > 0 && { radius: (o.full ? await fullRadius(id, o.after) : null) ?? await tok('radius', o.radius + clear, `${id}.ring-radius`, []) }) }]);
+            ...(o.radius > 0 && { radius: (o.full ? await fullRadius(id, o.after) : null) ?? await tok('radius', o.radius + clear, `${id}.ring-radius`, []) }) }, { after: !!o.after }]);
           delete x.outline;
         }
         // a shadow is the library's effect style that draws it (layers matched by what they draw); none, its css

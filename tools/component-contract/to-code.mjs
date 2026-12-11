@@ -882,6 +882,20 @@ function ringShape(c, when, id, e, a, t) {
   return { parent: e.parent, clear, decls: [['outline', `${w} solid ${tokenNames.token(b.color)}`, undefined, 'ring'], ['outline-offset', offset, clear ? 'no token in the design' : undefined]] };
 }
 
+/* How a ring is drawn on its box `P`: `corners` an outline takes where the box paints nothing (a bare frame around what
+   it holds takes the ring's corners less its clearance while focused, which shows only as the ring); `box`, where the
+   ring is drawn by a box of its own, the parent's `::after`, its corners: a box that paints or clips keeps its corners and
+   the ring, rounder, is drawn over it so; and a box whose own stroke is drawn as its outline, a dashed one among them,
+   keeps it, the ring taking a box of its own there too, its corners the box's own where no others are said. One source
+   for the sheet (drawn) and for where the ring paints (ringCovered). */
+function ringBox(e, P, ring) {
+  const bare = !P.background && !P.border && !P.shadow && P.overflow !== 'hidden' && !P.shape && !P.mask, clips = P.overflow === 'hidden';
+  const rounder = e.radius !== undefined && e.radius !== P.radius && (typeof e.radius === 'number' ? (e.radius > ring.clear ? `${e.radius - ring.clear}px` : null) : typeof e.radius === 'string' && e.radius !== 'mixed' ? (ring.clear ? `calc(${tokenNames.token(e.radius)} - ${ring.clear}px)` : tokenNames.token(e.radius)) : null);
+  const corners = bare ? rounder : null;
+  const own = !corners && !bare && !(clips && ring.clear > 0) && rounder;
+  return { corners: corners || false, box: own || (strokeOutline(P) ? corners || 'inherit' : null) };
+}
+
 /* The ring layers (ringShape) the code's outline would draw in another place among their box's children than the design
    does, at some combination that draws the layer as a ring: a layer of its own at its place there, read back from the code,
    never an outline. Chrome paints a box's own outline over its children in the flow and under every child it positions or
@@ -900,22 +914,34 @@ export function ringCovered(c, t = HOUSE) {
   if (memo.has(key)) return memo.get(key);
   const out = new Set();
   // (only a contract with some layer a focus variant adds as a ring: the rest have nothing to judge)
-  const any = (c.variants || []).some((v) => Object.entries(v.add || {}).some(([k, e]) => e && ringShape(c, v.when || {}, k, e, { ...c.anatomy, ...v.add }, t)));
+  const D = variantDefaults(c);
+  // (only a contract that draws a focus state and some layer a variant adds ringed at it: the rest have nothing to judge)
+  const any = ringCandidates(c, t).size > 0;
   if (any) {
-    const D = variantDefaults(c), ps = pseudoClasses(t), focus = (w) => Object.entries(c.props).some(([k, p]) => p.role === 'interaction' && ps[w[k]] === ':focus-visible');
+    const ps = pseudoClasses(t), focus = (w) => Object.entries(c.props).some(([k, p]) => p.role === 'interaction' && ps[w[k]] === ':focus-visible');
     const restacks = mayRestack(c, t);
-    for (const m of combinations(c)) {
+    // (every combination the sheet draws, each at a focus state of a prop no variant names, where it holds none: such a
+    // prop's states are the browser's, drawn over every combination)
+    const foci = Object.entries(c.props || {}).flatMap(([k, p]) => (p.role === 'interaction' ? (p.values || []).filter((v) => ps[v] === ':focus-visible').map((v) => [k, v]) : []));
+    const invalid = (w) => (c.invalid || []).some((x) => Object.entries(x).every(([k, v]) => String(w[k]) === String(v)));
+    for (const m of combinations(c).flatMap((m) => (focus({ ...D, ...m }) ? [m] : foci.filter(([k]) => !(k in m)).map(([k, v]) => ({ ...m, [k]: v }))))) {
       const when = { ...D, ...m };
-      if (!focus(when)) continue;
+      if (!focus(when) || invalid(when)) continue;
       const A = expand(c, when);
       for (const [id, e] of Object.entries(A)) {
         if (out.has(id) || !e || e.position !== 'absolute' || !ringShape(c, when, id, e, A, t)) continue;
         const ring = (k) => A[k].position === 'absolute' && !!ringShape(c, when, k, A[k], A, t);
         const design = ringOver(A, A, id, t, ring), sure = restacks.get(e.parent);
-        // (in code: a part out of the flow, or any child of a box surely restacked, over the outline; a child in the flow of
-        // a plain box under it; one of a box that may be restacked, or lifted, not known)
+        // (drawn as the box's ::after, ringBox: a part placed last, over its box's children in the flow and those out of it
+        // that stack by no z-index, under those of a box restacked)
+        const after = !!ringBox(e, A[e.parent] || {}, ringShape(c, when, id, e, A, t)).box;
+        // (in code: any child of a box surely restacked over the ring; a part out of the flow, or a lifted one, over an
+        // outline whatever the box; else, under an ::after or in the flow, under the ring in a plain box and not known in
+        // one that may be restacked; a placed component or slot, which its own sheet or caller may position, not known)
         for (const k of reaching(A, id, t, ring)) {
-          const x = A[k], code = x.position === 'absolute' || x.absolute || sure === true ? true : sure === null || lifted(x) ? null : false;
+          const x = A[k], placed = x.kind === 'instance' || x.kind === 'slot';
+          const raised = x.position === 'absolute' || !!x.absolute || lifted(x);
+          const code = sure === true ? true : placed ? null : raised && !after ? true : sure === null ? null : false;
           if (code === null || code !== design.has(k)) { out.add(id); break; }
         }
       }
@@ -949,7 +975,21 @@ export function ringOver(X, A, id, t = HOUSE, ring = () => false) {
   return new Set(reaching(A, id, t, ring).filter((k) => over.has(k)));
 }
 // a child the browser lifts into its own paint layer whatever its order: see-through, turned, blended or masked
-const lifted = (x) => (x.opacity != null && !(isNum(x.opacity) && x.opacity >= 1)) || !!x.rotation || (x.blend != null && x.blend !== 'normal' && x.blend !== 'pass-through') || !!x.mask;
+// (css.mjs: a flip by scale, a vector's paths by clip-path or mask)
+const lifted = (x) => (x.opacity != null && !(isNum(x.opacity) && x.opacity >= 1)) || !!x.rotation || (x.blend != null && x.blend !== 'normal' && x.blend !== 'pass-through') || !!x.mask || x.flip === 'x' || x.flip === 'y' || x.paths != null;
+// the layers some variant adds that ringShape takes at a focus state, whether or not that variant's own `when` names it
+// (a variant of another prop whose layer is drawn wherever focus also holds)
+function ringCandidates(c, t) {
+  const ps = pseudoClasses(t), D = variantDefaults(c);
+  const foci = Object.entries(c.props || {}).flatMap(([k, p]) => (p.role === 'interaction' ? (p.values || []).filter((v) => ps[v] === ':focus-visible').map((v) => [k, v]) : []));
+  const out = new Set();
+  for (const v of c.variants || []) for (const [k, e] of Object.entries(v.add || {})) {
+    if (!e || out.has(k)) continue;
+    const at = (w) => ringShape(c, w, k, e, { ...c.anatomy, ...v.add }, t);
+    if (at({ ...D, ...(v.when || {}) }) || foci.some(([p, f]) => !(p in (v.when || {})) && at({ ...D, ...(v.when || {}), [p]: f }))) out.add(k);
+  }
+  return out;
+}
 // by box: true where to-code surely restacks its children by z-index (restacked: a box of two or more, not rings, the
 // design stacks first on top in some form), null where it may (a part out of the flow under it at any depth, in some
 // form), false where it cannot. Read from the contract's forms, never restacked itself, which reads ringOf
@@ -957,7 +997,7 @@ function mayRestack(c, t) {
   const forms = [c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})];
   const all = Object.assign({}, ...forms.slice().reverse());
   const sets = (c.variants || []).map((v) => v.set || {});
-  const ringIds = new Set((c.variants || []).flatMap((v) => Object.entries(v.add || {}).filter(([k, e]) => e && ringShape(c, v.when || {}, k, e, { ...c.anatomy, ...v.add }, t)).map(([k]) => k)));
+  const ringIds = ringCandidates(c, t);
   const parentOf = (k) => { for (const st of sets) if (`${k}.parent` in st) return st[`${k}.parent`]; return (all[k] || {}).parent; };
   const out = new Map();
   for (const box of Object.keys(all)) {
@@ -966,7 +1006,9 @@ function mayRestack(c, t) {
     if (first && kids.size > 1) { out.set(box, true); continue; }
     const under = (k) => { for (let q = parentOf(k), n = 0; q && n < 256; q = parentOf(q), n++) if (q === box) return true; return false; };
     const outOfFlow = (k) => forms.some((f) => f[k] && (f[k].position === 'absolute' || f[k].absolute)) || sets.some((st) => st[`${k}.position`] === 'absolute' || st[`${k}.absolute`]);
-    out.set(box, Object.keys(all).some((k) => !ringIds.has(k) && under(k) && outOfFlow(k)) || sets.some((st) => Object.keys(st).some((f) => f.endsWith('.parent') && st[f] === box)) ? null : false);
+    // (a placed component under it may hold a part out of the flow of its own, which restacked reads through its main)
+    const placedIn = (k) => forms.some((f) => f[k] && f[k].kind === 'instance');
+    out.set(box, Object.keys(all).some((k) => !ringIds.has(k) && under(k) && (outOfFlow(k) || placedIn(k))) || sets.some((st) => Object.keys(st).some((f) => f.endsWith('.parent') && st[f] === box)) ? null : false);
   }
   return out;
 }
@@ -995,9 +1037,10 @@ function paintClear(A, id, t, depth) {
   const b = e.border && e.border.color != null && e.border !== CLEARED ? e.border : null;
   const wide = b ? Math.max(...[].concat(b.width ?? 1).map((v) => lengthOf(v, t))) : 0;
   const stroke = !b || (b.align || 'inside') === 'inside' ? 0 : b.align === 'center' ? wide / 2 : wide;
-  // (a placed component's or a slot's own paint is its component's or its caller's, which this contract does not hold:
-  // anywhere)
-  const out = e.rotation || e.mask || e.kind === 'instance' || e.kind === 'slot' ? Infinity : Math.max(stroke, shadowReach(e.shadow, t));
+  // (a slot's paint is its caller's, which this contract does not hold: anywhere. A placed component is held to its box
+  // and what the contract says of it; what its own component draws past its box is not read here, which needs the
+  // library's mains: a known limit)
+  const out = e.rotation || e.mask || e.kind === 'slot' ? Infinity : Math.max(stroke, shadowReach(e.shadow, t));
   const paints = ['text', 'instance', 'graphic', 'slot'].includes(e.kind) || (e.background != null && e.background !== CLEARED) || e.fillStyle != null || !!b || out > 0;
   const own = paints ? -out : Infinity;
   const kids = [Infinity, Infinity, Infinity, Infinity];
@@ -1052,10 +1095,14 @@ function standsIn(A, pid, id, t) {
   // between, may outgrow it (any that grows with its words, or a sum past the box's number), the far side is anywhere, and
   // the near side too where they are not packed from the start)
   const main = row ? 'width' : 'height', cross = row ? 'height' : 'width', hugs = (v) => v == null || v === 'hug';
-  if (!hugs(P[main])) {
+  // (a box that hugs up to a most size is capped there: its children may outgrow it)
+  const capped = (size) => P[size === 'width' ? 'maxWidth' : 'maxHeight'] != null;
+  // (the box's length where it is known at its least: its number, or the cap a hugging box stops at)
+  const lengthAt = (size) => (isNum(P[size]) ? P[size] : capped(size) && hugs(P[size]) ? lengthOf(P[size === 'width' ? 'maxWidth' : 'maxHeight'], t, false) : null);
+  if (!hugs(P[main]) || capped(main)) {
     const most = flow.map(([k]) => mostLength(A, k, main, t)), gapMost = L.align === 'space-between' ? 0 : lengthOf(L.gap ?? 0, t);
     const total = most.reduce((q, v) => q + v, 0) + Math.max(0, gapMost) * Math.max(0, flow.length - 1);
-    const room = isNum(P[main]) ? P[main] - pad[ms] - pad[me] : null;
+    const room = isNum(lengthAt(main)) ? lengthAt(main) - pad[ms] - pad[me] : null;
     if (most.some((v) => v === Infinity) || (room != null && total > room)) { out[me] = -Infinity; if (L.align && L.align !== 'start') out[ms] = -Infinity; }
   }
   // (the cross axis: where the box's length is a number and the child's most is known, the room the alignment leaves
@@ -1063,9 +1110,10 @@ function standsIn(A, pid, id, t) {
   // spill to)
   const k = L.crossAlign === 'center' ? 0.5 : L.crossAlign === 'end' ? 1 : L.crossAlign === 'start' || L.crossAlign == null ? 0 : null;
   const stretched = x[cross] === 'fill' || L.crossAlign === 'stretch';
-  if (!stretched && !hugs(P[cross])) {
-    const most = mostLength(A, id, cross, t), room = isNum(P[cross]) && isNum(most) ? P[cross] - pad[cs] - pad[ce] - most : null;
-    if (room != null && k != null) { out[cs] = pad[cs] + room * k; out[ce] = pad[ce] + room * (1 - k); }
+  if (!stretched && (!hugs(P[cross]) || capped(cross))) {
+    const most = mostLength(A, id, cross, t), room = isNum(lengthAt(cross)) && isNum(most) ? lengthAt(cross) - pad[cs] - pad[ce] - most : null;
+    // (a hugging box stops at its cap only when its children reach it: there only a spill is known, never more room)
+    if (room != null && k != null) { const r = hugs(P[cross]) ? Math.min(0, room) : room; out[cs] = pad[cs] + r * k; out[ce] = pad[ce] + r * (1 - k); }
     else if (!isNum(most) || k == null) { if (k == null || k > 0) out[cs] = -Infinity; if (k == null || k < 1) out[ce] = -Infinity; }
   }
   return out;
@@ -1102,7 +1150,9 @@ function leastLength(A, id, size, t) {
     const gap = lengthOf(L.gap ?? 0, t, false), along = (L.direction === 'row') === (size === 'width');
     inner = !kids.length ? 0 : along && !L.wrap && isNum(gap) && gap >= 0 ? kids.reduce((q, v) => q + v, 0) + gap * (kids.length - 1) : Math.max(...kids);
   }
-  return Math.max(min, padOf(p[s], t) + padOf(p[e], t) + inner);
+  const most = x[size === 'width' ? 'maxWidth' : 'maxHeight'];
+  const at0 = Math.max(min, padOf(p[s], t) + padOf(p[e], t) + inner);
+  return most != null ? Math.min(at0, Math.max(0, lengthOf(most, t, false))) : at0;
 }
 
 // whether the markup draws a layer as an element of its own: anything but a ring only pointer states add, each a ring
@@ -1598,14 +1648,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // ring's corners less the ring's clearance while focused, which shows only as the ring; one that paints keeps its own
       // (nor clips what it holds, nor is drawn as a shape or a mask: rounding those would show); a ring rounder by no more
       // than its clearance, or of mixed corners, keeps the note
-      const P = a[ring.parent], bare = !P.background && !P.border && !P.shadow && P.overflow !== 'hidden' && !P.shape && !P.mask, clips = P.overflow === 'hidden';
-      const corners = e.radius !== undefined && e.radius !== P.radius && bare && (typeof e.radius === 'number' ? (e.radius > ring.clear ? `${e.radius - ring.clear}px` : null) : typeof e.radius === 'string' && e.radius !== 'mixed' ? (ring.clear ? `calc(${tokenNames.token(e.radius)} - ${ring.clear}px)` : tokenNames.token(e.radius)) : null);
-      // one that paints or clips keeps its corners, and the ring is drawn by a box of its own over it (::after, the
-      // parent's box, its corners the ring's less its clearance, taking no pointer), outlined as the parent would be
-      const own = !corners && !bare && !(clips && ring.clear > 0) && e.radius !== undefined && e.radius !== P.radius && (typeof e.radius === 'number' ? (e.radius > ring.clear ? `${e.radius - ring.clear}px` : null) : typeof e.radius === 'string' && e.radius !== 'mixed' ? (ring.clear ? `calc(${tokenNames.token(e.radius)} - ${ring.clear}px)` : tokenNames.token(e.radius)) : null);
-      // (a box whose own stroke is drawn as its outline, a dashed one among them, keeps it: the ring takes a box of its own
-      // there too, its corners the box's own where no others are said)
-      const box = own || (strokeOutline(P) ? corners || 'inherit' : null);
+      const P = a[ring.parent], { corners, box } = ringBox(e, P, ring);
       if (box) {
         // (the box's own outline off, `outline: 0` (code-standard rule 40), or the browser's focus outline would show beside
         // the ring; unless the box has an outline of its own, its stroke or a shadow ring's transparent one, which stays
