@@ -343,11 +343,11 @@ s_structure() {
     # a code-only project (no design) has no site: not applicable; one that cannot be read is said
     LIB=$(has_library "$label"); case $? in 3) echo "not applicable: no design"; return 0;; 2) project_bad "$label: $LIB"; return 0;; esac
     OUT=$(node tools/shared/judged-run.mjs "$label" -- node tools/docs-site/check-structure.mjs --project "$label" 2>&1)
-    [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | sed -n '1p;$p' | sed 's/^/  /'; } || project_bad "$(printf '%s\n' "$OUT" | sed -n '1p'; printf '%s' "$OUT" | sed '1d' | tail -20)" "$OUT"
+    RC=$?
+    [ $RC -eq 77 ] && { skip "$(printf '%s\n' "$OUT" | grep -m1 '^skip:')"; return 0; }
+    [ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | sed -n '1p;$p' | sed 's/^/  /'; } || project_bad "$(printf '%s\n' "$OUT" | sed -n '1p'; printf '%s' "$OUT" | sed '1d' | tail -20)" "$OUT"
 }
-# Page structure, the system MCP and the contract editor read a project as a land judges it (tools/shared/judged-run.mjs:
-# a repo a session left off its default branch is read at that branch's tip, the MCP over a site built from it; report c9464d93).
-# the system MCP over the same built site, every tool called as a client would (tools/system-mcp/smoke.mjs); run by
+# the system MCP over the project's built site, every tool called as a client would (tools/system-mcp/smoke.mjs); run by
 # nothing until 2026-10-31. Its packages are its own install: without them a skip, never a pass.
 s_mcp() {
     label=$1; d="$2/site"
@@ -930,7 +930,9 @@ steps_list() {
     HOMES=$(node tools/snapshot/projects.cjs homes) || UNREAD=homes
     while IFS="$TAB" read -r label home; do
         # built from this tree for every project, never only where the service built a live site: a machine
-        # it never built one on judged nothing there (the system MCP still reads the live site)
+        # it never built one on judged nothing there. The system MCP reads the live site, run where the service built one.
+        # All three read a project as a land judges it (tools/shared/judged-run.mjs, report c9464d93): a repo a session
+        # left off its default branch is read at that branch's tip, the MCP over a site built from that copy
         [ -n "$label" ] && l chrome s_structure "$label" "$home"
         [ -f "$home/site/index.html" ] || continue
         l "project:$label" s_mcp "$label" "$home"

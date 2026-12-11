@@ -289,7 +289,8 @@ try {
     const jr = node([runner, 'la', '--', process.execPath, ...readZz], { TOOLKIT_PROJECTS_ROOT: shared });
     ok('judged-run: off its default branch, the command reads the default branch\'s file, the branch said', jr.status === 0 && /judged at its default branch main/.test(jr.stdout) && jr.stdout.trim().split('\n').pop() === '{}', said(jr));
     const jrSite = node([runner, 'la', '--site', '/live/site', '--', process.execPath, '-e', 'console.log(process.argv[1])', '{site}'], { TOOLKIT_PROJECTS_ROOT: shared });
-    ok('…and a {site} is one built from the copy, never the live one', !/\/live\/site/.test(jrSite.stdout), said(jrSite));
+    // (the toy project has no site to build: the build is tried from the copy, and its failure said, never the live site read)
+    ok('…and a {site} is built from the copy, never the live one', jrSite.status === 1 && /its site does not build from the judged copy/.test(jrSite.stdout) && !/\/live\/site/.test(jrSite.stdout), said(jrSite));
     const trialCopy = node(['-e', `const to = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'trial-own-')); require(${JSON.stringify(trialCjs)}).copy('la', { into: to }); console.log(require('fs').readFileSync(require('path').join(to, 'la', 'zz-last.json'), 'utf8'))`], { TOOLKIT_PROJECTS_ROOT: shared });
     ok('a trial\'s own copy (not judged) still takes the working tree, its side branch included', trialCopy.status === 0 && trialCopy.stdout.trim() === '{"side":1}', said(trialCopy));
     ok('judgedRead: a file as the land judges it, its default branch\'s on a side branch', JSON.parse(judgedRead(path.join(shared, 'la', 'zz-last.json')).stdout) === '{}');

@@ -11,7 +11,7 @@
  *
  * --site: an argument `{site}` in the command is the project's built docs site: <dir> (the live one) where the project
  * is judged in place, else one built from the judged copy by the docs site's build.mjs into a throwaway folder.
- * Exit: the command's; 1 where the copy or the site cannot be made (said).
+ * Exit: the command's; 77 (skip: said) where the copy cannot be made, 1 where its site does not build (said).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -37,9 +37,15 @@ if (T.offDefault(label).length) {
   process.on('exit', () => { for (const d of [into, built]) fs.rmSync(d, { recursive: true, force: true }); });
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(130));
   let c;
-  try { c = T.copy(label, { into, judged: true }); } catch (e) { console.log(`${label}: not taken at its default branch: ${e.message}`); process.exit(1); }
-  for (const j of c.judged) console.log(`${label}: ${T.judgedNote(j)}`);
+  // (a copy that cannot be made is a skip, said, as the stored specs, offline Figma and reading gate take it: a project a
+  // session is setting up on a side branch, its context document not on the default branch yet, fails no land)
+  try { c = T.copy(label, { into, judged: true }); } catch (e) { console.log(`skip: ${label} not taken at its default branch: ${e.message}`); process.exit(77); }
+  const notes = c.judged.map((j) => `${label}: ${T.judgedNote(j)}`);
+  for (const l of notes) console.log(l);
   env.TOOLKIT_PROJECTS_ROOT = c.root;
+  // (a worktree override would point the project back at a checkout; the copy's commit is said by the tools that say one)
+  delete env.TOOLKIT_WORKTREE;
+  env.TOOLKIT_JUDGED = notes.join('; ');
   if (liveSite !== null) {
     site = built;
     const docs = path.join(HERE, '..', 'docs-site');
