@@ -3327,6 +3327,20 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     // covers from-code: stroke-inside stroke-solid
     ok('…and a stroke drawn as an inset ring beside its transparent outline reads back as that stroke alone: no row',
       st.r.status === 0 && !!st.rows && !st.rows.length && /0, 0, 255/.test((st.got.anatomy['group/lead'].border || {}).color) && !st.got.anatomy['group/lead'].border.align, JSON.stringify([st.r.status, st.rows, st.got && st.got.anatomy['group/lead'], st.r.stderr.slice(-400)]));
+    // (S2 F28, 2026-12-11: and beside it an inner shadow with no offset or blur, a ring of its own (a slider's thumb at
+    // focus, its stroke and a white ring inside it): the stroke is its own rings alone, read before the effect's (css.mjs
+    // lists a stroke's first), the ring after them the effect, never dropped as a second stroke; inside, outside, on one
+    // side and taking room alike. (A centred stroke beside one is read wrong before and after: an open gap)
+    const ringShapes = { inside: { strokeAlign: 'INSIDE', strokeSides: [2, 2, 2, 2] }, outside: { strokeAlign: 'OUTSIDE', strokeSides: [2, 2, 2, 2] }, side: { strokeAlign: 'INSIDE', strokeSides: [0, 0, 2, 0] }, layout: { strokeAlign: 'INSIDE', strokeSides: [2, 2, 2, 2], strokesInLayout: true } };
+    const ringRead = Object.entries(ringShapes).map(([k, extra]) => {
+      const sp = centredGroupSpec(), put2 = (n) => { if (n.name === 'Lead') Object.assign(n, { strokes: ['#0000ff'], ...extra, effect: 'literal', effects: ['INNER_SHADOW:spread'], effectLayers: [{ type: 'INNER_SHADOW', x: 0, y: 0, blur: 0, spread: 3, color: '#ffffff' }] }); (n.children || []).forEach(put2); };
+      sp.variants.forEach(put2);
+      const rg = selfRead(sp), rl = rg.got && rg.got.anatomy['group/lead'];
+      return [k, rg.r.status === 0 && !!rg.rows && !rg.rows.length && /0, 0, 255/.test(((rl || {}).border || {}).color) && (((rl || {}).shadow || {}).layers || []).length === 1 && ((l) => l.type === 'INNER_SHADOW' && !l.x && !l.y && !l.blur && l.spread === 3 && /255, 255, 255/.test(l.color))(rl.shadow.layers[0]), [rg.rows, rl]];
+    });
+    // covers from-code: stroke-inside stroke-outside stroke-per-side inner-shadow
+    ok('…and an inner shadow ring beside a stroke, inside, outside, on one side or taking room, reads back as the stroke and that shadow: no row',
+      ringRead.every(([, good]) => good), JSON.stringify(ringRead.filter(([, good]) => !good)));
   }
 }
 // review of 2026-11-30: a placed instance its code draws as a contents host with two children, read by the whole walk

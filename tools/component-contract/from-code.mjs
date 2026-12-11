@@ -4661,7 +4661,10 @@ async function main() {
             const bw = EDGES.map((k) => (s[`border${k}Style`] !== 'none' ? px(s[`border${k}Width`]) || 0 : 0));
             const layers = String(s.boxShadow) === 'none' ? [] : String(s.boxShadow).split(/,(?![^(]*\))/);
             // a stroke on some sides drawn as offset rings (css.mjs writes them so: values.mjs sideStrokes reads them back)
-            const ss = !bw.some(Boolean) && !layers.some((p) => insetStroke(p) && insetStroke(p).width > 0) ? sideStrokes(layers) : null;
+            // (an all-round inset ring before them is that stroke, not sides; one after them, an inner shadow beside the sides, is
+            // that effect: css.mjs lists a stroke's rings before the effect's)
+            const ss0 = bw.some(Boolean) ? null : sideStrokes(layers);
+            const ss = ss0 && !layers.some((p, i) => insetStroke(p) && insetStroke(p).width > 0 && i < Math.max(...ss0.used)) ? ss0 : null;
             let capped = null;
             // a centred stroke drawn as an inset and an outer ring, half its width each (css.mjs, where an outline would snap it)
             const centred = bw.some(Boolean) ? null : centreRing(layers);
@@ -4682,13 +4685,16 @@ async function main() {
             else if (ss) e.border = { color: ss.colour, width: ['top', 'end', 'bottom', 'start'].map((k) => px(ss.sides[k])), sides: ss.sides, ...(ss.align === 'outside' && { align: 'outside' }), ...(clear(ss.colour) && { clearRing: true }) };
             else if (centred) e.border = { color: centred.colour, width: centred.width, align: 'center' };
             else if (outside) e.border = { color: outside.colour, width: outside.width, align: 'outside' };
-            else { const st = layers.map(insetStroke).find((x) => x && x.width > 0); if (st) e.border = { color: st.colour, width: px(st.width) }; }
+            // (the first such ring alone: one after it, an inner shadow of no offset or blur beside the stroke, is that effect)
+            let strokeAt = -1;
+            if (!bw.some(Boolean) && !ss && !centred && !outside) { strokeAt = layers.findIndex((p) => insetStroke(p) && insetStroke(p).width > 0); if (strokeAt >= 0) { const st = insetStroke(layers[strokeAt]); e.border = { color: st.colour, width: px(st.width) }; } }
             if (s.overflow === 'hidden') e.overflow = 'hidden';
             // (and clipping by any value, read whole for what it holds that spills: spilledBoxes)
             if (clipsOverflow(s.overflow)) e.clipped = true;
             // its shadow: drop shadows and inner ones
             // every shadow but the border read above: an inset one with no offset or blur, or a side's ring
-            const isBorder = (p, i) => !!insetStroke(p) || !!(ss && ss.used.includes(i)) || !!(capped && capped.used.includes(i)) || !!(centred && centred.used.includes(i)) || !!(outside && outside.used.includes(i));
+            // (a ring of no width draws nothing; one of width the stroke taken above alone, the rest effects)
+            const isBorder = (p, i) => (!!insetStroke(p) && (insetStroke(p).width === 0 || i === strokeAt)) || !!(ss && ss.used.includes(i)) || !!(capped && capped.used.includes(i)) || !!(centred && centred.used.includes(i)) || !!(outside && outside.used.includes(i));
             const drops = layers.filter((p, i) => !isBorder(p, i));
             if (drops.length) e.shadow = drops.join(',');
             // the side rings taken as a border, with the shadow they came from: a style that draws them itself takes them back (below)

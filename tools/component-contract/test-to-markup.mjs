@@ -571,7 +571,24 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
     ok('props only this one\'s pointer state gives a placed instance are a copy of it for that state, shown by the sheet there and the rest\'s hidden; no gap',
       /renderLink, \{ on: false \}, \{[^}]*"data-pointer": "rest" \}/.test(o) && /renderLink, \{ on: true \}, \{[^}]*"data-pointer": "hover" \}/.test(o) && !/given props only a pointer state/.test(o)
       && /ds-card > \[data-part="link"\]\[data-pointer="hover"\] \{\s*display: none;/.test(css) && /ds-card:where\(:hover\) > \[data-part="link"\]\[data-pointer="rest"\] \{\s*display: none;/.test(css)
-      && /ds-card:where\(:hover\) > \[data-part="link"\]\[data-pointer="hover"\] \{\s*display: inline-block;/.test(css), o + css); }
+      && /ds-card:where\(:hover\) > \[data-part="link"\]\[data-pointer="hover"\] \{\s*display: inline-block;/.test(css), o + css);
+    // (S2 F28, 2026-12-11: that card placed in another, at the card's own pointer state there (a date picker's select at
+    // focus, its caret a copy per focus): read inside the instance as the copy the card's sheet shows, by the state the
+    // instance is at, which the reader forces on it; never the first copy, the rest's, hidden there)
+    const outer = { component: 'Outer', folder: 'outer', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } }, anatomy: { root: { kind: 'container' }, card: { kind: 'instance', parent: 'root', component: 'Card', with: { State: 'Rest' } }, 'card/link': { kind: 'instance', parent: 'card', component: 'Link', with: { On: 'False' } } }, variants: [{ when: { state: 'hover' }, set: { 'card.with': { State: 'Hover' } } }] };
+    const card = { ...byHover, props: { state: { ...byHover.props.state, figmaValues: ['Rest', 'Hover'] } } };
+    const nested = toParity(outer, 'outer', { naming: ELEMENT, library: { Outer: outer, Card: card, Link: link }, framework: 'web-components' }).byId['card/link'];
+    ok('a part a placed component draws a copy of per its own pointer state is read inside an instance of it as the copy that state shows',
+      nested === 'ds-outer > [data-part="card"]:not(:hover) > [data-part="link"][data-pointer="rest"], ds-outer > [data-part="card"]:hover > [data-part="link"][data-pointer="hover"]', nested);
+    // (…and where what it copies is another library's instance, which the card's own mapping reads drawn open: the card read so)
+    const foreign = { ...card, anatomy: { ...card.anatomy, 'link/glyph': { kind: 'graphic', parent: 'link' } } }, fo = { ...outer, anatomy: { ...outer.anatomy, 'card/link/glyph': { kind: 'graphic', parent: 'card/link' } } };
+    const viaOpen = toParity(fo, 'outer', { naming: ELEMENT, library: { Outer: fo, Card: foreign }, framework: 'web-components' }).byId['card/link'];
+    ok('…another library\'s instance it copies too, as its own mapping opens it', viaOpen === nested, viaOpen);
+    // (review: the instance inside one this component copies itself keeps its own copy's reading, never half rewritten)
+    const copied = { ...outer, variants: [{ when: { state: 'hover' }, set: { 'card.with': { State: 'Hover' }, 'card/link.with': { On: 'True' } } }] };
+    const both = toParity(copied, 'outer', { naming: ELEMENT, library: { Outer: copied, Card: { ...card, props: { state: { ...card.props.state, figmaValues: undefined } } }, Link: link }, framework: 'web-components' }).byId['card/link'];
+    ok('…and one inside an instance this component copies per state of its own keeps that copy\'s reading whole',
+      both === 'ds-outer:not(:hover) > [data-part="card"][data-pointer="rest"] > [data-part="link"], ds-outer:hover > [data-part="card"][data-pointer="hover"] > [data-part="link"]', both); }
   { const item = { component: 'Item', folder: 'item', props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'A' } }, variants: [] };
     const menu = { component: 'Menu', folder: 'menu', props: {}, anatomy: { root: { kind: 'container' }, items: { kind: 'slot', parent: 'root' } }, variants: [] };
     const bar = { component: 'Bar', folder: 'bar', props: {}, variants: [], anatomy: { root: { kind: 'container' }, menu: { kind: 'instance', parent: 'root', component: 'Menu' }, 'menu/items': { kind: 'slot', parent: 'menu' }, 'menu/items/item': { kind: 'instance', parent: 'menu/items', component: 'Item' }, 'menu/items/item/badge': { kind: 'instance', parent: 'menu/items/item', component: 'Badge' } } };

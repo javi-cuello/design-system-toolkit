@@ -32,7 +32,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing } from './to-code.mjs';
+import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
 import { PARAGRAPH_BREAK } from './rules.mjs';
 import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
@@ -1773,6 +1773,39 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
       if (at) { layers[pathOf(x.id)] = at; byId[x.id] = at; }
       // (one with no hook to read it by keeps none of the placed component's part's either: said as a skip)
       else if (redrawn.has(x.id)) vals.set(x.id, layers[pathOf(x.id)] = { skip: 'drawn open by this component in a placed component\'s part, with no hook of its own to read it by' });
+    }
+  }
+  // a part a placed component draws a copy of per pointer state of its own (to-code's pointerWithOf, of that component:
+  // a select's caret at its focus), inside an instance of it here: read as the copy that component's own sheet shows,
+  // by the state the instance is at (the reader forces it there where the design passes it, from-code forwardedAt), the
+  // rest's where it is at none; never the first copy, hidden at that state. Its own sheet does the showing, so nothing
+  // here styles past the instance (code-standard rule 5). One this component draws a copy of itself is read below.
+  // (an instance inside one this component copies itself, or itself copied, stays read as below: its copy's rest copy
+  // inside, a gap not closed here)
+  const mine = pointerWithOf(c, settings, mains), openedOnce = new Map();
+  const inMine = (h) => [...mine.keys()].some((k) => h === k || h.startsWith(`${k}/`));
+  for (const h of Object.keys(byId)) {
+    // (the placed one as its own mapping reads it: another library's instances in it drawn open, toParity's `opened`)
+    const e = (parts.get(h) || {}).e || {}, held = e.kind === 'instance' && mains(e.component, e.key ?? null), hs = byId[h];
+    const m = held && (openedOnce.get(held) || openedOnce.set(held, opened(held, library)).get(held));
+    if (!m || inMine(h) || typeof hs !== 'string' || hs.includes(',')) continue;
+    const tm = placedSettings(m, mains, settings), nm = namer(m.folder || placedFolder(m), n.naming);
+    for (const [cp, { key, at: states }] of pointerWithOf(m, tm, mains)) {
+      const all = [...states], at = (v) => condition(m, nm, key, v, tm, mains, library), hook = nm.part(partSeg(m, cp));
+      const shown = (k, s) => {
+        const rel = k.slice(h.length + 1);
+        if (!k.startsWith(`${h}/`) || (rel !== cp && !rel.startsWith(`${cp}/`)) || typeof s !== 'string' || s.includes(',') || !s.startsWith(`${hs} `)) return s;
+        // (the copy's hook where it stands in the tail, whatever sits between it and the instance: a control, a wrapper)
+        const tail = s.slice(hs.length), i = tail.lastIndexOf(hook), end = i + hook.length;
+        if (i < 0 || /[\w-]/.test(tail[end] || '')) return s;
+        return ['rest', ...all].map((u) => `${hs}${u === 'rest' ? all.map((v) => `:not(${at(v)})`).join('') : at(u)}${tail.slice(0, end)}[data-pointer="${u}"]${tail.slice(end)}`).join(', ');
+      };
+      for (const k of Object.keys(byId)) {
+        const was = byId[k], now = shown(k, was);
+        if (now === was) continue;
+        byId[k] = now;
+        for (const L of Object.keys(layers)) if (layers[L] === was) layers[L] = now;
+      }
     }
   }
   // a placed component the markup draws a copy of per pointer state (to-code's pointerWithOf): read as the copy the
