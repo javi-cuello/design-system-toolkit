@@ -416,7 +416,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
   // solid paints, texts), so a caller can turn findings into a share, and
   // `keys` counts placed instances by their main component's key. Hidden
   // layers are skipped. What a frame takes from outside its source library
-  // (report aab05a29): a placed instance whose main, a binding whose
+  // (report aab05a29), only when a caller asks with `opts.sources`: a placed instance whose main, a binding whose
   // variable, or a text whose style is the file's own (`remote` false) is
   // `local`; one from a library whose published keys `opts.sources` does not
   // hold ({ components, variables, styles }, Sets, each optional) is
@@ -497,9 +497,9 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         const set = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : null;
         const c = set || main, id = c.key || c.id;
         // (a local main gone from the document is an orphan, said above; a library's is known by its set's key or its own)
-        if (!(opts && opts.sources)) { /* asked by a caller only: a library or a prototype grades its own components */ }
-        else if (main.remote === false) { if (main.parent) findings.push({ kind: "local", what: "component", name: c.name, path: at(t), id: n.id }); }
-        else if (sources.components && !sources.components.has(main.key) && !(set && sources.components.has(set.key))) findings.push({ kind: "foreign", what: "component", name: c.name, path: at(t), id: n.id });
+        // (asked by a caller only: a library, or a prototype's grade, places its own components)
+        if (opts && opts.sources && main.remote === false) { if (main.parent) findings.push({ kind: "local", what: "component", name: c.name, path: at(t), id: n.id }); }
+        else if (opts && opts.sources && sources.components && !sources.components.has(main.key) && !(set && sources.components.has(set.key))) findings.push({ kind: "foreign", what: "component", name: c.name, path: at(t), id: n.id });
         const u = (uses[id] = uses[id] || { name: c.name, count: 0, variants: {}, descriptions: c.description ? [c.description] : [], byVariant: {} });
         u.count++;
         if (set) u.variants[main.name] = (u.variants[main.name] || 0) + 1;

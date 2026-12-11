@@ -73,7 +73,7 @@ ok('…and one from another library a screen-foreign row', ob['screen-foreign'] 
 // the walk itself, over stand-in nodes: a local main, a library main not among the source's keys, a library main that
 // is, a local variable bound, a foreign text style; with no sources, only the file's own is said
 {
-  const vars = { 'V:local': { name: 'gap/local', remote: false, key: 'vl' }, 'V:lib': { name: 'gap/m', remote: true, key: 'vk' } };
+  const vars = { 'V:local': { id: 'V:local', name: 'gap/local', remote: false, key: 'vl' }, 'V:local2': { id: 'V:local2', name: 'gap/local', remote: false, key: 'vl2' }, 'V:lib': { id: 'V:lib', name: 'gap/m', remote: true, key: 'vk' } };
   const styles = { 'S:other': { name: 'Body/other', remote: true, key: 'sx' }, 'S:lib': { name: 'Body/md', remote: true, key: 'sk' } };
   const prev = globalThis.figma;
   globalThis.figma = { variables: { getVariableByIdAsync: async (id) => vars[id] || null }, getStyleByIdAsync: async (id) => styles[id] || null };
@@ -83,13 +83,16 @@ ok('…and one from another library a screen-foreign row', ob['screen-foreign'] 
     const root = { type: 'FRAME', name: 'Jobs', id: '1', visible: true, layoutMode: 'VERTICAL', itemSpacing: 8, boundVariables: { itemSpacing: { id: 'V:local' } }, fills: [], strokes: [],
       children: [inst('2', 'a'), inst('3', 'b'), inst('4', 'c'),
         { type: 'TEXT', name: 'Note', id: '5', visible: true, textStyleId: 'S:other', children: [] }, { type: 'TEXT', name: 'Body', id: '6', visible: true, textStyleId: 'S:lib', children: [] },
-        { type: 'FRAME', name: 'Row', id: '7', visible: true, layoutMode: 'VERTICAL', itemSpacing: 4, boundVariables: { itemSpacing: { id: 'V:lib' } }, fills: [], strokes: [], children: [] }] };
+        { type: 'FRAME', name: 'Row', id: '7', visible: true, layoutMode: 'VERTICAL', itemSpacing: 4, boundVariables: { itemSpacing: { id: 'V:lib' } }, fills: [], strokes: [], children: [] },
+        { type: 'FRAME', name: 'Pad', id: '8', visible: true, layoutMode: 'VERTICAL', paddingLeft: 8, paddingRight: 8, itemSpacing: 4, boundVariables: { paddingLeft: { id: 'V:local' }, paddingRight: { id: 'V:local' }, itemSpacing: { id: 'V:local2' } }, fills: [], strokes: [], children: [] }] };
     const mainOf = async (n) => mains[n._m];
-    const said = (r) => r.findings.filter((x) => x.kind === 'local' || x.kind === 'foreign').map((x) => `${x.kind}:${x.what}:${x.name}`).sort().join(',');
+    const said = (r) => r.findings.filter((x) => (x.kind === 'local' || x.kind === 'foreign') && x.id !== '8').map((x) => `${x.kind}:${x.what}:${x.name}`).sort().join(',');
+    const onPad = (r) => r.findings.filter((x) => x.kind === 'local' && x.id === '8').length;
     const unasked = await FCA.composedFindings(root, mainOf, undefined, {});
     ok('the walk: a caller that never asks (a prototype\'s grade, the components audit) is told nothing of outside parts', said(unasked) === '', said(unasked));
     const bare = await FCA.composedFindings(root, mainOf, undefined, { sources: {} });
     ok('the walk: with no sources, only what is the file\'s own (a local main, a local variable)', said(bare) === 'local:component:_h2,local:variable:gap/local', said(bare));
+    ok('…one finding per layer and part: two paddings on one variable are one, two variables of one name stay two', onPad(bare) === 2, String(onPad(bare)));
     const judged = await FCA.composedFindings(root, mainOf, undefined, { sources: { components: new Set(['ck']), variables: new Set(['vk']), styles: new Set(['sk']) } });
     ok('…with the source\'s keys, a main, variable or text style of another library is foreign; the source\'s own are not', said(judged) === 'foreign:component:Chip,foreign:text style:Body/other,local:component:_h2,local:variable:gap/local', said(judged));
   } finally { globalThis.figma = prev; }
