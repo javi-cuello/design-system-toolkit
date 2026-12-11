@@ -160,8 +160,8 @@ function buildHere(label) {
   if (!label) { console.error('usage: node tools/docs-site/check-structure.mjs --project <label>'); process.exit(2); }
   const layout = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, label);
   if (!layout || layout.error) { console.log(`${label}: cannot be read: ${layout ? layout.error : 'no layout'}`); process.exit(1); }
-  // (read from a judged copy, tools/shared/judged-run.mjs, which is in no git repo: the commit it was taken at is said instead)
-  console.log(`${process.env.TOOLKIT_JUDGED || `${label} ${projectAt(layout.repo || path.dirname(layout.site))}`}, its site built from this tree`);
+  // (read from a judged copy, tools/shared/judged-run.mjs, which is in no git repo: the commit it was taken at, said above it)
+  console.log(`${label} ${process.env.TOOLKIT_JUDGED ? 'as judged above' : projectAt(layout.repo || path.dirname(layout.site))}, its site built from this tree`);
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'structure-'));
   // a whole built site: removed on every way out a signal leaves (a SIGKILL past the step's ceiling aside)
   process.on('exit', () => fs.rmSync(out, { recursive: true, force: true }));

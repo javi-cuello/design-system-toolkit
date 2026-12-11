@@ -45,7 +45,7 @@ if (T.offDefault(label).length) {
   env.TOOLKIT_PROJECTS_ROOT = c.root;
   // (a worktree override would point the project back at a checkout; the copy's commit is said by the tools that say one)
   delete env.TOOLKIT_WORKTREE;
-  env.TOOLKIT_JUDGED = notes.join('; ');
+  env.TOOLKIT_JUDGED = '1';
   if (liveSite !== null) {
     site = built;
     const docs = path.join(HERE, '..', 'docs-site');

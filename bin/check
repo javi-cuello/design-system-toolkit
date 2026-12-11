@@ -930,9 +930,10 @@ steps_list() {
     HOMES=$(node tools/snapshot/projects.cjs homes) || UNREAD=homes
     while IFS="$TAB" read -r label home; do
         # built from this tree for every project, never only where the service built a live site: a machine
-        # it never built one on judged nothing there. The system MCP reads the live site, run where the service built one.
-        # All three read a project as a land judges it (tools/shared/judged-run.mjs, report c9464d93): a repo a session
-        # left off its default branch is read at that branch's tip, the MCP over a site built from that copy
+        # it never built one on judged nothing there. The system MCP runs where the service built a live site, and reads
+        # it, or, for a project judged off its default branch, a site built from the judged copy. All three read a project
+        # as a land judges it (tools/shared/judged-run.mjs, report c9464d93): a repo a session left off its default
+        # branch is read at that branch's tip
         [ -n "$label" ] && l chrome s_structure "$label" "$home"
         [ -f "$home/site/index.html" ] || continue
         l "project:$label" s_mcp "$label" "$home"
