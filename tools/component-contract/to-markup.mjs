@@ -334,6 +334,30 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     if (Object.keys(entry).length) seen.add(at);
     put(mk, entry);
   }
+  // the name of a layer the holder swaps in by one of the placed component's instance props (a button's Add, its Swap
+  // icon given Chevron--left, which the holder's design calls Chevron--left): the holder's design's, on the part the prop
+  // swaps, so a reading names it from the code. Found by stated keys only: the prop's own swap target, and the one layer
+  // under that target's parent whose component is the value the holder gives the prop; none or several, nothing said
+  for (const q of Object.values(m.props || {})) {
+    const low = (x) => String(x).toLowerCase(), v = q.type === 'instance' && Object.entries(e.with || {}).find(([k]) => low(bareProp(k)) === low(q.figma));
+    if (!v || typeof v[1] !== 'string') continue;
+    for (const t of q.swaps || []) {
+      const mk = Object.keys(M).find((k) => (back[k] || k) === t), X = mk && M[mk];
+      // (the part as the placed component draws it unswapped: M is expanded at the holder's props, the swap applied)
+      // (as its base has it, else as every variant that adds it does, alike: two variants adding it otherwise say no one part)
+      const adds = (m.variants || []).map((x) => (x.add || {})[t]).filter(Boolean), was = (m.anatomy || {})[t] || (adds.every((x) => x.component === adds[0].component && (x.name ?? null) === (adds[0].name ?? null)) ? adds[0] : null);
+      if (!X || !was || X.kind !== 'instance' || was.component === v[1] || !own(mk)) continue;
+      const up = Object.keys(match).find((r) => match[r] === (X.parent || 'root')) ?? (!X.parent || X.parent === 'root' ? '' : null);
+      if (up == null) continue;
+      const here = Object.keys(inner).filter((r) => (inner[r].parent || '') === (up ? `${hid}/${up}` : hid) && inner[r].kind === 'instance' && inner[r].component === v[1]);
+      // (and one placedMatch pairs with no other part)
+      if (here.length !== 1 || (here[0] in match && match[here[0]] !== mk)) continue;
+      const name = inner[here[0]].name ?? partName(`${hid}/${here[0]}`);
+      if (name === (was.name ?? partName(t))) continue;
+      seen.add(`${hid}/${here[0]}`);
+      put(mk, { attrs: { ...((out[segOf(mk)] || {}).attrs || {}), 'data-figma-name': name } });
+    }
+  }
   // a layer the placed component has no part for, under one of its own parts (a state layer over a handle, a headline
   // an app bar shows): drawn into that part at its place, with the look the design gives it (no sheet names it)
   for (const rel of Object.keys(inner)) {
@@ -672,21 +696,44 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   };
   // a text's words: its property's, else its own, else, where a variant puts it back with other words (a label's * that
   // reads Optional when not required), those there, the later variant first
+  // one text two string props set (a placeholder, and the value a variant shows instead): the one no variant swaps in,
+  // and each variant's own where it is drawn (textOf, wordsFrom)
+  const boundOf = (id, e, words = []) => {
+    const xs = props.filter((y) => y.type === 'string' && !y.input && (y.p.sets || []).includes(id));
+    if (!xs.length) return null;
+    const swapped = (w) => xs.find((y) => `{${y.key}}` === w);
+    const first = xs.find((y) => `{${y.key}}` === e.content) || xs.find((y) => !words.some(([, w]) => swapped(w) === y)) || xs[0];
+    // (a literal the text holds where every prop setting it is swapped in by a variant, a date field's "Select a
+    // date", is drawn as it stands where none is)
+    const literal = e.content && !/^\{[^}]*\}$/.test(e.content) && xs.every((y) => words.some(([, w]) => swapped(w) === y));
+    return { swapped, first, literal };
+  };
+  // which prop a text's words are, as textOf draws them, said on the text (data-words-of, the code prop's name), where
+  // another string prop holds the same words by default (a field's value and its suffix, both Label): there the words
+  // alone do not say which, and a reading took the design's word for it. None where the words are the text's own, or
+  // no prop it draws shares its words. Where it cannot be said (a choice by variant in PHP, words a pointer state
+  // changes), a gap: the reading binds those by the design's word
+  const tiedGap = (id) => { const g = `${partName(id)}'s words are one of two props of the same words, and the markup cannot say which here: a reading binds them by the design's word`; if (!gaps.includes(g)) gaps.push(g); return []; };
+  const tied = (y) => typeof y.p.default === 'string' && props.some((z) => z !== y && z.type === 'string' && z.p.default === y.p.default);
+  const wordsFrom = (id, e, words = []) => {
+    const bound = boundOf(id, e, words);
+    if (!bound) return [];
+    const { swapped, first, literal } = bound;
+    if (![...(literal ? [] : [first]), ...words.map(([, w]) => swapped(w)).filter(Boolean)].some(tied)) return [];
+    let code = literal ? 'null' : lang.str(first.name), nested = false;
+    for (const [when, w] of words) { const y = swapped(w), t = (y || !/^\{.*\}$/.test(w)) && testOf(when); if (!t) continue; const say = y ? lang.str(y.name) : 'null'; if (say === code) continue; code = t === 'true' ? say : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${say} : ${nested ? `(${code})` : code}`; nested = true; }
+    if (code === 'null') return [];
+    return nested ? (lang.php ? tiedGap(id) : [['data-words-of', { code }]]) : [['data-words-of', { lit: first.name }]];
+  };
   const textOf = (id, e, words = []) => {
     // words a pointer state draws (a field's "Search" at focus) where the markup cannot hold them beside the rest's
     // (pointerWordsOf: a placed component's text, an input, a state with no pseudo-class): a gap, never a silent drop
     // (and words that change at a hover or a focus change what the control is called there: said, for frontend-build)
     if (spoken.has(id)) { const at = [...spoken.get(id).at.keys()].filter((v) => /hover|focus/.test(pseudoClasses(settings)[v] || '')); const g = `${partName(id)}'s words change at ${at.join(' and ')}, and its accessible name with them: frontend-build's to judge`; if (at.length && !gaps.includes(g)) gaps.push(g); }
     if ((parts.get(id) || {}).pointerWords && !spoken.has(id)) gaps.push(`${partName(id)}'s words change at a pointer state: frontend-build's to add, or the design's to drop`);
-    // one text two string props set (a placeholder, and the value a variant shows instead): the one no variant swaps in,
-    // and each variant's own where it is drawn
-    const xs = props.filter((y) => y.type === 'string' && !y.input && (y.p.sets || []).includes(id));
-    if (xs.length) {
-      const swapped = (w) => xs.find((y) => `{${y.key}}` === w);
-      const first = xs.find((y) => `{${y.key}}` === e.content) || xs.find((y) => !words.some(([, w]) => swapped(w) === y)) || xs[0];
-      // (a literal the text holds where every prop setting it is swapped in by a variant, a date field's "Select a
-      // date", is drawn as it stands where none is)
-      const literal = e.content && !/^\{[^}]*\}$/.test(e.content) && xs.every((y) => words.some(([, w]) => swapped(w) === y));
+    const bound = boundOf(id, e, words);
+    if (bound) {
+      const { swapped, first, literal } = bound;
       let code = literal ? lang.str(e.content) : ref(first.name);
       let nested = false;
       // (and words of its own a variant gives it, a status label's "Incomplete" beside the props' words: a literal stays
@@ -978,7 +1025,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       const cuts = !ws && !para && runCuts(c, id, settings), words = !ws ? textOf(id, e, part.words) : null;
       if ((!cuts || !(words && words.lit === e.content)) && runsUncarried(c, id, settings)) { const g = `${partName(id)}'s colour runs are drawn only on the design's own words, and these are not (a prop's, or a state's): drawn in its one colour, frontend-build's to colour`; if (!gaps.includes(g)) gaps.push(g); }
       if (cuts && words && words.lit === e.content) { out = { tag, attrs: hook(id), joined: true, children: cuts.slice(1).map((end, i) => ({ tag: 'span', attrs: [['data-run', { lit: String(i) }]], children: [{ lit: e.content.slice(cuts[i], end) }] })) }; return when ? { when, node: out } : out; }
-      out = { tag, attrs: hook(id), children: !ws ? [para ? { paragraphs: words } : words] : [['rest', part.words], ...[...ws.at].map(([v, w]) => [v, [...part.words, ...w]])].map(([v, w]) => ({ tag: 'span', attrs: [['data-words', { lit: v }], ...(v !== 'rest' ? [['hidden', { lit: true }]] : [])], children: [wordsOf(w)] })) };
+      out = { tag, attrs: [...hook(id), ...(!ws ? wordsFrom(id, e, part.words) : wordsFrom(id, e, part.words).length ? tiedGap(id) : [])], children: !ws ? [para ? { paragraphs: words } : words] : [['rest', part.words], ...[...ws.at].map(([v, w]) => [v, [...part.words, ...w]])].map(([v, w]) => ({ tag: 'span', attrs: [['data-words', { lit: v }], ...(v !== 'rest' ? [['hidden', { lit: true }]] : [])], children: [wordsOf(w)] })) };
       // (each state's but the rest's hidden, which the sheet shows at its state: without the sheet, the rest's words alone)
     } else {
       // (another library's instance drawn open: its glyphs boxes of their size and colour, no path data being recorded)

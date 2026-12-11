@@ -470,6 +470,30 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
   const based = { ...host, props: { open: { type: 'boolean', default: false } }, anatomy: b, variants: [{ when: { open: true }, set: { 'cell.kind': 'container', 'cell.component': null } }] };
   const bo = openForeign(based, { ...hostLib, Host: based }), bs = bo.variants[0].set || {};
   ok('…and one in the base is opened in the variant that detaches its held instance, kept elsewhere', bo.anatomy['cell/slot'].kind === 'instance' && bs['cell/slot.kind'] === 'container' && bs['cell/slot.foreign'] === true, JSON.stringify(bs)); }
+// 2026-12-11: a field's value and its suffix, two string props both Label: the reading could tell which one a text's
+// words are only by the design's sets (design-bound-text); the markup says it on the text (data-words-of), as a variant
+// swaps another prop's words in, and says none where the words are the text's own
+{ const field = { contract: 1, component: 'Field', props: { value: { type: 'string', default: 'Label', figma: 'Value', sets: ['value'] }, suffix: { type: 'string', default: 'Label', figma: 'Suffix', sets: ['suffix'] }, hint: { type: 'string', default: 'Label', figma: 'Hint', sets: ['note'] }, title: { type: 'string', default: 'Title', figma: 'Title', sets: ['head'] }, filled: { type: 'boolean', default: false, figma: 'Filled' } },
+    anatomy: { root: { kind: 'container' }, value: { kind: 'text', parent: 'root', order: 0, content: '{value}' }, suffix: { kind: 'text', parent: 'root', order: 1, content: '{suffix}' }, own: { kind: 'text', parent: 'root', order: 2, content: 'Own words' }, head: { kind: 'text', parent: 'root', order: 4, content: '{title}' }, note: { kind: 'text', parent: 'root', order: 3, content: 'Pick one' } },
+    variants: [{ when: { filled: true }, set: { 'note.content': '{hint}' } }] };
+  const el = toElement(field, 'field', { naming: ELEMENT, library: {} });
+  ok('a text whose words are a prop\'s that another prop shares says which prop (data-words-of), a variant\'s swap where it holds; a text of its own words, or of a prop no other shares, says none',
+    /"data-part": "value", "data-words-of": "value"/.test(el) && /"data-part": "suffix", "data-words-of": "suffix"/.test(el) && /"data-part": "note", "data-words-of": filled \? "hint" : null/.test(el) && !/"data-part": "own", "data-words-of"/.test(el) && !/"data-part": "head", "data-words-of"/.test(el), el);
+  // (a choice by variant PHP cannot write: said a gap)
+  const kb = toSnippet(field, 'field', { naming: KIRBY, library: {} });
+  ok('…in PHP a choice by variant is said a gap, the plain ones written',
+    /Note's words are one of two props of the same words, and the markup cannot say which here/.test(kb) && /data-words-of="suffix"/.test(kb), kb); }
+// 2026-12-11: a placed button's icon, swapped by the holder for Chevron--left, a layer the holder's design names
+// Chevron--left where the button names its part Add (its name unsaid, its id spelling it): the markup said only the
+// glyph, and the reading took the name from the design (design-name-inside-placed). The holder says its design's name
+// on the part; a part named alike, or unnamed on both sides, says none
+{ const btn = { contract: 1, component: 'Btn', props: { swapIcon: { type: 'instance', figma: 'Swap icon', swaps: ['content/add'] } },
+    anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root', order: 0 }, 'content/add': { kind: 'instance', parent: 'content', order: 0, component: 'Add', swappedBy: 'swapIcon' }, spacer: { kind: 'container', parent: 'root', order: 1 } }, variants: [], folder: 'btn' };
+  const tab = { contract: 1, component: 'Tab', props: {}, anatomy: { root: { kind: 'container' }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Btn', with: { 'Swap icon': 'Chevron--left' } },
+    'btn/content': { kind: 'container', parent: 'btn', order: 0 }, 'btn/content/chevronLeft': { kind: 'instance', parent: 'btn/content', order: 0, component: 'Chevron--left', name: 'Chevron--left' }, 'btn/spacer': { kind: 'container', parent: 'btn', order: 1 } }, variants: [], folder: 'tab' };
+  const el = toElement(tab, 'tab', { naming: ELEMENT, library: { Btn: btn, Tab: tab } });
+  ok('a holder says its design\'s name on a placed part the design names otherwise (a swapped icon); a part named alike says none',
+    /"add": \{[^}]*"data-figma-name": "Chevron--left"/.test(el) && !/"spacer": \{[^}]*data-figma-name/.test(el), el); }
 ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(tone === "error"\) \? "Icon\/alert" : "Icon\/info"/.test(toElement(alert, 'alert', { naming: ELEMENT, library: {} })));
 { const two = { ...alert, props: { tone: { type: 'enum', values: ['info', 'warning', 'error'], default: 'info', figma: 'Tone' } }, variants: [{ when: { tone: 'warning' }, set: { 'icon.component': 'Icon/warn' } }, ...alert.variants] };
   ok('two glyphs variants change nest bracketed (PHP 8 refuses an unbracketed nested choice)', /: \(\(tone === "warning"\) \? "Icon\/warn" : "Icon\/info"\)/.test(toElement(two, 'alert', { naming: ELEMENT, library: {} }))); }
@@ -1427,7 +1451,15 @@ else {
         const off = [];
         for (let i = 0; i < trees.length; i++) {
           const got = await tab.evaluate(`(() => { const s = document.getElementById('stage'); s.innerHTML = ${JSON.stringify(html[i])}; return (${CANON})(s.firstElementChild); })()`);
-          if (got !== trees[i][2]) off.push(`${trees[i][0]} at ${JSON.stringify(trees[i][1])}:\n  web component ${trees[i][2]}\n  snippet       ${got}`);
+          // (the one thing a snippet takes no markup for, which the web component passes into a placed component's
+          // part: the holder's design's name for a layer it swaps in, data-figma-name, a reading hook that draws nothing;
+          // the snippet of the component that places it says that part's own gap instead, so a tree differing only there is
+          // the same where, for each name taken away, one of its components' snippets says that part's gap)
+          const bare = (t) => t.replace(/ data-figma-name="[^"]*"/g, ''), key = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+          const src = fs.readdirSync(dir).filter((f) => new RegExp(`<ds-${f}[\\s>]`).test(trees[i][2])).map((f) => fs.readFileSync(path.join(dir, f, `${f}.php`), 'utf8')).join('\n');
+          const said = new Set([...src.matchAll(/frontend-build: (.+?): drawn here inside .+?, which has no prop for it/g)].map((x) => key(x[1])));
+          const taken = [...trees[i][2].matchAll(/ data-figma-name="([^"]*)"/g)].map((x) => x[1]).filter((x) => !got.includes(`data-figma-name="${x}"`));
+          if (got !== trees[i][2] && !(bare(got) === bare(trees[i][2]) && taken.length && taken.every((x) => said.has(key(x))))) off.push(`${trees[i][0]} at ${JSON.stringify(trees[i][1])}:\n  web component ${trees[i][2]}\n  snippet       ${got}`);
         }
         ok(`each Kirby snippet renders its web component's tree, element for element, attribute for attribute, word for word, at all ${trees.length} combinations`, trees.length > 0 && off.length === 0, off.slice(0, 3).join('\n'));
       } finally { fs.rmSync(dir, { recursive: true, force: true }); }

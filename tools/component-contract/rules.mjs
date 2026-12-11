@@ -693,7 +693,7 @@ export function gradientFromCss(g, box) {
   // not one, and the layer is left unread rather than drawn wrong
   if (!g || g.stops.length < 2 || g.stops.some((st) => !st.colour)) return null;
   // a position in anything but one percentage (a length, calc(), a second position) is not placed on a guess
-  if (g.stops.some((st) => !/^(-?[\d.]+%)?$/.test(st.raw.replace(COLOUR, '').trim()))) return null;
+  if (g.stops.some((st) => !STOP.test(st.raw.replace(COLOUR, '').trim()))) return null;
   let a, b;
   if (typeof g.angle === 'string') {
     const w = g.angle.replace(/^to\s+/, '').split(/\s+/);
@@ -762,7 +762,7 @@ export function lengthPx(v, remPx) {
   if (!m || (m[2] === 'rem' && !(typeof remPx === 'number' && remPx > 0))) return null;
   return +m[1] * (m[2] === 'rem' ? remPx : 1);
 }
-const BARE = new RegExp(`^${NUMBER}$`), DIMENSION = new RegExp(`^${NUMBER}[a-z%]+$`);
+const BARE = new RegExp(`^${NUMBER}$`), DIMENSION = new RegExp(`^${NUMBER}[a-z%]+$`), STOP = new RegExp(`^(${NUMBER}%)?$`);
 const LENGTH = new RegExp(`^(${NUMBER}(px|rem|em)|0|var\\(--[\\w-]+\\)|calc\\(.+\\))$`);
 const word = (v) => (v == null ? '' : String(v).trim());
 const grows = (flex, grow) => {

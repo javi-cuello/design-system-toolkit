@@ -789,9 +789,11 @@ export function codeStyled(t, named, styles, opts = {}) {
 
 /* Whether a layer's name in the reading is the design's rather than the markup's (nameInside with the design's names
    against without), inside a placed component: one only the design gives, or the markup's own the design drops. Outside
-   one, a name the mapping places is declared (nameInside), never borrowed. */
+   one, a name the mapping places is declared (nameInside), never borrowed. A name unsaid is the one its id spells back
+   (keepsName, as derive leaves it unsaid): the design's none and the markup's Top spacer at topSpacer are one name. */
 export function nameBorrowed(inside, id, markup, names) {
-  return !!inside && (nameInside(inside, id, markup, names) ?? null) !== (nameInside(inside, id, markup, null) ?? null);
+  const said = (n) => (n == null || !keepsName(n, id) ? null : n);
+  return !!inside && said(nameInside(inside, id, markup, names)) !== said(nameInside(inside, id, markup, null));
 }
 
 /* derive's ownInsides on a reading, tagging what the design's colours decide: a colour on a placed icon kept only where
@@ -1243,7 +1245,7 @@ export function cornerOf(css, w, h) {
    the page runs the one rule. Tested by test-from-code.mjs. */
 export function cornersOf(cs, w, h, corner) {
   // (all four corners one percentage, 50 or more: CSS's ellipse, said beside the radius for drawnShape)
-  const ellipse = cs.every((c) => c === cs[0]) && /^[\d.]+%$/.test(String(cs[0]).trim()) && parseFloat(cs[0]) >= 50 ? { ellipse: true } : {};
+  const ellipse = cs.every((c) => c === cs[0]) && /^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?%$/.test(String(cs[0]).trim()) && parseFloat(cs[0]) >= 50 ? { ellipse: true } : {};
   if (cs.every((c) => c === cs[0])) return parseFloat(cs[0]) ? { ...corner(cs[0], w, h), ...ellipse } : {};
   return { radius: cs.map((c) => { const k = corner(c, w, h); return k.full ? k : k.radius; }), ...ellipse };
 }
@@ -1939,13 +1941,17 @@ export function glyphSwaps(fc, w, glyphs = [], inLayers = []) {
    an ellipse; an empty box with no auto layout where it has another shape, not an icon (a divider, a swatch:
    to-markup writes a shape as an empty element, which draws as a box). Tested by test-from-code.mjs. */
 /* The prop a read text binds to: one whose words it holds; of two holding the same words (a value's and a suffix's
-   "Label"), the one the design sets this layer with: the design prop the mapping joins to it (`joined`, design key to
+   "Label"), the one the markup says (`said`, its data-words-of), else the one the design sets this layer with: the design prop the mapping joins to it (`joined`, design key to
    its code prop), else of the same name. Tested by test-from-code.mjs. */
-export function boundText(content, id, props, args, design, joined = {}) {
+export function boundText(content, id, props, args, design, joined = {}, said = null) {
   // (its words as a browser lays them out: white space collapsed, none at a line's ends (CSS Text 3, 4.1.1 and 4.1.2), so a
   // value ending in a space, a body text's "… aliqua. ", is the text that reads "… aliqua.")
   const laid = (w) => (typeof w === 'string' ? w.replace(/\s+/g, ' ').trim() : w);
   const hits = Object.entries(props).filter(([, q]) => q.type === 'string' && laid(args[q.code] ?? q.sample) === laid(content));
+  // (the prop the markup says the words are, data-words-of, to-markup's: that one where its words are these, the code's
+  // own word over any guess)
+  const own = said != null && hits.find(([, q]) => q.code === said);
+  if (own) return own[0];
   // (effectiveProps' shapes: a drivable prop's code name; a text's { code, fixed }; one no code prop joins, { missing },
   // or two could, { ambiguous })
   const codeOf = (k) => { const j = joined[k]; return typeof j === 'string' ? j : j && typeof j === 'object' && (j.code || j.arg) ? j.code || j.arg : j && (j.missing || j.ambiguous) ? null : k; };
@@ -4130,7 +4136,7 @@ export function outOfFlowIn(up, layoutOf = (u) => u.layout, mainOf = () => null)
 export function unturn(root) {
   const endless = (root.ownerDocument || root).getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations === Infinity && a.playState !== 'idle');
   for (const a of endless) a.cancel();
-  const deg = (v) => { const m = /^(?:z\s+|0\s+0\s+1\s+)?(-?[\d.]+(?:e-?\d+)?)(deg|turn|rad|grad)$/.exec(String(v || '').trim()); return m ? +m[1] * { deg: 1, turn: 360, rad: 180 / Math.PI, grad: 0.9 }[m[2]] : 0; };
+  const deg = (v) => { const m = /^(?:z\s+|0\s+0\s+1\s+)?(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(deg|turn|rad|grad)$/.exec(String(v || '').trim()); return m ? +m[1] * { deg: 1, turn: 360, rad: 180 / Math.PI, grad: 0.9 }[m[2]] : 0; };
   const turned = new Map(), mirrors = new Map(), back = [];
   for (const n of [root, ...root.querySelectorAll('*')]) {
     const s = getComputedStyle(n), r = deg(s.rotate);
@@ -4641,7 +4647,7 @@ async function main() {
           // (at a pointer state that sets modes, as its computed values say them, read on the element the sheet writes
           // them on, its attributes' modes, the host's included, the ones it starts from: stateModes)
           const modes = atState && id in stateKeys.expect ? atState(n, attrModes, stateKeys.expect[id]) : attrModes;
-          const e = { id, kind, ...(parent != null && { parent, order }), ...placedBy(n, parent), ...(figmaName && { name: figmaName }), ...(nameBorrowed && { nameBorrowed }), ...(nameMapped && { nameMapped }), ...(n.getAttribute('aria-hidden') === 'true' && { unspoken: true }), ...(+s.opacity < 1 && { opacity: +(+s.opacity).toFixed(3) }), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(filled && { content: `{${filled[1]}}` }), ...(fills && { content: `{${fills}}` }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }) };
+          const e = { id, kind, ...(parent != null && { parent, order }), ...placedBy(n, parent), ...(figmaName && { name: figmaName }), ...(nameBorrowed && { nameBorrowed: { inside, at: n.getAttribute('data-figma-id'), markup: n.getAttribute('data-figma-name') } }), ...(nameMapped && { nameMapped }), ...(!inside && n.hasAttribute('data-words-of') && { wordsOf: n.getAttribute('data-words-of') }), ...(n.getAttribute('aria-hidden') === 'true' && { unspoken: true }), ...(+s.opacity < 1 && { opacity: +(+s.opacity).toFixed(3) }), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(filled && { content: `{${filled[1]}}` }), ...(fills && { content: `{${fills}}` }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }) };
           // another library's instance the markup drew open (to-markup's data-component, data-key, data-with): its component,
           // its key and the props it is given, read back as the instance it is (foreignAsInstance)
           if (n.getAttribute('data-component')) { e.foreign = n.getAttribute('data-component'); if (n.getAttribute('data-key')) e.foreignKey = n.getAttribute('data-key'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.foreignWith = w; } catch { /* none said */ } }
@@ -4776,7 +4782,7 @@ async function main() {
             // an arc drawn as a mask (css.mjs): a conic sweep from the top, back to Figma's angle from the x axis, and a
             // radial cut's ratio as its inner radius
             { const m = String(s.maskImage || s.webkitMaskImage || '').replace(/rgba?\([^)]*\)/g, 'C');
-              const c = m.match(/conic-gradient\((?:from (-?[\d.]+)deg,\s*)?C (-?[\d.]+)deg/);
+              const c = m.match(/conic-gradient\((?:from (-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)deg,\s*)?C (-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)deg/);
               if (c) { const turn = (a) => +((((a % 360) + 360) % 360).toFixed(2)), from = +(c[1] || 0), r = m.match(/radial-gradient\([^,]*,\s*C ([\d.]+)%/);
                 e.arc = { start: turn(from - 90), end: +(turn(from - 90) + +c[2]).toFixed(2), inner: r ? +(+r[1] / 100).toFixed(4) : 0 }; } }
             // a vector's own outline drawn as the box's clip (css.mjs, rules.mjs pathsToCss), read back below as its paths
@@ -5243,8 +5249,9 @@ async function main() {
       // (each part read, by id: where a text sits, for placedEcho)
       const partsRead = Object.fromEntries(raw.map((e) => [e.id, e]));
       for (const e of raw) {
-        const { id, under: u, nameBorrowed, nameMapped, unspoken, ellipse, ...x } = e;
-        if (nameBorrowed) A.add('design-name-inside-placed', `anatomy.${id}.name`);
+        const { id, under: u, nameBorrowed: borrowed, nameMapped, unspoken, ellipse, wordsOf: wordsSaid, ...x } = e;
+        // (the page says a name differs; a name unsaid and the one its id spells back are one: nameBorrowed)
+        if (borrowed && nameBorrowed(borrowed.inside, borrowed.at, borrowed.markup, { [borrowed.at]: x.name ?? null })) A.add('design-name-inside-placed', `anatomy.${id}.name`);
         if (nameMapped) declared.add('mapped-layer-names');
         under = u;
         // where a governed mapping gives the design's layer, a part the code draws the same way is built as the
@@ -5547,7 +5554,7 @@ async function main() {
         }
         // (two props holding the same words, a value's and a suffix's "Label": the one the design has set this layer first)
         // (inside a placed instance, words a code prop no design prop joins passes down are the words drawn: placedEcho)
-        if (x.kind === 'text') { const k = boundText(x.content, id, props, args, figmaContract, joinedProps); if (k && placedEcho(id, k, props, partsRead, figmaContract, joinedProps)) A.add('placed-words-echo', `anatomy.${id}.content`); else { if (k && figmaContract && k !== boundText(x.content, id, props, args, null, joinedProps)) A.add('design-bound-text', `anatomy.${id}.content`); if (k) x.content = `{${k}}`; } }
+        if (x.kind === 'text') { const k = boundText(x.content, id, props, args, figmaContract, joinedProps, wordsSaid); if (k && placedEcho(id, k, props, partsRead, figmaContract, joinedProps)) A.add('placed-words-echo', `anatomy.${id}.content`); else { if (k && figmaContract && k !== boundText(x.content, id, props, args, null, joinedProps, wordsSaid)) A.add('design-bound-text', `anatomy.${id}.content`); if (k) x.content = `{${k}}`; } }
         // (and the collections its tokens were read from, where the build writes them per collection: heldBy)
         heldOn(id, x, heldAt);
         anatomy[id] = x;

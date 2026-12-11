@@ -36,7 +36,8 @@ const UNSAID = [['font-style', 'normal'], ['letter-spacing', 'normal'], ['text-t
 
 // (whole: a design length holds six decimals, so its rem ten; rounded shorter, the sheet said another number than the
 // design's, and a reader keeping two px decimals read 127.405167 written 7.9628rem as 127.40. Tested by test-to-code.mjs)
-// (written out, never in exponent form, which the readers' own length patterns do not take: 0.00001 is 0.000000625rem)
+// (written out, never in exponent form; Chrome hands a reader a small one back in exponent form all the same, 6.25e-05rem
+// for 0.0000625rem, which the readers take: rules.mjs NUMBER)
 export const rem = (n) => `${(n / 16).toFixed(10).replace(/\.?0+$/, '').replace(/^-0$/, '0')}rem`;
 /* Whether a stroke's width is a number Chrome draws otherwise as an outline or a border, which it snaps to whole px (a
    1.4933 outline painted and computed 1px, measured 2026-11-28), than as a shadow's spread, which it paints as written. */

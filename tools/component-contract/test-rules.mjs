@@ -45,6 +45,10 @@ ok('a 100% height in a flex parent with no height of its own is auto, so hugs, a
 // covers from-code: css-flex-basis-shrink
 ok('a basis written as a token, a calc() or zero: the token or calc() is the size, zero is none',
   size('width', { flex: '0 var(--size-6)' }, row) === 'var(--size-6)' && size('width', { flex: '0 0 calc(8px * 2)' }, row) === 'calc(8px * 2)' && size('width', { flex: '0 0 0px' }, row) === 'hug');
+// 2026-12-11: Chrome serialises a written 0.0000625rem (a Figma frame 0.001 wide) as 6.25e-05rem, a number CSS Syntax 3
+// §4.3.12 accepts; read as no length, it hugged, and design-size took the design's 0.001
+ok('a length the browser serialises in scientific notation (6.25e-05rem, 1E3px, as a basis too) is that length, never a hug',
+  size('width', { 'inline-size': '6.25e-05rem' }, row) === '6.25e-05rem' && size('height', { 'block-size': '1E3px' }, column) === '1E3px' && size('width', { flex: '0 0 6.25e-05rem' }, row) === '6.25e-05rem');
 // covers from-code: css-percent-size
 ok('across a flex row with no height, any percentage height is auto and stops the stretch', size('height', { height: '50%' }, row) === 'hug');
 // covers from-code: size-hug size-fixed

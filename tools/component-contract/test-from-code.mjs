@@ -1759,6 +1759,10 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     && boundText('Other', 'field/suffix', props, {}, design, joined) === undefined
     && boundText('Label', 'message/label', { label: { type: 'string', code: 'label', sample: 'Label' } }, {}, { props: { label: { sets: ['texts/label'] } } }) === undefined
     && boundText('Label', 'message/label', { label: { type: 'string', code: 'label', sample: 'Label' } }, {}, null) === 'label');
+  // 2026-12-11: the prop the markup says the words are (to-markup's data-words-of) binds them, no design asked
+  ok('a text two props share words with binds to the one its markup says, with no design; a said prop whose words are not these binds by the rest',
+    boundText('Label', 'field/suffix', props, {}, null, {}, 'unit') === 'unit' && boundText('Label', 'field/value', props, {}, null, {}, 'selectedDate') === 'selectedDate'
+    && boundText('Label', 'field/suffix', props, { unit: 'kg' }, null, {}, 'unit') === 'selectedDate');
   // a design prop two code props could do the job of is joined to neither, so its own key names no code prop: the
   // design setting it elsewhere says nothing of the code's prop of that name
   const one = { suffix: { type: 'string', code: 'suffix', sample: 'Label' } }, sets = { props: { suffix: { sets: ['field/value'] } } };
@@ -2839,9 +2843,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
     put(path.join(comps, 'fold', 'contract.json'), { contract: 1, component: 'Fold', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['bar'] }, showType: { type: 'boolean', default: true, figma: 'type', shows: ['chevron'] }, title_2: { type: 'boolean', default: true, figma: 'Title', shows: ['chevron'] }, type: { type: 'enum', values: ['plain', 'loud'], default: 'plain', axis: true, figmaValues: ['Plain', 'Loud'], figma: 'Type' } },
       anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 16, background: '#000000' }, bar: { kind: 'container', parent: 'root', order: 0, width: 8, height: 16, background: '#00ff00' },
-        chevron: { kind: 'container', parent: 'root', order: 1, width: 16, height: 16 }, dot: { kind: 'container', parent: 'root', order: 2, width: 14.666667, height: 13.333333, background: '#0000ff' }, 'chevron/vector': { kind: 'graphic', parent: 'chevron', order: 0, width: 10, height: 5.7, absolute: { x: 3, y: 5.3 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' } },
+        chevron: { kind: 'container', parent: 'root', order: 1, width: 16, height: 16 }, dot: { kind: 'container', parent: 'root', order: 2, width: 14.666667, height: 13.333333, background: '#0000ff' }, speck: { kind: 'container', parent: 'root', order: 3, width: 0.001, height: 16 }, 'chevron/vector': { kind: 'graphic', parent: 'chevron', order: 0, width: 10, height: 5.7, absolute: { x: 3, y: 5.3 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' } },
       variants: [{ when: { type: 'loud' }, set: { 'root.background': '#ff0000' } }] });
-    put(path.join(comps, 'fold', 'figma.json'), { name: 'Fold', id: '1:1', page: 'P', description: '', props: { 'Title#1:0': { type: 'BOOLEAN', default: true }, 'type#2:0': { type: 'BOOLEAN', default: true }, 'Title#3:0': { type: 'BOOLEAN', default: true }, Type: { type: 'VARIANT', values: ['Plain', 'Loud'], default: 'Plain' } }, key: 'k1', default: { name: 'Type=Plain', type: 'COMPONENT', w: 40, h: 16, sizing: 'FIXED/FIXED', children: [{ name: 'Bar', type: 'FRAME', w: 8, h: 16 }, { name: 'Chevron', type: 'FRAME', w: 16, h: 16, children: [{ name: 'Vector', type: 'VECTOR', w: 10, h: 5.7 }] }, { name: 'Dot', type: 'FRAME', w: 14.666667, h: 13.333333 }] }, variants: [{ name: 'Type=Plain' }, { name: 'Type=Loud' }] });
+    put(path.join(comps, 'fold', 'figma.json'), { name: 'Fold', id: '1:1', page: 'P', description: '', props: { 'Title#1:0': { type: 'BOOLEAN', default: true }, 'type#2:0': { type: 'BOOLEAN', default: true }, 'Title#3:0': { type: 'BOOLEAN', default: true }, Type: { type: 'VARIANT', values: ['Plain', 'Loud'], default: 'Plain' } }, key: 'k1', default: { name: 'Type=Plain', type: 'COMPONENT', w: 40, h: 16, sizing: 'FIXED/FIXED', children: [{ name: 'Bar', type: 'FRAME', w: 8, h: 16 }, { name: 'Chevron', type: 'FRAME', w: 16, h: 16, children: [{ name: 'Vector', type: 'VECTOR', w: 10, h: 5.7 }] }, { name: 'Dot', type: 'FRAME', w: 14.666667, h: 13.333333 }, { name: 'Speck', type: 'FRAME', w: 0.001, h: 16 }] }, variants: [{ name: 'Type=Plain' }, { name: 'Type=Loud' }] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to key a renamed prop and size a shared graphic in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'fold', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
@@ -2860,6 +2864,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const dot = j && j.asFigma.anatomy.dot;
       ok('the self leg keeps a written size as Chrome serves it (14.666672 of 0.916667rem), never the design\'s 14.666667 in its place: nothing assisted by design-size',
         !!dot && dot.width === 14.666672 && dot.height === 13.333328 && !(j.assisted || {})['design-size'], JSON.stringify([dot, j && j.assisted]));
+      // 2026-12-11: a Figma frame 0.001 wide, written 0.0000625rem, which Chrome serialises 6.25e-05rem
+      const speck = j && j.asFigma.anatomy.speck;
+      ok('the self leg reads a frame 0.001 wide, its length serialised in scientific notation (6.25e-05rem), as that width: nothing assisted by design-size',
+        !!speck && speck.width === 0.001 && speck.height === 16 && !(j.assisted || {})['design-size'], JSON.stringify([speck, j && j.assisted]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
@@ -3964,7 +3972,13 @@ ok('roundedFrom: a two-decimal length within half a hundredth of the design\'s i
   ok('a mapped layer outside a placed component whose markup names it not takes the design\'s name for it, never borrowed',
     nameInside(null, 'container/showSideActionButton', null, { 'container/showSideActionButton': 'Button' }) === 'Button'
     && !nameBorrowed(null, 'container/showSideActionButton', null, { 'container/showSideActionButton': 'Button' })
-    && nameInside(null, 'x', 'Own', { x: 'Button' }) === 'Own' && nameInside(null, 'x', null, null) === null && nameBorrowed('chip', 'chip/label', null, { 'chip/label': 'Label' })); }
+    && nameInside(null, 'x', 'Own', { x: 'Button' }) === 'Own' && nameInside(null, 'x', null, null) === null && nameBorrowed('chip', 'chip/label', null, { 'chip/label': 'Caption' }));
+  // 2026-12-11: a placed menu item's Top spacer, which the holder's design leaves unnamed because its id spells it back
+  // (menuListItem_5/topSpacer), and the item's own markup names Top spacer: one name said two ways, never borrowed
+  ok('a name inside a placed component the design leaves unsaid, its id spelling it back, and the markup says as so spelled is the same name, never borrowed; one the design gives otherwise still is',
+    !nameBorrowed('item', 'item/topSpacer', 'Top spacer', { 'item/topSpacer': null }) && !nameBorrowed('item_5', 'item_5/topSpacer', 'Top spacer', {})
+    && nameBorrowed('item', 'item/topSpacer', 'Top spacer', { 'item/topSpacer': 'Gap' }) && nameBorrowed('item', 'item/icon', null, { 'item/icon': 'Chevron--left' })
+    && nameBorrowed('item', 'item/topSpacer', 'Spacer', { 'item/topSpacer': null })); }
 
 // the room the root is read in is the design's width: a root at that width, or filling it, reads the design's number
 ok('roomTaken: a root at the room\'s width, or a fill whose canvas is the room, took it from the design; another width did not',
@@ -3982,7 +3996,7 @@ ok('rootSaysWidth: …a custom property is its own only where it resolves to a l
 ok('rootSaysWidth: …a var() inside a calc() is resolved by no one, so the width is the room\'s, whatever is handed in',
   !rootSaysWidth({ width: 'calc(var(--pct))' }) && !rootSaysWidth({ width: 'calc(var(--pct))' }, '360px') && !rootSaysWidth({ width: 'calc(var(--a) + 8px)' }) && rootSaysWidth({ width: 'calc(2rem + 8px)' }));
 ok('nameBorrowed: a name only the design gives, or a markup name the design drops, is borrowed; the markup\'s own kept is not',
-  nameBorrowed('chip', 'chip/label', null, { 'chip/label': 'Label' }) && nameBorrowed('chip', 'chip/label', 'Own', { 'chip/label': null })
+  nameBorrowed('chip', 'chip/label', null, { 'chip/label': 'Caption' }) && nameBorrowed('chip', 'chip/label', 'Own', { 'chip/label': null })
   && !nameBorrowed(null, 'label', 'Own', { label: 'Label' }) && !nameBorrowed('chip', 'chip/label', null, { 'chip/label': null }));
 { // (a card kept whole, holding an icon the code colours as the card's main colours its glyph)
   const mains = byComponentName([{ contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon' }, 'icon/glyph': { kind: 'graphic', parent: 'icon', background: 'C/a' } }, variants: [] }]);
@@ -4605,6 +4619,10 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
 {
   // covers from-code: layer-blur
   ok('a filter of one blur() is a layer blur at twice its length', JSON.stringify(blurLayers('blur(5px)', 'none')) === JSON.stringify([{ type: 'LAYER_BLUR', blur: 10 }]));
+  // 2026-12-11: Chrome serialises a small length in scientific notation (rules.mjs NUMBER); read as that length, never
+  // its exponent's digits (a global -?[\d.]+px took 6.25e-05px as -05px)
+  ok('a blur and a ring\'s lengths written in scientific notation are those lengths', JSON.stringify(blurLayers('blur(2.5e-05px)', 'none')) === JSON.stringify([{ type: 'LAYER_BLUR', blur: 0.0001 }])
+    && (await import('./from-code.mjs')).shadowOnlyRings('rgb(0, 0, 0) 0px 0px 0px 6.25e-05px inset') && !(await import('./from-code.mjs')).shadowOnlyRings('rgb(0, 0, 0) 0px 0px 6.25e-05px 1px inset'));
   // covers from-code: background-blur
   ok('a backdrop-filter of one blur() is a background blur at twice its length', JSON.stringify(blurLayers('none', 'blur(42.5px)')) === JSON.stringify([{ type: 'BACKGROUND_BLUR', blur: 85 }]));
   ok('…a filter that is more than one blur() is no blur the design has', blurLayers('blur(5px) brightness(2)', null).length === 0 && blurLayers(undefined, '').length === 0);
