@@ -2147,15 +2147,43 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('…and a stretch auto layout places says nothing: capped alike, kept', sameDrawnSmoothing(node(0.5, { layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', constraints: { horizontal: 'STRETCH', vertical: 'STRETCH' }, parent: { layoutMode: 'HORIZONTAL' } }), node(0.6)));
 }
 // one part the design names differently across variants (an icon wrapper called `<Icon>` at one type, `❖ Icon (Beta)` at
-// another: the same component, at the same place) is one part, its name set per variant, so a reader compares one part;
-// two of one component the design draws side by side in some variant stay two
+// another: the same component, at the same place) is one part where a property of the component names both, its name
+// set per variant, so a reader compares one part; with none naming both, Figma's own match across variants is by name,
+// so they stay two parts, said; two of one component the design draws side by side in some variant stay two
 {
   const glyph = (k, n) => ({ name: n, type: 'INSTANCE', instanceOf: n, instanceOfKey: k, sizing: 'FIXED/FIXED', w: 16, h: 16 });
   const wrap = (name, inner) => ({ name, type: 'INSTANCE', instanceOf: 'Icon', instanceOfKey: 'k-icon', props: { Size: 'm' }, sizing: 'HUG/HUG', layout: 'HORIZONTAL', children: [inner] });
   const label = { name: 'Label', type: 'TEXT', text: 'Hi', sizing: 'HUG/HUG' };
   const v = (type, kids) => ({ name: `Type=${type}`, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Row', type: 'FRAME', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: kids }] });
-  const one = derive({ name: 'Message', props: { Type: ['info', 'error', 'success'], 'Label text': 'TEXT' }, links: { 'Label text': { kind: 'characters', layers: [['Row', 'Label']] } },
+  const iconSwap = { 'Icon swap': { kind: 'mainComponent', layers: [['Row', '<Icon>'], ['Row', '❖ Icon (Beta)'], ['Row', '❖ Icon – Core (Beta)']] } };
+  const message = (links) => ({ name: 'Message', props: { Type: ['info', 'error', 'success'], 'Label text': 'TEXT', 'Icon swap': 'INSTANCE_SWAP' }, links: { 'Label text': { kind: 'characters', layers: [['Row', 'Label']] }, ...links },
     variants: [v('info', [wrap('<Icon>', glyph('k-i', 'Info')), label]), v('error', [wrap('❖ Icon (Beta)', glyph('k-e', 'Error')), label]), v('success', [wrap('❖ Icon – Core (Beta)', glyph('k-s', 'Success')), label])] });
+  const one = derive(message(iconSwap));
+  const warned = [], warn = console.warn;
+  console.warn = (l) => warned.push(String(l));
+  let bare;
+  try { bare = derive({ ...message({}), name: 'Bare message' }); } finally { console.warn = warn; }
+  const bareIds = Object.keys(bare.anatomy).concat(...bare.variants.map((x) => Object.keys(x.add || {})));
+  const bareBridge = bridge({ ...message({}), name: 'Bare message' });
+  ok('…with no property naming both, the names stay parts of their own, said once a pair: Figma matches a layer across variants by its name',
+    ['row/icon', 'row/iconBeta', 'row/iconCoreBeta'].every((id) => bareIds.includes(id)) && Object.values(bareBridge.ids).every((xs) => xs.length === 1)
+    && warned.filter((l) => /^pairing: Bare message's "<Icon>" and "❖ Icon \(Beta\)" .* stay two parts: no instance swap of the component names both/.test(l)).length === 1
+    && warned.filter((l) => l.startsWith('pairing: Bare message')).length === 2, JSON.stringify({ bareIds, warned }));
+  // (review: a swap naming the names in another box states nothing here; nor does a boolean naming both, a role two layers
+  // can share; swaps that differ are said as differing)
+  warned.length = 0;
+  console.warn = (l) => warned.push(String(l));
+  let elsewhere, shown, differ;
+  try {
+    elsewhere = derive(message({ 'Icon swap': { kind: 'mainComponent', layers: [['Other', '<Icon>'], ['Other', '❖ Icon (Beta)'], ['Other', '❖ Icon – Core (Beta)']] } }));
+    shown = derive({ ...message({ 'Show icon': { kind: 'visible', layers: [['Row', '<Icon>'], ['Row', '❖ Icon (Beta)'], ['Row', '❖ Icon – Core (Beta)']] } }), name: 'Shown message' });
+    differ = derive({ ...message({ ...iconSwap, 'Other swap': { kind: 'mainComponent', layers: [['Row', '<Icon>']] } }), name: 'Differ message' });
+  } finally { console.warn = warn; }
+  const idsOf = (c) => Object.keys(c.anatomy).concat(...c.variants.map((x) => Object.keys(x.add || {})));
+  ok('…a swap naming those names in another box does not pair them here, nor a boolean naming both, nor swaps that differ',
+    [elsewhere, shown, differ].every((c) => idsOf(c).includes('row/iconBeta'))
+    && warned.some((l) => /^pairing: Differ message's "<Icon>" and "❖ Icon \(Beta\)" .* the instance swaps naming them differ/.test(l))
+    && warned.some((l) => /^pairing: Shown message's .* no instance swap of the component names both/.test(l)), JSON.stringify(warned));
   const ids = Object.keys(one.anatomy).concat(...one.variants.map((x) => Object.keys(x.add || {})));
   const err = one.variants.find((x) => x.when.type === 'error') || {};
   // covers derive: variant nested-instance
@@ -2176,7 +2204,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('…and two the component\'s props drive apart (one swap each) stay two',
     !!((driven.variants.find((x) => x.when.type === 'b') || {}).add || {})['row/trail'], JSON.stringify(driven.variants));
   const caption = (name) => ({ ...wrap(name, glyph('k-i', 'Info')), children: [{ name: 'Caption', type: 'TEXT', text: 'Note', sizing: 'HUG/HUG' }] });
-  const linked = derive({ name: 'Linked', props: { Type: ['a', 'b'], 'Caption text': 'TEXT' }, links: { 'Caption text': { kind: 'characters', layers: [['Row', '❖ Icon (Beta)', 'Caption']] } },
+  const linked = derive({ name: 'Linked', props: { Type: ['a', 'b'], 'Caption text': 'TEXT', 'Icon swap': 'INSTANCE_SWAP' }, links: { 'Caption text': { kind: 'characters', layers: [['Row', '❖ Icon (Beta)', 'Caption']] }, ...iconSwap },
     variants: [v('a', [caption('<Icon>'), label]), v('b', [caption('❖ Icon (Beta)'), label])] });
   ok('…and a link naming a layer under the part by the store\'s names reaches it under the one address',
     (linked.props.captionText.sets || []).join() === 'row/icon/caption' && linked.anatomy['row/icon/caption'].content === '{captionText}' && !JSON.stringify(linked.variants).includes('content'), JSON.stringify(linked));
@@ -2201,44 +2229,53 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // it place cannot pair them; one name there taking two ids made one layer two elements, and the mapping refused it)
   const btn = (name) => ({ ...wrap(name, glyph('k-i', 'Info')), instanceOf: 'Icon button', instanceOfKey: 'k-btn' });
   const tf = (when, kids) => ({ ...v(when, kids), name: when });
-  const field = derive({ name: 'Field', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+  const trail = { props: { State: ['enabled', 'error'], Lead: ['False', 'True'], 'Trailing swap': 'INSTANCE_SWAP' }, links: { 'Trailing swap': { kind: 'mainComponent', layers: [['Row', 'trailing-icon'], ['Row', 'trailing-icon-error']] } } };
+  const field = derive({ name: 'Field', ...trail,
     variants: [tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')]),
       tf('State=enabled, Lead=True', [btn('Leading icon'), label, btn('trailing-icon')]), tf('State=error, Lead=True', [btn('Leading icon'), label, btn('trailing-icon-error')])] });
   const fids = [...new Set(Object.keys(field.anatomy).concat(...field.variants.map((x) => Object.keys(x.add || {}))))];
-  const fb = bridge({ name: 'Field', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+  const fb = bridge({ name: 'Field', ...trail,
     variants: [tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')]),
       tf('State=enabled, Lead=True', [btn('Leading icon'), label, btn('trailing-icon')]), tf('State=error, Lead=True', [btn('Leading icon'), label, btn('trailing-icon-error')])] });
   ok('…a part paired where it stands alone is the same part where a namesake component beside it keeps place from pairing it: one id, and each stored layer one element',
     !fids.some((id) => /trailingIconError/.test(id)) && Object.values(fb.ids).every((xs) => xs.length === 1) && !selfCheck(field).length, JSON.stringify({ fids, ids: fb.ids }));
-  const held = derive({ name: 'Held', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+  const held = derive({ name: 'Held', ...trail,
     variants: [tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')]),
       tf('State=error, Lead=True', [{ name: 'trailing-icon', type: 'FRAME', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [] }, label, btn('trailing-icon-error')])] });
-  const hb = bridge({ name: 'Held', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+  const hb = bridge({ name: 'Held', ...trail,
     variants: [tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')]),
       tf('State=error, Lead=True', [{ name: 'trailing-icon', type: 'FRAME', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [] }, label, btn('trailing-icon-error')])] });
   ok('…and where some variant holds the name taken by another layer beside it, the two names stay two parts in every variant, never one in some',
     Object.values(hb.ids).every((xs) => xs.length === 1) && !!held.variants.some((x) => (x.add || {})['row/trailingIconError']), JSON.stringify({ ids: hb.ids, v: held.variants }));
   // (review: the same, the namesake variant first, so only a second round pairs it; a pairing made where an earlier
   // variant's box is readdressed later chains to one part, never two; a refusal under a merge later refused is dropped)
-  const rb = bridge({ name: 'Field', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+  const rb = bridge({ name: 'Field', ...trail,
     variants: [tf('State=error, Lead=True', [btn('Leading icon'), label, btn('trailing-icon-error')]), tf('State=enabled, Lead=True', [btn('Leading icon'), label, btn('trailing-icon')]),
       tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')])] });
+  const nb = bridge({ name: 'Unlinked field', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+    variants: [tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')]),
+      tf('State=enabled, Lead=True', [btn('Leading icon'), label, btn('trailing-icon')]), tf('State=error, Lead=True', [btn('Leading icon'), label, btn('trailing-icon-error')])] });
+  ok('…with no property naming the two, they are two parts in every variant: each stored layer one element',
+    Object.values(nb.ids).every((xs) => xs.length === 1) && nb.ids['Row > trailing-icon-error'].join() === 'row/trailingIconError' && nb.ids['Row > trailing-icon'].join() === 'row/trailingIcon', JSON.stringify(nb.ids));
   ok('…whichever variant comes first', Object.values(rb.ids).every((xs) => xs.length === 1) && rb.ids['Row > trailing-icon-error'].join() === 'row/trailingIcon', JSON.stringify(rb.ids));
   const box = (name, kids) => ({ name, type: 'INSTANCE', instanceOf: 'Box', instanceOfKey: 'k-box', sizing: 'HUG/HUG', layout: 'HORIZONTAL', children: kids });
   const frame = (name) => ({ name, type: 'FRAME', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [] });
   const vs = (kidsOf) => ({ name: 'Chain', props: { V: kidsOf.map((_, i) => String(i)) }, variants: kidsOf.map((kids, i) => ({ ...v(String(i), kids), name: `V=${i}` })) });
-  const cb = bridge(vs([[frame('pad'), box('Box2', [btn('C')])], [box('Box', [btn('A')])], [box('Box', [btn('B')])], [box('Box2', [btn('A')])]]));
+  const swaps = (...groups) => ({ links: Object.fromEntries(groups.map((g, i) => [`Swap ${i}`, { kind: 'mainComponent', layers: g }])) });
+  const cb = bridge({ ...vs([[frame('pad'), box('Box2', [btn('C')])], [box('Box', [btn('A')])], [box('Box', [btn('B')])], [box('Box2', [btn('A')])]]),
+    ...swaps([['Row', 'Box'], ['Row', 'Box2']], [['Row', 'Box', 'A'], ['Row', 'Box', 'B'], ['Row', 'Box2', 'C'], ['Row', 'Box2', 'A']]) });
   ok('…a chain of pairings made through a box readdressed later is one part', cb.ids['Row > Box > A'].join() === cb.ids['Row > Box > B'].join() && Object.values(cb.ids).every((xs) => xs.length === 1), JSON.stringify(cb.ids));
-  const sb = bridge(vs([[box('Wrap', [btn('x')])], [box('Wrap', [btn('y')])], [box('WrapAlt', [btn('y'), frame('x')])], [box('WrapAlt', []), frame('Wrap')]]));
+  const sb = bridge({ ...vs([[box('Wrap', [btn('x')])], [box('Wrap', [btn('y')])], [box('WrapAlt', [btn('y'), frame('x')])], [box('WrapAlt', []), frame('Wrap')]]),
+    ...swaps([['Row', 'Wrap'], ['Row', 'WrapAlt']], [['Row', 'Wrap', 'x'], ['Row', 'Wrap', 'y']]) });
   ok('…and a refusal met under a merge that is refused itself does not outlive it', sb.ids['Row > Wrap > y'].join() === sb.ids['Row > Wrap > x'].join(), JSON.stringify(sb.ids));
   // (pairings that do not settle within the rounds are dropped, each name its own part, and said on stderr, never quietly:
   // the namesake-first field needs two rounds, so one round is too few)
   const { sameParts } = require('./derive.cjs');
   const first = [tf('State=error, Lead=True', [btn('Leading icon'), label, btn('trailing-icon-error')]), tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')])];
-  const warned = [], warn = console.warn;
+  warned.length = 0;
   console.warn = (l) => warned.push(String(l));
   let capped, settled;
-  try { capped = sameParts(first, {}, 'Capped field', 1); settled = sameParts(first, {}, 'Settled field'); } finally { console.warn = warn; }
+  try { capped = sameParts(first, trail.links, 'Capped field', 1); settled = sameParts(first, trail.links, 'Settled field'); } finally { console.warn = warn; }
   const pairedIn = (as) => first.some((t) => JSON.stringify(t, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) && as.has(x) ? { ...x, as: as.get(x) } : x)).includes('"as"'));
   ok('…pairings that do not settle within the rounds are dropped and said, naming the component',
     !pairedIn(capped) && pairedIn(settled) && warned.length === 1 && /^pairing: Capped field's parts .* did not settle in 1 rounds, so none is paired/.test(warned[0]), JSON.stringify(warned));

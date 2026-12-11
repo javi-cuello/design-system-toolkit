@@ -325,24 +325,31 @@ function paths(tree, as = null) {
   return out;
 }
 
-/* One part the design names differently across variants: an instance of one component (its key), the one instance of
-   that component in its box, at one place there (its box's, as addressed, and its place among the box's children laid
-   out in flow, so a focus ring placed over the box moves nothing) is one part in every variant, addressed by the name
-   it takes in the first variant that draws it (the default first), so an icon wrapper called `<Icon>` at one type and
-   `❖ Icon (Beta)` at another keeps one id, its name said per variant (the element's `name`), and a reader compares one
-   part rather than three that each come and go. Never where the two names are of two parts: where some variant draws
-   both in one box, where the name taken is a sibling's own there, or where the component's props drive them apart (a
-   link names one and not the other, or each by other props: an icon before and an icon after, a read view's slot and an
-   edit view's); nor among repeats of one component in a box (a group's Slot 1 and Slot 2, its reversed variant drawing
-   Slot 10 and Slot 9 there), which place alone cannot pair. Only a variant's own tree (a boolean's flipped tree takes its
-   addresses from the variant it was flipped from, alignFlip). Names that already make one id are left. */
+/* One part the design names differently across variants, where the component states it: Figma matches a layer across
+   variants by its name ("The layer names of the current instance and the variant or instance you're selecting must
+   match", help.figma.com/hc/en-us/articles/360039150733), so two names are two layers unless the component's instance
+   swap properties state them one: the same swaps, at least one, name each at its own stored path (`<Icon>` at one type
+   and `❖ Icon (Beta)` at another, each the swap's one instance there). A swap names the instance it sets; a boolean or a
+   text property names a role, which two layers can share, so neither pairs. Such a pair, an instance of one component (its key), the one instance of it in its box,
+   at one place there (its box's, as addressed, and its place among the box's children in flow), is one part in every
+   variant, addressed by the name it takes in the first variant that draws it (the default first), its name said per
+   variant (the element's `name`): which of the names addresses it is the contract's naming, not a fact about the layers.
+   Place and component alone state nothing: two names they would pair with no swap stating them one stay two parts, said
+   once a run on stderr. Never where the two names are of two parts: where some variant
+   draws both in one box, where the name taken is a sibling's own there, or where the props driving them differ; nor
+   among repeats of one component in a box. Only a variant's own tree (a boolean's flipped tree takes its addresses from
+   the variant it was flipped from, alignFlip). Names that already make one id are left. */
 function sameParts(trees, links = {}, component = null, rounds = 64) {
   const both = new Set();
   const pair = (a, b) => JSON.stringify([a, b].sort());
-  // (the props whose links name a layer of that name, its last address part, unnumbered)
-  const drives = new Map();
-  for (const [p, l] of Object.entries(links || {})) for (const at of (l && l.layers) || []) { const n = String([].concat(at).at(-1)).replace(/\[\d+\]$/, ''); drives.set(n, (drives.get(n) || new Set()).add(p)); }
-  const apart = (a, b) => { const x = [...(drives.get(a) || [])].sort().join(SEP), y = [...(drives.get(b) || [])].sort().join(SEP); return x !== y; };
+  // (the instance swaps naming a layer, by its stored path below the root, each name unnumbered; `real`, a layer's own
+  // path in its tree, the same way)
+  const unnumbered = (segs) => segs.map((g) => String(g).replace(/\[\d+\]$/, '')).join(SEP);
+  const swaps = new Map();
+  for (const [p, l] of Object.entries(links || {})) if (l && l.kind === 'mainComponent') for (const at of l.layers || []) { const k = unnumbered([].concat(at)); swaps.set(k, (swaps.get(k) || new Set()).add(p)); }
+  const swapsOf = (real) => [...(swaps.get(real) || [])].sort().join(SEP);
+  const stated = (a, b) => !!swapsOf(a) && swapsOf(a) === swapsOf(b);
+  const twoSaid = (a, b) => require('../snapshot/projects.cjs').saidOnce(`pairing: ${component || 'a component'}'s ${JSON.stringify(a.split(SEP).at(-1))} and ${JSON.stringify(b.split(SEP).at(-1))} (one component, one place, across variants) stay two parts: ${swapsOf(a) || swapsOf(b) ? 'the instance swaps naming them differ' : 'no instance swap of the component names both'}, and Figma matches a layer across variants by its name`);
   // (the names any one box draws side by side, per component: two of them are two parts)
   const sides = (n) => {
     const byKey = new Map();
@@ -366,34 +373,40 @@ function sameParts(trees, links = {}, component = null, rounds = 64) {
     for (const met = new Set([name]); w && named.has(keyOf2(at, w.name)) && !met.has(w.name);) { met.add(w.name); w = named.get(keyOf2(at, w.name)); }
     return w;
   };
-  // (`at`, the box's address as paths() numbers it: of two boxes of one name, the second's children are its own)
-  const go = (n, at, round) => {
+  // (`at`, the box's address as paths() numbers it: of two boxes of one name, the second's children are its own; `real`,
+  // its stored names)
+  const go = (n, at, real, round) => {
     const kids = n.children || [], taken = new Set(kids.map((c) => c.name)), seen = {};
     const once = (key) => kids.filter((x) => x.type === 'INSTANCE' && x.instanceOfKey === key).length === 1;
     const flow = kids.filter((c) => !c.absolute);
     kids.forEach((c) => {
       let name = c.name;
-      const here = keyOf2(at, c.name), was = !off.has(here) && ends(at, c.name);
+      const here = keyOf2(at, c.name), was = !off.has(here) && ends(at, c.name), own = real ? `${real}${SEP}${c.name}` : c.name;
       const slot = c.type === 'INSTANCE' && c.instanceOfKey && !c.absolute && JSON.stringify([at, flow.indexOf(c), c.instanceOfKey]);
-      const pairs = (to) => to !== c.name && camel(to) !== camel(c.name) && !both.has(pair(to, c.name)) && !taken.has(to) && !apart(to, c.name);
+      const placed = (to) => to !== c.name && camel(to) !== camel(c.name) && !both.has(pair(to, c.name)) && !taken.has(to);
+      const pairs = (to) => placed(to.name) && stated(to.real, own);
       if (was) {
         // (by name, wherever place cannot say: the one layer of that name there, of that component, in flow)
-        if (slot && c.instanceOfKey === was.key && pairs(was.name) && kids.filter((x) => x.name === c.name).length === 1) {
+        if (slot && c.instanceOfKey === was.key && pairs(was) && kids.filter((x) => x.name === c.name).length === 1) {
           round.as.set(c, was.name); taken.add(was.name); name = was.name; round.named.set(here, was);
-        } else round.refused.push([at.split(SEP).length, here]);
+        } else {
+          if (placed(was.name) && !stated(was.real, own)) twoSaid(was.real, own);
+          round.refused.push([at.split(SEP).length, here]);
+        }
       } else if (slot && !off.has(here) && once(c.instanceOfKey)) {
         const to = round.first.get(slot);
-        if (to === undefined) round.first.set(slot, c.name);
-        else if (pairs(to)) { round.as.set(c, to); taken.add(to); name = to; round.named.set(here, { name: to, key: c.instanceOfKey }); }
+        if (to === undefined) round.first.set(slot, { name: c.name, real: own });
+        else if (pairs(to)) { round.as.set(c, to.name); taken.add(to.name); name = to.name; round.named.set(here, { name: to.name, key: c.instanceOfKey, real: to.real }); }
+        else if (placed(to.name)) twoSaid(to.real, own);
       }
       seen[name] = (seen[name] || 0) + 1;
-      go(c, `${at}${SEP}${name}${seen[name] > 1 ? `[${seen[name]}]` : ''}`, round);
+      go(c, `${at}${SEP}${name}${seen[name] > 1 ? `[${seen[name]}]` : ''}`, own, round);
     });
   };
   const same = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.has(k) && b.get(k).name === v.name);
   for (let i = 0; i < rounds; i++) {
     const round = { as: new WeakMap(), first: new Map(), named: new Map(), refused: [] };
-    for (const t of trees) go(t, '', round);
+    for (const t of trees) go(t, '', '', round);
     if (round.refused.length) {
       const top = Math.min(...round.refused.map(([d]) => d));
       for (const [d, here] of round.refused) if (d === top) off.add(here);
@@ -401,8 +414,9 @@ function sameParts(trees, links = {}, component = null, rounds = 64) {
     } else if (same(round.named, named)) return round.as;
     else named = round.named;
   }
-  // (never settled: nothing paired, each name its own part, as before pairing was made, and said on stderr as the
-  // house's fallbacks are, never a quiet one)
+  // (never settled: nothing paired, each name its own part, Figma's own match by name, and said on stderr as the house's
+  // fallbacks are, never a quiet one. The rounds are a run-time ceiling, not a value written: a review's fuzz of 80 000
+  // random components settled in at most 5)
   require('../snapshot/projects.cjs').saidOnce(`pairing: ${component || 'a component'}'s parts named differently across variants did not settle in ${rounds} rounds, so none is paired: each name is its own part`);
   return new WeakMap();
 }
