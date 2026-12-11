@@ -3087,7 +3087,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   Object.assign(o, autoLayout(n));
   if ('layoutSizingHorizontal' in n) o.sizing = n.layoutSizingHorizontal + '/' + n.layoutSizingVertical;
   // a layer in a grid: its cell, by the row and column it starts at and how many each it spans (0.132.0)
-  try { if (n.parent && n.parent.layoutMode === 'GRID' && typeof n.gridRowAnchorIndex === 'number') o.cell = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, rowSpan: n.gridRowSpan || 1, columnSpan: n.gridColumnSpan || 1, ...(n.gridChildHorizontalAlign && n.gridChildHorizontalAlign !== 'AUTO' && { alignX: n.gridChildHorizontalAlign }), ...(n.gridChildVerticalAlign && n.gridChildVerticalAlign !== 'AUTO' && { alignY: n.gridChildVerticalAlign }) }; } catch (e) { /* a layer Figma gives no cell */ }
+  try { if (n.parent && n.parent.layoutMode === 'GRID' && n.layoutPositioning !== 'ABSOLUTE' && typeof n.gridRowAnchorIndex === 'number') o.cell = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, rowSpan: n.gridRowSpan || 1, columnSpan: n.gridColumnSpan || 1, ...(n.gridChildHorizontalAlign && n.gridChildHorizontalAlign !== 'AUTO' && { alignX: n.gridChildHorizontalAlign }), ...(n.gridChildVerticalAlign && n.gridChildVerticalAlign !== 'AUTO' && { alignY: n.gridChildVerticalAlign }) }; } catch (e) { /* a layer Figma gives no cell */ }
   if ('layoutPositioning' in n && n.layoutPositioning === 'ABSOLUTE') o.absolute = true;
   // how a layer no auto layout places follows its parent's size (a focus ring stretched round its button, a spinner
   // kept at its centre), left out at Figma's default, pinned top left (0.61.0)

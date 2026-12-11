@@ -576,6 +576,8 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // a grid's tracks and a layer's cell (snapshot 0.132.0): code writes no CSS grid of them yet, so where one side is a
     // browser's reading they are not compared, the layers counted in notCompared (never skipped in silence)
     if (layoutUnit && /^[^.]+\.(layout\.grid|cell)(\.|$)/.test(at)) { gridUnread.add(at.slice(0, at.indexOf('.'))); return; }
+    // (and its direction, grid, which code lays out as a row until it writes CSS grid: counted the same, report cb43f2be)
+    if (layoutUnit && /^[^.]+\.layout\.direction$/.test(at) && (a === 'grid' || b === 'grid')) { gridUnread.add(at.slice(0, at.indexOf('.'))); return; }
     // another library component, named in the drawing's file by its set alone (house): the library's stored name
     // carries the path it sits under in its own file (Icon/house), which no other file can read
     // a placed instance's prop at a boolean word is that boolean in any spelling: the design's variant says true where a
@@ -2066,14 +2068,32 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // the padding of a frame with no auto layout (derive's `padding`, the sides bound to a token): Figma keeps it there,
   // read back from the frame as the library holds it
   const padNone = async (n, e) => { if (e.padding && n.layoutMode === 'NONE') for (const [side, f] of SIDES) if (e.padding[side] != null && f in n && await differs(n, f, e.padding[side])) await num(n, f, e.padding[side]); };
+  // a grid's tracks as the design has them: each count, gap (its token where bound) and track sizing on its own, after
+  // the frame's sizing, read back and a difference said; only a field that differs from what the layer has (an
+  // instance's own grid keeps the main's where the design states the same)
+  const gridTracks = async (n, e) => {
+    const g = e.layout && e.layout.grid; if (!g) return;
+    const field = async (k, v, set) => { try { if (JSON.stringify(n[k]) !== JSON.stringify(v)) await set(); } catch (err) { missing.add(`${e.name || 'a grid'}'s ${k} (${String(err && err.message || err).split('\n')[0]})`); } };
+    if (g.rows) await field('gridRowCount', g.rows, () => { n.gridRowCount = g.rows; });
+    if (g.columns) await field('gridColumnCount', g.columns, () => { n.gridColumnCount = g.columns; });
+    if (g.rowGap != null) await field('gridRowGap', g.rowGap, () => num(n, 'gridRowGap', g.rowGap));
+    if (g.columnGap != null) await field('gridColumnGap', g.columnGap, () => num(n, 'gridColumnGap', g.columnGap));
+    const track = (xs) => xs.map((t) => ({ type: t.type, ...(typeof t.value === 'number' && { value: t.value }) }));
+    for (const [k, xs, count] of [['gridColumnSizes', g.columnSizes, g.columns], ['gridRowSizes', g.rowSizes, g.rows]]) {
+      if (!Array.isArray(xs) || xs.length !== count) continue;
+      await field(k, track(xs), () => { n[k] = track(xs); });
+      try { const back = (n[k] || []).map((t) => t.type); if (back.join() !== xs.map((t) => t.type).join()) missing.add(`${e.name || 'a grid'}'s ${k} (Figma kept ${back.join(', ')} for ${xs.map((t) => t.type).join(', ')})`); } catch (x) { /* none to read */ }
+    }
+  };
   const layoutOver = async (n, e, inside = false) => {
     if (n.type !== 'INSTANCE' && !inside) return;
     if (n.layoutMode === 'NONE') { await padNone(n, e); return; }
     if (!e.layout || !n.layoutMode) return;
     // only what differs from what the instance already has: a value written again would stand as an override where the
     // design made none, and a raw number over a bound token would lose the token
-    const dir = e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
+    const dir = e.layout.direction === 'grid' ? 'GRID' : e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
     if (n.layoutMode !== dir) n.layoutMode = dir;
+    if (dir === 'GRID') await gridTracks(n, e);
     const pa = ALIGN[e.layout.align] || 'MIN', ca = ALIGN[e.layout.crossAlign] || 'MIN';
     if (n.primaryAxisAlignItems !== pa) n.primaryAxisAlignItems = pa;
     if (n.counterAxisAlignItems !== ca) n.counterAxisAlignItems = ca;
@@ -2492,20 +2512,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (['FRAME', 'COMPONENT', 'SLOT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE'].includes(n.type)) {
         if (e.layout) {
           n.layoutMode = e.layout.direction === 'grid' ? 'GRID' : e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
-          // a grid's tracks as the design has them: counts, gaps and each track's sizing; one Figma refuses is said
-          if (e.layout.direction === 'grid' && e.layout.grid) {
-            const g = e.layout.grid;
-            try {
-              if (g.rows) n.gridRowCount = g.rows; if (g.columns) n.gridColumnCount = g.columns;
-              // (a gap by its token where the design binds one, as a row's gap is; else its px)
-              if (g.rowGap != null) await num(n, 'gridRowGap', g.rowGap); if (g.columnGap != null) await num(n, 'gridColumnGap', g.columnGap);
-              const track = (xs) => xs.map((t) => ({ type: t.type, ...(typeof t.value === 'number' && { value: t.value }) }));
-              if (Array.isArray(g.columnSizes) && g.columnSizes.length === g.columns) n.gridColumnSizes = track(g.columnSizes);
-              if (Array.isArray(g.rowSizes) && g.rowSizes.length === g.rows) n.gridRowSizes = track(g.rowSizes);
-            } catch (err) { missing.add(`${e.name || id}'s grid tracks (${String(err && err.message || err).split('\n')[0]})`); }
-          }
           n.primaryAxisSizingMode = 'AUTO'; n.counterAxisSizingMode = 'AUTO';
           n.primaryAxisAlignItems = ALIGN[e.layout.align] || 'MIN'; n.counterAxisAlignItems = ALIGN[e.layout.crossAlign] || 'MIN';
+          if (e.layout.direction === 'grid') await gridTracks(n, e);
           if (e.layout.gap != null) await num(n, 'itemSpacing', e.layout.gap);
           if (e.layout.firstOnTop) n.itemReverseZIndex = true;
           if (e.layout.wrap) { n.layoutWrap = 'WRAP'; if (e.layout.crossGap != null) await num(n, 'counterAxisSpacing', e.layout.crossGap); }
@@ -3015,18 +3024,25 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // booleans hide afterwards still counted in its hugging parent (a select's label row 0.001 high with its toggletip,
   // the library's 24), it kept that size once the parent was left at its own, and a flip that shrank the parent then left
   // it 0.001 where the library's, exactly 24, stays (Figma gives a stretched layer no size of 0 on a resize: 2026-12-10)
+  // each layer of a grid in its cell, once the grid's tracks are written, in reading order (row, then column) so none is
+  // moved into a cell a later sibling still holds; positions first, then spans and alignment where they differ (an
+  // instance's main may span or align otherwise); each skip or refusal said
+  const placeable = [];
+  for (const [n, e, id] of toCells) {
+    let why = null; try { why = !n || n.removed ? 'its layer was rebuilt since' : !n.parent || n.parent.layoutMode !== 'GRID' ? 'its parent is not a grid in the drawing' : null; } catch (x) { why = 'its layer was rebuilt since'; }
+    if (why) missing.add(`${e.name || id}'s cell in its grid (${why}: not placed)`); else placeable.push([n, e, id]);
+  }
+  placeable.sort(([, a], [, b]) => a.cell.row - b.cell.row || a.cell.column - b.cell.column);
+  for (const [n, e, id] of placeable) { try { if (n.gridRowAnchorIndex !== e.cell.row || n.gridColumnAnchorIndex !== e.cell.column) n.setGridChildPosition(e.cell.row, e.cell.column); } catch (err) { missing.add(`${e.name || id}'s cell in its grid (${String(err && err.message || err).split('\n')[0]})`); } }
+  for (const [n, e, id] of placeable) {
+    try {
+      const rs = e.cell.rowSpan || 1, cs = e.cell.columnSpan || 1, ax = e.cell.alignX || 'AUTO', ay = e.cell.alignY || 'AUTO';
+      if ((n.gridRowSpan || 1) !== rs) n.gridRowSpan = rs; if ((n.gridColumnSpan || 1) !== cs) n.gridColumnSpan = cs;
+      if ((n.gridChildHorizontalAlign || 'AUTO') !== ax) n.gridChildHorizontalAlign = ax; if ((n.gridChildVerticalAlign || 'AUTO') !== ay) n.gridChildVerticalAlign = ay;
+    } catch (err) { missing.add(`${e.name || id}'s span or alignment in its grid (${String(err && err.message || err).split('\n')[0]})`); }
+  }
   // each run of a text's words painted with its own fill, the words written by now (a count in dark, its total in grey:
   // drawn all in Figma's default black before, report dab3a7cf); a run Figma refuses is said
-  // each layer of a grid in its cell, by its row and column and spans, once the grid's tracks are written; one Figma
-  // refuses is said
-  for (const [n, e, id] of toCells) {
-    try {
-      if (!n || n.removed || !n.parent || n.parent.layoutMode !== 'GRID') continue;
-      n.setGridChildPosition(e.cell.row, e.cell.column);
-      if (e.cell.rowSpan > 1) n.gridRowSpan = e.cell.rowSpan; if (e.cell.columnSpan > 1) n.gridColumnSpan = e.cell.columnSpan;
-      if (e.cell.alignX) n.gridChildHorizontalAlign = e.cell.alignX; if (e.cell.alignY) n.gridChildVerticalAlign = e.cell.alignY;
-    } catch (err) { missing.add(`${e.name || id}'s cell in its grid (${String(err && err.message || err).split('\n')[0]})`); }
-  }
   for (const [n, e] of toRanges) {
     // (a layer an instance's props rebuilt since: said, never skipped in silence)
     let len;

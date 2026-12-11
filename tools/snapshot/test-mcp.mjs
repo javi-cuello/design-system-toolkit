@@ -324,7 +324,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     const split = storeCode(steps[0], big), one = storeCode(steps[0]);
     const outs = []; for (const c of split) outs.push(await run(c));
     const after = await run(partCode(steps[1]));
-    ok('a store call past the cap is sent in parts, each within it, the last storing the walk and leaving the first part\'s holder, which the next part runs', split.length >= 2 && split.length >= one.length && [...split, ...one].every((c) => c.length <= CAP) && outs.slice(0, -1).every((o) => o.kept && !o.holder) && outs.at(-1).holder && after.holder, `${split.length} calls of ${split.map((c) => c.length).join(', ')}; ${JSON.stringify(outs)}`);
+    ok('a store call past the cap is sent in parts, each within it, the last storing the walk and leaving the first part\'s holder, which the next part runs', split.length >= 2 && split.join('').length > one.join('').length && [...split, ...one].every((c) => c.length <= CAP) && outs.slice(0, -1).every((o) => o.kept && !o.holder) && outs.at(-1).holder && after.holder, `${split.length} calls of ${split.map((c) => c.length).join(', ')}; ${JSON.stringify(outs)}`);
     const at = (id) => joined(asRest(tmp.children.find((h) => h.id === id)));
     ok('…and its holder holds what the store call in one gives', JSON.stringify(at(outs.at(-1).holder).components) === JSON.stringify(found[0].components) && found[0].components.length > 0);
   }

@@ -4648,4 +4648,25 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const gridAt = Object.entries(r.shape).find(([k]) => /\/Grid$/.test(k))[1], card = Object.entries(r.shape).find(([k]) => /\/Grid\/Card$/.test(k))[1];
   ok('drawing: the gap is bound to its token, the other written as its px, and the card aligned in its cell', gridAt.bound && gridAt.bound.gridRowGap === 'var k-24' && gridAt.gridColumnGap === 16 && card.gridChildHorizontalAlign === 'CENTER', JSON.stringify({ gridAt, card }));
 }
+// (second review of 99ac9c48) a grid inside a placed instance stays a grid on the override path, its tracks written;
+// a cell whose parent is no grid is said, never skipped in silence; a reading from code counts a grid's direction too
+{
+  const D = createRequire(import.meta.url)('./derive.cjs');
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const tree = { type: 'FRAME', name: 'S', w: 800, h: 600, children: [{ type: 'INSTANCE', name: 'Board', instanceOf: 'Board', instanceOfKey: 'k-board', props: {}, w: 800, h: 600, children: [
+    { type: 'FRAME', name: 'Grid', w: 800, h: 600, layout: 'GRID', pad: [0, 0, 0, 0], grid: { columns: 3, rows: 2, columnGap: 8, rowGap: 8 }, children: [{ type: 'FRAME', name: 'Card', w: 200, h: 200, cell: { row: 1, column: 2, rowSpan: 1, columnSpan: 1 } }] }] }] };
+  const c = D.derive({ name: 'S', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: tree }, [], {});
+  const kn = { 'k-board': { name: 'Board', layers: [{ name: 'Grid', type: 'FRAME', layoutMode: 'GRID', layers: [{ name: 'Card', type: 'FRAME' }] }] } };
+  const f = fakeFigma({ known: kn });
+  const r = await runOffline(pluginCode(c, { variants: { Board: { Board: 'k-board' } } }), f);
+  const inner = (Object.entries(r.shape || {}).find(([k]) => /\/Board\/Grid$/.test(k)) || [, null])[1];
+  ok('a grid inside a placed instance stays a grid, its tracks written', !r.error && inner && (inner.layoutMode === undefined || inner.layoutMode === 'GRID') && inner.gridColumnCount === 3 && inner.gridRowCount === 2, JSON.stringify({ error: r.error, inner }));
+  const flat = D.derive({ name: 'F', id: '1:2', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'F', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], children: [{ type: 'FRAME', name: 'Card', w: 100, h: 100, cell: { row: 0, column: 1, rowSpan: 1, columnSpan: 1 } }] } }, [], {});
+  const r2 = await drawnOffline(flat);
+  ok('a cell whose parent is no grid in the drawing is said, never skipped in silence', r2.missing.some((m) => /Card's cell in its grid \(its parent is not a grid/.test(m)), JSON.stringify(r2.missing));
+  const g = D.derive({ name: 'G', id: '1:3', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'G', w: 400, h: 200, children: [{ type: 'FRAME', name: 'Grid', w: 400, h: 200, layout: 'GRID', pad: [0, 0, 0, 0], grid: { columns: 2, rows: 1, columnGap: 0, rowGap: 0 }, children: [] }] } }, [], {});
+  const asRow = D.derive({ name: 'G', id: '1:3', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'G', w: 400, h: 200, children: [{ type: 'FRAME', name: 'Grid', w: 400, h: 200, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, children: [] }] } }, [], {});
+  const rt = roundTrip(g, asRow, { layoutUnit: true });
+  ok('…and a reading from code, which lays a grid out as a row, is counted on its direction, never a drift row', !rt.rows.some((x) => /layout\.direction$/.test(x.at)) && (rt.notCompared || []).some((m) => /^grid tracks and cells not read from code/.test(m)), JSON.stringify({ rows: rt.rows.map((x) => x.at), notCompared: rt.notCompared }));
+}
 console.log(`${n}/${n} passed`);
