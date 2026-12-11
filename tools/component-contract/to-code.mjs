@@ -38,10 +38,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
-import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf } from './layers.mjs';
+import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf, placedGlyphIn } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional, outlineOf } from './css.mjs';
 import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
-const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, glyphCollections, OWN } = createRequire(import.meta.url)('./derive.cjs');
+const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { attrWords, propAttr } from '../shared/prop-attr.mjs';
@@ -1517,8 +1517,7 @@ function placedGlyph(a, host, rel, m, mains) {
   if (!part || part.kind !== 'instance') return null;
   const g = Object.values(M).find((x) => x && x.parent === at && x.kind === 'graphic');
   if (g) return typeof g.background === 'string' ? { token: g.background, cols: g.collections || null } : null;
-  const im = part.component && mains(part.component, part.key), token = im && glyphColour(im, part.with);
-  return token ? { token, cols: glyphCollections(im, part.with) } : null;
+  return ownGlyphOf(mains, part.component, part.key, part.with);
 }
 
 /* The layers recorded inside a placed instance, each matched to the part of its component it is (derive's placedMatch). */
@@ -1621,11 +1620,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // gives it at the instance's props: the same colour, said the same way, as an opened instance's recorded glyph
   for (const [id, e] of Object.entries(a)) {
     if (e.kind !== 'instance' || Object.values(a).some((x) => x.parent === id && x.kind === 'graphic') || insideAny(id)) continue;
-    const m = e.component && mains(e.component, e.key);
-    if (!m) continue;
-    const glyph = glyphColour(m, e.with);
+    // (its main's own, else, for an icon the library holds no contract for, the colour the contracts placing it record)
+    const glyph = ownGlyphOf(mains, e.component, e.key, e.with);
     if (!glyph) continue;
-    const colour = ['color', glyphCss(glyph, glyphCollections(m, e.with))];
+    const colour = ['color', glyphCss(glyph.token, glyph.cols)];
     // (a drawing alone a swap takes, drawn as to-markup's mark of it (data-icon, swapOf): no sheet of the drawing's own
     // draws that mark, so its colour is said here, on a rule of its own keyed to the mark, the drawing's own wherever
     // it is drawn; an override of it, the part's recorded glyph, goes on the part's own rule, so a reading tells the two
@@ -2476,7 +2474,7 @@ export const selectorOf = (c, n, id, mains = null, library = {}) => (id === 'roo
 // (the library kept on it, `library`, for what a placed component draws open: layers.mjs foreignOpened)
 // (`settingsOf`, by folder: each placed component's own settings, its pointer states' pseudo-classes among them, where the
 // caller has them; the holder's otherwise, placedSettings)
-export const heldOf = (library, settingsOf = null) => Object.assign((name, key = null) => heldBy(library, { component: name, key }), { library, ...(settingsOf && { settingsOf }) });
+export const heldOf = (library, settingsOf = null) => Object.assign((name, key = null) => heldBy(library, { component: name, key }), { library, glyphOf: (name, key = null, w = null) => placedGlyphIn(library, name, key, w), ...(settingsOf && { settingsOf }) });
 const findAdded = (c, id) => (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
 // a part's name in a selector: its id's last part, the whole id where two parts would share it
 export function partSeg(c, id) {

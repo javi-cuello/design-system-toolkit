@@ -1,4 +1,4 @@
-// Design system snapshot — v0.133.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.134.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1273,7 +1273,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.133.0';
+const VERSION = '0.134.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1948,6 +1948,19 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
       o.children = kids;
       if (forForeign) { o.foreign = true; const size = (x) => (x.children || []).reduce((a, c) => a + 1 + size(c), 0); foreignLeft -= size(o); }
     }
+    // An instance left bare whose main is one of the library's own icons: the store keeps no spec of an icon page's
+    // components, so no reader had the colour its glyph is drawn in, and a holder's icon colour was measured nowhere (a
+    // select's chevron, report c1c8926b). The one colour its main paints, recorded on it (0.134.0): `glyph`, beside it
+    // `glyphCollection` where another collection holds that name (as `collections` says a layer's); a main painting more
+    // than one, or none, records nothing. Read by the contract's mains (derive.cjs mainsFrom), never as the instance's own.
+    // (a main whose remote flag throws is left as the rest of the walk leaves it: said in `unreadable` above)
+    let local = false;
+    try { local = !!mc && !mc.remote; } catch (e) { /* said above */ }
+    const iconPage = !o.children && local && pageOf(mc);
+    if (iconPage && isIconPage(iconPage)) {
+      const g = await mainGlyph(mc);
+      if (g) { o.glyph = g.name; if (g.collection) o.glyphCollection = g.collection; }
+    }
     return o;
   }
   if (unrecordedSeen.length < 200) unrecordedSeen.push(...unrecorded(n, o));
@@ -2074,6 +2087,35 @@ const glyphFill = async (node) => {
     return null;
   };
   return visit(node);
+};
+/* The page a node sits on, null for one on none (a remote main). */
+const pageOf = (/** @type {BaseNode | null} */ n) => { let p = n && n.parent; while (p && p.type !== 'PAGE') p = p.parent; return p; };
+/* The one colour a component's layers below its root paint (visible fills and strokes, each as paintNames names it), with
+   the collection the layer binding it records where another collection holds that name (bindingCollections); null where
+   they paint none or more than one. Once a main a run. */
+/** @type {Map<string, { name: string, collection?: string } | null>} */ const glyphOfMain = new Map();
+const mainGlyph = async (/** @type {ComponentNode} */ mc) => {
+  if (glyphOfMain.has(mc.id)) return glyphOfMain.get(mc.id);
+  /** @type {Map<string, Set<string>>} */ const seen = new Map();
+  const visit = async (/** @type {any} */ x) => {
+    if (x.visible === false) return;
+    if (x !== mc) {
+      for (const kind of ['fills', 'strokes']) {
+        if (!Array.isArray(x[kind]) || (kind === 'strokes' && x.strokeWeight === 0)) continue;
+        const names = await paintNames(x[kind]);
+        if (!Array.isArray(names) || !names.length) continue;
+        const from = (await bindingCollections(x)) || {};
+        for (const nm of names) { if (!seen.has(nm)) seen.set(nm, new Set()); for (const c of [].concat(from[nm] || [])) seen.get(nm).add(c); }
+      }
+    }
+    for (const c of x.children || []) await visit(c);
+  };
+  await visit(mc);
+  const [name] = seen.size === 1 ? [...seen.keys()] : [];
+  const cols = name ? [...seen.get(name)] : [];
+  const out = name ? { name, ...(cols.length === 1 && { collection: cols[0] }) } : null;
+  glyphOfMain.set(mc.id, out);
+  return out;
 };
 /* One entry per icon variant: its set's name, the size it is drawn at, its unbound paints and the
    variable its glyph is painted with, and with `svg` its export. The facts mode reads it without
@@ -2444,7 +2486,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
   cutShort = null;
   let walkedHere = 0;
   // a run names from the file as it is now: a component renamed since the last run is read again
-  localKeys = null; prefNames.clear(); unreadable = []; foreignLeft = FOREIGN_BUDGET;
+  localKeys = null; prefNames.clear(); unreadable = []; foreignLeft = FOREIGN_BUDGET; glyphOfMain.clear();
   // a preferred value's name its caller already has (PREF_NAMES, key → name, null for a key that names nothing: the
   // round trip asks Figma's cloud, which answers a deleted component's key "not found" at once) is taken as given and
   // never imported here: Figma's desktop app left such an import unanswered twice and the walk of three components

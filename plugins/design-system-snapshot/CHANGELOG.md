@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.134.0] - 2026-12-11
+### Added
+- An instance left bare (no override) whose main is one of the library's own icons records the one colour that main paints its glyph in (`glyph`, beside it `glyphCollection` where another collection holds the variable's name); a main painting none or more than one, or a gradient, an image or mixed fills, records nothing, a boolean operation counted by its own paint and a mask by none. The store keeps no spec of an icon page's components, so the colour of a holder's icon (a select's chevron) was measured nowhere; the contract now keeps it beside the parts and the code legs hold the instance's colour to it. Report c1c8926b.
+
 ## [0.133.0] - 2026-12-11
 
 ### Added

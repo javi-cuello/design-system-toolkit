@@ -2174,4 +2174,23 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('…and repeats of one component in a box are never paired by place: a reversed group\'s Slot 10 is not its Slot 1',
     !!(rev.variants.find((x) => x.when.type === 'yes') || {}).add?.['row/slot10'], JSON.stringify(rev.variants));
 }
+// report c1c8926b, snapshot 0.134.0: a bare instance of the library's own icon (no spec of its own) carries the colour its
+// main draws its glyph in (`glyph`): the contract keeps it beside the parts (`glyphs`), never on a part a reading is
+// compared by, and a library of contracts answers it for that icon at its props (byComponentName's glyphOf)
+{
+  const chevron = (size, glyph, extra = {}) => ({ name: 'chevron-down', type: 'INSTANCE', instanceOf: `Icon/chevron-down / Size=${size}`, instanceOfKey: 'kc', props: { Size: String(size) }, sizing: 'FIXED/FIXED', w: size, h: size, ...(glyph && { glyph }), ...extra });
+  const field = (size, glyph, extra) => ({ name: 'Field', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [chevron(size, glyph, extra)] });
+  const spec = { name: 'Select', id: '9:40', props: { Size: ['sm', 'lg'] }, variants: [{ ...field(16, 'Icon/strong', { glyphCollection: 'Semantic' }), name: 'Size=sm' }, { ...field(20, 'Icon/strong', { glyphCollection: 'Semantic' }), name: 'Size=lg' }] };
+  const c = derive(spec);
+  ok('a bare icon instance\'s glyph colour is kept beside the parts, one record per props, its collection with it',
+    JSON.stringify(c.glyphs) === JSON.stringify([{ component: 'Icon/chevron-down', key: 'kc', with: { Size: '16' }, glyph: 'Icon/strong', collection: 'Semantic' }, { component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, glyph: 'Icon/strong', collection: 'Semantic' }]), JSON.stringify(c.glyphs));
+  ok('…and on no part', !JSON.stringify([c.anatomy, c.variants]).includes('Icon/strong'));
+  ok('…nor any record where the walk recorded none', !('glyphs' in derive({ ...spec, variants: [{ ...field(16), name: 'Size=sm' }, { ...field(20), name: 'Size=lg' }] })));
+  const lib = byComponentName([c]), two = { ...c, glyphs: [...c.glyphs, { component: 'Icon/chevron-down', key: 'kc', with: { Size: '24' }, glyph: 'Icon/soft' }] };
+  ok('a library answers that icon\'s glyph colour by its key, with the collection that names its token',
+    JSON.stringify(lib.glyphOf('Icon/chevron-down', 'kc', { Size: '20' })) === JSON.stringify({ token: 'Icon/strong', cols: { 'Icon/strong': 'Semantic' } }) && lib('Icon/chevron-down', 'kc') === null, JSON.stringify(lib.glyphOf('Icon/chevron-down', 'kc', { Size: '20' })));
+  ok('…by its name where neither side holds a key, never another key\'s', lib.glyphOf('Icon/chevron-down', null, null) !== null && lib.glyphOf('Icon/chevron-down', 'other', null) === null && lib.glyphOf('Icon/chevron-up', null, null) === null);
+  const libTwo = byComponentName([two]);
+  ok('…at the props it is placed with; at props none records, only where every record agrees', libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '24' }).token === 'Icon/soft' && libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }) === null && lib.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }).token === 'Icon/strong');
+}
 console.log(`${n}/${n} passed`);

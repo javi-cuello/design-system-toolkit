@@ -2004,6 +2004,21 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('a glyph a variant swaps to takes the key the design swaps it under', designKeyOf(swapped, null, 'Warning') === 'warn');
   ok('a swap to a glyph the design keys nowhere says no key, as null where the base icon has one (else it keeps the base\'s)', swapKeyOf(swapped, 'icon', 'Info') === null && swapKeyOf(swapped, undefined, 'Info') === undefined && swapKeyOf(swapped, 'icon', 'Warning') === 'warn');
 }
+{ // report c1c8926b: an icon the library holds no contract for (an icon page's), whose glyph colour the contracts placing it
+  // record (derive's glyphs): read back in that colour, no override; in another, one; and the colour read there is held to
+  // it, never left unstated as another library's icon's is
+  const { unstatedHere } = await import('./from-code.mjs');
+  const sel = { component: 'Select', props: {}, variants: [], anatomy: { root: { kind: 'container' }, chevron: { kind: 'instance', parent: 'root', component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' } } },
+    glyphs: [{ component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, glyph: 'Icon/strong' }] };
+  const mains = byComponentName([sel]);
+  const read = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, background: 'Icon/strong' }, vs = [{ when: { x: true }, set: { 'chevron.background': 'Icon/strong' } }];
+  dropOwnGlyph('chevron', read, vs, mains);
+  ok('a bare icon read back in the glyph colour its placing contracts record is no override, in the base or a variant', read.background === undefined && !('chevron.background' in vs[0].set));
+  const other = { kind: 'instance', component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, background: 'Text/body' };
+  dropOwnGlyph('chevron', other, [], mains);
+  ok('…another colour stays the override it is', other.background === 'Text/body');
+  ok('…and a colour read there is held to it, not left unstated', unstatedHere(sel.anatomy, 'chevron', mains) === false && unstatedHere(sel.anatomy, 'chevron', byComponentName([{ ...sel, glyphs: undefined }])) === true);
+}
 { // a colour the placed component draws its glyph in itself is no override (a library's Slot: its magenta placeholder,
   // a full-bleed rectangle, which to-code writes as the slot instance's color and the reader read back as an override)
   const slot = { component: 'Slot', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 204, height: 40 },

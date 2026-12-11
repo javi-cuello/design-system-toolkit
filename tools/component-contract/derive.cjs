@@ -27,7 +27,7 @@ const { resolve, layerPaths, boxOnly, smoothingEffect, strokeEffect, drawsStroke
 const SHAPE = 1; // the contract format's version, written as `contract`: raised when a contract's shape changes
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
-const { variantDefaults, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches } = require('./layers.mjs');
+const { variantDefaults, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches, placedGlyphIn } = require('./layers.mjs');
 
 /* A variant's name as prop values: "Size=Large, Left icon=True". */
 const { variantValues: valuesOf } = require('../shared/names.js');
@@ -1162,6 +1162,33 @@ function glyphColour(m, withProps) {
   const glyphs = [...new Set(glyphsOf(m, withProps).map((x) => x.background))];
   return glyphs.length === 1 ? glyphs[0] : null;
 }
+/* Each instance a stored spec's trees hold with the colour its main draws its glyph in (the walk's `glyph`, beside it
+   `glyphCollection`, snapshot 0.134.0): { component, key, with, glyph, collection }, one per distinct record, in a fixed
+   order. derive's `glyphs`. */
+function placedGlyphs(stored, known = []) {
+  const out = new Map();
+  const visit = (n) => {
+    if (!n || typeof n !== 'object') return;
+    if (n.type === 'INSTANCE' && n.instanceOf && typeof n.glyph === 'string') {
+      const g = { component: nameOf(n.instanceOf, known), ...(n.instanceOfKey && { key: n.instanceOfKey }), ...(n.props && Object.keys(n.props).length && { with: n.props }), glyph: n.glyph, ...(n.glyphCollection && { collection: n.glyphCollection }) };
+      out.set(JSON.stringify(g), g);
+    }
+    for (const c of n.children || []) visit(c);
+  };
+  const trees = (x) => (Array.isArray(x) ? x : x && typeof x === 'object' ? Object.values(x) : []);
+  for (const t of [stored && stored.default, ...trees(stored && stored.variants)]) visit(t);
+  return [...out.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, g]) => g);
+}
+/* The colour a placed component draws its glyph in at its props, as { token, cols }: its main's own (glyphColour), else,
+   for one the library holds no contract for, the colour the contracts placing it record (mains.glyphOf, layers.mjs
+   placedGlyphIn); null for none known. What to-code writes on the instance, from-code takes for no override, eval holds
+   code to. */
+function ownGlyphOf(mains, component, key = null, withProps = undefined) {
+  if (!mains || !component) return null;
+  const m = mains(component, key);
+  if (m) { const token = glyphColour(m, withProps); return token ? { token, cols: glyphCollections(m, withProps) } : null; }
+  return typeof mains.glyphOf === 'function' ? mains.glyphOf(component, key, withProps) : null;
+}
 /* The collection the component's glyphs record that colour from (snapshot 0.96.0, a layer's `collections`), as a layer's
    record: { <name>: collection }, two as a sorted list, null where none records one (to-code names the token by it). */
 function glyphCollections(m, withProps) {
@@ -1692,6 +1719,8 @@ function byComponentName(contracts, { written } = {}) {
   // projects.cjs librarySettingsFor's prefixedTokens, so every reader that builds mains from loaded contracts is held alike)
   const recorded = written !== undefined ? written : writtenOf([...new Set(contracts.flatMap((c) => ((c && c[Symbol.for('toolkit.librarySettings')]) || {}).prefixedTokens || []))].sort());
   if (recorded) found.written = recorded;
+  // (and the colour each icon it holds no contract for draws its glyph in, as the contracts placing it record: ownGlyphOf)
+  found.glyphOf = (name, key = null, w = null) => placedGlyphIn(contracts, name, key, w);
   return found;
 }
 function mainsFrom(specs, known = [], optionsOf = () => ({}), shared = []) {
@@ -2041,6 +2070,11 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
     hugHeld[`${id}.${ax}`] = !fixed.size && at.length === held.size ? [{}] : fold(at, axes.map((k) => [k, props[k].type === 'boolean' ? [false, true] : props[k].values]));
   }
   if (Object.keys(hugHeld).length) contract.hugHeld = hugHeld;
+  // the colour each placed component the store keeps no spec of (one of the library's own icons) draws its glyph in, as the
+  // walk records it on the instance left bare (its `glyph`, snapshot 0.134.0): beside the parts, never on one a reading is
+  // compared by, read through the library (layers.mjs placedGlyphIn, ownGlyphOf) as a main's own glyph colour is
+  const glyphs = placedGlyphs(stored, known);
+  if (glyphs.length) contract.glyphs = glyphs;
   // the instances `mains` did not resolve (another library's component, or one whose main threw): no none was said of
   // them and their styling stays as walked, so a reader placing this component reads their unsaid style as cleared
   // (placedAs); every other instance's none is already said, and an unsaid style there is its component's
@@ -2230,4 +2264,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };
+module.exports = { writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };

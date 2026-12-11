@@ -1170,6 +1170,21 @@ else if (!sampled) console.log(`skip: none of the ${stored} stored contracts is 
   ok('without the library, no colour is guessed', !sets(toCss(btn, 'button', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }), 'color'));
 }
 
+// report c1c8926b: an icon the store keeps no spec of (an icon page's), placed bare, draws in the colour the contracts
+// placing it record (derive's glyphs, the walk's glyph, snapshot 0.134.0), at its props, named by its collection
+{
+  const sel = { contract: 1, component: 'Select', props: { big: { type: 'boolean', default: false, axis: true, figma: 'Big' } },
+    anatomy: { root: { kind: 'container' }, chevron: { kind: 'instance', parent: 'root', component: 'Icon/chevron-down', key: 'kc', with: { Size: '16' } } },
+    variants: [{ when: { big: true }, set: { 'chevron.with': { Size: '20' } } }],
+    glyphs: [{ component: 'Icon/chevron-down', key: 'kc', with: { Size: '16' }, glyph: 'Icon/strong' }, { component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, glyph: 'Icon/soft' }] };
+  const naming = { kind: 'class', prefix: 'ds-', part: '__' }, sheet = toCss(sel, 'select', { naming, library: { Select: sel } });
+  ok('a bare icon the store keeps no spec of draws in the glyph colour its placing contracts record, each variant at its props',
+    has(sheet, /> \.ds-select__chevron$/, { 'color': 'var(--icon-strong)' }) && has(sheet, /data-big[^{]*> \.ds-select__chevron$/, { 'color': 'var(--icon-soft)' }), sheet);
+  ok('…through mains handed in alone too (byComponentName\'s glyphOf)', has(toCss(sel, 'select', { naming, mains: createRequire(import.meta.url)('./derive.cjs').byComponentName([sel]) }), /> \.ds-select__chevron$/, { 'color': 'var(--icon-strong)' }));
+  const { glyphs: _, ...bare } = sel;
+  ok('…and with no record, no colour is guessed', !sets(toCss(bare, 'select', { naming, library: { Select: bare } }), 'color'));
+}
+
 // an instance of a component the store does not hold (an icon of another library: one library's checkbox draws its Checkbox
 // icon with a focus stroke): no sheet of its own draws its box, so its stroke and corners are written here, placed
 // directly or inside a placed component the store holds; with no store given, nothing is taken to be missing

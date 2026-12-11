@@ -1724,4 +1724,25 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…and in a library run, a set's variant is named by the later version another of its variants sets", va && JSON.stringify(va.children[0].modes) === JSON.stringify({ Helper: "primary" }), JSON.stringify(va && va.children[0]));
   figma.variables.getVariableCollectionByIdAsync = was;
 }
+// 0.134.0, report c1c8926b: an instance left bare whose main is one of the library's own icons records the one colour its
+// main's glyph is painted in (`glyph`): the store keeps no spec of an icon page's components, so a holder's icon colour
+// was measured nowhere. None for a main on another page (its own spec holds it), one painting two colours, or one opened.
+{
+  const solid = (r, g, b) => ({ type: "SOLID", visible: true, opacity: 1, color: { r, g, b } });
+  const vec = (name, fills, strokes = []) => ({ ...box(name, "VECTOR"), fills, strokes, strokeWeight: 1 });
+  const main = (id, page, kids) => ({ id, key: "k" + id, name: "Size=20", remote: false, type: "COMPONENT", fills: [solid(1, 1, 1)], children: kids, parent: { type: "COMPONENT_SET", name: "chevron-down", key: "set" + id, parent: { type: "PAGE", name: page } } });
+  const placed = (mc, overrides = []) => ({ ...box("chevron-down", "INSTANCE", [vec("Vector", [solid(0, 0, 0)])]), id: "I1:" + mc.id, componentProperties: { Size: { type: "VARIANT", value: "20" } }, overrides, getMainComponentAsync: async () => mc });
+  const icon = main("20:1", "\u2756 Icon", [{ ...box("Frame", "FRAME"), children: [vec("Vector", [solid(0, 0, 0)]), vec("Vector 2", [], [solid(0, 0, 0)])] }]);
+  const bare = await walk(placed(icon), 1);
+  // covers walk: bare-icon-glyph
+  ok("a bare instance of the library's own icon records the one colour its main paints, the main's own root fill aside", bare.glyph === "#000000" && !bare.children, JSON.stringify(bare));
+  const two = await walk(placed(main("20:2", "\u2756 Icon", [vec("A", [solid(0, 0, 0)]), vec("B", [solid(1, 0, 0)])])), 1);
+  ok("…none where its main paints two colours", !("glyph" in two), JSON.stringify(two));
+  const hidden = await walk(placed(main("20:3", "\u2756 Icon", [vec("A", [solid(0, 0, 0)]), { ...vec("B", [solid(1, 0, 0)]), visible: false }])), 1);
+  ok("…a hidden layer's paint is no colour it draws", hidden.glyph === "#000000", JSON.stringify(hidden));
+  const elsewhere = await walk(placed(main("20:4", "Button", [vec("A", [solid(0, 0, 0)])])), 1);
+  ok("…none where the main is on a component page, whose own spec holds it", !("glyph" in elsewhere), JSON.stringify(elsewhere));
+  const opened = await walk(placed(icon, [{ id: "I1:20:1", overriddenFields: ["fills"] }]), 1);
+  ok("…none where the instance is walked open, its glyph's own fill recorded", !("glyph" in opened) && Array.isArray(opened.children), JSON.stringify(opened));
+}
 console.log(n + "/" + n + " passed");

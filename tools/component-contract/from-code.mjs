@@ -2086,10 +2086,11 @@ export function markOwn(parts, elSel) {
    variant's props too. `e` the reading's instance at `id`, `variants` the reading's; `mains` resolves a component. */
 export function dropOwnGlyph(id, e, variants, mains) {
   if (!e || e.kind !== 'instance' || !e.component) return;
-  const { glyphColour } = req('./derive.cjs');
+  const { ownGlyphOf } = req('./derive.cjs');
   // what the component placed draws its glyph in, under the props it is given (`with`, replaced whole by a variant as
-  // applyTo does, null for none)
-  const own = (component, key, w) => { const m = mains(component, key); return m ? glyphColour(m, w || undefined) : undefined; };
+  // applyTo does, null for none): its main's own, else, for an icon the library holds no contract for, the colour the
+  // contracts placing it record (derive's ownGlyphOf)
+  const own = (component, key, w) => { const g = ownGlyphOf(mains, component, key, w || undefined); return g ? g.token : undefined; };
   if (e.background != null && e.background === own(e.component, e.key, e.with)) delete e.background;
   for (const v of variants || []) {
     const s = v.set || {}, b = s[`${id}.background`];
@@ -2467,7 +2468,10 @@ export function designSetsColour(design, id, mainOf = () => null) {
    walk), as it reads none for one the design never colours. Tested by test-from-code.mjs. */
 export function unstatedHere(here, id, mainOf = () => null) {
   const e = here && here[id];
-  return !!e && e.kind === 'instance' && !mainOf(e.component, e.key) && !designSetsColour({ anatomy: here, variants: [] }, id, mainOf);
+  // (one whose own colour the library knows, an icon its contracts record the glyph colour of, is no colour left unstated:
+  // the colour read there is held to it, ownGlyphOf)
+  return !!e && e.kind === 'instance' && !mainOf(e.component, e.key) && !(typeof mainOf.glyphOf === 'function' && mainOf.glyphOf(e.component, e.key, e.with))
+    && !designSetsColour({ anatomy: here, variants: [] }, id, mainOf);
 }
 /* Whether the walk keeps the colour around a placed icon at one combination as its colour: where the code sets one on it
    (`own`), where there is no design to hold it to (`here` null), or where the design states one there. */
