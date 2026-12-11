@@ -28,6 +28,25 @@ test('a variant differing by one property costs one property', () => {
   roundTrip(spec);
 });
 
+// 0.134.0 (review): each layer's id is its own variant's, so inline it put an id and a whole children list in every
+// delta; a delta keeps its ids apart, and a one-fill variant's delta is the fill alone, as before ids
+test('a variant with its own layer ids costs one property in its delta, its ids apart and each restored', () => {
+  const spec = { name: 'Button', variants: [
+    node('State=Rest', 'COMPONENT', { id: '1:1' }, [node('Bg', 'FRAME', { id: '1:2', fill: 'a' }, [node('Icon', 'INSTANCE', { id: 'I1:3;4:5' })]), node('Label', 'TEXT', { id: '1:4' })]),
+    node('State=Hover', 'COMPONENT', { id: '2:1' }, [node('Bg', 'FRAME', { id: '2:2', fill: 'b' }, [node('Icon', 'INSTANCE', { id: 'I2:3;4:5' })]), node('Label', 'TEXT', { id: '2:4' })]),
+  ] };
+  const c = compact(spec);
+  assert.deepStrictEqual(c.variants[0], { name: 'State=Hover', delta: { children: [{ fill: 'b' }, null] }, ids: ['2:1', '2:2', 'I2:3;4:5', '2:4'] });
+  assert.strictEqual(JSON.stringify(c.default).includes('"1:2"'), true, 'the default, kept whole, keeps its ids inline');
+  roundTrip(spec);
+  // (a spec walked before 0.134.0 has no ids, and its delta no `ids`; a resolved delta never takes the base's ids)
+  const bare = { name: 'B', variants: [node('A', 'COMPONENT', {}, [node('X', 'FRAME', { gap: 1 })]), node('B', 'COMPONENT', {}, [node('X', 'FRAME', { gap: 2 })])] };
+  assert.ok(!('ids' in compact(bare).variants[0]));
+  roundTrip(bare);
+  const lost = resolve({ name: 'B', default: node('A', 'COMPONENT', { id: '1:1' }, [node('X', 'FRAME', { id: '1:2' })]), variants: [{ name: 'B', delta: {} }] });
+  assert.ok(!JSON.stringify(lost.variants[1]).includes('"id"'), 'a delta with no ids of its own takes none of its base\'s');
+});
+
 test('an untouched branch is absent from the delta, not null', () => {
   const spec = { name: 'Card', variants: [
     node('A', 'COMPONENT', {}, [node('Head', 'FRAME', { gap: 4 }), node('Body', 'FRAME', { gap: 8 })]),

@@ -1682,7 +1682,13 @@ function screenChanges(oldTree, newTree) {
   // a field a plugin release began recording (a vector's outline, 0.85.0, and paths, 0.86.0), on a frame stored before
   // it: arriving is no edit; once recorded, a new value is one
   const before = new Set(SINCE.filter((k) => [...o.values()].some((x) => x[k] !== undefined)));
-  const arrived = (k, was) => SINCE.includes(k) && !before.has(k) && was[k] === undefined;
+  // (and what 0.134.0 began recording beside the names, LOOK_KEYS and a shadow's blend mode and showing behind, on a frame
+  // walked before it, whose root holds no `id`, the walk's own mark of that release; the root's table of variables is
+  // the root's, which this compares nothing of)
+  const look = !(oldTree && typeof oldTree.id === 'string');
+  const plain = (x) => (Array.isArray(x) ? x.map(({ blendMode: _b, showShadowBehindNode: _s, ...r }) => r) : x);
+  const arrived = (k, was) => (SINCE.includes(k) && !before.has(k) && was[k] === undefined) || (look && LOOK_KEYS.includes(k) && was[k] === undefined);
+  const same = (k, was, node) => JSON.stringify(was[k]) === JSON.stringify(node[k]) || (look && k === 'effectLayers' && JSON.stringify(plain(was[k])) === JSON.stringify(plain(node[k])));
   const content = new Set(['x', 'y', 'w', 'h', 'text', 'visual']);
   const short = (v) => { const t = v === undefined ? '—' : JSON.stringify(v); return t.length > 60 ? t.slice(0, 57) + '…' : t; };
   const lines = [];
@@ -1694,7 +1700,7 @@ function screenChanges(oldTree, newTree) {
     if (!was) continue;
     for (const k of new Set([...Object.keys(was), ...Object.keys(node)])) {
       // (nor a layer's place among all its parent's children, `index`: every layer added before it moves it, a hidden one too)
-      if (k === 'children' || k === 'id' || k === 'index' || arrived(k, was) || JSON.stringify(was[k]) === JSON.stringify(node[k])) continue;
+      if (k === 'children' || k === 'id' || k === 'index' || arrived(k, was) || same(k, was, node)) continue;
       if (content.has(k)) { moved++; continue; }
       lines.push(`~ ${p} ${k}: ${short(was[k])} → ${short(node[k])}`);
     }

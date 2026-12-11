@@ -1105,6 +1105,25 @@ test('screens: frames stored under the document id are the same file once the ke
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('screens: what 0.134.0 began recording beside the names is no edit on a frame walked before it; between two 0.134.0 frames it is one', async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'look-'));
+  const P = { screens: path.join(dir, 'screens'), index: path.join(dir, 'index.json'), logs: null };
+  const fx = (extra) => [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: '#00000033', ...extra }];
+  const card = (extra, shadow) => ({ name: 'Card', type: 'INSTANCE', w: 10, h: 10, instanceOf: 'Card', props: { Icon: 'Star' }, effect: 'literal', effects: ['DROP_SHADOW'], effectLayers: fx(shadow), ...extra });
+  const newer = { id: 'I1:2;3:4', modeIds: { 'c:1': 'm:1' }, swaps: { Icon: { id: '9:2', key: 'k' } }, exports: [{ format: 'SVG' }], scaleFactor: 1.5 };
+  const tree = (root, kid) => ({ name: 'List', type: 'FRAME', w: 100, ...root, children: [kid] });
+  const post = (t) => store.writeScreens({ _meta: { fileId: 'L' }, screens: [{ section: 'S', page: 'P', frame: '<S> 1-1 - List', id: '1:1', devStatus: { type: 'READY_FOR_DEV' }, tree: t }] }, P);
+  const edited = (r) => r.lines.some((l) => l.label === 'changed' && / [1-9]\d* edited/.test(l.text));
+  post(tree({}, card({}, {})));
+  const first = post(tree({ id: '1:1', variables: { Ink: { id: 'v:1', key: 'k1', collectionId: 'c:1' } } }, card(newer, { blendMode: 'NORMAL', showShadowBehindNode: false })));
+  assert.ok(!edited(first), `a 0.133.0 frame re-taken by 0.134.0 is no edit: ${JSON.stringify(first.lines.filter((l) => l.label === 'changed'))}`);
+  const again = post(tree({ id: '1:1' }, card({ ...newer, scaleFactor: 2 }, { blendMode: 'MULTIPLY', showShadowBehindNode: false })));
+  assert.ok(edited(again), 'between two 0.134.0 frames a scale factor and a blend mode moved are an edit');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('screens: a bound name the library no longer has is warned of; a raw colour with an alpha is not a name', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');

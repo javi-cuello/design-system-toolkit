@@ -2905,7 +2905,7 @@ const counterpartById = async (id) => (liveWithin && ownLayer(liveWithin, id)) |
 /** @param {InstanceNode} inst @param {any} [within] the component it is an instance of */
 async function flippedWalk(inst, within = null) {
   const k = 'skipInvisibleInstanceChildren', was = figma[k];
-  figma[k] = false; liveRoot = inst; liveWithin = within;
+  figma[k] = false; liveRoot = inst; liveWithin = within; layerIds = new Map();
   try { return await walk(inst, 0, undefined, false, true); } finally { figma[k] = was; liveRoot = null; liveWithin = null; }
 }
 /* An instance's overrides, by the ids its counterparts have in the component. Inside a flipped variant (liveRoot),
@@ -3127,18 +3127,33 @@ function autoLayout(n) {
   o.align = n.primaryAxisAlignItems + '/' + n.counterAxisAlignItems;
   return o;
 }
-/* A layer's node id as the walk records it: inside a flipped tree (liveRoot), its counterpart's in the component, the
-   address with the instance's own id taken off (`I<root>;5:6` → `5:6`, `I<root>;5:6;7:8` → `I5:6;7:8`, the root the
-   variant's own), as overridesOf says its overrides; anywhere else Figma's own. None where Figma gives none. */
+/* A layer's node id as the walk records it: anywhere but a flipped tree, Figma's own; inside one (liveRoot), its
+   counterpart's in the component, the root the variant's own. Built from the layer's own last segment and its nearest
+   instance or slot above it, as the component addresses it (ownLayer, slotted): under the root, or a slot of the
+   root's, the bare segment (`I<root>;5:6` → `5:6`); under a nested instance, that instance's address and the segment
+   (`I5:6;7:8`); under a slot of a nested instance, the slot's address and the segment (`I5:6;<slot>;7:8`), where the
+   instance's own address leaves the slot out (`I<root>;5:6;7:8`) and read as text named no layer (review, 0.134.0).
+   A layer whose parents Figma does not give is read as its address less the root's. None where Figma gives none. */
+/** @type {Map<string, string | null>} */ let layerIds = new Map();
 /** @param {any} n @returns {string | null} */
 const layerId = (n) => {
   if (typeof n.id !== 'string') return null;
   if (!liveRoot) return n.id;
-  if (n === liveRoot) return liveWithin && typeof liveWithin.id === 'string' ? liveWithin.id : n.id;
+  if (n === liveRoot || n.id === liveRoot.id) return liveWithin && typeof liveWithin.id === 'string' ? liveWithin.id : n.id;
   const pre = 'I' + liveRoot.id + ';';
   if (!n.id.startsWith(pre)) return n.id;
-  const rest = n.id.slice(pre.length).split(';');
-  return rest.length === 1 ? rest[0] : 'I' + rest.join(';');
+  if (layerIds.has(n.id)) return /** @type {string | null} */ (layerIds.get(n.id));
+  const last = n.id.split(';').pop();
+  let id;
+  if (!n.parent) { const rest = n.id.slice(pre.length).split(';'); id = rest.length === 1 ? rest[0] : 'I' + rest.join(';'); }
+  else {
+    let a = n.parent;
+    while (a && a !== liveRoot && a.id !== liveRoot.id && a.type !== 'SLOT' && a.type !== 'INSTANCE') a = a.parent;
+    const up = !a || a === liveRoot || a.id === liveRoot.id ? null : layerId(a);
+    id = !up ? last : a.type === 'INSTANCE' ? 'I' + up.replace(/^I/, '') + ';' + last : up.startsWith('I') ? up + ';' + last : last;
+  }
+  layerIds.set(n.id, id);
+  return id;
 };
 /** @param {SceneNode} n @param {number} depth @param {number} [at] its place among all its parent's children, none inside an instance @param {boolean} [inInstance] @param {boolean} [asFrame] an instance walked as the frame it would detach to (flippedWalk) @returns {Promise<Record<string, unknown>>} */
 async function walk(n, depth, at, inInstance = false, asFrame = false) {
@@ -3147,7 +3162,8 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // Its node id (0.134.0): a hidden layer was addressed by its name and place, a flipped tree's layer by its path and
   // name, and a layer inside an instance by its name and which of its same-named siblings it is, each a guess where two
   // match. Inside a flipped tree, the component's own layer's id (layerId); inside an instance, Figma's
-  // `I<instance>;<layer>`, whose last segment is the layer's id in its main component.
+  // `I<instance>;<layer>`, whose last segment is the layer's id in the innermost component that holds it (its main's,
+  // one instance down; a nested instance's own component's, two or more down).
   const id = layerId(n);
   if (id) o.id = id;
   // (a screen's table of the variables its layers record by name starts at its root, varsSeen; a set's, at the set)

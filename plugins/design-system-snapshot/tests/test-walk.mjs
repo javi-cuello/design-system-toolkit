@@ -1846,6 +1846,22 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a layer's export settings are recorded, each format with its constraint and suffix", JSON.stringify(exp.exports) === JSON.stringify([{ format: "PNG", constraint: "SCALE", value: 2, suffix: "@2x" }, { format: "SVG" }]), JSON.stringify(exp.exports));
   Object.assign(figma.variables, { getVariableByIdAsync: was.v, getVariableCollectionByIdAsync: was.c }); figma.getNodeByIdAsync = was.n; figma.root = was.root;
 }
+// 0.134.0 (review): in a flipped tree, slot content inside a nested instance is named by the component's address, which
+// keeps the slot (`I<host>;<slot>;<item>`); the live instance's leaves it out (`I<root>;<host>;<item>`), and read as text
+// it named no layer
+{
+  const at = (id, name, type, kids = []) => { const n = { ...box(name, type, kids), id }; for (const k of kids) k.parent = n; return n; };
+  const item = at("I9:1;5:6;7:8", "Item", "FRAME", [at("I9:1;5:6;7:9", "Text", "FRAME")]);
+  const slot = at("I9:1;5:6;7:1", "Content", "SLOT", [item]);
+  const host = { ...at("I9:1;5:6", "Drawer", "INSTANCE", [slot, at("I9:1;5:6;7:2", "Label", "FRAME")]), overrides: [], componentProperties: {}, exposedInstances: [],
+    getMainComponentAsync: async () => ({ id: "7:0", key: "k7", name: "Drawer", parent: { type: "PAGE", name: "Drawer" } }) };
+  for (const k of host.children) k.parent = host;
+  const root = { ...at("9:1", "Panel", "INSTANCE", [host]), overrides: [{ id: "I9:1;5:6;7:8", overriddenFields: ["visible"] }] };
+  host.parent = root;
+  const t = await flippedWalk(root, { id: "1:1", type: "COMPONENT", name: "Panel", children: [] });
+  const ids = (x) => [x.id, ...(x.children || []).flatMap(ids)];
+  ok("a flipped tree names slot content in a nested instance by the component's address, its slot kept", ids(t).join() === "1:1,5:6,I5:6;7:1,I5:6;7:1;7:8,I5:6;7:1;7:9,I5:6;7:2", ids(t).join());
+}
 // 0.134.0: the tokens record each collection's id and key and each mode's id, and a style's binding its variable's id,
 // key and collection's id beside its name
 {

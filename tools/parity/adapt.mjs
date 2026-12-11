@@ -1052,7 +1052,7 @@ export const SPEC_KEYS = {
   strokeCap: why('carried', 'a stroke\'s ends where they are not cut square (snapshot 0.62.0 on), for the component contract, which draws them'),
   vertexRadii: why('carried', 'a vector\'s rounded vertices (snapshot 0.107.0 on), for the component contract, which draws them; parity measures the box'),
   // recorded since snapshot 0.134.0 for a translator, which reads a value or says it is missing, never guesses one
-  id: why('identity', 'the layer\'s node id (snapshot 0.134.0): in a flipped tree the component\'s own layer\'s, inside an instance Figma\'s `I<instance>;<layer>`, whose last segment is the layer\'s id in its main component; how a translator finds a layer, never a measure'),
+  id: why('identity', 'the layer\'s node id (snapshot 0.134.0): in a flipped tree the component\'s own layer\'s, inside an instance Figma\'s `I<instance>;<layer>`, whose last segment is the layer\'s id in the innermost component holding it; how a translator finds a layer, never a measure'),
   modeIds: why('carried', 'the collection and mode ids a layer sets, by collection id (snapshot 0.134.0), beside `modes`, which names the same modes: for a translator that sets a mode by id'),
   swaps: why('carried', 'each instance swap\'s component by id, key, its set\'s key and its variant, a map by property (snapshot 0.134.0): what a translator imports the swap by; the swap itself is compared through props'),
   variables: why('carried', 'a screen\'s table, on its root, of the variables its layers name, by id, key and collection id (snapshot 0.134.0): for a translator binding by key; the bindings rule reads the names'),

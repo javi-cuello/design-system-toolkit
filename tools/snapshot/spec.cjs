@@ -25,6 +25,11 @@
 // Identity, never a difference: a variant is named by its own axes, and every
 // node keeps its own name and type so a delta can be applied positionally.
 const KEEP = new Set(['name', 'type']);
+// A layer's node id (snapshot 0.134.0) is its own in every variant, never the base's, so in a delta it differed on every
+// layer and the delta listed the whole tree. A delta variant keeps its ids apart, in `ids`: every node's, in the order
+// `preorder` visits them (the variant's root first, then each child's subtree in turn), null where a node has none;
+// left out where no node has one (a spec walked before 0.134.0). A variant kept in full keeps its own inline.
+const preorder = (n, out = []) => { out.push(n); for (const c of n.children || []) preorder(c, out); return out; };
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -51,7 +56,7 @@ function diffNode(base, node) {
   const out = {};
   let any = false;
   for (const k of new Set([...Object.keys(base), ...Object.keys(node)])) {
-    if (k === 'children' || KEEP.has(k)) continue;
+    if (k === 'children' || k === 'id' || KEEP.has(k)) continue;
     if (!same(base[k], node[k])) { out[k] = k in node ? node[k] : null; any = true; }
   }
   const kids = (node.children || []).map((c, i) => diffNode(base.children[i], c));
@@ -80,7 +85,9 @@ function compact(spec) {
     const base = anchors.find((a) => sameShape(a, v, true));
     if (!base) { anchors.push(v); return v; }          // a new shape stays in full
     const delta = diffNode(base, v) || {};
-    return base === first ? { name: v.name, delta } : { name: v.name, base: base.name, delta };
+    const own = preorder(v).map((n) => (typeof n.id === 'string' ? n.id : null));
+    const ids = own.some((x) => x !== null) ? { ids: own } : {};
+    return base === first ? { name: v.name, delta, ...ids } : { name: v.name, base: base.name, delta, ...ids };
   });
   const { variants: _drop, ...head } = spec;
   return { ...head, default: first, variants };
@@ -99,6 +106,9 @@ function resolve(spec) {
     if (!base) throw new Error(`${spec.name || 'spec'}: variant "${v.name}" deltas against "${v.base}", which precedes nothing`);
     const full = applyNode(base, v.delta);
     full.name = v.name;
+    // (its own ids where it keeps them, else none: never the base's, each layer's id being its own variant's)
+    const nodes = preorder(full);
+    nodes.forEach((n, i) => { const id = v.ids && v.ids[i]; if (typeof id === 'string') n.id = id; else delete n.id; });
     byName[v.name] = full;
     variants.push(full);
   }
