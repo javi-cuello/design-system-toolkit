@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.130.7] - 2026-12-11
+### Fixed
+- The walk of what the components bind builds an instance Figma has not built yet (no children handed over while skipInvisibleInstanceChildren is on) as the component walk does (kidsOf), so a variable bound only inside it is reached. Through Figma's cloud a nested favicon held the only binding of Atlassian's remote collection "Design tokens", and the tokens lacked the collection the walk named (graded BREAKING against a Desktop read, which had the instance built). Report 7ab5305e.
+
 ## [0.130.6] - 2026-12-10
 ### Fixed
 - A large library's snapshot runs whole through Figma's cloud. The walk of what the components bind is a call of its own, handed to the tokens call (boundGiven, tools/snapshot/mcp.mjs), and component sets are found by Figma's index of types rather than a findAll over every layer: the tokens call ran the cloud out of memory wherever it stood. Report c04670ba.

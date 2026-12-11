@@ -1,4 +1,4 @@
-// Design system snapshot — v0.130.6 · plugin-standard v1.1.0
+// Design system snapshot — v0.130.7 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -840,11 +840,13 @@ const aliasesOn = (/** @type {any} */ n, /** @type {Set<string>} */ ids) => {
    by findAll, ran Figma's cloud out of memory in a library's tokens call, 2 runs of 2, 2026-12-10). */
 // (each layer read as it is reached, none held: a list of every layer under every component, as findAll() gives, ran
 // Figma's cloud out of memory on a library of 233 sets, "in findAll: InternalError: out of memory", 2026-12-07)
+// (an instance not built yet, which hands over no children, built by kidsOf as the walk builds it: in Figma's cloud a
+// nested one held a remote collection's only binding, and the tokens lacked the collection the walk named, 7ab5305e)
 const boundOn = (/** @type {readonly PageNode[]} */ pages) => {
   const ids = /** @type {Set<string> & { effectStyles: Set<string> }} */ (Object.assign(new Set(), { effectStyles: new Set() }));
   // (and each collection a layer sets a mode on, by its id: a collection whose variables nothing here binds, an icon's colour helper
   // or a tile's, is otherwise missing from the tokens, so no axis names it and a drawing cannot set its mode)
-  const under = (/** @type {any} */ n) => { aliasesOn(n, ids); try { for (const c of Object.keys(n.explicitVariableModes || {})) ids.add(c); } catch {} try { const s = n.effectStyleId; if (typeof s === 'string' && s) ids.effectStyles.add(s); } catch {} if ('children' in n) for (const c of n.children) under(c); };
+  const under = (/** @type {any} */ n) => { aliasesOn(n, ids); try { for (const c of Object.keys(n.explicitVariableModes || {})) ids.add(c); } catch {} try { const s = n.effectStyleId; if (typeof s === 'string' && s) ids.effectStyles.add(s); } catch {} if ('children' in n) for (const c of n.children.length ? n.children : kidsOf(n)) under(c); };
   for (const p of pages) for (const c of p.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] })) if (c.type === 'COMPONENT_SET' || !c.parent || c.parent.type !== 'COMPONENT_SET') under(c);
   return ids;
 };
@@ -1198,7 +1200,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.130.6';
+const VERSION = '0.130.7';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

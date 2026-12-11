@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.36] - 2026-12-11
+### Changed
+- The code it shares with the snapshot plugin (0.130.7) is regenerated: an instance not built yet is built before the walk of what the components bind reads its layers.
+
 ## [0.25.35] - 2026-12-10
 ### Changed
 - The code it shares with the snapshot plugin (0.130.6) is regenerated: component sets found by Figma's index of types.

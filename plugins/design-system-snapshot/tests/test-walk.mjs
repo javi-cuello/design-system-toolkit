@@ -554,6 +554,25 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const ids = [...boundOn([pg])].sort().join();
   ok("the bound variables are every layer's under every component, read without findAll()", ids === "v:deep,v:fill,v:gap,v:lone,v:pad,v:stroke" && calls === 0, ids);
 }
+// 0.130.7: an instance Figma's cloud has not built yet hands over no children while skipInvisibleInstanceChildren is on, so a
+// variable bound only inside it (a nested favicon's colour, the one binding of a remote collection) was never reached, and the
+// tokens lacked that collection where the walk, which builds the instance (kidsOf), named it. Report 7ab5305e.
+{
+  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const shown = { type: "VECTOR", name: "Vector", visible: true, boundVariables: { fills: [alias("v:brand")] }, fills: [] };
+  const hidden = { type: "VECTOR", name: "Hidden", visible: false, boundVariables: { fills: [alias("v:hidden")] }, fills: [] };
+  let built = false;
+  const tab = { type: "INSTANCE", name: "Tab 4", boundVariables: {} };
+  Object.defineProperty(tab, "children", { get: () => { if (!figma.skipInvisibleInstanceChildren) { built = true; return [shown, hidden]; } return built ? [shown] : []; } });
+  const comp = { type: "COMPONENT", name: "Tab bar", boundVariables: {}, children: [tab] }; tab.parent = comp;
+  const pg = { type: "PAGE", name: "Tab bar", children: [comp] }; comp.parent = pg;
+  pg.findAllWithCriteria = () => [comp];
+  figma.skipInvisibleInstanceChildren = true;
+  const ids = [...boundOn([pg])].join();
+  ok("a variable bound inside an instance not built yet is reached, and a hidden layer's still is not", ids === "v:brand", ids);
+  ok("…and skipInvisibleInstanceChildren is put back on", figma.skipInvisibleInstanceChildren === true);
+  delete figma.skipInvisibleInstanceChildren;
+}
 // 0.125.0: a collection a layer only sets a mode on (an icon tile's colour helper: no variable of it bound anywhere) is among
 // what the file's components reach, by its collection id, so the tokens hold it and an axis names it
 {
