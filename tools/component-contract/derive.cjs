@@ -337,7 +337,7 @@ function paths(tree, as = null) {
    Slot 10 and Slot 9 there), which place alone cannot pair. Only a variant's own tree (a boolean's flipped tree takes its
    addresses from the variant it was flipped from, alignFlip). Names that already make one id are left. */
 function sameParts(trees, links = {}) {
-  const as = new WeakMap(), first = new Map(), both = new Set();
+  const both = new Set();
   const pair = (a, b) => JSON.stringify([a, b].sort());
   // (the props whose links name a layer of that name, its last address part, unnumbered)
   const drives = new Map();
@@ -351,24 +351,58 @@ function sameParts(trees, links = {}) {
     for (const c of n.children || []) sides(c);
   };
   for (const t of trees) sides(t);
+  // A pairing is a name's in its box, since every reader addresses a layer by its names: a name paired in one variant is
+  // paired in every variant that draws it in that box, where place alone cannot pair it (a namesake component beside it),
+  // or else in none (some variant holds the name taken by another layer there, or draws the name twice, or another
+  // component under it). One name in one box taking two ids made one stored layer two elements, which the mapping
+  // refuses. Each round walks every tree afresh: `named`, the last round's pairings, (box, name) to the name taken and
+  // the component, followed to its end (B paired to A, A to C: B is C); `off`, the (box, name)s some variant refused.
+  // A round that meets refusals keeps only the outermost (a refusal under a box a refused pairing had merged is the
+  // merge's, not the part's) and starts again with no pairings; a round that pairs as the last one did is the answer.
+  let named = new Map();
+  const off = new Set(), keyOf2 = (at, name) => JSON.stringify([at, name]);
+  const ends = (at, name) => {
+    let w = named.get(keyOf2(at, name));
+    for (const met = new Set([name]); w && named.has(keyOf2(at, w.name)) && !met.has(w.name);) { met.add(w.name); w = named.get(keyOf2(at, w.name)); }
+    return w;
+  };
   // (`at`, the box's address as paths() numbers it: of two boxes of one name, the second's children are its own)
-  const go = (n, at) => {
+  const go = (n, at, round) => {
     const kids = n.children || [], taken = new Set(kids.map((c) => c.name)), seen = {};
     const once = (key) => kids.filter((x) => x.type === 'INSTANCE' && x.instanceOfKey === key).length === 1;
     const flow = kids.filter((c) => !c.absolute);
     kids.forEach((c) => {
       let name = c.name;
-      if (c.type === 'INSTANCE' && c.instanceOfKey && !c.absolute && once(c.instanceOfKey)) {
-        const slot = JSON.stringify([at, flow.indexOf(c), c.instanceOfKey]), was = first.get(slot);
-        if (was === undefined) first.set(slot, c.name);
-        else if (was !== c.name && camel(was) !== camel(c.name) && !both.has(pair(was, c.name)) && !taken.has(was) && !apart(was, c.name)) { as.set(c, was); taken.add(was); name = was; }
+      const here = keyOf2(at, c.name), was = !off.has(here) && ends(at, c.name);
+      const slot = c.type === 'INSTANCE' && c.instanceOfKey && !c.absolute && JSON.stringify([at, flow.indexOf(c), c.instanceOfKey]);
+      const pairs = (to) => to !== c.name && camel(to) !== camel(c.name) && !both.has(pair(to, c.name)) && !taken.has(to) && !apart(to, c.name);
+      if (was) {
+        // (by name, wherever place cannot say: the one layer of that name there, of that component, in flow)
+        if (slot && c.instanceOfKey === was.key && pairs(was.name) && kids.filter((x) => x.name === c.name).length === 1) {
+          round.as.set(c, was.name); taken.add(was.name); name = was.name; round.named.set(here, was);
+        } else round.refused.push([at.split(SEP).length, here]);
+      } else if (slot && !off.has(here) && once(c.instanceOfKey)) {
+        const to = round.first.get(slot);
+        if (to === undefined) round.first.set(slot, c.name);
+        else if (pairs(to)) { round.as.set(c, to); taken.add(to); name = to; round.named.set(here, { name: to, key: c.instanceOfKey }); }
       }
       seen[name] = (seen[name] || 0) + 1;
-      go(c, `${at}${SEP}${name}${seen[name] > 1 ? `[${seen[name]}]` : ''}`);
+      go(c, `${at}${SEP}${name}${seen[name] > 1 ? `[${seen[name]}]` : ''}`, round);
     });
   };
-  for (const t of trees) go(t, '');
-  return as;
+  const same = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.has(k) && b.get(k).name === v.name);
+  for (let i = 0; i < 64; i++) {
+    const round = { as: new WeakMap(), first: new Map(), named: new Map(), refused: [] };
+    for (const t of trees) go(t, '', round);
+    if (round.refused.length) {
+      const top = Math.min(...round.refused.map(([d]) => d));
+      for (const [d, here] of round.refused) if (d === top) off.add(here);
+      named = new Map();
+    } else if (same(round.named, named)) return round.as;
+    else named = round.named;
+  }
+  // (never settled: nothing paired, each name its own part, as before pairing was made)
+  return new WeakMap();
 }
 
 /* The longest run of names two child lists share, in order: which children

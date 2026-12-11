@@ -2196,6 +2196,41 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const rev = derive({ name: 'Group', props: { Type: ['no', 'yes'] }, variants: [v('no', [slot('Slot 1'), slot('Slot 2')]), v('yes', [slot('Slot 10'), slot('Slot 9')])] });
   ok('…and repeats of one component in a box are never paired by place: a reversed group\'s Slot 10 is not its Slot 1',
     !!(rev.variants.find((x) => x.when.type === 'yes') || {}).add?.['row/slot10'], JSON.stringify(rev.variants));
+  // (a part paired in some variants is paired in all that draw its name in that box: a text field's trailing button is
+  // `trailing-icon`, or `trailing-icon-error` at error, and where a leading button of the same component sits beside
+  // it place cannot pair them; one name there taking two ids made one layer two elements, and the mapping refused it)
+  const btn = (name) => ({ ...wrap(name, glyph('k-i', 'Info')), instanceOf: 'Icon button', instanceOfKey: 'k-btn' });
+  const tf = (when, kids) => ({ ...v(when, kids), name: when });
+  const field = derive({ name: 'Field', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+    variants: [tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')]),
+      tf('State=enabled, Lead=True', [btn('Leading icon'), label, btn('trailing-icon')]), tf('State=error, Lead=True', [btn('Leading icon'), label, btn('trailing-icon-error')])] });
+  const fids = [...new Set(Object.keys(field.anatomy).concat(...field.variants.map((x) => Object.keys(x.add || {}))))];
+  const fb = bridge({ name: 'Field', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+    variants: [tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')]),
+      tf('State=enabled, Lead=True', [btn('Leading icon'), label, btn('trailing-icon')]), tf('State=error, Lead=True', [btn('Leading icon'), label, btn('trailing-icon-error')])] });
+  ok('…a part paired where it stands alone is the same part where a namesake component beside it keeps place from pairing it: one id, and each stored layer one element',
+    !fids.some((id) => /trailingIconError/.test(id)) && Object.values(fb.ids).every((xs) => xs.length === 1) && !selfCheck(field).length, JSON.stringify({ fids, ids: fb.ids }));
+  const held = derive({ name: 'Held', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+    variants: [tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')]),
+      tf('State=error, Lead=True', [{ name: 'trailing-icon', type: 'FRAME', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [] }, label, btn('trailing-icon-error')])] });
+  const hb = bridge({ name: 'Held', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+    variants: [tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')]),
+      tf('State=error, Lead=True', [{ name: 'trailing-icon', type: 'FRAME', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [] }, label, btn('trailing-icon-error')])] });
+  ok('…and where some variant holds the name taken by another layer beside it, the two names stay two parts in every variant, never one in some',
+    Object.values(hb.ids).every((xs) => xs.length === 1) && !!held.variants.some((x) => (x.add || {})['row/trailingIconError']), JSON.stringify({ ids: hb.ids, v: held.variants }));
+  // (review: the same, the namesake variant first, so only a second round pairs it; a pairing made where an earlier
+  // variant's box is readdressed later chains to one part, never two; a refusal under a merge later refused is dropped)
+  const rb = bridge({ name: 'Field', props: { State: ['enabled', 'error'], Lead: ['False', 'True'] },
+    variants: [tf('State=error, Lead=True', [btn('Leading icon'), label, btn('trailing-icon-error')]), tf('State=enabled, Lead=True', [btn('Leading icon'), label, btn('trailing-icon')]),
+      tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')])] });
+  ok('…whichever variant comes first', Object.values(rb.ids).every((xs) => xs.length === 1) && rb.ids['Row > trailing-icon-error'].join() === 'row/trailingIcon', JSON.stringify(rb.ids));
+  const box = (name, kids) => ({ name, type: 'INSTANCE', instanceOf: 'Box', instanceOfKey: 'k-box', sizing: 'HUG/HUG', layout: 'HORIZONTAL', children: kids });
+  const frame = (name) => ({ name, type: 'FRAME', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [] });
+  const vs = (kidsOf) => ({ name: 'Chain', props: { V: kidsOf.map((_, i) => String(i)) }, variants: kidsOf.map((kids, i) => ({ ...v(String(i), kids), name: `V=${i}` })) });
+  const cb = bridge(vs([[frame('pad'), box('Box2', [btn('C')])], [box('Box', [btn('A')])], [box('Box', [btn('B')])], [box('Box2', [btn('A')])]]));
+  ok('…a chain of pairings made through a box readdressed later is one part', cb.ids['Row > Box > A'].join() === cb.ids['Row > Box > B'].join() && Object.values(cb.ids).every((xs) => xs.length === 1), JSON.stringify(cb.ids));
+  const sb = bridge(vs([[box('Wrap', [btn('x')])], [box('Wrap', [btn('y')])], [box('WrapAlt', [btn('y'), frame('x')])], [box('WrapAlt', []), frame('Wrap')]]));
+  ok('…and a refusal met under a merge that is refused itself does not outlive it', sb.ids['Row > Wrap > y'].join() === sb.ids['Row > Wrap > x'].join(), JSON.stringify(sb.ids));
 }
 // report c1c8926b, snapshot 0.134.0: a bare instance of the library's own icon (no spec of its own) carries the colour its
 // main draws its glyph in (`glyph`): the contract keeps it beside the parts (`glyphs`), never on a part a reading is
