@@ -721,7 +721,11 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   fs.writeFileSync(path.join(Q, 'ov.txt'), 'q\n'); git(Q, 'add', 'ov.txt'); git(Q, 'commit', '-qm', 'ov q');
   fs.writeFileSync(path.join(Q, 'ov2.txt'), 'q\n'); git(Q, 'add', 'ov2.txt'); git(Q, 'commit', '-qm', 'ov q2');
   o = await quiet(() => land(Q, undefined, { after: 'ov never' })); assert.equal(o.code, 1, o.out);
-  assert.match(o.out, /worktree-ov-p, queued too, touches ov\.txt: where the two conflict the later is dropped to rebase; to land after it, bin\/land --after [0-9a-f]{10}/, o.out);
+  assert.match(o.out, /worktree-ov-p, queued and held until ov never, also touches ov\.txt: it lands after this one/, o.out);
+  // a branch stacked on another shares its commits: those are no overlap
+  const S2 = wt('ov-s'); git(S2, 'reset', '-q', '--hard', git(P, 'rev-parse', 'HEAD')); fs.writeFileSync(path.join(S2, 'ov3.txt'), 's\n'); git(S2, 'add', 'ov3.txt'); git(S2, 'commit', '-qm', 'ov s');
+  const os2 = await quiet(() => land(S2, undefined, { after: 'ov never' }));
+  assert.doesNotMatch(os2.out, /worktree-ov-p.*touches/, os2.out);
   assert.doesNotMatch(o.out, /ov2\.txt/, o.out); }
 
 fs.rmSync(tmp, { recursive: true, force: true });

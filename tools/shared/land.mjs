@@ -629,12 +629,21 @@ export function afterMet(main, after, since = 0) {
    two (report c75df6a7: two sessions' branches on one file rebased three times each at land, each learning of the other
    only from the conflict). A batch replays them in queue order; where they conflict the later is dropped to rebase. */
 export function overlaps(main, me, q) {
-  const files = (sha) => new Set((fresh(main, sha) || []).flatMap((c) => tryGit(main, 'diff-tree', '--no-commit-id', '--name-only', '-r', c).out.split('\n').filter(Boolean)));
-  const mine = files(me.sha), out = [];
-  for (const x of q) {
-    if (x.branch === me.branch) continue;
-    const both = [...files(x.sha)].filter((f) => mine.has(f));
-    if (both.length) out.push(`${x.branch}, queued too, touches ${both.slice(0, 3).join(', ')}${both.length > 3 ? ` and ${both.length - 3} more` : ''}: where the two conflict the later is dropped to rebase; to land after it, bin/land --after ${x.sha.slice(0, 10)}`);
+  const others = q.filter((x) => x.branch !== me.branch);
+  if (!others.length) return [];
+  // (a branch's own commits, and the files they touch in one git call; a commit two branches share, stacked or built on
+  // one unlanded commit, replays as a no-op, so it is no overlap)
+  const commits = (sha) => fresh(main, sha) || [];
+  const files = (cs) => { if (!cs.length) return new Set(); const r = tryGit(main, 'show', '--name-only', '--format=', ...cs); return new Set(r.ok ? r.out.split('\n').filter(Boolean) : []); };
+  const mine = commits(me.sha), out = [];
+  if (!mine.length) return [];
+  for (const x of others) {
+    const theirs = commits(x.sha), both = [...files(theirs.filter((c) => !mine.includes(c)))].filter((f) => files(mine.filter((c) => !theirs.includes(c))).has(f));
+    if (!both.length) continue;
+    const said = `${both.slice(0, 3).join(', ')}${both.length > 3 ? ` and ${both.length - 3} more` : ''}`;
+    out.push(x.after
+      ? `${x.branch}, queued and held until ${x.after}, also touches ${said}: it lands after this one, and is dropped to rebase where the two conflict`
+      : `${x.branch}, queued too, also touches ${said}: where the two conflict this one, queued later, is dropped to rebase; to land after it, bin/land --after ${x.sha.slice(0, 10)}`);
   }
   return out;
 }
@@ -709,7 +718,8 @@ export async function land(from, target, { again = false, after = null } = {}) {
   const at = Date.now();
   writeJSON(qfile(main, branch), { branch, sha, at, ...(after && { after }) });
   say(`${branch} queued at ${sha.slice(0, 8)}${after ? `, held back until ${after} is on origin/main` : ''}`);
-  for (const o of overlaps(main, { branch, sha }, queued(main))) say(o);
+  // (said, never a refusal: a git error here leaves the queue as it is)
+  try { for (const o of overlaps(main, { branch, sha }, queued(main))) say(o); } catch { /* nothing said */ }
   // (waited for here, no lock taken; this run gone, the queue holds it back, and the batch carrying the commit lands it)
   for (const t0 = Date.now(); after && !afterMet(main, after, at);) {
     if (Date.now() - t0 > AFTER_MAX) { say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 60000)} min: ${branch} stays queued: it rides with a batch that carries it, or lands with the first land after that commit is on main, mid-split`); return 1; }
