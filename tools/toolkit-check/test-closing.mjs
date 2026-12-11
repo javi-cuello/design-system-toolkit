@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { facing, repoState, upstreamLines, fetchDue, markFetch, fetchFailed, fetchEnv, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain } from './closing.mjs';
+import { facing, repoState, upstreamLines, fetchDue, markFetch, fetchFailed, fetchEnv, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain, pass } from './closing.mjs';
 import { folderName } from '../memory-check/check.mjs';
 
 assert.deepEqual(facing(['site/templates/home.php', 'assets/design-system/base/_layout.sass', 'public/fonts/Inter.woff2', 'src/design-system/button/button.scss',
@@ -169,4 +169,25 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
     assert.ok(got.get('input.png').includes('bin.dat') && got.get('button.png').includes('a.md'), 'the control: a binary file and an overlapping needle are found');
   } finally { fs.rmSync(r, { recursive: true, force: true }); }
 }
-console.log('test-closing: 21 groups of assertions passed');
+{ // one project's broken file is one line about that project: a malformed snapshot.config.json crashed the whole pass
+  // (JSON.parse outside any try), and the session hooks said only that the pass did not finish, every repo's items lost
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'closing-pass-')));
+  try {
+    const env = { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' };
+    const make = (name, files) => {
+      const d = path.join(top, name); fs.mkdirSync(d); execFileSync('git', ['init', '-q', d]);
+      for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(d, f), text);
+      execFileSync('git', ['-C', d, 'add', '-A'], { env }); execFileSync('git', ['-C', d, 'commit', '-q', '-m', 'one'], { env });
+      return d;
+    };
+    const broken = make('broken', { 'snapshot.config.json': '{ "parity": { "baseline": ' });
+    const fine = make('fine', { 'a.txt': '1' }); fs.writeFileSync(path.join(fine, 'a.txt'), '2');
+    const contract = { projects: () => ({ list: [{ name: 'broken', repo: broken }, { name: 'fine', repo: fine }] }) };
+    const said = [];
+    const open = await pass([['broken', broken], ['fine', fine]], { brief: true, contract, out: (l) => said.push(l), err: () => {} });
+    assert.ok(said.some((l) => /^broken: parity facts not read: snapshot\.config\.json is not readable JSON/.test(l)), 'the broken project\'s file is named, on a line of its own: ' + said.join(' | '));
+    assert.ok(said.includes('fine: 1 uncommitted: a.txt'), 'the repo after it is still listed: ' + said.join(' | '));
+    assert.equal(open, said.filter((l) => /^(broken|fine): /.test(l) && !/: removed \d/.test(l)).length, 'every line said is counted open');
+  } finally { fs.rmSync(top, { recursive: true, force: true }); }
+}
+console.log('test-closing: 22 groups of assertions passed');

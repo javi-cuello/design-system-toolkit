@@ -120,12 +120,11 @@ export function upstreamLines(s, { wip = true } = {}) {
 /* A project's parity facts, read the way the engine reads them: the time of
    its last run against the accepted one, and the rulings new since. */
 async function parity(repo) {
-  const cfg = path.join(repo, 'snapshot.config.json');
-  if (!fs.existsSync(cfg)) return null;
-  const P = JSON.parse(fs.readFileSync(cfg, 'utf8')).parity;
+  // a file that cannot be read or parsed throws naming itself, so the pass says which file (pass, below)
+  const read = (f) => { if (!fs.existsSync(f)) return null; try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { throw new Error(`${path.relative(repo, f)} is not readable JSON (${e.message})`); } };
+  const P = read(path.join(repo, 'snapshot.config.json'))?.parity;
   if (!P || !P.baseline) return null;
   const dir = path.join(repo, P.baseline.dir);
-  const read = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null);
   const out = { time: null, lessons: null };
   const { slower } = await import('../parity/timing.mjs');
   const now = read(path.join(dir, 'timing.json')), kept = read(path.join(dir, 'accepted', 'timing.json'));
@@ -355,103 +354,117 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
   }
   process.exit(0);
 }
+/* The pass over every repo, toolkit first: one repo's broken state (a malformed config, a file that cannot be read, a
+   tool that throws) is one line about that repo, and the pass goes on to the next, so the session hooks never lose every
+   repo's items for one project's file. `contract` is projects.cjs; `out` and `err` the two streams. Returns the open count. */
+export async function pass(repos, { brief: BRIEF = false, contract, out = console.log, err = console.error } = {}) {
+  let open = 0;
+  const sessionFolders = new Set();
+  let where = '';
+  const say = (l) => { if (!BRIEF) out(l); else if (/^\n?\S/.test(l)) where = l.trim(); };
+  const flag = (l) => { open++; out(BRIEF ? `${where.split(' — ')[0]}: ${l}` : `  ! ${l}`); };
+  /* The slow reads run beside the sequential ones, started now and awaited where each is said: every project's gate plan
+     (a node process each, 10 s at most, so a project's hanging config never holds the hook past its own timeout) and
+     main's CI (a network call), which in sequence cost 5 s of the hook's 20. */
+  const later = (cmd, args, opts) => new Promise((res) => execFile(cmd, args, { encoding: 'utf8', ...opts }, (err, stdout, stderr) => res({ err, stdout: stdout || '', stderr: stderr || '', status: err ? (typeof err.code === 'number' ? err.code : null) : 0 })));
+  const withRepo = new Set(contract.projects().list.filter((p) => p.repo).map((p) => p.name));
+  const planned = new Map();
+  for (const [name, repo] of repos) if (name !== 'toolkit' && withRepo.has(name)) planned.set(name, later('node', [path.join(TOOLKIT, 'tools/project-check/check.mjs'), '--repo', repo, '--plan'], { timeout: 10000 }));
+  // each repo's origin, fetched beside the rest when its last fetch is ten minutes old (fetchDue), 5 s at most
+  const fetches = new Map();
+  for (const [name, repo] of repos) if (git(repo, ['rev-parse', '--abbrev-ref', '@{u}']) && fetchDue(repo)) { markFetch(repo); fetches.set(name, later('git', ['-C', repo, '-c', 'credential.interactive=never', 'fetch', '--quiet', '--no-tags', '--prune', '--no-auto-maintenance'], { timeout: 5000, env: fetchEnv(repo) })); }
+  const ciRead = repos.some(([n]) => n === 'toolkit') ? later('gh', ['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName'], { cwd: repos[0][1], timeout: 4000 }) : null;
+  for (const [name, repo] of repos) {
+    say(`\n${name} — ${repo}`);
+    try {
+      // this repo's fetch first: the sweep deletes branches, and the two would meet on a ref lock
+      const fetched = fetches.has(name) ? await fetches.get(name) : null;
+      // worktrees and branches merged, clean and a day old go without asking; the rest bin/check warns of (leftovers.mjs)
+      const gone = sweep(repo);
+      if (gone.length) out(`${BRIEF ? `${name}: ` : '  '}removed ${gone.length} merged worktree(s) or branch(es): ${gone.join(', ')}`);
+      const s = repoState(repo);
+      const unfetched = fetchFailed(fetched);
+      if (unfetched) flag(unfetched);
+      if (s.dirty.length) flag(`${s.dirty.length} uncommitted: ${s.dirty.slice(0, 5).map((l) => l.slice(3)).join(', ')}${s.dirty.length > 5 ? ' …' : ''}`);
+      for (const l of upstreamLines(s, { wip: name !== 'toolkit' })) flag(l);
+      // another machine's parked work, and this one's park that failed (tools/shared/wip.mjs)
+      if (name !== 'toolkit') {
+        for (const w of otherWip(repo)) flag(`${w.ref} holds ${Number.isFinite(w.count) ? w.count : 'an unknown number of'} commit(s) origin's main lacks: work parked off main, another machine's or a branch pushed as storage. Merge it (git merge ${w.ref}) before changing the same files, or ask whoever pushed it`);
+        const p = parkProblem(repo);
+        if (p) flag(p);
+      }
+      if (s.facing.length) flag(`${s.facing.length} user-facing file(s) changed since ${s.upstream || 'nothing'}: look at the pages they draw before they ship — ${s.facing.slice(0, 6).join(', ')}${s.facing.length > 6 ? ' …' : ''}`);
+      // a skill changed: did it make the agent better or worse? (§D 13; each task costs real tokens, so asked, not run)
+      if (name === 'toolkit' && s.changed.some((f) => /^skills\//.test(f))) flag(`skills changed since ${s.upstream}: run tools/skill-evals over each project (about $0.6 a task) and compare with the last line of its results`);
+      // a plugin changed: skill-standard §B 3, 5–7 and 9–13 are its conformance checklist's to check
+      for (const pl of pluginsChanged(s.changed)) flag(`plugin ${pl} changed: run figma-plugin-creator's conformance checklist on it (skill-standard §B)`);
+      for (const l of stillNamed(repo, s.upstream)) flag(l);
+      // The judgement rules of what changed, said by handle: read each against the change.
+      // What this repo will ship (changed since the upstream), never another session's uncommitted files.
+      for (const [n, hs] of judgement(touched(repo, s.changed, repos.slice(1).map(([, r]) => r)))) flag(`judgement rules to read against this change — ${n}: ${hs.join(', ')}`);
+      const traced = tracedCases(repo, s.changed);
+      for (const t of traced) flag(`a case proven on paper only: ${t}`);
+      // a project with no code repo registered (a library only) has no gates to plan
+      if (name !== 'toolkit' && planned.has(name)) {
+        // a toolkit gate this project cannot run (tools/project-check/check.mjs --plan)
+        const plan = await planned.get(name);
+        // a plan that did not finish (a bad config, a crash) is a finding, never a quiet "nothing"
+        if (!/^toolkit gates:/m.test(plan.stdout || '')) flag(`toolkit gates could not be planned: ${((plan.stderr || plan.stdout || '').trim().split('\n').pop() || `exit ${plan.status}`).slice(0, 160)}`);
+        for (const l of (plan.stdout || '').split('\n').filter((x) => (/RED/.test(x) && !/^toolkit gates:/.test(x)) || /check\.without names/.test(x))) flag(`toolkit gate: ${l.replace(/\s{2,}/g, ' — ')}`);
+        // a project's unreadable parity files are one line about that project, never the pass's end
+        let p = null;
+        try { p = await parity(repo); } catch (e) { flag(`parity facts not read: ${String(e.message || e).split('\n')[0].slice(0, 200)}`); }
+        if (p && p.time) {
+          if (p.time.warning) flag(`parity run: ${p.time.warning}`);
+          else say(`  parity run ${(p.time.now / 1000).toFixed(1)}s${p.time.kept ? ` against the accepted ${(p.time.kept / 1000).toFixed(1)}s` : p.time.scope && p.time.scope !== 'all' ? ` (scoped to ${p.time.scope}; the full run is what the accepted time holds)` : ' (nothing accepted yet)'}`);
+        }
+        if (p && p.lessons && !p.lessons.error) {
+          if (p.lessons.length) flag(`${p.lessons.length} ruling(s) or deviating comment(s) new since the last accepted run — project fact or toolkit lesson, decided in that change (§D 8): ${p.lessons.slice(0, 4).map((l) => `${l.target}: ${l.key}`).join('; ')}${p.lessons.length > 4 ? ' …' : ''}`);
+          else say('  no ruling new since the last accepted run');
+        } else if (p && p.lessons && p.lessons.error) say(`  (the parity facts could not be read: ${p.lessons.error.split('\n')[0]})`);
+      }
+      // older copies of a session name (a /clear keeps the name) and week-old unnamed sessions crowd the picker
+      const so = sessionsOwed(repo, {}, sessionFolders);
+      for (const l of so.items) flag(l);
+      if (so.unread) say(`  (sessions not read: ${so.unread})`);
+      if (name === 'toolkit') for (const l of cadence(repo)) flag(l);
+      // the report loop's own measure (§D 8): counted, never a gate
+      if (name === 'toolkit') { try { const m = readMain(repo); say(`  ${countsLine(reportCounts(foldReports(reportEvents(), m.commits), m.commits, Date.now(), m))}`); } catch (e) { say(`  (reports not read: ${e.message})`); } }
+      // headless Chromes the toolkit left go here too; one a live run has held over 24 hours is said, never silent
+      if (name === 'toolkit') {
+        const c = chromeOutput({ brief: BRIEF });
+        for (const l of c.out) out(l);
+        for (const l of c.err) err(l);
+        for (const l of c.items) flag(l);
+      }
+      if (name === 'toolkit') for (const b of reviewBranches(repo)) flag(`review branch ${b.branch} was held, not merged (${b.commits} commit(s); its last message says why): the next owed bin/review run redoes it, unless a person has committed on it, which keeps it theirs; nothing is owed here unless that reason is yours to fix`);
+      // main's CI, on the brief pass too (4 s at most): a red seen only in its emails went eight hours unread
+      if (name === 'toolkit') {
+        const read = await ciRead;
+        const c = ciMain(repo, () => { if (read.err) throw Object.assign(new Error(read.err.message), { stderr: read.stderr }); return read.stdout; });
+        if (c.unread) say(`  (main's CI not read: ${c.unread})`);
+        else for (const r of c.reds || []) flag(`main's CI is red: ${r.workflow} failed on ${r.red}${r.more ? '+' : ''} push(es) in a row since ${r.since.slice(0, 16).replace('T', ' ')} UTC, last on ${r.sha}: read the failing step (gh run view --log-failed) and fix it before the next land`);
+      }
+      // not on the Stop hook's brief pass, which has 20 s and runs every turn: a network call there can cost 5 of them
+      if (name === 'toolkit' && !BRIEF) {
+        const a = alerts(repo);
+        if (a.unread) say(`  (security alerts not read: ${a.unread})`);
+        else if (a.open) flag(`${a.open} open security alert(s) (${Object.entries(a.by).map(([k, n]) => `${n} ${k}`).join(', ')}): update the lockfile that pins each (gh api repos/{owner}/{repo}/dependabot/alerts)`);
+      }
+      if (!s.dirty.length && !unfetched && !upstreamLines(s).length && !s.facing.length && !traced.length) say('  clean, shipped');
+    } catch (e) { flag(`the closing pass could not read this repo: ${String(e.message || e).split('\n')[0].slice(0, 200)}; the other repos are still listed`); }
+  }
+  return open;
+}
+
 if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url))) {
   const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
   const repos = [['toolkit', TOOLKIT]];
   for (const r of contract.repos()) if (fs.existsSync(r.dir)) repos.push([r.name, r.dir]);
-  let open = 0;
-  const sessionFolders = new Set();
   const BRIEF = process.argv.includes('--brief');
-  let where = '';
-  const say = (l) => { if (!BRIEF) console.log(l); else if (/^\n?\S/.test(l) && !/^\nwhat no script/.test(l)) where = l.trim(); };
-  const flag = (l) => { open++; console.log(BRIEF ? `${where.split(' — ')[0]}: ${l}` : `  ! ${l}`); };
-  /* The slow reads run beside the sequential ones, started now and awaited where each is said: every project's gate plan
-     (a node process each) and main's CI (a network call), which in sequence cost 5 s of the hook's 20. */
-  const later = (cmd, args, opts) => new Promise((res) => execFile(cmd, args, { encoding: 'utf8', ...opts }, (err, stdout, stderr) => res({ err, stdout: stdout || '', stderr: stderr || '', status: err ? (typeof err.code === 'number' ? err.code : null) : 0 })));
-  const planned = new Map();
-  for (const [name, repo] of repos) if (name !== 'toolkit' && contract.projects().list.some((p) => p.name === name && p.repo)) planned.set(name, later('node', [path.join(TOOLKIT, 'tools/project-check/check.mjs'), '--repo', repo, '--plan']));
-  // each repo's origin, fetched beside the rest when its last fetch is ten minutes old (fetchDue), 5 s at most
-  const fetches = new Map();
-  for (const [name, repo] of repos) if (git(repo, ['rev-parse', '--abbrev-ref', '@{u}']) && fetchDue(repo)) { markFetch(repo); fetches.set(name, later('git', ['-C', repo, '-c', 'credential.interactive=never', 'fetch', '--quiet', '--no-tags', '--prune', '--no-auto-maintenance'], { timeout: 5000, env: fetchEnv(repo) })); }
-  const ciRead = later('gh', ['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName'], { cwd: repos[0][1], timeout: 4000 });
-  for (const [name, repo] of repos) {
-    say(`\n${name} — ${repo}`);
-    // this repo's fetch first: the sweep deletes branches, and the two would meet on a ref lock
-    const fetched = fetches.has(name) ? await fetches.get(name) : null;
-    // worktrees and branches merged, clean and a day old go without asking; the rest bin/check warns of (leftovers.mjs)
-    const gone = sweep(repo);
-    if (gone.length) console.log(`${BRIEF ? `${name}: ` : '  '}removed ${gone.length} merged worktree(s) or branch(es): ${gone.join(', ')}`);
-    const s = repoState(repo);
-    const unfetched = fetchFailed(fetched);
-    if (unfetched) flag(unfetched);
-    if (s.dirty.length) flag(`${s.dirty.length} uncommitted: ${s.dirty.slice(0, 5).map((l) => l.slice(3)).join(', ')}${s.dirty.length > 5 ? ' …' : ''}`);
-    for (const l of upstreamLines(s, { wip: name !== 'toolkit' })) flag(l);
-    // another machine's parked work, and this one's park that failed (tools/shared/wip.mjs)
-    if (name !== 'toolkit') {
-      for (const w of otherWip(repo)) flag(`${w.ref} holds ${Number.isFinite(w.count) ? w.count : 'an unknown number of'} commit(s) origin's main lacks: work parked off main, another machine's or a branch pushed as storage. Merge it (git merge ${w.ref}) before changing the same files, or ask whoever pushed it`);
-      const p = parkProblem(repo);
-      if (p) flag(p);
-    }
-    if (s.facing.length) flag(`${s.facing.length} user-facing file(s) changed since ${s.upstream || 'nothing'}: look at the pages they draw before they ship — ${s.facing.slice(0, 6).join(', ')}${s.facing.length > 6 ? ' …' : ''}`);
-    // a skill changed: did it make the agent better or worse? (§D 13; each task costs real tokens, so asked, not run)
-    if (name === 'toolkit' && s.changed.some((f) => /^skills\//.test(f))) flag(`skills changed since ${s.upstream}: run tools/skill-evals over each project (about $0.6 a task) and compare with the last line of its results`);
-    // a plugin changed: skill-standard §B 3, 5–7 and 9–13 are its conformance checklist's to check
-    for (const pl of pluginsChanged(s.changed)) flag(`plugin ${pl} changed: run figma-plugin-creator's conformance checklist on it (skill-standard §B)`);
-    for (const l of stillNamed(repo, s.upstream)) flag(l);
-    // The judgement rules of what changed, said by handle: read each against the change.
-    // What this repo will ship (changed since the upstream), never another session's uncommitted files.
-    for (const [n, hs] of judgement(touched(repo, s.changed, repos.slice(1).map(([, r]) => r)))) flag(`judgement rules to read against this change — ${n}: ${hs.join(', ')}`);
-    const traced = tracedCases(repo, s.changed);
-    for (const t of traced) flag(`a case proven on paper only: ${t}`);
-    // a project with no code repo registered (a library only) has no gates to plan
-    if (name !== 'toolkit' && contract.projects().list.some((p) => p.name === name && p.repo)) {
-      // a toolkit gate this project cannot run (tools/project-check/check.mjs --plan)
-      const plan = await planned.get(name);
-      // a plan that did not finish (a bad config, a crash) is a finding, never a quiet "nothing"
-      if (!/^toolkit gates:/m.test(plan.stdout || '')) flag(`toolkit gates could not be planned: ${((plan.stderr || plan.stdout || '').trim().split('\n').pop() || `exit ${plan.status}`).slice(0, 160)}`);
-      for (const l of (plan.stdout || '').split('\n').filter((x) => (/RED/.test(x) && !/^toolkit gates:/.test(x)) || /check\.without names/.test(x))) flag(`toolkit gate: ${l.replace(/\s{2,}/g, ' — ')}`);
-      const p = await parity(repo);
-      if (p && p.time) {
-        if (p.time.warning) flag(`parity run: ${p.time.warning}`);
-        else say(`  parity run ${(p.time.now / 1000).toFixed(1)}s${p.time.kept ? ` against the accepted ${(p.time.kept / 1000).toFixed(1)}s` : p.time.scope && p.time.scope !== 'all' ? ` (scoped to ${p.time.scope}; the full run is what the accepted time holds)` : ' (nothing accepted yet)'}`);
-      }
-      if (p && p.lessons && !p.lessons.error) {
-        if (p.lessons.length) flag(`${p.lessons.length} ruling(s) or deviating comment(s) new since the last accepted run — project fact or toolkit lesson, decided in that change (§D 8): ${p.lessons.slice(0, 4).map((l) => `${l.target}: ${l.key}`).join('; ')}${p.lessons.length > 4 ? ' …' : ''}`);
-        else say('  no ruling new since the last accepted run');
-      } else if (p && p.lessons && p.lessons.error) say(`  (the parity facts could not be read: ${p.lessons.error.split('\n')[0]})`);
-    }
-    // older copies of a session name (a /clear keeps the name) and week-old unnamed sessions crowd the picker
-    const so = sessionsOwed(repo, {}, sessionFolders);
-    for (const l of so.items) flag(l);
-    if (so.unread) say(`  (sessions not read: ${so.unread})`);
-    if (name === 'toolkit') for (const l of cadence(repo)) flag(l);
-    // the report loop's own measure (§D 8): counted, never a gate
-    if (name === 'toolkit') { try { const m = readMain(repo); say(`  ${countsLine(reportCounts(foldReports(reportEvents(), m.commits), m.commits, Date.now(), m))}`); } catch (e) { say(`  (reports not read: ${e.message})`); } }
-    // headless Chromes the toolkit left go here too; one a live run has held over 24 hours is said, never silent
-    if (name === 'toolkit') {
-      const c = chromeOutput({ brief: BRIEF });
-      for (const l of c.out) console.log(l);
-      for (const l of c.err) console.error(l);
-      for (const l of c.items) flag(l);
-    }
-    if (name === 'toolkit') for (const b of reviewBranches(repo)) flag(`review branch ${b.branch} was held, not merged (${b.commits} commit(s); its last message says why): the next owed bin/review run redoes it, unless a person has committed on it, which keeps it theirs; nothing is owed here unless that reason is yours to fix`);
-    // main's CI, on the brief pass too (4 s at most): a red seen only in its emails went eight hours unread
-    if (name === 'toolkit') {
-      const read = await ciRead;
-      const c = ciMain(repo, () => { if (read.err) throw Object.assign(new Error(read.err.message), { stderr: read.stderr }); return read.stdout; });
-      if (c.unread) say(`  (main's CI not read: ${c.unread})`);
-      else for (const r of c.reds || []) flag(`main's CI is red: ${r.workflow} failed on ${r.red}${r.more ? '+' : ''} push(es) in a row since ${r.since.slice(0, 16).replace('T', ' ')} UTC, last on ${r.sha}: read the failing step (gh run view --log-failed) and fix it before the next land`);
-    }
-    // not on the Stop hook's brief pass, which has 20 s and runs every turn: a network call there can cost 5 of them
-    if (name === 'toolkit' && !BRIEF) {
-      const a = alerts(repo);
-      if (a.unread) say(`  (security alerts not read: ${a.unread})`);
-      else if (a.open) flag(`${a.open} open security alert(s) (${Object.entries(a.by).map(([k, n]) => `${n} ${k}`).join(', ')}): update the lockfile that pins each (gh api repos/{owner}/{repo}/dependabot/alerts)`);
-    }
-    if (!s.dirty.length && !unfetched && !upstreamLines(s).length && !s.facing.length && !traced.length) say('  clean, shipped');
-  }
-  say(`\nwhat no script answers (toolkit-standard §D 0):\n${questions().map((q, i) => `  ${i + 1}. ${q}`).join('\n')}`);
+  const open = await pass(repos, { brief: BRIEF, contract });
   if (BRIEF) { if (!open) console.log('nothing the script can see is open'); process.exit(0); }
-  say(`\n${open ? `${open} item(s) to close or name before saying done` : 'nothing the script can see is open'}`);
+  console.log(`\nwhat no script answers (toolkit-standard §D 0):\n${questions().map((q, i) => `  ${i + 1}. ${q}`).join('\n')}`);
+  console.log(`\n${open ? `${open} item(s) to close or name before saying done` : 'nothing the script can see is open'}`);
   process.exit(0);
 }
