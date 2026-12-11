@@ -57,7 +57,7 @@ const tc2 = derive({ name: 'Tag', id: '2:1', props: { Size: ['Large', 'Small'] }
 ok('a part drawn only under some props\' values carries that condition, read off every drawn variant',
   JSON.stringify(tc2.when) === JSON.stringify({ dot: { size: ['large'] } }) && !('when' in derive({ name: 'Tag', id: '2:1', props: { Size: ['Large'] }, variants: [tag('Large')] })));
 // a set laid out as a grid (report d30f0a6e): each variant's cell in it is the set's canvas arrangement, as its x/y
-// are, never the component's; a cell in the component's own grid frame is its own
+// are, never the component's, as is a lone component's in a canvas grid; a cell in the component's own grid frame is its own
 {
   const inner = (at) => ({ name: 'Cells', type: 'FRAME', layout: 'GRID', sizing: 'HUG/HUG', align: 'MIN/MIN', pad: [0, 0, 0, 0], gap: 0, w: 40, h: 20,
     grid: { columns: 2, rows: 1, columnGap: 0, rowGap: 0 }, children: [{ ...label('Label/sm'), cell: { row: 0, column: at, rowSpan: 1, columnSpan: 1 } }] });
@@ -69,7 +69,15 @@ ok('a part drawn only under some props\' values carries that condition, read off
   ok('a variant\'s cell in its set\'s grid is not the component\'s: no root.cell, in the anatomy or any variant', !rootCell, JSON.stringify({ root: gc.anatomy.root, variants: gc.variants }));
   ok('…while a cell in the component\'s own grid frame stays, per variant', gc.anatomy['cells/label'] && gc.anatomy['cells/label'].cell && gc.anatomy['cells/label'].cell.column === 0
     && gc.variants.some((v) => v.set && v.set['cells/label.cell'] && v.set['cells/label.cell'].column === 1), JSON.stringify({ a: gc.anatomy, v: gc.variants }));
-  ok('…and the spec handed in is left as it was (the cells dropped on a copy)', JSON.stringify(given) === was);
+  ok('…and the spec handed in is left as it was', JSON.stringify(given) === was);
+  ok('…and a lone component placed in a canvas grid carries no root cell either: a root\'s cell is arrangement, as its x/y',
+    !('cell' in derive({ name: 'Lone', id: '2:8', props: {}, variants: [gv('Large', 1)] }).anatomy.root));
+}
+// the default variant put first on a copy: a spec handed in with no stored `default` is left as it was
+{
+  const given = { name: 'Tag', id: '2:1', props: { Size: ['Large', 'Small'] }, defaultVariant: 'Size=Small', variants: [tag('Large'), tag('Small')] }, was = JSON.stringify(given);
+  const dc = derive(given);
+  ok('a default variant recorded second is put first on a copy, the spec handed in unchanged', JSON.stringify(given) === was && dc.variants.some((v) => v.when.size === 'large'), JSON.stringify(given.variants.map((v) => v.name)));
 }
 // a focus ring drawn at focus only, where disabled and focus are never drawn together
 const ringed = (state, disabled) => ({ name: `State=${state}, Disabled=${disabled}`, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/MIN',
