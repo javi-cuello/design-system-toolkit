@@ -11,7 +11,9 @@
  * skip: land takes a skip as green, and a moved reading would pass unsaid. A component the base REFUSED as a finding
  * (from-code's exit 3, read at once, recorded by eval.mjs --outcomes as kind and message) that this change refuses the same
  * way, kind and message, is unmoved: said once per project as `stale:` (re-accept it or fix what refuses), never a skip, and
- * kept in the counts' cache beside them; another kind or message, or a count now, is judged as any gap. `--stale-registered`
+ * kept in the counts' cache beside them; another kind or message, or a count now, is judged as any gap. A project the
+ * base's own code cannot read at all (its reading broke on the project's data, as a contract its derive no longer makes) is
+ * the project's own red, the same on main: warned with its fix (`warn:`), never a skip that refuses the land (2026-12-11). `--stale-registered`
  * (bin/check's s_stale_accepted) warns of such acceptances on every run, with no land to move the browser code. Only a time stop or a broken run stays a skip. Where only eval.mjs and the rest of READER
  * moved, the browser leg is not read.
  *
@@ -201,8 +203,10 @@ export async function readSide(tools, root, label, components, { work, legs = LE
     const r = await run([evalFile, '--project', label, `--${leg}`, '--jobs', String(JOBS()), ...(records ? ['--outcomes', outcomes] : []), ...components], { env, timeout: left() });
     times[leg] = (Date.now() - tl) / 1000;
     if (r.over) return { error: `its ${leg} reading took over ${TIMEOUT()} s and was stopped`, slow: true };
-    // (1: a component not read, a finding its count says; 2 or more: the run broke)
-    if (r.status == null || r.status >= 2) return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}` };
+    // (1: a component not read, a finding its count says; 2 or more: the run broke. 2 is eval's own refusal of what the
+    // project gives it, as a contract its derive no longer makes: `broke`, the project's own at the base; a signal or
+    // another code is the machine's, a skip)
+    if (r.status == null || r.status >= 2) return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}`, broke: r.status === 2 };
     try { refusals[leg] = JSON.parse(fs.readFileSync(outcomes, 'utf8')); } catch { refusals[leg] = {}; }
   }
   const runner = path.join(work, 'measure.mjs'), out = path.join(work, `counts-${process.hrtime.bigint()}.json`);
@@ -317,6 +321,11 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
         return r;
       })),
     ]);
+    // (the base's own code broke on the project's data, as a contract its derive no longer makes: the project's own red,
+    // the same on main, never this change's. Warned with its fix, never a skip that refuses a land moving the browser read,
+    // as a project step red on main too is (project-red.mjs). The project's own check keeps it in front of its session.
+    // 2026-12-11: one project's stale contract refused every land that moved the browser read)
+    if (b && b.error && b.broke) return { lines: [...lines, `warn: ${name}: the base (${base.slice(0, 9)}) cannot read it, the project's own and the same on main, not this change's: ${b.error.replace(/\.$/, '')}: fix it in the project, from its own session (a stale contract: node tools/component-contract/write.cjs), then its readings are judged again`], baseBroke: true };
     if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true, browserSkip: acc.legs.includes('browser') };
     if (b && b.counts) { baseSide = { counts: b.counts, refusals: b.refusals || {} }; keepSide(key, baseSide, acc.accepted); }
     const was = baseSide && baseSide.counts;
@@ -410,7 +419,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
     execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' });
     return path.join(to, 'tools');
   })());
-  let judged = 0, failed = false;
+  let judged = 0, failed = false, warned = 0;
   // (the projects this change moves and the run judged whole, nothing moved unsaid: those owing a re-pin)
   const moved = [];
   try {
@@ -421,6 +430,8 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       if (r.judged) judged++;
       if (r.judged && !r.failed && !r.skipped) moved.push(task.name);
       if (r.failed) failed = true;
+      // (a project the base cannot read is warned, neither judged nor a skip: the project's own)
+      if (r.baseBroke) { warned++; return; }
       if (r.skipped || !r.judged) skippedAny = true;
       if (r.browserSkip && task.browserMoved) browserUnjudged.push(task.name);
       if (!r.judged) skippedProjects++;
@@ -436,7 +447,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   // (a skip is green to the land, so a browser leg this change's code could move and nothing judged is refused outright)
   if (browserUnjudged.length) { for (const n of browserUnjudged.sort()) say(`refused: ${n}: its browser readings were not judged (each skip said above) and this change moves the browser read's code: judge them (Chrome installed, every accepted component read at the base), then land`); return 1; }
   if (failed) { say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…)'); return 1; }
-  if (!judged) { say('skip: no project with accepted self, second or browser readings could be judged here'); return 77; }
+  if (!judged) { say(`skip: no project with accepted self, second or browser readings could be judged here${warned ? ` (${warned} warned above: the base cannot read it)` : ''}`); return 77; }
   if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, unjudgedComponents && `${unjudgedComponents} component(s)`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;
 }

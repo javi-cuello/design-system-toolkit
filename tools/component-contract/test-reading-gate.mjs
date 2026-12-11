@@ -102,6 +102,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (REFUSE: \`component=kind\`s the base and this change both refuse, as from-code's exit 3, written to --outcomes as eval writes it;
   // REFUSE_HEAD: this change's own instead, '-' none; REFUSE_WORDS_HEAD: the words this change's refusal says)
   const root = process.env.TOOLKIT_PROJECTS_ROOT || '', head = root.endsWith(path.sep + 'head');
+  // (BREAK_BASE: the base's own code cannot read the project's data, as a contract its derive no longer makes)
+  if (process.env.BREAK_BASE === 'signal' && !head) process.kill(process.pid, 'SIGKILL');
+  if (process.env.BREAK_BASE && !head) { console.error('1 official contract(s) are not what their specs derive now (bx): derive.cjs changed since the store was written'); process.exit(2); }
   const refuse = Object.fromEntries(((head && process.env.REFUSE_HEAD !== undefined ? process.env.REFUSE_HEAD : process.env.REFUSE) || '').split(',').filter((x) => x.includes('=')).map((x) => x.split('=')));
   const said = {};
   for (const [c, k] of Object.entries(refuse)) if (acc[leg] && c in acc[leg]) { said[c] = { kind: k, message: \`\${c}: the mapping says no why\${head ? process.env.REFUSE_WORDS_HEAD || '' : ''}\` }; process.exitCode = 1; }
@@ -311,6 +314,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     // (a project's shape: the base gives no browser count for a component it refuses to read; neither side counts it)
     const nobase = gate({ ...bcache('miss'), MISS: 'bx' });
     ok('a browser component the base gives no count (an unsaid-why refusal) is a skip line naming it, and with the browser code moved the gate refuses (1), never passes', nobase.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: browser bx, browser predicted bx`, 'm').test(nobase.stdout) && new RegExp(`^refused: ${aliasOf('p')}: its browser readings were not judged`, 'm').test(nobase.stdout), said(nobase));
+    // (the base's own code cannot read the project at all: the project's own red, the same on main, warned with its fix,
+    // never a refusal of a land it is not this change's. 2026-12-11: a stale contract in one project refused every land
+    // that moved the browser read)
+    const broke = gate({ ...bcache('base-broke'), BREAK_BASE: '1' });
+    ok('a base that cannot read the project (its own data) warns, naming the project, the cause and the fix, and never refuses the land', broke.status !== 1 && new RegExp(`^warn: ${aliasOf('p')}: the base \\([0-9a-f]{9}\\) cannot read it, the project's own .*not what their specs derive now.*: fix it in the project`, 'm').test(broke.stdout) && !/^refused:/m.test(broke.stdout) && !/as at the base/.test(broke.stdout), said(broke));
+    const killed = gate({ ...bcache('base-killed'), BREAK_BASE: 'signal' });
+    ok('…while a base reading killed by a signal (the machine, not the project) stays a skip, and with the browser code moved, refused', killed.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: the base .*broke`, 'm').test(killed.stdout) && !/^warn:/m.test(killed.stdout), said(killed));
     // (the same refusal at both sides: the component is unmoved, said stale, and the gate is not a skip nor refused)
     const same = gate({ ...bcache('stale'), REFUSE: 'bx=unsaid-why' });
     ok('a browser component both sides refuse by one kind is stale, one line naming project, kind and component, and neither a skip nor a refusal', same.status === 0 && new RegExp(`^stale: ${aliasOf('p')}: accepted browser readings the base cannot read \\(unsaid-why: bx\\): re-accept them or fix what refuses$`, 'm').test(same.stdout) && !/^skip:|^refused:/m.test(same.stdout), said(same));
