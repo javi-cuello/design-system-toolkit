@@ -710,10 +710,14 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const cloudCalls = [];
   const viaCloud = await screensCloudRun(async (c, what) => { cloudCalls.push(what); return vm.runInContext(`(async function() {\n${c}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout })); }, { settings, check: (p) => (p.screens ? [] : ['no screens']), route: () => null });
   const ready = viaBridge.screens.filter((x) => x.devStatus).length;
-  ok('screensCloudRun: the names, then the ready frames two to a call', cloudCalls[0] === 'the screens\' names' && cloudCalls.length === 1 + Math.ceil(ready / 2), JSON.stringify(cloudCalls));
+  ok('screensCloudRun: the names, then the ready frames two to a call', cloudCalls[0] === 'the screens\' names' && cloudCalls.length === 2 + Math.ceil(ready / 2), JSON.stringify(cloudCalls));
   const bare = (p) => JSON.stringify(p.screens.map((x) => ({ ...x, image: x.image && x.image.data })));
   ok('…the same frames, drafts, sections and PNGs as one whole-file call', bare(viaCloud) === bare(viaBridge), `${bare(viaCloud).slice(0, 400)}\n${bare(viaBridge).slice(0, 400)}`);
   ok('…its _meta neither names nor scoped, the file\'s own', !viaCloud._meta.names && !viaCloud._meta.scoped && viaCloud._meta.fileKey === viaBridge._meta.fileKey && viaCloud._meta.plugin === viaBridge._meta.plugin);
+  ok('…and it ends by clearing what it kept in the screens file', cloudCalls[cloudCalls.length - 1] === 'clearing what the run kept', JSON.stringify(cloudCalls.slice(-2)));
+  const failCalls = [];
+  const failed = await screensCloudRun(async (c, what) => { failCalls.push(what); if (what.startsWith('frames')) throw new Error('Figma answered 500'); return vm.runInContext(`(async function() {\n${c}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout })); }, { settings, check: () => [], route: () => null }).catch((e) => e.message);
+  ok('a screens snapshot through the cloud clears what it kept, even when it fails', /500/.test(failed) && failCalls[failCalls.length - 1] === 'clearing what the run kept', JSON.stringify(failCalls));
   const names = { _meta: { fileKey: 'S', names: true, unrecorded: ['a'] }, screens: [{ id: '1', page: 'P', frame: 'A', devStatus: { type: 'READY_FOR_DEV' } }, { id: '2', page: 'P', frame: 'B', devStatus: null }] };
   ok('joinScreens: a ready frame no call read refuses the snapshot', /was not read/.test((() => { try { joinScreens(names, []); return ''; } catch (e) { return e.message; } })()));
   ok('…and so does a frame a call did not find', /not found/.test((() => { try { joinScreens(names, [{ _meta: { notFound: ['1'] }, screens: [] }]); return ''; } catch (e) { return e.message; } })()));

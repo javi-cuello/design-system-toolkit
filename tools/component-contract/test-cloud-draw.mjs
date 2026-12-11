@@ -198,7 +198,7 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   ok('parts are kept in a scratch file, and in the library file when it is where the run draws', keepsIn('S', { libKey: 'L', into: 'S' }) && keepsIn('L', { libKey: 'L', into: 'L' }));
   ok('control: never in the library file when the drawing goes elsewhere', !keepsIn('L', { libKey: 'L', into: 'S' }));
 }
-{ // a project's own registered file keeps nothing of a run, whoever calls it: a screens or library file is left clean
+{ // a project's own registered file is known: a run that kept parts there clears them when it ends (§D 29)
   const fs2 = (await import('node:fs')).default, os2 = (await import('node:os')).default, path2 = (await import('node:path')).default;
   const root = fs2.mkdtempSync(path2.join(os2.tmpdir(), 'cloud-keep-')), ph = path2.join(root, 'acme', 'figma-design-system');
   fs2.mkdirSync(ph, { recursive: true });
@@ -206,13 +206,8 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   const was = process.env.TOOLKIT_PROJECTS_ROOT;
   process.env.TOOLKIT_PROJECTS_ROOT = root;
   try {
-    const { keepsIn, productionFile, cloudExec } = await import('./cloud-draw.mjs?production');
-    ok('a project\'s registered screens and library files are its own: a run keeps nothing there', productionFile('PRODSCR') && productionFile('PRODLIB') && !productionFile('SCRATCH'));
-    ok('…not even a library drawn in itself, where a copy or scratch would keep', !keepsIn('PRODLIB', { libKey: 'PRODLIB', into: 'PRODLIB' }) && keepsIn('SCRATCH', { libKey: 'PRODLIB', into: 'SCRATCH' }));
-    let read = 0;
-    const ex = cloudExec('PRODSCR', 't', { keep: true, read: async () => { read++; return { parts: new Set() }; }, run: async () => ({ result: 1 }) });
-    await ex('return 1;').catch(() => {});
-    ok('…and cloudExec asked to keep in one reads no kept parts there: it keeps none', read === 0, String(read));
+    const { productionFile } = await import('./cloud-draw.mjs?production');
+    ok('a project\'s registered screens and library files are its own; a scratch is not', productionFile('PRODSCR') && productionFile('PRODLIB') && !productionFile('SCRATCH'));
   } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs2.rmSync(root, { recursive: true, force: true }); }
 }
 { // a call's size is what the request carries: escaped UTF-8 bytes, never characters (item 3b)

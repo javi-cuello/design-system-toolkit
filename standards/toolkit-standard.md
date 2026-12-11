@@ -878,10 +878,10 @@ A piece that spends its appetite is split, parked or killed, never extended (the
 
 ### 29 · A run leaves nothing behind in a file it does not own
 
-A run writes into a project's own registered file (its library, screens or docs file) only what the person asked for, and keeps nothing of its own there: no code parts, no answers, no scratch layers. What a run needs to keep goes in a scratch file or a copy.
+A run writes into a project's own registered file (its library, screens or docs file) only what the person asked for. What it keeps there to run (its code's parts, its large answers) is cleared when the run ends, success or failure.
 
 *Why:* a production file is the project's, read by its designers and its own gates. Data a run leaves there is invisible in the canvas, survives the run, and is found only by someone who knows to look for it.
 
-*Evidence:* 2026-12-11, three cloud runs left 289 and 298 entries of their kept code in two projects' screens files, found by reading the files' shared plugin data and removed on the person's go.
+*Evidence:* 2026-12-11, three cloud runs left 289 and 298 entries of their kept code in two projects' screens files, found by reading the files' shared plugin data and removed on the person's go. Keeping nothing instead broke every run whose code fits no single call (the library snapshot, a drawing in place), so the run keeps and then clears.
 
-*Checked:* `tools/component-contract/test-cloud-draw.mjs` "a project's registered screens and library files are its own: a run keeps nothing there" — cloud-draw.mjs `productionFile` makes `keepsIn` and `cloudExec` keep nothing in any project's registered file, whoever calls them.
+*Checked:* `tools/snapshot/test-mcp.mjs` "a screens snapshot through the cloud clears what it kept, even when it fails" — the screens cloud run ends with FORGET, as the library snapshot's does; eval's in-place cloud draw clears a project's file (cloud-draw.mjs `productionFile`) the same way.

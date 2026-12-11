@@ -950,7 +950,12 @@ function held(payload, { check, route, largest }) {
    screens leg reads its frames back; joined (joinScreens) into the payload one bridge call returns, then held to what
    screensRun holds it to. `exec(code, what)`. */
 export const SCREENS_PER_CALL = 2;
-export async function screensCloudRun(exec, { settings = {}, check, route, largest = require('./projects.cjs').LARGEST, per = SCREENS_PER_CALL }) {
+export async function screensCloudRun(exec, { settings = {}, check, route, largest = require('./projects.cjs').LARGEST, per = SCREENS_PER_CALL, forget = FORGET }) {
+  // (what the run kept in the screens file, its code's parts and its large answers, cleared when it ends, success or
+  // failure: the file is the project's own, and a run leaves nothing behind in it, §D 29)
+  try { return await screensCloudRunKept(exec, { settings, check, route, largest, per }); } finally { if (forget) await exec(forget, 'clearing what the run kept').catch((e) => console.error(`what the run kept in the screens file was not cleared (${String(e && e.message || e).split('\n')[0]})`)); }
+}
+async function screensCloudRunKept(exec, { settings, check, route, largest, per }) {
   const names = await exec(screensCode(settings, 'names'), 'the screens\' names');
   if (!names || !Array.isArray(names.screens)) throw new Error(`the screens' names call returned no payload (${JSON.stringify(names).slice(0, 200)})`);
   const ready = names.screens.filter((x) => x.devStatus).map((x) => x.id), parts = [];
@@ -1079,8 +1084,8 @@ async function screensBridge(project, flag, fileKey, cloud = false) {
   if (cloud) {
     const { cloudRunner } = await import('../component-contract/lend.mjs');
     let runner;
-    // (nothing kept in the screens file: a production file this run only reads, report 519a5f59's review)
-    try { runner = await cloudRunner(where.repo, fileKey, { libKey: libraryKey(contract.entries(project.files.library)).key || null, into: fileKey, keep: false }); } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(2); }
+    // (what it keeps in the screens file, the project's own, cleared when the run ends: screensCloudRun's forget, §D 29)
+    try { runner = await cloudRunner(where.repo, fileKey, { libKey: libraryKey(contract.entries(project.files.library)).key || null, into: fileKey }); } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(2); }
     const exec = async (code, what) => { const t = Date.now(); const r = await runner(code, 600000); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
     let payload;
     try { payload = await screensCloudRun(exec, { settings, check, route }); } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(1); }

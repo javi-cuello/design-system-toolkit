@@ -217,7 +217,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
 }
 // every live call of the leg refuses a production target before anything is read from or written to it (round-trip's
 // review): eval --screens before its probe, its lock and its lookups; to-figma --screen before its first call to Figma; the
-// cloud screens snapshot keeps nothing in the file it reads
+// cloud screens snapshot clears what it kept when it ends
 {
   const fs = (await import('node:fs')).default;
   const ev = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), block = ev.slice(ev.indexOf('  if (screensAsked) {'));
@@ -227,7 +227,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const tf = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'), main = tf.slice(tf.indexOf("if (screenAt) { const no = screenTargetRefusal"));
   ok('to-figma --screen refuses the source library as a target, and an in-place draw no version was saved before, ahead of its first call', /sourceLib === into/.test(main.slice(0, 800)) && /TOOLKIT_SCREEN_VERSION_SAVED/.test(main.slice(0, 1200)) && main.indexOf('drawRun(') > 1200);
   const mcp = fs.readFileSync(new URL('../snapshot/mcp.mjs', import.meta.url), 'utf8');
-  ok('the cloud screens snapshot keeps nothing in the screens file it reads', /cloudRunner\(where\.repo, fileKey, \{[^}]*keep: false \}\)/.test(mcp));
+  ok('the cloud screens snapshot clears what it kept in the screens file when it ends, and an in-place cloud draw clears it too', /finally \{ if \(forget\) await exec\(forget, 'clearing what the run kept'\)/.test(mcp) && /finally \{ await clearKept\(\); \}/.test(fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8')));
 }
 // the component path is as it was (round-trip review 4): a binding refused there is said and no value drawn; a layer of
 // one name counted among all, hidden ones too; a `#` name numbered by derive's id
