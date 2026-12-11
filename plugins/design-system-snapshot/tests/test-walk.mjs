@@ -1755,5 +1755,24 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…a mask's paint is none it draws", masked.glyph === "#000000", JSON.stringify(masked));
   const mixedText = await walk(placed(main("20:8", "\u2756 Icon", [vec("A", [solid(0, 0, 0)]), { ...box("T", "TEXT"), fills: Symbol("mixed") }])), 1);
   ok("…none where a layer's fills are mixed", !("glyph" in mixedText), JSON.stringify(mixedText));
+  // (no guesses: a colour drawn thinned or blended is not the colour its paint names)
+  const thinPaint = await walk(placed(main("20:11", "\u2756 Icon", [vec("A", [{ ...solid(0, 0, 0), opacity: 0.5 }])])), 1);
+  const thinLayer = await walk(placed(main("20:12", "\u2756 Icon", [{ ...vec("A", [solid(0, 0, 0)]), opacity: 0.5 }])), 1);
+  const blended = await walk(placed(main("20:13", "\u2756 Icon", [{ ...vec("A", [solid(0, 0, 0)]), blendMode: "MULTIPLY" }])), 1);
+  ok("…none where a paint or a layer is drawn below full opacity, or blended", !("glyph" in thinPaint) && !("glyph" in thinLayer) && !("glyph" in blended), JSON.stringify([thinPaint, thinLayer, blended]));
+  const sides = await walk(placed(main("20:14", "\u2756 Icon", [{ ...vec("A", [solid(0, 0, 0)], [solid(1, 0, 0)]), strokeWeight: Symbol("mixed"), strokeTopWeight: 0, strokeRightWeight: 0, strokeBottomWeight: 0, strokeLeftWeight: 0 }])), 1);
+  ok("…a stroke of no width on every side is no colour it draws", sides.glyph === "#000000", JSON.stringify(sides));
+  // (no guesses: one name bound from two collections that share it is no one token, never the first met)
+  const was = { ...figma.variables };
+  const v = (id, cid) => ({ id, name: "Icon/strong", variableCollectionId: cid, resolvedType: "COLOR", valuesByMode: { m: { r: 0, g: 0, b: 0, a: 1 } } });
+  figma.variables.getLocalVariablesAsync = async () => [v("V1", "C1"), v("V2", "C2")];
+  figma.variables.getLocalVariableCollectionsAsync = async () => [{ id: "C1", name: "Brand", modes: [{ modeId: "m", name: "M" }], variableIds: ["V1"] }, { id: "C2", name: "Core", modes: [{ modeId: "m", name: "M" }], variableIds: ["V2"] }];
+  const bound = (id) => ({ type: "SOLID", visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, boundVariables: { color: { type: "VARIABLE_ALIAS", id } } });
+  freshLookups();
+  const one = await walk(placed(main("20:9", "\u2756 Icon", [vec("A", [bound("V1")])])), 1);
+  ok("…a name another collection holds too is recorded with its collection", one.glyph === "Icon/strong" && one.glyphCollection === "Brand", JSON.stringify(one));
+  const twoCols = await walk(placed(main("20:10", "\u2756 Icon", [vec("A", [bound("V1")]), vec("B", [bound("V2")])])), 1);
+  ok("…none where its layers bind that name from two collections", !("glyph" in twoCols), JSON.stringify(twoCols));
+  Object.assign(figma.variables, was); freshLookups();
 }
 console.log(n + "/" + n + " passed");

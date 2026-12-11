@@ -3582,7 +3582,8 @@ const glyphFill = async (node) => {
 const pageOf = (/** @type {BaseNode | null} */ n) => { let p = n && n.parent; while (p && p.type !== 'PAGE') p = p.parent; return p; };
 /* The one colour a component's layers below its root paint (visible solid fills and strokes, each as paintNames names it),
    with the collection the layer binding it records where another collection holds that name (bindingCollections); null
-   where they paint none or more than one, or paint what is no one colour (a gradient, an image, a text's mixed fills).
+   where they paint none or more than one, or paint what is no one colour (a gradient, an image, a text's mixed fills),
+   or bind its name from two collections.
    As Figma draws it: a boolean operation by its own paints, never its operands'; a mask's paint draws nothing. Once a
    main a run (cleared at each run's start). */
 /** @type {Map<string, { name: string, collection?: string } | null>} */ const glyphOfMain = new Map();
@@ -3593,14 +3594,19 @@ const mainGlyph = async (/** @type {ComponentNode} */ mc) => {
   const visit = async (/** @type {any} */ x) => {
     if (x.visible === false || mixed) return;
     if (x !== mc && !x.isMask) {
+      // (a layer drawn at less than its full opacity, or blended, draws no colour its paint names: no one colour recorded)
+      if ((typeof x.opacity === 'number' && x.opacity < 1) || (typeof x.blendMode === 'string' && !['NORMAL', 'PASS_THROUGH'].includes(x.blendMode))) { mixed = true; return; }
+      // (a stroke of no width on every side draws nothing: Figma's per-side weights where its one weight reads mixed)
+      const noStroke = x.strokeWeight === 0 || (typeof x.strokeWeight === 'symbol' && ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].every((k) => x[k] === 0));
       for (const kind of ['fills', 'strokes']) {
-        if (kind === 'strokes' && x.strokeWeight === 0) continue;
+        if (kind === 'strokes' && noStroke) continue;
         if (typeof x[kind] === 'symbol') { mixed = true; return; }
         if (!Array.isArray(x[kind])) continue;
         const names = await paintNames(x[kind]);
         if (!Array.isArray(names) || !names.length) continue;
         // (only a solid paint is one colour: a gradient or an image painted there is none a glyph's color can say)
-        if (x[kind].some((p) => p && p.visible !== false && p.type !== 'SOLID')) { mixed = true; return; }
+        // (and one painted at less than full opacity is that colour thinned, which its name alone does not say)
+        if (x[kind].some((p) => p && p.visible !== false && (p.type !== 'SOLID' || (typeof p.opacity === 'number' && p.opacity < 1)))) { mixed = true; return; }
         const from = (await bindingCollections(x)) || {};
         for (const nm of names) { if (!seen.has(nm)) seen.set(nm, new Set()); for (const c of [].concat(from[nm] || [])) seen.get(nm).add(c); }
       }
@@ -3609,9 +3615,10 @@ const mainGlyph = async (/** @type {ComponentNode} */ mc) => {
     for (const c of x.children || []) await visit(c);
   };
   await visit(mc);
+  // (one name its layers bind from two collections that share it is no one token: nothing recorded, never one of them)
   const [name] = !mixed && seen.size === 1 ? [...seen.keys()] : [];
   const cols = name ? [...seen.get(name)] : [];
-  const out = name ? { name, ...(cols.length === 1 && { collection: cols[0] }) } : null;
+  const out = name && cols.length < 2 ? { name, ...(cols.length === 1 && { collection: cols[0] }) } : null;
   glyphOfMain.set(mc.id, out);
   return out;
 };

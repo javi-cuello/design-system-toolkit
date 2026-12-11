@@ -123,20 +123,20 @@ export function propKey(drafts, d) {
 export const keyMatches = (own, key) => !own || !key || own === key;
 /* The colour a placed component the library holds no contract for (one of its own icons: the store keeps no spec of an
    icon page) draws its glyph in, as the contracts that place it record it (derive's `glyphs`, the walk's `glyph`, snapshot
-   0.134.0): { token, cols } (cols, as derive's glyphCollections says it, null for none), or null where none records it or
-   the records disagree. Matched as a main is: by key where both hold one, else by its whole name, never one a key says it is
-   not; at the instance's props where a record holds them, else any. `library`: the contracts, a list or by name. */
-// (the library read as it stands at each ask: a caller may add contracts to it after a first one)
+   0.134.0): { token, cols } (cols, as derive's glyphCollections says it, null where no collection is stated). Only what
+   the records state: by the instance's published key, which both sides must hold (a local component has none: no answer,
+   never one by its name), at exactly the props it is placed with (String-equal, every prop; none recorded there, no
+   answer, never another size's), and only where those records agree on the colour and its collection; else null, the
+   colour left unmeasured as before. `library`: the contracts, a list or by name, read as it stands at each ask. */
 export function placedGlyphIn(library, component, key = null, withProps = null) {
-  if (!library || typeof library !== 'object' || !component) return null;
+  if (!library || typeof library !== 'object' || !component || !key) return null;
   const all = (Array.isArray(library) ? library : Object.values(library)).flatMap((c) => (c && Array.isArray(c.glyphs) ? c.glyphs : []));
-  const low = (x) => String(x).toLowerCase(), form = (w) => JSON.stringify(Object.entries(w || {}).map(([k, v]) => [low(k), low(v)]).sort());
-  const hits = all.filter((g) => g && typeof g.glyph === 'string' && keyMatches(g.key, key) && (key && g.key ? g.key === key : low(g.component) === low(component)));
-  const at = hits.filter((g) => form(g.with) === form(withProps));
-  const pick = at.length ? at : hits, tokens = [...new Set(pick.map((g) => g.glyph))];
-  if (tokens.length !== 1) return null;
-  const cols = [...new Set(pick.map((g) => g.collection).filter(Boolean))].sort();
-  return { token: tokens[0], cols: cols.length ? { [tokens[0]]: cols.length === 1 ? cols[0] : cols } : null };
+  const form = (w) => JSON.stringify(Object.entries(w || {}).map(([k, v]) => [k, String(v)]).sort());
+  const at = all.filter((g) => g && typeof g.glyph === 'string' && g.key === key && form(g.with) === form(withProps));
+  const said = [...new Set(at.map((g) => JSON.stringify([g.glyph, g.collection ?? null])))];
+  if (said.length !== 1) return null;
+  const [token, col] = JSON.parse(said[0]);
+  return { token, cols: col ? { [token]: col } : null };
 }
 /* Whether a component's name hides it from publishing: a part of it (`/`-separated) starting `.` or `_`. Figma's help
    page "Hide styles, components, and variables when publishing" (help.figma.com/hc/en-us/articles/360039238193)

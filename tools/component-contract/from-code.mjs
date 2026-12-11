@@ -2472,6 +2472,19 @@ export function unstatedHere(here, id, mainOf = () => null) {
   // the colour read there is held to it, ownGlyphOf)
   return !!e && e.kind === 'instance' && !mainOf(e.component, e.key) && !glyphKnown(e, mainOf) && !designSetsColour({ anatomy: here, variants: [] }, id, mainOf);
 }
+/* The colour around a placed icon code sets none on, which the design leaves the icon's own: dropped from the reading, in
+   the base and each variant, except where the icon there (each variant's own component, key and props, as dropOwnGlyph
+   reads them) is one whose glyph colour the library knows (glyphKnown): there it is kept and held to that colour. Decided
+   at each, never the base's answer taken for a variant's. Tested by test-from-code.mjs. */
+export function dropAround(id, e, variants, mainOf) {
+  if (!glyphKnown(e, mainOf)) delete e.background;
+  for (const v of variants || []) {
+    const s = v.set;
+    if (!s || !(`${id}.background` in s)) continue;
+    const at = (f) => (`${id}.${f}` in s ? s[`${id}.${f}`] : e[f]);
+    if (!glyphKnown({ kind: 'instance', component: at('component'), key: at('key'), with: at('with') }, mainOf)) delete s[`${id}.background`];
+  }
+}
 /* Whether a placed instance is one the library holds no contract for whose glyph colour its placing contracts record (an
    icon of its own icon page, derive's glyphs, read through mains.glyphOf): a colour read on it is held to that one, never
    taken for the colour around it. Tested by test-from-code.mjs. */
@@ -5956,7 +5969,7 @@ async function main() {
         // (a colour inside a component the library holds no contract for is that component's own: designSetsColour)
         // (but one whose own colour the library knows without a contract of it, an icon its placing contracts record the
         // glyph colour of, keeps the colour read: held to that colour, as code drawn in another is a difference: glyphKnown)
-        if (!ownColour.has(id) && !designSetsColour(figmaContract, id, mainOf) && !glyphKnown(e, mainOf)) { delete e.background; for (const v of fromCode.variants) if (v.set) delete v.set[`${id}.background`]; }
+        if (!ownColour.has(id) && !designSetsColour(figmaContract, id, mainOf)) dropAround(id, e, fromCode.variants, mainOf);
         // a variant that changes the glyph (an alert's error icon) changes the component in the same set, with its key
         // (one the code said is an instance: only the glyphs its module names change it, labelGlyphs; another is left as read)
         if (!said && !swapped && !wrapped) for (const v of fromCode.variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.component`] = whole(v.set[`${id}.asset`]); delete v.set[`${id}.asset`]; const k = swapKeyOf(figmaContract, e.key, v.set[`${id}.component`]); if (k === undefined) delete v.set[`${id}.key`]; else v.set[`${id}.key`] = k; }

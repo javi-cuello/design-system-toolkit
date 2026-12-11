@@ -2189,10 +2189,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const lib = byComponentName([c]), two = { ...c, glyphs: [...c.glyphs, { component: 'Icon/chevron-down', key: 'kc', with: { Size: '24' }, glyph: 'Icon/soft' }] };
   ok('a library answers that icon\'s glyph colour by its key, with the collection that names its token',
     JSON.stringify(lib.glyphOf('Icon/chevron-down', 'kc', { Size: '20' })) === JSON.stringify({ token: 'Icon/strong', cols: { 'Icon/strong': 'Semantic' } }) && lib('Icon/chevron-down', 'kc') === null, JSON.stringify(lib.glyphOf('Icon/chevron-down', 'kc', { Size: '20' })));
-  ok('…by its name where neither side holds a key, never another key\'s', lib.glyphOf('Icon/chevron-down', null, null) !== null && lib.glyphOf('Icon/chevron-down', 'other', null) === null && lib.glyphOf('Icon/chevron-up', null, null) === null);
+  ok('…never by its name: no key stated, or another key, is no answer (no guesses)', lib.glyphOf('Icon/chevron-down', null, { Size: '20' }) === null && lib.glyphOf('Icon/chevron-down', 'other', { Size: '20' }) === null && byComponentName([{ ...c, glyphs: c.glyphs.map(({ key: _, ...g }) => g) }]).glyphOf('Icon/chevron-down', 'kc', { Size: '20' }) === null);
   { const { heldOf } = await import('./to-code.mjs'), live = {}; const held = heldOf(live); const before = held.glyphOf('Icon/chevron-down', 'kc', { Size: '20' }); live.Select = c;
     ok('…read from the library as it stands at each ask, a contract added after a first ask included', before === null && (held.glyphOf('Icon/chevron-down', 'kc', { Size: '20' }) || {}).token === 'Icon/strong'); }
   const libTwo = byComponentName([two]);
-  ok('…at the props it is placed with; at props none records, only where every record agrees', libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '24' }).token === 'Icon/soft' && libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }) === null && lib.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }).token === 'Icon/strong');
+  ok('…at exactly the props it is placed with; at props none records, none, never another size\'s; records that disagree, none', libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '24' }).token === 'Icon/soft' && libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }) === null && lib.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }) === null && lib.glyphOf('Icon/chevron-down', 'kc', null) === null
+    && byComponentName([c, { ...c, component: 'Other', glyphs: [{ component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, glyph: 'Icon/soft' }] }]).glyphOf('Icon/chevron-down', 'kc', { Size: '20' }) === null
+    && byComponentName([c, { ...c, component: 'Other', glyphs: [{ component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, glyph: 'Icon/strong', collection: 'Core' }] }]).glyphOf('Icon/chevron-down', 'kc', { Size: '20' }) === null);
 }
 console.log(`${n}/${n} passed`);

@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.134.0] - 2026-12-11
 ### Added
-- An instance left bare (no override) whose main is one of the library's own icons records the one colour that main paints its glyph in (`glyph`, beside it `glyphCollection` where another collection holds the variable's name); a main painting none or more than one, or a gradient, an image or mixed fills, records nothing, a boolean operation counted by its own paint and a mask by none. The store keeps no spec of an icon page's components, so the colour of a holder's icon (a select's chevron) was measured nowhere; the contract now keeps it beside the parts and the code legs hold the instance's colour to it. Report c1c8926b.
+- An instance left bare (no override) whose main is one of the library's own icons records the one colour that main paints its glyph in (`glyph`, beside it `glyphCollection` where another collection holds the variable's name); a main painting none or more than one, a gradient, an image, mixed fills, a paint or layer below full opacity, a blend, or one name from two collections, records nothing; a boolean operation counts by its own paint (Figma's help, help.figma.com/hc/en-us/articles/360039957534) and a mask by none (help.figma.com/hc/en-us/articles/360040450253). The icon page is the one `iconPages` names, or else taken by its name and said in `_meta.guessed`; a main on a scratch page records nothing. The store keeps no spec of an icon page's components, so the colour of a holder's icon (a select's chevron) was measured nowhere; the contract now keeps it beside the parts and the code legs hold the instance's colour to it. Report c1c8926b.
 
 ## [0.133.0] - 2026-12-11
 
