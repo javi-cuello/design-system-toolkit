@@ -185,6 +185,11 @@ function opening(c, library) {
   const vs = (c && c.variants) || [], anatomy = (c && c.anatomy) || {};
   const all = { ...Object.assign({}, ...[...vs].reverse().map((v) => v.add || {})), ...anatomy };
   const driven = new Set(Object.values((c && c.props) || {}).flatMap((p) => [...(p.swaps || []), ...(p.slots || []), ...(p.slot ? [p.slot] : [])]));
+  // (of those, one only an instance swap drives, never a slot's: its default drawn open where the caller passes nothing
+  // but that default, as a <slot>'s own content is its fallback (HTML, the slot element:
+  // html.spec.whatwg.org/multipage/scripting.html#the-slot-element), what the caller passes drawing there otherwise)
+  const filled = new Set(Object.values((c && c.props) || {}).flatMap((p) => [...(p.slots || []), ...(p.slot ? [p.slot] : []), ...(p.type === 'instance' || p.type === 'swap' ? [] : p.swaps || [])]));
+  const fallback = new Set();
   const held = (e) => !!placedOf(library, e);
   const opened = new Set(), inHeld = new Set();
   // (the nearest instance above a layer, if any)
@@ -200,8 +205,10 @@ function opening(c, library) {
   };
   for (const id of Object.keys(all).sort((a, b) => a.split('/').length - b.split('/').length)) {
     const es = [anatomy[id], ...vs.map((v) => (v.add || {})[id])].filter(Boolean);
-    if (!es.length || es.some((e) => e.kind !== 'instance' || held(e)) || driven.has(id)) continue;
+    if (!es.length || es.some((e) => e.kind !== 'instance' || held(e)) || (driven.has(id) && filled.has(id))) continue;
     if (!Object.values(all).some((e) => e && e.parent === id)) continue;
+    // (one a swap drives, at the top or inside one opened: its default's layers, the caller's otherwise)
+    if (driven.has(id)) { const near = nearOf(id); if (near && !opened.has(near)) continue; if (vs.some((v) => `${id}.kind` in (v.set || {}) || !!swapIn(v, id))) continue; opened.add(id); fallback.add(id); continue; }
     if (vs.some((v) => { const sw = swapIn(v, id); return `${id}.kind` in (v.set || {}) || (!!sw && held(sw)); })) continue;
     const near = nearOf(id);
     // (one only variants add, under a held instance each of them swaps for another library's, is inside that opened
@@ -245,7 +252,7 @@ function opening(c, library) {
     if (at.length) swappedIn.set(id, new Set(at));
   }
   if (!opened.size) return { c, opened };
-  const open = (o) => Object.fromEntries(Object.entries(o).map(([id, e]) => [id, opened.has(id) && !swappedIn.has(id) && !inHeld.has(id) && e ? { ...e, kind: 'container', foreign: true } : e]));
+  const open = (o) => Object.fromEntries(Object.entries(o).map(([id, e]) => [id, opened.has(id) && !swappedIn.has(id) && !inHeld.has(id) && e ? { ...e, kind: 'container', foreign: true, ...(fallback.has(id) && { fallback: true }) } : e]));
   // (and a variant laid over an opener that swaps the held one back says it an instance again there, as expand keeps a
   // field no later variant sets; one beside it is left as the design says it)
   // (laid over: it holds wherever it does with an opener's props, as a combination narrower than that opener)

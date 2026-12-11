@@ -1504,6 +1504,12 @@ const openGlyph = (A, id) => {
   return !!e && e.kind === 'graphic' && !!P && P.foreign === true && glyphOnly(e) && Object.values(A).filter((x) => x && x.parent === e.parent).length === 1
     && (typeof e.background === 'string' || (e.background == null && e.fillStyle == null));
 };
+/* The one glyph of another library's icon a swap drives, drawn open as that swap's fallback (layers.mjs openForeign's
+   `fallback`), painted with a colour token, that says more than its colour (openGlyph's otherwise). */
+const fallbackGlyph = (A, id) => {
+  const e = A[id], P = e && A[e.parent];
+  return !!e && e.kind === 'graphic' && !!P && P.foreign === true && P.fallback === true && !openGlyph(A, id) && typeof e.background === 'string' && Object.values(A).filter((x) => x && x.parent === e.parent).length === 1;
+};
 /* Whether such a glyph's opacity moves onto its icon, times the icon's (rules.mjs heldOpacity): only where every opacity
    involved, the icon's, the glyph's and any override's, is a number or none, as a product of a token cannot be said. One
    answer the icon's own sheet and a component placing it both take, so the two never disagree on where it is; where it
@@ -1735,6 +1741,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // its box, and derive kept every field it states, so its fill, stroke, corners and layout (the room about its glyph,
     // the padding of an icon's frame) are written here, as a box's, on the mark to-markup leaves for it)
     // (known only where the store was given: with none, every placed component is taken to be held)
+    // (one a swap drives, drawn open as that swap's fallback (layers.mjs openForeign): its own box is the mark's, which
+    // shares its hook (the caller's glyph, or a project's own mark written by hand), so it is styled as that mark is;
+    // only its insides are this component's own parts)
+    if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
     const { decls, unread } = declarations(e, { root: id === 'root', holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
@@ -1790,6 +1800,11 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       extra.push([e.parent, [['color', e.background == null ? 'transparent' : glyphCss(e.background, e.collections)], ...(op !== undefined ? [['opacity', String(op), note]] : [])]]);
       out[id].decls.set('background', { v: 'currentColor' });
       if (op !== undefined) out[id].decls.delete('opacity');
+    } else if (!slotted && fallbackGlyph(a, id)) {
+      // (the one glyph of an icon a swap drives, drawn open as that swap's fallback (layers.mjs openForeign), saying more
+      // than its colour (a stroke): its colour stays the icon's color too, as the closed icon's is (heldGlyph), so the mark
+      // of what the caller passes, which shares the icon's hook, is coloured as before)
+      extra.push([e.parent, [['color', glyphCss(e.background, e.collections)]]]);
     }
     // a part turned a quarter (turnedParts): its wrapper takes its place in the flow on the parent's axes, its own width
     // the wrapper's height and its own height the wrapper's width, and the part is drawn inside at its own size, centred

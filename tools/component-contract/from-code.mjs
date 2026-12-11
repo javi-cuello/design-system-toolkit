@@ -2394,6 +2394,11 @@ export function unstatedHere(here, id, mainOf = () => null) {
    (`own`), where there is no design to hold it to (`here` null), or where the design states one there. */
 export const iconHere = (own, here, id, mainOf = () => null) => !!own || !here || !unstatedHere(here, id, mainOf);
 
+/* Whether a read element may keep room about its glyph (to-code markRoom: its minimum over its content box, no minimum
+   of its own): a mark, or another library's instance drawn open (data-component), which a swap's fallback styles as the
+   mark it stands for (layers.mjs openForeign's `fallback`). Tested by test-from-code.mjs. */
+export const keepsRoom = (e, mark) => mark.has(e.id) || typeof e.foreign === 'string';
+
 /* Another library's instance the markup drew open (layers.mjs openForeign; to-markup's data-component, data-key and
    data-with, the walk's `foreign`, `foreignKey` and `foreignWith`), read back as the instance it is: its kind, its
    component, its key and the props it is given,
@@ -4823,7 +4828,7 @@ async function main() {
       const byId = new Map(raw.map((x) => [x.id, x]));
       const insideInstance = (e) => { for (let p = byId.get(e.parent); p; p = byId.get(p.parent)) if (p.kind === 'instance') return true; return false; };
       // (a mark's minimum over its content box is its glyph's room, which keeps it hugging: to-code markRoom; no minimum)
-      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : flowAt(e.id); const room = mark.has(e.id) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
+      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : flowAt(e.id); const room = keepsRoom(e, mark) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
         if (room && side.startsWith('min')) continue;
         const field = turnedHere ? SWAP[side] : side;
         const { own, v } = await authoredLength(q, css);

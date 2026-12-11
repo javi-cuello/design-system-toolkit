@@ -486,6 +486,14 @@ ok('a component measured since the accept is held until accepted; one that came 
   // (one only a pointer state draws inside a placed component is that component's, which no markup here holds)
   const inPlaced = { ...c, anatomy: { ...c.anatomy, picker: { kind: 'instance', parent: 'root', component: 'Menu' } }, variants: [{ when: { state: 'focus' }, add: { 'picker/hint': { kind: 'text', parent: 'picker', content: 'A' } } }] };
   ok('a part only a pointer state draws inside a placed component stays left to code', leftToCode(inPlaced)('picker/hint') && gapOf(inPlaced)('picker/hint') === 'pointer-only-part');
+  // (another library's instance only a pointer state draws inside a placed component, its layers recorded: its insides
+  // are that part's, never drawn, so pointer-only-part's, never inside-foreign (2026-12-11, S2 F24: a date picker's
+  // caret at focus); read, they differ as any part does)
+  const caret = { ...c, anatomy: { ...c.anatomy, picker: { kind: 'instance', parent: 'root', component: 'Menu' } }, variants: [{ when: { state: 'focus' }, add: { 'picker/caret': { kind: 'instance', parent: 'picker', component: 'Chevron' }, 'picker/caret/glyph': { kind: 'graphic', parent: 'picker/caret' } } }] };
+  const mm = (nm) => (nm === 'Menu' ? { contract: 1, component: 'Menu', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] } : null);
+  ok('the insides of another library\'s instance only a pointer state draws inside a placed component are pointer-only-part\'s where unread',
+    gapOf(caret, mm)('picker/caret/glyph', { library: { kind: 'graphic' }, drawn: null }) === 'pointer-only-part' && gapOf(caret, mm)('picker/caret', { library: { kind: 'instance' }, drawn: null }) === 'pointer-only-part'
+      && gapOf(caret, mm, undefined, { read: { anatomy: { 'picker/caret/glyph': { kind: 'graphic' } }, variants: [] } })('picker/caret/glyph.width', { library: 16, drawn: 12 }) !== 'pointer-only-part');
   // (but one the reading has, its placed component forced to that state too, differs as any part does)
   ok('a pointer-only part inside a placed component that the reading draws is a difference, missing it is left to code', gapOf(inPlaced)('picker/hint.content', { library: 'A', drawn: 'B' }) === null
     && gapOf(inPlaced)('picker/hint', { library: { kind: 'text' }, drawn: null }) === 'pointer-only-part');
@@ -2441,8 +2449,10 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
   ok('another library\'s instance drawn open: its insides and props are held to the design; without the library its insides stay excused, its props said on its mark (data-with) measured',
     open('icon/glyph', { library: { kind: 'graphic' }, drawn: null }) === null && open('icon.with', { library: { Size: 'small' }, drawn: null }) === null && open('icon.layout', { library: { direction: 'row' }, drawn: null }) === null
       && closed('icon/glyph', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign' && closed('icon.with', { library: { Size: 'small' }, drawn: null }) === null);
-  ok('…one the markup leaves closed, a prop\'s swap or inside a held component, keeps its excuse',
-    open('swapped/vector', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign' && open('swapped.with', { library: { Size: 'small' }, drawn: null }) === 'foreign-own' && open('tag/mark/vector', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign');
+  // (2026-12-11, S2 F24: a prop's swap, its default's layers recorded, is drawn open as that swap's fallback: measured)
+  ok('…one the markup leaves closed, inside a held component, keeps its excuse; a prop\'s swap, drawn open as its fallback, is measured',
+    open('swapped/vector', { library: { kind: 'graphic' }, drawn: null }) === null && open('swapped.with', { library: { Size: 'small' }, drawn: null }) === null && open('tag/mark/vector', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign'
+      && closed('swapped/vector', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign');
   ok('…a glyph inside scaled, its point kept (a share writes it), read with none, is a difference',
     open('icon/glyph.constraints', { library: { horizontal: 'scale', vertical: 'scale' }, drawn: null }) === null
       && closed('icon/glyph.constraints', { library: { horizontal: 'scale', vertical: 'scale' }, drawn: null }) === 'inside-foreign');

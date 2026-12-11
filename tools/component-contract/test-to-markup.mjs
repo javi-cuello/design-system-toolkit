@@ -329,17 +329,55 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
       plain: { kind: 'instance', parent: 'root', order: 3, component: 'Glyph', width: 16, height: 16 }, 'plain/vector': { kind: 'graphic', parent: 'plain', order: 0, background: 'Fill/info' } },
     variants: [{ when: { tone: 'error' }, set: { 'icon.with': { Size: 'large' }, 'icon.name': 'Error icon', 'icon/inner/vector.background': 'Fill/error' } }] };
   const lib = { Tag: tag, Chip: chip };
-  ok('another library\'s instance with recorded insides opens, one nested in it too; a held one, one a prop swaps, and one inside a held one stay closed; an icon with one glyph opens like the rest',
-    [...foreignOpened(chip, lib)].sort().join() === 'icon,icon/inner,plain' && openForeign(chip, lib).anatomy.icon.kind === 'container' && openForeign(chip, lib).anatomy.swapped.kind === 'instance' && openForeign(openForeign(chip, lib), lib) === openForeign(chip, lib));
+  ok('another library\'s instance with recorded insides opens, one nested in it too; a held one and one inside a held one stay closed; an icon with one glyph opens like the rest; one a prop swaps opens as that swap\'s fallback',
+    [...foreignOpened(chip, lib)].sort().join() === 'icon,icon/inner,plain,swapped' && openForeign(chip, lib).anatomy.icon.kind === 'container' && openForeign(chip, lib).anatomy.swapped.fallback === true && !openForeign(chip, lib).anatomy.icon.fallback && openForeign(openForeign(chip, lib), lib) === openForeign(chip, lib));
   const el = toElement(chip, 'chip', { naming: ELEMENT, library: lib });
   ok('…drawn as frames of this component\'s own, its name, key and props said as a variant changes them, its glyph a part; said a gap, the glyph a box',
     el.includes('"data-component": "Status", "data-key": "k1", "data-with": (tone === "error") ? "{\\"Size\\":\\"large\\"}" : "{\\"Size\\":\\"small\\"}"') && /"data-part": "inner", "data-component": "Glyph", "data-key": "k2" \},\s*h\("span", \{ "data-part": "icon-inner-vector"/.test(el)
       && /Status, another library's, drawn from the layers the design records \(a glyph as a box of its size and colour\)/.test(el) && /"data-part": "swapped", "data-icon": glyph/.test(el), el);
+  // (2026-12-11, S2 F24: the default a swap draws, its layers recorded, was a mark, so its insides and props were left to
+  // code, inside-foreign and foreign-own; drawn open where the caller passes nothing but that default, as a <slot>'s own
+  // content is its fallback, the caller's mark elsewhere, never saying the default's component)
+  ok('…one a prop swaps drawn open where the caller passes nothing but its default, the caller\'s mark elsewhere',
+    /\(glyph == null \|\| glyph === "Other"\) && h\("div", \{ "data-part": "swapped", "data-component": "Other" \},\s*h\("span", \{ "data-part": "swapped-vector"/.test(el)
+      && /\(!\(glyph == null \|\| glyph === "Other"\)\) && h\("span", \{ "data-part": "swapped", "data-icon": glyph, "aria-hidden": "true" \}/.test(el), el);
+  { // (the hand-written markup guard: the fallback's own box is styled as the mark it was, so a project's own mark under
+    // that hook, or the caller's glyph, renders as before; only the insides, which no mark holds, gain rules. A glyph
+    // with a stroke, which keeps its own paint, leaves the icon's colour the glyph's)
+    const own = (css, part) => css.split('}').filter((r) => new RegExp(`\\[data-part="${part}"\\] \\{`).test(r)).map((r) => r.trim()).join('}\n');
+    const stroked = { ...chip, anatomy: { ...chip.anatomy, swapped: { ...chip.anatomy.swapped, layout: { direction: 'row', padding: { top: 2, end: 2, bottom: 2, start: 2 } }, width: 'hug', height: 'hug' }, 'swapped/vector': { ...chip.anatomy['swapped/vector'], width: 12, height: 12, border: { color: 'Fill/info', width: 1, align: 'inside' } } } };
+    const opened = toCss(stroked, 'chip', { naming: ELEMENT, library: { Tag: tag, Chip: stroked } });
+    // (as a closed mark's: hugging, its glyph's paint kept to its content box, at least the glyph's size (markRoom), its colour the glyph's)
+    const mark = ['display: flex;', 'padding: 0.125rem;', 'inline-size: fit-content;', 'block-size: fit-content;', 'mask-origin: content-box;', 'box-sizing: content-box;', 'min-inline-size: 0.75rem;', 'min-block-size: 0.75rem;', 'color: var(--fill-info);'];
+    ok('…its own box styled as the mark it was (a project\'s own mark under that hook renders as before), its colour the glyph\'s, its insides alone new; nothing said unwritten',
+      mark.every((d) => own(opened, 'swapped').includes(d)) && /\[data-part="swapped-vector"\] \{[^}]*background: var\(--fill-info\)/.test(opened) && !/fallback on/.test(opened), own(opened, 'swapped'));
+  }
+  { // (review: a swap some holder fills with a held component is content (swapOf's node): its default drawn open where
+    // nothing or that default is passed, the content passed or the glyph named elsewhere, the mark saying no component;
+    // and a component whose one box is that fallback stays phrasing, a span, as its mark was)
+    const one = { contract: 1, component: 'Pip', props: { a: { type: 'instance', figma: 'A', swaps: ['swapped'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, swapped: { kind: 'instance', parent: 'root', component: 'Other', width: 16, height: 16 }, 'swapped/vector': { kind: 'graphic', parent: 'swapped', background: 'Fill/info' } }, variants: [] };
+    const cal = { contract: 1, component: 'Cal', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', content: 'x' } }, variants: [] };
+    const sel = { contract: 1, component: 'Sel', props: {}, anatomy: { root: { kind: 'container' }, pip: { kind: 'instance', parent: 'root', component: 'Pip', with: { A: 'Cal' } }, cal: { kind: 'instance', parent: 'pip', component: 'Cal' } }, variants: [] };
+    const ne = toElement(one, 'pip', { naming: ELEMENT, library: { Pip: one, Cal: cal, Sel: sel } }), pe = toElement(one, 'pip', { naming: ELEMENT, library: { Pip: one } });
+    ok('…a swap that takes content draws its default open where nothing or that default is passed, the mark naming no component elsewhere; a component whose one box is that fallback stays phrasing, its frame a span',
+      /\(a == null \|\| a === "Other"\) && h\("span", \{ "data-part": "swapped", "data-component": "Other" \},\s*h\("span", \{ "data-part": "vector"/.test(ne) && /\(typeof a === "string" && a !== "Other"\) && h\("span", \{ "data-part": "swapped", "data-icon"/.test(ne)
+        && /h\("span", \{ "data-part": "swapped", "data-component": "Other" \}/.test(pe), `${ne}\n${pe}`);
+  }
+  { // (a variant that hands the layer back from the prop draws it open there whatever is passed, its props said there)
+    const flag = { contract: 1, component: 'Flag', props: { tone: { type: 'enum', values: ['plain', 'ok'], default: 'plain', figma: 'Tone' }, glyph: { type: 'instance', figma: 'Glyph', swaps: ['icon'] } },
+      anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Wrap', with: { '<icon>': 'Image' }, swappedBy: 'glyph', width: 16, height: 16 },
+        'icon/image': { kind: 'instance', parent: 'icon', component: 'Image', width: 16, height: 16 }, 'icon/image/glyph': { kind: 'graphic', parent: 'icon/image', width: 16, height: 16, background: 'C/a' } },
+      variants: [{ when: { tone: 'ok' }, set: { 'icon.swappedBy': null, 'icon.with': { '<icon>': 'Done' } }, remove: ['icon/image'], add: { 'icon/done': { kind: 'instance', parent: 'icon', component: 'Done', width: 16, height: 16 }, 'icon/done/glyph': { kind: 'graphic', parent: 'icon/done', width: 16, height: 16, background: 'C/b' } } }] };
+    const fe = toElement(flag, 'flag', { naming: ELEMENT, library: { Flag: flag } });
+    ok('…and where a variant hands the layer back from the prop, whatever is passed, its props and its own glyph said there',
+      /\(\(tone === "ok"\) \|\| glyph == null \|\| glyph === "Wrap"\) && h\("div", \{ "data-part": "icon", "data-component": "Wrap", "data-with": \(tone === "ok"\) \? "\{\\"<icon>\\":\\"Done\\"\}" : "\{\\"<icon>\\":\\"Image\\"\}" \}/.test(fe)
+        && /\(tone === "ok"\) && h\("div", \{ "data-part": "done", "data-component": "Done" \}/.test(fe) && /\(!\(\(tone === "ok"\) \|\| glyph == null \|\| glyph === "Wrap"\)\) && h\("span", \{ "data-part": "icon", "data-icon": glyph/.test(fe), fe);
+  }
   const css = toCss(chip, 'chip', { naming: ELEMENT, library: lib });
   ok('…and styled by the sheet as its own: the frame\'s padding, the glyph\'s size and fill, as a variant changes it; its key and mark no unwritten field',
     /\[data-part="icon"\] \{[^}]*padding: 0\.125rem/.test(css) && /\[data-part="icon-inner-vector"\] \{[^}]*block-size: 1rem;[^}]*background: var\(--fill-info\)/.test(css) && /\[tone="error"\]\) > [^{]*\[data-part="icon-inner-vector"\] \{\s*background: var\(--fill-error\)/.test(css) && !/key on|foreign on/.test(css), css);
   const m = toParity(chip, 'chip', { naming: ELEMENT, library: lib, framework: 'web-components' });
-  ok('…read by its own hooks', m.layers['Icon > Inner > Vector'] === 'ds-chip > [data-part="icon"] > [data-part="inner"] > [data-part="icon-inner-vector"]' && typeof m.layers['Swapped > Vector'] === 'object');
+  ok('…read by its own hooks', m.layers['Icon > Inner > Vector'] === 'ds-chip > [data-part="icon"] > [data-part="inner"] > [data-part="icon-inner-vector"]' && m.layers['Swapped > Vector'] === 'ds-chip > [data-part="swapped"] > [data-part="swapped-vector"]', JSON.stringify(m.layers['Swapped > Vector']));
   { // (a part a variant adds under the name a part of the base already has, a shortcut's second icon: the path is the
     // first one's, as the store spells it plainly, never taken over by the later one)
     const sc = { contract: 1, component: 'Shortcut', props: { two: { type: 'boolean', default: false, figma: 'Show Icon 2', shows: ['showIcon2Icon'] } },
@@ -354,7 +392,7 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
     const L2 = toParity(sk, 'shortcut', { naming: ELEMENT, library: { Shortcut: sk }, framework: 'web-components' }).layers;
     ok('…and a selector takes a path a skip held first', L2.Icon === 'ds-shortcut > [data-part="show-icon2-icon"]', JSON.stringify(L2));
   }
-  ok('…without a library the markup opens nothing, though none would be held (every instance with insides opens)', !toElement(chip, 'chip', { naming: ELEMENT, library: {} }).includes('data-component') && [...foreignOpened(chip, {})].sort().join() === 'icon,icon/inner,plain,tag,tag/mark');
+  ok('…without a library the markup opens nothing, though none would be held (every instance with insides opens)', !toElement(chip, 'chip', { naming: ELEMENT, library: {} }).includes('data-component') && [...foreignOpened(chip, {})].sort().join() === 'icon,icon/inner,plain,swapped,tag,tag/mark');
   // (2026-11-27, review: a held one a variant swaps for another library's, its layers recorded there (a status icon of its
   // own at the error state), is opened in that variant alone, a frame where it holds, the held one elsewhere)
   const note = { contract: 1, component: 'Note', props: { tone: { type: 'enum', values: ['info', 'error'], default: 'info', figma: 'Tone' } },

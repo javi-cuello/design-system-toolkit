@@ -38,6 +38,8 @@ import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, b
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
+// (the attributes that say another library's instance drawn open: never on its mark, which says only the glyph passed)
+const FOREIGN_ATTRS = new Set(['data-component', 'data-key', 'data-with']);
 const opened = (c, library) => (library && Object.keys(library).length ? openForeign(c, library) : c);
 const MODES = require('../tokens/modes.cjs');
 const { atProps, asPlaced, placedAs, placedMatch, wholeIn } = require('./derive.cjs');
@@ -60,7 +62,8 @@ const cap = (s) => camel(s).replace(/^./, (x) => x.toUpperCase());
 // a name code can use: a component's, from its words (one that starts with a digit is given a letter)
 const pascal = (s) => { const p = cap(s); return /^[A-Za-z_$]/.test(p) ? p : `C${p}`; };
 // a component that holds no box of its own is phrasing content (a span), so it may sit in a button or a line of text
-const phrasing = (c) => ![...Object.entries(c.anatomy || {}), ...(c.variants || []).flatMap((v) => Object.entries(v.add || {}))].some(([id, e]) => id !== 'root' && (e.kind === 'container' || e.kind === 'slot'));
+// (a swap's default drawn open as its fallback (layers.mjs openForeign) is the mark it was: no box of this component's)
+const phrasing = (c) => ![...Object.entries(c.anatomy || {}), ...(c.variants || []).flatMap((v) => Object.entries(v.add || {}))].some(([id, e]) => id !== 'root' && !e.fallback && (e.kind === 'container' || e.kind === 'slot'));
 const placedFolder = (placed) => require('../snapshot/store.cjs').folderOf(placed.component, placed.platform || null);
 // a control that draws no words of its own: its name is the caller's to give, and its type requires it
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
@@ -421,7 +424,8 @@ export function swappedIn(library, c, p) {
 function swapOf(c, p, library, lang, key) {
   // (the layer it drives where the layer says so, its default the component drawn there: an Icon (selected) on its own layer)
   const id = (p.swaps || []).find((x) => (at(c, x) || {}).swappedBy === key) || (p.swaps || [])[0];
-  const e = id && at(c, id);
+  // (one drawn open as the swap's fallback, layers.mjs openForeign, is the instance it is to the prop)
+  const e = id && ((x) => (x && x.fallback ? { ...x, kind: 'instance' } : x))(at(c, id));
   for (let up = id && id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : null; up; up = up.includes('/') ? up.slice(0, up.lastIndexOf('/')) : null) {
     const holder = at(c, up);
     if (!holder || holder.kind !== 'instance' || !placedOf(library, holder)) continue;
@@ -879,13 +883,32 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       const base = icon ? '' : givenW(e.with);
       const withCode = withSets.length ? byVariant(withSets, (v) => lang.str(givenW(`${id}.with` in (v.set || {}) ? v.set[`${id}.with`] : v.add[id].with)), lang.str(base)) : null;
       const given = withCode ? { code: withCode } : base ? { lit: base } : null;
-      out = { tag: 'span', attrs: [...hook(id), ['data-icon', glyph], ...(size ? [['data-icon-size', { lit: size }]] : []), ...(given ? [['data-with', given]] : []), ['aria-hidden', { lit: 'true' }]], children: [] };
+      out = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', glyph], ...(size ? [['data-icon-size', { lit: size }]] : []), ...(given ? [['data-with', given]] : []), ['aria-hidden', { lit: 'true' }]], children: [] };
+      // another library's instance a swap drives, its default's layers recorded (layers.mjs openForeign's `fallback`):
+      // drawn open, a frame of this component's own saying the component, key and props, where the caller passes nothing
+      // but that default, or a variant hands the layer back from the prop; the mark of what the caller passes elsewhere,
+      // as a <slot>'s own content stands until something is assigned (HTML, the slot element)
+      if (e.foreign && e.fallback && icon && !wrapped && icons.length === 1) {
+        const r = ref(icon.name), wrapT = (x) => (/^!?[\w$]+$/.test(x) ? x : `(${x})`);
+        const back = (c.variants || []).filter(handedBack).map((v) => testOf(v.when || {})).filter((t) => t && t !== 'false');
+        const open = back.includes('true') ? 'true' : [...back.map(wrapT), `${r} == null`, `${r} === ${lang.str(icon.default ?? e.component)}`].join(' || ');
+        const frame = { tag, attrs: hook(id), children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
+        const and = (t) => (when ? `(${when}) && (${t})` : t);
+        if (!gaps.includes(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's`)) gaps.push(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's`);
+        return open === 'true' ? (when ? { when, node: frame } : frame) : [{ when: and(open), node: frame }, { when: and(`!(${open})`), node: out }];
+      }
     } else if (slot && slot.swapped && !lang.php) {
       // a swap that takes content (swapOf's `swapped`): what the caller passes stands in the swapped layer's place, as
       // the design swaps that layer for it; a drawing passed by name (a holder's own choice: givenOf), marked by that
       // name as an icon is; else the design's own placeholder, so marked
-      const r = ref(slot.name), mark = { tag: 'span', attrs: [...hook(id), ['data-icon', { code: `typeof ${r} === "string" ? ${r} : ${lang.str(e.component)}` }], ['aria-hidden', { lit: 'true' }]], children: [] };
+      const r = ref(slot.name), mark = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', { code: `typeof ${r} === "string" ? ${r} : ${lang.str(e.component)}` }], ['aria-hidden', { lit: 'true' }]], children: [] };
       const and = (t) => (when ? `(${when}) && (${t})` : t);
+      // (another library's default, its layers recorded, drawn open as the swap's fallback (layers.mjs openForeign) where
+      // the caller passes nothing or that default by name, as the icon branch draws it)
+      if (e.foreign && e.fallback) {
+        const open = `${r} == null || ${r} === ${lang.str(e.component)}`, frame = { tag, attrs: hook(id), children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
+        return [{ when: and(`${r} != null && typeof ${r} !== "string"`), node: { code: r } }, { when: and(open), node: frame }, { when: and(`typeof ${r} === "string" && ${r} !== ${lang.str(e.component)}`), node: mark }];
+      }
       return [{ when: and(`${r} != null && typeof ${r} !== "string"`), node: { code: r } }, { when: and(`${r} == null || typeof ${r} === "string"`), node: mark }];
     } else if (slot) {
       // marked as a slot, so a reading of a component that fills it finds it (from-code)

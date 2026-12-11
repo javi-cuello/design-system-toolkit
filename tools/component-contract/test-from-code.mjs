@@ -4016,6 +4016,12 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
     } finally { await browser.close(); }
   }
 }
+{ // (2026-12-11, S2 F24: a swap's default drawn open is styled as the mark it stands for, its glyph's room a minimum over
+  // its content box, so that minimum is room, never the frame's own min size)
+  const { keepsRoom } = await import('./from-code.mjs');
+  ok('a mark, and another library\'s instance drawn open, may keep room about its glyph; a plain box never',
+    keepsRoom({ id: 'a' }, new Set(['a'])) && keepsRoom({ id: 'b', foreign: 'Icon' }, new Set()) && !keepsRoom({ id: 'c' }, new Set()));
+}
 { // another library's instance the markup drew open (data-component, data-with), read back as the instance it is: its
   // component and props on the element and in each variant's set and add of them (2026-11-27)
   const read = { anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root', foreign: 'Status', foreignKey: 'k1', foreignWith: { Size: 'small' }, layout: { direction: 'row' } }, 'icon/glyph': { kind: 'container', parent: 'icon' }, box: { kind: 'container', parent: 'root' } },
