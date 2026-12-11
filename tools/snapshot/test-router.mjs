@@ -1105,7 +1105,7 @@ test('screens: frames stored under the document id are the same file once the ke
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('screens: what 0.134.0 began recording beside the names is no edit on a frame walked before it; between two 0.134.0 frames it is one', async () => {
+test('screens: what 0.135.0 began recording beside the names is no edit on a frame walked before it; between two 0.135.0 frames it is one', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'look-'));
@@ -1118,9 +1118,9 @@ test('screens: what 0.134.0 began recording beside the names is no edit on a fra
   const edited = (r) => r.lines.some((l) => l.label === 'changed' && / [1-9]\d* edited/.test(l.text));
   post(tree({}, card({}, {})));
   const first = post(tree({ id: '1:1', variables: { Ink: { id: 'v:1', key: 'k1', collectionId: 'c:1' } } }, card(newer, { blendMode: 'NORMAL', showShadowBehindNode: false })));
-  assert.ok(!edited(first), `a 0.133.0 frame re-taken by 0.134.0 is no edit: ${JSON.stringify(first.lines.filter((l) => l.label === 'changed'))}`);
+  assert.ok(!edited(first), `a 0.133.0 frame re-taken by 0.135.0 is no edit: ${JSON.stringify(first.lines.filter((l) => l.label === 'changed'))}`);
   const again = post(tree({ id: '1:1' }, card({ ...newer, scaleFactor: 2 }, { blendMode: 'MULTIPLY', showShadowBehindNode: false })));
-  assert.ok(edited(again), 'between two 0.134.0 frames a scale factor and a blend mode moved are an edit');
+  assert.ok(edited(again), 'between two 0.135.0 frames a scale factor and a blend mode moved are an edit');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

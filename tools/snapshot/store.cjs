@@ -424,7 +424,7 @@ function tokenFacts(bt, at) {
     // (a text style's case and decoration, recorded since snapshot 0.100.5: one side without them is unknown there, so
     // both sides are compared without them, and the first snapshot that records them changes and renames nothing)
     const late = k === 'textStyles' ? ['textCase', 'textDecoration'] : [];
-    // (and, since snapshot 0.134.0, a text style's binding its variable's id, key and collection's id, an effect style's
+    // (and, since snapshot 0.135.0, a text style's binding its variable's id, key and collection's id, an effect style's
     // shadow its blend mode and showing behind: inside a field, each left out of a pair where one side lacks it)
     const lateIn = { textStyles: ['bound', ['id', 'key', 'collectionId']], effects: ['layers', ['blendMode', 'showShadowBehindNode']] }[k];
     const within = (p, q) => {
@@ -770,7 +770,7 @@ function gradeOf(changes) {
  *            inside none such): taken out of the later instance where its namesake (by name and place) records none;
  *   0.130.0  the layers of an instance holding a nested instance of another component than its main's copy, which Figma
  *            lists in no override (figma-fact:nested-variant-not-in-overrides): the same as 0.121.0's;
- *   0.134.0  each layer's id, its modes' ids, its swaps' keys, its export settings and an instance's scale factor
+ *   0.135.0  each layer's id, its modes' ids, its swaps' keys, its export settings and an instance's scale factor
  *            (LOOK_KEYS), a shadow's blend mode and showing behind (in `effectLayers`), a set's fills, dash, corners and
  *            bindings beyond its stroke's (SET_LOOK), and a spec's `variables` and `swapDefaults`: taken out of the later
  *            spec where the earlier walk recorded none.
@@ -783,14 +783,14 @@ function gradeOf(changes) {
 // walked before any of them is no measure of a Figma leg drawn by the plugin that records them)
 const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', setOwn: '0.108.0', noMark: '0.108.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0', flips: '0.121.0', paths: '0.122.0', foreign: '0.124.0', swapped: '0.130.0' };
 const ARRIVALS = [...new Set(Object.values(ARRIVAL))];
-// (0.134.0's step, kept out of ARRIVALS: what it began recording no contract carries (derive.cjs reads none of it, its
+// (0.135.0's step, kept out of ARRIVALS: what it began recording no contract carries (derive.cjs reads none of it, its
 // NOT_DERIVED list), so a library walked before it is no less a measure of the Figma leg, and libraryBehind says nothing)
-const LOOK_ARRIVAL = '0.134.0';
+const LOOK_ARRIVAL = '0.135.0';
 const PATHS_OLD_CAP = 1000; // the walk's cap on a vector's paths before 0.122.0 (plugins/design-system-snapshot/code.js)
 const SET_OWN = ['strokes', 'strokeSides', 'strokeAlign', 'strokesInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
 const SET_SIZE = ['w', 'h'];
-// (0.134.0: a layer's id and the ids, keys and settings recorded beside what it already said; a set's own look; a spec's
+// (0.135.0: a layer's id and the ids, keys and settings recorded beside what it already said; a set's own look; a spec's
 // table of variables and its swaps' defaults)
 const LOOK_KEYS = ['id', 'modeIds', 'swaps', 'exports', 'scaleFactor'];
 const SET_LOOK = ['fills', 'dashed', 'radius'];
@@ -1682,7 +1682,7 @@ function screenChanges(oldTree, newTree) {
   // a field a plugin release began recording (a vector's outline, 0.85.0, and paths, 0.86.0), on a frame stored before
   // it: arriving is no edit; once recorded, a new value is one
   const before = new Set(SINCE.filter((k) => [...o.values()].some((x) => x[k] !== undefined)));
-  // (and what 0.134.0 began recording beside the names, LOOK_KEYS and a shadow's blend mode and showing behind, on a frame
+  // (and what 0.135.0 began recording beside the names, LOOK_KEYS and a shadow's blend mode and showing behind, on a frame
   // walked before it, whose root holds no `id`, the walk's own mark of that release; the root's table of variables is
   // the root's, which this compares nothing of)
   const look = !(oldTree && typeof oldTree.id === 'string');

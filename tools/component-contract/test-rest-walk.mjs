@@ -62,7 +62,7 @@ await why(withKid({ id: '9:i', name: 'Odd', type: 'INSTANCE', componentId: '9:2'
   const odd = { ...tokens, collections: { ...tokens.collections, Colour: { ...tokens.collections.Colour, values: { Light: { 'Colour/Clear': 'oklch(0.5 0.1 20)', 'Colour/Ink': 'oklch(0.2 0.1 20)' } } } } };
   await why(set([box('9:2', 'Size=sm')]), /notation not read/, 'a stored colour in a notation not read is refused', { tokens: odd });
 }
-// 0.134.0: a layer's export settings are read as REST gives them, and an instance's scale-tool factor, no REST field, read
+// 0.135.0: a layer's export settings are read as REST gives them, and an instance's scale-tool factor, no REST field, read
 // as 1 only where the caller says the drawing writes none
 {
   const ex = await read(set([box('9:2', 'Size=sm', { exportSettings: [{ suffix: '@2x', format: 'PNG', constraint: { type: 'SCALE', value: 2 } }, { suffix: '', format: 'SVG', constraint: { type: 'SCALE', value: 1 } }] })]));

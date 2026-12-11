@@ -631,11 +631,11 @@ test('a walk release\'s arrival: an instance holding another variant than its ma
   assert.ok(!quiet(of('0.129.0', menu(30, ['fills'])), of('0.130.0', menu(40, ['fills']))), 'an overridden instance walked before still says its change');
 });
 
-// 2026-12-12: 0.134.0 records beside what a walk said the ids, keys and settings a translator had to guess: each layer's
+// 2026-12-12: 0.135.0 records beside what a walk said the ids, keys and settings a translator had to guess: each layer's
 // id, its modes' ids, its swaps' keys, its export settings and an instance's scale factor, a shadow's blend mode and
 // showing behind, a set's fills, dash, corners and every binding of its own, a spec's table of variables and its swaps'
-// defaults, and a style's binding's ids; a 0.133 snapshot re-taken by 0.134.0 says none of them as changed
-test('a walk release\'s arrival: ids, keys and settings recorded beside the names (0.134.0)', () => {
+// defaults, and a style's binding's ids; a 0.133 snapshot re-taken by 0.135.0 says none of them as changed
+test('a walk release\'s arrival: ids, keys and settings recorded beside the names (0.135.0)', () => {
   const { compact } = require('./spec.cjs');
   const shadow = (extra) => ({ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: '#00000033', ...extra });
   const kid = (extra = {}, fx = {}) => ({ name: 'Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', props: { Glyph: 'Star' }, effect: 'literal', effects: ['DROP_SHADOW'], effectLayers: [shadow(fx)], ...extra });
@@ -644,10 +644,10 @@ test('a walk release\'s arrival: ids, keys and settings recorded beside the name
   const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('chip'); };
   const plain = { w: 120, h: 40, bindings: { strokeWeight: ['B', 'B', 'B', 'B'] } }, looked = { ...plain, fills: ['Surface'], dashed: [10, 5], radius: 5, bindings: { strokeWeight: ['B', 'B', 'B', 'B'], radius: 'R' } };
   const tables = { variables: { Surface: { id: 'v:1', key: 'k1', collectionId: 'c:1' } }, swapDefaults: { Glyph: { name: 'Icon', id: '9:2' } } };
-  assert.ok(quiet(of('0.133.0', kid(), plain), of('0.134.0', kid(newer, { blendMode: 'NORMAL', showShadowBehindNode: false }), looked, tables)), 'all of it first recorded by 0.134.0 is no change from 0.133.0');
-  assert.ok(!quiet(of('0.134.0', kid(), plain), of('0.134.0', kid({}, { blendMode: 'MULTIPLY' }), plain)), 'between two 0.134.0 snapshots a shadow\'s blend mode is a change');
-  assert.ok(!quiet(of('0.134.0', kid(), plain), of('0.134.0', kid(), looked)), '…and a set\'s fills');
-  assert.ok(!quiet(of('0.133.0', kid(), { ...plain, radius: 4 }), of('0.134.0', kid(), looked)), 'a field the earlier set recorded is still compared');
+  assert.ok(quiet(of('0.133.0', kid(), plain), of('0.135.0', kid(newer, { blendMode: 'NORMAL', showShadowBehindNode: false }), looked, tables)), 'all of it first recorded by 0.135.0 is no change from 0.133.0');
+  assert.ok(!quiet(of('0.135.0', kid(), plain), of('0.135.0', kid({}, { blendMode: 'MULTIPLY' }), plain)), 'between two 0.135.0 snapshots a shadow\'s blend mode is a change');
+  assert.ok(!quiet(of('0.135.0', kid(), plain), of('0.135.0', kid(), looked)), '…and a set\'s fills');
+  assert.ok(!quiet(of('0.133.0', kid(), { ...plain, radius: 4 }), of('0.135.0', kid(), looked)), 'a field the earlier set recorded is still compared');
   // a style's binding with its ids, and an effect style's shadow with its blend mode, are no style changed
   const styles = (bound, layer) => ({ ...TOKENS, textStyles: [{ name: 'Body', key: 's1', size: 16, bound }], effects: [{ name: 'Raised', key: 'e1', layers: [layer] }] });
   const facts = store.diff({ tokens: styles({ fontSize: { collection: 'Type', name: 'Size/16' } }, shadow()), specs: {} }, { tokens: styles({ fontSize: { collection: 'Type', name: 'Size/16', id: 'v:9', key: 'k9', collectionId: 'c:9' } }, shadow({ blendMode: 'NORMAL', showShadowBehindNode: false })), specs: {} });

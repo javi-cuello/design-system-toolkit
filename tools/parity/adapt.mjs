@@ -1051,17 +1051,17 @@ export const SPEC_KEYS = {
   mask: why('carried', 'a layer that masks its siblings (snapshot 0.33.0 on), for the component contract, which draws it as one; the box is measured by w and h'),
   strokeCap: why('carried', 'a stroke\'s ends where they are not cut square (snapshot 0.62.0 on), for the component contract, which draws them'),
   vertexRadii: why('carried', 'a vector\'s rounded vertices (snapshot 0.107.0 on), for the component contract, which draws them; parity measures the box'),
-  // recorded since snapshot 0.134.0 for a translator, which reads a value or says it is missing, never guesses one
-  id: why('identity', 'the layer\'s node id (snapshot 0.134.0): in a flipped tree the component\'s own layer\'s, inside an instance Figma\'s `I<instance>;<layer>`, whose last segment is the layer\'s id in the innermost component holding it; how a translator finds a layer, never a measure'),
-  modeIds: why('carried', 'the collection and mode ids a layer sets, by collection id (snapshot 0.134.0), beside `modes`, which names the same modes: for a translator that sets a mode by id'),
-  swaps: why('carried', 'each instance swap\'s component by id, key, its set\'s key and its variant, a map by property (snapshot 0.134.0): what a translator imports the swap by; the swap itself is compared through props'),
-  variables: why('carried', 'a screen\'s table, on its root, of the variables its layers name, by id, key and collection id (snapshot 0.134.0): for a translator binding by key; the bindings rule reads the names'),
-  scaleFactor: why('carried', 'an instance resized with the scale tool, its factor where not 1 (snapshot 0.134.0): its box is measured by w and h, its layers drawn at the factor are not measured apart'),
-  exports: why('notDrawn', 'a layer\'s export settings (snapshot 0.134.0): what an export of the layer makes, nothing the design draws'),
+  // recorded since snapshot 0.135.0 for a translator, which reads a value or says it is missing, never guesses one
+  id: why('identity', 'the layer\'s node id (snapshot 0.135.0): in a flipped tree the component\'s own layer\'s, inside an instance Figma\'s `I<instance>;<layer>`, whose last segment is the layer\'s id in the innermost component holding it; how a translator finds a layer, never a measure'),
+  modeIds: why('carried', 'the collection and mode ids a layer sets, by collection id (snapshot 0.135.0), beside `modes`, which names the same modes: for a translator that sets a mode by id'),
+  swaps: why('carried', 'each instance swap\'s component by id, key, its set\'s key and its variant, a map by property (snapshot 0.135.0): what a translator imports the swap by; the swap itself is compared through props'),
+  variables: why('carried', 'a screen\'s table, on its root, of the variables its layers name, by id, key and collection id (snapshot 0.135.0): for a translator binding by key; the bindings rule reads the names'),
+  scaleFactor: why('carried', 'an instance resized with the scale tool, its factor where not 1 (snapshot 0.135.0): its box is measured by w and h, its layers drawn at the factor are not measured apart'),
+  exports: why('notDrawn', 'a layer\'s export settings (snapshot 0.135.0): what an export of the layer makes, nothing the design draws'),
   format: why('notDrawn', 'an export setting\'s format, inside exports'),
   constraint: why('notDrawn', 'an export setting\'s size constraint (SCALE, WIDTH, HEIGHT; its value beside it), inside exports'),
   suffix: why('notDrawn', 'an export setting\'s file-name suffix, inside exports'),
-  showShadowBehindNode: why('carried', 'whether a drop shadow shows behind a see-through layer, inside effectLayers (snapshot 0.134.0), for the drawing; a box-shadow is never drawn under its box, so parity measures none'),
+  showShadowBehindNode: why('carried', 'whether a drop shadow shows behind a see-through layer, inside effectLayers (snapshot 0.135.0), for the drawing; a box-shadow is never drawn under its box, so parity measures none'),
 };
 
 /*

@@ -99,10 +99,10 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   const was = live(); was.setProperties({ "Overlay#1:0": false });
   const frame = was.detachInstance(); writes.length = 0;
   const expected = await walk(frame, 0); expected.children[0].children[1].type = "SLOT"; expected.name = tree && tree.name;
-  // (each layer's id apart: the detached frame's are its own, the live tree's its component's, 0.134.0, held below)
+  // (each layer's id apart: the detached frame's are its own, the live tree's its component's, 0.135.0, held below)
   const idless = (t) => JSON.stringify(t, (k, v) => (k === "id" ? undefined : v));
   ok("the flipped variant walked live records what the detached frame did", idless(tree) === idless(expected), JSON.stringify(tree) + "\n" + JSON.stringify(expected));
-  // 0.134.0: a flipped tree's layers by the ids of the component's own: the root the variant's, a layer `I<root>;a` as
+  // 0.135.0: a flipped tree's layers by the ids of the component's own: the root the variant's, a layer `I<root>;a` as
   // `a`, one inside its nested instance `I<root>;a;b` as `Ia;b`, never the instance's live ids, which go when it does
   const ids = (t) => [t.id, ...(t.children || []).flatMap(ids)];
   ok("a flipped tree records each layer by its id in the component, not the temporary instance's", ids(tree).join() === "1:1,2:2,I2:2;3:1,I2:2;3:2,I2:2;3:3", ids(tree).join());
@@ -1782,7 +1782,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   Object.assign(figma.variables, was); freshLookups();
 }
 // 0.135.0: the facts a translator had to guess, recorded beside the names (the no-guess rule: a translator reads a value
-// or says it is missing). Each with a fake node; each failed on the base (0.134.0).
+// or says it is missing). Each with a fake node; each failed on the base (0.135.0).
 {
   const was = { v: figma.variables.getVariableByIdAsync, c: figma.variables.getVariableCollectionByIdAsync, n: figma.getNodeByIdAsync, root: figma.root };
   const V = (id, name, col) => ({ id, name, key: "key-" + id, scopes: [], remote: false, variableCollectionId: col, valuesByMode: { m: 1 } });
@@ -1846,7 +1846,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a layer's export settings are recorded, each format with its constraint and suffix", JSON.stringify(exp.exports) === JSON.stringify([{ format: "PNG", constraint: "SCALE", value: 2, suffix: "@2x" }, { format: "SVG" }]), JSON.stringify(exp.exports));
   Object.assign(figma.variables, { getVariableByIdAsync: was.v, getVariableCollectionByIdAsync: was.c }); figma.getNodeByIdAsync = was.n; figma.root = was.root;
 }
-// 0.134.0 (review): in a flipped tree, slot content inside a nested instance is named by the component's address, which
+// 0.135.0 (review): in a flipped tree, slot content inside a nested instance is named by the component's address, which
 // keeps the slot (`I<host>;<slot>;<item>`); the live instance's leaves it out (`I<root>;<host>;<item>`), and read as text
 // it named no layer
 {
@@ -1862,7 +1862,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const ids = (x) => [x.id, ...(x.children || []).flatMap(ids)];
   ok("a flipped tree names slot content in a nested instance by the component's address, its slot kept", ids(t).join() === "1:1,5:6,I5:6;7:1,I5:6;7:1;7:8,I5:6;7:1;7:9,I5:6;7:2", ids(t).join());
 }
-// 0.134.0: the tokens record each collection's id and key and each mode's id, and a style's binding its variable's id,
+// 0.135.0: the tokens record each collection's id and key and each mode's id, and a style's binding its variable's id,
 // key and collection's id beside its name
 {
   const coll = (id, name, modes, variableIds, extra = {}) => ({ id, key: "ck-" + id, name, modes, defaultModeId: modes[0].modeId, variableIds, isExtension: false, ...extra });

@@ -599,7 +599,7 @@ export function joinSlices(parts) {
       if (c.slice[0] < lc.slice[1]) throw new Error(`set ${c.id}'s walks ${c.slice[0] + 1}–${Math.min(lc.slice[1], c.slice[1])} were walked twice: collect each part's holder once`);
       if (c.slice[0] > lc.slice[1]) throw new Error(`the slices of set ${c.id} leave walks ${lc.slice[1] + 1}–${c.slice[0]} unwalked: run every part, then collect each holder once`);
       lc.variants = lc.variants.concat(c.variants);
-      // (the variables each slice's walks name, joined: one entry per name, a list where two variables share it, snapshot 0.134.0)
+      // (the variables each slice's walks name, joined: one entry per name, a list where two variables share it, snapshot 0.135.0)
       if (c.variables) lc.variables = joinVariables(lc.variables, c.variables);
       if (c.slice[2] !== lc.slice[2]) throw new Error(`set ${c.id} counted ${lc.slice[2]} walks in one slice and ${c.slice[2]} in another: it changed between the plan and its parts; run the plan and its calls again`);
       lc.slice = [lc.slice[0], c.slice[1], c.slice[2]];

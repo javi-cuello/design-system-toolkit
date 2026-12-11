@@ -20,7 +20,7 @@ const require = createRequire(import.meta.url);
 const { limited } = require('../shared/figma-rest.cjs');
 
 // (the text facts REST gives no field for: the caller says a text holds none, here by the stored walk recording none)
-// (and an instance's scale-tool factor, snapshot 0.134.0: REST gives none, so a stored walk recording one is refused)
+// (and an instance's scale-tool factor, snapshot 0.135.0: REST gives none, so a stored walk recording one is refused)
 const UNSAID = /"(textWrapStyle|hangingPunctuation|hangingList|textDecoration\w*|scaleFactor)"/;
 
 /* The fields at which two walks differ: ['<path>: rest <x>, stored <y>']. */

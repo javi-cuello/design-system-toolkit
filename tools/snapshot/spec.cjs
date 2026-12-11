@@ -25,10 +25,10 @@
 // Identity, never a difference: a variant is named by its own axes, and every
 // node keeps its own name and type so a delta can be applied positionally.
 const KEEP = new Set(['name', 'type']);
-// A layer's node id (snapshot 0.134.0) is its own in every variant, never the base's, so in a delta it differed on every
+// A layer's node id (snapshot 0.135.0) is its own in every variant, never the base's, so in a delta it differed on every
 // layer and the delta listed the whole tree. A delta variant keeps its ids apart, in `ids`: every node's, in the order
 // `preorder` visits them (the variant's root first, then each child's subtree in turn), null where a node has none;
-// left out where no node has one (a spec walked before 0.134.0). A variant kept in full keeps its own inline.
+// left out where no node has one (a spec walked before 0.135.0). A variant kept in full keeps its own inline.
 const preorder = (n, out = []) => { out.push(n); for (const c of n.children || []) preorder(c, out); return out; };
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

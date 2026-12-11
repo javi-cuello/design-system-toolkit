@@ -1,4 +1,4 @@
-// Design system snapshot — v0.134.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.135.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -193,7 +193,7 @@ async function modesOf(n, o) {
   if (!set || !Object.keys(set).length) return null;
   /** @type {Record<string, string>} */
   const out = {};
-  // (and by their ids, Figma's own: the collection's id and the mode's, as the layer holds them, 0.134.0. `modes` joins a
+  // (and by their ids, Figma's own: the collection's id and the mode's, as the layer holds them, 0.135.0. `modes` joins a
   // collection by its name, which a later version of a remote one renames (laterModeVersions); these never change)
   /** @type {Record<string, string>} */
   const byId = {};
@@ -392,7 +392,7 @@ async function variable(id) {
   if (got === MISSED) { gaveUp(id, 'variable', skip); missed.add(id); return (varCache[id] = null); }
   return (varCache[id] = got);
 }
-/* Each variable a walk records by name, by its id, its key and its collection's id (0.134.0): a binding is stored by the
+/* Each variable a walk records by name, by its id, its key and its collection's id (0.135.0): a binding is stored by the
    variable's name, which a translator then had to look up by name, a lookup two collections or two imports of one
    library can answer twice. Kept once per component set (its spec's `variables`) or per screen (its tree's root), never
    per layer: one table, its names the ones the layers record. A name two variables answer to lists both.
@@ -481,7 +481,7 @@ async function textStyleBindings(s) {
     const v = alias ? await variable(alias.id) : null;
     if (!v) continue;
     const c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId);
-    // (its id, key and collection's id beside its name, 0.134.0: a name alone is looked up by name)
+    // (its id, key and collection's id beside its name, 0.135.0: a name alone is looked up by name)
     out[field] = { collection: c ? c.name : null, name: v.name, ...varIds(v) };
   }
   return out;
@@ -685,7 +685,7 @@ async function anatomyOf(set, shown) {
 
 /** @type {Record<string, { name: string, ref: Record<string, unknown> | null }>} */
 const swapCache = {};
-/* An instance swap's value (a component's id) as its name, and as what a drawing imports it by (`ref`, 0.134.0): its id,
+/* An instance swap's value (a component's id) as its name, and as what a drawing imports it by (`ref`, 0.135.0): its id,
    its published key, and where it is a variant its set's key and its own name, the variant the name leaves out. A
    component Figma does not find keeps its raw id as its name, and no ref. */
 /** @param {string} id */
@@ -756,7 +756,7 @@ async function effectLayer(x, node) {
     if (!v) continue;
     const c = await collectionOf(v.variableCollectionId);
     // (a style's binding says its variable's id, key and collection's id beside its name, as a text style's does: a
-    // style is read once, in the tokens; a layer's is in its set's or screen's table of variables, named, 0.134.0)
+    // style is read once, in the tokens; a layer's is in its set's or screen's table of variables, named, 0.135.0)
     bound[field] = node ? { collection: c ? c.name : null, name: noted(v) } : { collection: c ? c.name : null, name: v.name, ...varIds(v) };
     // a bound spread draws its variable's value, and re-binding the colour zeroes the stored one (tested 2026-12; the
     // other fields untested): a stored 0 is read from the variable, for the layer's own mode where a layer owns it
@@ -768,7 +768,7 @@ async function effectLayer(x, node) {
   const b = Object.keys(bound).length ? { bound } : {};
   if (blur) return { type: x.type, blur: x.radius, ...(x.blurType === 'PROGRESSIVE' && { blurType: 'PROGRESSIVE' }), ...b };
   // (a shadow's blend mode, and a drop shadow's showing behind a see-through layer, recorded either way: a drawing wrote
-  // NORMAL and false for every one, unread, 0.134.0)
+  // NORMAL and false for every one, unread, 0.135.0)
   return { type: x.type, x: x.offset.x, y: x.offset.y, blur: x.radius, spread, color: colour(x.color), ...b,
     ...(typeof x.blendMode === 'string' && { blendMode: x.blendMode }), ...(x.type === 'DROP_SHADOW' && typeof x.showShadowBehindNode === 'boolean' && { showShadowBehindNode: x.showShadowBehindNode }) };
 }
@@ -1087,7 +1087,7 @@ async function collectTokens() {
     // its default mode by name: the base a token build writes on :root. A reader took the first mode it listed, and
     // the DTCG files are named, so sorted, by mode: one library's base was an accent theme, not Light
     const def = c.modes.find((m) => m.modeId === c.defaultModeId);
-    // (and the collection by its id and key, each mode by its id, 0.134.0: a layer's mode and a binding's collection were
+    // (and the collection by its id and key, each mode by its id, 0.135.0: a layer's mode and a binding's collection were
     // joined to it by name alone; `copies`, the ids of another import's or library's collection of that name joined in)
     const entry = { modes: c.modes.map((m) => m.name), ...(def && { defaultMode: def.name }), values: {}, alias: {}, descriptions: {}, ...(c.remote && { remote: true }),
       id: c.id, ...(c.key && { key: c.key }), modeIds: Object.fromEntries(c.modes.map((m) => [m.name, m.modeId])), ...(rest.length && { copies: rest.map((o) => o.id) }) };
@@ -1312,7 +1312,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.134.0';
+const VERSION = '0.135.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1642,7 +1642,7 @@ function autoLayout(n) {
    instance or slot above it, as the component addresses it (ownLayer, slotted): under the root, or a slot of the
    root's, the bare segment (`I<root>;5:6` → `5:6`); under a nested instance, that instance's address and the segment
    (`I5:6;7:8`); under a slot of a nested instance, the slot's address and the segment (`I5:6;<slot>;7:8`), where the
-   instance's own address leaves the slot out (`I<root>;5:6;7:8`) and read as text named no layer (review, 0.134.0).
+   instance's own address leaves the slot out (`I<root>;5:6;7:8`) and read as text named no layer (review, 0.135.0).
    A layer whose parents Figma does not give is read as its address less the root's. None where Figma gives none. */
 /** @type {Map<string, string | null>} */ let layerIds = new Map();
 /** @param {any} n @returns {string | null} */
@@ -1669,7 +1669,7 @@ const layerId = (n) => {
 async function walk(n, depth, at, inInstance = false, asFrame = false) {
   /** @type {Record<string, unknown>} */
   const o = { name: n.name, type: asFrame ? 'FRAME' : n.type, w: exact(n.width), h: exact(n.height) };
-  // Its node id (0.134.0): a hidden layer was addressed by its name and place, a flipped tree's layer by its path and
+  // Its node id (0.135.0): a hidden layer was addressed by its name and place, a flipped tree's layer by its path and
   // name, and a layer inside an instance by its name and which of its same-named siblings it is, each a guess where two
   // match. Inside a flipped tree, the component's own layer's id (layerId); inside an instance, Figma's
   // `I<instance>;<layer>`, whose last segment is the layer's id in the innermost component that holds it (its main's,
@@ -1771,7 +1771,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // was recorded
   if ('blendMode' in n && n.blendMode && n.blendMode !== 'PASS_THROUGH' && n.blendMode !== 'NORMAL') o.blendMode = n.blendMode;
   if ('dashPattern' in n && Array.isArray(n.dashPattern) && n.dashPattern.length) o.dashed = n.dashPattern.map(round);
-  // its export settings (0.134.0), each format with its size constraint (SCALE 2, WIDTH 100) and suffix: a drawing
+  // its export settings (0.135.0), each format with its size constraint (SCALE 2, WIDTH 100) and suffix: a drawing
   // left them off, unread. Figma exposes no scale factor on an export setting; its SCALE constraint is that
   if ('exportSettings' in n && Array.isArray(n.exportSettings) && n.exportSettings.length) o.exports = n.exportSettings.map((e) => ({ format: e.format, ...(e.constraint && { constraint: e.constraint.type, value: e.constraint.value }), ...(e.suffix && { suffix: e.suffix }) }));
   // a stroke's ends where they are not cut square (a rounded line), and an ellipse drawn as part of a circle or a ring
@@ -1950,7 +1950,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
       o.instanceOfId = owner.id;
     }
     // an instance resized with the scale tool, its layers drawn at that factor (InstanceNode.scaleFactor), where it is
-    // not 1 (0.134.0): unread, a drawing placed it at 1
+    // not 1 (0.135.0): unread, a drawing placed it at 1
     if (typeof n.scaleFactor === 'number' && n.scaleFactor !== 1) o.scaleFactor = exact(n.scaleFactor);
     /** @type {Record<string, unknown>} */ const props = {};
     // an instance of a set Figma holds in error throws as its set does: its props unread, the set said once
@@ -1960,7 +1960,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     for (const k of Object.keys(cps)) {
       const cp = cps[k];
       // an instance swap is a node id; the component's name is what a reader needs, and its key what a drawing imports
-      // (`swaps`, by the property's name, 0.134.0: the name was the set's alone, its variant lost)
+      // (`swaps`, by the property's name, 0.135.0: the name was the set's alone, its variant lost)
       if (cp.type === 'INSTANCE_SWAP' && typeof cp.value === 'string') {
         const sw = await swapOf(cp.value);
         props[bare(k)] = sw.name;
@@ -2063,7 +2063,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     for (const [i, c] of n.children.entries()) if (isShown(c)) { trail.push(kids.length); try { kids.push(await walk(c, depth + 1, inInstance ? undefined : i, inInstance)); } finally { trail.pop(); } }
     o.children = kids;
   }
-  // …and is said on it once its layers are walked: each by id, key and collection's id (0.134.0)
+  // …and is said on it once its layers are walked: each by id, key and collection's id (0.135.0)
   if (depth === 0 && walkWhole) { const vars = takeVars(); if (vars) o.variables = vars; }
   return o;
 }
@@ -2640,7 +2640,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // its count as its walks count it, each variant and each boolean's flip of each)
       if (until && walkedHere && Date.now() > until) { const at = slice && slice[s.id] ? slice[s.id][0] : 0; cutShort = { id: s.id, at, of: (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').length) }; continue; }
       for (const k of Object.keys(defs)) props[bare(k)] = defs[k].type === 'VARIANT' ? defs[k].variantOptions : defs[k].type;
-      // each instance swap's default, by name and by what a drawing imports it by (swapOf, 0.134.0): `props` says its
+      // each instance swap's default, by name and by what a drawing imports it by (swapOf, 0.135.0): `props` says its
       // type alone, and a drawing set the default it guessed; one Figma does not find is said by its raw id alone
       /** @type {Record<string, unknown>} */ const swapDefaults = {};
       for (const k of Object.keys(defs)) {
@@ -2894,17 +2894,17 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
         base.set = { w: round(s.width), h: round(s.height), ...al, ...(al.layout && 'layoutSizingHorizontal' in s && { sizing: s.layoutSizingHorizontal + '/' + s.layoutSizingVertical }) };
         await strokeOf(s, base.set);
         if (al.layout && !('strokesInLayout' in base.set) && 'strokesIncludedInLayout' in s) base.set.strokesInLayout = s.strokesIncludedInLayout;
-        // …and its fills, dash and corners, as a frame's (0.134.0): a drawing painted every set its own violet dashes on
+        // …and its fills, dash and corners, as a frame's (0.135.0): a drawing painted every set its own violet dashes on
         // no fill at radius 5, the library's never read
         if (Array.isArray(s.fills) && s.fills.length) { const f = await paintNames(s.fills); if (f.length) base.set.fills = f; }
         if (Array.isArray(s.dashPattern) && s.dashPattern.length) base.set.dashed = s.dashPattern.map(round);
         if ('cornerRadius' in s && clean(s.cornerRadius) !== 0) base.set.radius = clean(s.cornerRadius) === 'mixed' && 'topLeftRadius' in s ? [s.topLeftRadius, s.topRightRadius, s.bottomRightRadius, s.bottomLeftRadius] : clean(s.cornerRadius);
-        // (every binding of its own, as a frame's: its stroke's alone until 0.134.0, its padding, gap and corners unsaid)
+        // (every binding of its own, as a frame's: its stroke's alone until 0.135.0, its padding, gap and corners unsaid)
         const bound = await numberBindings(s);
         if (bound) base.set.bindings = bound;
         sizeLimits(s, base.set);
       }
-      // the variables its walks and its own fields record by name, by id, key and collection's id (0.134.0; a slice's own,
+      // the variables its walks and its own fields record by name, by id, key and collection's id (0.135.0; a slice's own,
       // joined by tools/snapshot/mcp.mjs joinSlices). The previews' lookups record nothing
       const variables = takeVars();
       if (variables) base.variables = variables;
