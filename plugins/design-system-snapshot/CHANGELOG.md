@@ -1,6 +1,11 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.135.0] - 2026-12-12
+
+### Added
+- What a translator had to guess is recorded beside the names (the no-guess rule): each layer's node id (`id`; in a flipped tree the component's own layer's, inside an instance Figma's `I<instance>;<layer>`); each variable a set's walks or a screen's layers name, by id, key and collection id (`variables`, on the spec or the screen's root), and a style's binding the same inline; a layer's modes by collection and mode id (`modeIds`); the tokens' collections by id and key, each mode's id (`modeIds`) and the ids joined under one name (`copies`); an instance swap's component key, its set's key and its variant (`swaps`), and each swap property's default (`swapDefaults`); a component set's fills, dash, corners and every binding of its own; a shadow's `blendMode` and `showShadowBehindNode`; a layer's export settings (`exports`); an instance's scale-tool `scaleFactor`.
+
 ## [0.134.0] - 2026-12-11
 ### Added
 - An instance left bare (no override) whose main is one of the library's own icons records the one colour that main paints its glyph in (`glyph`, beside it `glyphCollection` where another collection holds the variable's name); a main painting none or more than one, a gradient, an image, mixed fills, a paint or layer below full opacity, a blend, or one name from two collections, records nothing; a boolean operation counts by its own paint (Figma's help, help.figma.com/hc/en-us/articles/360039957534) and a mask by none (help.figma.com/hc/en-us/articles/360040450253). The icon page is the one `iconPages` names, or else taken by its name and said in `_meta.guessed`; a main on a scratch page records nothing. The store keeps no spec of an icon page's components, so the colour of a holder's icon (a select's chevron) was measured nowhere; the contract now keeps it beside the parts and the code legs hold the instance's colour to it. Report c1c8926b.

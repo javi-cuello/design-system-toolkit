@@ -178,6 +178,12 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     }
     if (has('cornerSmoothing')) n.cornerSmoothing = r.cornerSmoothing || 0;
     if (has('dashPattern')) n.dashPattern = r.strokeDashes || [];
+    // (export settings as REST gives them, ExportSetting: a constraint on a JPG or PNG alone, which the plugin's SVG and
+    // PDF settings have none of)
+    if (has('exportSettings')) n.exportSettings = (r.exportSettings || []).map((e) => ({ format: e.format, suffix: e.suffix || '', ...(/^(JPG|PNG)$/.test(e.format) && e.constraint && { constraint: e.constraint }) }));
+    // (an instance's scale-tool factor is no REST field (rest-api-spec, 2026-12-12): read as 1 only where the caller says
+    // the reading is of a drawing that writes no such value, `textDefaults` (to-figma never scales an instance), else refused)
+    if (r.type === 'INSTANCE' && textDefaults) n.scaleFactor = 1;
     if (r.type === 'VECTOR') {
       n.vectorPaths = (r.fillGeometry || []).map((g) => ({ windingRule: g.windingRule, data: pathOf(g.path, r.name) }));
       if (!n.vectorPaths.length && (r.strokeGeometry || []).length) say(`an open vector's own path (${r.name}): REST gives its outline only`);

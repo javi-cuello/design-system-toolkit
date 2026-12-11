@@ -424,7 +424,19 @@ function tokenFacts(bt, at) {
     // (a text style's case and decoration, recorded since snapshot 0.100.5: one side without them is unknown there, so
     // both sides are compared without them, and the first snapshot that records them changes and renames nothing)
     const late = k === 'textStyles' ? ['textCase', 'textDecoration'] : [];
-    const paired = (o, x) => { const drop = late.filter((f) => !(f in o) || !(f in x)); const strip = (y) => Object.fromEntries(Object.entries(y).filter(([f]) => !drop.includes(f))); return [strip(o), strip(x)]; };
+    // (and, since snapshot 0.134.0, a text style's binding its variable's id, key and collection's id, an effect style's
+    // shadow its blend mode and showing behind: inside a field, each left out of a pair where one side lacks it)
+    const lateIn = { textStyles: ['bound', ['id', 'key', 'collectionId']], effects: ['layers', ['blendMode', 'showShadowBehindNode']] }[k];
+    const within = (p, q) => {
+      if (!lateIn) return [p, q];
+      const [f, subs] = lateIn, a = p[f], b = q[f];
+      if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return [p, q];
+      const copy = (c) => (Array.isArray(c) ? c.map((e) => ({ ...e })) : Object.fromEntries(Object.entries(c).map(([i, e]) => [i, e && typeof e === 'object' ? { ...e } : e])));
+      const ca = copy(a), cb = copy(b);
+      for (const i of Object.keys(ca)) { const u = ca[i], w = cb[i]; if (!u || !w || typeof u !== 'object' || typeof w !== 'object') continue; for (const g of subs) if (!(g in u) || !(g in w)) { delete u[g]; delete w[g]; } }
+      return [{ ...p, [f]: ca }, { ...q, [f]: cb }];
+    };
+    const paired = (o, x) => { const drop = late.filter((f) => !(f in o) || !(f in x)); const strip = (y) => Object.fromEntries(Object.entries(y).filter(([f]) => !drop.includes(f))); return within(strip(o), strip(x)); };
     const b = byName(bt && bt[k]), a = byName(at && at[k]);
     const gone = [...b.keys()].filter((n) => !a.has(n)), fresh = [...a.keys()].filter((n) => !b.has(n));
     const body = (x) => { const { name, ...rest } = x; return jsonOf(rest); };
@@ -757,7 +769,11 @@ function gradeOf(changes) {
  *   0.121.0  the layers of an instance whose props flip more than one boolean, with no override (the earlier walk went
  *            inside none such): taken out of the later instance where its namesake (by name and place) records none;
  *   0.130.0  the layers of an instance holding a nested instance of another component than its main's copy, which Figma
- *            lists in no override (figma-fact:nested-variant-not-in-overrides): the same as 0.121.0's.
+ *            lists in no override (figma-fact:nested-variant-not-in-overrides): the same as 0.121.0's;
+ *   0.134.0  each layer's id, its modes' ids, its swaps' keys, its export settings and an instance's scale factor
+ *            (LOOK_KEYS), a shadow's blend mode and showing behind (in `effectLayers`), a set's fills, dash, corners and
+ *            bindings beyond its stroke's (SET_LOOK), and a spec's `variables` and `swapDefaults`: taken out of the later
+ *            spec where the earlier walk recorded none.
  * Gated on the earlier side's release (olderThan, never where both sides share one): per component the release of the
  * file it came from where the snapshot's index says which (`index`), else the oldest of its files', and only where the
  * later side's is at or past the release (arrivedFor).
@@ -767,10 +783,17 @@ function gradeOf(changes) {
 // walked before any of them is no measure of a Figma leg drawn by the plugin that records them)
 const ARRIVAL = { ins: '0.101.0', turn: '0.102.0', room: '0.104.0', exposing: '0.106.0', setOwn: '0.108.0', noMark: '0.108.0', live: '0.111.0', face: '0.114.0', flipExposed: '0.115.0', flips: '0.121.0', paths: '0.122.0', foreign: '0.124.0', swapped: '0.130.0' };
 const ARRIVALS = [...new Set(Object.values(ARRIVAL))];
+// (0.134.0's step, kept out of ARRIVALS: what it began recording no contract carries (derive.cjs reads none of it, its
+// NOT_DERIVED list), so a library walked before it is no less a measure of the Figma leg, and libraryBehind says nothing)
+const LOOK_ARRIVAL = '0.134.0';
 const PATHS_OLD_CAP = 1000; // the walk's cap on a vector's paths before 0.122.0 (plugins/design-system-snapshot/code.js)
 const SET_OWN = ['strokes', 'strokeSides', 'strokeAlign', 'strokesInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
 const SET_SIZE = ['w', 'h'];
+// (0.134.0: a layer's id and the ids, keys and settings recorded beside what it already said; a set's own look; a spec's
+// table of variables and its swaps' defaults)
+const LOOK_KEYS = ['id', 'modeIds', 'swaps', 'exports', 'scaleFactor'];
+const SET_LOOK = ['fills', 'dashed', 'radius'];
 const FACE_KEYS = ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'paragraphIndent', 'textWrapStyle', 'hangingPunctuation', 'hangingList'];
 // (the release that walked one component's file on one side: its own file's stamp where that side's index names the file,
 // else the oldest stamp of the side's files; null where none is stamped)
@@ -799,15 +822,16 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     const live = arrivedFor(before, after, k, ARRIVAL.live), face = arrivedFor(before, after, k, ARRIVAL.face);
     const flipExposed = arrivedFor(before, after, k, ARRIVAL.flipExposed), flips = arrivedFor(before, after, k, ARRIVAL.flips);
     const paths = arrivedFor(before, after, k, ARRIVAL.paths), foreign = arrivedFor(before, after, k, ARRIVAL.foreign);
-    const swapped = arrivedFor(before, after, k, ARRIVAL.swapped);
+    const swapped = arrivedFor(before, after, k, ARRIVAL.swapped), look = arrivedFor(before, after, k, LOOK_ARRIVAL);
     const setOwn = arrivedFor(before, after, k, ARRIVAL.setOwn), noMark = arrivedFor(before, after, k, ARRIVAL.noMark);
-    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed && !flips && !paths && !foreign && !swapped) continue;
+    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed && !flips && !paths && !foreign && !swapped && !look) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
     const later = (n) => {
       if (room && n.strokesInLayout === true && !n.strokes) delete n.strokesInLayout;
       if (exposing && n.type === 'INSTANCE' && n.overrides === undefined) delete n.children;
       if (face && n.type === 'TEXT') for (const f of FACE_KEYS) delete n[f];
+      if (look) { for (const f of LOOK_KEYS) delete n[f]; if (Array.isArray(n.effectLayers)) n.effectLayers = n.effectLayers.map(({ blendMode: _b, showShadowBehindNode: _s, ...r }) => r); }
       // (0.122.0 began keeping a vector's paths past the old cap, PATHS_OLD_CAP characters: the earlier walk kept only its outline)
       if (paths && n.type === 'VECTOR' && Array.isArray(n.paths) && n.paths.reduce((t, p) => t + String(p.data || '').length, 0) > PATHS_OLD_CAP) delete n.paths;
       if (!ins || n.type !== 'INSTANCE' || !Array.isArray(n.overrides)) return;
@@ -830,6 +854,13 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     if (setOwn && y.set && x.set) {
       for (const f of SET_OWN) if (!(f in x.set)) delete y.set[f];
       if (y.set.bindings && 'strokeWeight' in y.set.bindings && !(x.set.bindings && 'strokeWeight' in x.set.bindings)) { delete y.set.bindings.strokeWeight; if (!Object.keys(y.set.bindings).length) delete y.set.bindings; }
+    }
+    if (look) {
+      if (y.set && x.set) {
+        for (const f of SET_LOOK) if (!(f in x.set)) delete y.set[f];
+        if (y.set.bindings) { for (const b of Object.keys(y.set.bindings)) if (!(x.set.bindings && b in x.set.bindings)) delete y.set.bindings[b]; if (!Object.keys(y.set.bindings).length) delete y.set.bindings; }
+      }
+      for (const f of ['variables', 'swapDefaults']) if (!(f in x)) delete y[f];
     }
     if (noMark) { const now = new Map((y.variants || []).map((v) => [v.name, v])); for (const v of x.variants || []) paired(v, now.get(v.name), unmarked); }
     if (live && flippedRecord(x, y)) gated.add(k);

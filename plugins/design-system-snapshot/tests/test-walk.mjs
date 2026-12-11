@@ -99,7 +99,13 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   const was = live(); was.setProperties({ "Overlay#1:0": false });
   const frame = was.detachInstance(); writes.length = 0;
   const expected = await walk(frame, 0); expected.children[0].children[1].type = "SLOT"; expected.name = tree && tree.name;
-  ok("the flipped variant walked live records what the detached frame did", JSON.stringify(tree) === JSON.stringify(expected), JSON.stringify(tree) + "\n" + JSON.stringify(expected));
+  // (each layer's id apart: the detached frame's are its own, the live tree's its component's, 0.134.0, held below)
+  const idless = (t) => JSON.stringify(t, (k, v) => (k === "id" ? undefined : v));
+  ok("the flipped variant walked live records what the detached frame did", idless(tree) === idless(expected), JSON.stringify(tree) + "\n" + JSON.stringify(expected));
+  // 0.134.0: a flipped tree's layers by the ids of the component's own: the root the variant's, a layer `I<root>;a` as
+  // `a`, one inside its nested instance `I<root>;a;b` as `Ia;b`, never the instance's live ids, which go when it does
+  const ids = (t) => [t.id, ...(t.children || []).flatMap(ids)];
+  ok("a flipped tree records each layer by its id in the component, not the temporary instance's", ids(tree).join() === "1:1,2:2,I2:2;3:1,I2:2;3:2,I2:2;3:3", ids(tree).join());
   ok("…its root a frame, its slot a slot, the hidden layer counted in each place, the nested instance walked by its component's override",
     tree.type === "FRAME" && tree.children.map((c) => c.name).join() === "Drawer" && tree.children[0].index === 2 && tree.children[0].children[1].type === "SLOT" && tree.children[0].overrides[0] === "height,name,width", JSON.stringify(tree));
   figma.getNodeByIdAsync = findById; delete figma.createPage; delete figma.skipInvisibleInstanceChildren;
@@ -1142,8 +1148,8 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   {
     vm.runInContext("freshLookups()", vctx);
     const was = fw.getNodeByIdAsync; fw.getNodeByIdAsync = () => new Promise(() => {});
-    const name = await vm.runInContext("swapName", vctx)("I1:2;3:4");
-    ok("a layer Figma never answers is given up on and counted unanswered, said a layer", vm.runInContext("unanswered", vctx) === 1 && vm.runInContext("unread", vctx)[0].kind === "layer" && name === "I1:2;3:4", JSON.stringify(vm.runInContext("unread", vctx)));
+    const { name, ref } = await vm.runInContext("swapOf", vctx)("I1:2;3:4");
+    ok("a layer Figma never answers is given up on and counted unanswered, said a layer", vm.runInContext("unanswered", vctx) === 1 && vm.runInContext("unread", vctx)[0].kind === "layer" && name === "I1:2;3:4" && ref === null, JSON.stringify(vm.runInContext("unread", vctx)));
     fw.getNodeByIdAsync = was;
     // …and a style asked by its id, the same way (review: a main component, a style, the scope's sets, each bounded)
     vm.runInContext("freshLookups()", vctx);
@@ -1774,5 +1780,94 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const twoCols = await walk(placed(main("20:10", "\u2756 Icon", [vec("A", [bound("V1")]), vec("B", [bound("V2")])])), 1);
   ok("…none where its layers bind that name from two collections", !("glyph" in twoCols), JSON.stringify(twoCols));
   Object.assign(figma.variables, was); freshLookups();
+}
+// 0.135.0: the facts a translator had to guess, recorded beside the names (the no-guess rule: a translator reads a value
+// or says it is missing). Each with a fake node; each failed on the base (0.134.0).
+{
+  const was = { v: figma.variables.getVariableByIdAsync, c: figma.variables.getVariableCollectionByIdAsync, n: figma.getNodeByIdAsync, root: figma.root };
+  const V = (id, name, col) => ({ id, name, key: "key-" + id, scopes: [], remote: false, variableCollectionId: col, valuesByMode: { m: 1 } });
+  const vars = { "v134:pad": V("v134:pad", "Space/8", "c134:a"), "v134:fill": V("v134:fill", "Brand", "c134:a"), "v134:fill2": V("v134:fill2", "Brand", "c134:b"),
+    "v134:stop": V("v134:stop", "Fade", "c134:a"), "v134:fx": V("v134:fx", "Shadow/ink", "c134:a"), "v134:ring": V("v134:ring", "Ring", "c134:a"), "v134:corner": V("v134:corner", "Radius/4", "c134:a") };
+  const cols = { "c134:a": { id: "c134:a", key: "ck-a", name: "Theme", remote: false, modes: [{ modeId: "m:light", name: "Light" }, { modeId: "m:dark", name: "Dark" }], defaultModeId: "m:light", variableIds: [] } };
+  figma.variables.getVariableByIdAsync = async (id) => vars[id] || was.v(id);
+  figma.variables.getVariableCollectionByIdAsync = async (id) => cols[id] || was.c(id);
+  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const paint = (id) => ({ type: "SOLID", visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias(id) } });
+  // a variant binding a padding, a fill, a gradient stop and a shadow's colour; a second variant a same-named fill of another collection
+  const leaf = (id, name, extra = {}) => ({ ...box(name, "FRAME"), id, ...extra });
+  const shadow = { type: "DROP_SHADOW", visible: true, blendMode: "MULTIPLY", showShadowBehindNode: true, offset: { x: 0, y: 2 }, radius: 4, spread: 0, color: { r: 0, g: 0, b: 0, a: 0.2 }, boundVariables: { color: alias("v134:fx") } };
+  const grad = { type: "GRADIENT_LINEAR", visible: true, opacity: 1, gradientTransform: [[1, 0, 0], [0, 1, 0]], gradientStops: [{ position: 0, color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: alias("v134:stop") } }, { position: 1, color: { r: 1, g: 1, b: 1, a: 1 } }] };
+  const vA = { ...leaf("8:2", "Kind=A"), type: "COMPONENT", boundVariables: { paddingLeft: alias("v134:pad") }, children: [leaf("8:4", "Fill", { fills: [paint("v134:fill")] }), leaf("8:5", "Glow", { fills: [grad], effects: [shadow] })] };
+  const vB = { ...leaf("8:3", "Kind=B"), type: "COMPONENT", children: [leaf("8:6", "Fill", { fills: [paint("v134:fill2")] })] };
+  // the swap prop's default, a variant of an icon set
+  const iconSet = { id: "9:1", key: "set-key-icon", type: "COMPONENT_SET", name: "Icon", children: [] };
+  const star = { id: "9:2", key: "key-star", type: "COMPONENT", name: "Glyph=Star", parent: iconSet }; iconSet.children.push(star);
+  const set = { type: "COMPONENT_SET", name: "Tile", id: "8:1", key: "set-key-tile", width: 100, height: 40, x: 0, y: 0, children: [vA, vB],
+    fills: [paint("v134:ring")], dashPattern: [10, 5], cornerRadius: 5, boundVariables: { topLeftRadius: alias("v134:corner"), topRightRadius: alias("v134:corner"), bottomRightRadius: alias("v134:corner"), bottomLeftRadius: alias("v134:corner") },
+    componentPropertyDefinitions: { Kind: { type: "VARIANT", defaultValue: "A", variantOptions: ["A", "B"] }, "Icon#3:1": { type: "INSTANCE_SWAP", defaultValue: "9:2" } } };
+  for (const v of set.children) v.parent = set;
+  const pg = { type: "PAGE", id: "page:T", name: "Tile", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type));
+  figma.root = { children: [pg] };
+  figma.getNodeByIdAsync = async (id) => (id === "9:2" ? star : findById(id));
+  const [lib] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const tv = (lib && lib.variables) || {};
+  ok("a set's spec records each variable its walks name, by id, key and collection's id", JSON.stringify(tv["Space/8"]) === JSON.stringify({ id: "v134:pad", key: "key-v134:pad", collectionId: "c134:a" }) && tv.Fade && tv.Fade.key === "key-v134:stop" && tv["Shadow/ink"] && tv["Shadow/ink"].id === "v134:fx", JSON.stringify(tv));
+  ok("…a name two variables answer to lists both, never one picked", Array.isArray(tv.Brand) && tv.Brand.map((x) => x.collectionId).join() === "c134:a,c134:b", JSON.stringify(tv.Brand));
+  ok("…and the set's own bindings among them", tv.Ring && tv.Ring.id === "v134:ring" && tv["Radius/4"] && tv["Radius/4"].id === "v134:corner", JSON.stringify(tv));
+  ok("a component set records its fills, dash and corners, and every binding of its own, as a frame does", lib && JSON.stringify(lib.set.fills) === '["Ring"]' && JSON.stringify(lib.set.dashed) === "[10,5]" && lib.set.radius === 5 && lib.set.bindings && lib.set.bindings.radius === "Radius/4", JSON.stringify(lib && lib.set));
+  ok("an instance swap's default is recorded by name and by its key, its set's key and its variant", lib && JSON.stringify(lib.swapDefaults) === JSON.stringify({ Icon: { name: "Icon", id: "9:2", key: "key-star", setKey: "set-key-icon", variant: "Glyph=Star" } }), JSON.stringify(lib && lib.swapDefaults));
+  const va = lib && lib.variants.find((t) => t.name === "Kind=A");
+  ok("each layer records its node id", va && va.id === "8:2" && va.children.map((c) => c.id).join() === "8:4,8:5", JSON.stringify(va));
+  const fx = va && va.children[1].effectLayers && va.children[1].effectLayers[0];
+  ok("a layer's shadow records its blend mode and whether it shows behind the layer", fx && fx.blendMode === "MULTIPLY" && fx.showShadowBehindNode === true, JSON.stringify(fx));
+  ok("…its bound colour by name, the id in the set's table, not on the layer", fx && JSON.stringify(fx.bound.color) === JSON.stringify({ collection: "Theme", name: "Shadow/ink" }), JSON.stringify(fx && fx.bound));
+  // a screen's root holds its table, its own bindings included; a library run's trees hold none
+  vm.runInContext("walkWhole = true", ctx);
+  const screen = await walk({ ...leaf("1:50", "Home"), fills: [paint("v134:ring")], children: [leaf("1:51", "Card", { boundVariables: { paddingLeft: alias("v134:pad") } })] }, 0);
+  vm.runInContext("walkWhole = false", ctx);
+  ok("a screen's tree records at its root each variable its layers name, its root's own included", screen.variables && screen.variables.Ring && screen.variables.Ring.id === "v134:ring" && screen.variables["Space/8"] && screen.variables["Space/8"].key === "key-v134:pad" && !("variables" in screen.children[0]), JSON.stringify(screen.variables));
+  ok("…and a library run's variant trees none", va && !("variables" in va));
+  // an instance's swap by name and by key; a layer inside it by Figma's own address
+  const mainOf = { id: "9:7", key: "key-btn", name: "Button", parent: { type: "PAGE", name: "Button" } };
+  const inst = { ...leaf("5:1", "Button", { type: "INSTANCE" }), type: "INSTANCE", overrides: [{ id: "I5:1;7:3", overriddenFields: ["characters"] }], exposedInstances: [], scaleFactor: 1.5,
+    componentProperties: { "Icon#3:1": { type: "INSTANCE_SWAP", value: "9:2" }, "Gone#3:2": { type: "INSTANCE_SWAP", value: "404:1" } }, getMainComponentAsync: async () => mainOf,
+    children: [leaf("I5:1;7:3", "Label")] };
+  const ib = await walk(inst, 1);
+  ok("an instance swap records the component's key, its set's key and its variant beside the set's name", ib.props.Icon === "Icon" && !!ib.swaps && JSON.stringify(ib.swaps.Icon) === JSON.stringify({ id: "9:2", key: "key-star", setKey: "set-key-icon", variant: "Glyph=Star" }), JSON.stringify({ props: ib.props, swaps: ib.swaps }));
+  ok("…one Figma does not find keeps its raw id as its name, and no key is made up", ib.props.Gone === "404:1" && !!ib.swaps && !("Gone" in ib.swaps));
+  ok("…an instance scaled with the scale tool records its factor; one at 1 none", ib.scaleFactor === 1.5 && !("scaleFactor" in (await walk({ ...inst, scaleFactor: 1 }, 1))));
+  ok("…and a layer inside it records Figma's address, whose last segment is its id in the main component", ib.children && ib.children[0].id === "I5:1;7:3", JSON.stringify(ib.children));
+  // a layer's modes by collection and mode id
+  vm.runInContext("freshLookups()", ctx);
+  const moded = await walk({ ...leaf("6:1", "Small"), explicitVariableModes: { "c134:a": "m:dark" } }, 1);
+  ok("a layer set to a mode records the collection's and the mode's ids beside their names", JSON.stringify(moded.modes) === '{"Theme":"Dark"}' && JSON.stringify(moded.modeIds) === '{"c134:a":"m:dark"}', JSON.stringify(moded));
+  // export settings
+  const exp = await walk({ ...leaf("6:2", "Logo"), exportSettings: [{ format: "PNG", suffix: "@2x", constraint: { type: "SCALE", value: 2 } }, { format: "SVG" }] }, 1);
+  ok("a layer's export settings are recorded, each format with its constraint and suffix", JSON.stringify(exp.exports) === JSON.stringify([{ format: "PNG", constraint: "SCALE", value: 2, suffix: "@2x" }, { format: "SVG" }]), JSON.stringify(exp.exports));
+  Object.assign(figma.variables, { getVariableByIdAsync: was.v, getVariableCollectionByIdAsync: was.c }); figma.getNodeByIdAsync = was.n; figma.root = was.root;
+}
+// 0.134.0: the tokens record each collection's id and key and each mode's id, and a style's binding its variable's id,
+// key and collection's id beside its name
+{
+  const coll = (id, name, modes, variableIds, extra = {}) => ({ id, key: "ck-" + id, name, modes, defaultModeId: modes[0].modeId, variableIds, isExtension: false, ...extra });
+  const theme = coll("T1", "Theme", [{ name: "Light", modeId: "t-l" }, { name: "Dark", modeId: "t-d" }], ["v1"]);
+  const one = coll("s1", "Space", [{ name: "M", modeId: "a-m" }], ["va"], { remote: true }), two = coll("s2", "Space", [{ name: "N", modeId: "b-n" }], ["vb"], { remote: true });
+  const v = (id, name, col, values, extra = {}) => ({ id, name, key: "k" + id, scopes: [], variableCollectionId: col, valuesByMode: values, ...extra });
+  const vars = { v1: v("v1", "Ink", "T1", { "t-l": 1, "t-d": 2 }), va: v("va", "pad/a", "s1", { "a-m": 1 }, { remote: true }), vb: v("vb", "pad/b", "s2", { "b-n": 2 }, { remote: true }) };
+  const comp = { type: "COMPONENT", name: "Box", parent: null, boundVariables: { paddingLeft: { type: "VARIABLE_ALIAS", id: "va" }, itemSpacing: { type: "VARIABLE_ALIAS", id: "vb" } }, children: [] };
+  const page = { type: "PAGE", name: "Page", children: [comp], findAll: () => [comp], findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [comp] : []) };
+  const style = { type: "TEXT", name: "Body", key: "ts1", fontName: { family: "Inter", style: "Regular" }, fontSize: 16, lineHeight: { unit: "PIXELS", value: 24 }, letterSpacing: { unit: "PIXELS", value: 0 }, boundVariables: { fontSize: { type: "VARIABLE_ALIAS", id: "v1" } } };
+  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
+    variables: { getLocalVariablesAsync: async () => [vars.v1], getLocalVariableCollectionsAsync: async () => [theme], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ T1: theme, s1: one, s2: two })[id] || null },
+    getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+  const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
+  const t = await vm.runInContext(src + "\n;collectTokens()", c);
+  const th = t.collections.Theme, sp = t.collections.Space;
+  ok("a collection records its id, its key and each mode's id beside the names", th.id === "T1" && th.key === "ck-T1" && JSON.stringify(th.modeIds) === '{"Light":"t-l","Dark":"t-d"}', JSON.stringify(th));
+  ok("…one joined from two of one name records the first's id, the other's among its copies, and each mode's id", sp && sp.id === "s1" && JSON.stringify(sp.copies) === '["s2"]' && JSON.stringify(sp.modeIds) === '{"M":"a-m","N":"b-n"}', JSON.stringify(sp));
+  const tb = await vm.runInContext("textStyleBindings", c)(style);
+  ok("a text style's binding records its variable's id, key and collection's id beside the names", !!tb && JSON.stringify(tb.fontSize) === JSON.stringify({ collection: "Theme", name: "Ink", id: "v1", key: "kv1", collectionId: "T1" }), JSON.stringify(tb));
+  const fxs = await vm.runInContext("effectLayer", c)({ type: "DROP_SHADOW", visible: true, blendMode: "NORMAL", showShadowBehindNode: false, offset: { x: 0, y: 1 }, radius: 2, spread: 0, color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: { type: "VARIABLE_ALIAS", id: "v1" } } });
+  ok("…and an effect style's, with its shadow's blend mode and showing behind recorded either way", !!fxs.bound && JSON.stringify(fxs.bound.color) === JSON.stringify({ collection: "Theme", name: "Ink", id: "v1", key: "kv1", collectionId: "T1" }) && fxs.blendMode === "NORMAL" && fxs.showShadowBehindNode === false, JSON.stringify(fxs));
 }
 console.log(n + "/" + n + " passed");

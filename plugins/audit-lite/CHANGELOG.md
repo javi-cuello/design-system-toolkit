@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.44] - 2026-12-12
+### Changed
+- The code it shares with the snapshot plugin (0.135.0) is regenerated: the walk records each layer's id and, beside the names, the ids and keys of the variables, modes, collections and swapped components it names, a set's own look, a shadow's blend mode, export settings and an instance's scale factor.
+
 ## [0.25.43] - 2026-12-11
 ### Changed
 - The code it shares with the snapshot plugin (0.134.0) is regenerated: a bare instance of the library's own icon records its glyph's colour.

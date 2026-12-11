@@ -330,7 +330,7 @@ await loadPages(true);
 globalThis.__step = 'reading tokens';
 const tokens = await collectTokens();
 globalThis.__step = 'keeping what it read';
-__put('shared', [...sharedNames]); __put('read', Object.values(varCache).filter(Boolean).map((v) => ({ id: v.id, name: v.name, remote: v.remote, variableCollectionId: v.variableCollectionId, valuesByMode: v.valuesByMode })));
+__put('shared', [...sharedNames]); __put('read', Object.values(varCache).filter(Boolean).map((v) => ({ id: v.id, name: v.name, key: v.key, remote: v.remote, variableCollectionId: v.variableCollectionId, valuesByMode: v.valuesByMode })));
 ${LEAVE}
 globalThis.__step = 'reading the icon pages';
 %ICONS%
@@ -569,6 +569,17 @@ export function join(found) {
   return withLookups(lookups, { tokens, components: all('components'), icons: all('icons'), iconSets: head.iconSets, iconPage: head.iconPage, ...(head.iconGroups && { iconGroups: head.iconGroups }), ...(head.iconDescriptions && { iconDescriptions: head.iconDescriptions }), graphics: all('graphics'), previews: all('previews'), ...(unreadable.length && { unreadable }) });
 }
 
+/* Two slices' tables of the variables their walks name (code.js takeVars: name → { id, key, collectionId }, or a list of
+   them where two variables share the name), as one: each variable once, by id, in the order met. */
+export function joinVariables(a, b) {
+  const out = { ...(a || {}) };
+  for (const [name, got] of Object.entries(b || {})) {
+    const all = [...[].concat(out[name] || []), ...[].concat(got)].filter((x, i, xs) => xs.findIndex((y) => y.id === x.id) === i);
+    out[name] = all.length === 1 ? all[0] : all;
+  }
+  return out;
+}
+
 /* Parts in order, each run of parts holding slices of one set joined into one part: the set's walks concatenated in
    order, every other field the first slice's (each slice records the whole set's, and the set's whole count). Refused
    where a slice walked other than its count, where the slices leave a gap, or where they end short of the set: a slice
@@ -588,6 +599,8 @@ export function joinSlices(parts) {
       if (c.slice[0] < lc.slice[1]) throw new Error(`set ${c.id}'s walks ${c.slice[0] + 1}–${Math.min(lc.slice[1], c.slice[1])} were walked twice: collect each part's holder once`);
       if (c.slice[0] > lc.slice[1]) throw new Error(`the slices of set ${c.id} leave walks ${lc.slice[1] + 1}–${c.slice[0]} unwalked: run every part, then collect each holder once`);
       lc.variants = lc.variants.concat(c.variants);
+      // (the variables each slice's walks name, joined: one entry per name, a list where two variables share it, snapshot 0.134.0)
+      if (c.variables) lc.variables = joinVariables(lc.variables, c.variables);
       if (c.slice[2] !== lc.slice[2]) throw new Error(`set ${c.id} counted ${lc.slice[2]} walks in one slice and ${c.slice[2]} in another: it changed between the plan and its parts; run the plan and its calls again`);
       lc.slice = [lc.slice[0], c.slice[1], c.slice[2]];
       // (the sets after it, where the part went on past it: a part that took up where another stopped for its time)

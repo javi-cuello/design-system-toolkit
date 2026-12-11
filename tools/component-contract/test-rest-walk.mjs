@@ -62,6 +62,15 @@ await why(withKid({ id: '9:i', name: 'Odd', type: 'INSTANCE', componentId: '9:2'
   const odd = { ...tokens, collections: { ...tokens.collections, Colour: { ...tokens.collections.Colour, values: { Light: { 'Colour/Clear': 'oklch(0.5 0.1 20)', 'Colour/Ink': 'oklch(0.2 0.1 20)' } } } } };
   await why(set([box('9:2', 'Size=sm')]), /notation not read/, 'a stored colour in a notation not read is refused', { tokens: odd });
 }
+// 0.134.0: a layer's export settings are read as REST gives them, and an instance's scale-tool factor, no REST field, read
+// as 1 only where the caller says the drawing writes none
+{
+  const ex = await read(set([box('9:2', 'Size=sm', { exportSettings: [{ suffix: '@2x', format: 'PNG', constraint: { type: 'SCALE', value: 2 } }, { suffix: '', format: 'SVG', constraint: { type: 'SCALE', value: 1 } }] })]));
+  ok('a layer\'s export settings read as the walk records them: an SVG\'s constraint left out, as the plugin gives none', ex.comp && JSON.stringify(ex.comp.variants[0].exports) === JSON.stringify([{ format: 'PNG', constraint: 'SCALE', value: 2, suffix: '@2x' }, { format: 'SVG' }]), ex);
+  const placed = { id: '9:i', name: 'Icon', type: 'INSTANCE', componentId: '9:2', componentProperties: {}, overrides: [], children: [] };
+  { const r = await read(withKid(placed)); ok('…an instance in a drawing that writes no scale factor reads none', !!r.comp, r); }
+  await why(withKid(placed), /does not give \(INSTANCE\.scaleFactor/, '…and anywhere else its scale factor, which REST gives no field for, is refused', { textDefaults: false });
+}
 await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, 'a text whose wrapping and hanging REST gives no field for is refused unless the caller says the drawing writes none', { textDefaults: false });
 {
   const { restFigma } = await import('./rest-walk.mjs');

@@ -37,6 +37,10 @@ const NOT_DRAWN = {
   fillRotation: 'an image fill\'s own turn, carried by the picture the drawing copies from the library',
   // Dev Mode annotations are notes to a builder, listed by the store (store.cjs) and the docs; the drawing writes none
   notes: 'a designer\'s Dev Mode annotations: behaviour to build, never drawn',
+  // recorded since snapshot 0.134.0 for a translator, which reads a value or says it is missing
+  exports: 'a layer\'s export settings: what an export of it makes, nothing the drawing draws',
+  modeIds: 'the ids of the modes a layer sets, beside `modes`, which the drawing reads for the same modes by name',
+  scaleFactor: 'an instance\'s scale-tool factor: the drawing places it at the recorded w and h, its layers not scaled apart',
 };
 
 /* Keys the walk writes that derive.cjs (and the files it runs) never reads, so no contract carries them, each with why. A
@@ -48,6 +52,10 @@ const NOT_DERIVED = {
   notes: 'a designer\'s Dev Mode annotations: behaviour to build, listed by the store and the docs, never a part of a contract',
   outline: 'a digest of a vector\'s paths, kept to tell a changed shape from a same one; the contract holds the paths themselves',
   place: 'a variant\'s place in its set\'s arrangement, which is the library\'s: a drawing that invents a grid of its own is wrong (code.js, the set\'s own layout)',
+  exports: 'a layer\'s export settings (0.134.0): what an export of it makes, no part of how a component looks or behaves',
+  modeIds: 'the ids of the modes a layer sets (0.134.0), beside `modes`, which derive carries into the contract by name',
+  scaleFactor: 'an instance\'s scale-tool factor (0.134.0): the contract holds the instance\'s box, w and h, which the factor already sized',
+  variables: 'a screen\'s table of the variables its layers name, by id and key (0.134.0): the contract names a binding by its token name',
 };
 
 /* The drawing's code: offline-figma.mjs, to-figma.mjs and every file of this folder they run, comments taken out. */

@@ -631,6 +631,31 @@ test('a walk release\'s arrival: an instance holding another variant than its ma
   assert.ok(!quiet(of('0.129.0', menu(30, ['fills'])), of('0.130.0', menu(40, ['fills']))), 'an overridden instance walked before still says its change');
 });
 
+// 2026-12-12: 0.134.0 records beside what a walk said the ids, keys and settings a translator had to guess: each layer's
+// id, its modes' ids, its swaps' keys, its export settings and an instance's scale factor, a shadow's blend mode and
+// showing behind, a set's fills, dash, corners and every binding of its own, a spec's table of variables and its swaps'
+// defaults, and a style's binding's ids; a 0.133 snapshot re-taken by 0.134.0 says none of them as changed
+test('a walk release\'s arrival: ids, keys and settings recorded beside the names (0.134.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const shadow = (extra) => ({ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: '#00000033', ...extra });
+  const kid = (extra = {}, fx = {}) => ({ name: 'Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', props: { Glyph: 'Star' }, effect: 'literal', effects: ['DROP_SHADOW'], effectLayers: [shadow(fx)], ...extra });
+  const newer = { id: 'I1:2;3:4', modeIds: { 'c:1': 'm:1' }, swaps: { Glyph: { id: '9:2', key: 'k' } }, exports: [{ format: 'SVG' }], scaleFactor: 1.5 };
+  const of = (plugin, k, set, top = {}) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { chip: { ...compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [k] }] }), set, ...top } } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('chip'); };
+  const plain = { w: 120, h: 40, bindings: { strokeWeight: ['B', 'B', 'B', 'B'] } }, looked = { ...plain, fills: ['Surface'], dashed: [10, 5], radius: 5, bindings: { strokeWeight: ['B', 'B', 'B', 'B'], radius: 'R' } };
+  const tables = { variables: { Surface: { id: 'v:1', key: 'k1', collectionId: 'c:1' } }, swapDefaults: { Glyph: { name: 'Icon', id: '9:2' } } };
+  assert.ok(quiet(of('0.133.0', kid(), plain), of('0.134.0', kid(newer, { blendMode: 'NORMAL', showShadowBehindNode: false }), looked, tables)), 'all of it first recorded by 0.134.0 is no change from 0.133.0');
+  assert.ok(!quiet(of('0.134.0', kid(), plain), of('0.134.0', kid({}, { blendMode: 'MULTIPLY' }), plain)), 'between two 0.134.0 snapshots a shadow\'s blend mode is a change');
+  assert.ok(!quiet(of('0.134.0', kid(), plain), of('0.134.0', kid(), looked)), '…and a set\'s fills');
+  assert.ok(!quiet(of('0.133.0', kid(), { ...plain, radius: 4 }), of('0.134.0', kid(), looked)), 'a field the earlier set recorded is still compared');
+  // a style's binding with its ids, and an effect style's shadow with its blend mode, are no style changed
+  const styles = (bound, layer) => ({ ...TOKENS, textStyles: [{ name: 'Body', key: 's1', size: 16, bound }], effects: [{ name: 'Raised', key: 'e1', layers: [layer] }] });
+  const facts = store.diff({ tokens: styles({ fontSize: { collection: 'Type', name: 'Size/16' } }, shadow()), specs: {} }, { tokens: styles({ fontSize: { collection: 'Type', name: 'Size/16', id: 'v:9', key: 'k9', collectionId: 'c:9' } }, shadow({ blendMode: 'NORMAL', showShadowBehindNode: false })), specs: {} });
+  assert.ok(!JSON.stringify(facts).includes('style-changed') && !JSON.stringify(facts).includes('Raised'), `a style's ids and a shadow's blend mode first recorded are no style changed: ${JSON.stringify(facts.tokens || facts).slice(0, 400)}`);
+  const moved = store.diff({ tokens: styles({ fontSize: { collection: 'Type', name: 'Size/16', id: 'v:9' } }, shadow({ blendMode: 'NORMAL' })), specs: {} }, { tokens: styles({ fontSize: { collection: 'Type', name: 'Size/16', id: 'v:8' } }, shadow({ blendMode: 'MULTIPLY' })), specs: {} });
+  assert.ok(JSON.stringify(moved).includes('Body') && JSON.stringify(moved).includes('Raised'), `…both recorded and changed, each is: ${JSON.stringify(moved).slice(0, 400)}`);
+});
+
 // 2026-12-08: 0.124.0 walks inside an instance whose main lives in another library, override or none; a 0.123 snapshot
 // re-taken by 0.124.0 says none of its layers as added
 test('a walk release\'s arrival: an instance of another library\'s component (0.124.0)', () => {

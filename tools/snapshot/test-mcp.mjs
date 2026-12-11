@@ -154,6 +154,12 @@ ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, ea
   const unread = (u) => ({ sets: ['2:1'], unrecorded: [], unreadable: [u], unanswered: 0, components: [] });
   const ju = join([head, other, unread({ name: 'Table', page: 'T' }), unread({ name: 'Table', page: 'T' })]);
   ok('…and a set no slice could read is one part, its unreadable entry said once (review: refused as walked twice)', ju.components.length === 1 && ju.unreadable.length === 1, JSON.stringify(ju.unreadable));
+  // 0.134.0: each slice's table of the variables its walks name joins into the set's: each variable once, a name two
+  // variables share listing both
+  const vs = (from, to, names, variables) => { const x = sl(from, to, names); x.components[0].variables = variables; return x; };
+  const pad = { id: 'v1', key: 'k1', collectionId: 'c1' }, brand = { id: 'v2', key: 'k2', collectionId: 'c1' }, brand2 = { id: 'v3', key: 'k3', collectionId: 'c2' };
+  const jv = join([head, other, vs(0, 2, ['a', 'b'], { Pad: pad, Brand: brand }), vs(2, 4, ['c', 'd'], { Pad: pad, Brand: brand2, Ink: brand2 })]);
+  ok('join: a set\'s slices\' tables of variables become one, each variable once, a name two share listing both', JSON.stringify(jv.components[0].variables) === JSON.stringify({ Pad: pad, Brand: [brand, brand2], Ink: brand2 }), JSON.stringify(jv.components[0].variables));
 }
 const every = [planCode(), ...made.map((c) => c.code)];
 ok(`every call fits use_figma's ${CAP} characters, and holds no \\u or \\\\ escape`, every.every((c) => c.length <= CAP && !/\\u|\\\\/.test(c)));

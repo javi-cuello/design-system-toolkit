@@ -39,7 +39,7 @@ export const REASONS = ['identity', 'elsewhere', 'carried', 'notDrawn', 'unobser
 
 // Maps whose keys are Figma's own names (a component's props, a variable's
 // name, a variable collection's), not properties of the node; the rules that read them read the map.
-const OPAQUE = new Set(['props', 'bindings', 'overrides', 'modes', 'collections', 'bound']);
+const OPAQUE = new Set(['props', 'bindings', 'overrides', 'modes', 'collections', 'bound', 'modeIds', 'swaps', 'variables']);
 
 /** Every key under the given trees, nested values included. */
 export function keysIn(trees) {
