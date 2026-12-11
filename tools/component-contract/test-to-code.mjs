@@ -250,7 +250,11 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
 { const css = toCss({ contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 12/18 regular Glyphic Sans', hangingPunctuation: true } }, variants: [] }, 'tag', { naming: { kind: 'class', prefix: '', part: '__' } });
   const guarded = /@supports \(hanging-punctuation: first\) \{\s*[^{}]*\.tag__label \{ hanging-punctuation: first; \}\s*\}/.test(css), bare = css.replace(/@supports[^{]*\{[^}]*\}\s*\}/g, '');
   // covers to-code: hanging-punctuation
-  ok('hanging punctuation is written behind @supports, never bare', guarded && !/hanging-punctuation/.test(bare), css); }
+  ok('hanging punctuation is written behind @supports, never bare', guarded && !/hanging-punctuation/.test(bare), css);
+  // (a variant that only turns it off writes its test alone, no empty rule before it)
+  const flip = toCss({ contract: 1, component: 'Tag', props: { size: { type: 'enum', values: ['m', 'l'], default: 'm' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 12/18 regular Glyphic Sans', hangingPunctuation: true } }, variants: [{ when: { size: 'l' }, set: { 'label.hangingPunctuation': null } }] }, 'tag', { naming: { kind: 'class', prefix: '', part: '__' } });
+  // covers to-code: hanging-punctuation
+  ok('…and a variant that only turns it off leaves no empty rule', /@supports \(hanging-punctuation: (unset|none)\)/.test(flip) && !/\{\s*\}/.test(flip), flip); }
 // 2026-11-22: a text with no style, its values known (snapshot 0.82.0 on), is written as values, never a var() no token
 // defines; its spacing, case and decoration too, which css.mjs left unread
 { const r = declarations({ kind: 'text', typography: 'literal 12/18 semibold italic Glyphic Sans', letterSpacing: 0.16, textCase: 'upper', textDecoration: 'underline' }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] });

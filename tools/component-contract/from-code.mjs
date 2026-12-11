@@ -1342,7 +1342,9 @@ export function textTypeOf(n, s, WEIGHT) {
   let face = s.textDecorationSkipInk === 'none' ? { textDecorationSkipInk: false } : null;
   // (hanging punctuation, which a browser lacking it computes nothing of: read from the sheet's feature test of it,
   // css.mjs's @supports (code-standard rule 68), the last whose rule selects the text, by sheet order; one that computes
-  // it, as computed)
+  // it, as computed). By sheet order alone, as to-code writes it: one layer, conditions inside :where, each test right
+  // after its rule, on the text itself; a project's sheet that layers, outweighs or inherits it otherwise is not weighed,
+  // nor an @container or outer @supports around it)
   let hang = s.hangingPunctuation;
   if (hang === undefined) {
     const visit = (list) => { for (const r of list || []) {

@@ -2368,7 +2368,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
       + (r.except || []).map(([k, v]) => `:where(:not(${condition(c, n, k, v, settings, mains, library)}))`).join('');
     for (const [id, decls] of Object.entries(r.parts)) {
       const selector = id === 'root' ? n.root + rootCond + through(n, c) : chain(c, n, id, rootCond, mains, library);
-      lines.push(`  ${selector} {`);
+      // (the rule's own lines, written only where it holds any: one that only sets a property under test writes none)
+      const own = [];
       let dimmed = false, undimmed = false;
       const tested = [];
       for (const [p, { v, note, knob: k }] of decls) {
@@ -2379,10 +2380,10 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         undimmed ||= id === 'root' && p === 'opacity' && dis && r.when[dis] === true && v === 'unset';
         const text = k && v !== 'unset' ? knob(k, v) : dims ? knob('dim', v) : v;
         const logical = p === 'padding' ? paddingLines(text) : null;
-        if (logical) { for (const [lp, lv] of logical) lines.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
-        lines.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
+        if (logical) { for (const [lp, lv] of logical) own.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
+        own.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
       }
-      lines.push('  }');
+      if (own.length || !tested.length) lines.push(`  ${selector} {`, ...own, '  }');
       // a property outside Baseline widely available, behind its feature test (code-standard rule 68)
       for (const [p, v] of tested) lines.push(`  @supports (${p}: ${v}) {`, `    ${selector} { ${p}: ${v}; }`, '  }');
       // an interaction state (hover, press, focus) that differs from the box before it by its fill alone: forced colours replace every fill, so the
