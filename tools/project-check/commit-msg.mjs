@@ -47,7 +47,7 @@ export function messageProblems(message, staged, { exempt = [], toolkit = TOOLKI
   return out;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const [file, repoArg] = process.argv.slice(2);
   const REPO = path.resolve(repoArg || '.');
   const git = (args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
