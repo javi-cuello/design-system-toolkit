@@ -414,6 +414,14 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   f = fake(); const near = { port: 9225, data: '/other/audit' };
   r = await serviceForRun({ find: () => null, connected: async () => near, start: f.start, files: async () => [], fileKey: 'K' });
   ok('…none of its own but one the file is connected to: that one, nothing started (the plugin never dials a new one)', r.svc === near && f.ev.length === 0);
+  // (a worktree's run: the library's service runs the main checkout, supervised, which every call would refuse)
+  f = fake(); const main = { port: 9232, data: '/p/audit', server: '/main/tools/figma-audit/server.mjs' }; let said = null;
+  r = await serviceForRun({ find: () => main, ours: (s) => s !== main, start: f.start, files: async () => ['K'], fileKey: 'K', say: (port, other) => { said = [port, other]; } });
+  ok('…the library\'s service another checkout runs: passed over, left running, one started beside it and named', r.svc.port === 9229 && f.ev.join() === 'start' && said[0] === 9229 && said[1] === main);
+  await r.stop(); ok('…and only the started one stopped', f.ev.join() === 'start,stop');
+  const { ours } = await import('../figma-audit/services.mjs');
+  const HERE_SERVER = new URL('../figma-audit/server.mjs', import.meta.url).pathname;
+  ok('ours: a service of this checkout, or one whose script the listing cannot name (asked at its call); never another checkout\'s', ours({ server: HERE_SERVER }) && ours({}) && !ours({ server: '/main/tools/figma-audit/server.mjs' }));
 }
 { // connectedService: a running service of this checkout every file is connected to, never a run's own
   const { connectedService } = await import('../figma-audit/services.mjs');
