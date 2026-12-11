@@ -77,7 +77,7 @@ The report is shown on the docs site's Parity pages: Overview, Tokens, Propertie
 | Only the design has it | *Only in Figma* |
 | Only the code has it | *Only in code* |
 
-Mixed wording such as "Not in code" beside "Only in code" reads as comparing in both directions. A reader cannot tell what drove what. The test `tools/docs-site/test-parity-pages.mjs` refuses the retired words.
+Mixed wording such as "Not in code" beside "Only in code" reads as comparing in both directions. A reader cannot tell what drove what. The test `tools/docs-site/test-parity-pages.mjs` refuses the retired words in the pages it builds. On a project's built pages, `check-parity-pages.mjs` warns of them.
 
 ## Promotion to the full loop
 
