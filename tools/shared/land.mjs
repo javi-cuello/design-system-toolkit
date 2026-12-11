@@ -698,7 +698,7 @@ export async function land(from, target, { again = false, after = null } = {}) {
   say(`${branch} queued at ${sha.slice(0, 8)}${after ? `, held back until ${after} is on origin/main` : ''}`);
   // (waited for here, no lock taken; this run gone, the queue holds it back, and the batch carrying the commit lands it)
   for (const t0 = Date.now(); after && !afterMet(main, after, at);) {
-    if (Date.now() - t0 > AFTER_MAX) { say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 60000)} min: ${branch} stays queued, landed with the batch that carries it`); return 1; }
+    if (Date.now() - t0 > AFTER_MAX) { say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 60000)} min: ${branch} stays queued: it rides with a batch that carries it, or lands with the first land after that commit is on main, mid-split`); return 1; }
     await new Promise((r) => setTimeout(r, AFTER_POLL));
     // (its entry moved by another run, landed or queued again: that run says what became of it)
     const now = readJSON(qfile(main, branch));
