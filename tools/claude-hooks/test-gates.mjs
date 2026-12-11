@@ -1393,6 +1393,7 @@ test('readOnlyShell: a call that only reads, and one that may write (report 42e4
     assert.equal(readOnlyShell(c), true, c);
   for (const c of ['sed -i "" s/a/b/ f.js', 'echo hi > f.txt', 'node script.mjs', 'git commit -m x', 'find . -name x -delete', 'cat a | tee b', 'git branch -D x', 'python3 - <<EOF\nprint(1)\nEOF', 'ls $(pwd)', 'git config user.name x', 'bin/land', 'grep x f >> log',
     "grep -n x f  # it's quick\nnpm run build", 'echo "<<EOF"\ntouch o', 'cat <<<EOF\ntouch o', 'ls () ( touch o ); ls', "x='$'\"(touch o)\"; echo ${(e)x}", "ls *(e:'touch o':)", 'cat =(touch o)', 'GIT_EXTERNAL_DIFF=touch git diff', 'X="touch o" git --config-env=core.fsmonitor=X status', `git grep -O'sh -c x' -e x`, 'git --namespace log reset --hard HEAD~1', 'git --work-tree status checkout -- .', `p='1p;w o'; sed -n "$p" f`, 'sed -n 1p -i f', 'sed -n 1p f -e w', 'echo hi >&ls', 'file -C -m f', 'LESSOPEN="|touch o %s" less f',
+    "echo 'x; cat ' >OUT ';ls'", "echo 'x| cat ' >OUT '|ls'", "git diff --'output'=OUT", "git diff --out'put'=OUT", "find . '-delete'", "find . -name x '-exec' rm '{}' '+'", "sed -n 1p f '-i'", "echo 'open",
     'echo "$(touch f)"', 'echo "`touch f`"', 'grep -n "x\\"" a.js; npm run build; grep "y" b', "awk '{print > \"o\"}' f", "sed -n 'w o' f", "sed 's/a/b/w o' f", 'sort -o o f', 'uniq in out', 'git diff --output=o', 'find . -fls o', 'git -c core.pager=sh show'])
     assert.equal(readOnlyShell(c), false, c);
 });

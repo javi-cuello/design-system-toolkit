@@ -338,27 +338,46 @@ const READS = /^(ls|cat|head|tail|wc|grep|egrep|fgrep|echo|printf|pwd|true|test|
 const GIT_READS = /^(status|diff|log|show|fetch|rev-parse|rev-list|cherry|merge-base|ls-files|ls-tree|cat-file|blame|describe|shortlog|for-each-ref|show-ref|name-rev)$/;
 /* A word the shell takes as it is: plain characters, or a quoted literal holding nothing the shell expands. */
 const PLAIN = /^(?:[A-Za-z0-9_./:@%+,=~^-]+|'[^'\n]*'|"[^"$`\\!\n]*")+$/;
+/* A command's parts and words as the shell reads them: split at ; & | and line ends outside quotes only; each word
+   { raw, text } (text: its quotes taken off). Null where a quote is left open. */
+function shellParts(cmd) {
+  const parts = [[]];
+  let word = null, q = null;
+  const end = () => { if (word) parts[parts.length - 1].push(word); word = null; };
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i];
+    if (q) { if (ch === q) q = null; else word.text += ch; word.raw += ch; continue; }
+    if (ch === "'" || ch === '"') { word ||= { raw: '', text: '' }; word.raw += ch; q = ch; continue; }
+    if (/[;&|\n]/.test(ch)) { end(); parts.push([]); continue; }
+    if (/\s/.test(ch)) { end(); continue; }
+    word ||= { raw: '', text: '' }; word.raw += ch; word.text += ch;
+  }
+  if (q) return null;
+  end();
+  return parts.filter((p) => p.length);
+}
 export function readOnlyShell(cmd) {
   // (a strict plain form, not a model of the shell: words, simple quoted literals, pipes, && || ; and a stream sent to
   // /dev/null; anything else, a comment, a heredoc, an expansion, a glob, a subshell, a function, a prefix assignment,
-  // another redirect, is read as a write. Report 42e49d14, two reviews: every regex model of the shell had a gap)
+  // another redirect, is read as a write. Words are split and unquoted as the shell does, so a quote never carries a
+  // separator or hides an option. Report 42e49d14, three reviews: every regex model of the shell had a gap)
   const raw = String(cmd || '').replace(/\s+\d?>\s*\/dev\/null(?=\s|$)|\s+2>&1(?=\s|$)/g, ' ');
-  for (const part of raw.split(/\s*(?:&&|\|\||;|\||\n)\s*/)) {
-    if (!part.trim()) continue;
-    const words = part.trim().match(/(?:'[^']*'|"[^"]*"|[^\s'"])+/g) || [];
-    if (!words.every((w) => PLAIN.test(w))) return false;
-    const [c, ...rest] = words;
+  const parts = shellParts(raw);
+  if (!parts) return false;
+  for (const p of parts) {
+    if (!p.every((w) => PLAIN.test(w.raw))) return false;
+    const [c, ...rest] = p.map((w) => w.text);
     if (c === 'cd') continue;
     if (c === 'git') {
       // (only -C before the subcommand: every other global option can name another tree, run a command, or hide the subcommand)
       let k = 0;
       while (rest[k] === '-C') k += 2;
       const sub = rest[k], args = rest.slice(k + 1);
-      if (!GIT_READS.test(sub || '') || args.some((w) => /^(-O|--open-files-in-pager|--output|--ext-diff|--config-env|--exec|--upload-pack|--receive-pack)/.test(w.replace(/^['"]/, '')))) return false;
+      if (!GIT_READS.test(sub || '') || args.some((w) => /^(-O|--open-files-in-pager|--output|--ext-diff|--config-env|--exec|--upload-pack|--receive-pack)/.test(w))) return false;
       continue;
     }
-    if (c === 'sed') { if (!(rest[0] === '-n' && /^(['"]?)\d+(,\d+)?p\1$/.test(rest[1] || '') && rest.slice(2).every((w) => !w.startsWith('-')))) return false; continue; }
-    if (c === 'find') { if (rest.some((w) => !/^-(name|iname|path|type|maxdepth|mindepth|newer|mtime|size|not|o|a|print)$/.test(w) && w.startsWith('-'))) return false; continue; }
+    if (c === 'sed') { if (!(rest[0] === '-n' && /^\d+(,\d+)?p$/.test(rest[1] || '') && rest.slice(2).every((w) => !w.startsWith('-')))) return false; continue; }
+    if (c === 'find') { if (rest.some((w) => w.startsWith('-') && !/^-(name|iname|path|type|maxdepth|mindepth|newer|mtime|size|not|o|a|print)$/.test(w))) return false; continue; }
     if (!READS.test(c)) return false;
   }
   return true;
@@ -749,7 +768,7 @@ function record(st, line, repos, sub) {
       if (r.is_error && st.counted[r.tool_use_id]) uncount(st, r.tool_use_id);
       // (a job refused never runs; one the tool moved to the background runs on, as if asked to)
       if (r.is_error && st.bg) st.bg = st.bg.filter((id) => id !== r.tool_use_id);
-      if (!r.is_error && /running in background with ID/i.test(typeof r.content === 'string' ? r.content : JSON.stringify(r.content || '')) && !(st.bg ||= []).includes(r.tool_use_id)) st.bg.push(r.tool_use_id);
+      if (!r.is_error && /running in background with ID|moved to the background|manually backgrounded/i.test(typeof r.content === 'string' ? r.content : JSON.stringify(r.content || '')) && !(st.bg ||= []).includes(r.tool_use_id)) st.bg.push(r.tool_use_id);
       const sh = st.shell[r.tool_use_id];
       // a subagent's call that ended before the session's last review is that review's
       // (a call that only reads wrote nothing: files changed in its window are another writer's)
