@@ -1391,7 +1391,8 @@ test('plan gate: a call that writes no repo never asks git for the open work', (
 test('readOnlyShell: a call that only reads, and one that may write (report 42e49d14)', () => {
   for (const c of ['git status --porcelain && git log --oneline -3', 'cd /x && git -C /y diff HEAD | head -5', 'ls ~/a; grep -n foo bar.js 2>/dev/null', 'sed -n 1,20p f.js', 'git fetch -q origin', 'find . -name "*.md" | wc -l', 'git config --get user.name'])
     assert.equal(readOnlyShell(c), true, c);
-  for (const c of ['sed -i "" s/a/b/ f.js', 'echo hi > f.txt', 'node script.mjs', 'git commit -m x', 'find . -name x -delete', 'cat a | tee b', 'git branch -D x', 'python3 - <<EOF\nprint(1)\nEOF', 'ls $(pwd)', 'git config user.name x', 'bin/land', 'grep x f >> log'])
+  for (const c of ['sed -i "" s/a/b/ f.js', 'echo hi > f.txt', 'node script.mjs', 'git commit -m x', 'find . -name x -delete', 'cat a | tee b', 'git branch -D x', 'python3 - <<EOF\nprint(1)\nEOF', 'ls $(pwd)', 'git config user.name x', 'bin/land', 'grep x f >> log',
+    'echo "$(touch f)"', 'echo "`touch f`"', 'grep -n "x\\"" a.js; npm run build; grep "y" b', "awk '{print > \"o\"}' f", "sed -n 'w o' f", "sed 's/a/b/w o' f", 'sort -o o f', 'uniq in out', 'git diff --output=o', 'find . -fls o', 'git -c core.pager=sh show'])
     assert.equal(readOnlyShell(c), false, c);
 });
 
@@ -1407,5 +1408,11 @@ test("a file another session writes during this session's read-only call is neve
     };
     assert.equal(credited(`git -C ${dir} status --porcelain && ls ${dir}`, 'read.md'), false, 'a call that only reads is credited with nothing');
     assert.equal(credited(`node gen.mjs ${dir}`, 'gen.md'), true, 'a call that may write is credited, as before');
+    // a read polling this session's own background job credits what the job writes
+    const f = path.join(dir, 'bg.md');
+    fs.writeFileSync(f, 'x\n'); fs.utimesSync(f, new Date(t0 + 2000), new Date(t0 + 2000));
+    const bg = { ...call('Bash', { command: 'node build.mjs', run_in_background: true }) };
+    const s = session([user('go'), at(withId(bg, 'bg1'), t0 - 10000), at(result('bg1', false), t0 - 9000), at(withId(call('Bash', { command: `ls ${dir}` }), 'poll'), t0), at(result('poll', false), t0 + 5000)], { checked: false });
+    try { advance(s.id, s.file, REPOS); assert.equal(f in scriptWritten(s.id), true, "a read while this session's background job runs still credits the job's writes"); } finally { s.clean(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

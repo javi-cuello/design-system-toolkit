@@ -334,26 +334,31 @@ const bareShell = (cmd) => String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\
    assignments aside) one that writes nothing, and no redirect but to /dev/null or a stream. Unknown is a write.
    (Report 42e49d14: a read-only call's window credited the session with another session's writes, three turns
    blocked asking it to commit them.) */
-const READS = /^(ls|cat|head|tail|wc|grep|rg|egrep|fgrep|echo|printf|pwd|true|test|\[|stat|file|du|df|which|type|date|sort|uniq|cut|tr|diff|cmp|basename|dirname|realpath|readlink|jq|column|nl|fold|tac|less|more)$/;
+const READS = /^(ls|cat|head|tail|wc|grep|egrep|fgrep|echo|printf|pwd|true|test|\[|stat|file|du|df|which|type|date|cut|tr|diff|cmp|basename|dirname|realpath|readlink|column|nl|fold|tac|less|more)$/;
 const GIT_READS = /^(status|diff|log|show|fetch|rev-parse|rev-list|branch|cherry|merge-base|ls-files|ls-tree|cat-file|blame|grep|describe|shortlog|remote|config|for-each-ref|show-ref|name-rev|whatchanged|reflog)$/;
 export function readOnlyShell(cmd) {
-  const bare = bareShell(cmd);
-  if (/>(?!\s*&|\s*\/dev\/null)/.test(bare.replace(/\d?>&\d/g, ''))) return false;
-  if (/<\(|\$\(|`/.test(bare)) return false;
+  const raw = String(cmd || '');
+  // (what quotes hide is read on the raw command: a substitution in double quotes runs, an escaped quote pairs the
+  // wrong quotes; a sed or awk script is quoted, so only a sed that prints lines is a read, and awk never)
+  if (/\$\(|`|<\(|\\["']/.test(raw)) return false;
+  const bare = bareShell(raw);
+  if (/>(?!\s*&|\s*\/dev\/null(\s|$))/.test(bare.replace(/\d?>&\d/g, ''))) return false;
   for (const part of bare.split(/\n|;|&&|\|\||\||&/)) {
     const words = part.trim().split(/\s+/).filter((w) => w && !/^\w+=/.test(w));
     if (!words.length || words[0] === 'cd') continue;
     const [c, ...rest] = words;
     if (c === 'git') {
-      const sub = rest.find((w, i) => !w.startsWith('-') && rest[i - 1] !== '-C' && rest[i - 1] !== '-c');
-      if (!GIT_READS.test(sub || '') || (sub === 'branch' && rest.some((w) => /^-[dDmMcC]$|^--(delete|move|copy|set-upstream)/.test(w))) || (sub === 'config' && !rest.some((w) => /^--(get|list|get-all)/.test(w))) || (sub === 'remote' && rest.some((w) => /^(add|remove|rm|rename|set-url|prune)$/.test(w)))) return false;
+      if (rest.includes('-c') || rest.some((w) => /^--(output|ext-diff)/.test(w))) return false;
+      const sub = rest.find((w, i) => !w.startsWith('-') && rest[i - 1] !== '-C');
+      if (!GIT_READS.test(sub || '') || (sub === 'branch' && rest.some((w) => /^-[dDmMcCf]$|^--(delete|move|copy|set-upstream|force)/.test(w))) || (sub === 'config' && !rest.some((w) => /^--(get|list|get-all)/.test(w))) || (sub === 'remote' && rest.some((w) => /^(add|remove|rm|rename|set-url|prune|update)$/.test(w))) || (sub === 'reflog' && rest.some((w) => /^(expire|delete)$/.test(w)))) return false;
       continue;
     }
-    if (c === 'sed') { if (rest.some((w) => /^-[a-zA-Z]*i|^--in-place/.test(w))) return false; continue; }
-    if (c === 'find') { if (rest.some((w) => /^-(delete|exec|execdir|ok|fprint)/.test(w))) return false; continue; }
-    if (c === 'awk') { if (/system\(|print\s*>|>>/.test(part)) return false; continue; }
+    if (c === 'sed') continue; // (judged below, on the raw command, where its script is)
+    if (c === 'find') { if (rest.some((w) => /^-(delete|exec|execdir|ok|okdir|fprint|fprintf|fprint0|fls)$/.test(w))) return false; continue; }
     if (!READS.test(c)) return false;
   }
+  // (a sed is a read only as `sed -n '<lines>p'`: any other script may write with w, or edit in place)
+  for (const m of raw.matchAll(/(^|[\s;&|(])sed\s+([^;&|\n]*)/g)) if (!/^-n\s+(['"]?)[\d,$]+p\1(\s|$)/.test(m[2].trim())) return false;
   return true;
 }
 const shellDir = (bare, cwd) => path.resolve(cwd, expandHome((bare.match(/^\s*cd\s+([^\s;&|]+)\s*&&/) || [])[1] || '.'));
@@ -731,6 +736,7 @@ function record(st, line, repos, sub) {
     const text = note;
     for (const m of text.matchAll(/<tool-use-id>([^<]+)<\/tool-use-id>/g)) {
       st.reviewing = st.reviewing.filter((r) => r.id !== m[1]);
+      if (st.bg) st.bg = st.bg.filter((id) => id !== m[1]);
       if (m[1] in st.checks && /<status>completed<\/status>|exit code (?:\d|[1-9]\d|1[01]\d|12[0-7])\b/.test(text)) checked(st, m[1], rec); // over 127 a signal ended it: no run
     }
   }
@@ -791,7 +797,10 @@ function record(st, line, repos, sub) {
     // worktree, whose tree is not the repo's
     if (c.name === 'Bash' && c.id && CHECK_RUN.test(bareShell(c.input?.command))) { const d = checkDir(bareShell(c.input?.command), rec.cwd || process.cwd()); const w = d && where(d, repos); if (!(sub && subagentTree(w))) st.checks[c.id] = w?.repo || ''; }
     if (c.name === 'Bash' && c.id && isPush(c.input?.command)) (st.pushes ||= {})[c.id] = where(pushDir(c.input.command, rec.cwd || process.cwd(), repos), repos)?.repo || '';
-    if (c.name === 'Bash' && c.id) st.shell[c.id] = { start: Date.parse(rec.timestamp) || Date.now(), dir: shellDir(bareShell(c.input?.command), rec.cwd || process.cwd()), sub, ...(readOnlyShell(c.input?.command) && { ro: true }) };
+    // (a call that only reads, while none of this session's background shell jobs runs: one polling a background build
+    // still credits what the build writes, as before)
+    if (c.name === 'Bash' && c.id) st.shell[c.id] = { start: Date.parse(rec.timestamp) || Date.now(), dir: shellDir(bareShell(c.input?.command), rec.cwd || process.cwd()), sub, ...(!st.bg?.length && readOnlyShell(c.input?.command) && { ro: true }) };
+    if (c.name === 'Bash' && c.id && c.input?.run_in_background) (st.bg ||= []).push(c.id);
     if (c.id && st.counted[c.id]) continue; // counted when the plan gate saw it pending
     // a subagent's edit the session's review already covered (one in a worktree is judged by its tree: the review may not have named it)
     if (sub && st.reviewedAt && rec.timestamp && rec.timestamp < st.reviewedAt && !writes(c, rec.cwd || process.cwd()).some((f) => agentsDir(st, f, repos))) continue;
