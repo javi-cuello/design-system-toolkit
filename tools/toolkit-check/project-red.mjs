@@ -41,6 +41,10 @@ const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 export function lines(text, dirs = []) {
   return list(text, dirs).reduce((m, l) => m.set(l, (m.get(l) || 0) + 1), new Map());
 }
+/* A folder where it stands as a whole path: not inside another name (a full stop ends a sentence, not a name, unless a name
+   character follows it). Linux's temp folder is /tmp and mktemp's is
+   /tmp/tmp.XXXX, so a plain substring swap made "<tmp><tmp>.XXXX", whose random name was then kept (CI, 2026-12-11). */
+const pathAt = (d) => new RegExp(String.raw`(?<![\w.~-])` + d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + String.raw`(?![\w~-]|\.[\w~-])`, 'g');
 /* The same lines, each as often as printed. */
 function list(text, dirs = []) {
   const subs = [...new Set(dirs.filter(Boolean).flatMap((d) => [d, real(d)]))].sort((a, b) => b.length - a.length);
@@ -48,8 +52,8 @@ function list(text, dirs = []) {
   return String(text || '').split('\n')
     // the step's own result line, and a stack trace's frames (the code's place, never what the step found)
     .filter((l) => !/\s(ok|FAIL|warn|skip) \(\d+s\)$/.test(l) && !/^\s*(at\s.*:\d+:\d+\)?|Stack trace:)\s*$/.test(l)).map((l) => {
-      for (const d of subs) l = l.split(d).join('<toolkit>');
-      for (const d of tmp) l = l.split(d).join('<tmp>');
+      for (const d of subs) l = l.replace(pathAt(d), '<toolkit>');
+      for (const d of tmp) l = l.replace(pathAt(d), '<tmp>');
       // a temp folder's random name, a clock time, a duration in a build log's own forms ("(4s)", "in 74ms"): never a
       // value a step finds ("150ms, expected 200ms" stays)
       return l.replace(/<tmp>\/[^\s/]+/g, '<tmp>/…').replace(/\b\d{1,2}:\d{2}:\d{2}(\.\d+)?\b/g, '<time>')

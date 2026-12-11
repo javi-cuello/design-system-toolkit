@@ -36,7 +36,8 @@ ${withStep ? `s_structure() {
     [ -f hide.txt ] && OUT=$(printf '%s\n' "$OUT" | sed '$d')
     [ -z "$OUT" ] && { ok; return 0; }
     # what a real build log carries around its finding, different on every run: a temp folder, a clock time, a duration
-    T=$(mktemp -d); rmdir "$T"
+    # (named as Linux's mktemp -d names it, in $TMPDIR, on macOS too: /tmp/tmp.XXXX on a Linux runner)
+    D="\${TMPDIR:-/tmp}"; T=$(mktemp -d "\${D%/}/tmp.XXXXXXXXXX"); rmdir "$T"
     OUT="$(date +%H:%M:%S) [build] directory: $T/
   built in $$ms
 $OUT
@@ -182,6 +183,19 @@ const { lines } = await import(pathToFileURL(JUDGE).href);
 assert.deepEqual([...lines('motion: duration 150ms, expected 200ms\nat Button/primary: no label\n    at run (file:///x/y.mjs:1:2)\n[vite] built in 348ms (4s)').keys()],
   ['motion: duration 150ms, expected 200ms', 'at Button/primary: no label', '[vite] built <took> <took>'], 'a found value and a finding worded "at" are kept; a frame and build times are not');
 
+// A temp folder at /tmp (a Linux runner's os.tmpdir()) holding mktemp's /tmp/tmp.XXXX: its random name is noise, so two
+// runs read the same; a path that only contains "/tmp" inside another name is never taken for it (CI, 2026-12-11).
+{
+  const was = process.env.TMPDIR; process.env.TMPDIR = '/tmp';
+  try {
+    assert.equal(os.tmpdir(), '/tmp');
+    assert.deepEqual([...lines('[build] directory: /tmp/tmp.semwbDCGYX/').keys()], [...lines('[build] directory: /tmp/tmp.C1naDZ8vQL/').keys()], 'mktemp\'s random name under /tmp is taken out');
+    assert.deepEqual([...lines('missing /srv/tmp/a.css\nmissing /tmp.css').keys()], ['missing /srv/tmp/a.css', 'missing /tmp.css'], 'a path that only contains /tmp is kept as it is');
+    assert.deepEqual([...lines('written to /tmp/tmp.abc. done\nin /a/toolkit.', ['/a/toolkit']).keys()], ['written to <tmp>/… done', 'in <toolkit>.'], 'a path ending a sentence is still a path');
+    assert.notDeepEqual([...lines('/tmp/x.mjs: no label').keys()], [...lines('/tmp/x.mjs: no label on Button').keys()], 'what follows the folder is still compared');
+  } finally { if (was === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = was; }
+}
+
 // Main's toolkit cannot run the step (its bin/check has no such step): not judged, so it blocks, said why.
 const cant = fixture('cant', { baseStep: false, project: { 'fail.txt': 'the project\'s own failure\n' } });
 const c = step(cant);
@@ -200,4 +214,4 @@ assert.match(s.out, /main's toolkit at [0-9a-f]{8} skipped s_structure/, 'said w
 const self = spawnSync('sh', ['-c', `FAIL=0; . "${LIB}"; STEP_FN=s_x; step "page structure: acme"; project_bad "boom"; echo "FAIL=$FAIL"`], { encoding: 'utf8', env: { ...process.env, TOOLKIT_CHECK_ON_BASE: '1', CI: '' } });
 assert.match(self.stdout, /FAIL \(\d+s\)\nboom\nFAIL=1/, 'on main\'s toolkit itself, project_bad is bad');
 
-console.log('test-project-red: 15 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; on main itself plain)');
+console.log('test-project-red: 16 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain)');
