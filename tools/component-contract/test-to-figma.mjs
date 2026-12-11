@@ -4588,4 +4588,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const calls = (Object.entries(r.shape).find(([k]) => /Count$/.test(k)) || [, {}])[1].calls || [];
   ok('an empty run is painted empty, not left the first run\'s colour', calls.some((x) => /^setRangeFills\(7, 14, \[\]\)/.test(x)), JSON.stringify(calls));
 }
+// (third review of dab3a7cf) a text rebuilt since is said, never skipped in silence
+{
+  const D = createRequire(import.meta.url)('./derive.cjs');
+  const c = D.derive({ name: 'Title', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'Title', w: 200, h: 30, children: [{ type: 'TEXT', name: 'Count', text: '50 jobs of 586', w: 150, h: 26, textStyle: 'literal', fontSize: 20, fillRanges: [{ start: 0, end: 7, fills: ['#161616'] }, { start: 7, end: 14, fills: ['#8f8f8f'] }] }] } });
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const f = fakeFigma({}); const was = f.figma.createText;
+  let made = null; f.figma.createText = () => (made = was());
+  const code = pluginCode(c, {}).replace('  for (const [n, e] of toRanges) {', '  for (const [n] of toRanges) n.remove();\n  for (const [n, e] of toRanges) {');
+  const r = await runOffline(code, f);
+  ok('runs on a text rebuilt since are said, not skipped in silence', (r.missing || []).some((m) => /Count's colour runs \(its layer was rebuilt since/.test(m)), JSON.stringify({ error: r.error, missing: r.missing }));
+}
 console.log(`${n}/${n} passed`);

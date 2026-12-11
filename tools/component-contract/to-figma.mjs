@@ -2982,7 +2982,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       try {
         // (a run of a colour style takes the style, as a layer does; else its paint, an empty one too)
         const st = r.fillStyle && K.fillStyles && fillStyles[K.fillStyles[r.fillStyle]];
-        if (st) { await tried(`the colour style of ${e.name || 'a text'}'s run ${r.start}-${r.end}`, () => n.setRangeFillStyleIdAsync(r.start, r.end, st.id), 'local'); continue; }
+        // (a style refused (said by tried, null) leaves the run its own paint)
+        if (st && (await tried(`the colour style of ${e.name || 'a text'}'s run ${r.start}-${r.end}`, () => n.setRangeFillStyleIdAsync(r.start, r.end, st.id), 'local')) !== null) continue;
         if (r.fillStyle) missing.add(`colour style ${r.fillStyle}`);
         n.setRangeFills(r.start, r.end, await paints(r.color));
       } catch (err) { if (gone() || (err && err.busy)) throw err; missing.add(`${e.name || 'a text'}'s colour run ${r.start}-${r.end} (${String(err && err.message || err).split('\n')[0]})`); }
