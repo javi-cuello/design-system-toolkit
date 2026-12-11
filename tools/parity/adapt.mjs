@@ -985,6 +985,7 @@ export const SPEC_KEYS = {
   smoothing: why('unobservable', 'Figma corner smoothing; CSS draws a circular corner and has no property for it'),
   paragraphSpacing: why('carried', 'carried on the text style\'s token and applied by the stylesheet to p + p; the block\'s height absorbs it'),
   listSpacing: why('carried', 'carried on the text style\'s token and applied to li + li, as paragraphSpacing is'),
+  fillRanges: why('carried', 'each run of a text\'s words in its own fill (snapshot 0.131.0); the contract carries it as colorRanges, which the Figma leg draws and compares; code writes one colour and reads one, so the code legs count such texts as not read (report b423ea43: the runs as spans)'),
   // recorded since snapshot 0.114.0 for the component contract (F4c); parity measures none of them yet
   textDecorationStyle: why('carried', 'the underline\'s style (wavy, dotted), for the component contract: to-code writes text-decoration-style; parity reads the box, not the line\'s face'),
   textDecorationOffset: why('carried', 'the underline\'s distance from the text, for the component contract: to-code writes text-underline-offset; not measured'),
