@@ -111,7 +111,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     // a size bound to a token while an instance hugs or fills (one that hugs at its minimum's token): said beside the word,
     // which the drawing's sizing keeps. Only an instance: a frame that hugs or fills loses the binding in Figma, so a
     // library frame stored with one draws nothing of it, and a contract saying it would ask code for a size the design
-    // does not hold (probed 2026-12-10 in the probes file; a land's code reading of a frame's max-width showed it)
+    // does not hold (figma-fact:hug-ignores-bound-size; a land's code reading of a frame's max-width showed it)
     if (n.type === 'INSTANCE') for (const [k, word, t] of [['width', w, b.w], ['height', h, b.h]]) if (typeof t === 'string' && sizeFromFigma(word)) (e.bound = e.bound || {})[k] = t;
     // an auto layout that hugs but holds only layers placed out of its flow has nothing to hug: Figma keeps the size it
     // last had (a status icon's frame 16 high in 8 of padding, its icon scaled to it), so that size is the part's, where

@@ -297,6 +297,8 @@ export const GAPS = {
   'placed-own-look': 'a placed component\'s own look the design overrides on the instance',
   'inside-foreign': 'the insides of a component the library does not hold, where the markup leaves it closed (a prop swaps it, or it sits in a held component): one it draws open is compared',
   'foreign-own': 'the props, layout and clipping of a component the library does not hold, where the markup leaves it closed',
+  // (Figma keeps the binding on a hugging instance and sizes it by the word: figma-fact:hug-ignores-bound-size; on one that
+  // fills, figma-fact:size-binding-inert-under-fill)
   'hug-binding': 'a size the design binds to a token on an instance that hugs or fills it (derive `bound`): the drawing sizes it by the word and the binding draws nothing, so no sheet writes it',
   'unbound-prop': 'a prop the placed component declares that drives no layer of it (no layer references it, the snapshot\'s links): the library\'s defect, a prop bound to nothing, so the design draws the same whatever it is given and no markup has a layer to pass it to',
 };

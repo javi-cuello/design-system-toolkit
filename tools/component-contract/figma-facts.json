@@ -387,6 +387,19 @@
       "settles": "how a file comes to store a binding beside FILL (an older Figma, or the editor's own path): bind and fill in the editor, then walk it"
     },
     {
+      "id": "hug-ignores-bound-size",
+      "fact": "An instance that hugs on an axis keeps a width or height bound to a variable there and draws nothing of it: it is the size of its contents, or its minimum, whatever the variable holds (a 40-wide instance bound to 120, then 200, stays 40; one with its minWidth bound to 300 stays at that minimum with the width variable at 1), on one axis or both, alone or in an auto layout row. The binding is kept only when set on the instance once it hugs: one bound while fixed and then set to hug loses it, so a drawing binds after the hug. An axis held fixed takes the variable; a frame without auto layout takes it; an auto layout frame, plain or a component's own, set to hug loses the binding, and a layer set to fill loses it (size-binding-inert-under-fill). So a library instance stored hugging with a bound size draws only its hug size, and no sheet has a size to write for the binding.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), run with --file in the round trip's copy of an outside library's file, which stores the case (a navigation end slot hugging, its width and its minimum bound to tokens); Figma documents no such case (S2 F27 research, 2026-12-11)",
+      "on": "2026-12-11",
+      "probe": "tools/component-contract/probes/hug-ignores-bound-size.mjs",
+      "probed": {
+        "result": "holds: a hugging instance of a 40 by 20 component, width bound to a variable at 120: 40 by 20 HUG/HUG bound [width]; hug set again 40 by 20 HUG/HUG bound [width]; the variable at 200 40 by 20 HUG/HUG bound [width]; bound while fixed 120 by 20 FIXED/HUG bound [width], then hugging 40 by 20 HUG/HUG bound []; both axes bound (height 60) and hugging 40 by 20 HUG/HUG bound [height,width]; height fixed and bound, width hugging 40 by 60 HUG/FIXED bound [height,width]; in an auto layout row 40 by 20 HUG/HUG bound [width]; its minimum bound to 300 300 by 20 HUG/HUG bound [minWidth,width], the width's variable at 1 300 by 20 HUG/HUG bound [minWidth,width]; controls: a component's own frame bound 120 by 20 FIXED/HUG bound [width], then hugging 40 by 20 HUG/HUG bound []; an auto layout frame bound, then hugging 40 by 100 HUG/FIXED bound []; no auto layout 120 by 20 FIXED/FIXED bound [width]; filling a 300 row 300 by 20 FILL/HUG bound []",
+        "figma": "126.13.4",
+        "on": "2026-12-11"
+      }
+    },
+    {
       "id": "fill-across-hug-stretches",
       "fact": "A layer that fills on the counter axis of an auto layout that hugs on that axis is stretched to it: the parent hugs its other layers there, and the filling layer takes that size (CSS's align-self: stretch).",
       "status": "checked",
