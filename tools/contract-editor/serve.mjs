@@ -337,8 +337,18 @@ async function sync(body) {
     if (reading) fs.writeFileSync(o.fileOf(now.figma.key), JSON.stringify({ ...contract, figma: now.figma }, null, 2) + '\n');
     const was = path.join(dir, 'base.json');
     fs.writeFileSync(was, JSON.stringify(reading ? reading.contract : base));
-    const r = await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--patch', id, '--base', was, '--project', label, '--into', libKey]);
-    const v = r.ok ? await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--verify', '--patch', id, '--project', label, '--into', libKey]) : null;
+    // (the patch may keep its parts in the library through the cloud: cleared here when it and its verify end, §D 29)
+    process.env.TOOLKIT_CLEARS_KEPT = 'contract-editor';
+    let r, v;
+    try {
+      r = await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--patch', id, '--base', was, '--project', label, '--into', libKey]);
+      v = r.ok ? await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--verify', '--patch', id, '--project', label, '--into', libKey]) : null;
+    } finally {
+      delete process.env.TOOLKIT_CLEARS_KEPT;
+      if (process.env.TOOLKIT_DRAW_ROUTE === 'cloud') {
+        try { const { cloudRunner } = await import(path.join(CONTRACT, 'lend.mjs')); const { FORGET } = await import(path.join(CONTRACT, '..', 'snapshot', 'mcp.mjs')); await (await cloudRunner(where.repo, libKey, { into: libKey, keep: false }))(FORGET, 60000); } catch (e) { console.error(`what the patch kept in ${libKey} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
+      }
+    }
     fs.rmSync(dir, { recursive: true, force: true });
     return { status: 200, ok: r.ok, saved: !!reading, output: [r.output, v && v.output].filter(Boolean).join('\n') };
   }

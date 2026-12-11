@@ -2851,7 +2851,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         lend: async (f, list, ex) => { const L = await import('./lend.mjs'); return L.lend(list, { at: L.lentFile(f), exec: ex, cloud: await L.cloudRunner(where.repo, f, { libKey: libraryOf(label).libKey, into: f }) }); } });
       const taken = chooseRoute(process.env, health);
       if (taken.said) console.log(taken.said);
-      if (taken.refuse) process.exit(1);
+      // (refused after the probe's lend kept its parts in a project's own file: cleared first, §D 29)
+      if (taken.refuse) {
+        const { productionFile } = await import('./cloud-draw.mjs');
+        if (productionFile(into)) { const { FORGET } = await import('../snapshot/mcp.mjs'); await (await (await import('./lend.mjs')).cloudRunner(where.repo, into, { into, keep: false }))(FORGET, 60000).catch((e) => console.error(`what the probe kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); }
+        process.exit(1);
+      }
       if (taken.route === 'cloud') { cloud = true; svc = { cloud: true }; process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; }
     }
     // (a measuring slot as --draw takes one: every bridge drawing does, a cloud one, which waits on Figma's cloud, not)
@@ -2997,6 +3002,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the long legs hold the one measuring lock, niced (tools/shared/lock.mjs); from-code, run under it, does not wait
   if (holdsLock({ into, self, second, browser, refreshing, route: into ? (() => { try { return drawRoute(); } catch { return null; } })() : null })) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
   let broker = null;
+  // (this run clears what its drawings keep in a project's own file when it ends, so the drawings may keep there, §D 29)
+  if (into) process.env.TOOLKIT_CLEARS_KEPT = 'eval';
+  // (a component is drawn into the library, a scratch or a copy, never into a project's screens or docs file)
+  if (into && !screensAsked) { const { productionFile } = await import('./cloud-draw.mjs'); const { libraryOf } = await import('../parity/project.mjs'); if (productionFile(into) && into !== libraryOf(label).libKey) { console.error(`refused: ${into} is one of ${label}'s own files and not its library: components are drawn into the library, a scratch or a copy`); process.exit(2); } }
   if (into) {
     let route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
     const { libraryOf } = await import('../parity/project.mjs');

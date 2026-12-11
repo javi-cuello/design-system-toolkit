@@ -4933,6 +4933,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const { libraryOf } = await import('../parity/project.mjs');
   const settings = drawSettings(libraryOf(label)); if (screenAt && sourceLib) settings.libKey = sourceLib; const { libKey } = settings;
+  // (a run that would keep its parts in a project's own registered file, through the cloud or a lend, runs only under a
+  // caller that clears them when it ends: eval.mjs and the contract editor say so in TOOLKIT_CLEARS_KEPT, §D 29)
+  if (into && (cloud || into !== libKey) && !process.env.TOOLKIT_CLEARS_KEPT) {
+    const { productionFile } = await import('./cloud-draw.mjs');
+    if (productionFile(into)) { console.error(`refused: ${into} is ${label}'s own file, and this run would keep its parts there with nothing to clear them: run it through eval.mjs or the contract editor, which clear them when they end`); process.exit(2); }
+  }
   // the house's axis order, as that library's settings derive it (figma-standard rule 1)
   const { axisOrder, sizeAxis, imageVariant } = settings;
   // every variable the project's tokens name (by key, or by value where a snapshot older than 0.52 kept no keys), so
