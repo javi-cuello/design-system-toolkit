@@ -713,6 +713,10 @@ function relinked(links, trees) {
 function read(stored) {
   let spec = resolve(stored);
   if (!(spec.variants || []).length) throw new Error(`${spec.name || 'spec'}: no variants to derive a contract from`);
+  // a variant's cell in its set's grid (the walk records `set` for a component set only) is where the set arranges it on
+  // the canvas, as its x/y are, never the component's: the set's arrangement stays with the set (report d30f0a6e). A
+  // cell in the component's own grid frame is a layer's below the root, untouched (on a copy: the stored spec is the caller's)
+  if (spec.set && spec.variants.some((v) => v && v.cell)) spec = { ...spec, variants: spec.variants.map((v) => { if (!v || !v.cell) return v; const own = { ...v }; delete own.cell; return own; }) };
   // the default variant first, where the plugin recorded which it is (0.50.0 on)
   if (spec.defaultVariant) { const i = spec.variants.findIndex((v) => v.name === spec.defaultVariant); if (i > 0) spec.variants = [spec.variants[i], ...spec.variants.filter((_, x) => x !== i)]; }
   const { trees, hides } = layout(spec);

@@ -56,6 +56,21 @@ const tc2 = derive({ name: 'Tag', id: '2:1', props: { Size: ['Large', 'Small'] }
 // covers derive: variant
 ok('a part drawn only under some props\' values carries that condition, read off every drawn variant',
   JSON.stringify(tc2.when) === JSON.stringify({ dot: { size: ['large'] } }) && !('when' in derive({ name: 'Tag', id: '2:1', props: { Size: ['Large'] }, variants: [tag('Large')] })));
+// a set laid out as a grid (report d30f0a6e): each variant's cell in it is the set's canvas arrangement, as its x/y
+// are, never the component's; a cell in the component's own grid frame is its own
+{
+  const inner = (at) => ({ name: 'Cells', type: 'FRAME', layout: 'GRID', sizing: 'HUG/HUG', align: 'MIN/MIN', pad: [0, 0, 0, 0], gap: 0, w: 40, h: 20,
+    grid: { columns: 2, rows: 1, columnGap: 0, rowGap: 0 }, children: [{ ...label('Label/sm'), cell: { row: 0, column: at, rowSpan: 1, columnSpan: 1 } }] });
+  const gv = (size, col) => ({ ...tag(size), cell: { row: 0, column: col, rowSpan: 1, columnSpan: 1, alignX: 'CENTER' }, place: { x: col * 50, y: 0 }, children: [inner(col)] });
+  const set = { w: 120, h: 40, layout: 'GRID', pad: [0, 0, 0, 0], gap: 0, grid: { columns: 2, rows: 1, columnGap: 8, rowGap: 0 } };
+  const given = { name: 'Gridded', id: '2:9', props: { Size: ['Large', 'Small'] }, set, variants: [gv('Large', 0), gv('Small', 1)] }, was = JSON.stringify(given);
+  const gc = derive(given);
+  const rootCell = 'cell' in gc.anatomy.root || gc.variants.some((v) => Object.keys(v.set || {}).some((k) => k.startsWith('root.cell')));
+  ok('a variant\'s cell in its set\'s grid is not the component\'s: no root.cell, in the anatomy or any variant', !rootCell, JSON.stringify({ root: gc.anatomy.root, variants: gc.variants }));
+  ok('…while a cell in the component\'s own grid frame stays, per variant', gc.anatomy['cells/label'] && gc.anatomy['cells/label'].cell && gc.anatomy['cells/label'].cell.column === 0
+    && gc.variants.some((v) => v.set && v.set['cells/label.cell'] && v.set['cells/label.cell'].column === 1), JSON.stringify({ a: gc.anatomy, v: gc.variants }));
+  ok('…and the spec handed in is left as it was (the cells dropped on a copy)', JSON.stringify(given) === was);
+}
 // a focus ring drawn at focus only, where disabled and focus are never drawn together
 const ringed = (state, disabled) => ({ name: `State=${state}, Disabled=${disabled}`, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/MIN',
   children: [label('Label/sm'), ...(state === 'Focus' ? [{ name: 'Focus ring', type: 'ELLIPSE', sizing: 'FIXED/FIXED', w: 8, h: 8, fills: ['Ring'] }] : [])] });
