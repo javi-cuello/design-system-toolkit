@@ -180,7 +180,7 @@ const fileFor = (url) => {
  */
 // (TOOLKIT_CONTRACT_TOOLS: a test's stand-ins for the tools an action runs, to-figma, from-code, to-code and to-markup, in place of the real ones)
 const CONTRACT = process.env.TOOLKIT_CONTRACT_TOOLS || path.join(HERE, '..', 'component-contract');
-const run = (args) => new Promise((resolve) => execFile(process.execPath, args, { cwd: path.join(HERE, '..', '..'), timeout: 600000, maxBuffer: 1 << 24 },
+const run = (args, env = process.env) => new Promise((resolve) => execFile(process.execPath, args, { cwd: path.join(HERE, '..', '..'), timeout: 600000, maxBuffer: 1 << 24, env },
   (e, out, err) => resolve({ ok: !e, output: `${out || ''}${err || ''}`.trim() })));
 // a component among the contracts by its Figma key, else by its name (a draft from before keys were sent)
 const byKey = (list, c) => (!c ? null : c.figma && c.figma.key ? list.find((x) => x.figma && x.figma.key === c.figma.key) || null : list.find((x) => x.component === c.component) || null);
@@ -338,13 +338,13 @@ async function sync(body) {
     const was = path.join(dir, 'base.json');
     fs.writeFileSync(was, JSON.stringify(reading ? reading.contract : base));
     // (the patch may keep its parts in the library through the cloud: cleared here when it and its verify end, §D 29)
-    process.env.TOOLKIT_CLEARS_KEPT = 'contract-editor';
+    // (the marker given to these two runs alone, never the server's shared environment: a request beside it keeps its own)
+    const clears = { ...process.env, TOOLKIT_CLEARS_KEPT: 'contract-editor' };
     let r, v;
     try {
-      r = await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--patch', id, '--base', was, '--project', label, '--into', libKey]);
-      v = r.ok ? await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--verify', '--patch', id, '--project', label, '--into', libKey]) : null;
+      r = await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--patch', id, '--base', was, '--project', label, '--into', libKey], clears);
+      v = r.ok ? await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--verify', '--patch', id, '--project', label, '--into', libKey], clears) : null;
     } finally {
-      delete process.env.TOOLKIT_CLEARS_KEPT;
       if (process.env.TOOLKIT_DRAW_ROUTE === 'cloud') {
         try { const { cloudRunner } = await import(path.join(CONTRACT, 'lend.mjs')); const { FORGET } = await import(path.join(CONTRACT, '..', 'snapshot', 'mcp.mjs')); await (await cloudRunner(where.repo, libKey, { into: libKey, keep: false }))(FORGET, 60000); } catch (e) { console.error(`what the patch kept in ${libKey} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
       }

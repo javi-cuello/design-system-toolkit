@@ -4937,7 +4937,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // caller that clears them when it ends: eval.mjs and the contract editor say so in TOOLKIT_CLEARS_KEPT, §D 29)
   if (into && (cloud || into !== libKey) && !process.env.TOOLKIT_CLEARS_KEPT) {
     const { productionFile } = await import('./cloud-draw.mjs');
-    if (productionFile(into)) { console.error(`refused: ${into} is ${label}'s own file, and this run would keep its parts there with nothing to clear them: run it through eval.mjs or the contract editor, which clear them when they end`); process.exit(2); }
+    if (productionFile(into)) { console.error(`refused: ${into} is a project's own registered file, and this run would keep its parts there with nothing to clear them: run it through eval.mjs or the contract editor, which clear them when they end`); process.exit(2); }
   }
   // the house's axis order, as that library's settings derive it (figma-standard rule 1)
   const { axisOrder, sizeAxis, imageVariant } = settings;

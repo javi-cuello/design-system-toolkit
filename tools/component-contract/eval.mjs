@@ -2924,6 +2924,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (drawn into a project's own file, in place, on either route (the bridge route's lends keep through the cloud too):
     // what the runs kept there is cleared when this run ends, success or failure, §D 29)
     const clearKept = async () => { const { productionFile } = await import('./cloud-draw.mjs'); if (!productionFile(into)) return; const { FORGET } = await import('../snapshot/mcp.mjs'); await exec(FORGET, 60000).catch((e) => console.error(`what the runs kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); };
+    // (this run clears what its screens' drawings keep in a project's file, clearKept: they may keep there, §D 29)
+    process.env.TOOLKIT_CLEARS_KEPT = 'eval';
     let r;
     try { r = await drawScreens(where, label, into, { reference, inPlace, redrawTemplates, pictures: picturesAt, exists, named, templateProps: templatePropsAt, library: sourceLibrary, only: argv.filter((a) => !a.startsWith('--')), readBack, saveVersion }); } finally { await clearKept(); }
     if (r.refused) { console.error(`refused: ${r.refused}`); process.exit(2); }
@@ -3005,7 +3007,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (this run clears what its drawings keep in a project's own file when it ends, so the drawings may keep there, §D 29)
   if (into) process.env.TOOLKIT_CLEARS_KEPT = 'eval';
   // (a component is drawn into the library, a scratch or a copy, never into a project's screens or docs file)
-  if (into && !screensAsked) { const { productionFile } = await import('./cloud-draw.mjs'); const { libraryOf } = await import('../parity/project.mjs'); if (productionFile(into) && into !== libraryOf(label).libKey) { console.error(`refused: ${into} is one of ${label}'s own files and not its library: components are drawn into the library, a scratch or a copy`); process.exit(2); } }
+  if (into && !screensAsked) { const { productionFile } = await import('./cloud-draw.mjs'); const { libraryOf } = await import('../parity/project.mjs'); if (productionFile(into) && into !== libraryOf(label).libKey) { console.error(`refused: ${into} is a project's own registered file and not ${label}'s library: components are drawn into the library, a scratch or a copy`); process.exit(2); } }
   if (into) {
     let route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
     const { libraryOf } = await import('../parity/project.mjs');
