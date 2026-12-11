@@ -479,12 +479,15 @@ export function screenCoverage(tree, mapping, links = null) {
   const parents = new Map();
   (function link(n) { (n.children || []).forEach((c) => { parents.set(c, n); link(c); }); })(tree);
   const own = [], chrome = new Map();
-  (function walk(n, owner) {
+  // (a slot opens the screen's own content once: what the designer put there is the screen's to map. A slot inside a
+  // component that itself sits in that content is the component's, its content covered with it: a job item's tags
+  // in a list's slot are that item's, never a layer each, report 347e1383, 1766 rows once screens were walked whole)
+  (function walk(n, owner, slotted) {
     if (owner) chrome.set(n, owner);
     else if (n !== tree && !isPrimitive(n)) own.push(n);
-    const next = isSlot(n) ? null : (n !== tree && n.type === 'INSTANCE' ? n : owner);
-    (n.children || []).forEach((c) => walk(c, next));
-  })(tree, null);
+    const next = isSlot(n) ? (slotted && owner ? owner : null) : (n !== tree && n.type === 'INSTANCE' ? n : owner);
+    (n.children || []).forEach((c) => walk(c, next, slotted || isSlot(n)));
+  })(tree, null, false);
   const layers = mapping.layers || {};
   const excluded = mapping.excluded || {};
   const at = (k) => (index.get(k) || {}).node;

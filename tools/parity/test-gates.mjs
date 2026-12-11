@@ -65,6 +65,14 @@ const base = { Main: 'main', 'Main > Card': '.card', 'Main > Card > Title': '.ca
 const { Sort: _s, 'Sort > Label': _l, ...unsorted } = base;
 ok('a slot holds the screen\'s own layers, a component\'s own parts are its instance\'s, and repeated cards stand behind one',
   eq(screenCoverage(screen, { layers: base }).missed, ['Dialog > Content slot > Form']));
+// report 347e1383: a slot inside a component that sits in the screen's slot content is that component's; its content
+// (a job item's tags) is covered with it, never a layer each; the first slot still opens the screen's own content
+{
+  const item = (n) => ({ name: 'Item', type: 'INSTANCE', instanceOf: 'Item', children: [{ name: 'Tag slot', type: 'SLOT', children: Array.from({ length: n }, () => ({ name: 'Tag', type: 'INSTANCE', instanceOf: 'Tag' })) }] });
+  const list = { name: 'S', type: 'FRAME', children: [{ name: 'List', type: 'INSTANCE', instanceOf: 'List', children: [{ name: 'Content slot', type: 'SLOT', children: [item(4), item(3)] }] }] };
+  ok('a slot inside a component placed in the screen\'s slot content is that component\'s: its tags are covered with the item, the item is the screen\'s',
+    eq(screenCoverage(list, { layers: { List: '.list' } }).missed, ['List > Content slot > Item', 'List > Content slot > Item#2']) && !screenCoverage(list, { layers: { List: '.list', 'List > Content slot > Item': '.item' } }).missed.length);
+}
 ok('a wrapper mapped to null that paints is a miss, and a layer excused takes its subtree',
   eq(screenCoverage(screen, { layers: { ...base, Main: null, 'Dialog > Content slot > Form': '.form' } }).missed, ['Main (mapped to null, but it paints)'])
   && !screenCoverage(screen, { layers: { ...unsorted, 'Dialog > Content slot > Form': '.form' }, excluded: { Sort: 'not built' } }).missed.length
