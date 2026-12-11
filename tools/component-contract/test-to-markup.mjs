@@ -554,14 +554,16 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
     const bare = toElement({ ...host, anatomy: { ...host.anatomy, base: { ...host.anatomy.base, with: undefined } }, variants: [] }, 'find', { naming: ELEMENT, library: { Find: host } });
     ok('a placed component the library does not hold says the props it is given on its mark (data-with), each combination its own; one given none says none',
       /"data-with": /.test(out) && out.includes('{\\"Size\\":\\"Large\\",\\"Expanded\\":\\"True\\"}') && out.includes('{\\"Size\\":\\"Medium\\",\\"Expanded\\":\\"True\\"}') && !/data-with/.test(bare), out); }
-  // (and one a prop of this component swaps: the props the design gives the instance it places there, each combination's,
-  // said all the same, so the reading reads them from the code; a flag's status icon, its <icon> per appearance, S2 F20)
+  // (and one a prop of this component swaps, where a variant hands the layer back from the prop and gives it props of its
+  // own: said there, the reading reads them from the code (a flag's status icon per appearance, S2 F20); at the base the
+  // glyph and its props are the caller's, said nowhere (a pagination's arrow in an icon button, land of 2026-12-11))
   { const host = { component: 'Note', folder: 'note', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['glyph'] }, tone: { type: 'enum', values: ['info', 'error'], default: 'info', figmaValues: ['Info', 'Error'], figma: 'Tone' } },
       anatomy: { root: { kind: 'container' }, glyph: { kind: 'instance', parent: 'root', component: '❖ Icon', with: { '<icon>': 'Image', size: 'medium' }, swappedBy: 'icon' } },
       variants: [{ when: { tone: 'error' }, set: { 'glyph.with': { '<icon>': 'Status error', size: 'medium' }, 'glyph.swappedBy': null } }] };
     const out = toElement(host, 'note', { naming: ELEMENT, library: { Note: host } });
-    ok('a mark a prop swaps says the props the design gives it (data-with), each combination its own',
-      /"data-with": /.test(out) && out.includes('{\\"<icon>\\":\\"Image\\",\\"size\\":\\"medium\\"}') && out.includes('{\\"<icon>\\":\\"Status error\\",\\"size\\":\\"medium\\"}'), out); }
+    ok('a mark a prop swaps says the props the design gives it (data-with) only where a variant hands it back from the prop',
+      /"data-with": /.test(out) && !out.includes('{\\"<icon>\\":\\"Image\\",\\"size\\":\\"medium\\"}') && out.includes('{\\"<icon>\\":\\"Status error\\",\\"size\\":\\"medium\\"}')
+      && !/data-with/.test(toElement({ ...host, variants: [{ when: { tone: 'error' }, set: { 'glyph.with': { '<icon>': 'Status error', size: 'medium' } } }] }, 'note', { naming: ELEMENT, library: { Note: host } })), out); }
   { const el = toElement(org, 'org', { naming: ELEMENT, library: { Switcher: sw, Org: org } });
     ok('an override a placed component has no prop for is drawn through its parts by a web component, and named as a gap where React cannot pass it, never dropped without a word',
       /Icon: drawn here inside Sw, which has no prop for it/i.test(toReact(org, 'org', { naming: CLASS, library: { Switcher: sw, Org: org } })) && !/drawn here inside/.test(el) && /"": \{ add: \[\{ at: 0, node: h\("span", \{ "data-part": "icon", "data-icon": "Icon\/case"/.test(el), el); } }

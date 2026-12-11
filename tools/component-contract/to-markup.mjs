@@ -867,14 +867,17 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // (at any combination: a variant that draws it smaller says the same glyph's size)
       const widths = [e.width, ...(c.variants || []).map((v) => (v.set || {})[`${id}.width`]).filter((w) => w !== undefined)];
       const size = !icon && e.with && e.with.Size !== undefined && widths.some((w) => String(w) !== String(e.with.Size)) && !(c.variants || []).some((v) => `${id}.with` in (v.set || {})) ? String(e.with.Size) : null;
-      // the props it is given, each combination's (a component the library does not hold: a search's base at Large and
-      // Expanded; one a prop of this component swaps, the instance the design places there: a flag's status icon), as the
-      // mark says them, so a reading reads them from the code (from-code markWith); the glyph a wrapper's prop names is
-      // its data-icon already
+      // the props it is given, each combination's (a component the library does not hold, placed by no prop: a search's
+      // base at Large and Expanded), as the mark says them, so a reading reads them from the code (from-code markWith);
+      // the glyph a wrapper's prop names is its data-icon already. One a prop swaps holds the caller's glyph, its props
+      // the caller's, except where a variant hands the layer back from the prop (swappedBy none) and gives it props of
+      // its own: a flag's status icon per appearance, said there alone
       const givenW = (w) => { const o = Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).filter(([k]) => k !== wrapped)); return Object.keys(o).length ? JSON.stringify(o) : ''; };
-      const withSets = (c.variants || []).filter((v) => `${id}.with` in (v.set || {}) || ((v.add || {})[id] || {}).with);
-      const withCode = withSets.length ? byVariant(withSets, (v) => lang.str(givenW(`${id}.with` in (v.set || {}) ? v.set[`${id}.with`] : v.add[id].with)), lang.str(givenW(e.with))) : null;
-      const given = withCode ? { code: withCode } : givenW(e.with) ? { lit: givenW(e.with) } : null;
+      const handedBack = (v) => (v.set || {})[`${id}.swappedBy`] === null;
+      const withSets = (c.variants || []).filter((v) => (!icon || handedBack(v)) && (`${id}.with` in (v.set || {}) || ((v.add || {})[id] || {}).with));
+      const base = icon ? '' : givenW(e.with);
+      const withCode = withSets.length ? byVariant(withSets, (v) => lang.str(givenW(`${id}.with` in (v.set || {}) ? v.set[`${id}.with`] : v.add[id].with)), lang.str(base)) : null;
+      const given = withCode ? { code: withCode } : base ? { lit: base } : null;
       out = { tag: 'span', attrs: [...hook(id), ['data-icon', glyph], ...(size ? [['data-icon-size', { lit: size }]] : []), ...(given ? [['data-with', given]] : []), ['aria-hidden', { lit: 'true' }]], children: [] };
     } else if (slot && slot.swapped && !lang.php) {
       // a swap that takes content (swapOf's `swapped`): what the caller passes stands in the swapped layer's place, as
