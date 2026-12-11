@@ -195,8 +195,10 @@ const lineHeightOf = (raw, fallback) => {
  * may be written literally (`#121212`, `rgb(255 255 255 / 0)`), which is a
  * value, not a name (A13: a literal is still drawn, so it is still judged).
  */
-function resolver(snapshot, tier, typeTier) {
-  const raw = (name, mode = tier) => valueOf(snapshot, name, mode);
+function resolver(snapshot, tier, typeTier, modes = null) {
+  // (a layer's own modes, recorded by the walk on it or an ancestor, win for the collection each names; the window's
+  // tier for every other: a Mobile section's spacing resolves at Mobile on any screen, report ba6b626b)
+  const raw = (name, mode = tier) => valueOf(snapshot, name, modes ? { ...modes, default: mode } : mode);
   const colour = (name) => {
     const literal = parseColour(name);
     if (literal) return { value: css(literal) };
@@ -217,7 +219,7 @@ function resolver(snapshot, tier, typeTier) {
     const v = raw(name);
     return typeof v === 'number' ? { value: String(+(v / 100).toFixed(4)) } : { unresolved: String(name) };
   };
-  return { raw, colour, length, ratio, typeTier };
+  return { raw, colour, length, ratio, typeTier, at: (m) => (m && Object.keys(m).length ? resolver(snapshot, tier, typeTier, { ...(modes || {}), ...m }) : null) };
 }
 
 /** Which mapped layers draw an effect, or a stroke, in ANY of these variants. */
@@ -242,7 +244,9 @@ export function carriers(variants, paths) {
  */
 export function assertionsFor(at, ctx) {
   const { node, parent, ancestors = [], layer = '$root' } = at;
-  const V = ctx.values;
+  // (the modes this node sits in: its ancestors' and its own, the nearest winning)
+  const own = Object.assign({}, ...ancestors.map((a) => (a && a.modes) || {}), node.modes || {});
+  const V = (ctx.values && ctx.values.at && ctx.values.at(own)) || ctx.values;
   const out = [];
   const add = (kind, prop, expected, from, extra) => {
     if (expected === undefined || expected === null) return;

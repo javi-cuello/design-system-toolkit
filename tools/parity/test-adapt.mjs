@@ -19,7 +19,7 @@ const SNAPSHOT = {
       Dark: { 'Spacing/12': 12, 'Colour/Text/inverse': '#121212', 'Colour/Stroke/soft': 'rgb(22 22 22 / 0.116)', 'State/Loading/opacity': 0, 'Stroke/2': 2, 'Radius/full': 999, 'Viewport/height': 900 },
       Light: { 'Spacing/12': 12, 'Colour/Text/inverse': '#fdfdfd', 'Colour/Stroke/soft': 'rgb(22 22 22 / 0.116)', 'State/Loading/opacity': 0, 'Stroke/2': 2, 'Radius/full': 999, 'Viewport/height': 900 },
     } },
-    type: { modes: ['Desktop', 'Mobile'], values: { Desktop: { 'Body/md/size': 16 }, Mobile: { 'Body/md/size': 14 } } },
+    type: { modes: ['Desktop', 'Mobile'], values: { Desktop: { 'Body/md/size': 16, 'Prose/section-padding': 56 }, Mobile: { 'Body/md/size': 14, 'Prose/section-padding': 40 } } },
   },
   textStyles: [
     { name: 'Label/md-medium', family: 'Inter', weight: 'Medium', size: 16, lineHeight: 1, letterSpacing: 0 },
@@ -201,6 +201,16 @@ ok('a gradient stroke is judged as border-image where it takes room; off the lay
 // ---- layout ---------------------------------------------------------------------------------
 // covers probe: padding-top padding-right
 // covers parity: padding
+// a layer's own modes, recorded on it or an ancestor, win for the collection each names (report ba6b626b: a Mobile
+// section's spacing expected at Desktop); the window's tier for every other collection
+// covers parity: padding
+ok('a bound value resolves at the mode its layer or an ancestor sets for that collection; the tier for every other', (() => {
+  const inner = F({ name: 'Section', pad: [56, 0, 56, 0], bindings: { pad: ['Prose/section-padding', null, 'Prose/section-padding', null] } });
+  const mobile = F({ name: 'Wrap', modes: { type: 'Mobile' }, children: [inner] });
+  const at = (tree) => of(tree, undefined, 'Section', { Section: '.section' })['padding-top'];
+  const colour = of(F({ name: 'Wrap', modes: { type: 'Mobile' }, fills: ['Colour/Text/inverse'] }), undefined, '$root')['background-color'];
+  return at(mobile) === '40px' && at(F({ name: 'Wrap', children: [inner] })) === '56px' && colour === 'rgba(18, 18, 18, 1)';
+})());
 ok('padding is four properties, each preferring its bound token',
   of(F({ pad: [12, 4, 12, 4], bindings: { pad: ['Spacing/12', null, 'Spacing/12', null] } }))['padding-top'] === '12px'
   && of(F({ pad: [12, 4, 12, 4] }))['padding-right'] === '4px');
