@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.1] - 2026-12-11
+### Changed
+- Its copy of the components audit's probes regenerated: the composed-frame walk also says what is the file's own or another library's (figma-components-audit 2.64.7); the score is unchanged.
+
 ## [0.8.0] - 2026-12-03
 ### Changed
 - **The libraries, named on the card.** After a scan the card lists each library the screens' instances come from, by name and count, each with a box for whether it counts as the system; the score follows the boxes at once. No token: a component goes under the enabled library whose variables it binds. One binding none is "Other libraries"; this file's own are listed too. The warning that any library counts, and its Connect button, are gone; adding a library by link (exact, with a token) is **Add libraries by link…** in the menu.

@@ -1,6 +1,11 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.41] - 2026-12-11
+
+### Added
+- The screens stage names a placed component, bound variable or text style that is the file's own (`screen-local`, figma-screens-audit 0.3.0).
+
 ## [0.25.40] - 2026-12-11
 ### Changed
 - The code it shares with the snapshot plugin (0.132.0) is regenerated: a grid's tracks and its layers' cells are recorded.

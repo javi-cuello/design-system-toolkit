@@ -415,19 +415,35 @@ globalThis.__FCA_PROBES_FACTORY = function () {
   // style (`styled`). `checked` counts what was judged, bound or not (values,
   // solid paints, texts), so a caller can turn findings into a share, and
   // `keys` counts placed instances by their main component's key. Hidden
-  // layers are skipped.
+  // layers are skipped. What a frame takes from outside its source library
+  // (report aab05a29): a placed instance whose main, a binding whose
+  // variable, or a text whose style is the file's own (`remote` false) is
+  // `local`; one from a library whose published keys `opts.sources` does not
+  // hold ({ components, variables, styles }, Sets, each optional) is
+  // `foreign`; each says `what` (component, variable, text style) and its
+  // `name`.
   const FRAME_NUMS = ["paddingLeft", "paddingRight", "paddingTop", "paddingBottom", "topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius"];
   FCA.composedFindings = async (root, mainOf, componentNames, opts) => {
     const findings = [], seen = new Set(componentNames || []), frames = [], detached = new Set();
     const checked = { values: 0, paints: 0, texts: 0 }, keys = {}, uses = {};
     // a caller walking many frames hands one map (`opts.ownOf`), so a main's layers are read once for all of them
     const ownOf = (opts && opts.ownOf) || new Map();
+    const sources = (opts && opts.sources) || {};
+    // (bound variables and text styles, gathered while walking and resolved after it, each id once)
+    const boundIds = [], styleIds = [];
+    const outside = (what, x, keys, path, id) => {
+      if (!x) return;
+      if (x.remote === false) findings.push({ kind: "local", what, name: x.name, path, id });
+      else if (keys && x.key && !keys.has(x.key)) findings.push({ kind: "foreign", what, name: x.name, path, id });
+    };
     let instances = 0;
     const at = (trail) => trail.join(" / ");
     const num = (n, k, t) => {
       if (typeof n[k] !== "number" || n[k] === 0) return;
       checked.values++;
-      if (!(n.boundVariables || {})[k]) findings.push({ kind: "unbound", path: at(t), id: n.id, prop: k, value: n[k] });
+      const b = (n.boundVariables || {})[k];
+      if (!b) findings.push({ kind: "unbound", path: at(t), id: n.id, prop: k, value: n[k] });
+      else if (b.id) boundIds.push({ vid: b.id, path: at(t), id: n.id });
     };
     const paints = (n, prop, styleKey, t) => {
       const arr = n[prop];
@@ -437,6 +453,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         if (!pt || pt.visible === false || pt.opacity === 0 || pt.type !== "SOLID") return;
         checked.paints++;
         if (!styled && !(pt.boundVariables && pt.boundVariables.color)) findings.push({ kind: "unbound", path: at(t), id: n.id, prop: prop + "[" + i + "]" });
+        if (pt.boundVariables && pt.boundVariables.color && pt.boundVariables.color.id) boundIds.push({ vid: pt.boundVariables.color.id, path: at(t), id: n.id });
       });
     };
     const authored = async (n, trail, isRoot) => {
@@ -457,6 +474,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         // a text style id is a string ("" when none) or figma.mixed, read as styled: some range carries one
         checked.texts++;
         findings.push({ kind: "raw", path: at(t), id: n.id, type: n.type, styled: typeof n.textStyleId !== "string" || !!n.textStyleId });
+        if (typeof n.textStyleId === "string" && n.textStyleId) styleIds.push({ sid: n.textStyleId, path: at(t), id: n.id });
       } else if (n.type !== "SECTION") findings.push({ kind: "raw", path: at(t), id: n.id, type: n.type });
       for (const c of n.children || []) await authored(c, t, false);
     };
@@ -472,6 +490,9 @@ globalThis.__FCA_PROBES_FACTORY = function () {
       if (main) {
         const set = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : null;
         const c = set || main, id = c.key || c.id;
+        // (a local main gone from the document is an orphan, said above; a library's is known by its set's key or its own)
+        if (main.remote === false) { if (main.parent) findings.push({ kind: "local", what: "component", name: c.name, path: at(t), id: n.id }); }
+        else if (sources.components && !sources.components.has(main.key) && !(set && sources.components.has(set.key))) findings.push({ kind: "foreign", what: "component", name: c.name, path: at(t), id: n.id });
         const u = (uses[id] = uses[id] || { name: c.name, count: 0, variants: {}, descriptions: c.description ? [c.description] : [], byVariant: {} });
         u.count++;
         if (set) u.variants[main.name] = (u.variants[main.name] || 0) + 1;
@@ -500,6 +521,11 @@ globalThis.__FCA_PROBES_FACTORY = function () {
       delete u.byVariant;
     }
     for (const { n, t } of frames) if (seen.has(n.name) && !detached.has(n.id)) findings.push({ kind: "detached", path: at(t), id: n.id, by: "name" });
+    // each variable and text style read once, however often it is bound
+    const got = new Map();
+    const once = async (k, read) => { if (!got.has(k)) { let x = null; try { x = await read(); } catch (e) { x = null; } got.set(k, x); } return got.get(k); };
+    for (const b of boundIds) outside("variable", await once("v" + b.vid, () => figma.variables.getVariableByIdAsync(b.vid)), sources.variables, b.path, b.id);
+    for (const st of styleIds) outside("text style", await once("s" + st.sid, () => figma.getStyleByIdAsync(st.sid)), sources.styles, st.path, st.id);
     // an agent's frame carries its receipt (shared plugin data `fca` /
     // `receipt`, JSON, so any plugin or bridge reads it): with
     // `receipt: true` a frame with none, or one naming no reference screen,

@@ -10,9 +10,11 @@
 //                    every screen in a selected section
 //   selected(sel, exempt) of those, the ones this audit walks: { screens: [{ id, name }], dropped: [names on a page
 //                    it does not read] }; none in a library, so a selected docs frame there scopes nothing
-//   walk(exempt, only) every screen on those pages (only those ids, when given), walked: { walked: [{ screen, id, page, pageId, result }], failed: [{ screen, id }] }
+//   walk(exempt, only, sources) every screen on those pages (only those ids, when given), walked, what comes from outside
+//                    the source library judged against `sources` (its published keys, { components, variables, styles }
+//                    as arrays; none: only what is the file's own): { walked: [{ screen, id, page, pageId, result }], failed: [{ screen, id }] }
 //   candidatesOf(s)  one walked screen's candidates, in the audit's shape: { set, id, page, candidates: [...] }
-//   run(exempt, only) walk, then candidates for every screen with any: { audited, screens, names, pages, failed }
+//   run(exempt, only, sources) walk, then candidates for every screen with any: { audited, screens, names, pages, failed }
 
 // a list of layers is cut here, the count of the rest kept, so one screen's row stays readable
 const LIST = 8;
@@ -61,14 +63,16 @@ async function selected(selection, exempt) {
 // Each screen walked on its own: one that cannot be read (its node gone mid-run, a main that will not load) is named
 // in `failed`, and the rest still walked. skipInvisibleInstanceChildren stays as Figma has it, as for the components
 // stage: with it on, a main's hidden nested layers go unread, and a slot's default would read as the designer's own.
-async function walk(exempt, only) {
+async function walk(exempt, only, sources) {
   const walked = [], failed = [], ownOf = new Map(), keep = only && only.length ? new Set(only) : null;
+  const sets = {};
+  for (const k of ["components", "variables", "styles"]) if (sources && Array.isArray(sources[k])) sets[k] = new Set(sources[k]);
   for (const page of await pages(exempt))
     for (const s of FCA.screensIn(page.children)) {
       if (keep && !keep.has(s.id)) continue;
       // read before the walk: a node removed mid-run throws on any read, its name included
       const screen = s.name, id = s.id;
-      try { walked.push({ screen, id, page: page.name, pageId: page.id, result: await FCA.composedFrame(s, undefined, { ownOf }) }); }
+      try { walked.push({ screen, id, page: page.name, pageId: page.id, result: await FCA.composedFrame(s, undefined, { ownOf, sources: sets }) }); }
       catch (e) { failed.push({ screen, id }); }
     }
   return { walked, failed };
@@ -99,6 +103,14 @@ function candidatesOf({ screen, id, page, result }) {
   add("screen-text", "warning", f.filter((x) => x.kind === "raw" && x.type === "TEXT" && !x.styled), (x) => x.path,
     ["text without a text style", "texts without a text style"], "A type change in the library misses them.",
     "Apply the library's text style each one is meant to be.");
+  // what a screen takes from outside its source library (report aab05a29): the file's own, then another library's
+  const from = (x) => x.path + " (" + x.what + " " + x.name + ")";
+  add("screen-local", "warning", f.filter((x) => x.kind === "local"), from,
+    ["part that is the file's own", "parts that are the file's own"], "The library does not own them, so its changes miss them.",
+    "Swap each for the source library's component, variable or text style of the same purpose, or add it to the library if it is new.");
+  add("screen-foreign", "warning", f.filter((x) => x.kind === "foreign"), from,
+    ["part from another library", "parts from another library"], "The source library does not own them, so its changes miss them.",
+    "Swap each for the source library's own, or make that library a source in the project's context document if it is one.");
   add("screen-unbound", "warning", f.filter((x) => x.kind === "unbound"), (x) => x.path + " " + x.prop,
     ["value not bound to a token", "values not bound to tokens"], "A theme or token change misses them.",
     "Bind each to its token: a colour variable or style, a spacing or radius variable.");
@@ -127,8 +139,8 @@ function candidatesOf({ screen, id, page, result }) {
   return { set: screen, id, page, candidates: out };
 }
 
-async function run(exempt, only) {
-  const { walked, failed } = await walk(exempt, only);
+async function run(exempt, only, sources) {
+  const { walked, failed } = await walk(exempt, only, sources);
   return { audited: walked.map(candidatesOf).filter((s) => s.candidates.length), screens: walked.length, names: walked.map((s) => s.screen), pages: new Set(walked.map((s) => s.pageId)).size, failed };
 }
 

@@ -61,6 +61,37 @@ const kept2 = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: {
 ok('each description is read on its own: prose after another variant\'s Don\'t stays out of it, and a line two share is said once', kept2.candidates[0].text.includes("Its Don't: Nest in a card.") && !kept2.candidates[0].text.includes('card; Nest') && !kept2.candidates[0].text.includes('Compact chip'), kept2.candidates[0].text);
 const alone = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: { findings: [], uses: { b: twinUses.b } } });
 ok('a usage row keeps its key when a component of the same name joins the screen', alone.candidates[0].key === twin.candidates.find((c) => c.text.startsWith('Button #2')).key);
+// what a screen takes from outside its source library (report aab05a29): the file's own, another library's
+const outsideRows = candidatesOf({ screen: 'Jobs', id: '5:1', page: 'Flows', result: { uses: {}, findings: [
+  { kind: 'local', what: 'component', name: '_h2', path: 'Jobs / Title', id: '5:2' },
+  { kind: 'local', what: 'variable', name: 'gap/local', path: 'Jobs / Row', id: '5:3' },
+  { kind: 'foreign', what: 'text style', name: 'Body/other', path: 'Jobs / Note', id: '5:4' },
+] } });
+const ob = Object.fromEntries(outsideRows.candidates.map((c) => [c.rule, c]));
+ok('a part that is the file\'s own is one screen-local row, naming what it is', ob['screen-local'] && /^2 parts that are the file's own on Jobs: Jobs \/ Title \(component _h2\); Jobs \/ Row \(variable gap\/local\)\./.test(ob['screen-local'].text) && ob['screen-local'].nodes.join() === '5:2,5:3', ob['screen-local'] && ob['screen-local'].text);
+ok('…and one from another library a screen-foreign row', ob['screen-foreign'] && ob['screen-foreign'].text.startsWith('1 part from another library on Jobs: Jobs / Note (text style Body/other).'), ob['screen-foreign'] && ob['screen-foreign'].text);
+// the walk itself, over stand-in nodes: a local main, a library main not among the source's keys, a library main that
+// is, a local variable bound, a foreign text style; with no sources, only the file's own is said
+{
+  const vars = { 'V:local': { name: 'gap/local', remote: false, key: 'vl' }, 'V:lib': { name: 'gap/m', remote: true, key: 'vk' } };
+  const styles = { 'S:other': { name: 'Body/other', remote: true, key: 'sx' }, 'S:lib': { name: 'Body/md', remote: true, key: 'sk' } };
+  const prev = globalThis.figma;
+  globalThis.figma = { variables: { getVariableByIdAsync: async (id) => vars[id] || null }, getStyleByIdAsync: async (id) => styles[id] || null };
+  try {
+    const mains = { a: { name: '_h2', remote: false, key: 'lk', parent: { type: 'PAGE' }, description: '' }, b: { name: 'Chip', remote: true, key: 'fk', parent: null, description: '' }, c: { name: 'Button', remote: true, key: 'ck', parent: null, description: '' } };
+    const inst = (id, m) => ({ type: 'INSTANCE', name: mains[m].name, id, visible: true, children: [], _m: m });
+    const root = { type: 'FRAME', name: 'Jobs', id: '1', visible: true, layoutMode: 'VERTICAL', itemSpacing: 8, boundVariables: { itemSpacing: { id: 'V:local' } }, fills: [], strokes: [],
+      children: [inst('2', 'a'), inst('3', 'b'), inst('4', 'c'),
+        { type: 'TEXT', name: 'Note', id: '5', visible: true, textStyleId: 'S:other', children: [] }, { type: 'TEXT', name: 'Body', id: '6', visible: true, textStyleId: 'S:lib', children: [] },
+        { type: 'FRAME', name: 'Row', id: '7', visible: true, layoutMode: 'VERTICAL', itemSpacing: 4, boundVariables: { itemSpacing: { id: 'V:lib' } }, fills: [], strokes: [], children: [] }] };
+    const mainOf = async (n) => mains[n._m];
+    const said = (r) => r.findings.filter((x) => x.kind === 'local' || x.kind === 'foreign').map((x) => `${x.kind}:${x.what}:${x.name}`).sort().join(',');
+    const bare = await FCA.composedFindings(root, mainOf, undefined, {});
+    ok('the walk: with no sources, only what is the file\'s own (a local main, a local variable)', said(bare) === 'local:component:_h2,local:variable:gap/local', said(bare));
+    const judged = await FCA.composedFindings(root, mainOf, undefined, { sources: { components: new Set(['ck']), variables: new Set(['vk']), styles: new Set(['sk']) } });
+    ok('…with the source\'s keys, a main, variable or text style of another library is foreign; the source\'s own are not', said(judged) === 'foreign:component:Chip,foreign:text style:Body/other,local:component:_h2,local:variable:gap/local', said(judged));
+  } finally { globalThis.figma = prev; }
+}
 ok('a clean screen has no candidates', candidatesOf({ screen: 'Home', id: '3:1', page: 'Flows', result: { findings: [], uses: {} } }).candidates.length === 0);
 
 // the walk over a stand-in file. A library (a page with components at its top or in a section there) holds no

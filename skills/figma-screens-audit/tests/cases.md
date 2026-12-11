@@ -1,6 +1,6 @@
-# Eval cases — figma-screens-audit (v0.2.2)
+# Eval cases — figma-screens-audit (v0.3.0)
 
-**Walked: 2026-12-02 for 0.2.2** — a comment only; `node tests/test-screens.mjs` passes. Before, for 0.2.1: — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds. Before, for 0.2.0: — S4 added (a selection's scope). Before, for 0.1.1: — S1's long list now also carries every node id ("a long list still carries every layer's node id…"). Before: — S1–S3 executed after review: `node tests/test-screens.mjs` 21 of 21; S3's report path through `plugins/audit-lite/tests/test-audit-lite.mjs`. Not yet run live on a product file (the Figma bridge was disconnected).
+**Walked: 2026-12-11 for 0.3.0** — S6 added and run: `node tests/test-screens.mjs` passes 43 of 43; S1 to S5 read against the new rows (the stage's other rules unchanged). Before, for 0.2.2: a comment only; `node tests/test-screens.mjs` passed.
 
 ## S1 · The defects on one screen
 
@@ -52,3 +52,13 @@ Assert:
 - With `--selection` it walks the selected screen alone and names it; `--exempt` reaches the walk.
 
 Runs: node tests/test-screens.mjs — "the session script walks every screen with the real probes…", "with --selection it walks the selected screen alone…", "--exempt reaches the walk".
+
+## S6 · What comes from outside the source library
+
+Fixture: a screen holding an instance of a local component, one of a library component not among the source's published keys, one of the source's own, a gap bound to a local variable, one bound to the source's, a text in another library's style and one in the source's; walked with and without the source's keys.
+Assert:
+- With no keys, only the file's own is said: the local component and the local variable, each a `screen-local` part.
+- With the source's keys, the other library's component and text style are `screen-foreign`; the source's own raise nothing.
+- Each row names the layer, what it is and its name, and carries every node id.
+
+Runs: node tests/test-screens.mjs — "a part that is the file's own is one screen-local row…", "…and one from another library a screen-foreign row", "the walk: with no sources, only what is the file's own…", "…with the source's keys, a main, variable or text style of another library is foreign…".

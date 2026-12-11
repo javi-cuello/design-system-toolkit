@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.2.2** — history in CHANGELOG.md.
+**Version 0.3.0** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 
@@ -37,6 +37,8 @@ Each screen is read by figma-components-audit's composed-frame walk (`FCA.compos
 | `screen-detached` | A frame Figma marks as detached from a component, inside the screen | warning | 2 |
 | `screen-raw` | A shape drawn on the screen: a rectangle, vector, ellipse, star, boolean or other non-frame layer | warning | 2 |
 | `screen-text` | A text with no text style | warning | 2 |
+| `screen-local` | A placed component, a bound variable or a text style that is the file's own, not a library's | warning | 2 |
+| `screen-foreign` | One from a library that is not the source (given its file key, `--library`) | warning | 2 |
 | `screen-unbound` | A gap, padding, radius, fill or stroke not bound to a variable or style | warning | 2 |
 | `screen-usage` | A placed component whose description has Usage or Don't lines | review | 3 |
 
@@ -67,13 +69,16 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
 - **A session, with the Figma bridge (figma-console MCP):** print the script and pass it to `figma_execute`. Judge what it returns by *Judging screen rows*. Give the project's exempt pages (without `--exempt`, the house's: Cover); add `--selection` to walk only the selected screens.
 
   ```sh
-  node skills/figma-screens-audit/scripts/session.mjs --exempt "Cover" [--selection]
+  node skills/figma-screens-audit/scripts/session.mjs --exempt "Cover" [--selection] [--library <fileKey>]
   ```
 
   It runs the probes and `screens.js` unchanged, as Audit lite embeds them. Pass the script as `code` with a timeout of 20000–30000, as the components scan does. On a timeout, run it again with `--selection`, a page at a time: the script only reads, so a retry is safe. Neither `bin/audit` nor the dashboard runs this stage: they audit registered libraries, and a product file is not one.
 
+  Give each source library's file key with `--library` (the project's library, its icons, its patterns) so a part from any other library is named (`screen-foreign`). Without it only the file's own parts are named (`screen-local`), as in Audit lite.
+
 ## Limits
 
+- Audit lite names only what is the file's own: telling one library from another needs the source's published keys, which only a session reads (`--library`). A kind of key the REST API refuses (published variables, on a plan without them) is said and left unjudged.
 - It never sees layout: a guideline about position, order or spacing is not judged.
 - Usage is judged only for components whose description has Usage or Don't lines (the format the Component guidelines plugin reads). A library without them gets defect rows only.
 - A detached copy Figma no longer marks is not found.

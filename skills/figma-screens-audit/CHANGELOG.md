@@ -1,5 +1,6 @@
 # Changelog — figma-screens-audit
 
+- 0.3.0 (2026-12-11): `screen-local` and `screen-foreign` rows, the source's keys read with `--library` (report aab05a29); case S6.
 - 0.2.2 (2026-12-02): scripts/screens.js's header comment says the agent judges the candidates, not one host. No behaviour changed.
 - 0.2.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 0.2.0 (2026-12-02): a selection scopes the walk (`covered`, `selected`, `run(exempt, only)`); screens off the walk are named as dropped; `scripts/session.mjs` runs the stage from a session through `figma_execute`.
