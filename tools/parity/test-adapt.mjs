@@ -211,6 +211,13 @@ ok('a bound value resolves at the mode its layer or an ancestor sets for that co
   const colour = of(F({ name: 'Wrap', modes: { type: 'Mobile' }, fills: ['Colour/Text/inverse'] }), undefined, '$root')['background-color'];
   return at(mobile) === '40px' && at(F({ name: 'Wrap', children: [inner] })) === '56px' && colour === 'rgba(18, 18, 18, 1)';
 })());
+// the walk writes a layer's pixel line height bare ('26'); it is the layer's own, never the style's ratio times the size
+// (report 23878a2d: a Mobile heading expected at 26.7146 where the layer records 26)
+// covers parity: line-height-px
+ok('a layer\'s bare line height is pixels, over the style\'s ratio', (() => {
+  const t = { name: 'T', type: 'TEXT', w: 10, h: 26, textStyle: 'Heading/lg', lineHeight: '26', text: 'x' };
+  return of(t)['line-height'] === '26px' && of({ ...t, lineHeight: '26px' })['line-height'] === '26px' && of({ ...t, lineHeight: undefined })['line-height'] === '55.2px';
+})());
 ok('padding is four properties, each preferring its bound token',
   of(F({ pad: [12, 4, 12, 4], bindings: { pad: ['Spacing/12', null, 'Spacing/12', null] } }))['padding-top'] === '12px'
   && of(F({ pad: [12, 4, 12, 4] }))['padding-right'] === '4px');

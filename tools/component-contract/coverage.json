@@ -834,7 +834,6 @@
     "parity:css-elliptical-radius",
     "parity:css-percent-radius",
     "parity:css-corner-shape-other",
-    "parity:line-height-px",
     "parity:line-height-auto",
     "parity:align-justified",
     "parity:align-vertical",
