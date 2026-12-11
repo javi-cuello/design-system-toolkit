@@ -4577,4 +4577,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const rd = roundTrip(two, plain);
   ok('…a drawing read back is compared on them', rd.rows.some((x) => /colorRanges/.test(x.at)), JSON.stringify(rd.rows));
 }
+// (second review of dab3a7cf) the base colour is the first run's where the layer records none; an empty run is painted
+// empty, never left the first run's colour
+{
+  const D = createRequire(import.meta.url)('./derive.cjs');
+  const c = D.derive({ name: 'Title', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'Title', w: 200, h: 30, children: [{ type: 'TEXT', name: 'Count', text: '50 jobs of 586', w: 150, h: 26, textStyle: 'literal', fontSize: 20, fillRanges: [{ start: 0, end: 7, fills: ['#161616'] }, { start: 7, end: 14, fills: [] }] }] } });
+  const t = Object.values(c.anatomy).find((e) => e.kind === 'text');
+  ok('derive: a text of runs and no fills of its own is coloured by its first run', t.color === '#161616', JSON.stringify(t));
+  const r = await drawnOffline(c);
+  const calls = (Object.entries(r.shape).find(([k]) => /Count$/.test(k)) || [, {}])[1].calls || [];
+  ok('an empty run is painted empty, not left the first run\'s colour', calls.some((x) => /^setRangeFills\(7, 14, \[\]\)/.test(x)), JSON.stringify(calls));
+}
 console.log(`${n}/${n} passed`);

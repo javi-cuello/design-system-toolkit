@@ -2968,21 +2968,25 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // each run of a text's words painted with its own fill, the words written by now (a count in dark, its total in grey:
   // drawn all in Figma's default black before, report dab3a7cf); a run Figma refuses is said
   for (const [n, e] of toRanges) {
-    try {
-      if (n.removed || n.type !== 'TEXT') continue;
-      // (only on the words they were recorded on: runs are places in those words, and a text whose words are another's (an
-      // instance's text prop, a main's sample) would be painted at the wrong places)
-      const len = n.characters.length, last = e.colorRanges[e.colorRanges.length - 1].end;
-      const recorded = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
-      if (len !== last || (recorded !== null && n.characters !== recorded)) { missing.add(`${e.name || 'a text'}'s colour runs (its words are not the ones they were recorded on: not painted)`); continue; }
-      for (const r of e.colorRanges) {
-        // (a run of a colour style takes the style, as a layer does; else its paint)
+    // (a layer an instance's props rebuilt since: said, never skipped in silence)
+    let len;
+    try { len = n.removed || n.type !== 'TEXT' ? null : n.characters.length; } catch (x) { len = null; }
+    if (len === null) { missing.add(`${e.name || 'a text'}'s colour runs (its layer was rebuilt since: not painted)`); continue; }
+    // (only on the words they were recorded on: runs are places in those words, and a text whose words are another's (an
+    // instance's text prop, a main's sample) would be painted at the wrong places)
+    const last = e.colorRanges[e.colorRanges.length - 1].end;
+    const recorded = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
+    if (len !== last || (recorded !== null && n.characters !== recorded)) { missing.add(`${e.name || 'a text'}'s colour runs (its words are not the ones they were recorded on: not painted)`); continue; }
+    for (const r of e.colorRanges) {
+      // (each run on its own: one refused leaves the rest; a drawing given up on, or Figma busy, stops here as anywhere)
+      try {
+        // (a run of a colour style takes the style, as a layer does; else its paint, an empty one too)
         const st = r.fillStyle && K.fillStyles && fillStyles[K.fillStyles[r.fillStyle]];
-        if (st) { await answer(`the colour style of ${e.name || 'a text'}'s run`, () => n.setRangeFillStyleIdAsync(r.start, r.end, st.id)); continue; }
+        if (st) { await tried(`the colour style of ${e.name || 'a text'}'s run ${r.start}-${r.end}`, () => n.setRangeFillStyleIdAsync(r.start, r.end, st.id), 'local'); continue; }
         if (r.fillStyle) missing.add(`colour style ${r.fillStyle}`);
-        const ps = await paints(r.color); if (ps.length) n.setRangeFills(r.start, r.end, ps);
-      }
-    } catch (err) { missing.add(`${e.name || 'a text'}'s colour runs (${String(err && err.message || err).split('\n')[0]})`); }
+        n.setRangeFills(r.start, r.end, await paints(r.color));
+      } catch (err) { if (gone() || (err && err.busy)) throw err; missing.add(`${e.name || 'a text'}'s colour run ${r.start}-${r.end} (${String(err && err.message || err).split('\n')[0]})`); }
+    }
   }
   for (const [n, e] of toPlace) {
     if (!e.absolute || n.removed || !['FRAME', 'RECTANGLE', 'INSTANCE', 'ELLIPSE'].includes(n.type)) continue;

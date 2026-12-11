@@ -178,6 +178,8 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   if (n.radius || b.radius) e.radius = four(b.radius, n.radius);
   if (n.fills && n.fills.length) e[n.type === 'TEXT' ? 'color' : 'background'] = n.fills.length === 1 ? n.fills[0] : n.fills;
   // a text whose words carry more than one fill: each run's colour by where it starts and ends (the walk's fillRanges)
+  // (its colour the first run's, the paint the text is drawn in before its runs)
+  if (n.type === 'TEXT' && Array.isArray(n.fillRanges) && n.fillRanges.length && e.color === undefined && n.fillRanges[0].fills.length) e.color = n.fillRanges[0].fills.length === 1 ? n.fillRanges[0].fills[0] : n.fillRanges[0].fills;
   if (n.type === 'TEXT' && Array.isArray(n.fillRanges) && n.fillRanges.length > 1) e.colorRanges = n.fillRanges.map((r) => ({ start: r.start, end: r.end, color: r.fills.length === 1 ? r.fills[0] : r.fills, ...(r.fillStyle && { fillStyle: r.fillStyle }) }));
   // the colour style those fills come from, beside them (a style whose colour paints nothing, alone): the drawing paints
   // with it, as the library does; code has no styles, so a reading from code is never held to one (roundTrip)

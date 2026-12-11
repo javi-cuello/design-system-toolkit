@@ -1713,12 +1713,14 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   if ('fills' in n && Array.isArray(n.fills) && n.fills.length) { const f = await paintNames(n.fills); if (f.length) o.fills = f; }
   // A text whose words carry more than one fill (a count in dark, its total in grey) reads its fills mixed, and was
   // stored with no colour at all: drawn back in Figma's default black. Each run of one fill is recorded by where it
-  // starts and ends, its paints named as a layer's are, and the layer's own fills are the first run's (0.131.0).
+  // starts and ends, its paints and colour style named as a layer's are (0.131.0).
   else if (n.type === 'TEXT' && typeof n.fills === 'symbol' && typeof n.getStyledTextSegments === 'function') {
     const ranges = [];
     // (a run's own colour style named too, as a layer's is: a styled run draws with its style, not the raw paint)
     for (const seg of n.getStyledTextSegments(['fills', 'fillStyleId'])) { const f = await paintNames(seg.fills); const st = typeof seg.fillStyleId === 'string' && seg.fillStyleId ? await styleName(seg.fillStyleId) : null; ranges.push({ start: seg.start, end: seg.end, fills: f, ...(st && { fillStyle: st }) }); }
-    if (ranges.length) { o.fills = ranges[0].fills; o.fillRanges = ranges; }
+    // (the layer keeps no fills of its own: every reader of a layer's fills (a store's diff, a parity gate, an audit) reads
+    // this text as before, colourless, and a reader of the runs reads fillRanges)
+    if (ranges.length) o.fillRanges = ranges;
   }
   if ('fillStyleId' in n) { const fs = await styleName(clean(n.fillStyleId)); if (fs) o.fillStyle = fs; }
   await strokeOf(n, o);

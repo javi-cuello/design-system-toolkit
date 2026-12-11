@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.131.0] - 2026-12-11
 ### Added
-- A text whose words carry more than one fill records each run of one fill (`fillRanges`: where it starts and ends, its paints named as a layer's are), and its own fills are the first run's. It was stored with no colour at all, and a screen's "50 jobs of 586" drew back in Figma's default black, its grey half lost. Report dab3a7cf.
+- A text whose words carry more than one fill records each run of one fill (`fillRanges`: where it starts and ends, its paints and colour style named as a layer's are); the layer's own fills stay unrecorded, so every reader of a layer's fills reads it as before. It was stored with no colour at all, and a screen's "50 jobs of 586" drew back in Figma's default black, its grey half lost. Report dab3a7cf.
 
 ## [0.130.9] - 2026-12-11
 ### Fixed
