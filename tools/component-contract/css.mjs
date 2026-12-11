@@ -89,7 +89,7 @@ export const shareable = (whole, offset, own) => typeof whole === 'number' && wh
 export function declarations(e, { vector = false, root = false, holds = false, row = true, wrap = false, flow = false, anchors = false, box = null, pull = null, words = null, paragraphs = false } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
-  const below = names && names.belowZero;
+  const below = names && names.belowZero, visibility = names && names.visibility;
   if (names && names.at && e && e.collections) names = names.at(e.collections);
   const decls = [], unread = [];
   const put = (prop, value, note) => { if (value !== undefined && value !== null && !/\bundefined\b/.test(String(value))) decls.push(note ? [prop, value, note] : [prop, value]); };
@@ -305,11 +305,22 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if (typeof shadow === 'string' && shadow !== CLEARED) rings.push(names.token(shadow));
   // an effect with no style whose values the snapshot records (derive's `{ layers }`): each shadow a box-shadow layer in
   // the order Figma lists them, inset for an inner one, its offset, blur and spread in px (code-standard rule 54), its
-  // colour a token where a variable binds it; a blur or any other layer no box-shadow draws, said
+  // colour a token where a variable binds it; a blur as its filter (below); any other layer no box-shadow draws, said
   else if (shadow && typeof shadow === 'object' && Array.isArray(shadow.layers)) {
     const n = (v) => (v ? `${+(+v).toFixed(2)}px` : '0');
     // (top first, as box-shadow paints: the contract keeps Figma's order, bottom first; values.mjs shadowOrder)
+    // a blur: a layer blur as filter: blur(), a background blur as backdrop-filter: blur() (to-code writes it behind its
+    // feature test, code-standard rule 68), each at half Figma's radius: Figma's radius is effectively twice CSS blur()'s
+    // standard deviation, and its own Dev Mode halves it (forum.figma.com/t/81631, Figma support, 2024-07-30); one of a
+    // kind each, as one blur() in each property draws (a second, or a progressive one, a mask no blur() draws: said)
+    const blurs = shadow.layers.filter((l) => l.type === 'LAYER_BLUR' || l.type === 'BACKGROUND_BLUR');
+    for (const [type, prop] of [['LAYER_BLUR', 'filter'], ['BACKGROUND_BLUR', 'backdrop-filter']]) {
+      const of = blurs.filter((l) => l.type === type);
+      if (of.length === 1 && !of[0].blurType && typeof of[0].blur === 'number') put(prop, `blur(${+(of[0].blur / 2).toFixed(4)}px)`);
+      else if (of.length) unread.push(`shadow (${of.some((l) => l.blurType) ? `a ${String(of.find((l) => l.blurType).blurType).toLowerCase()} ${type === 'LAYER_BLUR' ? 'layer' : 'background'} blur, a mask no blur() draws` : `${of.length} ${type === 'LAYER_BLUR' ? 'layer' : 'background'} blurs, where one blur() draws one`})`);
+    }
     for (const l of shadowOrder(shadow.layers)) {
+      if (l.type === 'LAYER_BLUR' || l.type === 'BACKGROUND_BLUR') continue;
       if (l.type !== 'DROP_SHADOW' && l.type !== 'INNER_SHADOW') { unread.push(`shadow (a ${String(l.type).toLowerCase().replace(/_/g, ' ')} layer, which no box-shadow draws)`); continue; }
       const c = raw(l.color) ? l.color : names.token(l.color);
       if (c === undefined) { unread.push(`shadow (its colour ${l.color}, no token named)`); continue; }
@@ -449,6 +460,22 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (lines > 1) unread.push('verticalAlign (a text cut to lines, set in a taller box)');
     else if (va === 'center' || va === 'end') put('align-content', va);
     else if (va !== 'start') unread.push(`verticalAlign (${va}: no CSS writes it)`);
+  }
+
+  // a part a boolean variable shows or hides per mode (contract `visible`): its display read through the custom property
+  // the sheet declares that variable as per mode (`names.visibility`, to-code booleanDecls): none where it hides, the
+  // guaranteed-invalid initial where it shows, so the fallback, the part's own display, applies (CSS Variables 1 §2.2,
+  // §3). Its own display is the one written above, else its element's (to-markup: a div for a box or a slot, else a span;
+  // a box drawn as a span inside a control is made a block by to-code all the same, which this declaration stands for); a placed
+  // component's is its own sheet's, which no fallback here can say, so it stays unread, as one no mode axis sets is
+  const vis = e.visible;
+  const visProp = typeof vis === 'string' && visibility ? visibility(vis) : undefined;
+  if (visProp && e.kind !== 'instance') {
+    take('visible');
+    let i = -1; decls.forEach(([q], j) => { if (q === 'display') i = j; });
+    const own = i >= 0 ? decls[i][1] : e.kind === 'container' || e.kind === 'slot' ? 'block' : 'inline';
+    if (i >= 0) decls.splice(i, 1);
+    put('display', `var(${visProp}, ${own})`);
   }
 
   // (another library's instance drawn open, layers.mjs openForeign: its key is who it is, the markup's to say, no style)

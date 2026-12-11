@@ -2066,12 +2066,12 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const css = toCss(m, 'm', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains });
   ok('an override inside a placed component a later combination drops is said back there', has(css, /\[data-size="xs"\]\) > \.ds-m__list > \.ds-list__item$/, { 'box-shadow': 'unset' }) && selfCheck(m, rulesOf(m, mains).rules, mains).length === 0, css); }
 // an effect with no style, its layers recorded: each shadow a box-shadow layer, inset for an inner one, in px, its colour a
-// token where it names one; a blur no box-shadow draws, said (2026-11-28)
+// token where it names one; a blur its filter at half its radius (2026-12-11, S2 F26; said unread before)
 { const d = declarations({ kind: 'container', shadow: { layers: [{ type: 'INNER_SHADOW', x: 0, y: 1, blur: 3, spread: 2, color: 'Shadow/inner' }, { type: 'DROP_SHADOW', x: 0, y: 2.5, blur: 6, spread: 0, color: 'rgb(0 0 0 / 0.25)' }, { type: 'LAYER_BLUR', blur: 4 }] } }, {}, names);
   const v = Object.fromEntries(d.decls.map(([p, x]) => [p, x]));
   // covers to-code: drop-shadow inner-shadow shadow-multiple
-  ok('an effect with no style is drawn layer by layer as box-shadow, a blur said unread',
-    v['box-shadow'] === '0 2.5px 6px 0 rgb(0 0 0 / 0.25), inset 0 1px 3px 2px var(--shadow-inner)' && d.unread.some((u) => /layer blur/.test(u)) && !d.unread.some((u) => /no style/.test(u)), JSON.stringify(d)); }
+  ok('an effect with no style is drawn layer by layer as box-shadow, a blur as its filter',
+    v['box-shadow'] === '0 2.5px 6px 0 rgb(0 0 0 / 0.25), inset 0 1px 3px 2px var(--shadow-inner)' && v.filter === 'blur(2px)' && !d.unread.length, JSON.stringify(d)); }
 // a gradient stroke: a border painted by border-image where it takes room, all round, square; any other said, never one
 // colour or a var(--object-object) (2026-11-28)
 { const g = { type: 'GRADIENT_LINEAR', angle: 90, transform: [[1, 0, 0], [0, 1, 0]], stops: [{ position: 0, color: 'rgb(255 0 0)' }, { position: 1, color: 'rgb(0 0 255)' }] };
@@ -2279,4 +2279,42 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('…and where a combination draws one colour, its runs take the text\'s again', run(1).some((r) => /\[data-muted\]|muted/.test(r.sel) && r.d.color === 'unset'), css);
   const strip = (x) => sheetRules(x).filter((r) => !/data-run/.test(r.sel)).map((r) => `${r.sel}{${JSON.stringify(r.d)}}`).join('\n');
   ok('…a project\'s own markup, with no spans, draws as before: every other rule the same as for a text of one colour', strip(css) === strip(toCss(runs(false), 'count', { naming: ELEMENT })), css); }
+// 2026-12-11 (S2 F26): a part a boolean variable shows or hides per mode (contract `visible`): the token build writes no
+// boolean (DTCG has none), so the sheet declares it under each mode's attribute as the part's display, none where it
+// hides, initial (the guaranteed-invalid value, so the var()'s fallback, the part's own display, applies: CSS Variables 1
+// §2.2, §3) where it shows; the base mode on :root, as the build writes its base
+{ const settings = { ...HOUSE, booleanModes: { 'Breakpoint/XL+L+M': { key: 'responsive', base: 'xl-1768', modes: { 'xl-1768': true, 's-768': false } } } };
+  const spec = (visible) => ({ contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, spacer: { kind: 'graphic', parent: 'root', width: 36, height: 32, ...(visible && { visible }) }, end: { kind: 'container', parent: 'root', layout: { direction: 'row', gap: 4 }, ...(visible && { visible }) } }, variants: [] });
+  const css = toCss(spec('Breakpoint/XL+L+M'), 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings });
+  const d = (sel) => (sheetRules(css).find((r) => r.sel === sel) || {}).d || {};
+  // covers to-code: var-boolean
+  ok('a part a boolean variable shows per mode takes its display from the variable, its own display the fallback', d('.bar > .bar__spacer').display === 'var(--breakpoint-xl-l-m--display, inline)' && d('.bar > .bar__end').display === 'var(--breakpoint-xl-l-m--display, flex)', css);
+  // covers to-code: var-boolean
+  ok('…declared none in each mode that hides it and initial where it shows, the base on :root too', d(':root').display === undefined && /:root \{\s*--breakpoint-xl-l-m--display: initial;\s*\}/.test(css) && /\[data-responsive="xl-1768"\] \{\s*--breakpoint-xl-l-m--display: initial;\s*\}/.test(css) && /\[data-responsive="s-768"\] \{\s*--breakpoint-xl-l-m--display: none;\s*\}/.test(css) && !/Not written[^\n]*visible/.test(css), css);
+  // a variable no mode axis holds as a boolean the sheet can set (a page-wide switch moves its axis): said unwritten, as before
+  const off = toCss(spec('Show/Glow'), 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings });
+  ok('…one the settings hold no modes for stays unwritten and said', /Not written[^\n]*visible on spacer/.test(off) && !/--display/.test(off), off);
+  // (a slot is a div, a block, by its own display: to-markup)
+  const slot = toCss({ contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, s: { kind: 'slot', parent: 'root', width: 40, height: 20, visible: 'Breakpoint/XL+L+M' } }, variants: [] }, 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings });
+  ok('…a slot with no display of its own falls back to a block', ((sheetRules(slot).find((r) => r.sel === '.bar > .bar__s') || {}).d || {}).display === 'var(--breakpoint-xl-l-m--display, block)', slot);
+  // (a variable a variant sets on a placed component, wherever the component is drawn, declares nothing)
+  const placed = toCss({ contract: 1, component: 'Bar', props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } } }, variants: [{ when: { on: true }, add: { icon: { kind: 'instance', parent: 'root', component: 'Icon' } } }, { when: { on: true }, set: { 'icon.visible': 'Breakpoint/XL+L+M' } }] }, 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings });
+  ok('…one a variant sets on a placed component a variant adds declares no mode blocks', !/--display/.test(placed), placed);
+  // hand-written markup guard: a sheet whose parts bind no such variable is the sheet it was, byte for byte
+  ok('…a contract binding none writes the same sheet with the settings as without', toCss(spec(null), 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings }) === toCss(spec(null), 'bar', { naming: { kind: 'class', prefix: '', part: '__' } }));
+}
+// 2026-12-11 (S2 F26): a blur: a layer blur as filter: blur() (Baseline widely available), a background blur as
+// backdrop-filter: blur() behind its feature test (Baseline newly available 2024-09-16: code-standard rule 68), each at
+// half Figma's radius, as Figma's own Dev Mode writes it (its radius is effectively twice CSS blur()'s standard deviation)
+{ const spec = (layers) => ({ contract: 1, component: 'Pane', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, background: '#ffffff80', shadow: { layers } } }, variants: [] });
+  const css = toCss(spec([{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: '#00000040' }, { type: 'LAYER_BLUR', blur: 10 }, { type: 'BACKGROUND_BLUR', blur: 85 }]), 'pane', { naming: { kind: 'class', prefix: '', part: '__' } });
+  const bare = css.replace(/@supports[^{]*\{[^}]*\}\s*\}/g, ''), root = (sheetRules(bare).find((r) => r.sel === '.pane') || {}).d || {};
+  // covers to-code: layer-blur
+  ok('a layer blur is filter: blur() at half the radius, beside the shadow', root.filter === 'blur(5px)' && root['box-shadow'] === '0 2px 4px 0 #00000040', css);
+  // covers to-code: background-blur
+  ok('a background blur is backdrop-filter: blur() at half the radius, behind @supports, never bare', /@supports \(backdrop-filter: blur\(42\.5px\)\) \{\s*\.pane \{ backdrop-filter: blur\(42\.5px\); \}\s*\}/.test(css) && !/backdrop-filter/.test(bare) && !/Not written[^\n]*shadow/.test(css), css);
+  // a progressive blur (beta) is a mask no single blur() draws: said, never drawn flat
+  const prog = toCss(spec([{ type: 'BACKGROUND_BLUR', blur: 20, blurType: 'PROGRESSIVE' }]), 'pane', { naming: { kind: 'class', prefix: '', part: '__' } });
+  ok('…a progressive one stays said unwritten', /Not written[^\n]*progressive/.test(prog) && !/backdrop-filter/.test(prog), prog);
+}
 console.log(`${n} passed`);

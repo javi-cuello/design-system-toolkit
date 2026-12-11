@@ -62,7 +62,7 @@ const { RESPONSIVE } = MODES;
    says; else what the modes' names leave (modes.cjs kindOf), one reading only, said as a guess; else none. */
 export function switchesOf(axis, modes = {}) {
   const slugged = (o) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === null ? null : MODES.slug(v)]));
-  const own = Object.entries(modes || {}).filter(([n]) => axis.members.includes(MODES.slug(n))).map(([, v]) => v || {});
+  const own = MODES.switchEntries(axis, modes);
   if (own.length) {
     const o = Object.assign({}, ...own), bps = o.breakpoints && Object.fromEntries(Object.entries(o.breakpoints).map(([m, b]) => [MODES.slug(m), b]));
     for (const m of [...Object.values(o.colorScheme || {}), ...Object.keys(o.breakpoints || {})]) if (!axis.modes.includes(MODES.slug(m))) throw new Error(`tokens.modes: ${axis.members.join(', ')} has no mode ${m} (its modes: ${axis.modes.join(', ')})`);

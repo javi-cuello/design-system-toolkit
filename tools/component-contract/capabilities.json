@@ -1031,8 +1031,8 @@
   "figma": "LAYER_BLUR blurType NORMAL",
   "css": "filter: blur()",
   "relation": "synonym",
-  "note": " Figma's blur radius and CSS blur()'s standard deviation are not the same number (scale unverified).",
-  "source": "https://developers.figma.com/docs/plugins/api/Effect/ https://developer.mozilla.org/en-US/docs/Web/CSS/backdrop-filter"
+  "note": "Written at half Figma's radius: Figma's radius is effectively twice CSS blur()'s standard deviation, as Figma's Dev Mode writes it (Figma support, forum 2024-07-30).",
+  "source": "https://developers.figma.com/docs/plugins/api/Effect/ https://developer.mozilla.org/en-US/docs/Web/CSS/filter-function/blur https://forum.figma.com/t/background-blur-is-different-in-dev-mode/81631"
  },
  {
   "family": "effect",
@@ -1040,7 +1040,7 @@
   "figma": "BACKGROUND_BLUR",
   "css": "backdrop-filter: blur()",
   "relation": "synonym",
-  "note": "Baseline 2024. Figma's blur radius and CSS blur()'s standard deviation are not the same number (scale unverified).",
+  "note": "Baseline newly available 2024-09-16, written behind @supports (code-standard rule 68). Written at half Figma's radius, as Figma's Dev Mode writes it (Figma support, forum 2024-07-30: https://forum.figma.com/t/background-blur-is-different-in-dev-mode/81631).",
   "source": "https://developers.figma.com/docs/plugins/api/Effect/ https://developer.mozilla.org/en-US/docs/Web/CSS/backdrop-filter"
  },
  {
@@ -1857,9 +1857,9 @@
   "family": "variables",
   "id": "var-boolean",
   "figma": "Variable BOOLEAN bound to visible",
-  "css": "--flag + style queries / class",
+  "css": "display: var(--<name>-display, <own>), the property none or initial per mode",
   "relation": "synonym",
-  "note": "No direct CSS boolean binding. (CSS side unverified: MDN page not read)",
+  "note": "No CSS boolean: the sheet declares the variable per mode as none or initial, the guaranteed-invalid value, so the var() fallback applies (CSS Variables 1 §2.2, §3: https://www.w3.org/TR/css-variables-1/).",
   "source": "https://developers.figma.com/docs/plugins/api/VariableResolvedDataType/"
  },
  {

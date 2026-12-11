@@ -51,7 +51,7 @@ import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
-import { ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
+import { ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID } from './to-markup.mjs';
 import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
@@ -1143,6 +1143,47 @@ export async function shadowLayers(parsed, colourOf) {
   // (box-shadow lists its top layer first, Figma its bottom one: values.mjs shadowOrder)
   return { layers: await Promise.all(shadowOrder(parsed).map(async (l) => ({ type: l.inset ? 'INNER_SHADOW' : 'DROP_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, color: await colourOf(l.color) }))) };
 }
+/* A blur as css.mjs writes one, read back: a filter that is one blur() alone a layer blur, a backdrop-filter that is one a
+   background blur, each at twice its length (Figma's radius, which css.mjs halves); [] where neither is. Tested by
+   test-from-code.mjs. */
+export function blurLayers(filter, backdrop) {
+  const one = (v) => { const m = /^\s*blur\(\s*(-?[\d.]+)px\s*\)\s*$/.exec(String(v || '')); return m ? +(2 * +m[1]).toFixed(4) : null; };
+  return [['LAYER_BLUR', filter], ['BACKGROUND_BLUR', backdrop]].filter(([, v]) => one(v) !== null).map(([type, v]) => ({ type, blur: one(v) }));
+}
+/* A shadow read (a style's name, or `{ layers }`) with the blurs read beside it: after its shadows, as the contract's
+   effect with no style lists them; a style's name keeps its name (no style of a blur is written: tokens/dtcg.js). */
+export function withBlurs(shadow, blurs) {
+  if (!blurs || !blurs.length || typeof shadow === 'string') return shadow;
+  return { layers: [...((shadow && shadow.layers) || []), ...blurs] };
+}
+/* The boolean variable a part's display is read through (to-code visibilityName: `display: var(--<name>-display,
+   <own>)`), with its mode axis and its value in each mode as code names them (tokens/modes.cjs), from the library's
+   tokens; null where the display names none. Tested by test-from-code.mjs. */
+const BOOLEANS = new WeakMap();
+/* Each boolean variable a mode axis holds, by the property to-code reads a part's display through (visibilityName):
+   once per tokens read. */
+export function booleansOf(tokens) {
+  if (!tokens || typeof tokens !== 'object') return new Map();
+  if (BOOLEANS.has(tokens)) return BOOLEANS.get(tokens);
+  const MODES = req('../tokens/modes.cjs'), axes = MODES.axesOfTokens(tokens), out = new Map();
+  for (const [col, c] of Object.entries(tokens.collections || {})) {
+    const modes = c.modes || [];
+    for (const name of Object.keys((c.values || {})[modes[0]] || {})) {
+      if (!modes.every((md) => typeof ((c.values || {})[md] || {})[name] === 'boolean')) continue;
+      const k = MODES.modeOf(axes, col, modes[0]), p = visibilityName(name);
+      if (k && !out.has(p)) out.set(p, { name, key: k.key, attribute: MODES.attribute(k.key), modes: Object.fromEntries(modes.map((md) => [MODES.slug(md), c.values[md][name]])) });
+    }
+  }
+  BOOLEANS.set(tokens, out);
+  return out;
+}
+export function visibilityOf(raw, tokens) {
+  const m = /^\s*var\(\s*(--[\w-]+)\s*,/.exec(String(raw || ''));
+  return (m && booleansOf(tokens).get(m[1])) || null;
+}
+/* Whether a part's display, computed under each mode's attribute (`displays`, mode → display), is none exactly where the
+   variable is false, in every mode it has. */
+export const visibleAgrees = (v, displays) => !!v && Object.entries(v.modes).every(([md, on]) => md in (displays || {}) && (displays[md] === 'none') === !on);
 export function lineEdge(x, width, raw0) {
   if (!x || !x.border) return x;
   const raw = Array.isArray(raw0) ? raw0 : [], thin = (n, i) => n === 0 || (typeof n === 'number' && n === raw[i]);
@@ -4640,6 +4681,10 @@ async function main() {
           // a box inside a placed component the page paints clear: marked, so readCleared reads it cleared where that
           // component's part has a fill (to-code's background none there), never a fill merely unread
           if (paintedClear(inside, kind, e.mark, e.background, s, clear)) e.fillless = true;
+          // its blurs, on any kind css.mjs writes them on but a placed component, whose own sheet's they are: filter and
+          // backdrop-filter, read back below (blurLayers)
+          if (kind !== 'instance' && s.filter && s.filter !== 'none') e.filterCss = s.filter;
+          if (kind !== 'instance' && s.backdropFilter && s.backdropFilter !== 'none') e.backdropCss = s.backdropFilter;
           if (kind === 'container' || kind === 'text' || kind === 'slot') {
             boxStyling(e);
             // a box no flex lays out, or one with nothing to hug, has a size of its own (a switch's thumb, an avatar's image)
@@ -5395,6 +5440,19 @@ async function main() {
           }
         }
         delete x.shadowAll; delete x.ringsUsed; delete x.ownStroke;
+        // a blur, a filter or backdrop-filter that is one blur() (css.mjs): a layer of the shadow, after its shadows
+        { const blurs = blurLayers(x.filterCss, x.backdropCss); delete x.filterCss; delete x.backdropCss; const was = x.shadow; x.shadow = withBlurs(x.shadow, blurs); if (x.shadow === undefined && was === undefined) delete x.shadow;
+          // (beside an effect style's name, a blur the contract cannot hold with it: said, never dropped quietly)
+          if (blurs.length && typeof was === 'string') notes.push(`${id}: a blur beside the shadow ${was}, which the contract holds as one effect style alone`); }
+        // a part a boolean variable shows or hides per mode (to-code: display through that variable's property): the
+        // variable its display names, held where, under each mode's attribute on the part, it computes none exactly where
+        // that variable is false (visibleAgrees), each mode read off the page, the attribute put back as it was
+        // (asked only of a library whose tokens hold a boolean a mode axis moves: booleansOf, once per tokens)
+        if (booleansOf(L.tokens).size) { const v = visibilityOf(await authoredValue(L.tab, styledAt(id), 'display', styles), L.tokens);
+          if (v) {
+            const displays = await call(L.tab, ([sel, attr, modes]) => { const n = document.querySelector(sel); if (!n) return {}; const was = n.getAttribute(attr), out = {}; try { for (const m of modes) { n.setAttribute(attr, m); out[m] = getComputedStyle(n).display; } } finally { if (was === null) n.removeAttribute(attr); else n.setAttribute(attr, was); } return out; }, [styledAt(id), v.attribute, Object.keys(v.modes)]);
+            if (visibleAgrees(v, displays)) x.visible = v.name;
+          } }
         // a text style named by the declarations that say it (rules.mjs), else by its values
         // (several it names by one spelling: told apart by the values drawn below, codeStyled)
         const namedHere = x.type && x.kind === 'text' ? namedStyles(Object.fromEntries(await Promise.all(['font-family', 'font-weight', 'font-size', 'line-height', 'letter-spacing'].map(async (p) => [p, await authoredWidth(L.tab, `[data-contract-id="${id in shown ? id : x.parent}"]`, p, { raw: true, cache: styles })]))), (L.tokens.textStyles || []).map((t) => t.name), (n) => textStyleFields(cssName('', n).slice(2))) : [];

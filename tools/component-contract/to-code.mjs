@@ -92,8 +92,9 @@ export const PREFIX = /^[a-z][a-z0-9]*(-[a-z0-9]+)*-$/;
 // words from the design said in a comment: one line, and never the comment's end, so nothing after it is code
 /* The properties a sheet writes that are outside Baseline widely available, each written behind @supports of its own
    value (code-standard rule 68): hanging-punctuation is Safari's alone (MDN browser-compat-data, 2026-12). from-code
-   reads it back from the rule's condition where the browser lacks it (textTypeOf). */
-const UNDER_TEST = new Set(['hanging-punctuation']);
+   reads it back from the rule's condition where the browser lacks it (textTypeOf). backdrop-filter is Baseline newly
+   available since 2024-09-16 (web-features `backdrop-filter`), not yet widely. */
+const UNDER_TEST = new Set(['hanging-punctuation', 'backdrop-filter']);
 export const said = (x) => String(x).replace(/\*\//g, '* /').replace(/[\r\n\u2028\u2029]+/g, ' ');
 export function namer(folder, naming = { kind: 'class', prefix: '', part: '__' }) {
   const block = `${naming.prefix || ''}${folder}`;
@@ -124,7 +125,33 @@ export const tokenNames = {
 /* The names for a sheet written under settings `t`: tokenNames, with the token names the build gives below 0 in some mode
    (the settings' belowZero), so css.mjs says a gap bound to one by pull-backs, by its value, never its name (rules.mjs
    belowZero). `t` a contract's library's settings; a placed component's are its own library's (placedSettings). */
-export const namesFor = (t) => (t && t.belowZero ? { ...tokenNames, belowZero: t.belowZero } : tokenNames);
+export const namesFor = (t) => (t && (t.belowZero || t.booleanModes) ? { ...tokenNames, ...(t.belowZero && { belowZero: t.belowZero }), ...(t.booleanModes && { visibility: (name) => visibilityProperty(t, name) }) } : tokenNames);
+/* The custom property a part's display is read through where a boolean variable shows or hides it per mode (settings
+   `booleanModes`, tokens/modes.cjs): the variable's own name with `--display`, which no token's name can be (the build
+   joins slugged segments by one hyphen, shared/slug.mjs SEP collapsing every run of separators). Undefined where no mode axis the sheet can set holds it. */
+export const visibilityName = (name) => `${cssName('', name)}--display`;
+export const visibilityProperty = (t, name) => (t && t.booleanModes && Object.prototype.hasOwnProperty.call(t.booleanModes, name) ? visibilityName(name) : undefined);
+const MODES = createRequire(import.meta.url)('../tokens/modes.cjs');
+/* The declarations a sheet makes for each boolean variable a part of `c` shows or hides by (`visible`, on a part or set by a
+   variant): [selector, property, value], the base mode on :root and every mode under its attribute (tokens/modes.cjs
+   attribute), as the token build writes a mode's tokens; `none` where the variable is false, `initial` where true. */
+export function booleanDecls(c, t) {
+  const names = new Set(), take = (v) => { if (typeof v === 'string' && visibilityProperty(t, v)) names.add(v); };
+  // (a part a variant sets it on by its kind wherever it is drawn, the base or a variant's add: a placed one writes none)
+  const kindOf = (id) => ((c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean) || {}).kind;
+  for (const e of Object.values(c.anatomy || {})) if (e && e.kind !== 'instance') take(e.visible);
+  for (const v of c.variants || []) {
+    for (const [k, x] of Object.entries(v.set || {})) if (/\.visible$/.test(k) && kindOf(k.slice(0, -'.visible'.length)) !== 'instance') take(x);
+    for (const e of Object.values(v.add || {})) if (e && e.kind !== 'instance') take(e.visible);
+  }
+  const out = [];
+  for (const name of [...names].sort()) {
+    const { key, base, modes } = t.booleanModes[name], p = visibilityProperty(t, name), at = (on) => (on ? 'initial' : 'none');
+    if (base in modes) out.push([':root', p, at(modes[base])]);
+    for (const [m, on] of Object.entries(modes)) out.push([`[${MODES.attribute(key)}="${m}"]`, p, at(on)]);
+  }
+  return out;
+}
 /* Every collection a component's layers record each bound name from: its anatomy's, and its variants' (a change, or a
    layer one adds), name → Set. */
 export function collectionsIn(c) {
@@ -2448,6 +2475,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (parts.length) lines.push(`/* Parts: ${said([...new Set(parts.map((id) => id.split('::')[0]))].map((id) => `${id} ${named(id)}`).join(', '))}. */`);
   if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...ids].join(', ')}`).join('; '))}. */`);
   lines.push('', `@layer ${layer} {`);
+  // each boolean variable a part shows or hides by, declared per mode (booleanDecls)
+  for (const [sel, p, v] of booleanDecls(c, settings)) lines.push(`  ${sel} {`, `    ${p}: ${v};`, '  }');
   if (through(n, c)) lines.push(`  ${n.root}:not([hidden]) { display: contents; }`);
   // a knob is read before the value it stands in for: the ring a part gives way to its holder's, and the disabled dim a
   // holder sets to 1 on what it holds so it dims once (code-standard rule 62), named as the scaffold names them

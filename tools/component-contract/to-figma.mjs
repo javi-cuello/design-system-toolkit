@@ -522,6 +522,9 @@ const pathsAsServed = (paths) => paths.map((p) => (p && typeof p.data === 'strin
 // stroke's, an outline's offset or a shadow's width (roundTrip holds such a number a browser read to its two decimals: sameAsRead)
 const PX_FIELD = /(^|\.)(radius|topLeft|topRight|bottomRight|bottomLeft|width|height|minWidth|maxWidth|minHeight|maxHeight|gap|crossGap|offset|top|end|bottom|start|x|y|blur|spread|weight)$/;
 
+/* An effect's layers with its blurs after its shadows, the shadows in their order, then a layer blur, then a background
+   blur: the one order code can hold them in (css.mjs writes a blur as its own property). Tested by test-from-code.mjs. */
+export const blursLast = (ls) => [...ls.filter((l) => !/_BLUR$/.test((l && l.type) || '')), ...ls.filter((l) => l && l.type === 'LAYER_BLUR'), ...ls.filter((l) => l && l.type === 'BACKGROUND_BLUR')];
 export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined, settings = undefined } = {}) {
   const design = library.code?.from !== 'code';
   // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
@@ -589,7 +592,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // library's served so, the commands as they are; one read at finer digits (a mask's, as written) is held to them
     if (layoutUnit && /(^|\.)paths$/.test(at) && Array.isArray(a) && Array.isArray(b) && JSON.stringify(pathsAsServed(a)) === JSON.stringify(b)) return;
     // an effect with no style, its layers in order: each compared field by field (a colour in any spelling, a px to its read)
-    if (/(^|\.)shadow\.layers$/.test(at) && Array.isArray(a) && Array.isArray(b) && a.length === b.length) { a.forEach((x, i) => diff(x, b[i], `${at}.${i}`)); return; }
+    // (a blur beside the shadows in any order: CSS draws it in its own property, filter or backdrop-filter, which keeps no
+    // order with box-shadow's layers, so code holds none; the shadows in theirs, then a layer blur, then a background one)
+    if (/(^|\.)shadow\.layers$/.test(at) && Array.isArray(a) && Array.isArray(b) && a.length === b.length) { const [ca, cb] = [a, b].map(blursLast); ca.forEach((x, i) => diff(x, cb[i], `${at}.${i}`)); return; }
     // a size the library holds at 0 is drawn at 0.01, the least the plugin API resizes to (@figma/plugin-typings
     // plugin-api.d.ts, LayoutMixin.resize: "Must be >= 0.01"): the same, on Figma's side only (a browser lays out a 0)
     if (!layoutUnit && /^[^.]+\.(width|height)$/.test(at) && a === 0 && b === 0.01) return;

@@ -1266,7 +1266,11 @@ function librarySettingsFor(componentsDir, projectsDir) {
   // stroked by one can reach, to-code ringCovered; only where there are any)
   let belowZero = [], tokenRange = {};
   try { const range = tokenRangeOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); belowZero = Object.entries(range).filter(([, [least]]) => least < 0).map(([k]) => k).sort(); tokenRange = Object.fromEntries(Object.entries(range).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))); } catch { /* no snapshot: none known */ }
-  const extra = { ...(Object.keys(modeTokens).length && { modeTokens }), ...(belowZero.length && { belowZero }), ...(Object.keys(tokenRange).length && { tokenRange }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
+  // (and the boolean variables a mode axis moves, `booleanModes` (tokens/modes.cjs): a part one shows or hides per mode
+  // is shown or hidden by the sheet under each mode's attribute, the build writing no boolean; only where there are any)
+  let booleanModes = {};
+  try { booleanModes = require('../tokens/modes.cjs').booleanModes(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8')), (of.ctx.tokenLibrary || {}).modes); } catch { /* no snapshot: none known */ }
+  const extra = { ...(Object.keys(modeTokens).length && { modeTokens }), ...(Object.keys(booleanModes).length && { booleanModes }), ...(belowZero.length && { belowZero }), ...(Object.keys(tokenRange).length && { tokenRange }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
   const withModes = (x) => (!Object.keys(extra).length ? x : memo.get(x) || memo.set(x, { ...x, ...extra }).get(x));
   if (!of) houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
   return (folder) => {

@@ -587,3 +587,23 @@ test("a line height bound to a variable per mode is that mode's px over its size
   for (const size of [40, 36]) held.textStyles.push(bind({ ...structuredClone(held.textStyles[0]), name: `Heading/${size}`, size, bound: {} }));
   assert.equal(toDtcgSnapshot(held).unfollowed.filter((u) => /line height/.test(u.reason)).length, 1);
 });
+
+test('a boolean variable that moves by mode is said per mode, by the axis attribute the build writes, where no page-wide switch moves its axis', () => {
+  const MODES = createRequire(import.meta.url)('./modes.cjs');
+  const t = { collections: {
+    '🌮 Responsive': { modes: ['XL - 1768+', 'S - 768'], defaultMode: 'XL - 1768+', values: { 'XL - 1768+': { 'Breakpoint/XL+L+M': true, 'Grid/Gutter': 16, 'Same': true }, 'S - 768': { 'Breakpoint/XL+L+M': false, 'Grid/Gutter': 8, 'Same': true } } },
+    Theme: { modes: ['Light', 'Dark'], values: { Light: { 'Show/Glow': false }, Dark: { 'Show/Glow': true } } },
+    Flat: { modes: ['Value'], values: { Value: { 'Show/Always': true } } },
+  } };
+  const b = MODES.booleanModes(t);
+  assert.deepEqual(b['Breakpoint/XL+L+M'], { key: 'responsive', base: 'xl-1768', modes: { 'xl-1768': true, 's-768': false } });
+  // (a theme axis switches page-wide by the colour scheme; a collection of one mode is no axis; one the same in every
+  // mode of an axis the sheet sets is kept, the part's binding said all the same)
+  assert.ok(!('Grid/Gutter' in b) && !('Show/Always' in b) && !('Show/Glow' in b));
+  assert.deepEqual(b.Same, { key: 'responsive', base: 'xl-1768', modes: { 'xl-1768': true, 's-768': true } });
+  // the project's own switch for that axis (a breakpoint per mode) leaves it out too
+  assert.ok(!('Breakpoint/XL+L+M' in MODES.booleanModes(t, { '🌮 Responsive': { breakpoints: { 'S - 768': null, 'XL - 1768+': 'md' } } })));
+  // one name two collections hold at other values names no one axis: left out
+  t.collections.Other = { modes: ['A', 'B'], defaultMode: 'A', values: { A: { 'Breakpoint/XL+L+M': false }, B: { 'Breakpoint/XL+L+M': true } } };
+  assert.ok(!('Breakpoint/XL+L+M' in MODES.booleanModes(t)));
+});

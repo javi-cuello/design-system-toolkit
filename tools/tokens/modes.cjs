@@ -88,4 +88,36 @@ const sameModes = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === J
 /** The axes of a snapshot's tokens file (`collections: { name: { modes } }`). */
 const axesOfTokens = (tokens) => axesOf(Object.entries((tokens && tokens.collections) || {}).map(([name, c]) => ({ name, modes: c.modes || [], ...(c.remote && { remote: true }) })));
 
-module.exports = { slug, THEME, RESPONSIVE, kindOf, axesOf, axesOfTokens, modeOf, keyed, collectionsOf, attribute, attributesOf, sameModes };
+/** The project's own switch entries for an axis (its context document's tokens.modes, keyed by Figma collection name):
+ *  each entry naming one of its collections, by the slug the build gives it. build-tokens.mjs switchesOf reads them. */
+const switchEntries = (axis, modes) => Object.entries(modes || {}).filter(([n]) => axis.members.includes(slug(n))).map(([, v]) => v || {});
+/** Whether a page-wide switch moves an axis (a colour scheme or a breakpoint): the project's entries say, else a theme or
+ *  responsive set of mode names, which the build guesses so (build-tokens.mjs switchesOf). */
+const switched = (axis, modes) => { const own = switchEntries(axis, modes); return own.length ? own.some((o) => Object.keys(o.colorScheme || {}).length > 0 || Object.keys(o.breakpoints || {}).length > 0) : axis.kind !== 'other'; };
+
+/** The boolean variables of a snapshot's tokens that a mode axis holds, as a sheet sets them per mode: { name: { key,
+ *  base, modes: { mode: boolean } } }, modes as slugs, `base` the collection's default mode (Figma's, which the build
+ *  writes on :root). The token build writes no boolean (DTCG has none), so a sheet that shows or hides a part by one
+ *  declares it itself, under the attribute the build writes that mode under (`attribute`). Left out: a collection of
+ *  one mode (no axis), one name two collections hold at other values (no one axis), and an axis a page-wide switch
+ *  moves (build-tokens.mjs switchesOf: the project's `modes` naming one of its collections with a colour scheme or
+ *  breakpoints, else a theme or responsive set of mode names), whose base and media queries the build alone writes. */
+function booleanModes(tokens, projectModes = {}) {
+  const axes = axesOfTokens(tokens), out = {}, seen = new Map();
+  for (const [name, c] of Object.entries((tokens && tokens.collections) || {})) {
+    const modes = c.modes || [];
+    for (const v of new Set(modes.flatMap((m) => Object.keys((c.values || {})[m] || {})))) {
+      if (!modes.every((m) => typeof ((c.values || {})[m] || {})[v] === 'boolean')) continue;
+      const said = JSON.stringify(modes.map((m) => [m, c.values[m][v]]));
+      if (seen.has(v) && seen.get(v) !== said) { seen.set(v, null); continue; }
+      seen.set(v, said);
+      const a = modes.length > 1 && axes.find((x) => (x.names || []).includes(name));
+      if (!a || switched(a, projectModes)) continue;
+      out[v] = { key: a.key, base: slug(c.defaultMode || modes[0]), modes: Object.fromEntries(modes.map((m) => [slug(m), c.values[m][v]])) };
+    }
+  }
+  for (const [v, said] of seen) if (said === null) delete out[v];
+  return out;
+}
+
+module.exports = { slug, THEME, RESPONSIVE, kindOf, axesOf, axesOfTokens, modeOf, keyed, collectionsOf, attribute, attributesOf, sameModes, switchEntries, switched, booleanModes };

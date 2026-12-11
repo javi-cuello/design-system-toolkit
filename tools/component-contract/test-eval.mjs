@@ -2186,6 +2186,11 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     gt(same)('tip.visible', { library: 'Show/Tip', drawn: null }) === 'unwritten-visibility' && leftToCode(c, null, undefined, { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null })
     && gt(same)('tip.visible', { library: 'Show/Tip', drawn: 'Show/Other' }) === null && gt(same)('tip.visible', { library: 'Show/Word', drawn: null }) === null
     && gt(same)('tip.visible', { library: 'Show/Count', drawn: null }) === null && gt(same)('tip.visible', { library: 'Show/Gone', drawn: null }) === null);
+  // 2026-12-11 (S2 F26): a boolean a mode axis the sheet sets holds (settings `booleanModes`) is written (to-code
+  // booleanDecls), so a reading with none is a difference there; the gap stays where the sheet cannot write it
+  ok('…and only where the sheet cannot write it: a boolean the settings give modes for, on a part not placed, is a difference',
+    gapOf(c, null, { booleanModes: { 'Show/Tip': { key: 'flags', base: 'on', modes: { on: true, off: false } } } }, { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null }) === null
+    && gapOf(c, null, { booleanModes: { 'Show/Other': {} } }, { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null }) === 'unwritten-visibility');
   ok('two names of one custom property are the gap only where they are one token, the same in every mode (the token build\'s dedupe); at other values, a difference',
     gt(same)('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === 'one-css-name' && leftToCode(c, null, undefined, { tokens: same })('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' })
     && gt(apart)('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === null && gt(same)('tip.layout.padding.start', { library: 'Space050', drawn: 'Space025' }) === null);

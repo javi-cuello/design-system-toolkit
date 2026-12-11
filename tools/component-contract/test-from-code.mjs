@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer } from './from-code.mjs';
+import { wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -3320,15 +3320,16 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { roundTrip } = await import('./to-figma.mjs');
   const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const selfRead = (spec, tokens = ':root { --x: 0; }\n') => {
+  const selfRead = (spec, tokens = ':root { --x: 0; }\n', { patch = null, snapTokens = {} } = {}) => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'emptied-group-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
     const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
     try {
       put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
       put(path.join(repo, 'styles', '_tokens.scss'), tokens);
-      put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+      put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), snapTokens);
       put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
       const contract = derive(spec);
+      if (patch) patch(contract);
       put(path.join(comps, 'panel', 'contract.json'), contract);
       put(path.join(comps, 'panel', 'figma.json'), spec);
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'panel', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
@@ -3378,6 +3379,28 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     // covers from-code: stroke-inside stroke-outside stroke-per-side inner-shadow
     ok('…and an inner shadow ring beside a stroke, inside, outside, on one side or taking room, reads back as the stroke and that shadow: no row',
       ringRead.every(([, good]) => good), JSON.stringify(ringRead.filter(([, good]) => !good)));
+    // 2026-12-11 (S2 F26): end to end, a part a boolean variable shows per mode (its name marked with an emoji, as a
+    // remote library's are) and blurs of both kinds, a layer blur listed before a shadow: the sheet writes them, the
+    // reader reads the variable back from the part's display under each mode's attribute and each blur from its filter,
+    // and roundTrip finds no row
+    const flag = '🌮 Breakpoint/XL+L+M', snap = { collections: { '🌮 Responsive': { modes: ['XL - 1768+', 'S - 768'], defaultMode: 'XL - 1768+', values: { 'XL - 1768+': { [flag]: true }, 'S - 768': { [flag]: false } } } } };
+    const vb = selfRead(centredGroupSpec(), ':root { --x: 0; }\n', { snapTokens: snap, patch: (c) => {
+      c.anatomy['group/trail'].visible = flag;
+      c.anatomy['group/lead'].shadow = { layers: [{ type: 'LAYER_BLUR', blur: 6 }, { type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: 'rgb(0 0 0 / 0.25)' }] };
+      c.anatomy.root.shadow = { layers: [{ type: 'BACKGROUND_BLUR', blur: 20 }] };
+    } });
+    // covers from-code: var-boolean layer-blur background-blur
+    ok('…and a visibility bound to a boolean per mode and blurs of both kinds are written and read back: no row',
+      vb.r.status === 0 && !!vb.rows && !vb.rows.length && vb.got.anatomy['group/trail'].visible === flag && JSON.stringify(vb.got.anatomy.root.shadow) === JSON.stringify({ layers: [{ type: 'BACKGROUND_BLUR', blur: 20 }] }),
+      JSON.stringify([vb.r.status, vb.rows, vb.got && [vb.got.anatomy['group/trail'], vb.got.anatomy['group/lead'].shadow, vb.got.anatomy.root.shadow], vb.r.stderr.slice(-600)]));
+    // and code whose modes do not hide it where the variable is false (a hand-written rule showing it there): the variable
+    // is not held, a row
+    const wrong = selfRead(centredGroupSpec(), ':root { --x: 0; }\n[data-responsive="s-768"] { --breakpoint-xl-l-m--display: initial !important; }\n', { snapTokens: snap, patch: (c) => { c.anatomy['group/trail'].visible = flag; } });
+    ok('…and one whose code shows it in a mode the variable hides it in is not read as bound: a row on visible',
+      wrong.r.status === 0 && !!wrong.rows && wrong.rows.some((x) => x.at === 'group/trail.visible') && !wrong.got.anatomy['group/trail'].visible, JSON.stringify([wrong.r.status, wrong.rows, wrong.r.stderr.slice(-400)]));
+    // roundTrip holds a blur beside the shadows in any order: code keeps none between the two properties
+    const { blursLast } = await import('./to-figma.mjs');
+    ok('…a blur listed before a shadow is held to the same layers listed shadows first', JSON.stringify(blursLast([{ type: 'BACKGROUND_BLUR' }, { type: 'LAYER_BLUR' }, { type: 'DROP_SHADOW' }]).map((l) => l.type)) === '["DROP_SHADOW","LAYER_BLUR","BACKGROUND_BLUR"]');
   }
 }
 // review of 2026-11-30: a placed instance its code draws as a contents host with two children, read by the whole walk
@@ -4387,4 +4410,25 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   }
 }
+// 2026-12-11 (S2 F26): a blur read back from its filter, as css.mjs writes it: blur() alone, at twice its length (Figma's
+// radius, which css.mjs halves); a layer blur from filter, a background blur from backdrop-filter
+{
+  // covers from-code: layer-blur
+  ok('a filter of one blur() is a layer blur at twice its length', JSON.stringify(blurLayers('blur(5px)', 'none')) === JSON.stringify([{ type: 'LAYER_BLUR', blur: 10 }]));
+  // covers from-code: background-blur
+  ok('a backdrop-filter of one blur() is a background blur at twice its length', JSON.stringify(blurLayers('none', 'blur(42.5px)')) === JSON.stringify([{ type: 'BACKGROUND_BLUR', blur: 85 }]));
+  ok('…a filter that is more than one blur() is no blur the design has', blurLayers('blur(5px) brightness(2)', null).length === 0 && blurLayers(undefined, '').length === 0);
+  // merged into the shadow as the contract says an effect with no style: after its shadows, its blur last
+  ok('…a blur joins the shadow read, or is the shadow alone', JSON.stringify(withBlurs({ layers: [{ type: 'DROP_SHADOW', x: 0 }] }, [{ type: 'LAYER_BLUR', blur: 4 }])) === JSON.stringify({ layers: [{ type: 'DROP_SHADOW', x: 0 }, { type: 'LAYER_BLUR', blur: 4 }] })
+    && JSON.stringify(withBlurs(undefined, [{ type: 'BACKGROUND_BLUR', blur: 8 }])) === JSON.stringify({ layers: [{ type: 'BACKGROUND_BLUR', blur: 8 }] }) && withBlurs('Elevation/raised', []) === 'Elevation/raised'); }
+// 2026-12-11 (S2 F26): a part's visibility read back from its display: the custom property its var() names is a boolean
+// variable's (to-code visibilityProperty, its name with -display) and, under each mode's attribute, the part computes none
+// exactly where the variable is false: then the part carries it as `visible`, as the design binds it
+{ const tokens = { collections: { '🌮 Responsive': { modes: ['XL - 1768+', 'S - 768'], defaultMode: 'XL - 1768+', values: { 'XL - 1768+': { '🌮 Breakpoint/XL+L+M': true, '🌮 Grid/Gutter': 16 }, 'S - 768': { '🌮 Breakpoint/XL+L+M': false, '🌮 Grid/Gutter': 8 } } } } };
+  const v = visibilityOf('var(--breakpoint-xl-l-m--display, flex)', tokens);
+  // covers from-code: var-boolean
+  ok('a display through a boolean variable\'s property names that variable and its modes', !!v && v.name === '🌮 Breakpoint/XL+L+M' && v.key === 'responsive' && JSON.stringify(v.modes) === JSON.stringify({ 'xl-1768': true, 's-768': false }), JSON.stringify(v));
+  ok('…a display that names no boolean variable, or none, names nothing', visibilityOf('var(--grid-gutter--display, flex)', tokens) === null && visibilityOf('flex', tokens) === null && visibilityOf(null, tokens) === null);
+  // covers from-code: var-boolean
+  ok('…held only where each mode computes none exactly where the variable is false', visibleAgrees(v, { 'xl-1768': 'flex', 's-768': 'none' }) && !visibleAgrees(v, { 'xl-1768': 'flex', 's-768': 'flex' }) && !visibleAgrees(v, { 'xl-1768': 'none', 's-768': 'none' }) && !visibleAgrees(v, { 'xl-1768': 'flex' })); }
 console.log(`${n}/${n} passed`);
