@@ -7,7 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
-- 2.77.0 (2026-12-11): §D 29 A run leaves nothing behind in a file it does not own, Checked by cloud-draw's productionFile.
+- 2.77.0 (2026-12-11): §D 29 A run leaves none of its kept data in a file it does not own, Checked by test-mcp (the screens cloud run clears what it kept, after success and failure).
 - 2.76.0 (2026-12-10): §D 13 Checked: a project's commits unpushed for an hour park themselves on origin's `wip/<host>` at a stop, and closing names another machine's parked work (report a842a9c4).
 - 2.75.0 (2026-12-10): §D 13 Checked and the Push row: a project's push to `wip/*` is not checked (storage; main still is, and a wip branch reaches it only by a checked push); closing says a main behind or diverged from origin, fetched every ten minutes (report 08622fea).
 - 2.74.0 (2026-12-10): §D 8: before its checkout and a stage's exit, a session runs `bin/status --due` and handles each report it lists; `bin/status --exit` refuses while any is due.

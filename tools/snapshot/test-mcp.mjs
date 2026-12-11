@@ -668,7 +668,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     const pages = [page('0:1', 'Onboarding', [ready, draft]), page('0:2', '-- Main screens', [done]), page('0:3', '---', [box('3:1', 'Old', 'FRAME', { devStatus: { type: 'READY_FOR_DEV' } })])];
     for (const pg of pages) for (const f of pg.children) { f.parent = pg; for (const c of f.children) c.parent = f; }
     const data = { snapshotFileId: 'fSTAMPED' };
-    return { root: { name: 'Screens file', children: pages, getSharedPluginData: (ns, k) => data[k] || '', setSharedPluginData: (ns, k, v) => { data[k] = v; }, findAllWithCriteria: () => [], setRelaunchData() {}, getRelaunchData: () => ({}) },
+    return { root: { name: 'Screens file', children: pages, getSharedPluginData: (ns, k) => data[k] || '', setSharedPluginData: (ns, k, v) => { if (v === '') delete data[k]; else data[k] = v; }, getSharedPluginDataKeys: () => Object.keys(data), findAllWithCriteria: () => [], setRelaunchData() {}, getRelaunchData: () => ({}) },
       fileKey: 'SCREENS', currentPage: pages[0], skipInvisibleInstanceChildren: false, loadAllPagesAsync: async () => {}, base64Encode: (b) => Buffer.from(b).toString('base64'),
       getNodeByIdAsync: async () => null, getStyleByIdAsync: async () => null, shown: 0, showUI() { this.shown++; }, closePlugin() {},
       variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null },
@@ -708,16 +708,20 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   // through the cloud (report 519a5f59): the names first, then the ready frames by id, two to a call; joined, the same
   // frames as one whole-file call returns, its _meta unmarked
   const cloudCalls = [];
+  // (what a run kept, seeded in the file: the clear must leave none of it)
+  fb.root.setSharedPluginData('toolkit.roundtrip', 'part abc', 'x'); fb.root.setSharedPluginData('toolkit.roundtrip', 'answer def', 'y');
   const viaCloud = await screensCloudRun(async (c, what) => { cloudCalls.push(what); return vm.runInContext(`(async function() {\n${c}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout })); }, { settings, check: (p) => (p.screens ? [] : ['no screens']), route: () => null });
   const ready = viaBridge.screens.filter((x) => x.devStatus).length;
   ok('screensCloudRun: the names, then the ready frames two to a call', cloudCalls[0] === 'the screens\' names' && cloudCalls.length === 2 + Math.ceil(ready / 2), JSON.stringify(cloudCalls));
   const bare = (p) => JSON.stringify(p.screens.map((x) => ({ ...x, image: x.image && x.image.data })));
   ok('…the same frames, drafts, sections and PNGs as one whole-file call', bare(viaCloud) === bare(viaBridge), `${bare(viaCloud).slice(0, 400)}\n${bare(viaBridge).slice(0, 400)}`);
   ok('…its _meta neither names nor scoped, the file\'s own', !viaCloud._meta.names && !viaCloud._meta.scoped && viaCloud._meta.fileKey === viaBridge._meta.fileKey && viaCloud._meta.plugin === viaBridge._meta.plugin);
-  ok('…and it ends by clearing what it kept in the screens file', cloudCalls[cloudCalls.length - 1] === 'clearing what the run kept', JSON.stringify(cloudCalls.slice(-2)));
+  const keptLeft = () => fb.root.getSharedPluginDataKeys('toolkit.roundtrip').filter((k) => k.startsWith('part ') || k.startsWith('answer '));
+  ok('…and it ends by clearing what it kept in the screens file: nothing of it left, the file\'s own stamp kept', cloudCalls[cloudCalls.length - 1] === 'clearing what the run kept' && keptLeft().length === 0 && fb.root.getSharedPluginData('toolkit.roundtrip', 'snapshotFileId') === 'fSTAMPED', JSON.stringify(keptLeft()));
   const failCalls = [];
+  fb.root.setSharedPluginData('toolkit.roundtrip', 'part ghi', 'z');
   const failed = await screensCloudRun(async (c, what) => { failCalls.push(what); if (what.startsWith('frames')) throw new Error('Figma answered 500'); return vm.runInContext(`(async function() {\n${c}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout })); }, { settings, check: () => [], route: () => null }).catch((e) => e.message);
-  ok('a screens snapshot through the cloud clears what it kept, even when it fails', /500/.test(failed) && failCalls[failCalls.length - 1] === 'clearing what the run kept', JSON.stringify(failCalls));
+  ok('a screens snapshot through the cloud clears what it kept, even when it fails', /500/.test(failed) && failCalls[failCalls.length - 1] === 'clearing what the run kept' && keptLeft().length === 0, JSON.stringify({ failCalls, left: keptLeft() }));
   const names = { _meta: { fileKey: 'S', names: true, unrecorded: ['a'] }, screens: [{ id: '1', page: 'P', frame: 'A', devStatus: { type: 'READY_FOR_DEV' } }, { id: '2', page: 'P', frame: 'B', devStatus: null }] };
   ok('joinScreens: a ready frame no call read refuses the snapshot', /was not read/.test((() => { try { joinScreens(names, []); return ''; } catch (e) { return e.message; } })()));
   ok('…and so does a frame a call did not find', /not found/.test((() => { try { joinScreens(names, [{ _meta: { notFound: ['1'] }, screens: [] }]); return ''; } catch (e) { return e.message; } })()));

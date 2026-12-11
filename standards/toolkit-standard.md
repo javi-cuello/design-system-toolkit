@@ -876,9 +876,9 @@ A piece that spends its appetite is split, parked or killed, never extended (the
 
 *Checked:* `tools/claude-hooks/test-gates.mjs` "a piece states its appetite before it starts", "a piece closes on one of four outcomes", "a stage ahead without an exit command is backlog", "a staged plan's head stays short", "history below a top-level heading is not the head"; "each stage says its goal and its measure"; "a card of five sections is a plan"; "a plan of stages says what success is for the whole"; `tools/claude-hooks/stages.mjs` "HEAD_LINES = 80". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — whether a spent appetite was split, parked or killed rather than extended, whether a front displaced another or went to the backlog, the go/kill/hold/recycle line at a stage's exit, each ruling's home before a plan closes, each stage's exit sweep before its exit, whether a piece's Measure is its stage's goal moved in plain words, and whether a status leads with where each goal stands.
 
-### 29 · A run leaves nothing behind in a file it does not own
+### 29 · A run leaves none of its kept data in a file it does not own
 
-A run writes into a project's own registered file (its library, screens or docs file) only what the person asked for. What it keeps there to run (its code's parts, its large answers) is cleared when the run ends, success or failure.
+A run writes into a project's own registered file (its library, screens or docs file) only what the person asked for. What it keeps there to run (its code's parts, its large answers) is cleared when the run ends, success or failure. Two records stay, each said: the file's claim (`to-figma-running`, `to-figma-beat`, `to-figma-step`), which names the run holding the file; and the library snapshot's temporary page after a failed read, kept for `collect` and named in its message.
 
 *Why:* a production file is the project's, read by its designers and its own gates. Data a run leaves there is invisible in the canvas, survives the run, and is found only by someone who knows to look for it.
 
