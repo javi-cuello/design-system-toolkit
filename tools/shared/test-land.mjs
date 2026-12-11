@@ -727,7 +727,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const os2 = await quiet(() => land(S2, undefined, { after: 'ov never' }));
   assert.doesNotMatch(os2.out, /worktree-ov-p.*touches/, os2.out);
   assert.match(os2.out, /worktree-ov-q, queued too, also touches ov\.txt/, os2.out);
-  // a branch not held is told how to land after the other
+  // overlaps() itself: against a branch not held, the line says how to land after it
   const T = wt('ov-t'); fs.writeFileSync(path.join(T, 'ov3.txt'), 't\n'); git(T, 'add', 'ov3.txt'); git(T, 'commit', '-qm', 'ov t');
   const { overlaps } = await import('./land.mjs');
   const said = overlaps(main, { branch: 'worktree-ov-t', sha: git(T, 'rev-parse', 'HEAD') }, [{ branch: 'worktree-ov-s', sha: git(S2, 'rev-parse', 'HEAD') }]);
