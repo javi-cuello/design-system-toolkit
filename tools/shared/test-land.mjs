@@ -713,5 +713,16 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   o = await quiet(() => land(V, undefined, { after: 'deadbeef12' })); assert.equal(o.code, 2, o.out);
   assert.match(o.out, /no commit deadbeef12 here/, o.out); }
 
+// (ov) a branch queued while another queued one touches the same file is told which, and how to order the two
+// (report c75df6a7)
+{ const P = wt('ov-p'), Q = wt('ov-q');
+  fs.writeFileSync(path.join(P, 'ov.txt'), 'p\n'); git(P, 'add', 'ov.txt'); git(P, 'commit', '-qm', 'ov p');
+  let o = await quiet(() => land(P, undefined, { after: 'ov never' })); assert.equal(o.code, 1, o.out);
+  fs.writeFileSync(path.join(Q, 'ov.txt'), 'q\n'); git(Q, 'add', 'ov.txt'); git(Q, 'commit', '-qm', 'ov q');
+  fs.writeFileSync(path.join(Q, 'ov2.txt'), 'q\n'); git(Q, 'add', 'ov2.txt'); git(Q, 'commit', '-qm', 'ov q2');
+  o = await quiet(() => land(Q, undefined, { after: 'ov never' })); assert.equal(o.code, 1, o.out);
+  assert.match(o.out, /worktree-ov-p, queued too, touches ov\.txt: where the two conflict the later is dropped to rebase; to land after it, bin\/land --after [0-9a-f]{10}/, o.out);
+  assert.doesNotMatch(o.out, /ov2\.txt/, o.out); }
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

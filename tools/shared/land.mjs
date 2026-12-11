@@ -625,6 +625,19 @@ export function afterMet(main, after, since = 0) {
   const subjects = tryGit(main, 'log', 'origin/main', '--format=%s', ...(since ? [`--since=@${Math.floor(since / 1000)}`] : ['-n', '400']));
   return subjects.ok && subjects.out.split('\n').some((l) => l.startsWith(after));
 }
+/* Each other queued branch whose new commits touch a file this one's do, said with the files and the way to order the
+   two (report c75df6a7: two sessions' branches on one file rebased three times each at land, each learning of the other
+   only from the conflict). A batch replays them in queue order; where they conflict the later is dropped to rebase. */
+export function overlaps(main, me, q) {
+  const files = (sha) => new Set((fresh(main, sha) || []).flatMap((c) => tryGit(main, 'diff-tree', '--no-commit-id', '--name-only', '-r', c).out.split('\n').filter(Boolean)));
+  const mine = files(me.sha), out = [];
+  for (const x of q) {
+    if (x.branch === me.branch) continue;
+    const both = [...files(x.sha)].filter((f) => mine.has(f));
+    if (both.length) out.push(`${x.branch}, queued too, touches ${both.slice(0, 3).join(', ')}${both.length > 3 ? ` and ${both.length - 3} more` : ''}: where the two conflict the later is dropped to rebase; to land after it, bin/land --after ${x.sha.slice(0, 10)}`);
+  }
+  return out;
+}
 /* The batch with each held branch whose commit one of its branches carries (a sha in its history past origin/main, or a
    subject starting so among those commits), each placed after the batch so it replays after that commit; again until
    none joins (a branch held on a held one). Said per branch. */
@@ -696,6 +709,7 @@ export async function land(from, target, { again = false, after = null } = {}) {
   const at = Date.now();
   writeJSON(qfile(main, branch), { branch, sha, at, ...(after && { after }) });
   say(`${branch} queued at ${sha.slice(0, 8)}${after ? `, held back until ${after} is on origin/main` : ''}`);
+  for (const o of overlaps(main, { branch, sha }, queued(main))) say(o);
   // (waited for here, no lock taken; this run gone, the queue holds it back, and the batch carrying the commit lands it)
   for (const t0 = Date.now(); after && !afterMet(main, after, at);) {
     if (Date.now() - t0 > AFTER_MAX) { say(`${after} not on origin/main in ${Math.round(AFTER_MAX / 60000)} min: ${branch} stays queued: it rides with a batch that carries it, or lands with the first land after that commit is on main, mid-split`); return 1; }
