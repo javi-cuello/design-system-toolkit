@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.37] - 2026-12-11
+### Changed
+- The code it shares with the snapshot plugin (0.130.8) is regenerated: a variable a file holds in several imports of its library is read from the copy imported last.
+
 ## [0.25.36] - 2026-12-11
 ### Changed
 - The code it shares with the snapshot plugin (0.130.7) is regenerated: an instance not built yet is built before the walk of what the components bind reads its layers.

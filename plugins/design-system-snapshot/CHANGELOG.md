@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.130.8] - 2026-12-11
+### Fixed
+- A library imported into a file more than once (a copy of its collection per import under one key, and two of one variable in one copy's list) reads each variable from the copy imported last, by its id's `<session>:<counter>`, whatever order the walk and Figma's lists meet them in; an alias into such a variable reads the same copy, so a colour and the base colour it names agree. Two reads of Atlassian's file stored one border's blue as 14 and as 40, and Neutral300A disagreed with the alias naming it. Report a0a51fe4.
+
 ## [0.130.7] - 2026-12-11
 ### Fixed
 - The walk of what the components bind builds an instance Figma has not built yet (no children handed over while skipInvisibleInstanceChildren is on) as the component walk does (kidsOf), so a variable bound only inside it is reached. Through Figma's cloud a nested favicon held the only binding of Atlassian's remote collection "Design tokens", and the tokens lacked the collection the walk named (graded BREAKING against a Desktop read, which had the instance built). Report 7ab5305e.

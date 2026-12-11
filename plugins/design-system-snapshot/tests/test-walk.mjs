@@ -965,6 +965,50 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a variable a component binds that its remote collection's list leaves out is read with its collection, in every mode, the collection counted by what is read", tn && tn.remote === true && tn.values.XL["Min width"] === 1200 && tn.values.S["Min width"] === 320 && tn.keys["Min width"] === "kvn" && tn.hidden.join() === "Min width" && t._meta.collectionCounts["Top navigation"] === 1, JSON.stringify(tn));
 }
 
+// 0.130.8: a library imported more than once leaves a copy of its collection per import under one key, and a copy's list
+// can hold two of one variable; a read took whichever the walk and the list met first, so two reads of one file stored
+// one colour's blue as 14 and as 40 (Atlassian, report a0a51fe4). The copy imported last is read, whatever the order.
+{
+  const read = async (flip) => {
+    const col = (id, name, modes, variableIds) => ({ id, key: id.split(":")[1].split("/")[0], name, remote: true, modes, defaultModeId: modes[0].modeId, variableIds, isExtension: false });
+    const v = (id, name, c, values) => ({ id, name, key: id.split(":")[1].split("/")[0], scopes: [], remote: true, variableCollectionId: c.id, valuesByMode: values });
+    const a = (id) => ({ type: "VARIABLE_ALIAS", id });
+    // the base colours: one copy whose list holds Neutral300A twice, the later import's 14 and the earlier's 40
+    const base = col("VariableCollectionId:kbase/2242:140", "Base color", [{ name: "Value", modeId: "b:0" }], []);
+    // the colour collection in two imports: the old aliases the old Neutral300A, the new the new one; mode ids differ
+    const oldC = col("VariableCollectionId:kcol/16382:711", "Color", [{ name: "Light", modeId: "o:0" }, { name: "Dark", modeId: "o:1" }], []);
+    const newC = col("VariableCollectionId:kcol/27745:431", "Color", [{ name: "Light", modeId: "n:0" }, { name: "Dark", modeId: "n:1" }], []);
+    // (an earlier import under another name, with a mode the later one lacks: that mode keeps its own value)
+    const helper = col("VariableCollectionId:kcol/10000:1", "Helper", [{ name: "link", modeId: "h:0" }], []);
+    const vars = {};
+    const put = (x, c) => { vars[x.id] = x; c.variableIds.push(x.id); };
+    put(Object.assign(v("VariableID:kn300/2242:47", "Neutral300A", base, { "b:0": 40 }), { description: "old", hiddenFromPublishing: true }), base);
+    put(Object.assign(v("VariableID:kn300/3315:0", "Neutral300A", base, { "b:0": 14 }), { description: "new", hiddenFromPublishing: true }), base);
+    put(v("VariableID:kborder/16382:635", "border/default", oldC, { "o:0": a("VariableID:kn300/2242:47"), "o:1": 1 }), oldC);
+    put(v("VariableID:kborder/30077:3", "border/default", newC, { "n:0": a("VariableID:kn300/3315:0"), "n:1": 2 }), newC);
+    put(v("VariableID:kold/16382:640", "only/old", oldC, { "o:0": 5, "o:1": 6 }), oldC);
+    put(v("VariableID:kborder/10000:2", "border/default", helper, { "h:0": 7 }), helper);
+    if (flip) { base.variableIds.reverse(); for (const c of [oldC, newC]) c.variableIds.reverse(); }
+    const bind = (name, id) => ({ type: "COMPONENT", name, parent: null, boundVariables: { fills: [a(id)] }, findAll: () => [] });
+    const comps = [bind("Old", "VariableID:kborder/16382:635"), bind("New", "VariableID:kborder/30077:3"), bind("Swatch", "VariableID:kn300/2242:47"), bind("Icon", "VariableID:kborder/10000:2")];
+    if (flip) comps.reverse();
+    const cols = Object.fromEntries([base, oldC, newC, helper].map((c) => [c.id, c]));
+    const page = { type: "PAGE", name: "Page", children: comps, findAll: () => comps, findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? comps : []) };
+    const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
+      variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => cols[id] || null },
+      getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    const t = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
+    return t.collections;
+  };
+  const one = await read(false), two = await read(true);
+  const strip = (c) => JSON.stringify(c, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x));
+  ok("a collection a file holds in two imports, and a variable one copy lists twice, read in either walk and list order, store the same values", strip(one) === strip(two), strip(one) + "\n" + strip(two));
+  ok("…the copy imported last, by its id: the colour's alias and the variable it names both read 14, in that copy's modes", one.Color && one.Color.values.Light["border/default"] === 14 && one["Base color"].values.Value.Neutral300A === 14 && one.Color.values.Dark["border/default"] === 2 && one.Color.alias.Light["border/default"] === "Neutral300A", strip(one));
+  ok("…its description and hidden mark from that copy too, the name listed twice stored once", one["Base color"].descriptions.Neutral300A === "new" && one["Base color"].hidden.join() === "Neutral300A", strip(one));
+  ok("…a mode the later copy lacks keeps the earlier copy's own value, not the later one's default", one.Helper && one.Helper.values.link["border/default"] === 7, strip(one));
+  ok("…and a name only the earlier import holds is still kept, from it", one.Color.values.Light["only/old"] === 5 && one.Color.values.Dark["only/old"] === 6, strip(one));
+}
+
 // 0.93.1: a remote text style whose family the file lacks is still recorded: its font reads mixed off the style and
 // off getRangeFontName, and the text's first segment names it
 {

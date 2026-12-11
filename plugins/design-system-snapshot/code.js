@@ -1,4 +1,4 @@
-// Design system snapshot — v0.130.7 · plugin-standard v1.1.0
+// Design system snapshot — v0.130.8 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -381,6 +381,19 @@ async function variable(id) {
   if (got === MISSED) { gaveUp(id, 'variable', skip); missed.add(id); return (varCache[id] = null); }
   return (varCache[id] = got);
 }
+/* A library imported into a file more than once leaves a copy of its collection per import, and of each variable in it,
+   under one key, each copy holding its own import's values; one copy's list can even hold two of one variable. Atlassian's
+   file holds four copies of its colour collection, and its Neutral300A both as `…/2242:47` (blue 40) and `…/3315:0`
+   (blue 14). A read took whichever it met first, by walk and list order, and two reads of one file stored 14 and 40.
+   One rule picks the copy now: the one imported last, by its id's `<session>:<counter>`, numbers a file only counts up,
+   so the closest to what the library publishes now (Figma's list of a library's collections lists none of a community
+   file's, and names no values). `importedAt` is null for an id not of that shape: no order is read into it. */
+/** @param {unknown} id */
+const importedAt = (id) => { const m = /\/(\d+):(\d+)$/.exec(String(id)); return m ? [+m[1], +m[2]] : null; };
+/** Whether `a` was imported after `b`. @param {unknown} a @param {unknown} b */
+const later = (a, b) => { const x = importedAt(a), y = importedAt(b); return !!x && (!y || x[0] > y[0] || (x[0] === y[0] && x[1] > y[1])); };
+/** A remote variable id's key (`VariableID:<key>/<session>:<counter>`), or null. @param {unknown} id */
+const keyOfId = (id) => { const m = /^VariableID:([^/]+)\/\d+:\d+$/.exec(String(id)); return m ? m[1] : null; };
 /** @param {unknown} id */
 async function styleName(id) {
   if (!id || typeof id !== 'string') return null;
@@ -890,6 +903,7 @@ async function collectTokens() {
     /** @type {Record<string, Record<string, string>>} */ const codeSyntax = {};
     /** @type {Record<string, string>} */ const described = {};
     /** @type {string[]} */ const hidden = [];
+    /** @type {Map<string, string>} each name written, by the variable it was read from */ const wrote = new Map();
     for (const id of [...collection.variableIds, ...unlisted]) {
       if (only && !only.has(id)) continue;
       const v = await variable(id);
@@ -900,23 +914,38 @@ async function collectTokens() {
       // modes and not one value. Figma resolves the extension's values,
       // overrides and inherited alike, through this call.
       const own = collection.isExtension ? await v.valuesByModeForCollectionAsync(collection) : v.valuesByMode;
+      // (a variable another import of its library also holds: read whole from the copy imported last, its mode matched
+      // by id, else by name whatever its case; a mode only this copy has keeps this copy's value, since the later copy's
+      // default wrote one value into every mode (Atlassian's icon helper: link, selected and disabled all one grey). Stored
+      // under this copy's name, which a binding records, and once where this list holds it twice. An extension's own
+      // values stay its own: only its aliases follow the rule)
+      const src = collection.isExtension ? v : await newest(v);
+      if (wrote.get(v.name) === src.id) continue;
+      wrote.set(v.name, src.id);
       // A tier hidden from publishing is a decision about who may use it; the
       // token export marks it, and lost it when it read the snapshot.
-      if (v.hiddenFromPublishing) hidden.push(v.name);
+      if (src.hiddenFromPublishing && !hidden.includes(v.name)) hidden.push(v.name);
       // What the variable is for, in the designer's words. The doc generator
       // reads OKLCH sources from here and a docs site reads the role; neither
       // could while the snapshot left it behind and they walked the file live.
-      if (v.description) described[v.name] = v.description;
+      if (src.description) described[v.name] = src.description;
       // its key: what another file imports it by (tools/component-contract/to-figma.mjs binds a drawing to it)
       keys[v.name] = v.key;
-      scopes[v.name] = [...v.scopes];
-      if (v.codeSyntax && Object.keys(v.codeSyntax).length) codeSyntax[v.name] = { ...v.codeSyntax };
+      scopes[v.name] = [...src.scopes];
+      if (src.codeSyntax && Object.keys(src.codeSyntax).length) codeSyntax[v.name] = { ...src.codeSyntax };
       /** @type {VariableValue | undefined} */
       let raw = own[mode.modeId];
+      if (src !== v) {
+        const sc = await collectionOf(src.variableCollectionId);
+        const sm = sc && (sc.modes.find((m) => m.modeId === mode.modeId) || sc.modes.find((m) => m.name.toLowerCase() === mode.name.toLowerCase()));
+        if (sm) raw = src.valuesByMode[sm.modeId];
+      }
       let ref = null;
-      // follow aliases to the value, remembering the first hop's name
+      // follow aliases to the value, remembering the first hop's name (each hop by the same rule: an alias into another
+      // import's copy reads the copy imported last, so it says what that variable's own entry says)
       while (raw && typeof raw === 'object' && 'type' in raw && raw.type === 'VARIABLE_ALIAS') {
-        const target = await variable(raw.id);
+        const hop = await variable(raw.id);
+        const target = hop && await newest(hop);
         if (!target) break;
         if (!ref) ref = target.name;
         const tc = await figma.variables.getVariableCollectionByIdAsync(target.variableCollectionId);
@@ -976,6 +1005,37 @@ async function collectTokens() {
   // `<name> (remote)`: the local's modes, values and build stay as they were, and a reader looking a variable up finds
   // the remote's by its own name. Only the variables the components bind: the rest of a collection a local one's name
   // shadowed repeats names other collections hold, and the build prefixes a name two collections hold, renaming tokens)
+  // (the copies of one library's collection under one name, the one imported last first, so the first-held rule below
+  // keeps its names and modes whichever the walk met first; different libraries' collections keep the order bound)
+  for (const [name, cs] of others) {
+    const byKey = new Map(); for (const c of cs) byKey.set(c.key, [...(byKey.get(c.key) || []), c]);
+    others.set(name, [...byKey.values()].flatMap((g) => g.sort((a, b) => (later(a.id, b.id) ? -1 : later(b.id, a.id) ? 1 : 0))));
+  }
+  // (each remote variable key's id imported last, among the variables the components bind and every copy's list: fixed
+  // before any value is read, so no read's order adds to it; `newest` adds the variable's own collection's list. A copy
+  // neither bound nor listed by a bound copy, one reached only through an alias, is known by its own list alone: still
+  // one answer per read, though not the file's last import where an unbound earlier copy is the only one aliased)
+  /** @param {Map<string, string>} into @param {Iterable<string>} list */
+  const note = (into, list) => { for (const id of list) { const k = keyOfId(id); if (k && (!into.has(k) || later(id, into.get(k)))) into.set(k, id); } return into; };
+  const lastOf = note(new Map(), ids);
+  for (const cs of others.values()) for (const c of cs) note(lastOf, c.variableIds);
+  // (each list indexed once, and each variable answered once: a scan of its list per variable, mode and hop took 5 s on
+  // one collection of 5 000, reviewed)
+  /** @type {Map<string, Map<string, string>>} */ const listOf = new Map();
+  /** @type {Map<string, any>} */ const newer = new Map();
+  /** A remote variable as the copy of its library imported last holds it; a local one, or one no later copy is known of, as it is. @param {any} v */
+  async function newest(v) {
+    const k = v && v.remote ? keyOfId(v.id) : null;
+    if (!k) return v;
+    if (newer.has(v.id)) return newer.get(v.id);
+    if (!listOf.has(v.variableCollectionId)) { const c = await collectionOf(v.variableCollectionId); listOf.set(v.variableCollectionId, note(new Map(), (c && c.variableIds) || [])); }
+    const mine = /** @type {Map<string, string>} */ (listOf.get(v.variableCollectionId)).get(k), all = lastOf.get(k);
+    const best = [mine, all].reduce((b, i) => (i && later(i, b) ? i : b), v.id);
+    const got = best === v.id ? v : await variable(best);
+    const out = got && got.key === v.key ? got : v;
+    newer.set(v.id, out);
+    return out;
+  }
     /** @type {[string, any, any[]][]} */
   const todo = [...collections.map((c) => /** @type {[string, any, any[]]} */ ([c.name, c, []])), ...[...others].map(([n, cs]) => /** @type {[string, any, any[]]} */ ([entryName(cs[0], here), cs[0], cs.slice(1)]))];
   for (const [key, c, rest] of todo) {
@@ -1200,7 +1260,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.130.7';
+const VERSION = '0.130.8';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
