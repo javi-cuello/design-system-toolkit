@@ -1,4 +1,4 @@
-// Design system snapshot — v0.130.8 · plugin-standard v1.1.0
+// Design system snapshot — v0.130.9 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1260,7 +1260,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.130.8';
+const VERSION = '0.130.9';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1893,6 +1893,11 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // tells a snapshot taken before it apart by that mark alone.
     let foreign = false;
     try { foreign = !!(mc && mc.remote); } catch (e) { const name = (owner || n).name; if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: message(e) }); }
+    // (not in a reading of a drawing, WHOLE_AT given: drawn into another file than the library, every one of the library's
+    // own components is a remote main there, and the library's walk, whose mains were its own, opened none of them; one it
+    // did open, another library's, WHOLE_AT names and asLibrary opens. A library's chevron icon read bare in its own walk
+    // and with its glyph in the drawing, four components of one library, 2026-12-11)
+    if (wholeAt) foreign = false;
     // An instance the library recorded the layers of, where a reader says so (WHOLE_AT) and this reading does not for
     // want of an override: the library's holds one a drawing never made (a same-value one Figma still lists), and its
     // layers read as none on the drawn side alone (a menu's list items and a form's checkboxes, 2026-12-09)

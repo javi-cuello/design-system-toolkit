@@ -4322,7 +4322,8 @@ export function storeContext(where, { mains, walkVersion }) {
 export function wholeAtOf(snap, drawn = null) {
   const out = {};
   if (!snap) return out;
-  let spec; try { spec = req('../snapshot/spec.cjs').resolve(structuredClone(snap)); } catch { return out; }
+  // (null where a stored one cannot be resolved: given, even empty, the walk opens another file's main only where it names one)
+  let spec; try { spec = req('../snapshot/spec.cjs').resolve(structuredClone(snap)); } catch { return null; }
   const base = !('set' in snap) && drawn && snap.default && snap.default.name;
   const named = (k) => (base && (k === base || k.startsWith(`${base}, `)) ? drawn + k.slice(base.length) : k);
   for (const v of spec.variants || []) {
@@ -4638,7 +4639,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       }
       // (where the library recorded an instance's layers, wholeAtOf: the drawing's read alike)
       let stored = null; try { stored = JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, 'figma.json'), 'utf8')); } catch { /* none stored: the walk as before */ }
-      const wholeAt = wholeAtOf(stored, p.name);
+      // (null where none is stored: given at all, even empty, the walk opens another file's main only where it names one,
+      // code.js 0.130.9, so both routes give it alike, the bridge as REST)
+      const wholeAt = stored ? wholeAtOf(stored, p.name) : null;
       // (where the drawing sets modes, the versions of each collection the library's own component sets them on, found in
       // this file (none in another): its walk names a drawn mode by them, modeCopiesCode)
       const copies = JSON.stringify(p).includes('"modes":{') ? modeCopiesCode(p.name) : '';
@@ -4646,7 +4649,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const viaFigma = async () => {
         const id = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
-        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${Object.keys(wholeAt).length ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}${copies}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
+        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${wholeAt ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}${copies}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
       };
       const { readDrawn, readOverRest } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;

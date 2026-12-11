@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.130.9] - 2026-12-11
+### Fixed
+- A reading of a drawing (WHOLE_AT given) opens an instance whose main is remote only where the library recorded that instance's layers. Drawn into another file than the library, every one of the library's own components is a remote main there, and the library's own walk, whose mains were its own, opened none of them: a library's chevron icon read bare in the library and with its glyph in the drawing, four components of one library flipped once its library of record moved to a copy (2026-12-11). Another library's main, which the library's walk opened, WHOLE_AT names, and it is opened as before.
+
 ## [0.130.8] - 2026-12-11
 ### Fixed
 - A library imported into a file more than once (a copy of its collection per import under one key, and two of one variable in one copy's list) reads each variable from the copy imported last, by its id's `<session>:<counter>`, whatever order the walk and Figma's lists meet them in; an alias into such a variable reads the same copy, so a colour and the base colour it names agree. Two reads of Atlassian's file stored one border's blue as 14 and as 40, and Neutral300A disagreed with the alias naming it. Report a0a51fe4.

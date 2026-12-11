@@ -371,5 +371,14 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   ok('readAnswer: looks spaced 5, 10, 20, 30 s, a 429 waited and looked again', got && got.a === 1 && naps.join() === '5000,10000,20000,30000', naps);
   let other = null; try { await readAnswer('F', 't', { run: 'r', n: 1 }, { sleep: async () => {}, read: async () => { throw Object.assign(new Error('Figma answered 403'), { status: 403 }); } }); } catch (e) { other = e.message; }
   ok('…any other failure thrown at once', other === 'Figma answered 403', other);
+  // (2026-12-11: Figma answered 500 "Error retrieving file, please try again later" reading a drawing's kept answer, and the
+  // component was lost; a 5xx is Figma's own failure, looked again inside the window as a 429 is)
+  let fives = 0; const five = await readAnswer('F', 't', { run: 'r', n: 1 }, { sleep: async () => {}, read: async () => { if (++fives < 3) throw Object.assign(new Error('Figma answered 500'), { status: 500 }); return { entries: { 'answer r 0': '{"b":2}' } }; } });
+  ok('readAnswer: a 5xx is looked again inside the window, as a 429 is', five && five.b === 2 && fives === 3, fives);
+  let nope = null; try { await readAnswer('F', 't', { run: 'r', n: 1 }, { sleep: async () => {}, read: async () => { throw Object.assign(new Error('Figma answered 501'), { status: 501 }); } }); } catch (e) { nope = e.message; }
+  ok('…but a 501, not implemented, is thrown at once', nope === 'Figma answered 501', nope);
+  const { readRoot } = await import('./cloud-draw.mjs');
+  let st = null; try { await readRoot('F', 't', { fetch: async () => ({ ok: false, status: 500, text: async () => '{"status":500,"err":"Error retrieving file, please try again later"}' }), sleep: async () => {} }); } catch (e) { st = e.status; }
+  ok('readRoot: a refusal carries its status, for the caller to tell a 5xx from a 4xx', st === 500, st);
 }
 console.log(`${passed}/${passed} passed`);

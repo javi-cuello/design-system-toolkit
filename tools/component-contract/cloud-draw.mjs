@@ -219,7 +219,7 @@ export function heldTo(s, calls, fileKey) {
 /* The file's root shared plugin data under NS, over REST: { parts: Set of hashes, answers: { key: text } }. */
 export async function readRoot(fileKey, token, { fetch: send = globalThis.fetch, sleep } = {}) {
   const r = await limited(() => send(`https://api.figma.com/v1/files/${fileKey}?depth=1&plugin_data=shared`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }), { what: `${fileKey}'s kept parts`, sleep });
-  if (!r.ok) throw new Error(`Figma answered ${r.status} reading ${fileKey}: ${(await r.text()).slice(0, 200)}`);
+  if (!r.ok) throw Object.assign(new Error(`Figma answered ${r.status} reading ${fileKey}: ${(await r.text()).slice(0, 200)}`), { status: r.status });
   const d = ((await r.json()).document || {}).sharedPluginData || {}, mine = d[NS] || {};
   return { parts: new Set(Object.keys(mine).filter((k) => k.startsWith('part ') && mine[k]).map((k) => k.slice(5))), entries: mine };
 }
@@ -231,7 +231,9 @@ export async function readRoot(fileKey, token, { fetch: send = globalThis.fetch,
 export async function readAnswer(fileKey, token, { run, n }, { within = 300000, every = 5000, most = 30000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), read = readRoot } = {}) {
   for (const end = Date.now() + within; ; every = Math.min(every * 2, most)) {
     let entries = null;
-    try { ({ entries } = await read(fileKey, token)); } catch (e) { if (e.status !== 429 || Date.now() >= end) throw e; await sleep(every); continue; }
+    // (a 5xx is Figma's own failure, "please try again later" in its words, looked again as a 429 is; any other 4xx thrown at
+    // once. developers.figma.com/docs/rest-api/errors: 500 is an internal server error. 2026-12-11: a 500 lost a component)
+    try { ({ entries } = await read(fileKey, token)); } catch (e) { if (!(e.status === 429 || (e.status >= 500 && e.status !== 501)) || Date.now() >= end) throw e; await sleep(every); continue; }
     const got = Array.from({ length: n }, (_, i) => entries[`answer ${run} ${i}`]);
     if (got.every(Boolean)) return JSON.parse(got.join(''));
     if (Date.now() >= end) throw new Error(`the answer of ${run} was not readable over REST in ${Math.round(within / 1000)} s`);

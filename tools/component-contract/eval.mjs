@@ -1243,8 +1243,10 @@ export function checkOutcome(was, now, legs) {
 // worked; its sameSet and setAsideSet stay, so a flip in it is named as one on the panel is: roundFlips)
 /* The Figma round a draw is held to: the last line of the leg and set (null, the panel; 'held-out') whose commit is on
    origin/main (onMain), so a round drawn from a branch or a trial copy is never the base, nor a draw of part of the set
-   (`partial`), nor a line whose own flips were not judged (`unjudged`). lines → line or null. */
-export const figmaBase = (lines, set, onMain) => [...lines].reverse().find((l) => l.leg === 'figma' && !l.partial && !l.unjudged && (l.set || null) === (set || null) && l.commit && onMain(l.commit)) || null;
+   (`partial`), nor a line whose own flips were not judged (`unjudged`), nor a report's line holding stale readings (`stale`,
+   no `at`: a stale reading is in no set, so its component's flip went unnamed; and a draw held to it named none of a panel's five flips,
+   2026-12-11). lines → line or null. */
+export const figmaBase = (lines, set, onMain) => [...lines].reverse().find((l) => l.leg === 'figma' && !l.partial && !l.unjudged && !(l.stale > 0 && !l.at) && (l.set || null) === (set || null) && l.commit && onMain(l.commit)) || null;
 /* What a draw lost against its base: each component the same, or the same with what the library holds back set aside,
    there and neither now (sameSet, setAsideSet), but one a Figma-shape trailer since the base names (`excused`,
    <library>/<component>) and one not drawn this round (`drawn`, a Set; a timeout or a refusal keeps its last reading,
@@ -1526,16 +1528,33 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   // the components that place it: a modal drawn first placed its dialog as it was before this run
   const unpublished = (c) => hiddenFromPublishing(c.component);
   const all = contracts(where);
-  const order = [...all].sort((a, b) => unpublished(b.contract) - unpublished(a.contract));
+  const lib = Object.fromEntries(all.filter((x) => x.contract).map(({ folder, contract }) => [contract.component, { ...contract, folder }]));
+  // (and a hidden one before each hidden one that places it: each is placed from the drawing before it, a _Pip in a _Dot)
+  const depth = new Map(), deep = (f, seen = new Set()) => { if (depth.has(f)) return depth.get(f); if (seen.has(f)) return 0; seen.add(f); const d = Math.max(0, ...[...closureOf(lib, [f])].filter((g) => g !== f).map((g) => 1 + deep(g, seen))); depth.set(f, d); return d; };
+  const order = [...all].sort((a, b) => unpublished(b.contract) - unpublished(a.contract) || (unpublished(a.contract) && unpublished(b.contract) ? deep(a.folder) - deep(b.folder) : 0));
+  // (a run of some components, --panel or --held-out, draws first the hidden ones they place, transitively: no other file
+  // can import one, https://help.figma.com/hc/en-us/articles/360039238193, so it is placed from its own drawing here, and a
+  // panel run that drew none placed a 24 px frame where a library's _Label stood, 2026-12-11)
+  // (on the first pass only: the retry of what went unanswered draws its own, the hidden ones drawn already. Never kept
+  // unchanged: a drawing of one made in the library's own file sits on another page, Round trip · _Label, which no
+  // drawing in another file finds)
+  // (reached through an asked or a hidden one alone: a published one between, a Button holding a _Label, is placed from the
+  // library with its insides, and its hidden part is never placed from here)
+  const isHidden = (f) => all.some((x) => x.folder === f && x.contract && unpublished(x.contract));
+  // (the closure over the asked and hidden ones alone, so it never passes through a published one; site.mjs's closureOf is
+  // the browser read's own code, left as it is)
+  const passable = Object.fromEntries(Object.entries(lib).filter(([, c]) => only.includes(c.folder) || isHidden(c.folder)));
+  const placedHidden = new Set(only.length && retry ? [...closureOf(passable, only)].filter((f) => !only.includes(f) && isHidden(f)) : []);
+  if (placedHidden.size) only = [...only, ...placedHidden];
   // what each drawing is drawn from, taken as the run starts: a reading taken from other ones reads stale (measure)
   const from = figmaInputs(where, only, settings, undefined, { into });
   const taken = readTaken(where.projectDir).figma || {}, drawnAt = readTimes(where.projectDir).figma || {};
-  const lib = Object.fromEntries(all.filter((x) => x.contract).map(({ folder, contract }) => [contract.component, { ...contract, folder }]));
   const reading = (folder) => path.join(dir, `${folder}.roundtrip.json`);
   const asked = order.filter(({ folder }) => !only.length || only.includes(folder));
   // which are kept, decided for all before any is drawn: one whose own drawing is unchanged, until a component it places
   // is drawn again, whichever comes first in the order (to a fixed point)
   const kept = new Set(!keepUnchanged ? [] : asked.filter(({ folder, contract }) => {
+    if (placedHidden.has(folder)) return false;
     const t = taken[folder];
     let back = null; try { back = JSON.parse(fs.readFileSync(reading(folder), 'utf8')); } catch { /* none */ }
     // (one that kept its walked drawing by what it would draw and the walk alone: the rest is measured at each report)
@@ -2728,7 +2747,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (what the cloud's turns cost, for the run: its line, per component drawn)
     if (broker) {
       const x = await broker.spent();
-      if (x) console.log(`cloud: ${x.turns} turn(s) in ${Math.round((Date.now() - t0) / 1000)} s, $${x.cost.toFixed(4)}${argv.length ? `, $${(x.cost / argv.length).toFixed(4)} and ${Math.round((Date.now() - t0) / 1000 / argv.length)} s a component` : ''}`);
+      if (x) console.log(`cloud: ${x.turns} turn(s) in ${Math.round((Date.now() - t0) / 1000)} s, $${x.cost.toFixed(4)}${drawnNow.size ? `, $${(x.cost / drawnNow.size).toFixed(4)} and ${Math.round((Date.now() - t0) / 1000 / drawnNow.size)} s a component` : ''}`);
       broker.stop();
     }
     // the leg's count as the run leaves it, a ledger line with the toolkit's commit (figmaRoundLines), so a fall between two

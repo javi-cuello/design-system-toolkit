@@ -1464,6 +1464,15 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("an instance of another library's component is walked inside, with no override", Array.isArray(far.children) && far.children[0].name === "Icon" && !("overrides" in far), JSON.stringify(far));
   ok("…one of this library's own, no override, walks nothing (its own snapshot holds the main)", !("children" in near), JSON.stringify(near));
   ok("…and the one walked for that alone is marked foreign, so the store tells an earlier snapshot apart by it", far.foreign === true && !("foreign" in near));
+  // 0.130.9: a drawing places the library's own components as remote mains (it is drawn into another file than the
+  // library), so a reading of a drawing (WHOLE_AT given) opens one for being remote only where the library recorded its
+  // layers: a library's chevron icon, bare in its own walk, read with its glyph in the drawing (four components, 2026-12-11)
+  readAs("Flag", {});
+  const drawnBare = await walk(inst(true), 1);
+  readAs("Flag", { Flag: "" });
+  const drawnOpen = await walk(inst(true), 1);
+  readAs("", null);
+  ok("…in a reading of a drawing, another file's main is opened only where the library recorded its layers", !("children" in drawnBare) && Array.isArray(drawnOpen.children), JSON.stringify([drawnBare, drawnOpen]));
   // (bounded: past the run's budget of layers walked for that alone one is left bare and said, never cut silently; and a
   // main whose remote flag Figma will not read is said too)
   const small = vm.runInContext(src.replace("const FOREIGN_BUDGET = 50000;", "const FOREIGN_BUDGET = 2;") + "\n;({ walk, said: () => unreadable })", vm.createContext({ figma, console, setTimeout, clearTimeout }));

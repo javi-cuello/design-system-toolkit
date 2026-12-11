@@ -1319,6 +1319,10 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const o = roundFlips(now, rounds[0].sameSet && { leg: 'figma', commit: 'oldline', same: 3 }, { rowsOf });
   ok('roundFlips: a base with no sets (written before them) says it cannot name a flip, once, and fails nothing',
     !o.flipped.length && o.said.length === 1 && /recorded no sets, so it cannot name a flip/.test(o.said[0]) && !roundFlips(now, null).flipped.length, o);
+  // (a report's line in which every reading was stale names nothing the same: held to it, a draw named none of a panel's
+  // five flips, 2026-12-11)
+  ok('figmaBase: a line that measured nothing (every reading stale) is never the base, so no flip is hidden behind it',
+    figmaBase([...rounds, { leg: 'figma', commit: 'main9', measured: 0, stale: 30, sameSet: [] }], null, onMain).commit === 'main1');
   ok('figmaBase: a line whose own flips were not judged (`unjudged`) is never the base, so no flip is forgotten through it',
     figmaBase([...rounds, { leg: 'figma', commit: 'main9', unjudged: 'boom', sameSet: [] }], null, onMain).commit === 'main1');
   // the ledger sets: by the library's own files, never the flags; the draw's lines and the accept's both
@@ -1687,6 +1691,39 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const log = console.log; console.log = () => {};
   try { draw(where, 'x', 'F', [], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
   ok('draw: a component in a hidden folder, like one of a hidden name, is drawn before the components that place it', order.indexOf('b-part') < order.indexOf('a-card') && order.indexOf('c-dot') < order.indexOf('a-card'), order);
+  fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
+  fs.rmSync(home, { recursive: true, force: true }); }
+
+// draw: a run of some components (--panel, --held-out) draws first the hidden ones they place, transitively, and no other:
+// a hidden component is placed from its own drawing in the scratch file (to-figma localOf), and a panel run that drew
+// none placed a 24 px frame where a library's _Label stood (2026-12-11)
+{ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-placed-hidden-'));
+  const lockWas = process.env.TOOLKIT_LOCK_DIR; const lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-placed-hidden-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
+  const inst = (component) => ({ root: { kind: 'container' }, part: { kind: 'instance', parent: 'root', component } });
+  for (const [f, name, anatomy] of [['a-card', 'Card', { ...inst('_Dot'), more: { kind: 'instance', parent: 'root', component: 'Other' } }], ['b-part', '_Part', { root: { kind: 'container' } }], ['c-dot', '_Dot', inst('_Pip')], ['d-pip', '_Pip', { root: { kind: 'container' } }], ['e-other', 'Other', inst('_Part')]]) {
+    fs.mkdirSync(path.join(home, 'components', f), { recursive: true });
+    fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component: name, props: {}, anatomy, variants: [] }));
+  }
+  fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true });
+  const where = { projectDir: home, paths: { components: path.join(home, 'components') } };
+  const order = [];
+  const fake = (args) => {
+    const folder = args[args.indexOf('--folder') + 1];
+    if (args.includes('--lookup')) { fs.writeFileSync(args[args.indexOf('--lookup') + 1], '{}'); return { ok: true, out: 'keys looked up once for 1 component(s) in 1.0s\n' }; } // not-shared: a stand-in writing where the code under test asks, a temp folder
+    if (args.includes('--run')) { order.push(folder); return { ok: true, out: `${folder}: 1 variants into F; keys looked up: 0 variable(s), 0 style(s), 0 icon(s) in 0.1s; drawn in 1.0s\n` }; }
+    fs.writeFileSync(path.join(home, 'round-trip', `${folder}.roundtrip.json`), JSON.stringify({ rows: [], combinations: 1, geometry: [] }));
+    return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
+  };
+  const log = console.log; console.log = () => {};
+  try { draw(where, 'x', 'F', ['a-card'], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
+  ok('draw: a run of some components draws first the hidden ones they place, transitively, each after those it places, and no other (none through a published one, placed from the library with its insides)', order.join() === 'd-pip,c-dot,a-card', order);
+  // (review: the retry pass of what went unanswered adds none again, and one added is never kept unchanged)
+  order.length = 0; console.log = () => {};
+  try { draw(where, 'x', 'F', ['a-card'], { run: fake, retry: false, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
+  ok('…not on the retry pass, which draws only what went unanswered', order.join() === 'a-card', order);
+  order.length = 0; console.log = () => {};
+  try { draw(where, 'x', 'F', ['a-card'], { run: fake, keepUnchanged: true, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
+  ok('…and one added is drawn again under --keep-unchanged, its own drawing on a page a drawing here may not find', order.includes('c-dot') && order.includes('d-pip'), order);
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
 
