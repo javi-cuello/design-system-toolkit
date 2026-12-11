@@ -4386,7 +4386,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
 { // (2026-12-07) the route: the Desktop Bridge by default, the cloud where asked, anything else refused
   let bad = null; try { drawRoute({ TOOLKIT_DRAW_ROUTE: 'desktop' }); } catch (e) { bad = e.message; }
   ok('the drawing route is the bridge by default, the cloud where asked, and nothing else', drawRoute({}) === 'bridge' && drawRoute({ TOOLKIT_DRAW_ROUTE: 'cloud' }) === 'cloud' && /^refused: TOOLKIT_DRAW_ROUTE is bridge \(the default\) or cloud, not desktop/.test(bad || ''));
-  // (2026-12-11, the person: "cloud is backup when bridge unavailable") the route a run draws by, once the bridge was probed
+  // (2026-12-11) the route a run draws by, once the bridge was probed: a bridge not fit for this run, for a cause the cloud does not share, leaves the job to the cloud, which can do it
   const unfit = { check: 'library', ok: false, cause: 'plugin', said: 'mode 3: Error: Execution timed out after 65000ms: a font load or a library import hangs; reopen the plugin in this file' };
   const fell = chooseRoute({}, [{ check: 'service', ok: true, said: 'port 9300' }, unfit]);
   ok('a bridge unfit for a cause of its own falls back to the cloud, saying which check failed and that the cloud draws', fell.route === 'cloud' && !fell.refuse && fell.said === "the bridge is not fit to draw (library): mode 3: Error: Execution timed out after 65000ms: a font load or a library import hangs; reopen the plugin in this file; drawn through Figma's cloud instead, the backup (a reading the bridge drew is stale on this route, routeMoved, so it is drawn again)", fell.said);
