@@ -408,6 +408,17 @@ s_specs() {
     else project_bad "$(printf '%s' "$OUT" | tail -8)" "$OUT"; fi
 }
 
+# Every project's stored contracts, rebuilt by this tree's stylesheet writer (tools/component-contract/check-rebuild.mjs):
+# each contract's sheet rebuilds every variant it draws. It ran inside test-to-code.mjs over every store on the machine
+# until 2026-12-11, so one project's contract that did not rebuild or parse turned that suite, and every land, red; here a
+# red is judged against main's toolkit over the same store (project_bad). A store not there yet is s_specs' to say.
+s_rebuild() {
+    label=$1; d=$2
+    step "contracts rebuild: $label"
+    if OUT=$(node tools/component-contract/check-rebuild.mjs "$d" 2>&1); then ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'
+    else project_bad "$(printf '%s' "$OUT" | grep -v '^settings: ' | tail -12)" "$OUT"; fi
+}
+
 # The contract editor on the toolkit's own sample library (tools/contract-editor/sample/), with every check that names
 # a component: those ran on one project's library until 2026-10-30, and failed as soon as that library changed.
 # It runs where a newcomer would: a sparse clone holding only what bin/get takes for the editor, this tree's
@@ -969,6 +980,7 @@ EOF
     [ -n "${UNREAD:-}" ] && l - s_project_list "$UNREAD"
     while IFS="$TAB" read -r label store; do
         [ -n "$label" ] && l "project:$label" s_specs "$label" "$store"
+        case "$store" in /*) l "project:$label" s_rebuild "$label" "$store" ;; esac
     done <<EOF
 $STORES
 EOF

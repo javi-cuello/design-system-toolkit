@@ -11,6 +11,16 @@ import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
 import { fillCss, fillsFromCss, throughHooks, hookFrom } from './rules.mjs';
 
+/* This suite reads no project: its root is a stand-in whose one project stores a contract that does not parse, so a read
+   of the projects slipped back in goes red at once (each project's store is its own state, bin/check's s_rebuild). */
+const STAND_IN = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'to-code-projects-')); // projects-path: the run's own root
+process.on('exit', () => fs.rmSync(STAND_IN, { recursive: true, force: true }));
+{ const home = path.join(STAND_IN, 'sample', 'figma-design-system');
+  fs.mkdirSync(path.join(home, 'snapshot', 'components', 'chip'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# Sample\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'KEY1', id: 'doc1', roles: ['components'] } } }) + '\n```\n');
+  fs.writeFileSync(path.join(home, 'snapshot', 'components', 'chip', 'contract.json'), '{"contract": 1, '); }
+process.env.TOOLKIT_PROJECTS_ROOT = STAND_IN;
+
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
 /* A sheet as the browser reads it: one entry per selector of each rule (a comma group split where not inside brackets), with its
@@ -940,43 +950,21 @@ ok('a stroke with no paint draws nothing', !('box-shadow' in decl({ border: { wi
   ok('the check that checks each case once finds what checking every combination on its own finds: a seeded wrong value, wherever it reaches',
     selfCheck(many, rules).length === 0 && each.size > 1 && once.size === each.size && [...each].every((x) => once.has(x)) && [...each].some((x) => x.includes('letter-spacing') && x.includes('"a":true'))); }
 
-// every contract stored on this machine: each stylesheet rebuilds every variant its contract draws (skipped with none)
+// every contract stored on this machine: check-rebuild.mjs, which bin/check runs on each project's store (s_rebuild), its
+// red judged against main's toolkit so a project's own contract never turns this suite red; here on stand-in stores:
+// one that rebuilds, one whose contract does not parse, one whose rebuild crashes
 const require = createRequire(import.meta.url);
-// No catch: a contract that crashes the rebuild is a failure, never "not read" and then a skip (review, 2026-10-31).
-let stored = 0, off = 0, sampled = 0, apart = 0;
-const EACH_MAX = 256, said = (list) => new Set(list.map((o) => JSON.stringify([o.when, o.part, o.property, o.want, o.got, o.except || null])));
-const projects = require('../snapshot/projects.cjs');
-for (const { name: label } of projects.projects().list) {
-  const w = projects.layout(null, label);
-  const dir = w && w.paths && w.paths.components;
-  if (!dir || !fs.existsSync(dir)) continue;
-  // (with the project's own components as the mains it places: an override inside one is checked as the sheet writes it)
-  const all = fs.readdirSync(dir).map((f) => [f, path.join(dir, f, 'contract.json')]).filter(([, file]) => fs.existsSync(file)).map(([f, file]) => [f, JSON.parse(fs.readFileSync(file, 'utf8'))]);
-  // (each under its library's settings, recorded as officials(where).of records it)
-  const settingsOf = projects.librarySettingsFor(dir);
-  for (const [f, c] of all) projects.recordSettings(c, settingsOf(f));
-  const mains = require('./derive.cjs').byComponentName(all.map(([, c]) => c));
-  // and on a fixed sample, the check that checks each case once against every combination checked on its own, each
-  // given the contract's rules less one (so both have something to find): the twenty with the most variants whose
-  // combinations stay few enough to check one by one, and every twentieth of the rest by name
-  const few = all.filter(([, c]) => combinations(c).length <= EACH_MAX).sort((x, y) => (y[1].variants || []).length - (x[1].variants || []).length || (x[0] < y[0] ? -1 : 1));
-  const sample = new Set([...few.slice(0, 20), ...few.slice(20).sort((x, y) => (x[0] < y[0] ? -1 : 1)).filter((_, i) => i % 20 === 0)].map(([f]) => f));
-  for (const [f, c] of all) {
-    stored++;
-    const { rules } = rulesOf(c, mains, settingsOf(f));
-    if (selfCheck(c, rules, mains, settingsOf(f)).length) { off++; console.log('  not rebuilt:', label, f); }
-    if (!sample.has(f)) continue;
-    sampled++;
-    const less = rules.filter((_, i) => i !== Math.floor(rules.length / 2));
-    const once = said(selfCheck(c, less, mains)), each = said(selfCheck(c, less, mains, HOUSE, null, { each: true }));
-    if (once.size !== each.size || [...each].some((x) => !once.has(x))) { apart++; console.log('  checked once differs from each:', label, f); }
-  }
-}
-if (stored) ok(`every stored contract's stylesheet rebuilds every variant it draws (${stored} contracts)`, off === 0);
-if (sampled) ok(`on real contracts, the check that checks each case once finds what checking every combination finds (${sampled} sampled)`, apart === 0);
-// (the skip said "no stored contracts" under `if (sampled)` too, so contracts all too large to sample read as none: 2026-12-10)
-if (!stored) console.log('skip: no stored contracts on this machine');
-else if (!sampled) console.log(`skip: none of the ${stored} stored contracts is small enough to check every combination of`);
+{ const { spawnSync } = await import('node:child_process');
+  const script = new URL('./check-rebuild.mjs', import.meta.url).pathname;
+  const store = (name, body) => { const d = path.join(STAND_IN, 'stores', name); fs.mkdirSync(path.join(d, 'chip'), { recursive: true }); fs.writeFileSync(path.join(d, 'chip', 'contract.json'), body); return d; };
+  const chip = { contract: 1, component: 'Chip', props: { size: { type: 'enum', values: ['sm', 'md'], default: 'md' } }, anatomy: { root: { kind: 'container', background: 'C/rest' } }, variants: [{ when: { size: 'sm' }, set: { 'root.background': 'C/sm' } }] };
+  const run = (d) => spawnSync(process.execPath, [script, d], { encoding: 'utf8' });
+  const good = run(store('good', JSON.stringify(chip)));
+  ok('a store whose contracts rebuild every variant passes, and says how many it read and sampled', good.status === 0 && /^1 contracts, 1 sampled, 0 problems$/m.test(good.stdout), good.stdout + good.stderr);
+  const unread = run(path.join(STAND_IN, 'sample', 'figma-design-system', 'snapshot', 'components'));
+  ok("a stored contract that does not parse is named as the store's problem, never a crash", unread.status === 1 && /^chip: its contract does not parse/m.test(unread.stdout), unread.stdout + unread.stderr);
+  const crash = run(store('crash', JSON.stringify({ ...chip, variants: 7 })));
+  ok('a stored contract that crashes the rebuild is a problem named, never "not read" and a skip', crash.status === 1 && /^chip: the rebuild crashed/m.test(crash.stdout), crash.stdout + crash.stderr); }
 
 // a part inside a placed component a pointer state and a selection put in (a row's cell padding at hover and selected):
 // at rest the component draws it in its own values, so the sheet never hides it there; nor is a hide flagged as a display

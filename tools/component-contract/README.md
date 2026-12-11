@@ -4,7 +4,7 @@ This folder turns a component's Figma drawing into a contract: what the drawing 
 
 ## Status
 
-In use. The snapshot router writes a contract beside every stored spec on each library snapshot. A check holds each contract to its spec, and every stored variant must rebuild from it. On 2026-10-05 all 419 stored components rebuilt exactly.
+In use. The snapshot router writes a contract beside every stored spec on each library snapshot. A check holds each contract to its spec, and `check-rebuild.mjs` every stored variant to rebuild from it. On 2026-10-05 all 419 stored components rebuilt exactly.
 
 ## What it needs
 
