@@ -3966,6 +3966,23 @@ export const drawRoute = (env = process.env) => {
   if (r !== 'cloud' && r !== 'bridge') throw new Error(`refused: TOOLKIT_DRAW_ROUTE is bridge (the default) or cloud, not ${r}`);
   return r;
 };
+/* The route a run draws by once the bridge was probed (figma-audit/probe.mjs, its checks `health`): the one owner of the
+   choice, for components and screens alike. The cloud is the backup when the bridge is unavailable (the person, 2026-12-11):
+   a bridge unfit for a cause of its own (probe's cause 'plugin': no service, not connected, a plugin tab whose font load
+   or imports hang, mode 1 to 5) falls back to the cloud, which shares none of it; a cause the cloud meets too (the library
+   refusing an import, Figma's servers out of reach) or none said still refuses, as does a bridge asked for by name
+   (TOOLKIT_DRAW_ROUTE=bridge). { route, said?, refuse? }: `said` is the run's line, said first. A run that falls back
+   sets TOOLKIT_DRAW_ROUTE=cloud for itself and its children, so drawRoute agrees from then on. */
+export const chooseRoute = (env = process.env, health = []) => {
+  const asked = drawRoute(env);
+  if (asked === 'cloud') return { route: 'cloud' };
+  const bad = health.find((h) => !h.ok);
+  if (!bad) return { route: 'bridge' };
+  const unfit = `the bridge is not fit to draw (${bad.check}): ${bad.said}`;
+  if (env.TOOLKIT_DRAW_ROUTE === 'bridge') return { route: 'bridge', refuse: true, said: `${unfit}; TOOLKIT_DRAW_ROUTE=bridge asks for the bridge alone, so nothing is drawn (unset it and the cloud draws as the backup)` };
+  if (bad.cause !== 'plugin') return { route: 'bridge', refuse: true, said: `${unfit}; the cloud would meet it too: nothing drawn` };
+  return { route: 'cloud', said: `${unfit}; drawn through Figma's cloud instead, the backup (a reading the bridge drew is stale on this route, routeMoved, so it is drawn again)` };
+};
 /* A lookup's code answering one page of its answer, { page, n }: each page's JSON at most 7 000 characters, so the
    answer is inline (cloud-draw INLINE) in a file where nothing is kept. The walk is the same each time, so the pages
    join into the one answer. */
@@ -4531,7 +4548,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const cloud = route === 'cloud';
   // (the project's dashboard started if it is stopped, as the dashboards run on demand; never with a run's port named)
   const svc = cloud ? null : drawServiceFor(where.audit) || (process.env.TOOLKIT_BRIDGE_PORT ? null : await ensureServiceFor(where.audit, { fileKey: into }).catch((e) => { console.error(`refused: ${e.message}`); process.exit(2); }));
-  if (!cloud && !svc) { console.error(`refused: the bridge route, and no Desktop Bridge service runs for ${label}: draw through node tools/component-contract/eval.mjs --projects ${label} --draw, or leave TOOLKIT_DRAW_ROUTE unset to draw through Figma's cloud`); process.exit(2); }
+  if (!cloud && !svc) { console.error(`refused: the bridge route, and no Desktop Bridge service runs for ${label}: draw through node tools/component-contract/eval.mjs --projects ${label} --draw, or set TOOLKIT_DRAW_ROUTE=cloud to draw through Figma's cloud`); process.exit(2); }
   // (one cloud session per file, shared with the lend and the readback's names: lend.mjs cloudRunner)
   const cloudFor = async (fileKey) => {
     try { return await (await import('./lend.mjs')).cloudRunner(where.repo, fileKey, { libKey, into }); } catch (e) { console.error(/^refused:/.test(e.message) ? e.message.replace(/^refused: the cloud/, 'refused: the cloud route') : `refused: ${e.message}`); process.exit(2); }

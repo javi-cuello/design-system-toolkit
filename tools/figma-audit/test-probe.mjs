@@ -170,6 +170,21 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   assert.deepEqual(await runE((k) => (k === 'A' ? OFF : 'not published')), { error: 'not published' }, 'another refusal elsewhere: said as it is');
   assert.ok(!/\bimport\s*\(/.test(ELSEWHERE), 'the code sent elsewhere holds no text Figma reads as an import');
 }
+// (2026-12-11) each failure names its cause, so the route chooser (to-figma.mjs chooseRoute) reads a field, never the
+// prose: 'plugin' (the bridge's own, which the cloud does not share), 'servers' (Figma's servers out of reach from every
+// open file), 'library' (an import the library refused)
+{
+  const OFF = 'Unable to establish connection to Figma';
+  const causeOf = async (o) => (await probe('lib', 'F', world(o))).find((x) => !x.ok);
+  const plugin = [{ svc: null }, { listeners: ['7', '99'] }, { file: 'G' }, { hang: true }, { inFile: { instances: 'gone', font: 1, library: 1 } }, { inFile: new Error('Execution timed out after 65000ms') }, { inFile: new Error('wrong_file_not_open') }, { inFile: { instances: 'ok', font: { error: 'no Inter' }, library: 1 } }];
+  for (const o of plugin) assert.equal((await causeOf(o)).cause, 'plugin', `the bridge's own failure: ${JSON.stringify(o)}`);
+  assert.equal((await causeOf({ inFile: { instances: 'ok', font: 1, library: { error: 'component not published' } } })).cause, 'library', 'an import refused is the library\'s');
+  const across = (others) => ({ ...world({}), status: async () => ({ files: [{ fileKey: 'F' }, ...Object.keys(others).map((k) => ({ fileKey: k }))] }),
+    exec: async (svc, f, code) => (code === 'return 1' ? 1 : f === 'F' ? { instances: 'ok', font: 1, library: { unreachable: OFF, keys: [['A', true]] } } : others[f]) });
+  assert.equal((await probe('lib', 'F', across({ G: { offline: OFF } }))).at(-1).cause, 'servers', 'every open file offline: the servers');
+  assert.equal((await probe('lib', 'F', across({ G: 'imports' }))).at(-1).cause, 'plugin', 'another file importing: this file\'s plugin');
+  assert.equal((await probe('lib', 'F', across({}))).at(-1).cause, 'plugin', 'no other file to compare: no outage proven, the plugin');
+}
 // the code sent to the file parses as Figma reads it, an async function body (it is a template, so a quote escaped
 // in the source arrives unescaped)
 { const { IN_FILE } = await import('./probe.mjs'); const AsyncFunction = (async () => {}).constructor; assert.doesNotThrow(() => new AsyncFunction('const OWN = true;\n' + IN_FILE), 'the in-file code parses'); }
@@ -220,4 +235,4 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   assert.deepEqual(keysOf(path.join(d, 'none')), [], 'no stored snapshot: no keys, the page instances as before');
   fs.rmSync(d, { recursive: true, force: true });
 }
-console.log('probe: 65 passed');
+console.log('probe: 77 passed');

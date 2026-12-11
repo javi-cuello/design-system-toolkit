@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lendable, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, wholeAtOf, modeCopiesCode } from './to-figma.mjs';
+import { lendable, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode } from './to-figma.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
@@ -4386,6 +4386,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
 { // (2026-12-07) the route: the Desktop Bridge by default, the cloud where asked, anything else refused
   let bad = null; try { drawRoute({ TOOLKIT_DRAW_ROUTE: 'desktop' }); } catch (e) { bad = e.message; }
   ok('the drawing route is the bridge by default, the cloud where asked, and nothing else', drawRoute({}) === 'bridge' && drawRoute({ TOOLKIT_DRAW_ROUTE: 'cloud' }) === 'cloud' && /^refused: TOOLKIT_DRAW_ROUTE is bridge \(the default\) or cloud, not desktop/.test(bad || ''));
+  // (2026-12-11, the person: "cloud is backup when bridge unavailable") the route a run draws by, once the bridge was probed
+  const unfit = { check: 'library', ok: false, cause: 'plugin', said: 'mode 3: Error: Execution timed out after 65000ms: a font load or a library import hangs; reopen the plugin in this file' };
+  const fell = chooseRoute({}, [{ check: 'service', ok: true, said: 'port 9300' }, unfit]);
+  ok('a bridge unfit for a cause of its own falls back to the cloud, saying which check failed and that the cloud draws', fell.route === 'cloud' && !fell.refuse && fell.said === "the bridge is not fit to draw (library): mode 3: Error: Execution timed out after 65000ms: a font load or a library import hangs; reopen the plugin in this file; drawn through Figma's cloud instead, the backup (a reading the bridge drew is stale on this route, routeMoved, so it is drawn again)", fell.said);
+  ok('…a bridge not connected or not running, likewise', ['service', 'connected', 'answers', 'instances'].every((check) => chooseRoute({}, [{ check, ok: false, cause: 'plugin', said: 'x' }]).route === 'cloud'));
+  const shared = ['servers', 'library'].map((cause) => chooseRoute({}, [{ check: 'library', ok: false, cause, said: 'y' }]));
+  ok('…a cause the cloud shares (Figma\'s servers, the library refusing an import) still refuses', shared.every((r) => r.refuse && /^the bridge is not fit to draw \(library\): y; the cloud would meet it too: nothing drawn$/.test(r.said)), JSON.stringify(shared));
+  ok('…a failure with no cause said is no proof the cloud is spared: refused', chooseRoute({}, [{ check: 'library', ok: false, said: 'z' }]).refuse === true);
+  ok('…the bridge asked for by name never falls back', chooseRoute({ TOOLKIT_DRAW_ROUTE: 'bridge' }, [unfit]).refuse === true && /TOOLKIT_DRAW_ROUTE=bridge asks for the bridge alone/.test(chooseRoute({ TOOLKIT_DRAW_ROUTE: 'bridge' }, [unfit]).said));
+  ok('…a fit bridge draws, saying nothing; the cloud asked for draws with no probe', JSON.stringify(chooseRoute({}, [{ check: 'library', ok: true }])) === '{"route":"bridge"}' && JSON.stringify(chooseRoute({ TOOLKIT_DRAW_ROUTE: 'cloud' })) === '{"route":"cloud"}');
   // a lookup in a library's own file, where nothing is kept: its answer read in pages each inline, joined to the one answer
   const code = `return { styles: { 'Body/"quoted"': 'k"'.repeat(9000) }, at: ${JSON.stringify([...Array(900).keys()])} };`;
   const pages = []; let n = 1;

@@ -66,7 +66,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
-import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, PAGE_HOLDS, ADOPT, drawRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, PAGE_HOLDS, ADOPT, drawRoute, chooseRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings, writeKept } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -2403,6 +2403,18 @@ export function drawTargets(labels, targetOf) {
 /* Whether a run takes a measuring slot: every long leg does, but a draw through Figma's cloud alone, which waits on
    Figma and spends next to no CPU here (2.3 CPU-seconds over 44 minutes, 2026-12-06), takes none: it held one of the
    machine's slots for hours while two other draws queued. Its file is guarded in Figma itself (one drawing at a time). */
+/* What a draw does once its route is chosen (to-figma.mjs chooseRoute): { say, exit, route, release, queue }. A refusal
+   says its line and exits 1, nothing drawn. A fallback to the cloud says its line first and sets the route in `env` for
+   the rest of the run and its children, so drawRoute agrees; lets go the measuring slot this process took for the bridge
+   (TOOLKIT_LOCK_HELD names this pid; a parent's stays its own) where no leg of the run needs it (`legs`, holdsLock with
+   the cloud route); and queues behind any other fallback (`queue`): a --projects draw on the bridge runs its lanes side by
+   side, and the cloud draws one at a time (drawAll). */
+export const routeTaken = (chosen, { env = process.env, pid = process.pid, legs = false } = {}) => {
+  if (chosen.refuse) return { say: chosen.said, exit: 1 };
+  if (chosen.route !== 'cloud') return { route: 'bridge' };
+  env.TOOLKIT_DRAW_ROUTE = 'cloud';
+  return { say: chosen.said, route: 'cloud', release: env.TOOLKIT_LOCK_HELD === String(pid) && !legs, queue: true };
+};
 export const holdsLock = ({ into, self, second, browser, refreshing, route }) => !!(self || second || browser || refreshing || (into && route !== 'cloud'));
 export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--jobs N] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run, N at once (3 unless said, 4 at most)\n       eval.mjs --projects <label,label…> --adopt-legacy   what the Desktop Bridge kept privately copied to shared, in each draw.scratch\n       eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg\'s drawing run in Node; --check, the land\'s gate against the base\'s\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
 /* --projects' options checked before any step runs: every label a project (labelError(p) → why not, or nothing), the
@@ -2666,7 +2678,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (holdsLock({ into, self, second, browser, refreshing, route: into ? (() => { try { return drawRoute(); } catch { return null; } })() : null })) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
   let broker = null;
   if (into) {
-    const route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
+    let route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
     const { libraryOf } = await import('../parity/project.mjs');
     if (route === 'bridge') {
       // the bridge, the default route, proved fit once the file's lock is held (figma-audit/probe.mjs), so no
@@ -2680,13 +2692,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // (in another file, the library's keys it checks imported through the cloud first, as the drawing's are: lendable)
       const health = await probe(label, into, { ...world(where, libraryOf(label).libKey === into, where.port ? null : `draw through node tools/component-contract/eval.mjs --projects ${label} --draw, which starts a service for the run and stops it after`),
         lend: async (f, list, exec) => { const L = await import('./lend.mjs'); return L.lend(list, { at: L.lentFile(f), exec, cloud: await L.cloudRunner(where.repo, f, { libKey: libraryOf(label).libKey, into: f }) }); } });
-      const bad = health.find((h) => !h.ok);
-      // (Figma's servers out of reach, or a bridge unfit: its own one line, the cause and the fix; nothing drawn, nothing
-      // written, and the lock let go with the process)
-      if (bad) { console.log(bad.unreachable ? bad.said : `the bridge is not fit to draw (${bad.check}): ${bad.said}; TOOLKIT_DRAW_ROUTE=cloud draws through Figma's cloud`); process.exit(1); }
-      for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
-    } else {
-      // Figma's cloud, the default: one session for the run's drawings (the broker), its sign-in asked once before any
+      // (the route chosen from it, to-figma.mjs chooseRoute: a bridge unfit for a cause of its own falls back to the cloud,
+      // said first, the measuring slot this process took for the bridge let go where no leg of the run needs it (a cloud
+      // draw alone takes none, holdsLock; one held by a parent run stays its own), and the route set
+      // for the rest of the run and its children; a cause the cloud shares refuses: its one line, nothing drawn or written)
+      const taken = routeTaken(chooseRoute(process.env, health), { legs: holdsLock({ into, self, second, browser, refreshing, route: 'cloud' }) });
+      if (taken.say) console.log(taken.say);
+      if (taken.exit) process.exit(taken.exit);
+      route = taken.route;
+      if (taken.release) (await import('../shared/lock.mjs')).release();
+      if (taken.queue) await (await import('../shared/lock.mjs')).holdKey('draw', 'cloud-backup', `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });
+      if (route === 'bridge') for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
+    }
+    if (route === 'cloud') {
+      // Figma's cloud, asked for or the bridge's backup: one session for the run's drawings (the broker), its sign-in asked once before any
       // is drawn, so a lapsed one stops the run with its reason, nothing drawn
       const cd = await import('./cloud-draw.mjs');
       broker = await cd.startBroker();

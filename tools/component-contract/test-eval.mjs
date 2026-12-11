@@ -7,7 +7,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { holdsLock, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine } from './eval.mjs';
+import { holdsLock, routeTaken, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine } from './eval.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
@@ -853,6 +853,17 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   ok('--projects: a misspelled label is refused, named, before any step', opts({ projects: 'lib-a,nope' }).error === 'no context document for nope');
   ok('--projects: jobs that are not a whole number, or no project, are refused', /usage/.test(opts({ projects: 'lib-a', jobs: 'abc' }).error) && /usage/.test(opts({ projects: ',' }).error) && /usage/.test(opts({ projects: 'lib-a', jobs: '0' }).error));
   ok('--projects: an option it does not take is named before the usage, and the usage lists --adopt-legacy', /^--adopt-legac is not an option here\nusage: /.test(opts({ projects: 'lib-a', rest: ['--adopt-legac'] }).error) && /--projects <label,label…> --adopt-legacy/.test(PROJECTS_USAGE));
+  { // (2026-12-11) a route chosen, taken: a refusal exits 1 with its line; a fallback says it, sets the route for the run and its
+    // children, lets go only this process's own slot where no leg needs it, and queues behind other cloud draws
+    const env = { TOOLKIT_LOCK_HELD: '41' };
+    const fell = routeTaken({ route: 'cloud', said: 'L' }, { env, pid: 41 });
+    ok('a fallback says its line, sets the cloud route for the run, lets go its own slot and queues', fell.say === 'L' && fell.route === 'cloud' && fell.release === true && fell.queue === true && !fell.exit && env.TOOLKIT_DRAW_ROUTE === 'cloud', JSON.stringify([fell, env]));
+    ok('…a slot a parent run holds stays its own', routeTaken({ route: 'cloud', said: 'L' }, { env: { TOOLKIT_LOCK_HELD: '7' }, pid: 41 }).release === false);
+    ok('…one a leg of the same run needs is kept', routeTaken({ route: 'cloud', said: 'L' }, { env: { TOOLKIT_LOCK_HELD: '41' }, pid: 41, legs: true }).release === false);
+    const env2 = {}, no = routeTaken({ route: 'bridge', refuse: true, said: 'R' }, { env: env2 });
+    ok('…a refusal says its line and exits 1, the route left as it was', no.say === 'R' && no.exit === 1 && !('TOOLKIT_DRAW_ROUTE' in env2));
+    ok('…a fit bridge draws, saying nothing', JSON.stringify(routeTaken({ route: 'bridge' }, { env: {} })) === '{"route":"bridge"}');
+  }
   ok('a draw through the cloud alone takes no measuring slot; through the bridge, or with a leg, it does', !holdsLock({ into: 'S', route: 'cloud' }) && holdsLock({ into: 'S', route: 'bridge' }) && holdsLock({ into: 'S', route: 'cloud', self: true }) && holdsLock({ browser: true }) && !holdsLock({}));
   const good = opts({ projects: 'lib-a,lib-b', log: 'l.txt' });
   ok('--projects: the log made absolute against the folder run in, the rest defaulted', good.log === '/here/l.txt' && good.jobs === 4 && good.legs.join() === 'self,second' && good.projects.join() === 'lib-a,lib-b' && opts({ projects: 'a', log: '/abs/l' }).log === '/abs/l');

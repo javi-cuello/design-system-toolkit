@@ -157,8 +157,13 @@ return other ? { error: other } : { offline };`;
    nothing and imports nothing: bin/audit). */
 export async function probe(label, fileKey, io, { through = null } = {}) {
   const out = [];
-  // `skipped`: passed with nothing to check (no instance, no library instance on the page), said apart
-  const say = (check, ok, said, skipped = false) => { out.push({ check, ok, said, ...(skipped && { skipped: true }) }); return ok; };
+  // `skipped`: passed with nothing to check (no instance, no library instance on the page), said apart. A failure names
+  // its `cause`, which to-figma.mjs chooseRoute reads: 'plugin' (the bridge's own: its service, port, connection, plugin
+  // tab, font or library API; the cloud does not share it), 'library' (an import the library refused), 'servers' (Figma's
+  // servers out of reach from every open file); the cloud meets the last two too. 'plugin' is the default on purpose: a
+  // failure the bridge met is the bridge's unless it is proven the library's or the servers', and the cloud's own first
+  // call (eval.mjs, `return 1`) still refuses a run the cloud cannot draw either
+  const say = (check, ok, said, skipped = false, cause = 'plugin') => { out.push({ check, ok, said, ...(skipped && { skipped: true }), ...(!ok && { cause }) }); return ok; };
   const svc = io.service();
   if (!say('service', !!svc, svc ? `port ${svc.port}` : `no docs service running for ${label}: ${io.serviceFix || 'start it (tools/figma-audit/README.md)'}`)) return out;
   const own = new Set([svc.pid, ...(io.servicePids ? io.servicePids(svc) : [])].map(String));
@@ -198,7 +203,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
     const said = fine.length ? `imports in ${name} are not answering (${msg}); ${fine.join(', ')} ${fine.length > 1 ? 'import' : 'imports'} fine: close and reopen the Desktop Bridge plugin in ${name}`
       : off.length && off.length === seen.length ? `imports in every open file (${[name, ...off].join(', ')}) met "${msg}": Figma can't reach its servers; reopen the Figma app, then run the bridge in ${name}`
       : `imports in ${name} are not answering (${msg}); ${seen.length ? `no other open file imported to compare (${seen.map(([k, r]) => `${nameOf(k)}: ${(r && (r.error || r.offline)) || String(r)}`).join('; ')})` : keys && keys.length ? 'no other open file to compare' : 'no import was asked here to repeat in another file'}: close and reopen the Desktop Bridge plugin in ${name}, and if they still do not answer, the Figma app`;
-    out.push({ check, ok: false, unreachable: true, said }); return out;
+    out.push({ check, ok: false, unreachable: true, said, cause: !fine.length && off.length && off.length === seen.length ? 'servers' : 'plugin' }); return out;
   };
   // (a layer read on the page left open that met "Unable to establish connection" is no outage: Figma says the same of an
   // id it cannot find (figma-console issue #133), and that page is none the drawing reads. Blocking on it refused carbon's
@@ -213,7 +218,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // About page's samples while material3 drew 27 of 27, 2026-12-07)
   else if (io.own && r.instances === 'gone') say('instances', true, "mode 5?: a layer inside an instance on the page left open does not read back by its id; the library's own file draws from its components, not this page's instances, so the draw goes on and says any component that fails", true);
   else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
-  if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`); return out; }
+  if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`, false, err(r.font) ? 'plugin' : 'library'); return out; }
   if (r.library && r.library.unreachable) return down('library', r.library.unreachable, r.library.keys);
   say('library', true, `font in ${r.font} ms; ${typeof r.library === 'number' ? `a library component imported in ${r.library} ms` : `import not checked: ${r.library}`}`, typeof r.library !== 'number');
   return out;
