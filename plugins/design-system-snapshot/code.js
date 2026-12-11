@@ -1716,7 +1716,8 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // starts and ends, its paints named as a layer's are, and the layer's own fills are the first run's (0.131.0).
   else if (n.type === 'TEXT' && typeof n.fills === 'symbol' && typeof n.getStyledTextSegments === 'function') {
     const ranges = [];
-    for (const seg of n.getStyledTextSegments(['fills'])) { const f = await paintNames(seg.fills); ranges.push({ start: seg.start, end: seg.end, fills: f }); }
+    // (a run's own colour style named too, as a layer's is: a styled run draws with its style, not the raw paint)
+    for (const seg of n.getStyledTextSegments(['fills', 'fillStyleId'])) { const f = await paintNames(seg.fills); const st = typeof seg.fillStyleId === 'string' && seg.fillStyleId ? await styleName(seg.fillStyleId) : null; ranges.push({ start: seg.start, end: seg.end, fills: f, ...(st && { fillStyle: st }) }); }
     if (ranges.length) { o.fills = ranges[0].fills; o.fillRanges = ranges; }
   }
   if ('fillStyleId' in n) { const fs = await styleName(clean(n.fillStyleId)); if (fs) o.fillStyle = fs; }

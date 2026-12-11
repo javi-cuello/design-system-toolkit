@@ -4557,4 +4557,24 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const calls = (Object.entries(r.shape).find(([k]) => /Count$/.test(k)) || [, {}])[1].calls || [];
   ok('drawing: each run painted with its own fill, after the words', calls.length === 2 && /^setRangeFills\(0, 7,/.test(calls[0]) && /^setRangeFills\(7, 14, .*0\.561/.test(calls[1]), JSON.stringify(calls));
 }
+// (review of dab3a7cf) a run of a colour style takes the style; runs are painted only on the words they were recorded on;
+// a reading from code, which holds one colour, is never compared on them, and the texts are counted, never silent
+{
+  const D = createRequire(import.meta.url)('./derive.cjs');
+  const runs = (words, ranges) => D.derive({ name: 'Title', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'Title', w: 200, h: 30, children: [{ type: 'TEXT', name: 'Count', text: words, w: 150, h: 26, textStyle: 'literal', fontSize: 20, fills: ['#161616'], fillRanges: ranges }] } });
+  const styled = runs('50 jobs of 586', [{ start: 0, end: 7, fills: ['#161616'] }, { start: 7, end: 14, fills: ['#8f8f8f'], fillStyle: 'Text/muted' }]);
+  const r = await drawnOffline(styled, { fillStyles: { 'Text/muted': 'k-muted' } });
+  const calls = (Object.entries(r.shape).find(([k]) => /Count$/.test(k)) || [, {}])[1].calls || [];
+  ok('a run of a colour style takes the style, the other run its paint', calls.some((c) => /^setRangeFillStyleIdAsync\(7, 14, "S:k-muted"\)/.test(c)) && calls.some((c) => /^setRangeFills\(0, 7,/.test(c)) && !calls.some((c) => /^setRangeFills\(7, 14/.test(c)), JSON.stringify(calls));
+  const off = runs('50 jobs of 586', [{ start: 0, end: 7, fills: ['#161616'] }, { start: 7, end: 20, fills: ['#8f8f8f'] }]);
+  const r2 = await drawnOffline(off);
+  const calls2 = (Object.entries(r2.shape).find(([k]) => /Count$/.test(k)) || [, {}])[1].calls || [];
+  ok('runs recorded on other words than those drawn are not painted, and said', !calls2.some((c) => /^setRangeFills/.test(c)) && r2.missing.some((m) => /Count's colour runs \(its words are not the ones/.test(m)), JSON.stringify({ calls2, missing: r2.missing }));
+  const plain = runs('50 jobs of 586', [{ start: 0, end: 14, fills: ['#161616'] }]);
+  const two = runs('50 jobs of 586', [{ start: 0, end: 7, fills: ['#161616'] }, { start: 7, end: 14, fills: ['#8f8f8f'] }]);
+  const rt = roundTrip(two, plain, { layoutUnit: true });
+  ok('a reading from code is never compared on colour runs: the texts counted in notCompared', !rt.rows.some((x) => /colorRanges/.test(x.at)) && (rt.notCompared || []).includes('colour runs not read from code: 1'), JSON.stringify({ rows: rt.rows, notCompared: rt.notCompared }));
+  const rd = roundTrip(two, plain);
+  ok('…a drawing read back is compared on them', rd.rows.some((x) => /colorRanges/.test(x.at)), JSON.stringify(rd.rows));
+}
 console.log(`${n}/${n} passed`);

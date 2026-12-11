@@ -509,6 +509,8 @@ const PX_FIELD = /(^|\.)(radius|topLeft|topRight|bottomRight|bottomLeft|width|he
 
 export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined, settings = undefined } = {}) {
   const design = library.code?.from !== 'code';
+  // (the texts whose colour runs a browser's reading does not hold: counted and said, never compared, never silent)
+  const runsUnread = new Set();
   // (the library's settings, which name its focus state: as given, else those the library or the pointer's contract carries)
   const ringSettings = settings ?? [library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean);
   // (the gap tokens below 0, rules.mjs belowZero: as given, else the settings the library or the contract the pointer
@@ -545,6 +547,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     if (layoutUnit && /^[^.]+\.smoothing$/.test(at)) return;
     // a colour style is Figma's alone: where one side is a browser's reading (`layoutUnit`), it is not held to one
     if (layoutUnit && /^[^.]+\.fillStyle$/.test(at)) return;
+    // a text's colour runs (the walk's fillRanges): code writes one colour and reads one, so where one side is a
+    // browser's reading they are not compared, and the texts are counted in notCompared (report: the runs as spans)
+    if (layoutUnit && /^[^.]+\.colorRanges(\.|$)/.test(at)) { runsUnread.add(at.slice(0, at.indexOf('.'))); return; }
     // another library component, named in the drawing's file by its set alone (house): the library's stored name
     // carries the path it sits under in its own file (Icon/house), which no other file can read
     // a placed instance's prop at a boolean word is that boolean in any spelling: the design's variant says true where a
@@ -776,6 +781,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   // (2026-12-09: three slots of one library, drawn from a contract with no settings, were refused as not compared)
   const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma || k, q]));
   const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
+  if (runsUnread.size) notCompared.push(`colour runs not read from code: ${runsUnread.size}`);
   for (const [name, q] of ls) {
     const d = ds.get(name);
     if (!d) continue;
@@ -1761,7 +1767,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const ALIGN = P.align, SIZE = P.size;
   const styles = {}, fonts = {}, icons = {}, sets = {}, effects = {}, toEffect = [], fillStyles = {}, toFill = [];
   // (a colour style an instance clears, `none` (P.cleared), is no style's name)
-  const fillNames = [...new Set(els.map((e) => e.fillStyle).filter((x) => x && x !== P.cleared))];
+  const fillNames = [...new Set(els.flatMap((e) => [e.fillStyle, ...(e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== P.cleared))];
   // each font loaded once a run, its answer kept (true, or false where it failed or never answered), and said by its
   // own name: asked again per text per variant, a font Figma never answered waited its half minute at every one, and a
   // drawing of 120 variants outran its time at variant 86 on one label's font
@@ -2964,8 +2970,18 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const [n, e] of toRanges) {
     try {
       if (n.removed || n.type !== 'TEXT') continue;
-      const len = n.characters.length;
-      for (const r of e.colorRanges) { if (r.start >= len) continue; const ps = await paints(r.color); if (ps.length) n.setRangeFills(r.start, Math.min(r.end, len), ps); }
+      // (only on the words they were recorded on: runs are places in those words, and a text whose words are another's (an
+      // instance's text prop, a main's sample) would be painted at the wrong places)
+      const len = n.characters.length, last = e.colorRanges[e.colorRanges.length - 1].end;
+      const recorded = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
+      if (len !== last || (recorded !== null && n.characters !== recorded)) { missing.add(`${e.name || 'a text'}'s colour runs (its words are not the ones they were recorded on: not painted)`); continue; }
+      for (const r of e.colorRanges) {
+        // (a run of a colour style takes the style, as a layer does; else its paint)
+        const st = r.fillStyle && K.fillStyles && fillStyles[K.fillStyles[r.fillStyle]];
+        if (st) { await answer(`the colour style of ${e.name || 'a text'}'s run`, () => n.setRangeFillStyleIdAsync(r.start, r.end, st.id)); continue; }
+        if (r.fillStyle) missing.add(`colour style ${r.fillStyle}`);
+        const ps = await paints(r.color); if (ps.length) n.setRangeFills(r.start, r.end, ps);
+      }
     } catch (err) { missing.add(`${e.name || 'a text'}'s colour runs (${String(err && err.message || err).split('\n')[0]})`); }
   }
   for (const [n, e] of toPlace) {
@@ -3323,7 +3339,7 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
   for (const t of ((set && set.stroke) || {}).bound || []) if (isVar(t)) vars.add(t);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)
   const held = [...new Set(els.flatMap((e) => Object.entries(e.collections || {}).filter(([n, c]) => typeof c === 'string' && vars.has(n)).map(([n, c]) => `${c}\0${n}`)))];
-  return { held, styles: [...new Set(els.map((e) => e.typography).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap(swapsOf))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.map((e) => e.fillStyle).filter((x) => x && x !== CLEARED))] };
+  return { held, styles: [...new Set(els.map((e) => e.typography).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap(swapsOf))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.flatMap((e) => [e.fillStyle, ...(e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== CLEARED))] };
 }
 
 /** Each mode axis's collections, as the drawing sets a layer's mode on them: { axis: [{ collection, key, name, names }] },
