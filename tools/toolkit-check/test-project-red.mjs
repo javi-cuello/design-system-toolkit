@@ -19,7 +19,7 @@ process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true })); // a
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 // the step as bin/check's own steps are written, and bin/check's --step dispatch (its state files included)
-const CHECK = (withStep) => `#!/bin/sh
+const CHECK = (withStep, { plain = false } = {}) => `#!/bin/sh
 REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
 FAIL=0
 . "$REPO/bin/check-lib.sh"
@@ -27,6 +27,10 @@ ${withStep ? `s_structure() {
     label=$1; home=$2
     step "page structure: $label"
     [ -f "$home/skip.txt" ] && [ -f skip-here.txt ] && { skip "no Chrome"; return 0; }
+    # hang-here.txt: main's run starts a child of its own and never ends (its group must be stopped, the child too)
+    [ -f hang-here.txt ] && { sleep 300 & echo $! > "$home/sleeper.pid"; wait; }
+    # silent.txt: the step fails with nothing to say
+    [ -f "$home/silent.txt" ] && { project_bad "" ""; return 0; }
     # this tree's own finding first (extra.txt), above the project's; hide.txt drops the project's last line (a check lost)
     OUT=$(cat extra.txt "$home/fail.txt" 2>/dev/null)
     [ -f hide.txt ] && OUT=$(printf '%s\n' "$OUT" | sed '$d')
@@ -38,7 +42,7 @@ ${withStep ? `s_structure() {
 $OUT
     at file://$REPO/chunk.mjs:1:2"
     # the detail shown is the last lines, as the real steps' tail -8: the whole output goes beside it
-    project_bad "$(printf '%s\n' "$OUT" | tail -3)" "$OUT"
+    ${plain ? 'bad "$(printf \'%s\\n\' "$OUT" | tail -3)"' : 'project_bad "$(printf \'%s\\n\' "$OUT" | tail -3)" "$OUT"'}
 }` : ''}
 case "$1" in --step) shift
     case "\${1:-}" in s_*) ;; *) echo "bin/check --step: no step $1" >&2; exit 2 ;; esac
@@ -51,16 +55,16 @@ esac
 
 let n = 0;
 /* A stand-in toolkit: base commit (origin/main) with `base` files, then HEAD with `head` files; a project folder with `project` files. */
-function fixture(name, { base = {}, head = { 'other.txt': 'a change' }, project = {}, baseStep = true, olderMain = false }) {
+function fixture(name, { base = {}, head = { 'other.txt': 'a change' }, project = {}, baseStep = true, olderMain = false, plainMain = false }) {
   const repo = path.join(tmp, name), proj = path.join(tmp, `${name}-project`);
   fs.mkdirSync(path.join(repo, 'bin'), { recursive: true }); fs.mkdirSync(path.join(repo, 'tools', 'toolkit-check'), { recursive: true }); fs.mkdirSync(proj);
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'config', 'user.email', 't@t'); git(repo, 'config', 'user.name', 't');
   fs.copyFileSync(LIB, path.join(repo, 'bin', 'check-lib.sh'));
   // the judge, through a shim: the module under test runs on this stand-in repo
-  fs.writeFileSync(path.join(repo, 'tools', 'toolkit-check', 'project-red.mjs'), `import { cli } from ${JSON.stringify(pathToFileURL(JUDGE).href)};\nprocess.exitCode = cli(process.argv.slice(2));\n`);
+  fs.writeFileSync(path.join(repo, 'tools', 'toolkit-check', 'project-red.mjs'), `import { cli } from ${JSON.stringify(pathToFileURL(JUDGE).href)};\nprocess.exitCode = await cli(process.argv.slice(2));\n`);
   const write = (files) => { for (const [f, v] of Object.entries(files)) if (v === null) fs.rmSync(path.join(repo, f), { force: true }); else fs.writeFileSync(path.join(repo, f), v); };
-  fs.writeFileSync(path.join(repo, 'bin', 'check'), CHECK(baseStep), { mode: 0o755 });
+  fs.writeFileSync(path.join(repo, 'bin', 'check'), CHECK(baseStep, { plain: plainMain }), { mode: 0o755 });
   // a main from before the judge: its project_bad keeps no whole output
   const lib = fs.readFileSync(LIB, 'utf8'), keep = '    [ -n "${TOOLKIT_CHECK_FULL:-}" ] && printf \'%s\' "${2:-}" > "$TOOLKIT_CHECK_FULL"\n';
   assert.ok(lib.includes(keep), 'check-lib.sh keeps main\'s whole output as this test expects');
@@ -77,10 +81,10 @@ function fixture(name, { base = {}, head = { 'other.txt': 'a change' }, project 
   git(proj, 'init', '-q'); git(proj, 'add', '-A'); git(proj, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'p', '--allow-empty');
   return { repo, proj, sha: git(proj, 'rev-parse', '--short=11', 'HEAD') };
 }
-function step({ repo, proj }) {
+function step({ repo, proj }, env = {}) {
   const st = path.join(tmp, `st-${n++}`);
   const r = spawnSync('sh', [path.join(repo, 'bin', 'check'), '--step', 's_structure', 'acme', proj], { cwd: repo, encoding: 'utf8',
-    env: { ...process.env, TOOLKIT_CHECK_STATE: st, TOOLKIT_CHECK_ON_BASE: '', CI: '' } });
+    env: { ...process.env, TOOLKIT_CHECK_STATE: st, TOOLKIT_CHECK_ON_BASE: '', CI: '', ...env } });
   const read = (f) => { try { return fs.readFileSync(st + f, 'utf8'); } catch { return ''; } };
   return { code: r.status, out: r.stdout + r.stderr, failed: read('.failed'), warned: read('.warned') };
 }
@@ -133,7 +137,39 @@ assert.match(fw.out, /- own 2/);
 const older = fixture('older', { olderMain: true, project: { 'fail.txt': 'own 1\n' } });
 const ol = step(older);
 assert.equal(ol.code, 0, `an older main, the same red: a warning\n${ol.out}`);
-assert.match(ol.out, /compared on the shortened detail/, 'said');
+assert.match(ol.out, /compared on the shortened detail: main's toolkit at [0-9a-f]{8} is from before the whole-output compare/, 'said');
+
+// A main that keeps whole outputs but whose step failed through plain bad: said as that, never as an older main.
+const plainM = fixture('plain', { plainMain: true, project: { 'fail.txt': 'own 1\n' } });
+const pm = step(plainM);
+assert.equal(pm.code, 0, `the same red, main's shortened detail: a warning\n${pm.out}`);
+assert.match(pm.out, /s_structure on main's toolkit at [0-9a-f]{8} failed outside project_bad, so it kept no whole output/, 'said what happened');
+
+// Both sides fail with nothing to say: nothing to compare is never the same red.
+const silent = fixture('silent', { project: { 'silent.txt': '' } });
+const si = step(silent);
+assert.equal(si.code, 1, `red on both with no lines: a block\n${si.out}`);
+assert.match(si.out, /neither side printed a failure line to compare/);
+
+// Main's run past what is left of the step's ceiling: its whole process group is stopped, a child it started too.
+const hang = fixture('hang', { base: { 'hang-here.txt': '' }, head: { 'hang-here.txt': null }, project: { 'fail.txt': 'own 1\n' } });
+const hg = step(hang, { TOOLKIT_CHECK_STEP_CEILING_MS: '3000', TOOLKIT_STEP_STARTED: String(Math.floor(Date.now() / 1000)) });
+assert.equal(hg.code, 1, `main's run timed out: a block\n${hg.out}`);
+assert.match(hg.out, /whole process group stopped/);
+const sleeper = +fs.readFileSync(path.join(hang.proj, 'sleeper.pid'), 'utf8');
+const aliveP = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+for (let i = 0; i < 20 && aliveP(sleeper); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+const stillAlive = aliveP(sleeper); if (stillAlive) process.kill(sleeper, 'SIGKILL');
+assert.ok(!stillAlive, 'the child main\'s run started is stopped with it');
+
+// Every red in a per-project step goes through project_bad, the unreadable layout of library_or_skip included.
+const real = fs.readFileSync(path.join(HERE, '..', '..', 'bin', 'check'), 'utf8');
+for (const f of ['s_structure', 's_mcp', 's_specs', 's_editor', 'library_or_skip']) {
+  // (a one-line function ends on its own line; the rest at the first closing brace at a line's start)
+  const at = real.indexOf(`${f}() {`), first = real.slice(at, real.indexOf('\n', at));
+  const body = /\}\s*$/.test(first) ? first : real.slice(at, real.indexOf('\n}', at) + 2);
+  assert.ok(at >= 0 && !/(^|[^_])\bbad "/.test(body), `${f}: a plain bad, which one project's own red would turn into every land's`);
+}
 
 // This tree is main's toolkit itself (nothing of its own): its red is the project's, said, with no second run.
 const same = fixture('same', { head: {}, project: { 'fail.txt': 'own 1\n' } });
@@ -164,4 +200,4 @@ assert.match(s.out, /main's toolkit at [0-9a-f]{8} skipped s_structure/, 'said w
 const self = spawnSync('sh', ['-c', `FAIL=0; . "${LIB}"; STEP_FN=s_x; step "page structure: acme"; project_bad "boom"; echo "FAIL=$FAIL"`], { encoding: 'utf8', env: { ...process.env, TOOLKIT_CHECK_ON_BASE: '1', CI: '' } });
 assert.match(self.stdout, /FAIL \(\d+s\)\nboom\nFAIL=1/, 'on main\'s toolkit itself, project_bad is bad');
 
-console.log('test-project-red: 11 cases passed (red on both warns, an older main and main\'s own tree too; branch only, a new line, one above the window, one fewer, main cannot run, main skips block; on main itself plain)');
+console.log('test-project-red: 15 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; on main itself plain)');

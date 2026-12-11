@@ -26,12 +26,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { temp } from '../shared/worktree.mjs';
 
-const CEILING = 1800000; // the same 30 minutes a step has in the scheduler (check-parallel.mjs) and in bin/land's re-run
+// the same ceiling a step has in the scheduler (check-parallel.mjs, its override included) and in bin/land's re-run; a
+// thirtieth of it (a minute of 30) is kept to stop main's run and clean up before the scheduler kills the step
+const CEILING = +process.env.TOOLKIT_CHECK_STEP_CEILING_MS || 1800000, MARGIN = CEILING / 30;
 const tryGit = (dir, ...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 
@@ -64,8 +66,28 @@ function projectCommit(repo, args) {
   return `at its commit ${sha}${tryGit(dir, 'status', '--porcelain') ? ', with uncommitted changes' : ''}`;
 }
 
+/* A command in a process group of its own, its output kept; past `timeout` the whole group is killed, as check-parallel.mjs
+   kills a step's: killing `sh` alone left main's node and Chrome running while their tree was removed (review,
+   2026-12-11). A signal that ends this judge stops the group too. { code, out, error } */
+function runGroup(cmd, argv, { cwd, env, timeout }) {
+  return new Promise((resolve) => {
+    let out = '', timedOut = false;
+    const c = spawn(cmd, argv, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const kill = () => { try { process.kill(-c.pid, 'SIGKILL'); } catch { /* gone */ } };
+    const onSignal = () => { kill(); process.exit(1); };
+    process.once('SIGTERM', onSignal); process.once('SIGINT', onSignal);
+    c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
+    c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+    const timer = setTimeout(() => { timedOut = true; kill(); }, timeout);
+    const end = (code, error) => { clearTimeout(timer); process.off('SIGTERM', onSignal); process.off('SIGINT', onSignal); resolve({ code, out, error }); };
+    c.on('error', (e) => end(null, e.message));
+    // (on exit, not close: a grandchild holding the pipes must not keep the judge waiting past its group's end)
+    c.on('exit', (code, signal) => { if (timedOut) { c.stdout.destroy(); c.stderr.destroy(); end(null, 'ETIMEDOUT'); } else c.on('close', () => end(code ?? (signal ? 128 : 1))); });
+  });
+}
+
 /* The verdict: { warn, say } — warn true only for the project's own red. */
-export function judge(repo, fn, args, detail, full = '') {
+export async function judge(repo, fn, args, detail, full = '') {
   // main's toolkit asked about itself would ask itself again, without end: its own red is plain red
   if (process.env.TOOLKIT_CHECK_ON_BASE) return { warn: false, say: 'not judged: this run is already main\'s toolkit' };
   const base = tryGit(repo, 'merge-base', 'HEAD', 'origin/main') || tryGit(repo, 'merge-base', 'HEAD', 'main');
@@ -75,20 +97,20 @@ export function judge(repo, fn, args, detail, full = '') {
   if (tryGit(repo, 'rev-parse', 'HEAD^{tree}') === tryGit(repo, 'rev-parse', `${base}^{tree}`) && !tryGit(repo, 'status', '--porcelain'))
     return { warn: true, say: `${args[0]}'s own red, ${projectCommit(repo, args)}: this tree is ${at} itself, so not a change's (a warning, not a block; the project fixes it)` };
   // what is left of the step's own 30 minutes (check-parallel.mjs kills the step, and this, past it), a minute kept to clean up
-  const started = +process.env.TOOLKIT_STEP_STARTED || 0, budget = started ? CEILING - (Date.now() - started * 1000) - 60000 : CEILING;
-  if (budget < 60000) return { warn: false, say: `not judged: too little of the step's ${CEILING / 60000} minutes is left to run it on ${at}` };
+  const started = +process.env.TOOLKIT_STEP_STARTED || 0, budget = (started ? CEILING - (Date.now() - started * 1000) : CEILING) - MARGIN;
+  if (budget < MARGIN) return { warn: false, say: `not judged: too little of the step's ${Math.round(CEILING / 60000)} minutes is left to run it on ${at}` };
   let t;
   const quiet = console.error; console.error = () => {}; // temp's lines about the installs it links
   try { t = temp(repo, base); } catch (e) { return { warn: false, say: `not judged: ${at} could not be checked out (${String(e.message).split('\n')[0]})` }; } finally { console.error = quiet; }
   const st = fs.mkdtempSync(path.join(os.tmpdir(), 'project-red-'));
   try {
     let say0 = '';
-    const r = spawnSync('sh', [path.join(t.dir, 'bin', 'check'), '--step', fn, ...args], { cwd: t.dir, encoding: 'utf8', timeout: budget, maxBuffer: 1 << 26,
+    const r = await runGroup('sh', [path.join(t.dir, 'bin', 'check'), '--step', fn, ...args], { cwd: t.dir, timeout: budget,
       env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_CHECK_ON_BASE: '1', TOOLKIT_CHECK_FULL: path.join(st, 'full') } });
-    const out = `${r.stdout || ''}${r.stderr || ''}`, last = out.trim().split('\n').pop() || '';
-    if (r.error) return { warn: false, say: `not judged: ${at} could not run ${fn} (${r.error.code === 'ETIMEDOUT' ? `past the ${Math.round(budget / 60000)} minutes left of the step` : r.error.message}): this change's red until shown otherwise` };
-    if (r.status !== 0 && r.status !== 1) return { warn: false, say: `not judged: ${at} could not run ${fn} (exit ${r.status}: ${last}): this change's red until shown otherwise` };
-    if (r.status === 0) {
+    const out = r.out, last = out.trim().split('\n').pop() || '';
+    if (r.error) return { warn: false, say: `not judged: ${at} could not run ${fn} (${r.error === 'ETIMEDOUT' ? `past the ${Math.round(budget / 1000)} s left of the step: its whole process group stopped` : r.error}): this change's red until shown otherwise` };
+    if (r.code !== 0 && r.code !== 1) return { warn: false, say: `not judged: ${at} could not run ${fn} (exit ${r.code}: ${last}): this change's red until shown otherwise` };
+    if (r.code === 0) {
       let skipped = ''; try { skipped = fs.readFileSync(path.join(st, 's.skipped'), 'utf8'); } catch { /* none */ }
       if (skipped) return { warn: false, say: `not judged: ${at} skipped ${fn} (${last}), so there is nothing to compare: this change's red until shown otherwise` };
       return { warn: false, say: `green on ${at}: this change's red` };
@@ -99,7 +121,11 @@ export function judge(repo, fn, args, detail, full = '') {
     // (a step whose detail is its whole output passes none: then the details are compared, which is the whole)
     const whole = theirsFull !== null && full !== '' && theirsFull !== '';
     const dirs = [repo, t.dir], mine = lines(whole ? full : detail, dirs), theirs = lines(whole ? theirsFull : out, dirs);
-    const short = theirsFull === null && full !== '' ? ` (compared on the shortened detail: ${at} keeps no whole output)` : '';
+    // (why main wrote none: a main from before the whole-output compare, or main's step failing through plain bad)
+    const keeps = /> "\$TOOLKIT_CHECK_FULL"/.test(fs.readFileSync(path.join(t.dir, 'bin', 'check-lib.sh'), 'utf8'));
+    const short = theirsFull === null && full !== '' ? ` (compared on the shortened detail: ${keeps ? `${fn} on ${at} failed outside project_bad, so it kept no whole output` : `${at} is from before the whole-output compare`})` : '';
+    // nothing to compare is never the same red: a step failing silently on both sides could be anything
+    if (!mine.size && !theirs.size) return { warn: false, say: `red on ${at} too, but neither side printed a failure line to compare: not judged, so this change's red until shown otherwise${short}` };
     const diff = (a, b) => [...a].flatMap(([l, k]) => Array(Math.max(0, k - (b.get(l) || 0))).fill(l));
     const more = diff(mine, theirs), fewer = diff(theirs, mine);
     if (more.length || fewer.length) return { warn: false, say: `red on ${at} too, but not the same red: ${[more.length && `${more.length} failure line${more.length === 1 ? '' : 's'} not there`, fewer.length && `${fewer.length} of main's not here`].filter(Boolean).join(', ')}: this change's${short}\n${[...more.map((l) => `+ ${l}`), ...fewer.map((l) => `- ${l}`)].slice(0, 8).join('\n')}` };
@@ -111,14 +137,14 @@ export function judge(repo, fn, args, detail, full = '') {
   }
 }
 
-export function cli(argv) {
+export async function cli(argv) {
   const [repo, fn, ...args] = argv;
   if (!repo || !fn) { console.error('usage: project-red.mjs <repo> <step function> [<argument>…]   < the failure detail'); return 2; }
   let detail = ''; try { detail = fs.readFileSync(0, 'utf8'); } catch { /* no input */ }
   let full = ''; try { full = process.env.TOOLKIT_CHECK_WHOLE ? fs.readFileSync(process.env.TOOLKIT_CHECK_WHOLE, 'utf8') : ''; } catch { /* none */ }
-  const v = judge(path.resolve(repo), fn, args, detail, full);
+  const v = await judge(path.resolve(repo), fn, args, detail, full);
   console.log(v.say);
   return v.warn ? 0 : 1;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) process.exitCode = cli(process.argv.slice(2));
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) process.exitCode = await cli(process.argv.slice(2));
