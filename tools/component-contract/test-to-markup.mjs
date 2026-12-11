@@ -15,7 +15,7 @@ import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf,
 import { siteFiles, serveSite } from './site.mjs';
 import { plan } from './to-figma.mjs';
 import { codeFigma } from './from-code.mjs';
-import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE } from './to-code.mjs';
+import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE, BASE as BASE_CSS } from './to-code.mjs';
 import { createRequire } from 'node:module';
 import { expand, variantDefaults, foreignOpened, openForeign } from './layers.mjs';
 import { cssName } from '../tokens/names.mjs';
@@ -980,12 +980,12 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   const cardCss = toCss(clip(card, 'content/row/avatar/disc'), 'card', { naming: ELEMENT, library: lib });
   const pageCss = toCss(clip(page, 'list/items/avatar/disc'), 'page', { naming: ELEMENT, library: lib2 });
   ok('…and an override the design keeps on such a part is written there; one in a placed instance\'s slot is not',
-    /\[data-part="avatar"\] > \[data-part="disc"\] \{\s*overflow: hidden;/.test(cardCss) && !/overflow/.test(pageCss), cardCss + pageCss);
+    /\[data-part="avatar"\] \{\s*--ds-avatar__disc__overflow: var\(--[\w-]+, hidden\);/.test(cardCss) && !/overflow/.test(pageCss), cardCss + pageCss);
   // (and a variant that drops that override goes back to the component's own there, as one outside a slot does)
   const sized = { ...clip(card, 'content/row/avatar/disc'), props: { ...card.props, size: { type: 'enum', values: ['md', 'lg'], default: 'md', figma: 'Size' } }, variants: [{ when: { size: 'lg' }, remove: ['content/row/avatar/disc'] }] };
   const sizedCss = toCss(sized, 'card', { naming: ELEMENT, library: { ...lib, Card: { ...sized, folder: 'card' } } });
   ok('…and a variant that drops it there unsets it, never leaving the base\'s override standing',
-    /\[data-size="lg"\]\)[^{]*\[data-part="disc"\] \{\s*overflow: unset;/.test(sizedCss), sizedCss); }
+    /\[data-size="lg"\]\)[^{]*\[data-part="avatar"\] \{\s*--ds-avatar__disc__overflow: var\(--[\w-]+,\);/.test(sizedCss), sizedCss); }
 // whether a placed component is held is one question, asked of the library the markup is given, by the markup and the
 // sheet alike: never the sheet's own lookup, which is case-blind and holds no name two contracts share. Two contracts of
 // one name (the library keeps one) and two names that differ only in case each read the same on both sides
@@ -1009,9 +1009,12 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   const card = { contract: 1, component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 } },
     close: { kind: 'instance', parent: 'root', component: 'Close button', order: 0 }, 'close/label': { kind: 'text', parent: 'close', order: 0, content: 'x', color: 'B' } }, variants: [] };
   const library = { 'Close Button': close('Close Button', 'a'), 'Close button': close('Close button', 'b'), Card: card };
-  const d = drawnAll(library, { dir: null }).card, sel = d.parts['close/label'];
-  ok('a part overridden inside a held placed component: the sheet styles it by the selector the mapping names it by',
-    !!sel && d.sheet.includes(`${sel} {`), JSON.stringify({ sel, parts: d.parts, sheet: d.sheet })); }
+  const all = drawnAll(library, { dir: null }), d = all.card, sel = d.parts['close/label'];
+  // (through the placed component's hook, set on the instance's own element, code-standard rule 5: nothing selects the
+  // part from here, and the placed component's own sheet reads the hook at its part)
+  ok('a part overridden inside a held placed component: set through that component\'s hook on the instance, which its own sheet reads at the part',
+    !!sel && !d.sheet.includes(`${sel} {`) && /ds-card > \[data-part="close"\] \{\s*--ds-close-buttonb__label__color: var\(--[\w-]+, var\(--b\)\);/.test(d.sheet)
+    && /ds-close-buttonb > button > \[data-part="label"\] \{[^}]*color: var\(--ds-close-buttonb__label__color, var\(--a\)\);/.test(all['close-buttonb'].sheet), JSON.stringify({ sel, parts: d.parts, sheet: d.sheet, theirs: all['close-buttonb'].sheet })); }
 
 /* ── the mapping and the stories ── */
 const parity = toParity(library.Button, 'button', { naming: CLASS, library, settings: SAMPLE_SETTINGS });
@@ -1494,6 +1497,82 @@ else {
         const got = JSON.parse(await tab.evaluate(`(() => { document.getElementById('stage').replaceChildren(window.R.button({})); const g = document.querySelector('[data-part="glyph"]'), r = g.getBoundingClientRect(), p = g.parentElement.getBoundingClientRect(); return JSON.stringify([g.parentElement.tagName, p.width, p.height, r.width, r.height]); })()`));
         ok('a button\'s frame of no auto layout, a span in a box that lays out none, keeps its size, and its glyph scales in it', JSON.stringify(got) === '["SPAN",14,14,14,14]', JSON.stringify(got));
       } finally { await s3.close(); }
+    }
+    { // code-standard rule 5 (S2 F31): an override inside a placed component, set through its hooks, draws as the crossing
+      // rule did: the outer's value two deep over the middle one's own (its forward; the markup also passes that one on
+      // the part, so the bare elements are drawn too, as markup written by hand), each one alone its own, a background
+      // the instance takes away none; and the CSS it stands on, in this Chrome: an empty custom property substitutes
+      // nothing, so the property draws as unset (https://www.w3.org/TR/css-variables-1/#guaranteed-invalid), and a var()'s
+      // fallback of revert-layer gives the layer below's value (https://drafts.csswg.org/css-values-5/#substitution)
+      const dot = { contract: 1, component: 'Dot', folder: 'dot', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'graphic', parent: 'root', background: 'C/a', width: 4, height: 4 } }, variants: [] };
+      const row = { contract: 1, component: 'Row', folder: 'row', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'instance', parent: 'root', component: 'Dot', with: {} }, 'dot/mark': { kind: 'graphic', parent: 'dot', background: 'C/b', width: 4, height: 4 } }, variants: [] };
+      const bar = { contract: 1, component: 'Bar', folder: 'bar', props: {}, anatomy: { root: { kind: 'container' }, row: { kind: 'instance', parent: 'root', component: 'Row', with: {} }, 'row/dot': { kind: 'instance', parent: 'row', component: 'Dot', with: {} }, 'row/dot/mark': { kind: 'graphic', parent: 'row/dot', background: 'C/c', width: 4, height: 4 } }, variants: [] };
+      const bare = { contract: 1, component: 'Bare', folder: 'bare', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'instance', parent: 'root', component: 'Dot', with: {} }, 'dot/mark': { kind: 'graphic', parent: 'dot', background: 'none', width: 4, height: 4 } }, variants: [] };
+      const lib5 = { Dot: dot, Row: row, Bar: bar, Bare: bare };
+      const files = siteFiles(lib5, { tokensCss: ':root { --c-a: rgb(1, 1, 1); --c-b: rgb(2, 2, 2); --c-c: rgb(3, 3, 3); }' });
+      const s5 = await serveSite(files);
+      try {
+        await navigate(tab, `${s5.url}index.html`);
+        for (let i = 0; i < 50 && !(await tab.evaluate('!!window.ready')); i++) await new Promise((r) => setTimeout(r, 100));
+        const got = JSON.parse(await tab.evaluate(`(() => { const out = {}; for (const f of ['dot', 'row', 'bar', 'bare']) { document.getElementById('stage').replaceChildren(window.R[f]({})); out[f] = getComputedStyle(document.querySelector('[data-part="mark"]')).backgroundColor; }
+          document.getElementById('stage').innerHTML = '<ds-bar><ds-row data-part="row"><ds-dot data-part="dot"><span data-part="mark"></span></ds-dot></ds-row></ds-bar>'; out.hand = getComputedStyle(document.querySelector('[data-part="mark"]')).backgroundColor;
+          const st = document.createElement('style'); st.textContent = '@layer lo, hi; @layer lo { #p1 { color: rgb(9, 9, 9); } } @layer hi { #p1 { color: var(--nope, revert-layer); } #p2 { --e: ; background-color: rgb(5, 5, 5); background-color: var(--e, rgb(7, 7, 7)); } }';
+          document.head.append(st); document.getElementById('stage').innerHTML = '<i id="p1"></i><i id="p2"></i>';
+          out.revert = getComputedStyle(document.getElementById('p1')).color; out.empty = getComputedStyle(document.getElementById('p2')).backgroundColor; st.remove(); return JSON.stringify(out); })()`));
+        ok('a placed component\'s hooks draw as its placer\'s override did: two deep the outer\'s, each alone its own, one taken away none; an empty hook unset, a revert-layer fallback the layer below\'s',
+          got.dot === 'rgb(1, 1, 1)' && got.row === 'rgb(2, 2, 2)' && got.bar === 'rgb(3, 3, 3)' && got.hand === 'rgb(3, 3, 3)' && got.bare === 'rgba(0, 0, 0, 0)' && got.revert === 'rgb(9, 9, 9)' && got.empty === 'rgba(0, 0, 0, 0)', JSON.stringify(got));
+        ok('…and no rule of the sheets goes past a placed instance\'s element', !/\[data-part="(dot|row)"\] > /.test(files['all.css'].replace(/\/\*[\s\S]*?\*\//g, '')), files['all.css']);
+      } finally { await s5.close(); }
+    }
+    { // (review, 2026-12-11) a hook reaches only the instance it is meant for: two deep, the middle's other instance of the
+      // inner component keeps its own; one copy of a placed component's part is set alone; and a placed instance's own fill
+      // inside it is its component's root's, the rest of that root's own look kept. Drawn by the generated markup and by
+      // bare elements (the sheets alone); a fill on that copy is the placing component's own placement rule's, which outweighs
+      // its root's, set through a hook that rule reads (a project's option pills, 2026-12-11)
+      const dot = { contract: 1, component: 'Dot', folder: 'dot', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', padding: { top: 2, end: 2, bottom: 2, start: 2 } }, background: 'C/a' }, mark: { kind: 'graphic', parent: 'root', background: 'C/a', width: 4, height: 4 } }, variants: [] };
+      const row = { contract: 1, component: 'Row', folder: 'row', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, dot: { kind: 'instance', parent: 'root', component: 'Dot', order: 0, with: {} }, end: { kind: 'instance', parent: 'root', component: 'Dot', order: 1, with: {} } }, variants: [] };
+      const bar = { contract: 1, component: 'Bar', folder: 'bar', props: {}, anatomy: { root: { kind: 'container' }, row: { kind: 'instance', parent: 'root', component: 'Row', with: {} }, 'row/dot': { kind: 'instance', parent: 'row', component: 'Dot', order: 0, with: {} }, 'row/dot/mark': { kind: 'graphic', parent: 'row/dot', background: 'C/c', width: 4, height: 4 }, 'row/end': { kind: 'instance', parent: 'row', component: 'Dot', order: 1, with: {} } }, variants: [] };
+      const cell = { kind: 'container', parent: 'root', width: 6, height: 6, background: 'C/a' };
+      const week = { contract: 1, component: 'Week', folder: 'week', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 200 }, day: { ...cell, order: 0 }, day_2: { ...cell, order: 1 }, slot: { kind: 'instance', parent: 'root', component: 'Dot', order: 2, with: {}, width: 30 }, slot_2: { kind: 'instance', parent: 'root', component: 'Dot', order: 3, with: {}, width: 30 } }, variants: [] };
+      const cal = { contract: 1, component: 'Cal', folder: 'cal', props: {}, anatomy: { root: { kind: 'container' }, week: { kind: 'instance', parent: 'root', component: 'Week', with: {} }, 'week/day': { ...cell, parent: 'week', order: 0 }, 'week/day_2': { ...cell, parent: 'week', order: 1, background: 'C/c' },
+        'week/slot': { kind: 'instance', parent: 'week', component: 'Dot', order: 2, with: {}, width: 30 }, 'week/slot_2': { kind: 'instance', parent: 'week', component: 'Dot', order: 3, with: {}, background: 'C/c', width: 'fill' } }, variants: [] };
+      const lib7 = { Dot: dot, Row: row, Bar: bar, Week: week, Cal: cal };
+      const files = siteFiles(lib7, { tokensCss: ':root { --c-a: rgb(1, 1, 1); --c-c: rgb(3, 3, 3); }' });
+      const s7 = await serveSite(files);
+      try {
+        await navigate(tab, `${s7.url}index.html`);
+        for (let i = 0; i < 50 && !(await tab.evaluate('!!window.ready')); i++) await new Promise((r) => setTimeout(r, 100));
+        const got = JSON.parse(await tab.evaluate(`(() => { const st = document.getElementById('stage'), bg = (q) => getComputedStyle(st.querySelector(q)).backgroundColor, pad = (q) => getComputedStyle(st.querySelector(q)).paddingTop;
+          const out = {};
+          for (const [k, html] of [['made', null], ['bare', '<ds-bar><ds-row data-part="row"><ds-dot data-part="dot"><span data-part="mark"></span></ds-dot><ds-dot data-part="end"><span data-part="mark"></span></ds-dot></ds-row></ds-bar>']]) {
+            if (html) st.innerHTML = html; else st.replaceChildren(window.R.bar({}));
+            out[k + 'Bar'] = [bg('[data-part="dot"] [data-part="mark"]'), bg('[data-part="end"] [data-part="mark"]')]; }
+          for (const [k, html] of [['made', null], ['bare', '<ds-cal><ds-week data-part="week"><span data-part="day"></span><span data-part="day-2"></span><ds-dot data-part="slot"><span data-part="mark"></span></ds-dot><ds-dot data-part="slot"><span data-part="mark"></span></ds-dot></ds-week></ds-cal>']]) {
+            if (html) st.innerHTML = html; else st.replaceChildren(window.R.cal({}));
+            const days = st.querySelectorAll('[data-part^="day"]'), slots = st.querySelectorAll('ds-dot');
+            out[k + 'Cal'] = [...[...days].map((d) => getComputedStyle(d).backgroundColor), ...[...slots].map((d) => getComputedStyle(d).backgroundColor), ...[...slots].map((d) => getComputedStyle(d).paddingTop), ...[...slots].map((d) => getComputedStyle(d).flexGrow)]; }
+          return JSON.stringify(out); })()`));
+        const bar2 = ['rgb(3, 3, 3)', 'rgb(1, 1, 1)'], cal2 = ['rgb(1, 1, 1)', 'rgb(3, 3, 3)', 'rgb(1, 1, 1)', 'rgb(3, 3, 3)', '2px', '2px', '0', '1'];
+        ok('a hook reaches only the instance it is meant for: two deep the middle\'s other instance keeps its own, one copy set alone, a placed instance\'s own fill its root\'s with the rest of its look kept',
+          [got.madeBar, got.bareBar].every((x) => JSON.stringify(x) === JSON.stringify(bar2)) && [got.madeCal, got.bareCal].every((x) => JSON.stringify(x) === JSON.stringify(cal2)), JSON.stringify(got));
+      } finally { await s7.close(); }
+    }
+    { // the hand-written markup guard: markup a project writes itself with the generated class-named sheets draws as it did
+      // before the hooks. A placed tag's text takes its card's override, a tag alone its own, and a hook its part draws
+      // nothing for itself (colour here) leaves what a layer below gives it (the project's base rule here), never the
+      // body's it would inherit under `unset`
+      const tag = { contract: 1, component: 'Tag', folder: 'tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, text: { kind: 'container', parent: 'root', width: 10, height: 10, background: 'C/a' } }, variants: [] };
+      const card = { contract: 1, component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tag: { kind: 'instance', parent: 'root', component: 'Tag', with: {} }, 'tag/text': { kind: 'text', parent: 'tag', width: 10, height: 10, background: 'C/b', color: 'C/c' } }, variants: [] };
+      const library = { Tag: tag, Card: card }, naming = { kind: 'class', prefix: 'ds-', part: '__' };
+      const css = `${BASE_CSS}@layer tokens { :root { --c-a: rgb(1, 1, 1); --c-b: rgb(2, 2, 2); --c-c: rgb(3, 3, 3); } }\n@layer base { .ds-tag__text { color: rgb(9, 9, 9); } }\n${toCss(tag, 'tag', { naming, library })}${toCss(card, 'card', { naming, library })}`;
+      const s6 = await serveSite({ 'index.html': `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="all.css"></head><body style="color: rgb(200, 0, 0)"><div class="ds-card"><div class="ds-card__tag ds-tag"><button class="ds-tag__text" id="in"></button></div></div><div class="ds-tag"><button class="ds-tag__text" id="alone"></button></div><script>window.ready = true;</script></body></html>`, 'all.css': css });
+      try {
+        await navigate(tab, `${s6.url}index.html`);
+        for (let i = 0; i < 50 && !(await tab.evaluate('!!window.ready')); i++) await new Promise((r) => setTimeout(r, 100));
+        const got = JSON.parse(await tab.evaluate(`JSON.stringify(['in', 'alone'].map((x) => { const s = getComputedStyle(document.getElementById(x)); return [s.backgroundColor, s.color]; }))`));
+        ok('hand-written markup with the generated sheets: a placed part takes its placer\'s override through the hooks, one alone its own, and a hook its part draws nothing for leaves a lower layer\'s colour',
+          JSON.stringify(got) === JSON.stringify([['rgb(2, 2, 2)', 'rgb(3, 3, 3)'], ['rgb(1, 1, 1)', 'rgb(9, 9, 9)']]), JSON.stringify([got, css]));
+      } finally { await s6.close(); }
     }
   } finally { await browser.close(); await site.close(); }
 }

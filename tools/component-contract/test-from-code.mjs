@@ -2040,6 +2040,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const by = (sel) => writtenByHolder(selectorParts(sel), 'el', 'root');
   ok('a rule reaching the instance through the component read is its override; the instance\'s own sheet\'s is not',
     by('.toggle > .toggle__item') && by('.toggle:where([data-on]) > .toggle__item') && !by('.toggle-item') && !by('.toggle-item:where([data-state="read only"])') && !by('.other > .toggle__item'));
+  // (S2 F31: a value set through a placed component's hook was written by the rule that set the hook, on an element the
+  // instance sits in, hooksThrough's hookFrom: that rule's reach is read from there)
+  el.parentElement = { matches: (q) => q === '.toggle > .toggle__group', parentElement: null };
+  ok('…and a rule that set a placed component\'s hook on an element the instance sits in is its override too', by('.toggle > .toggle__group') && !by('.group > .group__x'));
   globalThis.document = was;
   // (a colour keyed to the mark it colours, to-code's rule of a swapped drawing's own colour, is that drawing's: one on
   // the part's own rule, or keyed to another mark, is this component's)
@@ -2923,6 +2927,45 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 { const { governedSource } = await import('./from-code.mjs');
   const e = await governedSource({ targets: [], config: { project: 'p' } }, 'graphic').then(() => null, (x) => x);
   ok('a component with no parity mapping is refused as a finding (no-mapping), never a usage error', !!e && e.refusal === true && e.kind === 'no-mapping' && !e.usage, String(e && e.message)); }
+// S2 F31 (code-standard rule 5): an override inside a placed component is set through that component's hooks, so the
+// reader takes every written value through them (external.mjs hooksThrough): the value the part draws, the hook's
+// where an ancestor sets it, a middle one's forward first, else its own; one with revert-layer and no hook, none; and the
+// token followed from there (varChain) is the placer's, as the crossing rule's was
+{ const { hooksThrough, varChain, winning } = await import('../parity/external.mjs');
+  const st = (props) => ({ cssProperties: Object.entries(props).map(([name, value]) => ({ name, value })) });
+  const levels = [[st({ background: 'var(--ds-tag__box__background, var(--c-own))', color: 'var(--ds-tag__box__color, revert-layer)', opacity: 'var(--ds-tag__box__opacity, 0.5)' })],
+    [st({ '--ds-tag__box__background': 'var(--ds-row__tag-tag-box__background, var(--c-mid))' })],
+    [st({ '--ds-row__tag-tag-box__background': 'var(--c-over)', '--ds-tag__box__opacity': 'var(--ds-row__tag-tag-box__opacity,)' })]];
+  const got = hooksThrough({ levels }).levels;
+  ok('the reader takes a part\'s hooks through: the outer\'s value over a middle one\'s by its forward, an empty one unset, revert-layer with no hook no declaration; its token followed from there',
+    winning(got[0], 'background', { raw: true }) === 'var(--c-over)' && winning(got[0], 'opacity', { raw: true }) === 'unset' && winning(got[0], 'color', { raw: true }) == null
+    && JSON.stringify(varChain(got, 'background')) === '["--c-over"]' && winning(hooksThrough({ levels: [levels[0]] }).levels[0], 'background', { raw: true }) === 'var(--c-own)', JSON.stringify(got[0])); }
+// …and end to end on the self leg (to-markup's page in Chrome, from-code's reading): a card's override inside the tag
+// it places, at its defaults and at a variant, read back as written, through the tag's hooks: a fill its written size
+// says (read through the hook, or it read 0)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'edge-hooks-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(comps, 'tag', 'contract.json'), { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', padding: { top: 2, end: 4, bottom: 2, start: 4 } }, background: '#000000' }, box: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } }, variants: [] });
+    put(path.join(comps, 'tag', 'figma.json'), { name: 'Tag', id: '1:2', page: 'P', description: '', props: {}, key: 'k2', default: { name: 'Tag', type: 'COMPONENT', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }, variants: [] });
+    put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: { loud: { type: 'boolean', default: false, axis: true, figma: 'Loud' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tag: { kind: 'instance', parent: 'root', component: 'Tag', order: 0, with: {} }, 'tag/box': { kind: 'container', parent: 'tag', order: 0, width: 'fill', height: 10, background: '#22aa22' } }, variants: [{ when: { loud: true }, set: { 'tag/box.background': '#ff0000' } }] });
+    put(path.join(comps, 'card', 'figma.json'), { name: 'Card', id: '1:1', page: 'P', description: '', props: { Loud: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'Loud=False', type: 'COMPONENT', children: [{ name: 'Tag', type: 'INSTANCE', component: 'Tag', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }] }, variants: [{ name: 'Loud=False' }, { name: 'Loud=True' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read an override through a placed component\'s hooks in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'card', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'card.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract : null;
+      ok('the self leg reads an override set through a placed component\'s hooks as written: a fill, a fill colour at the defaults and at the variant that changes it',
+        r.status === 0 && !!j && j.anatomy['tag/box'].background === 'rgba(34, 170, 34, 1)' && j.anatomy['tag/box'].width === 'fill' && JSON.stringify(j.variants) === JSON.stringify([{ when: { loud: true }, set: { 'tag/box.background': 'rgba(255, 0, 0, 1)' } }]), JSON.stringify([r.status, j && j.anatomy['tag/box'], j && j.variants, r.stderr.slice(-300)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 // 2026-11-28: a glyph inside a placed icon that a variant adds, read back by the self leg end to end (to-markup's page
 // in Chrome, from-code's reading): where the variant swaps the held icon holder for another library's, the icon it adds
 // there is drawn open, its glyph a layer of its own (it was drawn as a mark, no glyph in it); and where the variant

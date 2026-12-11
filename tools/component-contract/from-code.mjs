@@ -2033,7 +2033,10 @@ export function writtenByHolder(parts, elSel, rootSel) {
   const el = document.querySelector(elSel), root = document.querySelector(rootSel);
   if (!el || !root) return false;
   const ok = (q, n) => { try { return n.matches(q); } catch { return false; } };
-  return parts.some((p) => ok(p.text, el) && p.compounds.slice(0, -1).some((c) => ok(c, root)));
+  // (or an element it sits in, where the rule set a placed component's hook there, read through on this one: hookFrom)
+  // (up to the component read's root, no further)
+  const up = []; for (let n = el; n; n = n === root ? null : n.parentElement) up.push(n);
+  return parts.some((p) => up.some((n) => ok(p.text, n)) && p.compounds.slice(0, -1).some((c) => ok(c, root)));
 }
 
 /* The props a mark says the component it marks is given (to-markup's data-with on a component the library does not

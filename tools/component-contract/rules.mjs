@@ -31,6 +31,58 @@ import { GLYPH_WORDS, GLYPH_BOX, glyphOnly } from './layers.mjs';
    root has one (from-code readCleared). */
 export const CLEARED = 'none';
 
+/* A placed component's hook (code-standard rules 5 and 38): the custom property a component placing it sets on the instance's
+   root, under its own conditions, for one property of one of its parts (`seg`, the part's hook name), and its own sheet
+   reads there as `var(<hook>, <its own value>)`. Nothing selects across the instance's edge; the property inherits
+   down to the part (CSS Variables 1 §2, https://www.w3.org/TR/css-variables-1/#defining-variables). `__` between the
+   three, which a token's name never holds, so a reader tells a hook from a token (HOOK). */
+export const hookName = (prefix, folder, seg, prop) => `--${prefix || ''}${folder}__${seg}__${prop}`;
+export const HOOK = /^--[\w-]+__[\w-]+__[a-z-]+$/;
+/* A value as it draws with its hooks taken through: each `var(<hook>, <fallback>)` its hook's value where `valueOf(name)`
+   gives one (null: not set, or `initial`, the guaranteed-invalid value, so the fallback draws; CSS Variables 1 §3), else
+   its fallback; a hook set empty (`--h: ;`, valid and empty, https://www.w3.org/TR/css-variables-1/#guaranteed-invalid)
+   leaves the property invalid at computed-value time, so it draws as `unset` (CSS Values 5,
+   https://drafts.csswg.org/css-values-5/#invalid-substitution), said so. Token var()s are left as written. */
+export function throughHooks(value, valueOf) {
+  if (value == null || !String(value).includes('__')) return value;
+  const whole = (v) => { const m = /^var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)$/.exec(String(v).trim()); return m && HOOK.test(m[1]) ? { name: m[1], fb: m[2] == null ? null : m[2].trim() } : null; };
+  // (a hook's value, itself a middle component's `var(<forward>, <its own>)`, taken through the same way: null where it
+  // comes to the guaranteed-invalid value, so the reader falls back)
+  const hookValue = (name, depth = 0) => {
+    const got = valueOf(name);
+    if (got == null || depth > 8) return null;
+    const v = String(got).trim(), w = whole(v);
+    if (v === 'initial') return null;
+    if (!w) return v;
+    const inner = hookValue(w.name, depth + 1);
+    return inner != null ? inner : w.fb;
+  };
+  const m = whole(value);
+  if (!m) return value;
+  const got = hookValue(m.name);
+  if (got != null) return got === '' ? 'unset' : throughHooks(got, valueOf);
+  // (a fallback of revert-layer: the layer says nothing of it, as no declaration: null)
+  if (m.fb === 'revert-layer') return null;
+  return m.fb != null ? throughHooks(m.fb, valueOf) : 'unset';
+}
+/* Where the value a part draws through its hook was written: `from` of the declaration that gave it (`valueOf(name)`
+   gives { value, from } here), past each middle component's forward that only passes it on; null where the part draws
+   its own (no hook set, or `initial`). So a reader tells a placing component's override, set through the hook, from the
+   placed component's own look (from-code's writtenByHolder). Tested by test-to-code.mjs. */
+export function hookFrom(value, valueOf) {
+  const whole = (v) => { const m = /^var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)$/.exec(String(v).trim()); return m && HOOK.test(m[1]) ? { name: m[1], fb: m[2] == null ? null : m[2].trim() } : null; };
+  const go = (name, depth = 0) => {
+    const got = valueOf(name);
+    if (!got || depth > 8) return null;
+    const v = String(got.value).trim(), w = whole(v);
+    if (v === 'initial') return null;
+    if (!w) return got;
+    return go(w.name, depth + 1) || (w.fb != null ? got : null);
+  };
+  const m = whole(value), r = m && go(m.name);
+  return r ? r.from ?? null : null;
+}
+
 /* Whether two paints are one where one side says it cleared (CLEARED) and the other records none: both draw nothing, so
    only where an unrecorded paint means none, never where it means a component's own (each caller says where: from-code's
    compare for a part Figma clears that code leaves unpainted, roundTrip for a placed component of no known main). */

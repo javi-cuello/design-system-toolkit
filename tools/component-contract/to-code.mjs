@@ -40,7 +40,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional, outlineOf } from './css.mjs';
-import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED } from './rules.mjs';
+import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, glyphCollections, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -2130,11 +2130,42 @@ const drawnOnce = (c) => {
   const key = (w) => [A(w), ...(entry ? [true, false].map((on) => A({ ...w, [entry.flag]: on ? entry.on : !entry.on })) : []), JSON.stringify(direct.map((k) => w[k]))].join('|');
   // (only for the contract it was made for: another's drawing would be read from this one's memo)
   const mine = (c2) => { if (c2 !== c) throw new Error('drawnOnce: asked to draw a contract it was not made for'); };
-  const draw = (c2, full, mains, t) => { mine(c2); const k = key(full); if (!memo.has(k)) memo.set(k, drawn(c, full, mains, t, { a: anatomies[A(full)], B: anatomies[A(variantDefaults(c))] })); return memo.get(k); };
+  const draw = (c2, full, mains, t) => { mine(c2); const k = key(full); if (!memo.has(k)) memo.set(k, edgeKeyed(c, drawn(c, full, mains, t, { a: anatomies[A(full)], B: anatomies[A(variantDefaults(c))] }), anatomies[A(full)], mains)); return memo.get(k); };
   draw.expand = (c2, full) => { mine(c2); return anatomies[A(full)]; };
   draw.key = key;
   return draw;
 };
+/* A drawing with each part inside a placed component this library holds, at that combination, keyed `<id>::edge`: what
+   the sheet sets on that component's own part it says through the component's hooks, on the instance (sheetOf;
+   code-standard rules 5 and 38), never by a selector inside it. Keyed apart from the part itself, so where a combination draws that
+   layer as this component's own (the instance drawn open there), the cascade of the one never stands for the other. A
+   part this component passes into a placed component's slot is its own, and stays as it is. */
+export const EDGE = '::edge';
+// (a part's key at the combination whose anatomy is `a`: its edge key where a placed component it is inside is drawn
+// there, as a part is hidden by too where a pointer state takes it away or puts it in)
+// (never one this component passes into the placed one, nor one chain names by no placed component: those are its own,
+// written as they are, in one cascade with the part at every combination; chain's `passed`, once per contract and part)
+const OWN_INSIDE = new WeakMap();
+const passedIn = (c, id, mains) => {
+  const memo = OWN_INSIDE.get(c) || OWN_INSIDE.set(c, new Map()).get(c);
+  if (!memo.has(id)) { const info = {}; try { chain(c, namer(c.folder || folderOf(c.component)), id, '', mains, (mains && mains.library) || {}, info); } catch { /* named as it is */ } memo.set(id, !info.m || !!info.passed); }
+  return memo.get(id);
+};
+export function edgeKey(c, id, a, mains) {
+  if (id.includes('::')) return id;
+  if (passedIn(c, id, mains)) return id;
+  const ALL = allOf(c), up = (x) => (a[x] || ALL[x] || {}).parent;
+  for (let p = up(id); p; p = up(p)) { const e = a[p] || ALL[p]; if (e.kind === 'slot') return id; if (a[p] && e.kind === 'instance' && !e.foreign && e.component && mains && mains(e.component, e.key ?? null)) return `${id}${EDGE}`; }
+  return id;
+}
+function edgeKeyed(c, out, a, mains) {
+  let moved = null;
+  for (const id of Object.keys(out)) if (!id.includes('::') && edgeKey(c, id, a, mains) !== id) (moved ||= []).push(id);
+  if (!moved) return out;
+  const keyed = {};
+  for (const [id, x] of Object.entries(out)) keyed[moved.includes(id) ? `${id}${EDGE}` : id] = x;
+  return keyed;
+}
 // (the one rulesOf drew its rules with, kept for the selfCheck of those rules)
 const DRAWN_FOR = new WeakMap();
 const drawnFor = (rules, c, mains, t) => { const x = rules && DRAWN_FOR.get(rules); return x && x.c === c && x.mains === mains && x.t === t ? x.draw : drawnOnce(c); };
@@ -2164,7 +2195,9 @@ function pointerGone(c, full, dflt, mains, t = HOUSE, draw = drawn) {
   const ex = draw.expand || expand, at = { ...full, [pk]: dflt[pk] }, rest = draw(c, at, mains, t), restA = ex(c, at), nowA = ex(c, full);
   // (a part inside a placed component is drawn at rest only where it overrides the component: one that says only the
   // component's own values, given, is the component's part, and a pointer state that drops it draws it as the component)
-  return Object.keys(rest).filter((id) => [...rest[id].decls.values()].some((d) => !d.given) && restA[id] && !nowA[id] && !id.includes('::') && (!restA[id].parent || restA[id].parent === 'root' || nowA[restA[id].parent]));
+  // (one inside a placed component by its edge key, EDGE, said there too: hidden through that component's hooks)
+  const own = (id) => id.replace(EDGE, '');
+  return Object.keys(rest).filter((id) => [...rest[id].decls.values()].some((d) => !d.given) && restA[own(id)] && !nowA[own(id)] && (!id.includes('::') || id.endsWith(EDGE)) && (!restA[own(id)].parent || restA[own(id)].parent === 'root' || nowA[restA[own(id)].parent]));
 }
 
 // the parts a pointer state puts in (to-markup's partsOf `pointerShown`), whether the rest of the grid draws them too or
@@ -2223,7 +2256,9 @@ export function rulesOf(c, mains, t = HOUSE) {
   // a part only a pointer state draws (partsOf `pointerHeld`) is hidden by the base, whatever else holds, and shown by
   // the combinations that draw it (the check below unsets its display there): never hidden at another pointer state,
   // which CSS can hold at once with its own (a menu open at focus stays open while the box is also hovered)
-  const held = [...partsOf(c, t).values()].filter((x) => x.pointerHeld && !x.id.includes('::') && !(partsOf(c, t).get(x.e.parent) || {}).pointerHeld).map((x) => x.id);
+  // (one inside a placed component by its edge key there: hidden through that component's hooks)
+  const atRest = draw.expand(c, dflt);
+  const held = [...partsOf(c, t).values()].filter((x) => x.pointerHeld && !x.id.includes('::') && !(partsOf(c, t).get(x.e.parent) || {}).pointerHeld).map((x) => edgeKey(c, x.id, atRest, mains));
   if (held.length) {
     const base = rules.find((r) => !Object.keys(r.when).length);
     for (const id of withTurns(c, held)) (base.parts[id] ||= new Map()).set('display', { v: 'none' });
@@ -2282,7 +2317,7 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
     // inside a placed component that drawn draws here in that component's own values alone (given): the component's own
     // part, there whatever the contract records, as pointerGone reads a part the state drops
     const now = draw(c, full, mains, t), own = (id) => !!now[id] && now[id].decls.size > 0 && [...now[id].decls.values()].every((d) => d.given);
-    const hidden = [...pointerGone(c, full, dflt, mains, t, draw), ...pointerShown(c, full, t, draw.expand).filter((id) => !own(id))];
+    const nowA = draw.expand(c, full), hidden = [...pointerGone(c, full, dflt, mains, t, draw), ...pointerShown(c, full, t, draw.expand).map((id) => edgeKey(c, id, nowA, mains)).filter((id) => !own(id))];
     const gone = new Set(withTurns(c, hidden));
     for (const [id, { decls }] of Object.entries(now)) {
       const got = cascadeOf(held, id);
@@ -2294,7 +2329,7 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
     // (one only a pointer state draws is hidden here except while its own state holds, which the browser can match at once
     // with this combination's: a menu open at focus stays open while the box is also hovered)
     const ptr = (k, v) => (c.props[k] || {}).role === 'interaction' && ((c.props[k] || {}).pointer || []).includes(v);
-    const exceptOf = (id) => { const x = P.get(id.replace(/::turn$/, '')); return x && x.pointerHeld ? [...new Set(x.pointerAdds.flatMap((w) => Object.entries(w).filter(([k, v]) => ptr(k, v) && full[k] !== v).map(([k, v]) => `${k}=${v}`)))].map((kv) => kv.split('=')) : []; };
+    const exceptOf = (id) => { const x = P.get(id.replace(/::turn$/, '').replace(EDGE, '')); return x && x.pointerHeld ? [...new Set(x.pointerAdds.flatMap((w) => Object.entries(w).filter(([k, v]) => ptr(k, v) && full[k] !== v).map(([k, v]) => `${k}=${v}`)))].map((kv) => kv.split('=')) : []; };
     for (const id of withTurns(c, hidden)) { const g = cascadeOf(held, id).get('display'); if (!g || g.v !== 'none') { const ex = exceptOf(id); out.push({ when: m, part: id, property: 'display', want: 'none', got: g?.v, ...(ex.length && { except: ex }) }); } }
     if (sig != null) seen.set(sig, out.slice(from));
   }
@@ -2319,7 +2354,7 @@ const copyOfOnce = (m, k) => { if (!COPIES.has(m)) COPIES.set(m, new Map()); con
 // first among those, or it holds for every copy, a calendar's first week's disabled day drawn so in every week)
 const FIRSTS = new WeakMap();
 const hasCopies = (m, k) => { if (!FIRSTS.has(m)) FIRSTS.set(m, new Set(Object.keys(m.anatomy || {}).map((x) => /_\d+$/.test(x) && copyOfOnce(m, x)).filter(Boolean))); return FIRSTS.get(m).has(k); };
-function chain(c, n, id, rootCond, given = null, library = {}) {
+function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
   const mains = given || (() => null);
   const [own, pseudo = ''] = id.split('::');
   // (a part of a placed component's own, drawnAsOf's look on it: the instance's selector, then the part's own names
@@ -2390,6 +2425,13 @@ function chain(c, n, id, rootCond, given = null, library = {}) {
       // slot holding a grid, is passed to it as content: drawn under this one's own hook for it, to-markup's placedItem)
       const passed = (s) => { const X = hm.anatomy[own(s)] || findAdded(hm, own(s)), mx = X && X.kind === 'instance' && heldBy(library || {}, X), ms = all[s] && heldBy(library || {}, all[s]); return !!(X && X.kind === 'instance' && Object.values(hm.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(own(s))) && X.component !== all[s].component && (!mx || isDrawing(mx)) && ms && !isDrawing(ms)); };
       inner.push(...take.map((s, i) => ((i === next || i === take.length - 1) && passed(s) ? n.part(partSeg(c, s)) : ownSeg(own(s))) + (i === next ? through(n, all[s].component, heldIn(hm, own(s), mains), mains ? mains(all[s].component, all[s].key ?? null) : null) : '')));
+      // (`info`: the instance this component places, and the component whose own part the last one is, by that one's key:
+      // what edgeOf sets a hook for; `passed`, one this component passes in, its own)
+      // (and `path`, each placed component down to it with the key of what it places next, or of the part: a middle one's
+      // forward, edgeOf)
+      // (`passed` at any level: a part of what this component passes in, or inside it, is its own)
+      if (info) { (info.path ||= []).push({ m: hm, key: own(take[take.length - 1]) }); info.passed ||= take.some((s, i) => (i === next || i === take.length - 1) && passed(s)); }
+      if (info && take.length === rest.length) Object.assign(info, { host, m: hm, k: own(take[take.length - 1]) });
       rest = rest.slice(take.length);
       if (rest.length) { h = take[take.length - 1]; hm = mains(all[h].component, all[h].key); }
     }
@@ -2434,6 +2476,128 @@ export function partSeg(c, id) {
 export const toCss = (c, folder, opts = {}) => sheetAndGaps(c, folder, opts).css;
 /* The sheet and the tokens it could not name ({ css, missing }): said at the top of the sheet, where its other gaps
    are, and by the command, which fails on them. */
+/* ── hooks across a placed component's edge (code-standard rules 5, 38) ─── */
+
+/* Where a rule's part `id` is inside a placed component (its edge key, EDGE, or a placed component's own part at a
+   pointer state, `::as=…>part`): the instance it sets a hook on (`sel`, under `rootCond`; `host`, its key here), and
+   `path`, each placed component down to the part with its key there, the last the component and part the hook is
+   for: a part that is itself a placed instance, its component's root. Null for any other part, and for one this
+   component passes in (its own). */
+// (the instance's own element, never the control inside it a component wrapping one draws, `through`: that is its own)
+function hostSel(c, n, host, rootCond, mains, library) {
+  const sel = chain(c, n, host, rootCond, mains, library), e = allOf(c)[host] || {};
+  const thr = e.kind === 'instance' ? through(n, e.component, heldIn(c, host, mains), mains ? mains(e.component, e.key ?? null) : null) : '';
+  return thr && sel.endsWith(thr) ? sel.slice(0, -thr.length) : sel;
+}
+// (a part that is a placed instance is drawn by two sheets: the one placing it, which writes where it sits and what it
+// overrides on it, and its component's own, its root's look. Both are set, each read where its sheet declares it: the
+// placing one's part (`place`, only where it writes that property, as its rule outweighs the root's) and the root
+// (`part`); review and a project's option pills, 2026-12-11. `[path, kind]` pairs.)
+const pathsOf = (path, mains) => {
+  const last = path[path.length - 1], e = last.key !== 'root' && allOf(last.m)[last.key], m = e && e.kind === 'instance' && mains && mains(e.component, e.key ?? null);
+  return m ? [[path, 'place'], ...pathsOf([...path, { m, key: 'root' }], mains)] : [[path, 'part']];
+};
+function edgeOf(c, n, id, rootCond, mains, library) {
+  if (id.endsWith(EDGE)) {
+    const info = {};
+    chain(c, n, id.slice(0, -EDGE.length), '', mains, library, info);
+    if (!info.m || info.passed) return null;
+    return { sel: hostSel(c, n, info.host, rootCond, mains, library), host: info.host, paths: pathsOf([...info.path], mains) };
+  }
+  const as = /^([^:]+)::as=([^|>]*)\|?([^>]*)>(.+)$/.exec(id);
+  if (!as || as[4] === 'root') return null;
+  const e = allOf(c)[as[1]], m0 = e && e.component && mains && mains(e.component, e.key ?? null);
+  if (!m0) return null;
+  // (this one at none of its pointer states, and the instance at none of its own, on its element or within it: chain's
+  // `as=` reading, held on the instance's element)
+  const none = (list, within) => { const x = list.split(',').filter(Boolean).map((y) => `:not(:${y})${within || /^focus/.test(y) ? `:not(:has(:${y}))` : ''}`).join(''); return x ? `:where(${x})` : ''; };
+  const sel = hostSel(c, n, as[1], rootCond + none(as[2]), mains, library) + none(as[3], true), info = {};
+  chain(m0, namer(m0.folder || folderOf(m0.component), n.naming), as[4], '', mains, library, info);
+  const deep = info.m && !info.passed;
+  return { sel, host: as[1], paths: pathsOf(deep ? [{ m: m0, key: info.host }, ...info.path] : [{ m: m0, key: as[4] }], mains) };
+}
+/* The names of the hooks (rules.mjs hookName). A part's, by its component (`X`) and key there (`p`), a numbered copy (or
+   the first where copies follow) by its place among them, so one copy is set alone, as a crossing rule's nth-child did;
+   and a forward: the name a component `X` reads where it places another in its part `p`, for the part at `rest` below
+   it (each placed component down to it with its key there, edgeOf's path), and sets the next one down with, so a
+   component placing it sets that one instance's part, never every instance under it, and its own value gives way there
+   as a crossing rule's did. */
+const folderOfC = (X) => X.folder || folderOf(X.component);
+const copyAt = (X, p) => { const first = /_\d+$/.test(p) && copyOfOnce(X, p); return first ? { first, at: Number(/_(\d+)$/.exec(p)[1]) } : p !== 'root' && hasCopies(X, p) ? { first: p, at: 1 } : null; };
+const segOf = (X, p) => { const cp = copyAt(X, p); return p === 'root' ? 'root' : cp ? `${partSeg(X, cp.first)}-${cp.at}` : partSeg(X, p); };
+const partHook = (prefix, X, p, q) => hookName(prefix, folderOfC(X), segOf(X, p), q);
+const forwardHook = (prefix, X, p, rest, q) => hookName(prefix, folderOfC(X), [segOf(X, p), ...rest.map((x) => segOf(x.m, x.key))].join('-'), q);
+// (the next name down a middle component sets: the inner one's hook, or the next middle's forward)
+const nextHook = (prefix, rest, q) => (rest.length === 1 ? partHook(prefix, rest[0].m, rest[0].key, q) : forwardHook(prefix, rest[0].m, rest[0].key, rest.slice(1), q));
+/* A declaration set through a hook: its value as the hook carries it. `unset` that the component's own value gives
+   (`given`) is `initial`, the hook unset, so its own draws; one that takes the component's away is empty, which leaves
+   the property invalid at computed-value time, drawn as unset (CSS Variables 1 §3,
+   https://www.w3.org/TR/css-variables-1/#guaranteed-invalid: an empty value is valid and not the guaranteed-invalid
+   one; CSS Values 5, https://drafts.csswg.org/css-values-5/#invalid-substitution). A padding is two hooks, its block and
+   its inline sides, as the part reads it (logicalPadding). */
+function hookValues(p, d, knob) {
+  const text = d.v === 'unset' ? (d.given ? 'initial' : '') : d.knob ? knob(d.knob, d.v) : d.v;
+  return p === 'padding' ? logicalPadding(text) : [[p, text]];
+}
+/* A padding as its block and inline sides, logically (as paddingLines writes one), from one to four values; a keyword or
+   an empty value on both. */
+export function logicalPadding(value) {
+  const words = []; let depth = 0, cur = '';
+  for (const ch of String(value)) { if (ch === '(') depth++; if (ch === ')') depth--; if (!depth && ch === ' ') { if (cur) words.push(cur); cur = ''; } else cur += ch; }
+  if (cur) words.push(cur);
+  const [t, e = t, b = t, st = e] = words;
+  if (!words.length) return [['padding-block', value], ['padding-inline', value]];
+  return [['padding-block', t === b ? t : `${t} ${b}`], ['padding-inline', st === e ? st : `${st} ${e}`]];
+}
+/* An interaction state's rule that differs from the box before it by its fill alone: it takes an outline in forced
+   colours (sheetOf). */
+const forcedOutline = (c, r, decls) => Object.keys(r.when).some((k) => (c.props[k] || {}).role === 'interaction') && [...decls].every(([p, { v }]) => /^background/.test(p) && v !== 'unset');
+
+export const placesAny = (c) => JSON.stringify([c.anatomy, (c.variants || []).map((v) => [v.add, v.set])]).includes('"instance"') || JSON.stringify(c.variants || []).includes('component');
+/* The hooks one component `c` of `library` sets on what it places, each as the component that reads it does:
+   ['part', folder, key, property] for a part's own property (['place', …] for a placed instance's, read only where the
+   component placing it writes that property: pathsOf), and ['forward', folder, key, property, rest] for a
+   middle component's forward, `rest` each placed component below it down to the part, [folder, key].
+   Read from its rules under `t`, the settings its sheet is written with (its library's, `settingsOf`, the house's where
+   none), outside the token names (only parts and properties are read). Tested by test-to-code.mjs. */
+export function edgeDemandsOf(c, library, settingsOf = null, t = (settingsOf && settingsOf(c.folder)) ?? HOUSE) {
+  if (!placesAny(c)) return [];
+  const mains = heldOf(library, settingsOf), opened = openForeign(c, library), n = namer(c.folder || folderOf(c.component));
+  const out = new Map(), put = (row) => out.set(JSON.stringify(row), row);
+  // (outside any sheet's token names: asked while another component's sheet is written, a name it cannot give would be
+  // said as that one's; review, 2026-12-11)
+  const was = writing; writing = null;
+  let rules;
+  try { rules = rulesOf(opened, mains, t).rules; } finally { writing = was; }
+  for (const r of rules) for (const [id, decls] of Object.entries(r.parts)) {
+    const E = edgeOf(opened, n, id, '', mains, library);
+    if (!E) continue;
+    const qs = [...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v).map(([q]) => q));
+    for (const q of [...qs, ...(forcedOutline(opened, r, decls) ? ['outline', 'outline-offset'] : [])]) for (const [P, kind] of E.paths) {
+      const I = P[P.length - 1];
+      put([kind, folderOfC(I.m), I.key, q]);
+      for (let i = 0; i < P.length - 1; i++) put(['forward', folderOfC(P[i].m), P[i].key, q, P.slice(i + 1).map((x) => [folderOfC(x.m), x.key])]);
+    }
+  }
+  return [...out.values()];
+}
+/* Every hook a library's components set, by the folder of the component that reads it: its edgeDemandsOf rows.
+   `demands`, each component's where the caller keeps them (site.mjs drawnAll, from its cache; to-code's command, under
+   each sheet's settings). */
+const EDGE_HOOKS = new WeakMap();
+export function edgeHooks(library, settingsOf = null, demands = null) {
+  const memo = !demands && (EDGE_HOOKS.get(library) || EDGE_HOOKS.set(library, new Map()).get(library));
+  if (memo && memo.has(settingsOf)) return memo.get(settingsOf);
+  const out = new Map();
+  for (const c of Object.values(library)) for (const row of (demands ? demands(c) : edgeDemandsOf(c, library, settingsOf))) {
+    if (!out.has(row[1])) out.set(row[1], new Map());
+    out.get(row[1]).set(JSON.stringify(row), row);
+  }
+  const done = new Map([...out].map(([f, rows]) => [f, [...rows.values()].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))]));
+  if (memo) memo.set(settingsOf, done);
+  return done;
+}
+
 export function sheetAndGaps(c, folder, opts = {}) {
   const { out, missing } = withTokenNames(c, opts.settings, () => sheetOf(c, folder, opts));
   if (!missing.size) return { css: out, missing };
@@ -2450,11 +2614,14 @@ function paddingLines(value) {
   const [t, e, b, st] = words;
   return [['padding-block', t === b ? t : `${t} ${b}`], ['padding-inline', `${st} ${e}`]];
 }
-function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, mains: given, library, settingsOf = null } = {}) {
+function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, mains: given, library, settingsOf = null, hooks: read = null } = {}) {
   const n = namer(folder, naming);
   // every question of a placed instance (held or a mark, what it draws inside, its own parts' names) is asked of the one
   // library the markup is given, as the markup asks it (layers.mjs placedOf); `mains` only where no library is given
   const mains = library ? heldOf(library, settingsOf) : given;
+  // the hooks this component reads: those the components placing it set (edgeHooks, of the whole library; `hooks`
+  // where the caller has them), as edgeDemandsOf rows
+  const rows = read || (library && Object.keys(library).length ? edgeHooks(library, settingsOf).get(folder) : null) || [];
   library ||= {};
   // (another library's instance whose insides the contract records is drawn open, as the markup draws it: openForeign)
   if (Object.keys(library).length) c = openForeign(c, library);
@@ -2473,7 +2640,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const nested = (id) => chain(c, n, id, '', mains, library).split(' > ').pop();
   const named = (id) => (hostIn(c, id, mains) || hostIn(c, id, mains, false, true) ? `${nested(id)} (the placed component's own part)` : id.endsWith('/*') ? `${n.part(partSeg(c, id.slice(0, -2)))} > * (any child)` : entryOf(c) && id.startsWith(entryOf(c).input) ? `${n.part('input')} (an <input>; ${entryOf(c).placeholder} is its ::placeholder)` : n.part(partSeg(c, id)));
   if (parts.length) lines.push(`/* Parts: ${said([...new Set(parts.map((id) => id.split('::')[0]))].map((id) => `${id} ${named(id)}`).join(', '))}. */`);
-  if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...ids].join(', ')}`).join('; '))}. */`);
+  if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...new Set([...ids].map((id) => id.replace(EDGE, '')))].join(', ')}`).join('; '))}. */`);
   lines.push('', `@layer ${layer} {`);
   // each boolean variable a part shows or hides by, declared per mode (booleanDecls)
   for (const [sel, p, v] of booleanDecls(c, settings)) lines.push(`  ${sel} {`, `    ${p}: ${v};`, '  }');
@@ -2485,14 +2652,59 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   // (a text drawn one block per paragraph, rules.mjs splitsParagraphs: its grid and row gap only where it holds the
   // blocks, so markup written by hand, its words one run, renders as it did; :has is Baseline widely available)
   const blocked = new Set(rules.flatMap((r) => Object.keys(r.parts)).filter((id) => paragraphed(c, id, settings)));
+  // a hook this component's part reads: the value it draws itself as the fallback, or none where it draws nothing there
+  // (`unset`: the hook unset, the property invalid at computed-value time, which draws as unset; CSS Values 5,
+  // https://drafts.csswg.org/css-values-5/#invalid-substitution)
+  const prefix = (naming && naming.prefix) || '';
+  // (a part's own rule reads its hook by the part's name, every copy of it alike; a numbered copy's own hook, which a
+  // placer sets for that copy alone, is given to that one on a rule of its own, nth-child as chain counts copies; a
+  // placed instance's (`place`) only where a rule of this one writes it, never declared on the base)
+  const reads = new Map(), placeOnly = new Set(), copies = [], put = (id, q) => (reads.get(id) || reads.set(id, new Set()).get(id)).add(q);
+  for (const [kind, , key, q] of rows) if (kind === 'part' || kind === 'place') { const cp = copyAt(c, key), first = cp ? cp.first : key; put(first, q); if (kind === 'place') placeOnly.add(`${first}\0${q}`); if (cp) copies.push([cp, key, q]); }
+  // (every name by the folder this sheet is written for: `me`, the contract under it)
+  const me = c.folder === folder ? c : { ...c, folder };
+  const sameHook = (id, q) => hookName(prefix, folder, id === 'root' ? 'root' : partSeg(c, id), q);
+  const readOf = (id, p) => !id.includes('::') && reads.has(id) && (reads.get(id).has(p) || (p === 'padding' && (reads.get(id).has('padding-block') || reads.get(id).has('padding-inline'))));
+  const hooked = (id, q, text) => (text === 'unset' ? `var(${sameHook(id, q)})` : `var(${sameHook(id, q)}, ${text})`);
+  const partSel = (id) => (id === 'root' ? n.root + through(n, c) : chain(c, n, id, '', mains, library));
+  const nth = (cp) => `:nth-child(${cp.at} of ${n.part(partSeg(c, cp.first))})`;
+  for (const [cp, key, q] of copies) lines.push(`  ${hostSel(c, n, cp.first, '', mains, library)}${nth(cp)} {`, `    ${sameHook(cp.first, q)}: var(${partHook(prefix, me, key, q)});`, '  }');
+  // (a forward this component reads where it places another, as a middle one: it sets the next hook down on that one
+  // instance from it, one numbered copy alone by nth-child as chain counts copies, which a rule of its own that sets the same writes as var(<forward>, <its value>), after)
+  const byFolder = (f) => Object.values(library).find((x) => folderOfC(x) === f);
+  for (const [kind, , key, q, below] of rows) {
+    const rest = kind === 'forward' && below.map(([f, k]) => ({ m: byFolder(f), key: k }));
+    if (!rest || rest.some((x) => !x.m)) continue;
+    const cp = copyAt(c, key), sel = hostSel(c, n, cp ? cp.first : key, '', mains, library) + (cp ? nth(cp) : '');
+    lines.push(`  ${sel} {`, `    ${nextHook(prefix, rest, q)}: var(${forwardHook(prefix, me, key, rest, q)});`, '  }');
+  }
+  // (every one it reads declared on the base rule, so a hook stands where no rule of its own writes that property)
+  const baseRule = rules.find((r) => !Object.keys(r.when).length && !r.except);
+  const unsaid = [...reads].flatMap(([id, ps]) => [...ps].filter((q) => !placeOnly.has(`${id}\0${q}`)).filter((q) => { const has = (((baseRule || {}).parts || {})[id] || new Map()); return !has.has(q) && !(/^padding-(block|inline)$/.test(q) && has.has('padding')); }).map((q) => [id, q]));
   for (const r of rules) {
     // each condition weighs nothing (:where), so rules meet by source order alone, the order selfCheck replays: a
     // condition reaching a control two boxes down would otherwise outweigh an attribute and reorder the cascade
     // (and not while a state it is kept from holds: a part only that state draws, which the browser matches with this one)
     const rootCond = Object.entries(r.when).map(([k, v]) => `:where(${condition(c, n, k, v, settings, mains, library)})`).join('')
       + (r.except || []).map(([k, v]) => `:where(:not(${condition(c, n, k, v, settings, mains, library)}))`).join('');
+    // what this rule sets inside a placed component, through that component's hooks on the instance (code-standard rules 5, 38),
+    // one block per instance, after the rule's own
+    const edges = new Map();
     for (const [id, decls] of Object.entries(r.parts)) {
-      const selector = id === 'root' ? n.root + rootCond + through(n, c) : chain(c, n, id, rootCond, mains, library);
+      const E = edgeOf(c, n, id, rootCond, mains, library);
+      if (E) {
+        const at = edges.get(E.sel) || edges.set(E.sel, { own: [], forced: [] }).get(E.sel);
+        // (the placed component's hook for its part, or, two deep, its forward for the inner one's; each value giving way
+        // to this component's own forward, which a component placing this one sets: forwardHook)
+        const set = (q, text) => E.paths.map(([P]) => { const fw = forwardHook(prefix, me, E.host, P, q), v = text === '' ? `var(${fw},)` : text === 'initial' ? `var(${fw})` : `var(${fw}, ${text})`;
+          return `${nextHook(prefix, P, q)}: ${v};`; });
+        for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob)) at.own.push(...set(q, text).map((x) => `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`));
+        // (forced colours: the outline an interaction state's fill takes, through the same hooks: edgeDemandsOf asks them)
+        if (forcedOutline(c, r, decls)) at.forced.push(...set('outline', '2px solid Highlight'), ...set('outline-offset', '-2px'));
+        continue;
+      }
+      // (a part inside a placed component this one passes in, its own: keyed apart, written as it is)
+      const selector = id === 'root' ? n.root + rootCond + through(n, c) : chain(c, n, id.replace(EDGE, ''), rootCond, mains, library);
       // (the rule's own lines, written only where it holds any: one that only sets a property under test writes none)
       const own = [];
       let dimmed = false, undimmed = false;
@@ -2509,6 +2721,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         // only where disabled: elsewhere the knob a holder set is the holder's dim, and its parts keep it
         undimmed ||= id === 'root' && p === 'opacity' && dis && r.when[dis] === true && v === 'unset';
         const text = k && v !== 'unset' ? knob(k, v) : dims ? knob('dim', v) : v;
+        if (readOf(id, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(id, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         const logical = p === 'padding' ? paddingLines(text) : null;
         if (logical) { for (const [lp, lv] of logical) own.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         own.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
@@ -2519,17 +2732,26 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
       // (an empty paragraph keeps its line, as Figma draws one: a zero-width space in it, on the blocks alone)
       if (blocked.has(id) && blocks.some((l) => /display: grid/.test(l))) lines.push(`  ${paragraphs} > [data-paragraph]:empty::before { content: "\\200b"; }`);
       // a property outside Baseline widely available, behind its feature test (code-standard rule 68)
-      for (const [p, v] of tested) lines.push(`  @supports (${p}: ${v}) {`, `    ${selector} { ${p}: ${v}; }`, '  }');
+      for (const [p, v] of tested) lines.push(`  @supports (${p}: ${v}) {`, `    ${selector} { ${p}: ${readOf(id, p) ? hooked(id, p, v) : v}; }`, '  }');
       // an interaction state (hover, press, focus) that differs from the box before it by its fill alone: forced colours replace every fill, so the
       // state would show nothing; it takes an outline in the system's colour there (set by its own rule, so the rules after
       // it, a focus ring's among them, still outrank it)
-      if (Object.keys(r.when).some((k) => (c.props[k] || {}).role === 'interaction') && [...decls].every(([p, { v }]) => /^background/.test(p) && v !== 'unset')) {
+      if (forcedOutline(c, r, decls)) {
         lines.push('  @media (forced-colors: active) {', `    ${selector} { outline: 2px solid Highlight; outline-offset: -2px; }`, '  }');
       }
       // and sets it on what it holds, so a dimmed component inside does not dim again (to a quarter)
       // and takes it back where a later rule undoes the dim (initial: the knob unset, so the token stands)
       if (dimmed || undimmed) lines.push(`  ${n.root + rootCond + through(n, c)} > * { --${(naming && naming.prefix) || ''}dim: ${dimmed ? '1' : 'initial'}; }`);
     }
+    for (const [sel, { own, forced }] of edges) {
+      if (own.length) lines.push(`  ${sel} {`, ...own, '  }');
+      if (forced.length) lines.push('  @media (forced-colors: active) {', `    ${sel} { ${forced.join(' ')} }`, '  }');
+    }
+    // (the hooks no rule of the base writes, after it)
+    // (falling back to revert-layer, a CSS-wide keyword a var()'s fallback may give, CSS Values 5,
+    // https://drafts.csswg.org/css-values-5/#substitution: the property as if this layer said nothing of it, so an
+    // element's own, the user agent's, stands where no hook is set)
+    if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)} {`, `    ${q}: ${hooked(id, q, 'revert-layer')};`, '  }');
   }
   lines.push('}', '');
   return lines.join('\n');
@@ -2609,6 +2831,14 @@ if (isMain) {
     try { const x = of(JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8')), d); x.folder ||= d; library[x.component] = x; } catch { /* not a component */ }
   }
   const mains = heldOf(library, settingsOf);
+  // the hooks each component reads, which its placers set (edgeHooks), each placer's under the settings its sheet is
+  // written with; a placer written alone writes the components it sets hooks on too, so they read them (S2 F31)
+  const sheetSettings = (x) => ringSettings(settingsOf(x.folder), { dir, folder: x.folder, contract: x, naming: styles.naming, library, framework: config.framework });
+  const demands = new Map(), demandsOf = (x) => { if (!demands.has(x.folder)) demands.set(x.folder, edgeDemandsOf(x, library, settingsOf, sheetSettings(x))); return demands.get(x.folder); };
+  const hooks = edgeHooks(library, settingsOf, demandsOf);
+  if (only.length && !draft) for (const f of [...folders]) { const x = Object.values(library).find((y) => y.folder === f); for (const row of x ? demandsOf(x) : []) if (!folders.includes(row[1]) && !gone.has(row[1]) && fs.existsSync(path.join(dir, row[1], 'contract.json'))) folders.push(row[1]); }
+  // (a draft's own hooks are read once it is stored: said)
+  if (draft) { const set = [...new Set(edgeDemandsOf({ ...draft, folder: only[0] }, { ...library, [draft.component]: { ...draft, folder: only[0] } }, settingsOf).map((r) => r[1]))]; if (set.length) console.log(`to-code: the draft sets hooks that ${set.join(', ')} read once it is stored and their sheets written again`); }
   for (const f of folders) {
     // (a draft, read by no loader, under the settings of the folder the store would give it)
     const c = draft ? PROJECTS.recordSettings(draft, settingsOf(f)) : of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f);
@@ -2616,7 +2846,7 @@ if (isMain) {
     const { rules } = rulesOf(c, mains, s);
     const off = selfCheck(c, rules, mains, s);
     if (off.length) { broken++; console.error(`to-code: ${f}: ${off.length} declaration(s) the stylesheet does not rebuild, first ${JSON.stringify(off[0])}`); }
-    const { css, missing: unnamed } = sheetAndGaps(c, f, { naming: styles.naming, layer: styles.componentsLayer || 'components', settings: s, library, settingsOf });
+    const { css, missing: unnamed } = sheetAndGaps(c, f, { naming: styles.naming, layer: styles.componentsLayer || 'components', settings: s, library, settingsOf, hooks: hooks.get(f) || [] });
     // a token the build writes per collection that the stored spec gives none for: written invalid, said, and the run fails
     if (unnamed.size) { broken++; for (const line of missingSaid(f, unnamed)) console.error(`to-code: ${line}`); }
     files.set(`${f}.css`, draft ? css.replace(BANNER, DRAFT) : css);

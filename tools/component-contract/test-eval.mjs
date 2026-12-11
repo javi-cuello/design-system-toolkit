@@ -1234,6 +1234,8 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     a.same && b.same && a.x.sheet !== b.x.sheet && a.x.markup !== b.x.markup);
   // the drawing kept between runs: what it gives back is what it draws; a change to a placed component draws its holder
   // again, a change elsewhere does not
+  // (and beside each component that places one, the hooks it sets there, to-code's edgeDemandsOf, kept under its key:
+  // three drawings and the card's hooks, then the tile, the card and its hooks again)
   { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drawn-')), files = () => fs.readdirSync(dir).length;
     const card = { contract: 1, component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container' }, tile: { kind: 'instance', component: 'Tile', parent: 'root' } } };
     const lone = { contract: 1, component: 'Lone', folder: 'lone', props: {}, anatomy: { root: { kind: 'container', background: 'Bg/x' } } };
@@ -1243,7 +1245,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     const tile2 = { ...tile, anatomy: { root: { kind: 'container', background: 'Bg/y' } } };
     drawnAll(lib(tile2), { settingsOf, dir });
     ok('drawnAll: a kept drawing is the one drawn; a placed component\'s change draws it and its holder again, not the rest',
-      isDeepStrictEqual(first.card, again.card) && JSON.stringify(again) === JSON.stringify(first) && first.tile.sheet === fresh.tile.sheet && kept === 3 && files() === 5);
+      isDeepStrictEqual(first.card, again.card) && JSON.stringify(again) === JSON.stringify(first) && first.tile.sheet === fresh.tile.sheet && kept === 4 && files() === 7);
     ok('the inputs hash takes the parts\' selectors: one moved moves it',
       !isDeepStrictEqual(drawingInputs(again.tile), drawingInputs({ ...again.tile, parts: { ...again.tile.parts, root: 'elsewhere' } })));
     ok('drawnAll: a kept drawing keeps each part\'s selector by id, which the inputs hash is taken of and no mapping writes',

@@ -32,7 +32,7 @@
  * Written 2026-10-05 from a scratch run that found three real differences in
  * one library's Button in 31 seconds.
  */
-import { CLEARED } from '../component-contract/rules.mjs';
+import { CLEARED, throughHooks, hookFrom } from '../component-contract/rules.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -1029,7 +1029,9 @@ export async function authoredSelector(tab, selector, property, cache = null) {
     if (p.important || /!important/.test(p.value)) important = st; else normal = st;
   }
   const st = important || normal;
-  return (st && st.selector) || null;
+  // (a value a placed component's hook gave: the rule that set the hook, hooksThrough's `hookFrom`)
+  const hooked = st && (st.cssProperties || []).filter((p) => p.name === property && p.hookFrom).pop();
+  return (hooked && hooked.hookFrom) || (st && st.selector) || null;
 }
 
 /* Every one of `selectors` fetched into `cache` at once, before the reads that use them: Chrome answers one at a time,
@@ -1074,7 +1076,8 @@ export async function fetchLevels(tab, selector) {
   // selector, `selector`: which rule a declaration won from)
   const keep = (st, selector) => ({ cssProperties: (st.cssProperties || []).map(({ name, value, important, disabled, parsedOk }) => ({ name, value, ...(important && { important }), ...(disabled && { disabled }), ...(parsedOk === false && { parsedOk }) })), ...(selector && { selector }) });
   const own = [...(r.matchedCSSRules || []).map((x) => keep(x.rule.style, x.rule.selectorList && x.rule.selectorList.text)), ...(r.inlineStyle ? [keep(r.inlineStyle)] : [])];
-  const inherited = (r.inherited || []).map((x) => [...(x.matchedCSSRules || []).map((m) => keep(m.rule.style)), ...(x.inlineStyle ? [keep(x.inlineStyle)] : [])]);
+  // (an ancestor's rule with its selector too: where a placed component's hook was set, hooksThrough's `hookFrom`)
+  const inherited = (r.inherited || []).map((x) => [...(x.matchedCSSRules || []).map((m) => keep(m.rule.style, m.rule.selectorList && m.rule.selectorList.text)), ...(x.inlineStyle ? [keep(x.inlineStyle)] : [])]);
   // the element's ::after, as a level of its own before the element's (it inherits the element's custom properties):
   // read as `<selector>::after` (a focus ring to-code draws on a box of its own over the element)
   const after = (r.pseudoElements || []).find((x) => x.pseudoType === 'after');
@@ -1107,7 +1110,23 @@ export async function fetchLevels(tab, selector) {
     if (hit.some(Boolean)) out.forEach((x, i) => { if (!hit[i]) x.cssProperties = x.cssProperties.map(({ important, ...q }) => q); });
     return [...out.filter((_, i) => !hit[i]), ...out.filter((_, i) => hit[i])]; })()` });
   const placeholder = ph && Array.isArray(ph.value) && ph.value.length ? [ph.value, own, ...inherited] : null;
-  return { levels: [own, ...inherited], ...(after && { after: [(after.matches || []).map((m) => keep(m.rule.style)), own, ...inherited] }), ...(placeholder && { placeholder }) };
+  return hooksThrough({ levels: [own, ...inherited], ...(after && { after: [(after.matches || []).map((m) => keep(m.rule.style)), own, ...inherited] }), ...(placeholder && { placeholder }) });
+}
+/* An element's levels (fetchLevels') with every placed component's hook (to-code's, rules.mjs HOOK) taken through: a
+   declaration that reads one, `var(<hook>, <own>)`, as what it draws, the hook's value where an ancestor (or the
+   element) sets it, the nearest first and its winning declaration there, else its own; one whose fallback is
+   revert-layer and whose hook is unset dropped, as no declaration. So every read of a written value (a size, a
+   token's var()s) reads what the part draws, hook or not. Tested by test-external.mjs. */
+export function hooksThrough(got) {
+  const lift = (levels) => {
+    const valueOf = (name) => { for (const level of levels) { const v = winning(level || [], name, { raw: true }); if (v != null) return v; } return null; };
+    // (and the rule that set it, by its selector: the declaration that wins it at the nearest level that sets it)
+    // (as winning picks it: !important over the rest, a declaration Chrome could not parse left out)
+    const fromOf = (name) => { for (const level of levels) { let normal = null, important = null; for (const st of level || []) for (const p of st.cssProperties || []) { if (p.name !== name || p.disabled || p.parsedOk === false || p.value == null) continue; const got = { value: String(p.value).replace(/\s*!important\s*$/, ''), from: st.selector || null }; if (p.important || /!important/.test(p.value)) important = got; else normal = got; } if (important || normal) return important || normal; } return null; };
+    return levels.map((level) => (level || []).map((st) => (!(st.cssProperties || []).some((p) => p.value && p.value.includes('__')) ? st
+      : { ...st, cssProperties: st.cssProperties.flatMap((p) => { if (!p.value || p.name.startsWith('--') || !p.value.includes('__')) return [p]; const v = throughHooks(p.value, valueOf), from = hookFrom(p.value, fromOf); return v == null ? [] : [{ ...p, value: v, ...(from && { hookFrom: from }) }]; }) })));
+  };
+  return { ...got, levels: lift(got.levels), ...(got.after && { after: lift(got.after) }), ...(got.placeholder && { placeholder: lift(got.placeholder) }) };
 }
 // a property asked of an element's ::after (`outline::after`): that pseudo-element's levels, the property's own name
 async function levelsFor(tab, selector, property, cache) {
