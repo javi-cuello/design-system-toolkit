@@ -194,8 +194,29 @@ export function prepare(dir, install) {
 }
 
 /* A clean, detached worktree of one commit, for a check that must read exactly that commit. */
+/* The temporary trees (temp()) a killed run left: `.at-<rev>-<pid>-<ms>` under .claude/worktrees whose pid is gone and
+   that are older than a step's ceiling (30 min, check-parallel.mjs). A step killed at its ceiling never reaches its
+   remove() (2026-12-11 review: project-red.mjs's tree of main's toolkit), and nothing else named them. A pid still
+   alive, or a tree younger than the ceiling, is kept: a recycled pid keeps one a while longer, never removes a live one.
+   Each removed is returned. */
+export const TEMP_STALE_MS = 30 * 60 * 1000;
+export function sweepTemp(main, now = Date.now(), alive = pidAlive) {
+  const root = path.join(main, '.claude', 'worktrees'), gone = [];
+  let names = []; try { names = fs.readdirSync(root); } catch { return gone; }
+  for (const f of names) {
+    const m = /^\.at-[0-9a-f]+-(\d+)-(\d+)$/.exec(f);
+    if (!m || now - +m[2] < TEMP_STALE_MS || alive(+m[1])) continue;
+    const dir = path.join(root, f);
+    try { git(main, 'worktree', 'remove', '--force', dir); } catch { fs.rmSync(dir, { recursive: true, force: true }); }
+    gone.push(dir);
+  }
+  if (gone.length) try { git(main, 'worktree', 'prune'); } catch { /* the next prune */ }
+  return gone;
+}
+function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
 export function temp(anyDir, rev) {
   const main = mainOf(anyDir);
+  sweepTemp(main); // each new one clears what killed runs left
   // under the checkout's own .claude/worktrees, where a full check was proved to run every step (2026-11-20)
   const dir = path.join(main, '.claude', 'worktrees', `.at-${String(rev).slice(0, 8)}-${process.pid}-${Date.now()}`);
   git(main, 'worktree', 'add', '-q', '--detach', dir, rev);

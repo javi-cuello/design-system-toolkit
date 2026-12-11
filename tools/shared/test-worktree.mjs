@@ -96,6 +96,18 @@ ok('a folder deleted by hand is made again, with its branch\'s commits', again =
   const t = temp(m, git(m, 'rev-parse', 'feat'));
   ok('a temporary tree of one commit installs nothing: its folders are linked', isLink(path.join(t.dir, 'a/node_modules')) && isLink(path.join(t.dir, 'b/node_modules')));
   t.remove();
+  // a temporary tree a killed run left (its pid gone, older than a step's ceiling) is removed by the next temp(); one
+  // whose pid lives, or one younger than the ceiling, stays
+  const { sweepTemp, TEMP_STALE_MS } = await import('./worktree.mjs');
+  const sha = git(m, 'rev-parse', 'feat'), old = Date.now() - TEMP_STALE_MS - 1000;
+  const left = (pid, at) => { const d = path.join(m, '.claude', 'worktrees', `.at-${sha.slice(0, 8)}-${pid}-${at}`); git(m, 'worktree', 'add', '-q', '--detach', d, sha); return d; };
+  const dead = left(999999, old), live = left(process.pid, old), young = left(999998, Date.now());
+  const t2 = temp(m, sha); t2.remove();
+  ok('a killed run\'s temporary tree is removed by the next temp(), from disk and from git\'s list', !fs.existsSync(dead) && !git(m, 'worktree', 'list').includes(dead));
+  ok('one whose pid lives stays', fs.existsSync(live));
+  ok('one younger than a step\'s ceiling stays', fs.existsSync(young));
+  ok('an alive check is asked, never assumed', sweepTemp(m, Date.now(), () => false).length === 1 && !fs.existsSync(live) && fs.existsSync(young));
+  git(m, 'worktree', 'remove', '--force', young);
 
   // two checks in one worktree at once: one install, the other waits on the lock and finds it done
   fs.unlinkSync(path.join(wt2, 'a/node_modules'));
