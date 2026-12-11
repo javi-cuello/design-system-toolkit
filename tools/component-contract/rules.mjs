@@ -34,7 +34,7 @@ export const CLEARED = 'none';
 /* A placed component's hook (code-standard rules 5 and 38): the custom property a component placing it sets on the instance's
    root, under its own conditions, for one property of one of its parts (`seg`, the part's hook name), and its own sheet
    reads there as `var(<hook>, <its own value>)`. Nothing selects across the instance's edge; the property inherits
-   down to the part (and to another instance of that component further down, nested or slotted: a limit REFERENCE says) (CSS Variables 1 §2, https://www.w3.org/TR/css-variables-1/#defining-variables). `__` between the
+   down to the part, and to another instance of that component further down, nested or slotted, a limit REFERENCE says (CSS Variables 1 §2, https://www.w3.org/TR/css-variables-1/#defining-variables). `__` between the
    three, which a token's name never holds, so a reader tells a hook from a token (HOOK). */
 export const hookName = (prefix, folder, seg, prop) => `--${prefix || ''}${folder}__${seg}__${prop}`;
 export const HOOK = /^--[\w-]+__[\w-]+__[a-z-]+$/;

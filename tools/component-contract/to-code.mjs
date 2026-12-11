@@ -2147,9 +2147,9 @@ export const EDGE = '::edge';
 // written as they are, in one cascade with the part at every combination; chain's `passed`, once per contract and part)
 const OWN_INSIDE = new WeakMap(), NO_LIB = {};
 const passedIn = (c, id, mains) => {
-  // (per contract and library, as hostIn keeps its)
-  const byLib = OWN_INSIDE.get(c) || OWN_INSIDE.set(c, new WeakMap()).get(c), lib = (mains && mains.library) || NO_LIB;
-  const memo = byLib.get(lib) || byLib.set(lib, new Map()).get(lib);
+  // (per contract and library lookup, as hostIn keeps its)
+  const byLib = OWN_INSIDE.get(c) || OWN_INSIDE.set(c, new WeakMap()).get(c), key = mains || NO_LIB;
+  const memo = byLib.get(key) || byLib.set(key, new Map()).get(key);
   if (!memo.has(id)) { const info = {}; try { chain(c, namer(c.folder || folderOf(c.component)), id, '', mains, (mains && mains.library) || {}, info); } catch { /* named as it is */ } memo.set(id, !info.m || !!info.passed); }
   return memo.get(id);
 };
