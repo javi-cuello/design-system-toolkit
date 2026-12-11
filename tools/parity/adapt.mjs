@@ -818,8 +818,8 @@ export function assertionsFor(at, ctx) {
  * each side, less the stroke where Figma draws it INSIDE the rectangle, less
  * half of it for CENTER (A21). The width is the side's weight or its token (A1).
  */
-function ringAssertions({ node, parent }, ctx) {
-  const V = ctx.values;
+function ringAssertions({ node, parent, ancestors = [] }, ctx) {
+  const V = (ctx.values && ctx.values.at && ctx.values.at(Object.assign({}, ...ancestors.map((a) => (a && a.modes) || {}), node.modes || {}))) || ctx.values;
   const name = bound(node, 'strokeWeight', 0);
   const width = name ? V.length(name) : { value: `${(node.strokeSides || [])[0] || node.strokeWeight || 1}px` };
   const colour = V.colour((node.strokes || [])[0]);

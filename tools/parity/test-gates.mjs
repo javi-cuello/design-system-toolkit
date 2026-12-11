@@ -72,6 +72,17 @@ ok('a slot holds the screen\'s own layers, a component\'s own parts are its inst
   const list = { name: 'S', type: 'FRAME', children: [{ name: 'List', type: 'INSTANCE', instanceOf: 'List', children: [{ name: 'Content slot', type: 'SLOT', children: [item(4), item(3)] }] }] };
   ok('a slot inside a component placed in the screen\'s slot content is that component\'s: its tags are covered with the item, the item is the screen\'s',
     eq(screenCoverage(list, { layers: { List: '.list' } }).missed, ['List > Content slot > Item', 'List > Content slot > Item#2']) && !screenCoverage(list, { layers: { List: '.list', 'List > Content slot > Item': '.item' } }).missed.length);
+  // a row that is a wrapper instance, each holding one item whose tags sit in the item's own slot: still one kind
+  const wrap = (n) => ({ name: 'Row', type: 'INSTANCE', instanceOf: 'Row', children: [{ name: 'Content slot', type: 'SLOT', children: [item(n)] }] });
+  const rows = { name: 'S', type: 'FRAME', children: [{ name: 'Col', type: 'FRAME', children: [wrap(4), wrap(2)] }] };
+  ok('a slot inside a repeated row, however deep, keeps its content with the row',
+    !screenCoverage(rows, { layers: { Col: '.col', 'Col > Row': '.row' } }).missed.length);
+  // …but a component placed once in the screen's slot content opens its own slot: what the designer put in a dialog's
+  // slot inside a template's slot is the screen's to map
+  const form = { name: 'Form', type: 'FRAME', children: [{ name: 'Field', type: 'FRAME' }] };
+  const tpl = { name: 'S', type: 'FRAME', children: [{ name: 'Tpl', type: 'INSTANCE', instanceOf: 'Tpl', children: [{ name: 'Main slot', type: 'SLOT', children: [{ name: 'Dialog', type: 'INSTANCE', instanceOf: 'Dialog', children: [{ name: 'Content slot', type: 'SLOT', children: [form] }] }] }] }] };
+  ok('…while a component placed once keeps its slot open: a dialog\'s form inside a template\'s slot is still the screen\'s to map',
+    eq(screenCoverage(tpl, { layers: { Tpl: '.tpl', 'Tpl > Main slot > Dialog': 'dialog' } }).missed, ['Tpl > Main slot > Dialog > Content slot > Form', 'Tpl > Main slot > Dialog > Content slot > Form > Field']));
 }
 ok('a wrapper mapped to null that paints is a miss, and a layer excused takes its subtree',
   eq(screenCoverage(screen, { layers: { ...base, Main: null, 'Dialog > Content slot > Form': '.form' } }).missed, ['Main (mapped to null, but it paints)'])

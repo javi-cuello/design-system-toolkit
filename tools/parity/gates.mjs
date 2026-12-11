@@ -479,14 +479,19 @@ export function screenCoverage(tree, mapping, links = null) {
   const parents = new Map();
   (function link(n) { (n.children || []).forEach((c) => { parents.set(c, n); link(c); }); })(tree);
   const own = [], chrome = new Map();
-  // (a slot opens the screen's own content once: what the designer put there is the screen's to map. A slot inside a
-  // component that itself sits in that content is the component's, its content covered with it: a job item's tags
-  // in a list's slot are that item's, never a layer each, report 347e1383, 1766 rows once screens were walked whole)
-  (function walk(n, owner, slotted) {
+  // (a slot opens the screen's own content: what the designer put there is the screen's to map. Only a slot inside a
+  // repeated row, a component placed several times side by side (a list's items), keeps its content with the row: the
+  // rows are one kind, mapped once, their tags covered with them, never a layer each, report 347e1383; a component
+  // placed once (a dialog, a prose section) opens its slot to the screen as before)
+  const repeated = (n) => { const p = parents.get(n); return !!p && n.type === 'INSTANCE' && (p.children || []).some((c) => c !== n && c.type === 'INSTANCE' && c.name.replace(/#\d+$/, '') === n.name.replace(/#\d+$/, '') && c.instanceOf === n.instanceOf); };
+  // (`row`: the repeated instance this node sits in, itself or an enclosing one: a list of `Job list` rows, each holding
+  // one item whose tags sit in the item's slot, is one kind however deep the slot)
+  (function walk(n, owner, row) {
     if (owner) chrome.set(n, owner);
     else if (n !== tree && !isPrimitive(n)) own.push(n);
-    const next = isSlot(n) ? (slotted && owner ? owner : null) : (n !== tree && n.type === 'INSTANCE' ? n : owner);
-    (n.children || []).forEach((c) => walk(c, next, slotted || isSlot(n)));
+    const inRow = row || (n !== tree && repeated(n));
+    const next = isSlot(n) ? (owner && inRow ? owner : null) : (n !== tree && n.type === 'INSTANCE' ? n : owner);
+    (n.children || []).forEach((c) => walk(c, next, inRow));
   })(tree, null, false);
   const layers = mapping.layers || {};
   const excluded = mapping.excluded || {};
