@@ -187,7 +187,7 @@ const lineHeightOf = (raw, fallback) => {
   if (pct) return Number(pct[1]) / 100;
   // (the walk writes a layer's pixel line height as a bare number, `round(value)` with no unit: code.js; report 23878a2d,
   // a Mobile layer's 26 read as nothing and the Desktop style's ratio taken in its place)
-  const px = /^([\d.]+)(?:px)?$/.exec(String(raw || ''));
+  const px = /^((?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(?:px)?$/.exec(String(raw || ''));
   if (px) return { px: Number(px[1]) };
   return fallback;
 };

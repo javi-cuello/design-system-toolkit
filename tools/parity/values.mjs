@@ -58,7 +58,7 @@ export function parseColour(value) {
 export function insetStroke(layer) {
   if (!/\binset\b/.test(layer)) return null;
   const colour = (layer.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
-  const len = layer.replace(colour, '').match(/-?[\d.]+px/g) || [];
+  const len = layer.replace(colour, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px/g) || [];
   return len.length >= 4 && len.slice(0, 3).every((v) => parseFloat(v) === 0) ? { width: parseFloat(len[3]), colour } : null;
 }
 
@@ -99,7 +99,7 @@ export function sideStrokes(layers) {
   let colour = null, align = null;
   const read = (layer) => {
     const c = (layer.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
-    const len = (layer.replace(c, '').match(/-?[\d.]+px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
+    const len = (layer.replace(c, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
     const ring = len.length === 4 && len[2] === 0 && len[3] === 0 && (len[0] !== 0) !== (len[1] !== 0);
     return { c, len, ring, clear: /transparent|rgba\((?:[^,)]*,){3}\s*0\)|\/\s*0\s*\)/i.test(c || layer) };
   };
@@ -324,7 +324,7 @@ export function sideWinner(styles, longhand, rtl = false, resolve = null) {
 /* A border shorthand's width part (`var(--w) solid var(--c)`): the part that is a length, or a var whose value, followed
    through `resolve` (a custom property's name to its value), is one, or holds one (a var set to a whole border, or with
    one as its fallback: varChain follows it to the width's own var). Null where it writes none. */
-const LENGTH = /^(0|-?[\d.]+[a-z%]+|thin|medium|thick|(calc|min|max|clamp)\(.*\))$/i;
+const LENGTH = /^(0|[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?[a-z%]+|thin|medium|thick|(calc|min|max|clamp)\(.*\))$/i;
 function borderWidthOf(value, resolve = null) {
   const isLength = (v, depth = 0) => {
     const m = /^var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)$/.exec(v.trim());

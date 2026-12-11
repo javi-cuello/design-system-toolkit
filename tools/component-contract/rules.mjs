@@ -752,11 +752,13 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
    exponent form below 1e-4 (a 0.001 px frame Figma keeps for a layer it never sizes to 0, written 0.0000625rem, comes back
    from CSS.getMatchedStylesForNode as 6.25e-05rem, probed in Chrome 2026-12-11), so a reader of lengths takes this, never
    [\d.]+, which reads that one as no length (a size then read as hug). */
-export const NUMBER = '-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
-/* A px or rem length, in px (rem at `remPx`); null for anything else (a percentage, a var(), calc(), a bare number). */
-export function lengthPx(v, remPx = 16) {
+export const NUMBER = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
+/* A px or rem length, in px (rem at `remPx`, the page's root font size, which the caller reads: no default); null for
+   anything else (a percentage, a var(), calc(), a bare number). */
+export function lengthPx(v, remPx) {
   const m = new RegExp(`^\\s*(${NUMBER})(px|rem)\\s*$`).exec(v == null ? '' : String(v));
-  return m ? +m[1] * (m[2] === 'rem' ? remPx : 1) : null;
+  if (!m || (m[2] === 'rem' && !(typeof remPx === 'number' && remPx > 0))) return null;
+  return +m[1] * (m[2] === 'rem' ? remPx : 1);
 }
 const BARE = new RegExp(`^${NUMBER}$`), DIMENSION = new RegExp(`^${NUMBER}[a-z%]+$`);
 const LENGTH = new RegExp(`^(${NUMBER}(px|rem|em)|0|var\\(--[\\w-]+\\)|calc\\(.+\\))$`);

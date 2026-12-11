@@ -252,7 +252,7 @@ export function collect(rootSel) {
     else for (const part of String(s.boxShadow).split(/,(?![^(]*\))/)) {
       if (!/\binset\b/.test(part)) continue;
       const colour = (part.match(/(?:rgba?|oklab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
-      const len = part.replace(colour, '').match(/-?[\d.]+px/g) || [];
+      const len = part.replace(colour, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px/g) || [];
       if (len.length >= 4 && len.slice(0, 3).every((v) => parseFloat(v) === 0) && parseFloat(len[3]) > 0) { border = { 'border-width': px(len[3]), 'border-color': colour }; break; }
     }
     let a = el.parentElement, under = null;

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node tools/parity/test-values.mjs — from the toolkit root.
 import assert from 'node:assert/strict';
-import { figmaWeight, weightName, WEIGHTS, sideStrokes, insetStrokeVars } from './values.mjs';
+import { figmaWeight, weightName, WEIGHTS, sideStrokes, insetStrokeVars, insetStroke } from './values.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -79,4 +79,6 @@ ok('the table cannot be changed by a caller', Object.isFrozen(WEIGHTS));
   const fig = [{ c: 'bottom' }, { c: 'top' }];
   // covers parity: shadow-multiple
   ok('Figma\'s bottom-first effects are box-shadow\'s top-first list reversed, as a copy', JSON.stringify(shadowOrder(fig)) === JSON.stringify([{ c: 'top' }, { c: 'bottom' }]) && fig[0].c === 'bottom' && JSON.stringify(shadowOrder([])) === '[]'); }
+// (Chrome hands a length below 1e-4 back in exponent form; CSS Syntax 3 §4.3.13 lets a number carry one)
+ok('an inset stroke of a width in exponent form is that width, never -5', JSON.stringify(insetStroke('rgb(1, 2, 3) 0px 0px 0px 6.25e-05px inset')) === '{"width":0.0000625,"colour":"rgb(1, 2, 3)"}');
 console.log(`\n${n} passed`);

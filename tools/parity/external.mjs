@@ -763,7 +763,7 @@ export function cssShadows(css) {
   if (cur.trim()) parts.push(cur);
   return parts.map((p) => {
     const color = (p.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
-    const nums = p.replace(color, '').match(/-?[\d.]+(?=px)|\b0\b/g) || [];
+    const nums = p.replace(color, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?(?=px)|\b0\b/g) || [];
     return { inset: /\binset\b/.test(p), x: +nums[0] || 0, y: +nums[1] || 0, blur: +nums[2] || 0, spread: +nums[3] || 0, color };
   });
 }
@@ -1262,7 +1262,7 @@ export function winning(styles, property, { raw = false } = {}) {
   }
   const v = important ?? normal;
   if (raw) return v;
-  return v && /^-?[\d.]+px$/.test(v.trim()) ? +parseFloat(v) : null;
+  return v && /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px$/.test(v.trim()) ? +parseFloat(v) : null;
 }
 
 /* A project's code library, opened: the library built elsewhere that its

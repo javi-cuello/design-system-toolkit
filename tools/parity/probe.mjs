@@ -252,7 +252,7 @@ export function probe(sections, opts) {
     if (o) return { width: `${o.width}px`, offset: `${o.offset}px`, color: cs.outlineColor, drawn: 'an outline' };
     for (const layer of cs.boxShadow === 'none' ? [] : cs.boxShadow.split(/,(?![^(]*\))/)) {
       const colour = (layer.match(/(rgba?|color)\([^)]*\)/) || [''])[0];
-      const n = layer.replace(colour, '').match(/-?[\d.]+px/g) || [];
+      const n = layer.replace(colour, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px/g) || [];
       const [, , blur = '0px', spread = '0px'] = n;
       if (parseFloat(blur) === 0 && parseFloat(spread) > 0) return { width: spread, offset: /inset/.test(layer) ? `-${spread}` : '0px', color: colour, drawn: 'a shadow' };
     }
@@ -286,7 +286,7 @@ export function probe(sections, opts) {
     for (const layer of cs.boxShadow === 'none' ? [] : cs.boxShadow.split(/,(?![^(]*\))/)) {
       if (!/inset/.test(layer)) continue;
       const colour = (layer.match(/(rgba?|color)\([^)]*\)/) || [''])[0];
-      const [x = '0px', y = '0px', blur = '0px', spread = '0px'] = layer.replace(colour, '').match(/-?[\d.]+px/g) || [];
+      const [x = '0px', y = '0px', blur = '0px', spread = '0px'] = layer.replace(colour, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px/g) || [];
       if ([x, y, blur].every((v) => parseFloat(v) === 0) && parseFloat(spread) > 0) return { width: spread, color: colour, drawn: 'a shadow' };
     }
     // (the browser's own ring, style auto, is a focus ring wherever it sits, never a stroke inside: from-code's strokeless)

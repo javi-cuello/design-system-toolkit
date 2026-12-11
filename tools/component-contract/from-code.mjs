@@ -4018,7 +4018,7 @@ export function emptyRuleOf(n, forms, min, within = null) {
   };
   const toPx = (v) => {
     // (a number as rules.mjs NUMBER reads one, its exponent too: this runs in the page, which imports nothing)
-    const t = (v || '').trim(), m = /^(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(px|rem)$/.exec(t);
+    const t = (v || '').trim(), m = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(px|rem)$/.exec(t);
     if (m) return `${+(+m[1] * (m[2] === 'rem' ? rootPx : 1)).toFixed(2)}px`;
     if (!/^calc\(/.test(t)) return null;
     try { return `${+CSSNumericValue.parse(t.replace(/(?<![\w.])(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)rem\b/g, (_, x) => `${+x * rootPx}px`)).to('px').value.toFixed(2)}px`; } catch { return null; }
@@ -4896,7 +4896,7 @@ async function main() {
       // negative one, a stroke across or inside the edge: a positive half pixel stays as computed)
       for (const e of raw) for (const o of [e.outline, e.ownOutline]) if (o && !o.after && o.offset + (o.auto || 0) < 0 && Number.isInteger(o.offset)) {
         const said = await authoredWidth(L.tab, styledAt(e.id), 'outline-offset', { raw: true, cache: styles });
-        const v = said && (/^-?[\d.]+px$/.test(said.trim()) ? parseFloat(said) : await call(L.tab, lengthAt, [styledAt(e.id), said]));
+        const v = said && (/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px$/.test(said.trim()) ? parseFloat(said) : await call(L.tab, lengthAt, [styledAt(e.id), said]));
         if (typeof v === 'number' && Number.isFinite(v) && snappedOffset(v) === o.offset + (o.auto || 0)) o.offset = v - (o.auto || 0);
       }
       // a box the code sizes itself (height: 24px, a minimum), which a hug would lose: the cascade's own value,
@@ -4918,8 +4918,9 @@ async function main() {
         // (the overflow a cut needs is the cut's, as css.mjs writes it for one: no clip of the text's own beside it)
         if (lines) { Object.assign(e, lines); if (e.kind === 'text' && e.overflow === 'hidden') delete e.overflow; }
       };
-      // (at the reading's two decimals: a frame Figma keeps at 0.001, written so, reads 0, a length all the same, which
-      // roundedFrom then takes as the design's 0.001; never hug)
+      // (at two decimals: Chrome serialises an authored number to six significant digits (0.9166666875rem comes back
+      // 0.916667rem, 14.666672 px, probed 2026-12-11), so the written length is known to the hundredth, never past it; a frame Figma keeps at
+      // 0.001 reads 0, a length, which roundedFrom holds to the design's 0.001 as it holds 14.67 to 14.666667)
       const lengthOf = (v) => { const px = lengthPx(v, C.remPx); return px == null ? null : +px.toFixed(2); };
       // a minimum or maximum the code writes (a set size is the size's own, read with the sizing below)
       // (one taken from a var's computed length: kept only where the tokens name it back, never as the length a window gave)
@@ -5489,7 +5490,7 @@ async function main() {
           const sel = `[data-contract-id="${id in shown ? id : x.parent}"]`;
           // (the toolkit's own rendering writes a style's fields var() for var(): a size it wrote raw is the design's own
           // values, never a style that happens to share them, as a raw colour is never a token guessed by value)
-          const raw = self && lengthPx(await authoredWidth(L.tab, sel, 'font-size', { raw: true, cache: styles })) != null;
+          const raw = self && lengthPx(await authoredWidth(L.tab, sel, 'font-size', { raw: true, cache: styles }), C.remPx) != null;
           const { pick, fields } = codeStyled(x.type, namedHere, L.tokens.textStyles || [], { raw, designed: (drawnHere()[id] || {}).typography || null });
           if (pick.tie) ties.push({ at: `${id}.typography`, token: pick.token, tie: pick.tie });
           Object.assign(x, fields); delete x.type;
