@@ -23,7 +23,7 @@
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder } from '../parity/values.mjs';
-import { alignToCss, centreOffset, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, pathsToCss, pathsToMask, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { alignToCss, centreOffset, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -171,8 +171,11 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   if (typeof color === 'string') put('color', raw(color) ? color : names.token(color), raw(color) ? NOTE : undefined);
 
   const radius = take('radius');
-  if (radius === 'mixed') unread.push('radius (mixed corners, unrecorded)');
-  else if (Array.isArray(radius)) put('border-radius', radius.map((r) => len(r, true) ?? '0').join(' '), radius.some(literal) ? NOTE : undefined);
+  // (a vector's corners rounded vertex by vertex drawn in its paths below, the sides cut back and joined by an arc:
+  // rules.mjs roundPaths; where they cannot be, or no clip or mask draws the paths, both said unread there)
+  const vertexRadii = take('vertexRadii'), rounded = vertexRadii && e.paths !== undefined ? roundPaths(e.paths, vertexRadii) : null;
+  let cornersDrawn = false;
+  if (radius === 'mixed') { /* said with the paths below */ } else if (Array.isArray(radius)) put('border-radius', radius.map((r) => len(r, true) ?? '0').join(' '), radius.some(literal) ? NOTE : undefined);
   else if (radius !== undefined) put('border-radius', len(radius, true), literal(radius));
   const shape = take('shape');
   if (shape === 'ellipse') put('border-radius', '50%');
@@ -191,7 +194,7 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   // path, or several, no clip says (unread)
   // (a clip is in fixed pixels: only on a vector drawn at its own size on both axes, and with no stroke or shadow the clip
   // would cut; elsewhere its box stays and the paths are said unread)
-  const paths = take('paths');
+  const paths0 = take('paths'), paths = rounded || paths0;
   if (paths !== undefined) {
     const sized = ['width', 'height'].every((k) => e[k] === undefined || typeof e[k] === 'number') && !['horizontal', 'vertical'].some((k) => /^(scale|stretch)$/.test((e.constraints || {})[k] || ''));
     const painted = (e.border && e.border !== CLEARED) || (e.shadow && e.shadow !== CLEARED);
@@ -201,8 +204,11 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
     const mask = !clip && !painted && !arc ? pathsToMask(paths, e.width, e.height) : null;
     if (clip) put('clip-path', clip);
     else if (mask) { put('mask', `${mask} 0 0 / 100% 100% no-repeat`); }
-    else unread.push(`paths (${painted ? 'a clip would cut its stroke or shadow' : 'an open path, or one in a box of no set size'})`);
+    cornersDrawn = !!rounded && !!(clip || mask);
+    if (!clip && !mask) unread.push(`paths (${painted ? 'a clip would cut its stroke or shadow' : 'an open path, or one in a box of no set size'})`);
   }
+  if (vertexRadii && !cornersDrawn) unread.push('vertexRadii (corners no arc in a clip or mask draws)');
+  if (radius === 'mixed' && !cornersDrawn) unread.push('radius (mixed corners, unrecorded)');
 
   // a stroke in the channel that takes the room Figma's takes (code-standard rule 63)
   // a stroke with no paint draws nothing, whatever its weight

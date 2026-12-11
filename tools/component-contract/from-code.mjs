@@ -53,7 +53,7 @@ export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
 import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID } from './to-markup.mjs';
-import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -2188,8 +2188,10 @@ export function roundedFrom(read, design) {
 export function shareOf(written, room, { positioned = false, border = false, box = null } = {}) {
   const m = /^\s*(\d*\.?\d+)%\s*$/.exec(String(written ?? ''));
   if (!m || !positioned || border || typeof room !== 'number' || !Number.isFinite(room) || typeof box !== 'number') return null;
-  const share = +((+m[1] / 100) * room).toFixed(2);
-  return Math.abs(share - box) <= 1 / 64 + 0.005 ? share : null;
+  // (the box is laid out in 1/64 px against a containing block laid out so too: off the share by up to 1/64 px of its
+  // own and the share's part of the block's 1/64 px, plus the half hundredth the reading rounds the box to)
+  const p = +m[1] / 100, share = p * room;
+  return Math.abs(share - box) <= (1 + p) / 64 + 0.005 ? +share.toFixed(2) : null;
 }
 
 /* A padding the code writes (to-code's `padding: 0`, or a token that holds 0), which the computed style cannot tell from
@@ -4828,6 +4830,14 @@ async function main() {
       // (a part with no place of its own inside a placed component, unplacedIn: the walk's place for it is left out too)
       const layoutOf = (u) => (u.kind === 'instance' ? (((mainOf(u.component, u.key) || {}).anatomy || {}).root || {}).layout : u.layout);
       for (const e of raw) if (e.parent != null && unplacedIn(raw, e, layoutOf, mainOf)) { delete e.absolute; if (e.position === 'absolute') delete e.position; }
+      // (the parent's length a share of it resolves against, as its sheet writes it, px or rem, at every decimal written:
+      // its reading's two decimals would move a share of it past the half hundredth roundedFrom allows; else as read)
+      const writtenRoom = async (u, axis) => {
+        if (!(u.id in shown)) return u[axis];
+        // (the logical property first, as css.mjs writes it, else the physical one; one that is no px or rem length, none)
+        const sel = boxSelector(u.id, shown[u.id][0]), len = (w) => { const m = /^\s*(\d*\.?\d+)(px|rem)\s*$/.exec(String(w ?? '')); return m ? +m[1] * (m[2] === 'rem' ? C.remPx : 1) : null; };
+        return len(await authoredWidth(L.tab, sel, axis === 'width' ? 'inline-size' : 'block-size', { raw: true, cache: styles })) ?? len(await authoredWidth(L.tab, sel, axis, { raw: true, cache: styles })) ?? u[axis];
+      };
       // (whether a part's parent is positioned, so the containing block a share of it resolves against: shareOf)
       const positionedUp = async (u) => u.id in shown && /^(relative|absolute|fixed|sticky)$/.test(String(await authoredWidth(L.tab, boxSelector(u.id, shown[u.id][0]), 'position', { raw: true, cache: styles }) || '').trim());
       for (const e of raw) {
@@ -4865,6 +4875,12 @@ async function main() {
             // said as the snapshot says it: pinned top left is Figma's default, left out
             if (place.constraints.horizontal === 'min' && place.constraints.vertical === 'min') delete e.constraints; else e.constraints = place.constraints;
             const o = place.offsets, at = { x: insets[e.id].x, y: insets[e.id].y, ...(e.absolute || {}) };
+            // (a point the sheet writes as a share of the parent, a scale constraint's 79.7936%, is that share of the
+            // parent's length, never the box the engine rounds it to in 1/64 px: shareOf, as for a size below)
+            if (up) for (const [k, dim] of [['x', 'width'], ['y', 'height']]) {
+              const s = /%\s*$/.test(String(o[k] ?? '')) ? shareOf(o[k], await writtenRoom(up, dim), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: at[k] }) : null;
+              if (s != null) at[k] = s;
+            }
             if (o.end != null) at.end = lengthOf(o.end) ?? insets[e.id].end;
             if (o.bottom != null) at.bottom = lengthOf(o.bottom) ?? insets[e.id].bottom;
             Object.assign(at, centredEdges(at, place.constraints, insets[e.id]));
@@ -4883,7 +4899,7 @@ async function main() {
               const designHugs = (e.kind === 'instance' || mark.has(e.id)) && figmaContract && [figmaContract.anatomy || {}, ...(figmaContract.variants || []).map((w) => w.add || {})].some((a) => a[e.id] && a[e.id][axis] === 'hug');
               // (a share of the parent the sheet writes, a scale constraint's 35.625%, is that share of the parent's length, never
               // the box the engine rounds it to: shareOf)
-              const share = /%\s*$/.test(v) && up ? shareOf(v, up[axis], { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[i] : null }) : null;
+              const share = /%\s*$/.test(v) && up ? shareOf(v, await writtenRoom(up, axis), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[i] : null }) : null;
               e[axis] = autoSized(v) && (e.layout || e.kind === 'text' || designHugs) ? 'hug' : lengthOf(v) ?? share ?? (e.box ? e.box[i] : e[axis]);
               if (designHugs && !e.layout && e.kind !== 'text' && e[axis] === 'hug') A.add('design-hug', `anatomy.${e.id}.${axis}`);
             }
@@ -5166,7 +5182,12 @@ async function main() {
         // an opacity the code writes with a token (var(--state-disabled-opacity)): that token, read from its words, as the
         // percentage its token holds (0.5 is 50); written raw, the number stays
         if (typeof x.opacity === 'number') x.opacity = await opacityRead(x.opacity, async (pct, at) => tok('opacity', pct, `${id}.opacity`, ['opacity'], at, false), [styledAt(id), flowAt(id)]);
-        if (x.clipBox) { const d = figmaContract && [figmaContract.anatomy || {}, ...(figmaContract.variants || []).map((v) => v.add || {})].map((a) => a[id]).find(Boolean), p = pathsOfBox(x.clipBox, d && d.kind); if (p) x.paths = p; delete x.clipBox; }
+        if (x.clipBox) { const d = figmaContract && [figmaContract.anatomy || {}, ...(figmaContract.variants || []).map((v) => v.add || {})].map((a) => a[id]).find(Boolean), p = pathsOfBox(x.clipBox, d && d.kind);
+          // (its corners rounded vertex by vertex, drawn as arcs in its paths: each vertex and radius back, and the radius
+          // Figma reads off such a vector, mixed; rules.mjs unroundPaths)
+          const u = p && unroundPaths(p);
+          if (u) Object.assign(x, { paths: u.paths, vertexRadii: u.vertexRadii }, x.radius === undefined || x.radius === 0 ? { radius: 'mixed' } : {}); else if (p) x.paths = p;
+          delete x.clipBox; }
         if (x.mixBlend) { if (x.blend === undefined) x.blend = blendFromCss(x.mixBlend); delete x.mixBlend; }
         if (x.border) {
           const clearRing = x.border.clearRing;

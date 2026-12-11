@@ -189,6 +189,42 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
     && plain.decls.some(([p]) => p === 'clip-path') && !plain.decls.some(([p]) => p === 'mask')
     && !stroked.decls.some(([p]) => p === 'mask' || p === 'clip-path') && stroked.unread.some((u) => /^paths/.test(u))); }
 
+{ // 2026-12-11 (S2 F21): a vector's corners rounded vertex by vertex (derive's vertexRadii) drawn in its paths as arcs
+  // (an arrow's tip, read back as square: left to code as path-radius), and read back off them
+  const { roundPaths, unroundPaths, share } = await import('./rules.mjs');
+  const tri = [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }], box = [{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 L 10 10 L 0 10 L 0 0 Z' }];
+  const r = roundPaths(tri, [[7.5, 0, 1]]), rb = roundPaths(box, [[10, 0, 2], [0, 10, 3], [0, 0, 1]]);
+  // covers to-code,from-code: vector-shape
+  ok('a vector\'s rounded vertex is its two sides cut back by r / tan(θ/2) and joined by an arc of that radius, a closed path\'s first vertex too; read back, the vertex, radius and path are the design\'s',
+    !!r && r[0].data === 'M 8.26822128 0.92186554 L 15 9 L 0 9 L 6.73177872 0.92186554 A 1 1 0 0 1 8.26822128 0.92186554 Z'
+    && JSON.stringify(unroundPaths(r)) === JSON.stringify({ paths: tri, vertexRadii: [[7.5, 0, 1]] })
+    && !!rb && rb[0].data === 'M 1 0 L 8 0 A 2 2 0 0 1 10 2 L 10 10 L 3 10 A 3 3 0 0 1 0 7 L 0 1 A 1 1 0 0 1 1 0 Z'
+    && JSON.stringify(unroundPaths(rb)) === JSON.stringify({ paths: box, vertexRadii: [[10, 0, 2], [0, 10, 3], [0, 0, 1]] }));
+  ok('…but no corner it cannot draw as Figma rounds it: cuts longer than a side, a vertex at no join of two straight sides, a closed path\'s first vertex Z alone comes back to, a straight vertex; and a path of no arc, or one no corner drew, reads back as none',
+    roundPaths(box, [[10, 0, 6], [10, 10, 6]]) === null && roundPaths(box, [[5, 5, 1]]) === null && roundPaths([{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 L 10 10 Z' }], [[0, 0, 1]]) === null
+    && roundPaths([{ windingRule: 'NONZERO', data: 'M 0 0 C 0 5 5 10 10 10 L 0 10 Z' }], [[10, 10, 1]]) === null && roundPaths([{ windingRule: 'NONZERO', data: 'M 0 0 L 5 0 L 10 0 L 10 10 Z' }], [[5, 0, 1]]) === null
+    && unroundPaths(tri) === null && unroundPaths([{ windingRule: 'NONZERO', data: 'M 0 0 A 5 5 0 1 1 10 0 Z' }]) === null);
+  // (review: cuts that use up a side leave a side of no length, whose direction no reading recovers; an arc of a project's
+  // own, not tangent to its sides or bulging inward, is no corner; a subpath that carries on after Z, or a path with no M,
+  // is refused, never thrown on; two subpaths each round their own)
+  const two = [{ windingRule: 'NONZERO', data: 'M 0 0 L 4 0 L 4 4 L 0 0 Z M 10 0 L 14 0 L 14 4 L 10 0 Z' }];
+  const r2s = roundPaths(two, [[4, 0, 0.5], [14, 4, 0.5]]);
+  ok('…nor cuts that use up a side (a pill\'s), an arc no corner drew (not tangent, or bulging inward), a subpath after Z with no M; two subpaths each round their own corner and read back',
+    roundPaths(box, [[0, 0, 5], [10, 0, 5], [10, 10, 5], [0, 10, 5]]) === null
+    && unroundPaths([{ windingRule: 'NONZERO', data: 'M 1 0 L 8 0 A 7 7 0 0 1 10 2 L 10 10 L 0 10 L 0 0 L 1 0 Z' }]) === null
+    && unroundPaths([{ windingRule: 'NONZERO', data: 'M 1 0 L 8 0 A 2 2 0 0 0 10 2 L 10 10 L 0 10 L 0 0 L 1 0 Z' }]) === null
+    && roundPaths([{ windingRule: 'NONZERO', data: 'M 0 0 L 5 0 L 5 5 Z L 5 20 L 0 20 Z' }], [[5, 20, 1]]) === null && unroundPaths([{ windingRule: 'NONZERO', data: 'L 0 0 L 1 0 A 1 1 0 0 1 2 1 Z' }]) === null
+    && !!r2s && JSON.stringify(unroundPaths(r2s)) === JSON.stringify({ paths: two, vertexRadii: [[4, 0, 0.5], [14, 4, 0.5]] }));
+  const v = (o) => declarations({ kind: 'graphic', width: 15, height: 9, background: 'Fill/x', paths: tri, radius: 'mixed', vertexRadii: [[7.5, 0, 1]], ...o }, { holds: false, row: true }, names);
+  const clipped = v({}), square = v({ vertexRadii: [[7.5, 0, 12]] }), stroked = v({ border: { color: 'Line/x', width: 1 } });
+  // covers to-code: vector-shape
+  ok('css.mjs draws a vector\'s rounded vertices in its clip, its radius and vertex radii taken; where they cannot be rounded, or no clip or mask draws its paths (a stroke it would cut), both said unread',
+    clipped.decls.some(([p, x]) => p === 'clip-path' && / A 1 1 0 0 1 /.test(x)) && !clipped.unread.some((u) => /radius|vertexRadii/.test(u)) && !clipped.decls.some(([p]) => p === 'border-radius')
+    && square.decls.some(([p, x]) => p === 'clip-path' && x === 'path("M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z")') && square.unread.some((u) => /^radius/.test(u)) && square.unread.some((u) => /^vertexRadii/.test(u))
+    && !stroked.decls.some(([p]) => p === 'clip-path' || p === 'mask') && stroked.unread.some((u) => /^radius/.test(u)) && stroked.unread.some((u) => /^vertexRadii/.test(u)));
+  // a share of the parent to six decimals of a percent (four moved a six-decimal length across the hundredth a reading rounds at)
+  ok('a share of the parent is written to six decimals of a percent', share(1.655045, 39.231953) === '4.218615%' && share(5.7, 16) === '35.625%'); }
+
 { // a mirror (the snapshot's flip) is its own property, scale, as rotate is
   const d = (flip) => JSON.stringify(declarations({ kind: 'container', flip }, { holds: false, row: true }).decls);
   // covers to-code: flip

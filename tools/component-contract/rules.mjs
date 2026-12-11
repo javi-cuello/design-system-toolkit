@@ -349,12 +349,128 @@ export function pathsFromCss(v) {
   return m && m[2] ? [{ windingRule: (m[1] || 'nonzero').toUpperCase(), data: m[2] }] : null;
 }
 
+/* A vector's corners rounded vertex by vertex (derive's vertexRadii, [x, y, radius] in its paths' own pixels) drawn in
+   its paths: each rounded vertex's two straight sides cut back to where a circle of that radius touches both, joined by
+   that circle's arc (SVG 2 §9.3.8, the elliptical arc command, here a circle), so the clip or mask draws the corner Figma
+   rounds, and a reading takes the vertex and its radius back off the arc (unroundPaths): the vertex where the two sides
+   cut back meet, the radius the arc's own. Figma's vectorPaths draw no arc of their own (M, L, Q, C and Z only,
+   VectorPath.data, @figma/plugin-typings), so an arc in a read path is a corner. Only a join of two straight sides is
+   rounded, each vertex at exactly one such join, a closed path's first vertex where its last side comes back to it
+   (L to it, then Z), and only where the cuts fit along each side; elsewhere null, and the radii stay unread. */
+const PATH_ARITY = { M: 2, L: 2, Q: 4, C: 6, A: 7, Z: 0 };
+const segmentsOf = (d) => {
+  const toks = String(d).trim().split(/[\s,]+/).filter(Boolean), out = [];
+  let c = null;
+  for (let i = 0; i < toks.length;) {
+    if (/^[A-Za-z]$/.test(toks[i])) { c = toks[i++]; if (!(c in PATH_ARITY)) return null; }
+    else if (!c || c === 'Z') return null;
+    else if (c === 'M') c = 'L';
+    const n = PATH_ARITY[c], raw = toks.slice(i, i + n);
+    if (raw.length !== n || raw.some((x) => !Number.isFinite(+x))) return null;
+    out.push({ c, raw, v: raw.map(Number) });
+    i += n;
+  }
+  return out;
+};
+const endOf = (s) => (s && s.c !== 'Z' ? [s.v[s.v.length - 2], s.v[s.v.length - 1]] : null);
+// (a vertex at the walk's six decimals, a cut back at eight, so the vertex the reading takes back off it is the walk's)
+const pathNum = (n, places = 6) => String(+n.toFixed(places) + 0);
+const pathText = (segs) => segs.map((s) => (s.c === 'Z' ? 'Z' : `${s.c} ${s.raw.join(' ')}`)).join(' ');
+const seg = (c, nums, places) => ({ c, raw: nums.map((n) => pathNum(n, places)), v: nums });
+// (the subpath's M before segment i)
+const moveOf = (segs, i) => { for (let k = i; k >= 0; k--) if (segs[k].c === 'M') return k; return -1; };
+// (each join of two straight sides at a point: the L into it, the L out of it, and the M to move where the join is a
+// closed subpath's first point)
+function joinsAt(segs, x, y) {
+  const near = (p) => p && Math.abs(p[0] - x) <= 0.01 && Math.abs(p[1] - y) <= 0.01, out = [];
+  for (let i = 1; i < segs.length; i++) {
+    if (segs[i].c !== 'L' || !near(endOf(segs[i]))) continue;
+    if (segs[i + 1] && segs[i + 1].c === 'L') out.push({ into: i, outOf: i + 1 });
+    else if (!segs[i + 1] || segs[i + 1].c === 'Z' || segs[i + 1].c === 'M') {
+      const m = moveOf(segs, i);
+      if (segs[i + 1] && segs[i + 1].c === 'Z' && near(endOf(segs[m])) && segs[m + 1] && segs[m + 1].c === 'L' && m + 1 !== i) out.push({ into: i, outOf: m + 1, move: m });
+    }
+  }
+  return out;
+}
+export function roundPaths(paths, vertexRadii) {
+  if (!Array.isArray(paths) || !Array.isArray(vertexRadii) || !vertexRadii.length) return null;
+  const all = paths.map((p) => (p && typeof p.data === 'string' ? segmentsOf(p.data) : null));
+  if (all.some((s) => !s || s.some((x) => x.c === 'A'))) return null;
+  const cuts = [], used = new Map();
+  for (const t of vertexRadii) {
+    if (!Array.isArray(t) || t.length !== 3 || !t.every(Number.isFinite) || !(t[2] > 0)) return null;
+    const found = all.flatMap((segs, p) => joinsAt(segs, t[0], t[1]).map((j) => ({ ...j, p })));
+    if (found.length !== 1) return null;
+    const j = found[0], segs = all[j.p], V = endOf(segs[j.into]), P = endOf(segs[j.into - 1]), N = endOf(segs[j.outOf]);
+    if (!P || !N) return null;
+    const a = [V[0] - P[0], V[1] - P[1]], b = [N[0] - V[0], N[1] - V[1]], la = Math.hypot(...a), lb = Math.hypot(...b);
+    if (!(la > 0) || !(lb > 0)) return null;
+    const u1 = [a[0] / la, a[1] / la], u2 = [b[0] / lb, b[1] / lb], cross = u1[0] * u2[1] - u1[1] * u2[0];
+    if (Math.abs(cross) < 1e-9) return null;
+    // (the cut back along each side: r / tan(θ/2), θ the corner's angle between the two sides)
+    const theta = Math.acos(Math.max(-1, Math.min(1, -(u1[0] * u2[0] + u1[1] * u2[1])))), d = t[2] / Math.tan(theta / 2);
+    for (const [k, len] of [[`${j.p}:${j.into}`, la], [`${j.p}:${j.outOf}`, lb]]) { used.set(k, (used.get(k) || 0) + d); if (used.get(k) >= len - 1e-6) return null; }
+    cuts.push({ ...j, r: t[2], T1: [V[0] - u1[0] * d, V[1] - u1[1] * d], T2: [V[0] + u2[0] * d, V[1] + u2[1] * d], sweep: cross > 0 ? 1 : 0 });
+  }
+  return paths.map((p, i) => {
+    const mine = cuts.filter((c) => c.p === i);
+    if (!mine.length) return p;
+    const segs = all[i].slice(), after = new Map();
+    for (const c of mine) {
+      segs[c.into] = seg('L', c.T1, 8);
+      after.set(c.into, seg('A', [c.r, c.r, 0, 0, c.sweep, ...c.T2], 8));
+      if (c.move != null) segs[c.move] = seg('M', c.T2, 8);
+    }
+    return { ...p, data: pathText(segs.flatMap((s, k) => (after.has(k) ? [s, after.get(k)] : [s]))) };
+  });
+}
+/* The other way (roundPaths): each arc back to the vertex its two sides meet at, and its radius, as derive records
+   them (the vertex and radius at two decimals, snapshot code.js round). Null where no path holds an arc, or one is no
+   corner as roundPaths draws one. */
+export function unroundPaths(paths) {
+  if (!Array.isArray(paths)) return null;
+  const all = paths.map((p) => (p && typeof p.data === 'string' ? segmentsOf(p.data) : null));
+  if (all.some((s) => !s) || !all.some((s) => s.some((x) => x.c === 'A'))) return null;
+  const r2 = (v) => +v.toFixed(2) + 0, radii = [];
+  const out = [];
+  for (let p = 0; p < paths.length; p++) {
+    const segs = all[p], keep = segs.slice(), drop = new Set();
+    for (let k = 0; k < segs.length; k++) {
+      if (segs[k].c !== 'A') continue;
+      const [rx, ry, rot, large] = segs[k].v, T2 = endOf(segs[k]);
+      if (k < 2 || segs[k - 1].c !== 'L' || Math.abs(rx - ry) > 1e-4 || rot !== 0 || large !== 0) return null;
+      const T1 = endOf(segs[k - 1]), P = endOf(segs[k - 2]), m = moveOf(segs, k);
+      if (m < 0) return null;
+      const closing = segs[k + 1] && segs[k + 1].c === 'Z' && Math.hypot(T2[0] - endOf(segs[m])[0], T2[1] - endOf(segs[m])[1]) <= 1e-4;
+      const outOf = segs[k + 1] && segs[k + 1].c === 'L' ? k + 1 : closing && segs[m + 1] && segs[m + 1].c === 'L' ? m + 1 : -1;
+      if (!P || outOf < 0) return null;
+      const N = endOf(segs[outOf]), a = [T1[0] - P[0], T1[1] - P[1]], b = [N[0] - T2[0], N[1] - T2[1]], den = a[0] * b[1] - a[1] * b[0];
+      if (Math.abs(den) < 1e-12) return null;
+      const s = ((T2[0] - P[0]) * b[1] - (T2[1] - P[1]) * b[0]) / den, V = [P[0] + a[0] * s, P[1] + a[1] * s];
+      // (only a corner as roundPaths draws one: the arc tangent to both sides, cut back by r / tan(θ/2) along each, and
+      // turning the way the sides turn; a project's own arc is no corner, and its path is read as it stands)
+      const la = Math.hypot(...a), lb = Math.hypot(...b), u1 = [a[0] / la, a[1] / la], u2 = [b[0] / lb, b[1] / lb], cross = u1[0] * u2[1] - u1[1] * u2[0];
+      const d = rx / Math.tan(Math.acos(Math.max(-1, Math.min(1, -(u1[0] * u2[0] + u1[1] * u2[1])))) / 2), sweep = segs[k].v[4];
+      if (!(s > 0) || Math.abs(Math.hypot(V[0] - T1[0], V[1] - T1[1]) - d) > 1e-3 || Math.abs(Math.hypot(V[0] - T2[0], V[1] - T2[1]) - d) > 1e-3 || sweep !== (cross > 0 ? 1 : 0)) return null;
+      keep[k - 1] = seg('L', V);
+      drop.add(k);
+      if (closing) keep[m] = seg('M', V);
+      radii.push([r2(V[0]), r2(V[1]), r2(rx)]);
+    }
+    out.push(drop.size ? { ...paths[p], data: pathText(keep.filter((_, k) => !drop.has(k))) } : paths[p]);
+  }
+  return { paths: out, vertexRadii: radii };
+}
+
 /* A blend mode: Figma's (the snapshot's, lower case, color_dodge) is CSS's mix-blend-mode with a hyphen (color-dodge);
    normal draws none, as the walk records none. */
 export const blendToCss = (b) => String(b).replace(/_/g, '-');
 export const blendFromCss = (v) => (v && v !== 'normal' ? String(v).replace(/-/g, '_') : undefined);
 
-export const share = (part, whole) => `${+((100 * part) / whole).toFixed(4)}%`;
+// (to six decimals of a percent, so a share of a parent read back (from-code shareOf) is the design's six-decimal length
+// to within a millionth of a pixel at any size a component reaches: four moved one across the half hundredth a reading rounds at)
+export const share = (part, whole) => `${+((100 * part) / whole).toFixed(6) + 0}%`;
 export function placeFromCss(own) {
   if (!/^(absolute|fixed)$/.test(word(own.position))) return null;
   const all = (word(own.inset).match(/(?:[^\s(]+|\([^)]*\))+/g) || []);

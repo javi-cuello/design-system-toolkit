@@ -481,6 +481,10 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     [shareOf('5.7px', 16, { positioned: true, box: 5.7 }), shareOf('35.625%', 16, { box: 5.69 }), shareOf('35.625%', 16, { positioned: true, border: true, box: 5.69 }), shareOf('35.625%', 'hug', { positioned: true, box: 5.69 }), shareOf('calc(50% - 1px)', 16, { positioned: true, box: 7 }), shareOf('35.625%', 16, { positioned: true })].every((x) => x === null));
   // a box the share does not explain: held at a min size (min-block-size: 8px), or resolved against a padded parent's
   // padding box where the reading holds its content length only (16 of content plus 4 of padding: 7.13 rendered), keeps the box
+  // 2026-12-11 (S2 F21): the parent is laid out in 1/64 px too, so the box is off the share by its own 1/64 and the
+  // share's part of the parent's (98.4429% of 39.231953, against a block laid out at 39.21875, lays out at 38.59375)
+  ok('shareOf: a box off the share by its own 1/64 px and the share\'s part of its parent\'s is that share; one further is not',
+    shareOf('98.4429%', 39.231953, { positioned: true, box: 38.59 }) === 38.62 && shareOf('98.4429%', 39.231953, { positioned: true, box: 38.58 }) === null);
   ok('shareOf: a box held by a min or max size, or laid out against a padded parent, disagrees with the share: the box stands',
     shareOf('35.625%', 16, { positioned: true, box: 8 }) === null && shareOf('35.625%', 16, { positioned: true, box: 7.13 }) === null);
 }
@@ -2741,6 +2745,45 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const dot = j && j.asFigma.anatomy.dot;
       ok('the self leg reads a size its reader keeps at two decimals (14.67) as the design\'s six-decimal one it rounds from (14.666667): nothing assisted by design-size',
         !!dot && dot.width === 14.666667 && dot.height === 13.333333 && !(j.assisted || {})['design-size'], JSON.stringify([dot, j && j.assisted]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// 2026-12-11 (S2 F21): a vector's corners rounded vertex by vertex are drawn as arcs in its clip and read back as its
+// vertices and radii (rules.mjs roundPaths, unroundPaths); and a part placed and sized as a share of a parent of a
+// six-decimal size is read at that share of the parent as its sheet writes it, never of the parent's two-decimal reading
+// nor the box Chrome lays out in 1/64 px against a block laid out so too (a spotlight's lightning, 31.304611 read 31.28,
+// 38.621063 read 38.59, design-size taking the design's)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vector-geometry-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const tri = [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }];
+    put(path.join(comps, 'bolt', 'contract.json'), { contract: 1, component: 'Bolt', props: {},
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 64, height: 48, background: '#000000' }, frame: { kind: 'container', parent: 'root', order: 0, width: 37.338863, height: 39.231953 },
+        'frame/speck': { kind: 'graphic', parent: 'frame', order: 0, width: 0.286924, height: 0.491484, absolute: { x: 0, y: 31.304611 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' },
+        'frame/mid': { kind: 'graphic', parent: 'frame', order: 2, width: 0.792776, height: 1.655045, absolute: { x: 0.850063, y: 37.576912 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' },
+        'frame/tall': { kind: 'graphic', parent: 'frame', order: 1, width: 23.667158, height: 38.621063, absolute: { x: 13.671704, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' },
+        carat: { kind: 'graphic', parent: 'root', order: 1, width: 15, height: 9, radius: 'mixed', vertexRadii: [[7.5, 0, 1]], paths: tri, background: '#ffffff' } }, variants: [] });
+    put(path.join(comps, 'bolt', 'figma.json'), { name: 'Bolt', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Bolt', type: 'COMPONENT', w: 64, h: 48, sizing: 'FIXED/FIXED', children: [{ name: 'Frame', type: 'FRAME', w: 37.338863, h: 39.231953, children: [{ name: 'Speck', type: 'VECTOR', w: 0.286924, h: 0.491484 }, { name: 'Tall', type: 'VECTOR', w: 23.667158, h: 38.621063 }, { name: 'Mid', type: 'VECTOR', w: 0.792776, h: 1.655045 }] }, { name: 'Carat', type: 'VECTOR', w: 15, h: 9, radius: 'mixed', vertexRadii: [[7.5, 0, 1]], paths: tri }] }, variants: [] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a vector\'s rounded corners and a share of a six-decimal parent in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'bolt', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'bolt.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = (j && j.asFigma.anatomy) || {};
+      // (a clip's numbers come back as Chrome keeps them, single precision: the vertex to a ten-thousandth)
+      const at4 = (ps) => (ps || []).map((p) => ({ ...p, data: p.data.replace(/-?\d*\.?\d+/g, (x) => String(+(+x).toFixed(4) + 0)) }));
+      // covers to-code,from-code: vector-shape
+      ok('the self leg reads a vector\'s corners rounded vertex by vertex back off the arcs its clip draws: its vertices and radii, its radius mixed, its paths the design\'s',
+        r.status === 0 && !!a.carat && JSON.stringify(a.carat.vertexRadii) === '[[7.5,0,1]]' && a.carat.radius === 'mixed' && JSON.stringify(at4(a.carat.paths)) === JSON.stringify(tri), JSON.stringify([r.status, a.carat, r.stderr.slice(-400)]));
+      // covers from-code: css-percent-size
+      ok('the self leg reads a part placed and sized as a share of a six-decimal parent at that share of the parent as written: its point and size the design\'s to the reading\'s hundredth, nothing assisted by design-size',
+        !!a['frame/speck'] && !!a['frame/tall'] && Math.abs(a['frame/speck'].absolute.y - 31.304611) <= 0.005 && a['frame/tall'].height === 38.621063 && a['frame/speck'].height === 0.491484 && !!a['frame/mid'] && a['frame/mid'].height === 1.655045 && !(j.assisted || {})['design-size'],
+        JSON.stringify([a['frame/speck'], a['frame/tall'], a['frame/mid'], j && j.assisted]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
