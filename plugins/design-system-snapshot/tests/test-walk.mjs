@@ -1744,5 +1744,16 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…none where the main is on a component page, whose own spec holds it", !("glyph" in elsewhere), JSON.stringify(elsewhere));
   const opened = await walk(placed(icon, [{ id: "I1:20:1", overriddenFields: ["fills"] }]), 1);
   ok("…none where the instance is walked open, its glyph's own fill recorded", !("glyph" in opened) && Array.isArray(opened.children), JSON.stringify(opened));
+  // (review: as Figma draws it, and only a colour a glyph's color can say)
+  const grad = { type: "GRADIENT_LINEAR", visible: true, opacity: 1, gradientStops: [{ position: 0, color: { r: 0, g: 0, b: 0, a: 1 } }, { position: 1, color: { r: 1, g: 1, b: 1, a: 1 } }], gradientTransform: [[1, 0, 0], [0, 1, 0]] };
+  const graded = await walk(placed(main("20:5", "\u2756 Icon", [vec("A", [grad])])), 1);
+  ok("…none where its main paints a gradient, which no one colour says", !("glyph" in graded), JSON.stringify(graded));
+  const bool = { ...box("Union", "BOOLEAN_OPERATION", [vec("A", [solid(1, 0, 0)]), vec("B", [solid(0, 1, 0)])]), fills: [solid(0, 0, 0)], strokes: [] };
+  const unioned = await walk(placed(main("20:6", "\u2756 Icon", [bool])), 1);
+  ok("…a boolean operation by its own paint, never its operands'", unioned.glyph === "#000000", JSON.stringify(unioned));
+  const masked = await walk(placed(main("20:7", "\u2756 Icon", [{ ...vec("Mask", [solid(1, 1, 1)]), isMask: true }, vec("A", [solid(0, 0, 0)])])), 1);
+  ok("…a mask's paint is none it draws", masked.glyph === "#000000", JSON.stringify(masked));
+  const mixedText = await walk(placed(main("20:8", "\u2756 Icon", [vec("A", [solid(0, 0, 0)]), { ...box("T", "TEXT"), fills: Symbol("mixed") }])), 1);
+  ok("…none where a layer's fills are mixed", !("glyph" in mixedText), JSON.stringify(mixedText));
 }
 console.log(n + "/" + n + " passed");

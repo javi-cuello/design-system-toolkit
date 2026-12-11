@@ -1008,7 +1008,7 @@ export const SPEC_KEYS = {
   alignX: why('carried', 'a layer\'s horizontal place in its cell, inside cell (snapshot 0.132.0); carried and counted as grid is'),
   alignY: why('carried', 'a layer\'s vertical place in its cell, inside cell (snapshot 0.132.0); carried and counted as grid is'),
   glyph: why('carried', 'the one colour a bare instance of the library\'s own icon draws its glyph in (snapshot 0.134.0, report c1c8926b): the store keeps no spec of an icon page, so the contract keeps it beside the parts (derive glyphs) and the code legs hold the instance\'s colour to it; the Figma leg places the icon, which draws its own'),
-  glyphCollection: why('carried', 'the collection the glyph\'s colour variable came from, where another collection holds its name (snapshot 0.133.0), as collections says a layer\'s: names the token code writes'),
+  glyphCollection: why('carried', 'the collection the glyph\'s colour variable came from, where another collection holds its name (snapshot 0.134.0), as collections says a layer\'s: names the token code writes'),
   // recorded since snapshot 0.114.0 for the component contract (F4c); parity measures none of them yet
   textDecorationStyle: why('carried', 'the underline\'s style (wavy, dotted), for the component contract: to-code writes text-decoration-style; parity reads the box, not the line\'s face'),
   textDecorationOffset: why('carried', 'the underline\'s distance from the text, for the component contract: to-code writes text-underline-offset; not measured'),

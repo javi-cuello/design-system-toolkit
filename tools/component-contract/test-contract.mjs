@@ -2190,6 +2190,8 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a library answers that icon\'s glyph colour by its key, with the collection that names its token',
     JSON.stringify(lib.glyphOf('Icon/chevron-down', 'kc', { Size: '20' })) === JSON.stringify({ token: 'Icon/strong', cols: { 'Icon/strong': 'Semantic' } }) && lib('Icon/chevron-down', 'kc') === null, JSON.stringify(lib.glyphOf('Icon/chevron-down', 'kc', { Size: '20' })));
   ok('…by its name where neither side holds a key, never another key\'s', lib.glyphOf('Icon/chevron-down', null, null) !== null && lib.glyphOf('Icon/chevron-down', 'other', null) === null && lib.glyphOf('Icon/chevron-up', null, null) === null);
+  { const { heldOf } = await import('./to-code.mjs'), live = {}; const held = heldOf(live); const before = held.glyphOf('Icon/chevron-down', 'kc', { Size: '20' }); live.Select = c;
+    ok('…read from the library as it stands at each ask, a contract added after a first ask included', before === null && (held.glyphOf('Icon/chevron-down', 'kc', { Size: '20' }) || {}).token === 'Icon/strong'); }
   const libTwo = byComponentName([two]);
   ok('…at the props it is placed with; at props none records, only where every record agrees', libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '24' }).token === 'Icon/soft' && libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }) === null && lib.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }).token === 'Icon/strong');
 }

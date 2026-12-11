@@ -126,12 +126,12 @@ export const keyMatches = (own, key) => !own || !key || own === key;
    0.134.0): { token, cols } (cols, as derive's glyphCollections says it, null for none), or null where none records it or
    the records disagree. Matched as a main is: by key where both hold one, else by its whole name, never one a key says it is
    not; at the instance's props where a record holds them, else any. `library`: the contracts, a list or by name. */
-const GLYPHS = new WeakMap();
+// (the library read as it stands at each ask: a caller may add contracts to it after a first one)
 export function placedGlyphIn(library, component, key = null, withProps = null) {
   if (!library || typeof library !== 'object' || !component) return null;
-  if (!GLYPHS.has(library)) GLYPHS.set(library, (Array.isArray(library) ? library : Object.values(library)).flatMap((c) => (c && Array.isArray(c.glyphs) ? c.glyphs : [])));
+  const all = (Array.isArray(library) ? library : Object.values(library)).flatMap((c) => (c && Array.isArray(c.glyphs) ? c.glyphs : []));
   const low = (x) => String(x).toLowerCase(), form = (w) => JSON.stringify(Object.entries(w || {}).map(([k, v]) => [low(k), low(v)]).sort());
-  const hits = GLYPHS.get(library).filter((g) => g && typeof g.glyph === 'string' && keyMatches(g.key, key) && (key && g.key ? g.key === key : low(g.component) === low(component)));
+  const hits = all.filter((g) => g && typeof g.glyph === 'string' && keyMatches(g.key, key) && (key && g.key ? g.key === key : low(g.component) === low(component)));
   const at = hits.filter((g) => form(g.with) === form(withProps));
   const pick = at.length ? at : hits, tokens = [...new Set(pick.map((g) => g.glyph))];
   if (tokens.length !== 1) return null;

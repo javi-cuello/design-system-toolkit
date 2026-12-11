@@ -2470,9 +2470,13 @@ export function unstatedHere(here, id, mainOf = () => null) {
   const e = here && here[id];
   // (one whose own colour the library knows, an icon its contracts record the glyph colour of, is no colour left unstated:
   // the colour read there is held to it, ownGlyphOf)
-  return !!e && e.kind === 'instance' && !mainOf(e.component, e.key) && !(typeof mainOf.glyphOf === 'function' && mainOf.glyphOf(e.component, e.key, e.with))
-    && !designSetsColour({ anatomy: here, variants: [] }, id, mainOf);
+  return !!e && e.kind === 'instance' && !mainOf(e.component, e.key) && !glyphKnown(e, mainOf) && !designSetsColour({ anatomy: here, variants: [] }, id, mainOf);
 }
+/* Whether a placed instance is one the library holds no contract for whose glyph colour its placing contracts record (an
+   icon of its own icon page, derive's glyphs, read through mains.glyphOf): a colour read on it is held to that one, never
+   taken for the colour around it. Tested by test-from-code.mjs. */
+export const glyphKnown = (e, mainOf) => !!e && e.kind === 'instance' && !!e.component && typeof mainOf === 'function' && typeof mainOf.glyphOf === 'function'
+  && !mainOf(e.component, e.key) && !!mainOf.glyphOf(e.component, e.key, e.with);
 /* Whether the walk keeps the colour around a placed icon at one combination as its colour: where the code sets one on it
    (`own`), where there is no design to hold it to (`here` null), or where the design states one there. */
 export const iconHere = (own, here, id, mainOf = () => null) => !!own || !here || !unstatedHere(here, id, mainOf);
@@ -5950,7 +5954,9 @@ async function main() {
         // a colour it only takes from around it is no override of the placed icon: the design leaves it the icon's own
         // (where the design sets the icon's colour, on it or inside it, the code's is read as drawn and compared)
         // (a colour inside a component the library holds no contract for is that component's own: designSetsColour)
-        if (!ownColour.has(id) && !designSetsColour(figmaContract, id, mainOf)) { delete e.background; for (const v of fromCode.variants) if (v.set) delete v.set[`${id}.background`]; }
+        // (but one whose own colour the library knows without a contract of it, an icon its placing contracts record the
+        // glyph colour of, keeps the colour read: held to that colour, as code drawn in another is a difference: glyphKnown)
+        if (!ownColour.has(id) && !designSetsColour(figmaContract, id, mainOf) && !glyphKnown(e, mainOf)) { delete e.background; for (const v of fromCode.variants) if (v.set) delete v.set[`${id}.background`]; }
         // a variant that changes the glyph (an alert's error icon) changes the component in the same set, with its key
         // (one the code said is an instance: only the glyphs its module names change it, labelGlyphs; another is left as read)
         if (!said && !swapped && !wrapped) for (const v of fromCode.variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.component`] = whole(v.set[`${id}.asset`]); delete v.set[`${id}.asset`]; const k = swapKeyOf(figmaContract, e.key, v.set[`${id}.component`]); if (k === undefined) delete v.set[`${id}.key`]; else v.set[`${id}.key`] = k; }

@@ -3580,28 +3580,36 @@ const glyphFill = async (node) => {
 };
 /* The page a node sits on, null for one on none (a remote main). */
 const pageOf = (/** @type {BaseNode | null} */ n) => { let p = n && n.parent; while (p && p.type !== 'PAGE') p = p.parent; return p; };
-/* The one colour a component's layers below its root paint (visible fills and strokes, each as paintNames names it), with
-   the collection the layer binding it records where another collection holds that name (bindingCollections); null where
-   they paint none or more than one. Once a main a run. */
+/* The one colour a component's layers below its root paint (visible solid fills and strokes, each as paintNames names it),
+   with the collection the layer binding it records where another collection holds that name (bindingCollections); null
+   where they paint none or more than one, or paint what is no one colour (a gradient, an image, a text's mixed fills).
+   As Figma draws it: a boolean operation by its own paints, never its operands'; a mask's paint draws nothing. Once a
+   main a run (cleared at each run's start). */
 /** @type {Map<string, { name: string, collection?: string } | null>} */ const glyphOfMain = new Map();
 const mainGlyph = async (/** @type {ComponentNode} */ mc) => {
   if (glyphOfMain.has(mc.id)) return glyphOfMain.get(mc.id);
   /** @type {Map<string, Set<string>>} */ const seen = new Map();
+  let mixed = false;
   const visit = async (/** @type {any} */ x) => {
-    if (x.visible === false) return;
-    if (x !== mc) {
+    if (x.visible === false || mixed) return;
+    if (x !== mc && !x.isMask) {
       for (const kind of ['fills', 'strokes']) {
-        if (!Array.isArray(x[kind]) || (kind === 'strokes' && x.strokeWeight === 0)) continue;
+        if (kind === 'strokes' && x.strokeWeight === 0) continue;
+        if (typeof x[kind] === 'symbol') { mixed = true; return; }
+        if (!Array.isArray(x[kind])) continue;
         const names = await paintNames(x[kind]);
         if (!Array.isArray(names) || !names.length) continue;
+        // (only a solid paint is one colour: a gradient or an image painted there is none a glyph's color can say)
+        if (x[kind].some((p) => p && p.visible !== false && p.type !== 'SOLID')) { mixed = true; return; }
         const from = (await bindingCollections(x)) || {};
         for (const nm of names) { if (!seen.has(nm)) seen.set(nm, new Set()); for (const c of [].concat(from[nm] || [])) seen.get(nm).add(c); }
       }
     }
+    if (x.type === 'BOOLEAN_OPERATION' && x !== mc) return;
     for (const c of x.children || []) await visit(c);
   };
   await visit(mc);
-  const [name] = seen.size === 1 ? [...seen.keys()] : [];
+  const [name] = !mixed && seen.size === 1 ? [...seen.keys()] : [];
   const cols = name ? [...seen.get(name)] : [];
   const out = name ? { name, ...(cols.length === 1 && { collection: cols[0] }) } : null;
   glyphOfMain.set(mc.id, out);
@@ -4306,6 +4314,7 @@ function screenRead(f, wanted) {
 }
 
 async function collectScreens() {
+  glyphOfMain.clear();
   freshLookups();
   guessed.clear();
   walkWhole = true;

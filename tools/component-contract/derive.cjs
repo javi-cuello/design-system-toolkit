@@ -1181,8 +1181,7 @@ function placedGlyphs(stored, known = []) {
 }
 /* The colour a placed component draws its glyph in at its props, as { token, cols }: its main's own (glyphColour), else,
    for one the library holds no contract for, the colour the contracts placing it record (mains.glyphOf, layers.mjs
-   placedGlyphIn); null for none known. What to-code writes on the instance, from-code takes for no override, eval holds
-   code to. */
+   placedGlyphIn); null for none known. What to-code writes on the instance and from-code takes for no override. */
 function ownGlyphOf(mains, component, key = null, withProps = undefined) {
   if (!mains || !component) return null;
   const m = mains(component, key);
