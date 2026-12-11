@@ -2832,7 +2832,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'pin.json');
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = (j && j.asFigma.anatomy) || {};
       const at4 = (ps) => (ps || []).map((p) => ({ ...p, data: p.data.replace(/-?\d*\.?\d+/g, (x) => String(+(+x).toFixed(4) + 0)) }));
-      // covers to-markup,to-code,from-code: vector-shape
+      // covers to-code,from-code: vector-shape
       ok('the self leg reads an open stroked vector drawn as an SVG back: its paths, its stroke\'s colour, width and round ends, centred, and no fill',
         r.status === 0 && !!a.wave && JSON.stringify(at4(a.wave.paths)) === JSON.stringify(wave) && !!a.wave.border && a.wave.border.width === 2 && a.wave.border.cap === 'round' && a.wave.border.align === 'center' && /^(#ff0000|rgba?\(255, 0, 0(, 1)?\))$/i.test(a.wave.border.color) && a.wave.background === undefined && a.wave.icon === undefined && !a.wave.asset,
         JSON.stringify([r.status, a.wave, r.stderr.slice(-600)]));

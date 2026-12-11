@@ -363,7 +363,6 @@
     "to-figma:text-prop",
     "to-figma:description",
     "to-figma:auto-layout-frame",
-    "to-figma:vector-shape",
     "to-figma:annotations",
     "to-figma:state-hover",
     "to-figma:state-pressed",

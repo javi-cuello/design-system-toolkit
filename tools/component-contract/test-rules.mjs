@@ -311,7 +311,7 @@ ok('a literal colour is recognised in every CSS form; a token name is not, a low
   const { vectorAsSvg } = await import('./rules.mjs');
   const open = [{ windingRule: 'NONE', data: 'M 0 4 L 10 0 L 20 4' }], tri = [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }];
   const g = (o) => ({ kind: 'graphic', width: 20, height: 9, ...o });
-  // covers to-code,to-markup: vector-shape
+  // covers to-code: vector-shape
   ok('an open path, or a stroke along a path an SVG strokes as Figma does (an open one\'s whatever it records, a closed one\'s centred), is drawn as an SVG; a closed fill alone stays a clip',
     vectorAsSvg(g({ paths: open })) && vectorAsSvg(g({ paths: open, border: { color: 'Line/x', width: 2, align: 'outside' } })) && vectorAsSvg(g({ paths: tri, background: 'Fill/x', border: { color: 'Line/x', width: 1, align: 'center' } }))
     && !vectorAsSvg(g({ paths: tri, background: 'Fill/x' })) && !vectorAsSvg({ kind: 'graphic', width: 20, height: 9 }));

@@ -1901,7 +1901,7 @@ else {
     const draw = async (c, name) => { const dir = path.join(tmp, name); fs.mkdirSync(path.join(dir, 'pin'), { recursive: true }); fs.writeFileSync(path.join(dir, 'dom.js'), DOM); fs.writeFileSync(path.join(dir, 'pin', 'pin.js'), toElement(c, 'pin', { naming: ELEMENT, library: {} })); return (await import(path.join(dir, 'pin', 'pin.js'))).renderPin({}); };
     const d = await draw(pin(), 'a'), part = (x, id) => find(x, (y) => y.attrs && y.attrs['data-part'] === id);
     const wave = part(d, 'wave'), tip = part(d, 'tip'), dot = part(d, 'dot');
-    // covers to-markup: vector-shape
+    // covers to-code: vector-shape
     ok('a vector no clip or mask draws is an svg of its own paths in its own pixels, stretched over its box and drawn past it, made in SVG\'s namespace; its rounded corners arcs in its path',
       !!wave && wave.tag === 'svg' && 'data-vector' in wave.attrs && wave.attrs.viewBox === '0 0 20 4' && wave.attrs.preserveAspectRatio === 'none' && wave.attrs.overflow === 'visible' && wave.attrs['aria-hidden'] === 'true'
       && wave.kids.length === 1 && wave.kids[0].tag === 'path' && wave.kids[0].attrs.d === 'M 0 4 L 10 0 L 20 4'
