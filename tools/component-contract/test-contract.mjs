@@ -2231,6 +2231,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('…a chain of pairings made through a box readdressed later is one part', cb.ids['Row > Box > A'].join() === cb.ids['Row > Box > B'].join() && Object.values(cb.ids).every((xs) => xs.length === 1), JSON.stringify(cb.ids));
   const sb = bridge(vs([[box('Wrap', [btn('x')])], [box('Wrap', [btn('y')])], [box('WrapAlt', [btn('y'), frame('x')])], [box('WrapAlt', []), frame('Wrap')]]));
   ok('…and a refusal met under a merge that is refused itself does not outlive it', sb.ids['Row > Wrap > y'].join() === sb.ids['Row > Wrap > x'].join(), JSON.stringify(sb.ids));
+  // (pairings that do not settle within the rounds are dropped, each name its own part, and said on stderr, never quietly:
+  // the namesake-first field needs two rounds, so one round is too few)
+  const { sameParts } = require('./derive.cjs');
+  const first = [tf('State=error, Lead=True', [btn('Leading icon'), label, btn('trailing-icon-error')]), tf('State=enabled, Lead=False', [label, btn('trailing-icon')]), tf('State=error, Lead=False', [label, btn('trailing-icon-error')])];
+  const warned = [], warn = console.warn;
+  console.warn = (l) => warned.push(String(l));
+  let capped, settled;
+  try { capped = sameParts(first, {}, 'Capped field', 1); settled = sameParts(first, {}, 'Settled field'); } finally { console.warn = warn; }
+  const pairedIn = (as) => first.some((t) => JSON.stringify(t, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) && as.has(x) ? { ...x, as: as.get(x) } : x)).includes('"as"'));
+  ok('…pairings that do not settle within the rounds are dropped and said, naming the component',
+    !pairedIn(capped) && pairedIn(settled) && warned.length === 1 && /^pairing: Capped field's parts .* did not settle in 1 rounds, so none is paired/.test(warned[0]), JSON.stringify(warned));
 }
 // report c1c8926b, snapshot 0.134.0: a bare instance of the library's own icon (no spec of its own) carries the colour its
 // main draws its glyph in (`glyph`): the contract keeps it beside the parts (`glyphs`), never on a part a reading is

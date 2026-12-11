@@ -336,7 +336,7 @@ function paths(tree, as = null) {
    edit view's); nor among repeats of one component in a box (a group's Slot 1 and Slot 2, its reversed variant drawing
    Slot 10 and Slot 9 there), which place alone cannot pair. Only a variant's own tree (a boolean's flipped tree takes its
    addresses from the variant it was flipped from, alignFlip). Names that already make one id are left. */
-function sameParts(trees, links = {}) {
+function sameParts(trees, links = {}, component = null, rounds = 64) {
   const both = new Set();
   const pair = (a, b) => JSON.stringify([a, b].sort());
   // (the props whose links name a layer of that name, its last address part, unnumbered)
@@ -391,7 +391,7 @@ function sameParts(trees, links = {}) {
     });
   };
   const same = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.has(k) && b.get(k).name === v.name);
-  for (let i = 0; i < 64; i++) {
+  for (let i = 0; i < rounds; i++) {
     const round = { as: new WeakMap(), first: new Map(), named: new Map(), refused: [] };
     for (const t of trees) go(t, '', round);
     if (round.refused.length) {
@@ -401,7 +401,9 @@ function sameParts(trees, links = {}) {
     } else if (same(round.named, named)) return round.as;
     else named = round.named;
   }
-  // (never settled: nothing paired, each name its own part, as before pairing was made)
+  // (never settled: nothing paired, each name its own part, as before pairing was made, and said on stderr as the
+  // house's fallbacks are, never a quiet one)
+  require('../snapshot/projects.cjs').saidOnce(`pairing: ${component || 'a component'}'s parts named differently across variants did not settle in ${rounds} rounds, so none is paired: each name is its own part`);
   return new WeakMap();
 }
 
@@ -476,7 +478,7 @@ function layout(spec) {
     return [w, flipped, flipped && byName.get(String(t.name).split(/,\s*/).filter((x) => !x.startsWith(flipped + '=')).join(', '))];
   };
   // (one part named differently across the variants' own trees, addressed by one name: sameParts)
-  const as = sameParts(trees.filter((t) => !baseOf(t)[2]), spec.links);
+  const as = sameParts(trees.filter((t) => !baseOf(t)[2]), spec.links, spec.name);
   const out = trees.map((t) => {
     const [w, flipped, base] = baseOf(t);
     if (!base) return { tree: t, when: w, list: paths(t, as) };
@@ -2299,4 +2301,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };
+module.exports = { sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren };
