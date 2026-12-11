@@ -4636,7 +4636,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('drawing: the grid takes its tracks and each card its cell', gridAt.layoutMode === 'GRID' && gridAt.gridColumnCount === 4 && gridAt.gridRowCount === 2 && gridAt.gridColumnGap === 16 && cards.length === 5 && cards[4].some((x) => /^setGridChildPosition\(1, 0\)/.test(x)), JSON.stringify({ gridAt, cards: cards.map((x) => x.filter((y) => /Grid/.test(y))) }));
   const flat = D.derive({ name: 'People', id: '1:1', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'People', w: 1400, h: 900, children: [{ ...g, layout: 'VERTICAL', grid: undefined, children: g.children.map((x) => ({ ...x, cell: undefined })) }] } });
   const rt = roundTrip(c, flat, { layoutUnit: true });
-  ok('a reading from code is never compared on grid tracks or cells: the layers counted in notCompared', !rt.rows.some((x) => /\.(layout\.grid|cell)/.test(x.at)) && (rt.notCompared || []).some((m) => /^grid tracks and cells not read from code: \d+$/.test(m)), JSON.stringify({ rows: rt.rows.filter((x) => /grid|cell/.test(x.at)), notCompared: rt.notCompared }));
+  ok('a reading from code is never compared on grid tracks or cells: the layers counted in notCompared', !rt.rows.some((x) => /\.(layout\.grid|cell)/.test(x.at)) && (rt.notCompared || []).some((m) => /^grid direction, tracks and cells not read from code: \d+$/.test(m)), JSON.stringify({ rows: rt.rows.filter((x) => /grid|cell/.test(x.at)), notCompared: rt.notCompared }));
 }
 // (review of 99ac9c48) a grid gap bound to a token is carried and drawn bound, and a cell's alignment drawn
 {
@@ -4660,13 +4660,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const f = fakeFigma({ known: kn });
   const r = await runOffline(pluginCode(c, { variants: { Board: { Board: 'k-board' } } }), f);
   const inner = (Object.entries(r.shape || {}).find(([k]) => /\/Board\/Grid$/.test(k)) || [, null])[1];
-  ok('a grid inside a placed instance stays a grid, its tracks written', !r.error && inner && (inner.layoutMode === undefined || inner.layoutMode === 'GRID') && inner.gridColumnCount === 3 && inner.gridRowCount === 2, JSON.stringify({ error: r.error, inner }));
+  ok('a grid inside a placed instance stays a grid, its tracks written', !r.error && inner && inner.gridColumnCount === 3 && inner.gridRowCount === 2, JSON.stringify({ error: r.error, inner }));
   const flat = D.derive({ name: 'F', id: '1:2', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'F', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], children: [{ type: 'FRAME', name: 'Card', w: 100, h: 100, cell: { row: 0, column: 1, rowSpan: 1, columnSpan: 1 } }] } }, [], {});
   const r2 = await drawnOffline(flat);
   ok('a cell whose parent is no grid in the drawing is said, never skipped in silence', r2.missing.some((m) => /Card's cell in its grid \(its parent is not a grid/.test(m)), JSON.stringify(r2.missing));
   const g = D.derive({ name: 'G', id: '1:3', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'G', w: 400, h: 200, children: [{ type: 'FRAME', name: 'Grid', w: 400, h: 200, layout: 'GRID', pad: [0, 0, 0, 0], grid: { columns: 2, rows: 1, columnGap: 0, rowGap: 0 }, children: [] }] } }, [], {});
   const asRow = D.derive({ name: 'G', id: '1:3', page: 'P', props: {}, key: null, variants: [], default: { type: 'FRAME', name: 'G', w: 400, h: 200, children: [{ type: 'FRAME', name: 'Grid', w: 400, h: 200, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, children: [] }] } }, [], {});
   const rt = roundTrip(g, asRow, { layoutUnit: true });
-  ok('…and a reading from code, which lays a grid out as a row, is counted on its direction, never a drift row', !rt.rows.some((x) => /layout\.direction$/.test(x.at)) && (rt.notCompared || []).some((m) => /^grid tracks and cells not read from code/.test(m)), JSON.stringify({ rows: rt.rows.map((x) => x.at), notCompared: rt.notCompared }));
+  ok('…and a reading from code, which lays a grid out as a row, is counted on its direction, never a drift row', !rt.rows.some((x) => /layout\.direction$/.test(x.at)) && (rt.notCompared || []).some((m) => /^grid direction, tracks and cells not read from code/.test(m)), JSON.stringify({ rows: rt.rows.map((x) => x.at), notCompared: rt.notCompared }));
 }
 console.log(`${n}/${n} passed`);

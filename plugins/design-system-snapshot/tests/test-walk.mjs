@@ -844,6 +844,11 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const g = await walk(grid, 0);
   figma.variables.getVariableByIdAsync = getVar;
   ok("…its gaps bound to a token are recorded by the token, and a layer's alignment in its cell where it is not AUTO", g.bindings && g.bindings.gridRowGap === "Spacing/24" && g.children[1].cell.alignX === "CENTER" && !("alignY" in g.children[1].cell), JSON.stringify({ bindings: g.bindings, cell: g.children[1].cell }));
+  const pinned = { ...grid.children[0], name: "Badge", layoutPositioning: "ABSOLUTE", parent: grid };
+  grid.children.push(pinned);
+  const g2 = await walk(grid, 0);
+  grid.children.pop();
+  ok("…an absolute layer of a grid records no cell (Figma gives it none)", g2.children && g2.children.at(-1).name === "Badge" && !("cell" in g2.children.at(-1)), JSON.stringify(g2.children && g2.children.at(-1)));
   ok("a grid records its columns, rows, gaps and tracks, and each layer its cell", g.grid && g.grid.columns === 4 && g.grid.rows === 3 && g.grid.columnGap === 16 && g.grid.rowGap === 24 && g.grid.columnSizes.length === 4 && g.grid.columnSizes[0].type === "FLEX" && g.children && g.children[4].cell && g.children[4].cell.row === 1 && g.children[4].cell.column === 0, JSON.stringify({ grid: g.grid, cell: g.children && g.children[4] && g.children[4].cell }));
 }
 // 0.131.0, report dab3a7cf: a text whose words carry two fills (a count in dark, its total in grey) read its fills mixed

@@ -816,7 +816,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma || k, q]));
   const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
   if (runsUnread.size) notCompared.push(`colour runs code draws in one colour (a prop's words, or words a variant or state changes): ${runsUnread.size}`);
-  if (gridUnread.size) notCompared.push(`grid tracks and cells not read from code: ${gridUnread.size}`);
+  if (gridUnread.size) notCompared.push(`grid direction, tracks and cells not read from code: ${gridUnread.size}`);
   for (const [name, q] of ls) {
     const d = ds.get(name);
     if (!d) continue;
@@ -2069,21 +2069,23 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // read back from the frame as the library holds it
   const padNone = async (n, e) => { if (e.padding && n.layoutMode === 'NONE') for (const [side, f] of SIDES) if (e.padding[side] != null && f in n && await differs(n, f, e.padding[side])) await num(n, f, e.padding[side]); };
   // a grid's tracks as the design has them: each count, gap (its token where bound) and track sizing on its own, after
-  // the frame's sizing, read back and a difference said; only a field that differs from what the layer has (an
+  // the frame's sizing modes (an empty box's resize and its bounds come after), read back and a difference said; only a field that differs from what the layer has (an
   // instance's own grid keeps the main's where the design states the same)
-  const gridTracks = async (n, e) => {
+  const gridTracks = async (n, e, id = '') => {
     const g = e.layout && e.layout.grid; if (!g) return;
-    const field = async (k, v, set) => { try { if (JSON.stringify(n[k]) !== JSON.stringify(v)) await set(); } catch (err) { missing.add(`${e.name || 'a grid'}'s ${k} (${String(err && err.message || err).split('\n')[0]})`); } };
+    const field = async (k, v, set) => { try { if (JSON.stringify(n[k]) !== JSON.stringify(v)) await set(); } catch (err) { missing.add(`${e.name || id || 'a grid'}'s ${k} (${String(err && err.message || err).split('\n')[0]})`); } };
     if (g.rows) await field('gridRowCount', g.rows, () => { n.gridRowCount = g.rows; });
     if (g.columns) await field('gridColumnCount', g.columns, () => { n.gridColumnCount = g.columns; });
-    if (g.rowGap != null) await field('gridRowGap', g.rowGap, () => num(n, 'gridRowGap', g.rowGap));
-    if (g.columnGap != null) await field('gridColumnGap', g.columnGap, () => num(n, 'gridColumnGap', g.columnGap));
+    // (a gap by the rule every gap is held to, differs: its token where the design binds one, the same token left as it is)
+    for (const [k, v] of [['gridRowGap', g.rowGap], ['gridColumnGap', g.columnGap]]) if (v != null) { try { if (await differs(n, k, v)) await num(n, k, v); } catch (err) { missing.add(`${e.name || id || 'a grid'}'s ${k} (${String(err && err.message || err).split('\n')[0]})`); } }
     const track = (xs) => xs.map((t) => ({ type: t.type, ...(typeof t.value === 'number' && { value: t.value }) }));
     for (const [k, xs, count] of [['gridColumnSizes', g.columnSizes, g.columns], ['gridRowSizes', g.rowSizes, g.rows]]) {
       if (!Array.isArray(xs) || xs.length !== count) continue;
       await field(k, track(xs), () => { n[k] = track(xs); });
-      try { const back = (n[k] || []).map((t) => t.type); if (back.join() !== xs.map((t) => t.type).join()) missing.add(`${e.name || 'a grid'}'s ${k} (Figma kept ${back.join(', ')} for ${xs.map((t) => t.type).join(', ')})`); } catch (x) { /* none to read */ }
+      try { const said = (ts) => ts.map((t) => `${t.type}${typeof t.value === 'number' ? ` ${t.value}` : ''}`).join(', '), back = said(n[k] || []), want = said(track(xs)); if (back !== want) missing.add(`${e.name || id || 'a grid'}'s ${k} (Figma kept ${back} for ${want})`); } catch (x) { /* none to read */ }
     }
+    // (the counts read back too: one Figma kept otherwise is said)
+    for (const [k, v] of [['gridRowCount', g.rows], ['gridColumnCount', g.columns]]) if (v && n[k] !== v) missing.add(`${e.name || id || 'a grid'}'s ${k} (Figma kept ${n[k]} for ${v})`);
   };
   const layoutOver = async (n, e, inside = false) => {
     if (n.type !== 'INSTANCE' && !inside) return;
@@ -2093,7 +2095,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // design made none, and a raw number over a bound token would lose the token
     const dir = e.layout.direction === 'grid' ? 'GRID' : e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
     if (n.layoutMode !== dir) n.layoutMode = dir;
-    if (dir === 'GRID') await gridTracks(n, e);
+    if (dir === 'GRID') await gridTracks(n, e, e.name);
     const pa = ALIGN[e.layout.align] || 'MIN', ca = ALIGN[e.layout.crossAlign] || 'MIN';
     if (n.primaryAxisAlignItems !== pa) n.primaryAxisAlignItems = pa;
     if (n.counterAxisAlignItems !== ca) n.counterAxisAlignItems = ca;
@@ -2514,7 +2516,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           n.layoutMode = e.layout.direction === 'grid' ? 'GRID' : e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
           n.primaryAxisSizingMode = 'AUTO'; n.counterAxisSizingMode = 'AUTO';
           n.primaryAxisAlignItems = ALIGN[e.layout.align] || 'MIN'; n.counterAxisAlignItems = ALIGN[e.layout.crossAlign] || 'MIN';
-          if (e.layout.direction === 'grid') await gridTracks(n, e);
+          if (e.layout.direction === 'grid') await gridTracks(n, e, id);
           if (e.layout.gap != null) await num(n, 'itemSpacing', e.layout.gap);
           if (e.layout.firstOnTop) n.itemReverseZIndex = true;
           if (e.layout.wrap) { n.layoutWrap = 'WRAP'; if (e.layout.crossGap != null) await num(n, 'counterAxisSpacing', e.layout.crossGap); }
