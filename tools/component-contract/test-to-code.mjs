@@ -245,6 +245,12 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
   ok('…a hanging list, which no CSS property of one element holds, is an unread entry, written as nothing', r.unread.some((u) => /^hangingList \(/.test(u)) && !Object.keys(d).some((k) => /hanging-list|list-style/.test(k)), JSON.stringify(r.unread));
   // covers to-code: wrap-pretty
   ok('…a pretty wrap', Object.fromEntries(declarations({ kind: 'text', typography: 'literal 12/18 regular Glyphic Sans', textWrapStyle: 'pretty' }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls.map((x) => [x[0], x[1]]))['text-wrap-style'] === 'pretty'); }
+// 2026-12-11 (S2 F19): hanging punctuation is outside Baseline (Safari only, MDN browser-compat-data), so the sheet
+// writes it behind a feature test (code-standard rule 68), where Chrome's reader still finds the rule by its condition
+{ const css = toCss({ contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 12/18 regular Glyphic Sans', hangingPunctuation: true } }, variants: [] }, 'tag', { naming: { kind: 'class', prefix: '', part: '__' } });
+  const guarded = /@supports \(hanging-punctuation: first\) \{\s*[^{}]*\.tag__label \{ hanging-punctuation: first; \}\s*\}/.test(css), bare = css.replace(/@supports[^{]*\{[^}]*\}\s*\}/g, '');
+  // covers to-code: hanging-punctuation
+  ok('hanging punctuation is written behind @supports, never bare', guarded && !/hanging-punctuation/.test(bare), css); }
 // 2026-11-22: a text with no style, its values known (snapshot 0.82.0 on), is written as values, never a var() no token
 // defines; its spacing, case and decoration too, which css.mjs left unread
 { const r = declarations({ kind: 'text', typography: 'literal 12/18 semibold italic Glyphic Sans', letterSpacing: 0.16, textCase: 'upper', textDecoration: 'underline' }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] });

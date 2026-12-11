@@ -3380,6 +3380,28 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     } finally { await browser.close(); }
   }
 }
+// 2026-12-11 (S2 F19): hanging punctuation goes round though Chrome lacks it: to-code writes it behind @supports (code-
+// standard rule 68), and the reader (textTypeOf, in the page) reads it from the feature test whose rule selects the text;
+// a text no such rule selects, or one a later rule sets back, reads none
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  const { toCss } = await import('./to-code.mjs');
+  const { weightName } = await import('../parity/values.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read hanging punctuation in (none found: install Chrome, the one browser these tests use)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const WEIGHT = Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)]));
+      const css = toCss({ contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 12/18 regular Glyphic Sans', hangingPunctuation: true }, plain: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 12/18 regular Glyphic Sans' } }, variants: [] }, 'tag', { naming: { kind: 'class', prefix: '', part: '__' } });
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css} .off > .tag__label { hanging-punctuation: none; } @supports (hanging-punctuation: none) { .tag.off > .tag__label { hanging-punctuation: none; } }</style><span class="tag"><span class="tag__label" data-t>Hi</span><span class="tag__plain" data-t>Hi</span></span><span class="tag off"><span class="tag__label" data-t>Hi</span></span>` });
+      const types = await call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => typeOf(n, getComputedStyle(n), W)); }, [textTypeOf.toString(), WEIGHT]);
+      const hung = types.map((t) => typedText(t).fields.hangingPunctuation === true);
+      // covers from-code: hanging-punctuation
+      ok('hanging punctuation reads back from Chrome by the sheet\'s feature test of it: on the text it selects, not on one it does not, nor where a later one sets it back', JSON.stringify(hung) === '[true,false,false]', JSON.stringify(types));
+    } finally { await browser.close(); }
+  }
+}
 // 2026-11-27: a text set in a taller box goes round with its vertical alignment: css.mjs writes it (align-content on
 // the text's block box), Chrome draws the words there, and the reader (alignedOf, in the page) reads it back; a text cut
 // to lines, a box CSS cannot align its words in, stays said as unread; one at the top writes and reads nothing

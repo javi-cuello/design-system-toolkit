@@ -1499,7 +1499,7 @@
   "figma": "hangingPunctuation: true",
   "css": "hanging-punctuation: first",
   "relation": "synonym",
-  "note": "Safari-only (unverified).",
+  "note": "Safari only, outside Baseline (MDN browser-compat-data css.properties.hanging-punctuation, read 2026-12-11): written behind @supports, read back from its condition.",
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/"
  },
  {

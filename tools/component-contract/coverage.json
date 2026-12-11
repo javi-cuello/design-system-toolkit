@@ -735,7 +735,6 @@
     "from-code:paragraph-spacing",
     "from-code:paragraph-indent",
     "from-code:list-spacing",
-    "from-code:hanging-punctuation",
     "from-code:hanging-list",
     "from-code:leading-trim",
     "from-code:wrap-balance",

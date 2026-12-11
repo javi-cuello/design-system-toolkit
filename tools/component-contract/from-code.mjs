@@ -1339,7 +1339,20 @@ export function textTypeOf(n, s, WEIGHT) {
   }
   // (and the decoration's face no style holds, said beside a style as beside values, as derive says it: ink skipping turned
   // off, CSS's none; its auto is Figma's default, said by neither)
-  const face = s.textDecorationSkipInk === 'none' ? { textDecorationSkipInk: false } : null;
+  let face = s.textDecorationSkipInk === 'none' ? { textDecorationSkipInk: false } : null;
+  // (hanging punctuation, which a browser lacking it computes nothing of: read from the sheet's feature test of it,
+  // css.mjs's @supports (code-standard rule 68), the last whose rule selects the text, by sheet order; one that computes
+  // it, as computed)
+  let hang = s.hangingPunctuation;
+  if (hang === undefined) {
+    const visit = (list) => { for (const r of list || []) {
+      const m = r.conditionText && /^\(\s*hanging-punctuation\s*:\s*([^)]+?)\s*\)$/.exec(r.conditionText);
+      if (m) { for (const x of r.cssRules || []) { let hit = false; try { hit = !!x.selectorText && n.matches(x.selectorText); } catch { /* a selector not matched here */ } if (hit) hang = m[1]; } continue; }
+      if (r.cssRules && !(r.media && r.media.mediaText && !matchMedia(r.media.mediaText).matches)) visit(r.cssRules);
+    } };
+    for (const sh of n.ownerDocument.styleSheets) { try { visit(sh.cssRules); } catch { /* another origin's */ } }
+  }
+  if (hang && !/^(none|unset|initial|revert|revert-layer|inherit)$/.test(hang)) (face || (face = {})).hangingPunctuation = true;
   return { size: px(s.fontSize), lineHeight: px(s.lineHeight), weight: WEIGHT[s.fontWeight] ?? String(s.fontWeight), italic: s.fontStyle !== 'normal', family: s.fontFamily, own: { 'letter-spacing': s.letterSpacing, 'text-transform': s.textTransform, 'font-variant-caps': s.fontVariantCaps, 'text-decoration-line': [...lines].join(' ') || 'none' }, ...(face && { face }) };
 }
 

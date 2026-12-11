@@ -84,6 +84,10 @@ export const BASE = `@layer tokens, base, components;
 
 export const PREFIX = /^[a-z][a-z0-9]*(-[a-z0-9]+)*-$/;
 // words from the design said in a comment: one line, and never the comment's end, so nothing after it is code
+/* The properties a sheet writes that are outside Baseline widely available, each written behind @supports of its own
+   value (code-standard rule 68): hanging-punctuation is Safari's alone (MDN browser-compat-data, 2026-12). from-code
+   reads it back from the rule's condition where the browser lacks it (textTypeOf). */
+const UNDER_TEST = new Set(['hanging-punctuation']);
 export const said = (x) => String(x).replace(/\*\//g, '* /').replace(/[\r\n\u2028\u2029]+/g, ' ');
 export function namer(folder, naming = { kind: 'class', prefix: '', part: '__' }) {
   const block = `${naming.prefix || ''}${folder}`;
@@ -2366,7 +2370,9 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
       const selector = id === 'root' ? n.root + rootCond + through(n, c) : chain(c, n, id, rootCond, mains, library);
       lines.push(`  ${selector} {`);
       let dimmed = false, undimmed = false;
+      const tested = [];
       for (const [p, { v, note, knob: k }] of decls) {
+        if (UNDER_TEST.has(p)) { tested.push([p, v]); continue; }
         const dims = id === 'root' && p === 'opacity' && dis && r.when[dis] === true && v !== 'unset';
         dimmed ||= dims;
         // only where disabled: elsewhere the knob a holder set is the holder's dim, and its parts keep it
@@ -2377,6 +2383,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         lines.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
       }
       lines.push('  }');
+      // a property outside Baseline widely available, behind its feature test (code-standard rule 68)
+      for (const [p, v] of tested) lines.push(`  @supports (${p}: ${v}) {`, `    ${selector} { ${p}: ${v}; }`, '  }');
       // an interaction state (hover, press, focus) that differs from the box before it by its fill alone: forced colours replace every fill, so the
       // state would show nothing; it takes an outline in the system's colour there (set by its own rule, so the rules after
       // it, a focus ring's among them, still outrank it)
