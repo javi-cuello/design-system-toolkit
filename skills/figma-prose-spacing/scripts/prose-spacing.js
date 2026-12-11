@@ -8,7 +8,7 @@
 // `after`; the option an instance takes names the set straight above it, or `first` with nothing above. No set or
 // option name lives in this file (toolkit-standard §C clause F).
 //
-// Returns { stacks, checked, changed: [{ stack, set, above, from, to }], problems: [text] }, or { error }.
+// Returns { stacks, checked, changed: [{ stack, set, above, from, to }], problems: [text], mutatedNodeIds: [the stacks changed] }, or { error }.
 // The decision is planStack(), a pure function: run this body with no `figma` in scope and it returns { planStack },
 // so the rule is tested in node (tests/test-prose-spacing.mjs).
 
@@ -82,7 +82,8 @@ for (const s of stacks) {
   const kids = [];
   for (const c of s.children) {
     const set = c.visible ? await setOf(c) : null;
-    const def = set && set.componentPropertyDefinitions[P.axis];
+    // (the axis only where it is a variant: a property of that name of another type is no space-above variant)
+    const def = set && set.componentPropertyDefinitions[P.axis] && set.componentPropertyDefinitions[P.axis].type === 'VARIANT' ? set.componentPropertyDefinitions[P.axis] : null;
     if (set && !def) noAxis.add(set.name);
     kids.push({ name: c.name, visible: c.visible, set: set ? set.name : null, ...(set && !def && { noAxis: true }), options: def ? def.variantOptions : [], current: c.componentProperties && c.componentProperties[P.axis] ? c.componentProperties[P.axis].value : null });
   }

@@ -5,7 +5,7 @@ description: Set the spacing of a long-form article built in Figma from prose co
 
 # Prose spacing
 
-**Version 1.0.0** — history in CHANGELOG.md.
+**Version 1.1.0** — history in CHANGELOG.md.
 
 An article built from prose components spaces itself by each component's top padding. A variant chooses that padding by naming the element straight above. This mirrors a single-direction prose flow in Figma (knowledge: [visual, type for UI and long-form content](../../knowledge/ui/design/visual.md#type-for-ui-and-long-form-content)). Setting that variant by hand on every block is mechanical, so one script does it and the run makes no judgement.
 
@@ -38,7 +38,7 @@ A set that leaves an option out says that order never occurs. The script reports
 3. Run `scripts/prose-spacing.js` as one `figma_execute` call, prepending `const IDS = [<ids as strings>];` and `const PROSE = <the setting as JSON>;`. Never shorten or rewrite the script.
 4. Report only what it returned: a table of `changed` (stack, set, above, from, to), or that the spacing was already right; each line of `problems`. If it returned `error` or threw, say so and stop: never set variants by hand instead.
 
-A stack is a vertical auto-layout frame holding prose instances, outside any instance. Its gap and top padding are 0, since the variants carry all the space; the script reports either when it is not.
+A prose set with no space-above variant is left as it is and reported once; it still counts as the block above the next one. A stack is a vertical auto-layout frame holding prose instances, outside any instance. Its gap and top padding are 0, since the variants carry all the space; the script reports either when it is not.
 
 ## Tests
 

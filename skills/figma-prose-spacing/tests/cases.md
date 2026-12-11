@@ -1,6 +1,6 @@
-# Eval cases — figma-prose-spacing (v1.0.0)
+# Eval cases — figma-prose-spacing (v1.1.0)
 
-**Walked: 2026-12-11 — pass (16/16).** `node tests/test-prose-spacing.mjs`; P5 traced to SKILL.md. Not yet run live through the bridge on a project's file.
+**Walked: 2026-12-11 for 1.1.0 — pass (16/16).** The axis read only as a variant: traced, the caller's `def`. `node tests/test-prose-spacing.mjs`; P5 traced to SKILL.md. Not yet run live through the bridge on a project's file.
 
 ## P1 · Sets by role, grouped map
 Fixture: a stack of display, body, heading, body, quote, body under the role map (headings → Heading, text → Text, blocks → Quote or figure).
@@ -20,7 +20,7 @@ Runs: node tests/test-prose-spacing.mjs — "C3 element sets", "C3 skipped level
 ## P4 · Hidden and non-prose children
 Fixture: a hidden divider and a visible image among prose instances.
 Assert: the hidden one is skipped; the image is reported, and the prose instance under it is left as it is.
-Runs: node tests/test-prose-spacing.mjs — "C4 problems"
+Runs: node tests/test-prose-spacing.mjs — "C4 changes", "C4 problems"
 
 ## P5 · No setting, no run
 Fixture: a project whose settings have no `prose`.
