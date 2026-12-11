@@ -292,19 +292,70 @@ function framesAbove(byKey, segs) {
   for (let x = byKey.get(keyOf(segs)), p = x && x.parent; p; ) { const y = byKey.get(keyOf(p)); if (!y) break; if (y.node.type !== 'GROUP') out.push(y.node); p = y.parent; }
   return out;
 }
-function paths(tree) {
-  const out = [{ node: tree, segs: [], parent: null, order: 0 }];
-  const go = (n, segs) => {
-    const seen = {};
+// (`as`: the name a layer is addressed by where it is not its own, sameParts; `real`, each entry's address by the names
+// the store gives, which the plugin's links name it by)
+function paths(tree, as = null) {
+  const out = [{ node: tree, segs: [], parent: null, order: 0, real: [] }];
+  const go = (n, segs, real) => {
+    const seen = {}, seenReal = {};
     (n.children || []).forEach((c, order) => {
-      seen[c.name] = (seen[c.name] || 0) + 1;
-      const own = [...segs, c.name + (seen[c.name] > 1 ? `[${seen[c.name]}]` : '')];
-      out.push({ node: c, segs: own, parent: segs, order });
-      go(c, own);
+      const name = (as && as.get(c)) ?? c.name;
+      seen[name] = (seen[name] || 0) + 1;
+      seenReal[c.name] = (seenReal[c.name] || 0) + 1;
+      const own = [...segs, name + (seen[name] > 1 ? `[${seen[name]}]` : '')];
+      const ownReal = [...real, c.name + (seenReal[c.name] > 1 ? `[${seenReal[c.name]}]` : '')];
+      out.push({ node: c, segs: own, parent: segs, order, real: ownReal });
+      go(c, own, ownReal);
     });
   };
-  go(tree, []);
+  go(tree, [], []);
   return out;
+}
+
+/* One part the design names differently across variants: an instance of one component (its key), the one instance of
+   that component in its box, at one place there (its box's, as addressed, and its place among the box's children laid
+   out in flow, so a focus ring placed over the box moves nothing) is one part in every variant, addressed by the name
+   it takes in the first variant that draws it (the default first), so an icon wrapper called `<Icon>` at one type and
+   `❖ Icon (Beta)` at another keeps one id, its name said per variant (the element's `name`), and a reader compares one
+   part rather than three that each come and go. Never where the two names are of two parts: where some variant draws
+   both in one box, where the name taken is a sibling's own there, or where the component's props drive them apart (a
+   link names one and not the other, or each by other props: an icon before and an icon after, a read view's slot and an
+   edit view's); nor among repeats of one component in a box (a group's Slot 1 and Slot 2, its reversed variant drawing
+   Slot 10 and Slot 9 there), which place alone cannot pair. Only a variant's own tree (a boolean's flipped tree takes its
+   addresses from the variant it was flipped from, alignFlip). Names that already make one id are left. */
+function sameParts(trees, links = {}) {
+  const as = new WeakMap(), first = new Map(), both = new Set();
+  const pair = (a, b) => JSON.stringify([a, b].sort());
+  // (the props whose links name a layer of that name, its last address part, unnumbered)
+  const drives = new Map();
+  for (const [p, l] of Object.entries(links || {})) for (const at of (l && l.layers) || []) { const n = String([].concat(at).at(-1)).replace(/\[\d+\]$/, ''); drives.set(n, (drives.get(n) || new Set()).add(p)); }
+  const apart = (a, b) => { const x = [...(drives.get(a) || [])].sort().join(SEP), y = [...(drives.get(b) || [])].sort().join(SEP); return x !== y; };
+  // (the names any one box draws side by side, per component: two of them are two parts)
+  const sides = (n) => {
+    const byKey = new Map();
+    for (const c of n.children || []) if (c.type === 'INSTANCE' && c.instanceOfKey) byKey.set(c.instanceOfKey, [...(byKey.get(c.instanceOfKey) || []), c.name]);
+    for (const names of byKey.values()) for (const a of names) for (const b of names) if (a !== b) both.add(pair(a, b));
+    for (const c of n.children || []) sides(c);
+  };
+  for (const t of trees) sides(t);
+  // (`at`, the box's address as paths() numbers it: of two boxes of one name, the second's children are its own)
+  const go = (n, at) => {
+    const kids = n.children || [], taken = new Set(kids.map((c) => c.name)), seen = {};
+    const once = (key) => kids.filter((x) => x.type === 'INSTANCE' && x.instanceOfKey === key).length === 1;
+    const flow = kids.filter((c) => !c.absolute);
+    kids.forEach((c) => {
+      let name = c.name;
+      if (c.type === 'INSTANCE' && c.instanceOfKey && !c.absolute && once(c.instanceOfKey)) {
+        const slot = JSON.stringify([at, flow.indexOf(c), c.instanceOfKey]), was = first.get(slot);
+        if (was === undefined) first.set(slot, c.name);
+        else if (was !== c.name && camel(was) !== camel(c.name) && !both.has(pair(was, c.name)) && !taken.has(was) && !apart(was, c.name)) { as.set(c, was); taken.add(was); name = was; }
+      }
+      seen[name] = (seen[name] || 0) + 1;
+      go(c, `${at}${SEP}${name}${seen[name] > 1 ? `[${seen[name]}]` : ''}`);
+    });
+  };
+  for (const t of trees) go(t, '');
+  return as;
 }
 
 /* The longest run of names two child lists share, in order: which children
@@ -333,7 +384,7 @@ function lcs(a, b) {
    layers only, so a left and a right icon both sit at `Icon container` in
    their own trees, and with the right icon on by default the left one's
    flip adds `Icon container[2]` by name (a review found exactly that). */
-function alignFlip(base, flip, prop) {
+function alignFlip(base, flip, prop, as = null) {
   const list = [], hidden = [];
   const walk = (b, bSegs, f, fSegs, order) => {
     list.push({ node: f, segs: fSegs, parent: fSegs.length ? fSegs.slice(0, -1) : null, order });
@@ -342,7 +393,7 @@ function alignFlip(base, flip, prop) {
     const bk = b.children || [], fk = f.children || [];
     const pairs = lcs(bk, fk);
     const matched = new Map(pairs.map(([i, k]) => [k, i]));
-    const bSeen = {}, bAddr = bk.map((c) => { bSeen[c.name] = (bSeen[c.name] || 0) + 1; return c.name + (bSeen[c.name] > 1 ? `[${bSeen[c.name]}]` : ''); });
+    const bSeen = {}, bAddr = bk.map((c) => { const name = (as && as.get(c)) ?? c.name; bSeen[name] = (bSeen[name] || 0) + 1; return name + (bSeen[name] > 1 ? `[${bSeen[name]}]` : ''); });
     // a boolean shows and hides this component's own layers, never one inside a placed instance: what differs in there
     // is the instance walked otherwise (a detached copy walks an instance whole), not the boolean's
     const own = b.type !== 'INSTANCE';
@@ -372,17 +423,22 @@ function layout(spec) {
   const byName = new Map(trees.map((t) => [t.name, t]));
   const booleans = Object.keys(spec.props || {}).filter((p) => spec.props[p] === 'BOOLEAN');
   const hides = {};
-  const out = trees.map((t) => {
+  const baseOf = (t) => {
     const w = valuesIn(spec.props, t.name);
     const flipped = booleans.find((p) => p in w);
-    const base = flipped && byName.get(String(t.name).split(/,\s*/).filter((x) => !x.startsWith(flipped + '=')).join(', '));
-    if (!base) return { tree: t, when: w, list: paths(t) };
-    const { list, hidden } = alignFlip(base, t, flipped);
+    return [w, flipped, flipped && byName.get(String(t.name).split(/,\s*/).filter((x) => !x.startsWith(flipped + '=')).join(', '))];
+  };
+  // (one part named differently across the variants' own trees, addressed by one name: sameParts)
+  const as = sameParts(trees.filter((t) => !baseOf(t)[2]), spec.links);
+  const out = trees.map((t) => {
+    const [w, flipped, base] = baseOf(t);
+    if (!base) return { tree: t, when: w, list: paths(t, as) };
+    const { list, hidden } = alignFlip(base, t, flipped, as);
     for (const h of hidden) (hides[flipped] = hides[flipped] || new Map()).set(keyOf(h), h);
     return { tree: t, when: w, list, from: trees.indexOf(base) };
   });
   untie(out);
-  return { trees: out, hides };
+  return { trees: out, hides, as };
 }
 
 /* Two layers two booleans show, both hidden by default, are each walked alone, so each stands at the same place among
@@ -613,13 +669,47 @@ function propId(figmaProps, p) {
   return ids.get(p) || camel(p);
 }
 
+/* The plugin's links (each a list of layer paths by the store's names, `layerVariants` or `variants` beside them where
+   given) addressed as the variants' own trees address those layers: a path under a part sameParts renamed takes that
+   part's address. Read per variant where the link says its variants (each through that variant's own tree), so a path
+   is moved only where that tree moved it; the entries that come to one address are one, their variants joined.
+   Without variants, a path takes every address the own trees give it. A boolean's flipped tree is never read: its
+   added layers are addressed below the layer the boolean adds, not from the root. */
+function relinked(links, trees) {
+  const own = trees.filter((t) => t.from == null || t.from < 0);
+  const mapOf = (t) => { const m = new Map(); for (const e of t.list) if (e.real) m.set(keyOf(e.real), keyOf(e.segs)); return m; };
+  const maps = new Map(own.map((t) => [t.tree.name, mapOf(t)]));
+  if (![...maps.values()].some((m) => [...m].some(([k, v]) => k !== v)) || !links) return links;
+  // (a path by the address its nearest moved prefix takes in that tree; as given where none moved)
+  const at = (m, segs) => { for (let i = segs.length; i > 0; i--) { const got = m.get(keyOf(segs.slice(0, i))); if (got !== undefined && got !== keyOf(segs.slice(0, i))) return [...got.split(SEP), ...segs.slice(i)]; } return segs; };
+  return Object.fromEntries(Object.entries(links).map(([p, l]) => {
+    if (!l || !Array.isArray(l.layers)) return [p, l];
+    const per = Array.isArray(l.layerVariants), byAddr = new Map();
+    const put = (segs, vs) => { const k = keyOf(segs); const was = byAddr.get(k); if (!was) byAddr.set(k, { segs, vs: vs && [...vs] }); else if (vs && was.vs) for (const n of vs) if (!was.vs.includes(n)) was.vs.push(n); };
+    l.layers.forEach((a, j) => {
+      const segs = [].concat(a), vs = per ? l.layerVariants[j] : Array.isArray(l.variants) ? l.variants : null;
+      if (vs && vs.every((n) => maps.has(n))) for (const n of vs) put(at(maps.get(n), segs), [n]);
+      else for (const m of (maps.size ? maps.values() : [new Map()])) put(at(m, segs), vs);
+    });
+    const got = [...byAddr.values()];
+    if (got.length === l.layers.length && got.every((x, j) => keyOf(x.segs) === keyOf([].concat(l.layers[j])))) return [p, l];
+    const out = { ...l, layers: got.map((x) => x.segs) };
+    if (per || (Array.isArray(l.variants) && got.some((x) => x.vs && x.vs.length !== l.variants.length))) out.layerVariants = got.map((x) => x.vs || l.variants);
+    return [p, out];
+  }));
+}
+
 function read(stored) {
-  const spec = resolve(stored);
+  let spec = resolve(stored);
   if (!(spec.variants || []).length) throw new Error(`${spec.name || 'spec'}: no variants to derive a contract from`);
   // the default variant first, where the plugin recorded which it is (0.50.0 on)
   if (spec.defaultVariant) { const i = spec.variants.findIndex((v) => v.name === spec.defaultVariant); if (i > 0) spec.variants = [spec.variants[i], ...spec.variants.filter((_, x) => x !== i)]; }
   const { trees, hides } = layout(spec);
-  // a link is a list of names below the variant, numbered as paths() numbers them
+  // a link is a list of names below the variant, numbered as paths() numbers them: by the store's names, so one under a
+  // part sameParts addresses by another name is addressed by that name too (each it takes, where variants differ)
+  // (on a copy: the stored spec is the caller's)
+  const links = relinked(spec.links, trees);
+  if (links !== spec.links) spec = { ...spec, links };
   const characters = new Map();
   for (const [p, l] of Object.entries(spec.links || {})) if (l.kind === 'characters') for (const at of l.layers) characters.set(keyOf([].concat(at)), propId(spec.props, p));
   return { spec, trees, hides, characters };

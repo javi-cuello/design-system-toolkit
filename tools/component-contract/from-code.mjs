@@ -4036,10 +4036,21 @@ export function unturn(root) {
 }
 
 /** The states the code forces (pseudo classes) and those it sets as a prop, read back as one interaction prop, named as
- * the design names its interaction axis: a library's `state` as much as the house's State (2026-11-26). */
-export function stateProp(forced, setStates, design) {
+ * the design names its interaction axis: a library's `state` as much as the house's State (2026-11-26). In the order the
+ * code's own mapping lists its state axis (`axes`, the mapping's: the one axis whose options say a pseudo class), where
+ * it lists every state read: to-markup writes the axis in the design's order, so the order is read, never taken from
+ * the design (2026-12-11); else rest, the forced states, then those set. Asked only of the toolkit's own markup (the
+ * self legs): a project's hand-kept mapping may list its states in another order than its design, which the land's
+ * readings gate showed moving a project's every browser reading by two guessed fields; left as it was there. */
+export function stateProp(forced, setStates, design, axes = null) {
   const figma = design && (Object.values(design.props || {}).find((q) => q.role === 'interaction') || {}).figma, rest = restOf(design);
-  return { type: 'enum', values: [rest, ...forced, ...setStates], default: rest, role: 'interaction', pointer: forced, code: '__state', ...(figma && { figma }) };
+  let values = [rest, ...forced, ...setStates];
+  const listed = Object.values(axes || {}).filter((o) => o && typeof o === 'object' && Object.values(o).some((x) => x && typeof x === 'object' && x.pseudo));
+  if (listed.length === 1) {
+    const words = Object.keys(listed[0]).map((w) => kebab(w)), at = (v) => words.indexOf(kebab(String(v)));
+    if (values.every((v) => at(v) >= 0)) values = [...values].sort((a, b) => at(a) - at(b));
+  }
+  return { type: 'enum', values, default: rest, role: 'interaction', pointer: forced, code: '__state', ...(figma && { figma }) };
 }
 /** The word the read-back interaction prop says rest by: `rest`, but where the design has a state of that name that is not
  * its rest (a message's `rest` beside its `default`), the design's own rest, so that state is read as itself, never as rest. */
@@ -4257,7 +4268,7 @@ async function main() {
     const asArg = stateKey && props[stateKey] && props[stateKey].type === 'enum' ? props[stateKey] : null;
     const setStates = asArg ? asArg.values.filter((v) => v !== asArg.default && v !== restOf(figmaContract) && !(v in L.pseudoOf)) : [];
     if (asArg && Object.keys(L.pseudoOf).length) { L.stateArg = asArg.code; delete props[stateKey]; }
-    if (Object.keys(L.pseudoOf).length) props.state = stateProp(Object.keys(L.pseudoOf), setStates, figmaContract);
+    if (Object.keys(L.pseudoOf).length) props.state = stateProp(Object.keys(L.pseudoOf), setStates, figmaContract, L.self && L.m ? L.m.axes : null);
     if (L.governed && figmaContract) A.take('empty-shows', { props }, () => emptyShows(props, figmaContract.props, joinedProps, story.args, (L.joins(figmaContract, story.argTypes) || {}).twice));
     // (and a design axis the mapping says by whether a slot is given: read both ways, its default with the slot unset)
     if (L.governed && figmaContract) A.take('unset-slots', { props }, () => unsetSlots(props, figmaContract.props, joinedProps, (L.joins(figmaContract, story.argTypes) || {}).twice));

@@ -3828,6 +3828,16 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   ok('a state called rest that is not the design\'s rest is read as itself',
     restOf(msg) === 'default' && read.default === 'default' && read.values.join() === 'default,hover,rest' && restOf(house) === 'rest' && stateProp(['hover'], [], house).values.join() === 'rest,hover');
 }
+// the states in the order the code's own mapping lists its state axis (to-markup writes the axis in the design's order),
+// so no design is asked for it: rest, then the pointer states and a state set as a prop, interleaved as that axis has them;
+// a mapping that lists no state axis, or not every state read, leaves the reader's own order
+{ const msg = { props: { state: { type: 'enum', values: ['default', 'hover', 'press', 'focus', 'rest'], default: 'default', role: 'interaction', figma: 'state' } } };
+  const axes = { type: { a: {}, b: { typeOption: 'b' } }, state: { default: {}, hover: { pseudo: 'hover' }, press: { pseudo: 'active' }, focus: { pseudo: 'focus-visible' }, rest: { state: 'rest' } } };
+  ok('stateProp: the states in the order the code\'s mapping lists its state axis; the reader\'s own order without one',
+    stateProp(['focus', 'hover', 'press'], ['rest'], msg, axes).values.join() === 'default,hover,press,focus,rest'
+    && stateProp(['focus', 'hover', 'press'], ['rest'], msg).values.join() === 'default,focus,hover,press,rest'
+    && stateProp(['focus', 'hover', 'press'], ['rest'], msg, { state: { default: {}, hover: { pseudo: 'hover' } } }).values.join() === 'default,focus,hover,press,rest');
+}
 { // a placeholder swap given content (a picker's options slot holding a grid): read as the swap's value, by the passed
   // component's name; a placeholder left in place, or a drawing there, gives nothing
   const slot = { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, grid = { component: 'Cal/Grid', props: {}, anatomy: { root: { kind: 'container' }, cell: { kind: 'text', parent: 'root' } } };

@@ -2158,6 +2158,14 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && gm('root.modes', { library: { theme: 'a' }, drawn: { theme: 'z' }, pointer: true, rest: null }) === null && gm('root.modes.theme', { library: 'a', drawn: 'z', pointer: true, rest: 'r' }) === null
     && gm('root.modes.theme', { library: 'a', drawn: 'r', pointer: true, rest: 'r' }) === 'pointer-modes' && gm('root.modes', { library: { theme: 'a' }, drawn: { theme: 'r' }, pointer: true, rest: { theme: 'r' } }) === 'pointer-modes'
     && gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true }) === null);
+  // (a layer's name only a pointer state gives, the design renaming a part at hover: the markup names a part by its
+  // attributes, which no pointer state changes, so code is entitled to the rest's name there; one found at rest, or drawn
+  // otherwise than the rest's, stays a difference)
+  { const cn = { ...c, variants: [...c.variants, { when: { state: 'focus' }, set: { 'root.name': 'Box (Beta)' } }] }, gn = gapOf(cn);
+    ok('a name only a pointer state gives is left to code where the reading drew the rest\'s there; any other name row is a difference',
+      gn('root.name', { library: 'Box (Beta)', drawn: 'Box', pointer: true, rest: 'Box' }) === 'pointer-name' && leftToCode(cn)('root.name', { library: 'Box (Beta)', drawn: 'Box', pointer: true, rest: 'Box' })
+      && gn('root.name', { library: 'Box (Beta)', drawn: 'Box' }) === null && gn('root.name', { library: 'Box (Beta)', drawn: 'Other', pointer: true, rest: 'Box' }) === null
+      && gn('root.name', { library: 'Box (Beta)', drawn: 'Box', pointer: true }) === null); }
   // (2026-11-26, a link's press: a pointer state's variant that adds a part again carries only the modes it says, none
   // where it says none; the part's modes another variant set are not drawn there)
   { const ca = { ...c, anatomy: { ...c.anatomy, icon: { kind: 'instance', parent: 'root', component: 'Icon', modes: { theme: 'link' } } }, variants: [...c.variants, { when: { state: 'focus' }, add: { icon: { kind: 'instance', parent: 'root', component: 'Icon' } } }] };

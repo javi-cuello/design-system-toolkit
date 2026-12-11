@@ -2123,4 +2123,55 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('the patch keeps a library\'s smoothing only where the drawing\'s draws the same corner: alike when fixed, written when the layer hugs', sameDrawnSmoothing(node(0.5, { layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED' }), node(0.6)) && !sameDrawnSmoothing(node(0.5, { layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }), node(0.6)) && !sameDrawnSmoothing(node(0.5, { constraints: { horizontal: 'SCALE', vertical: 'MIN' } }), node(0.6)));
   ok('…and a stretch auto layout places says nothing: capped alike, kept', sameDrawnSmoothing(node(0.5, { layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', constraints: { horizontal: 'STRETCH', vertical: 'STRETCH' }, parent: { layoutMode: 'HORIZONTAL' } }), node(0.6)));
 }
+// one part the design names differently across variants (an icon wrapper called `<Icon>` at one type, `❖ Icon (Beta)` at
+// another: the same component, at the same place) is one part, its name set per variant, so a reader compares one part;
+// two of one component the design draws side by side in some variant stay two
+{
+  const glyph = (k, n) => ({ name: n, type: 'INSTANCE', instanceOf: n, instanceOfKey: k, sizing: 'FIXED/FIXED', w: 16, h: 16 });
+  const wrap = (name, inner) => ({ name, type: 'INSTANCE', instanceOf: 'Icon', instanceOfKey: 'k-icon', props: { Size: 'm' }, sizing: 'HUG/HUG', layout: 'HORIZONTAL', children: [inner] });
+  const label = { name: 'Label', type: 'TEXT', text: 'Hi', sizing: 'HUG/HUG' };
+  const v = (type, kids) => ({ name: `Type=${type}`, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Row', type: 'FRAME', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: kids }] });
+  const one = derive({ name: 'Message', props: { Type: ['info', 'error', 'success'], 'Label text': 'TEXT' }, links: { 'Label text': { kind: 'characters', layers: [['Row', 'Label']] } },
+    variants: [v('info', [wrap('<Icon>', glyph('k-i', 'Info')), label]), v('error', [wrap('❖ Icon (Beta)', glyph('k-e', 'Error')), label]), v('success', [wrap('❖ Icon – Core (Beta)', glyph('k-s', 'Success')), label])] });
+  const ids = Object.keys(one.anatomy).concat(...one.variants.map((x) => Object.keys(x.add || {})));
+  const err = one.variants.find((x) => x.when.type === 'error') || {};
+  // covers derive: variant nested-instance
+  ok('one wrapper the design names three ways across variants, the same component at the same place, is one part: its name set where it differs, its insides swapped',
+    !ids.some((id) => /iconBeta|iconCoreBeta/.test(id)) && one.anatomy['row/icon'] && (err.set || {})['row/icon.name'] === '❖ Icon (Beta)' && !(err.remove || []).includes('row/icon')
+    && one.anatomy['row/label'].content === '{labelText}' && !selfCheck(one).length, JSON.stringify({ ids, err, check: selfCheck(one) }));
+  const two = derive({ name: 'Pair', props: { Type: ['a', 'b'] },
+    variants: [v('a', [wrap('Lead', glyph('k-i', 'Info')), label, wrap('Trail', glyph('k-i', 'Info'))]), v('b', [wrap('Trail', glyph('k-i', 'Info')), label])] });
+  ok('…but two of one component the design draws side by side in some variant stay two parts, whichever place each takes elsewhere',
+    two.anatomy['row/lead'] && two.anatomy['row/trail'] && !Object.keys((two.variants.find((x) => x.when.type === 'b') || {}).add || {}).length, JSON.stringify(two));
+  const side = derive({ name: 'Side', props: { Type: ['a', 'b', 'c'] },
+    variants: [v('a', [wrap('Lead', glyph('k-i', 'Info')), label]), v('b', [wrap('Trail', glyph('k-i', 'Info')), label]), v('c', [wrap('Lead', glyph('k-i', 'Info')), label, wrap('Trail', glyph('k-i', 'Info'))])] });
+  ok('…and so do two the design draws side by side in another variant, though each stands alone at one place in two others',
+    !!((side.variants.find((x) => x.when.type === 'b') || {}).add || {})['row/trail'], JSON.stringify(side.variants));
+  const driven = derive({ name: 'Driven', props: { Type: ['a', 'b'], 'Lead swap': 'INSTANCE_SWAP', 'Trail swap': 'INSTANCE_SWAP' },
+    links: { 'Lead swap': { kind: 'mainComponent', layers: [['Row', 'Lead']] }, 'Trail swap': { kind: 'mainComponent', layers: [['Row', 'Trail']] } },
+    variants: [v('a', [wrap('Lead', glyph('k-i', 'Info')), label]), v('b', [wrap('Trail', glyph('k-i', 'Info')), label])] });
+  ok('…and two the component\'s props drive apart (one swap each) stay two',
+    !!((driven.variants.find((x) => x.when.type === 'b') || {}).add || {})['row/trail'], JSON.stringify(driven.variants));
+  const caption = (name) => ({ ...wrap(name, glyph('k-i', 'Info')), children: [{ name: 'Caption', type: 'TEXT', text: 'Note', sizing: 'HUG/HUG' }] });
+  const linked = derive({ name: 'Linked', props: { Type: ['a', 'b'], 'Caption text': 'TEXT' }, links: { 'Caption text': { kind: 'characters', layers: [['Row', '❖ Icon (Beta)', 'Caption']] } },
+    variants: [v('a', [caption('<Icon>'), label]), v('b', [caption('❖ Icon (Beta)'), label])] });
+  ok('…and a link naming a layer under the part by the store\'s names reaches it under the one address',
+    (linked.props.captionText.sets || []).join() === 'row/icon/caption' && linked.anatomy['row/icon/caption'].content === '{captionText}' && !JSON.stringify(linked.variants).includes('content'), JSON.stringify(linked));
+  // (review: a boolean's own layer holding a layer of the same name as a linked one is not linked by it; and a swap's
+  // link naming each of the part's names with its own variants keeps each variant's, under the one address)
+  const badge = derive({ name: 'Badged', props: { Size: ['m'], 'Show badge': 'BOOLEAN', 'Label text': 'TEXT' }, links: { 'Label text': { kind: 'characters', layers: [['Label']] } },
+    variants: [{ name: 'Size=m', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Label', type: 'TEXT', text: 'Hi', sizing: 'HUG/HUG' }] },
+      { name: 'Size=m, Show badge=True', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Label', type: 'TEXT', text: 'Hi', sizing: 'HUG/HUG' }, { name: 'Badge', type: 'FRAME', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Label', type: 'TEXT', text: '3', sizing: 'HUG/HUG' }] }] }] });
+  ok('…a boolean\'s own layer named like a linked one is not taken into the link',
+    badge.props.labelText.sets.join() === 'label', JSON.stringify(badge.props));
+  const swapped = derive({ name: 'Swapped', props: { Type: ['info', 'error'], 'Icon swap': 'INSTANCE_SWAP' },
+    links: { 'Icon swap': { kind: 'mainComponent', layers: [['Row', '<Icon>'], ['Row', '❖ Icon (Beta)']], layerVariants: [['Type=info'], ['Type=error']] } },
+    variants: [v('info', [wrap('<Icon>', glyph('k-i', 'Info')), label]), v('error', [wrap('❖ Icon (Beta)', glyph('k-e', 'Error')), label])] });
+  ok('…and a link naming the part\'s two names, each with its own variants, drives the one part in both',
+    swapped.anatomy['row/icon'].swappedBy === 'iconSwap' && !JSON.stringify(swapped.variants).includes('swappedBy'), JSON.stringify(swapped));
+  const slot = (name) => ({ name, type: 'INSTANCE', instanceOf: 'Slot', instanceOfKey: 'k-slot', sizing: 'HUG/HUG' });
+  const rev = derive({ name: 'Group', props: { Type: ['no', 'yes'] }, variants: [v('no', [slot('Slot 1'), slot('Slot 2')]), v('yes', [slot('Slot 10'), slot('Slot 9')])] });
+  ok('…and repeats of one component in a box are never paired by place: a reversed group\'s Slot 10 is not its Slot 1',
+    !!(rev.variants.find((x) => x.when.type === 'yes') || {}).add?.['row/slot10'], JSON.stringify(rev.variants));
+}
 console.log(`${n}/${n} passed`);
