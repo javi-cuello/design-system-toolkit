@@ -53,7 +53,7 @@ export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
 import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
 import { swapKeysOf, SLOT_SAID } from './to-markup.mjs';
-import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { inWordsOf, noPaintEither, sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -727,6 +727,15 @@ export function inheritedDisabled(anatomy, mains, host = null, valueOf = () => u
   return anatomy;
 }
 
+/* A text's type (typedText) where the code names several styles by one spelling (`named`, namedStyles: a remote
+   library's `🌮 Body/M` beside `Body/M`, which the token build writes as one property): of those, the one whose values
+   the page draws, as the code's own word and its rendering say it; where none or several of them hold, every style as
+   typedText reads it. Tested by test-from-code.mjs. */
+export function codeStyled(t, named, styles, opts = {}) {
+  if (named.length > 1) { const mine = typedText(t, { ...opts, styles: styles.filter((s) => named.includes(s.name)) }); if (mine.pick.token) return mine; }
+  return typedText(t, { ...opts, styles });
+}
+
 /* Whether a layer's name in the reading is the design's rather than the markup's (nameInside with the design's names
    against without), inside a placed component: one only the design gives, or the markup's own the design drops. Outside
    one, a name the mapping places is declared (nameInside), never borrowed. */
@@ -925,14 +934,14 @@ export function scratchOf(run, L) {
   let last;
   // (a note pushed straight after the check for it is one that guarded itself)
   const notes = { includes: (x) => { last = x; return said.has(x); }, push: (x) => { mine.push([x, last === x]); said.add(x); } };
-  const C = { L, notes, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), undrawn: new Set(before), forwarded: new Map(), remPx: run.remPx };
+  const C = { L, notes, ties: [], A, declared: new Set(), layered: new Set(), ownIcon: new Set(), boxKept: new Set(), boxGone: new Set(), undrawn: new Set(before), forwarded: new Map(), remPx: run.remPx };
   C.a11y = { has: (k) => run.a11y.has(k) || own.has(k), set: (k, v) => own.set(k, v) };
   C.stale = () => [...run.undrawn].some((k) => !before.has(k));
   C.merge = () => {
     for (const [x, guarded] of mine) if (!guarded || !run.notes.includes(x)) run.notes.push(x);
     run.ties.push(...C.ties);
     for (const [rule, ats] of Object.entries(A.out())) run.A.add(rule, ...ats);
-    for (const k of ['declared', 'layered', 'ownIcon', 'undrawn']) for (const x of C[k]) run[k].add(x);
+    for (const k of ['declared', 'layered', 'ownIcon', 'boxKept', 'boxGone', 'undrawn']) for (const x of C[k]) run[k].add(x);
     for (const [k, v] of own) if (!run.a11y.has(k)) run.a11y.set(k, v);
     if (run.remPx == null) run.remPx = C.remPx;
   };
@@ -1622,6 +1631,18 @@ export function ownGlyphColour(fromCode, said, own = new Set()) {
   }
   return took;
 }
+
+/* Whether a mark's colour read is its box's fill, the code's own (`mark` an icon mark, `box` the fill its box was read
+   with, markFill's, named; `now` the colour the reading says there after its glyph's): a placed component the library
+   does not hold, drawn as a mark with its surface painted (a button's brand fill), which to-code writes as a box's
+   background. Such a fill is no colour around a glyph, so ownGlyphColour keeps it; one the glyph's colour replaced
+   (iconHere) is the glyph's. Tested by test-from-code.mjs. */
+export const boxFillKept = (mark, box, now) => !!mark && box != null && JSON.stringify(box) === JSON.stringify(now);
+/* The ids whose colour is the code's own (ownGlyphColour's `own`): those whose color or fill it authors (`ownIcon`), and
+   each whose box fill was kept (`kept`, boxFillKept) at no render where its glyph's colour replaced it (`gone`): a mark
+   kept at one combination and replaced at another keeps no colour as its own, as one id holds every render. Tested by
+   test-from-code.mjs. */
+export const ownColourIds = (ownIcon, kept = new Set(), gone = new Set()) => new Set([...ownIcon, ...[...kept].filter((id) => !gone.has(id))]);
 
 /* A design boolean the mapping draws false by a text left empty (a card's status line, `False: { status: '' }`): the
    code has that boolean, said by whether the text is given. It is read beside the text as a boolean over the same code
@@ -4131,7 +4152,7 @@ async function main() {
   // (only where the instance's component holds that layer: one it does not is read, and said)
   const insides = figmaContract ? instanceInsides(m.elements, figmaContract, (n) => [...official.values()].find((c) => c.component === n) || null) : null;
   if (insides) m = { ...m, elements: insides.elements };
-  const layered = new Set(), ownIcon = new Set();
+  const layered = new Set(), ownIcon = new Set(), boxKept = new Set(), boxGone = new Set();
   // every field this reading takes from the design, by the rule that takes it (eval.mjs: the same only as assisted)
   const A = assistsOf();
   const a11y = new Map();
@@ -4191,7 +4212,7 @@ async function main() {
       }
     };
     const undrawn = new Set();
-    const RUN = { L, notes, ties, A, declared, layered, ownIcon, a11y, undrawn, forwarded: new Map(), remPx: null };
+    const RUN = { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, a11y, undrawn, forwarded: new Map(), remPx: null };
     await show({});
     // the code's own props and their starting values
     const story = await L.api();
@@ -4307,7 +4328,7 @@ async function main() {
       return typeof r.width === 'number' ? r.width : r.width === 'fill' && r.canvas && typeof r.canvas.width === 'number' ? r.canvas.width : room;
     };
     const read = async (asked, C = RUN) => {
-      const { L, notes, ties, A, declared, layered, ownIcon, a11y } = C;
+      const { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, a11y } = C;
       // (the code's args; `asked` keeps a boolean said by an empty text a boolean, as the design's combination names it)
       const words = { words: L.container !== '#storybook-root' };
       let args = emptiedArgs(asked, props, words);
@@ -5128,6 +5149,8 @@ async function main() {
           const g = await borderGradient(im, async (c) => tok('background', c, `${id}.border`, ['border-image', 'border-image-source'], null, false));
           if (g) x.border.color = g; else notes.push(`${id}: border (a border-image no Figma paint reads)`);
         }
+        // (a mark's fill read here is its box's, markFill: kept below as its own where nothing replaces it, boxFillKept)
+        let boxFill;
         // its fills bottom up (rules.mjs fillsFromCss): the colour, then each layer over it, every colour named by its token
         if (x.paint) {
           const { fills, unread: lost } = fillsFromCss(x.background, x.paint.image, { w: x.paint.w, h: x.paint.h }, (c) => !c, { size: x.paint.size, repeat: x.paint.repeat });
@@ -5150,12 +5173,14 @@ async function main() {
           if (lost.length) layered.add(id);
           delete x.paint;
           if (named.length) x.background = named.length === 1 ? named[0] : named;
+          boxFill = x.background;
         } else if (x.background) {
           // (a fill the design names currentColor, which the page paints in the very colour the box inherits, measured: that,
           // as the design names it (to-code writes the keyword); never the token its colour happens to match here)
           const named = figmaContract ? (drawnHere()[id] || {}).background : null;
           const colour = inheritsColour(named) ? await call(L.tab, (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).color : null; }, styledAt(id)) : null;
           x.background = keywordFill(x.background, colour, named) ? 'currentColor' : await tok('background', x.background, `${id}.background`, ['background-color', 'background']);
+          boxFill = x.background;
         }
         const icon = await iconColour(x.icon, (v) => tok('icon', v, `${id}.icon`, ['fill', 'color']));
         delete x.icon;
@@ -5171,8 +5196,9 @@ async function main() {
           if (own) ownIcon.add(id);
           // (and at a combination where the design leaves a placed icon of another library its own colour, one the code
           // sets none on there either has none read there: the colour around it is no override, unstatedHere)
-          if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf)) x.background = icon;
+          if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf)) { x.background = icon; if (boxFill != null) boxGone.add(id); }
         }
+        if (boxFillKept(mark.has(id), boxFill, x.background) && !boxGone.has(id)) boxKept.add(id);
         // (an entry's Placeholder is read from its ::placeholder, its colour and the token it was written with alike)
         // (a text read from its ::placeholder, as the walk marked it, names its token from there too)
         if (x.color) x.color = await tok('text', x.color, `${id}.color`, [x.placeheld ? 'color::placeholder' : 'color']);
@@ -5276,14 +5302,16 @@ async function main() {
         }
         delete x.shadowAll; delete x.ringsUsed; delete x.ownStroke;
         // a text style named by the declarations that say it (rules.mjs), else by its values
-        const said = x.type && x.kind === 'text' ? styleFromCss(Object.fromEntries(await Promise.all(['font-family', 'font-weight', 'font-size', 'line-height', 'letter-spacing'].map(async (p) => [p, await authoredWidth(L.tab, `[data-contract-id="${id in shown ? id : x.parent}"]`, p, { raw: true, cache: styles })]))), (L.tokens.textStyles || []).map((t) => t.name), (n) => textStyleFields(cssName('', n).slice(2))) : null;
+        // (several it names by one spelling: told apart by the values drawn below, codeStyled)
+        const namedHere = x.type && x.kind === 'text' ? namedStyles(Object.fromEntries(await Promise.all(['font-family', 'font-weight', 'font-size', 'line-height', 'letter-spacing'].map(async (p) => [p, await authoredWidth(L.tab, `[data-contract-id="${id in shown ? id : x.parent}"]`, p, { raw: true, cache: styles })]))), (L.tokens.textStyles || []).map((t) => t.name), (n) => textStyleFields(cssName('', n).slice(2))) : [];
+        const said = namedHere.length === 1 ? namedHere[0] : null;
         if (said) { x.typography = said; Object.assign(x, x.type.face); delete x.type; }
         if (x.type) {
           const sel = `[data-contract-id="${id in shown ? id : x.parent}"]`;
           // (the toolkit's own rendering writes a style's fields var() for var(): a size it wrote raw is the design's own
           // values, never a style that happens to share them, as a raw colour is never a token guessed by value)
           const raw = self && /^\s*-?[\d.]+(px|rem)\s*$/.test(String(await authoredWidth(L.tab, sel, 'font-size', { raw: true, cache: styles }) || ''));
-          const { pick, fields } = typedText(x.type, { styles: L.tokens.textStyles || [], raw, designed: (drawnHere()[id] || {}).typography || null });
+          const { pick, fields } = codeStyled(x.type, namedHere, L.tokens.textStyles || [], { raw, designed: (drawnHere()[id] || {}).typography || null });
           if (pick.tie) ties.push({ at: `${id}.typography`, token: pick.token, tie: pick.tie });
           Object.assign(x, fields); delete x.type;
         }
@@ -5724,7 +5752,8 @@ async function main() {
       // (self: such a mark the code sets no colour on of its own takes the colour around it, no override of the placed
       // icon: to-code writes a colour the design sets on an icon, or inside it, as the icon's own color; read from the
       // code, so what asIcon would drop on the design's word is gone first: ownGlyphColour)
-      if (L.self && ownGlyphColour(fromCode, saidGlyphs, ownIcon)) declared.add('glyph-colour');
+      const ownColour = ownColourIds(ownIcon, boxKept, boxGone);
+      if (L.self && ownGlyphColour(fromCode, saidGlyphs, ownColour)) declared.add('glyph-colour');
       const asIcon = (id, e) => {
         const fe = figmaEl(id), said = saidGlyphs.has(e);
         // (an icon in a folder, Icon/house, or one named bare, as a library that keeps its icons unfoldered names them: Add)
@@ -5762,7 +5791,7 @@ async function main() {
         // a colour it only takes from around it is no override of the placed icon: the design leaves it the icon's own
         // (where the design sets the icon's colour, on it or inside it, the code's is read as drawn and compared)
         // (a colour inside a component the library holds no contract for is that component's own: designSetsColour)
-        if (!ownIcon.has(id) && !designSetsColour(figmaContract, id, mainOf)) { delete e.background; for (const v of fromCode.variants) if (v.set) delete v.set[`${id}.background`]; }
+        if (!ownColour.has(id) && !designSetsColour(figmaContract, id, mainOf)) { delete e.background; for (const v of fromCode.variants) if (v.set) delete v.set[`${id}.background`]; }
         // a variant that changes the glyph (an alert's error icon) changes the component in the same set, with its key
         // (one the code said is an instance: only the glyphs its module names change it, labelGlyphs; another is left as read)
         if (!said && !swapped && !wrapped) for (const v of fromCode.variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.component`] = whole(v.set[`${id}.asset`]); delete v.set[`${id}.asset`]; const k = swapKeyOf(figmaContract, e.key, v.set[`${id}.component`]); if (k === undefined) delete v.set[`${id}.key`]; else v.set[`${id}.key`] = k; }

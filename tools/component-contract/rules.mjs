@@ -185,12 +185,17 @@ function sides(own) {
    tokenNames.textStyle), every one the element declares matching, so the style is named by what the code wrote, never
    by a measured size two styles share. Null where none matches (the caller falls back to the values). */
 export function styleFromCss(own, styles, fieldsOf) {
+  const hits = namedStyles(own, styles, fieldsOf);
+  return hits.length === 1 ? hits[0] : null;
+}
+/* Every style whose declarations the element's are (styleFromCss's test): two names the build spells as one property
+   (`🌮 Body/M` beside `Body/M`) both, for the values the page draws to tell apart. None where it declares no size. */
+export function namedStyles(own, styles, fieldsOf) {
   const said = ['font-family', 'font-weight', 'font-size', 'line-height', 'letter-spacing'].filter((p) => own[p] != null);
-  if (!said.includes('font-size')) return null;
+  if (!said.includes('font-size')) return [];
   // (as a built sheet may write it: no space after a comma)
   const same = (a, b) => word(a).replace(/\s*,\s*/g, ',') === word(b).replace(/\s*,\s*/g, ',');
-  const hits = styles.filter((name) => { const f = Object.fromEntries(fieldsOf(name)); return said.every((p) => same(own[p], f[p])); });
-  return hits.length === 1 ? hits[0] : null;
+  return styles.filter((name) => { const f = Object.fromEntries(fieldsOf(name)); return said.every((p) => same(own[p], f[p])); });
 }
 
 /* Truncation, as css.mjs writes it the other way: one line cut with an ellipsis (nowrap, overflow hidden,

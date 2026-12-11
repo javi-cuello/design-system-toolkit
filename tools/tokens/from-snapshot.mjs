@@ -97,8 +97,11 @@ export function toDtcgSnapshot(t) {
   // (a variable's values mode by mode, an alias as the property it names: what two copies must share; `🌮 Font
   // Weight/Bold` and `Font Weight/Bold` are one alias)
   const aliasOf = (c, m, name) => { const a = ((c.alias || {})[m] || {})[name]; return a == null ? null : css(a); };
-  const valuesOf = (c, name) => JSON.stringify(c.modes.filter((m) => ((c.values || {})[m] || {})[name] !== undefined).sort()
-    .map((m) => [m, c.values[m][name], aliasOf(c, m, name)]));
+  // (each mode as the build names it, the file it writes (dtcg.js fileName: a collection's one mode `value`, else its
+  // slug), as build-tokens sharedNames compares two collections: a one-mode `Mode 1` and another's `Value` are one)
+  const modeKey = (c, m) => (c.modes.length === 1 ? 'value' : DTCG.slug(m));
+  const valuesOf = (c, name) => JSON.stringify(c.modes.filter((m) => ((c.values || {})[m] || {})[name] !== undefined)
+    .map((m) => [modeKey(c, m), c.values[m][name], aliasOf(c, m, name)]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
   const byCollection = new Map(collections);
   const copyOf = (cname, c, name) => {
     const h = holder.get(css(name));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, roundedFrom, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -297,6 +297,15 @@ const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, l
     && !styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, [full(styles[0]), { ...styles[1], letterSpacing: 0 }], 'Web app/Label/Quiet/sm').token);
   const spaced = [full({ name: 'Label/Tight', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium', letterSpacing: -0.02 }), full({ name: 'Label/Open', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }), full({ name: 'Label/Slanted', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium Italic' }), full({ name: 'Label/Caps', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium', textCase: 'UPPER' })];
   const read = (ls, italic = false, own = {}) => ({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter', italic, own: { 'letter-spacing': ls, ...own } });
+  // the styles the code names (two that spell one property, a remote library's `🌮 Body/M` beside `Body/M`) told apart by
+  // the values the page draws, before every style of those values (an `_Internal` one the code never named); a name
+  // whose values none of them draws, or one style named, is left to the whole list (S2 F20, a flag's button label)
+  { const two = [full({ name: '🌮 Body/M', family: 'Sans', size: 14, lineHeight: 1.4286, weight: 'Regular' }), full({ name: 'Body/M', family: 'SF Pro', size: 14, lineHeight: 1.4286, weight: 'Regular' }), full({ name: '_Internal/Cell', family: 'Sans', size: 14, lineHeight: 1.4286, weight: 'Regular' })];
+    const t = { size: 14, lineHeight: 20, weight: 'regular', family: 'Sans', own: { 'letter-spacing': 'normal' } };
+    ok('codeStyled: of the styles the code names, the one whose values the page draws; else the whole list as before',
+      codeStyled(t, ['🌮 Body/M', 'Body/M'], two).pick.token === '🌮 Body/M' && JSON.stringify(typedText(t, { styles: two }).pick.tie) === '["_Internal/Cell","🌮 Body/M"]'
+      && JSON.stringify(codeStyled(t, [], two).pick.tie) === '["_Internal/Cell","🌮 Body/M"]'
+      && JSON.stringify(codeStyled({ ...t, family: 'Mono' }, ['🌮 Body/M', 'Body/M'], two).pick) === JSON.stringify(typedText({ ...t, family: 'Mono' }, { styles: two }).pick)); }
   ok('tied styles narrowed by what code shows first: letter spacing, italic and case; a design style the reading rules out is never taken',
     styleFor(read('-0.28px'), spaced).token === 'Label/Tight' && styleFor(read('normal'), spaced, 'Label/Tight').token === 'Label/Open'
     && styleFor(read('normal', true), spaced).token === 'Label/Slanted' && styleFor(read('normal', false, { 'text-transform': 'uppercase' }), spaced).token === 'Label/Caps');
@@ -585,6 +594,16 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('ownGlyphColour: a said mark the code colours none of its own loses the colour read around it, in the base, a variant\'s set and its added layers; one it colours keeps its own',
     tookCol && !('background' in col.anatomy.a) && !('a.background' in col.variants[0].set) && !('background' in col.variants[0].add.c) && col.anatomy.b.background === 'Red' && col.variants[0].set['b.background'] === 'Pink'
     && ownGlyphColour(col, saidCol, new Set(['b'])) === false, JSON.stringify(col));
+  // a mark's box fill (markFill: a placed button the library does not hold, its surface painted) is the code's own fill,
+  // never the colour around a glyph: kept where it is still what the reading says there, not where the glyph's colour
+  // replaced it (iconHere) nor where no box was filled (S2 F20, a page layout's create button lost its brand fill)
+  ok('boxFillKept: a mark whose box the code fills keeps it as its own colour; a glyph colour put over it, a part no mark, or no fill, does not',
+    boxFillKept(true, 'Brand', 'Brand') && !boxFillKept(true, 'Brand', 'Ink') && !boxFillKept(false, 'Brand', 'Brand') && !boxFillKept(true, undefined, undefined)
+    && boxFillKept(true, ['Brand', 'IMAGE:x'], ['Brand', 'IMAGE:x']));
+  // (review: one id holds every render, so a box fill kept at one combination and replaced by the glyph's colour at
+  // another is no colour of its own; a colour the code authors stays its own)
+  ok('ownColourIds: the authored, and each box fill kept at no render where the glyph replaced it',
+    JSON.stringify([...ownColourIds(new Set(['a']), new Set(['b', 'c']), new Set(['c']))].sort()) === '["a","b"]');
 }
 
 {

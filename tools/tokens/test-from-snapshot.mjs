@@ -327,6 +327,14 @@ test("another library's variable a local one names at the same values is that on
     assert.deepEqual(v.Colors[2].values.Value, { alias: { collection: 'Colors', name: 'Transparent' } });
     assert.deepEqual(own.deduped, []);
   }
+  // modes compared as the build names them, its file per mode (dtcg.js fileName: a collection's one mode `value`, else
+  // the mode's slug), as sharedNames compares two collections' files: a one-mode `Mode 1` and another library's `Value`
+  // mode are one, so the build writes them as one property (S2 F20, ⚠️ Space025 and Space025, one --space025)
+  const modeNames = { collections: { Base: { modes: ['Mode 1'], values: { 'Mode 1': { Space025: 2 } }, alias: {}, remote: true }, Old: { modes: ['Mode 1', 'Value'], values: { 'Mode 1': { Other: 1 }, Value: { '⚠️ Space025': 2 } }, alias: {}, remote: true } } };
+  assert.deepEqual(toDtcgSnapshot(modeNames).deduped.map((d) => [d.name, d.holder, d.holderName]), [['Old/⚠️ Space025', 'Base', 'Space025']]);
+  // (a mode by its slug: `Light` and `light` are one file)
+  const cased = { collections: { A: { modes: ['Light', 'Dark'], values: { Light: { X: 1 }, Dark: { X: 2 } }, alias: {} }, B: { modes: ['light', 'dark'], values: { light: { X: 1 }, dark: { X: 2 } }, alias: {}, remote: true } } };
+  assert.deepEqual(toDtcgSnapshot(cased).deduped.map((d) => d.name), ['B/X']);
   // and between two other libraries' collections (an old copy of a foundations library beside its new one), the first holds it
   const two = { collections: { Old: { modes: ['V'], values: { V: { Space0: 0, Space1: 1 } }, alias: {}, remote: true }, New: { modes: ['V'], values: { V: { Space0: 0, Space2: 2 } }, alias: {}, remote: true } } };
   assert.deepEqual(toDtcgSnapshot(two).collections.map((c) => c.variables.map((v) => v.name)), [['Space0', 'Space1'], ['Space2']]);
