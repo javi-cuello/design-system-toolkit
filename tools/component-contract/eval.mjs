@@ -3021,8 +3021,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   let broker = null;
   // (this run clears what its drawings keep in a project's own file when it ends, so the drawings may keep there, §D 29)
   if (into) process.env.TOOLKIT_CLEARS_KEPT = 'eval';
-  // (a component is drawn into the library, a scratch or a copy, never into a project's screens or docs file)
-  if (into && !screensAsked) { const { productionFile } = await import('./cloud-draw.mjs'); const { libraryOf } = await import('../parity/project.mjs'); if (productionFile(into) && into !== libraryOf(label).libKey) { console.error(`refused: ${into} is a project's own registered file and not ${label}'s library: components are drawn into the library, a scratch or a copy`); process.exit(2); } }
+  // (a component is drawn into the library, a scratch or a copy, never into a project's screens or docs file: the
+  // library is any file the project registers as one, as well as its source library's key; a registered library drawn
+  // in place was refused when only the source key was asked, 2026-12-12)
+  if (into && !screensAsked) { const { productionFile } = await import('./cloud-draw.mjs'); const { libraryOf } = await import('../parity/project.mjs'); const P = createRequire(import.meta.url)('../snapshot/projects.cjs'); const own = P.projects().list.find((p) => p.name === label); const libraries = new Set([libraryOf(label).libKey, ...(own ? P.entries((own.files || {}).library || []).map((e) => e && e.key) : [])]); if (productionFile(into) && !libraries.has(into)) { console.error(`refused: ${into} is a project's own registered file and not ${label}'s library: components are drawn into the library, a scratch or a copy`); process.exit(2); } }
   if (into) {
     let route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
     const { libraryOf } = await import('../parity/project.mjs');
