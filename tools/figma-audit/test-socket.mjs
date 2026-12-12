@@ -124,6 +124,33 @@ try {
   const answer = await call;
   ok("an answer counts only from the socket the call was sent to", answer.ok && answer.result && answer.result.real === true && !answer.result.forged);
 
+  // one code run at a time per file, held in the service: every caller (the tools, the dashboard page's own /exec) waits
+  // there, until the plugin answers, and past a timeout until the run's mark is gone (2026-12-12: two large calls at
+  // once dropped the plugin; a call that timed out still ran in Figma). A ping (10 s or less) is never held.
+  const long = (code) => fetch(`${base}/exec`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ code, fileKey: "FILE", timeout: 20000 }) }).then((r) => r.json());
+  const sentCode = (frag) => plugin.got.find((m) => m.method === "EXECUTE_CODE" && m.params.code.includes(frag));
+  const a = long("return 'big-a'"), b = long("return 'big-b'");
+  await waitFor(async () => !!sentCode("big-a"));
+  await sleep(400);
+  ok("a second large call to a file waits in the service while the first runs", !!sentCode("big-a") && !sentCode("big-b"));
+  ok("…and the service logs whom it waits for", /waits for run \d+/.test(log), log.slice(-300));
+  const pingWhile = exec("return 'ping-a'", "FILE");
+  ok("a ping is sent beside the held call", await waitFor(async () => !!sentCode("ping-a"), 2000));
+  plugin.send({ id: sentCode("ping-a").id, result: { success: true, result: 1 } }); await pingWhile;
+  plugin.send({ id: sentCode("big-a").id, result: { success: false, error: "Execution timed out" } });
+  await a;
+  // timed out: the file stays held while the run's mark is there, asked of the plugin
+  const marks = () => plugin.got.filter((m) => m.method === "EXECUTE_CODE" && /__toolkitRuns && globalThis.__toolkitRuns\[\d+\]/.test(m.params.code));
+  await waitFor(async () => marks().length >= 1, 5000);
+  plugin.send({ id: marks()[0].id, result: { success: true, result: true } });
+  await sleep(300);
+  ok("a call that timed out holds its file while its code still runs in Figma", !!marks().length && !sentCode("big-b"));
+  await waitFor(async () => marks().length >= 2, 5000);
+  plugin.send({ id: marks()[1].id, result: { success: true, result: false } });
+  ok("…and lets it go once the run has finished, the waiting call sent then", await waitFor(async () => !!sentCode("big-b"), 3000));
+  plugin.send({ id: sentCode("big-b").id, result: { success: true, result: "b" } });
+  ok("…which answers as ever", (await b).result.result === "b");
+
   // a runtime Figma tore down: still connected, never answering, so a reconnect takes the file
   const dead = await connect({ pongs: false });
   dead.send({ type: "FILE_INFO", data: { fileKey: "GONE", fileName: "Reloaded" } });

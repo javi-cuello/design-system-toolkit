@@ -64,6 +64,7 @@ import { kbConstant } from "../shared/kb-facts.mjs";
 import { askIdle, hold, held, inProgress, restartWhenStale } from "../shared/stale-self.mjs";
 import { onDemand, IDLE_CODE, LABEL_HEADER } from "./dashboards.mjs";
 import { boundBy } from "./bound.mjs";
+import { PING_MS } from "./services.mjs";
 import { decoder, MAX_MESSAGE } from "./frames.mjs";
 // The store's own resolver, so a stored spec becomes a tree here exactly as
 // it does in the docs build. Two resolvers would be two answers.
@@ -617,7 +618,58 @@ function notOpen(fileKey) {
     + (live.length ? ` Open now: ${live.map(named).join(", ")}.` : "");
 }
 
-function exec(code, timeout = 30000, fileKey = null) {
+/* One code run at a time per file, held in the service itself, so every caller is in turn: the tools through
+   services.mjs figmaExec, the dashboard page's own /exec, and this service's /table-rows. Two large calls through one
+   plugin at once dropped it (2026-12-12). A call is held until the plugin answers, and past a timeout until the code
+   itself has finished: a timeout is the bridge giving up, not Figma stopping, so the file is held while the run's mark
+   (RUNS, set as it starts and cleared as it ends) is still there, asked every WATCH_MS, up to HOLD_MAX_MS, and let go
+   at once when the file's plugin closes (its code went with it). A later call waits, and the log says whom it waits
+   for. A call allowed PING_MS or less is never held (the drawing's no-op that keeps a long run going, a claim's beat). */
+const flights = new Map();         // fileKey -> the tail of its calls in turn
+const holding = new Map();         // fileKey -> { n, head, since } of the call holding it
+let runs = 1;
+const RUNS = "globalThis.__toolkitRuns";
+const WATCH_MS = 2000, HOLD_MAX_MS = 15 * 60000;
+const marked = (n, code) => `${RUNS} = ${RUNS} || {}; ${RUNS}[${n}] = 1;\ntry {\n${code}\n} finally { delete ${RUNS}[${n}]; }`;
+const headOf = (code) => (String(code).match(/const MODE = "([a-z]+)"/) ? `MODE ${String(code).match(/const MODE = "([a-z]+)"/)[1]}` : `${String(code).length} chars`);
+const liveKey = () => { const live = [...plugins.entries()].filter(([, e]) => !e.socket.destroyed); return live.length === 1 ? live[0][0] : null; };
+async function exec(code, timeout = 30000, fileKey = null) {
+  const key = fileKey || liveKey();
+  if (timeout <= PING_MS || !key || !liveFor(key)) return send(code, timeout, fileKey);
+  const before = flights.get(key) || Promise.resolve();
+  let free;
+  const mine = new Promise((ok) => { free = ok; }), tail = before.then(() => mine);
+  flights.set(key, tail);
+  const h = holding.get(key);
+  if (h) console.log(`plugin … a ${headOf(code)} call to ${key} waits for run ${h.n} (${h.head}, since ${h.since})`);
+  await before;
+  const n = runs++;
+  holding.set(key, { n, head: headOf(code), since: new Date().toTimeString().slice(0, 8) });
+  let held = false;
+  const done = () => { holding.delete(key); free(); if (flights.get(key) === tail) flights.delete(key); };
+  try {
+    const r = await send(marked(n, code), timeout, fileKey);
+    if (r && r.success === false && /timed out/i.test(r.error || "")) held = true;
+    return r;
+  } catch (e) {
+    if (e.message === "plugin_timeout") held = true;
+    throw e;
+  } finally {
+    if (held) watch(key, n).then(done); else done();
+  }
+}
+async function watch(key, n) {
+  console.log(`plugin … run ${n} in ${key} outlasted its time: the file is held until it finishes`);
+  for (const end = Date.now() + HOLD_MAX_MS; Date.now() < end; await new Promise((ok) => setTimeout(ok, WATCH_MS))) {
+    if (!liveFor(key)) return console.log(`plugin … run ${n} in ${key}: the file's plugin closed, the file let go`);
+    try {
+      const r = await send(`return !!(${RUNS} && ${RUNS}[${n}]);`, 5000, key);
+      if ((r && typeof r === "object" && "result" in r ? r.result : r) === false) return console.log(`plugin … run ${n} in ${key} finished: the file let go`);
+    } catch { /* Figma busy: asked again */ }
+  }
+  console.log(`plugin … run ${n} in ${key} still marked running after ${HOLD_MAX_MS / 60000} min: the file let go`);
+}
+function send(code, timeout = 30000, fileKey = null) {
   return new Promise((res, rej) => {
     const plugin = liveFor(fileKey);
     if (!plugin) return rej(new Error(fileKey ? "wrong_file_not_open" : [...plugins.values()].some((e) => !e.socket.destroyed) ? "several_files_open_name_one" : "plugin_not_connected"));
@@ -629,7 +681,7 @@ function exec(code, timeout = 30000, fileKey = null) {
     const conn = [...plugins.entries()].find(([, e]) => e.socket === plugin);
     const who = conn ? `${conn[1].fileName || conn[0]} (since ${conn[1].at.slice(11, 19)})` : "unnamed socket";
     const t0 = Date.now();
-    const head = String(code).match(/const MODE = "([a-z]+)"/) ? `MODE ${String(code).match(/const MODE = "([a-z]+)"/)[1]}` : `${String(code).length} chars`;
+    const head = headOf(code);
     console.log(`plugin → #${id} ${head} to ${who}, ${Math.round(timeout / 1000)}s allowed`);
     const timer = setTimeout(() => { pending.delete(id); console.log(`plugin ✗ #${id} no answer from ${who} after ${Math.round((Date.now() - t0) / 1000)}s`); rej(new Error("plugin_timeout")); }, timeout + 5000);
     pending.set(id, { res: (v) => { console.log(`plugin ← #${id} answered by ${who} in ${Math.round((Date.now() - t0) / 1000)}s`); res(v); }, rej, timer, socket: plugin });
