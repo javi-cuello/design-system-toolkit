@@ -271,12 +271,13 @@ async function inTurn(fileKey, what, { lockDir, say }, run) {
   const mine = new Promise((ok) => { done = ok; }), tail = before.then(() => mine);
   turns.set(key, tail);
   await before;
-  const L = await import('../shared/lock.mjs');
+  let L = null;
   try {
+    L = await import('../shared/lock.mjs');
     await L.holdKey('bridge', key, what, { say, every: 0, ...dir });
     return await run();
   } finally {
-    L.releaseKey('bridge', key, dir);
+    if (L) L.releaseKey('bridge', key, dir);
     done();
     if (turns.get(key) === tail) turns.delete(key);
   }
@@ -321,16 +322,20 @@ async function exec1(svc, fileKey, code, timeout, { within, every, say, sleep, n
    (Figma dropped the plugin, a call failed) takes up at the first batch not done when run again with the same items.
    A failure stops the run there and is never tried again in a loop: the error says where it stopped and to resume with
    the same command (a call cut off mid-run may have landed its writes: the batch is run again on resume, so its code
-   must be safe to run twice). The state file is removed once every batch is done; one written for another list of items
-   (or another file) is set aside, said, and the job starts at its first batch. → every batch's result, in order. */
+   must be safe to run twice). The state file is removed once every batch is done; one written for another list of items,
+   another file or other code is set aside, said, and the job starts at its first batch; one that cannot be read is
+   refused, said, with nothing run. → every batch's result, in order. */
 export async function figmaBatches(svc, fileKey, { items, size, code, state, per = 60000, say = (m) => console.error(m), exec = figmaExec, ...opts }) {
   if (!Array.isArray(items) || !(size > 0) || typeof code !== 'function' || !state) throw new Error('figmaBatches: items, size, code(batch) and a state file are required');
   if (per > LONG_MS) throw new Error(`figmaBatches: a batch allowed ${Math.round(per / 1000)} s is over the ${LONG_MS / 1000} s budget: make the batches smaller`);
   const { createHash } = await import('node:crypto');
-  const id = createHash('sha256').update(JSON.stringify([fileKey, size, items])).digest('hex').slice(0, 16);
+  // (the code too, as its first batch reads: a run resumed with changed code would join two codes' results)
+  const id = createHash('sha256').update(JSON.stringify([fileKey, size, items, String(code), code(items.slice(0, size))])).digest('hex').slice(0, 16);
   const n = Math.ceil(items.length / size);
-  let st = null;
-  try { st = JSON.parse(fs.readFileSync(state, 'utf8')); } catch { /* none: from the first batch */ }
+  let st = null, text = null;
+  try { text = fs.readFileSync(state, 'utf8'); } catch (e) { if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw new Error(`figmaBatches: ${state} cannot be read (${e.message}): nothing was run`); }
+  // (one that cannot be read is said and refused, never taken as none: what it kept may be the only record of batches done)
+  if (text !== null) { try { st = JSON.parse(text); if (!st || !Array.isArray(st.results)) throw new Error('no results list'); } catch (e) { throw new Error(`figmaBatches: ${state} is not a state file this wrote (${e.message}): nothing was run; read it, then remove it to start at the first batch`); } }
   if (st && st.id !== id) { say(`${state} was written for another list of items or another file: starting at the first batch`); st = null; }
   st = st || { id, fileKey, n, results: [] };
   if (st.results.length) say(`taking up at batch ${st.results.length + 1} of ${n} (${state})`);
@@ -339,9 +344,11 @@ export async function figmaBatches(svc, fileKey, { items, size, code, state, per
     const batch = items.slice(i * size, (i + 1) * size);
     let r;
     try { r = await exec(svc, fileKey, code(batch), per, opts); } catch (e) {
-      save();
+      // (a save that fails too is said beside the call's error, never in its place)
+      let unsaved = '';
+      try { save(); } catch (w) { unsaved = ` (and the state file could not be written: ${w.message}, so a resume starts at batch ${st.results.length + 1})`; }
       const gone = /wrong_file_not_open|plugin_not_connected|ECONNREFUSED|plugin_timeout|timed out|socket hang up|ECONNRESET/i.test(e.message);
-      throw Object.assign(new Error(`batch ${i + 1} of ${n} failed${gone ? ' (the Desktop Bridge dropped or did not answer: reopen it in the file)' : ''}: ${e.message.split('\n')[0]}. ${i} of ${n} done, kept in ${state}: resume with the same command`), { batch: i + 1, of: n });
+      throw Object.assign(new Error(`batch ${i + 1} of ${n} failed${gone ? ' (the Desktop Bridge dropped or did not answer: reopen it in the file)' : ''}: ${e.message.split('\n')[0]}. ${i} of ${n} done, kept in ${state}: resume with the same command${unsaved}`), { batch: i + 1, of: n, cause: e });
     }
     st.results.push(r === undefined ? null : r);
     save();

@@ -119,6 +119,23 @@ try {
     fs.mkdirSync(path.dirname(state), { recursive: true }); fs.writeFileSync(state, JSON.stringify({ id: 'another', results: [1, 2, 3] }));
     await figmaBatches({ port: 1 }, 'FILE-S', { items, size: 3, code: (b) => JSON.stringify(b), state, say: () => {}, exec: async (s, k, code) => { fresh.push(code); return 0; } });
     ok('a state file written for another list starts at the first batch', fresh.length === 4);
+    // the state's id holds the code: a resume with changed code starts again, said
+    const heard = [];
+    fs.writeFileSync(state, JSON.stringify({ id: 'x', results: [] }));
+    await figmaBatches({ port: 1 }, 'FILE-S', { items, size: 3, code: (b) => JSON.stringify(b), state, say: () => {}, exec: async () => { throw new Error('wrong_file_not_open'); } }).catch(() => {});
+    const swapped = [];
+    await figmaBatches({ port: 1 }, 'FILE-S', { items, size: 3, code: (b) => `v2 ${JSON.stringify(b)}`, state, say: (m) => heard.push(m), exec: async (s, k, code) => { swapped.push(code); return 0; } });
+    ok('a resume with changed code starts at the first batch, said', swapped.length === 4 && heard.some((m) => /another list/.test(m)), JSON.stringify(heard));
+    // a state file that cannot be read is said and refused, never taken as none
+    fs.writeFileSync(state, '{not json');
+    const torn = [];
+    const corrupt = await figmaBatches({ port: 1 }, 'FILE-S', { items, size: 3, code: (b) => JSON.stringify(b), state, say: () => {}, exec: async (s, k, code) => { torn.push(code); return 0; } }).then(() => null, (e) => e.message);
+    ok('a corrupt state file is refused, saying so, nothing run', corrupt && /not a state file/.test(corrupt) && !torn.length && fs.readFileSync(state, 'utf8') === '{not json', corrupt);
+    fs.rmSync(state);
+    // a save that fails beside a failed call keeps the call's error
+    const blocked = path.join(dir, 'a-file'); fs.writeFileSync(blocked, '');
+    const both = await figmaBatches({ port: 1 }, 'FILE-S', { items, size: 3, code: (b) => JSON.stringify(b), state: path.join(blocked, 'state.json'), say: () => {}, exec: async () => { throw new Error('wrong_file_not_open'); } }).then(() => null, (e) => e.message);
+    ok('a state file that cannot be written keeps the call\'s own error, and says so', both && /wrong_file_not_open/.test(both) && /could not be written/.test(both), both);
     ok('a batch allowed past the budget is refused', await figmaBatches({ port: 1 }, 'F', { items, size: 3, code: String, state, per: 300000, exec: async () => 0 }).then(() => false, (e) => /over the 120 s budget/.test(e.message)));
   }
 
