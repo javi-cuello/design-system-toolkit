@@ -312,8 +312,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const bsame = gate(bcache('same'));
     ok('a change that moves the browser read\'s code but no browser reading passes: the accepted browser readings as at the base, the project owing a re-pin', bsame.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and browser reading as at the base \\(3 of 3`, 'm').test(bsame.stdout) && new RegExp(`^re-pin owed: ${aliasOf('p')}: `, 'm').test(bsame.stdout), said(bsame));
     // (a project's shape: the base gives no browser count for a component it refuses to read; neither side counts it)
-    const nobase = gate({ ...bcache('miss'), MISS: 'bx' });
+    const nobaseStarts = path.join(R, 'starts-nobase');
+    const nobase = gate({ ...bcache('miss'), MISS: 'bx', STARTS: nobaseStarts });
     ok('a browser component the base gives no count (an unsaid-why refusal) is a skip line naming it, and with the browser code moved the gate refuses (1), never passes', nobase.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: browser bx, browser predicted bx`, 'm').test(nobase.stdout) && new RegExp(`^refused: ${aliasOf('p')}: its browser readings were not judged`, 'm').test(nobase.stdout), said(nobase));
+    // (2026-12-11: a land spent 719 s of 1203 s reading the change side of a project its base's gap refused either way)
+    const nobaseSides = fs.readFileSync(nobaseStarts, 'utf8').trim().split('\n');
+    ok('…and this change\'s side is never read: the refusal stands whatever it reads, so only the base\'s legs are started', nobaseSides.length === 2 && nobaseSides.every((s) => /\/base$/.test(s)) && /this change's reading not started/.test(nobase.stdout) && new RegExp(`^${aliasOf('p')}: read times: base self [0-9.]+s, browser [0-9.]+s$`, 'm').test(nobase.stdout), `${nobaseSides.join(', ')}\n${said(nobase)}`);
+    // (a base that refuses it is not doomed: this change may refuse it the same way, stale, so its side is read)
+    const refusedStarts = path.join(R, 'starts-refused');
+    gate({ ...bcache('stale-starts'), REFUSE: 'bx=unsaid-why', STARTS: refusedStarts });
+    ok('…while a gap the base refuses as a finding still reads this change\'s side, which may refuse it the same way', fs.readFileSync(refusedStarts, 'utf8').trim().split('\n').some((s) => /\/head$/.test(s)));
     // (the base's own code cannot read the project at all: the project's own red, the same on main, warned with its fix,
     // never a refusal of a land it is not this change's. 2026-12-11: a stale contract in one project refused every land
     // that moved the browser read)
