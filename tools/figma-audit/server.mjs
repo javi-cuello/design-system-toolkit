@@ -629,6 +629,8 @@ const flights = new Map();         // fileKey -> the tail of its calls in turn
 const holding = new Map();         // fileKey -> { n, head, since } of the call holding it
 let runs = 1;
 const RUNS = "globalThis.__toolkitRuns";
+// chosen 2026-12-12: a held run is asked after every 2 s (its mark is one property read, the plugin answers it at once), and
+// let go after 15 min, past the longest call a caller may ask for (an audit gather, 1,200 s), so a lost mark never holds a file for good
 const WATCH_MS = 2000, HOLD_MAX_MS = 15 * 60000;
 const marked = (n, code) => `${RUNS} = ${RUNS} || {}; ${RUNS}[${n}] = 1;\ntry {\n${code}\n} finally { delete ${RUNS}[${n}]; }`;
 const headOf = (code) => (String(code).match(/const MODE = "([a-z]+)"/) ? `MODE ${String(code).match(/const MODE = "([a-z]+)"/)[1]}` : `${String(code).length} chars`);
