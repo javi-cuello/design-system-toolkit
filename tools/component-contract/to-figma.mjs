@@ -4081,6 +4081,7 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
   // what a layer is, copied: each field Figma lets a node of its type take, in the order layout needs
   const FIELDS = ['visible', 'opacity', 'blendMode', 'isMask', 'layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'effects', 'arcData', 'vectorPaths', 'constraints', 'isExposedInstance', 'fontName', 'fontSize', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'textTruncation', 'maxLines', 'textCase', 'textDecoration', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing'];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const unlisted = (t) => { const segs = t.characters && typeof t.getStyledTextSegments === "function" ? t.getStyledTextSegments(['listOptions']) : []; return Array.isArray(segs) && segs.length > 0 && segs.every((x) => x.listOptions && x.listOptions.type === 'NONE'); };
   const fontsOfText = (t) => (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : [t.fontName]).filter((f) => f && f !== figma.mixed);
   // every font of every text in the drawing and in the library's set, loaded all at once before the set changes (two
   // silent fonts half a minute, not a minute): a swap brings in the drawing's texts, a prop set rewrites them, a size or
@@ -4135,6 +4136,9 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
       // (a smoothing that draws alike is kept as the library stores it: Figma cuts it to the side's room, so a drawing's
       // 0 on a pill and the library's 0.6 are one corner, figma-fact:smoothing-capped-by-side)
       if (f === 'cornerSmoothing' && sameDrawnSmoothing(from, to)) continue;  // (the library's at the drawing's size, which it takes below)
+      // (a list spacing on a text of the library's that holds no list, read here off its segments' listOptions, spaces
+      // nothing (Figma: the spacing between list items): kept as the library stores it, where a contract leaves it out)
+      if (f === 'listSpacing' && to.type === 'TEXT' && unlisted(to)) continue;
       try { to[f] = from[f]; n++; } catch (e) { missing.push(`${to.name} ${f} (${e.message})`); }
     }
     // the size on an axis that is fixed (one that hugs or fills is its contents' or its parent's), then how each
@@ -4692,12 +4696,15 @@ const atWalked = (comp, two) => (!two ? comp : JSON.parse(JSON.stringify(comp), 
 export function walkedAs(comp, known) {
   if (!known) return comp;
   const keep = (f) => known.has(f);
-  if ([...SIZED, 'index', 'outline', 'paths'].every(keep)) return comp;
+  if ([...SIZED, 'index', 'outline', 'paths', 'listType'].every(keep)) return comp;
   // (a node is a layer by its type: a prop or a link named index is not one)
   return JSON.parse(JSON.stringify(comp), (k, v) => {
     if (v && v.textStyle === 'literal') for (const f of SIZED) if (!keep(f)) delete v[f];
     if (v && !keep('index') && typeof v.type === 'string' && typeof v.index === 'number') delete v.index;
     if (v && v.type === 'VECTOR') for (const f of ['outline', 'paths']) if (!keep(f)) delete v[f];
+    // (whether a list-spaced text holds a list, walk 0.138.0: a library walked before it keeps the spacing in its contract,
+    // derive.cjs dropUnlistedSpacing, so the drawing's walk is held to it without the type, as the library would be)
+    if (v && v.type === 'TEXT' && !keep('listType')) delete v.listType;
     return v;
   });
 }

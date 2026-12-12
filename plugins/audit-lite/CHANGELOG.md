@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.116] - 2026-12-15
+### Changed
+- The code it shares with the snapshot plugin (0.138.0) is regenerated: a text with list spacing records whether it holds a list.
+
 ## [0.25.115] - 2026-12-14
 ### Changed
 - The snapshot code it shares is regenerated for snapshot 0.137.3, the derive no-guess release (a text property's default and each slot's layers recorded; a grid span only as the API gives it); what the audit raises is unchanged.

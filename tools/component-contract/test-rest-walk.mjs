@@ -87,6 +87,13 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
   ok('a text asked for its faces says it cannot give them', unmeasured.some((x) => /several faces/.test(x)), unmeasured);
   ok('control: a fresh shim that is asked for none says none', restFigma({ doc: set([box('9:2', 'Size=sm')]), pageName: 'Tag', tokens }).unmeasured.length === 0);
 }
+{ // a text with list spacing: its list formatting is REST's lineTypes, read as the plugin's listOptions; absent, refused
+  const spaced = (lineTypes) => withText((x) => { x.style.listSpacing = 8; if (lineTypes) x.lineTypes = lineTypes; });
+  const of = async (lineTypes) => { const r = await read(spaced(lineTypes)); return r.comp && JSON.stringify(r.comp).match(/"listType":"(\w+)"/); };
+  ok('a text with list spacing whose lines REST types NONE reads listType NONE', ((await of(['NONE'])) || [])[1] === 'NONE');
+  ok('…lines of two types read MIXED', ((await of(['NONE', 'UNORDERED'])) || [])[1] === 'MIXED');
+  await why(spaced(null), /list formatting, which REST names in lineTypes/, 'a text with list spacing and no lineTypes is refused, never read as no list');
+}
 for (const [what, bound, re] of [['a bound corner radius REST names by a field not known', { rectangleCornerRadii: { WHAT: { type: 'VARIABLE_ALIAS', id: 'VariableID:k8/1:1' } } }, /bound corner radius/],
   ['a bound stroke weight REST names by a field not known', { individualStrokeWeights: { WHAT: { type: 'VARIABLE_ALIAS', id: 'VariableID:k8/1:1' } } }, /bound stroke weight/],
   ['a binding REST gives as a group', { fills: { WHAT: 1 } }, /as a group/]]) {

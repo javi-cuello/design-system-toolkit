@@ -73,6 +73,14 @@ const TEXT_ALIGN = { LEFT: 'start', CENTER: 'center', RIGHT: 'end', JUSTIFIED: '
    snapshot. */
 // A text's decoration face, paragraph indent, wrap style and hanging settings (snapshot 0.114.0), each said only where it
 // is not Figma's own default, as the walk leaves them: the contract keeps the enums lower-cased and lengths as written.
+/* A text's list spacing where the walk records that the text holds no list (snapshot 0.138.0 `listType` NONE, from its
+   segments' listOptions) is left out: Figma's list spacing is "the spacing between list items" (StyledTextSegment
+   .listSpacing) and a NONE range "plain text and is not part of any list" (TextListOptions), developers.figma.com, read
+   2026-12-12, so it spaces nothing, as a set's cell arranges nothing of the component. Kept where the walk records a list,
+   or nothing of it (a walk before 0.138.0, or a segment that names no type). */
+function dropUnlistedSpacing(n, e) {
+  if (n.listType === 'NONE') delete e.listSpacing;
+}
 function textFace(n, e) {
   for (const k of ['textDecorationStyle', 'textWrapStyle']) if (typeof n[k] === 'string') e[k] = n[k].toLowerCase();
   for (const k of ['textDecorationOffset', 'textDecorationThickness', 'textDecorationColor']) if (typeof n[k] === 'string') e[k] = n[k];
@@ -284,6 +292,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (n.textAlignVertical) e.verticalAlign = n.textAlignVertical === 'CENTER' ? 'center' : n.textAlignVertical === 'BOTTOM' ? 'end' : 'start';
     // spacing and case a style would give, said only for words no style sets
     if (!n.textStyle) for (const k of ['letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing']) if (n[k] != null) e[k] = n[k];
+    if (!n.textStyle) dropUnlistedSpacing(n, e);
     if (!n.textStyle && n.textCase) e.textCase = n.textCase.toLowerCase();
     if (!n.textStyle && n.textDecoration) e.textDecoration = n.textDecoration.toLowerCase();
     if (!n.textStyle) textFace(n, e);
@@ -297,6 +306,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
       const ls = spacingFromFigma(n.letterSpacing, n.fontSize);
       if (ls !== undefined) e.letterSpacing = ls;
       for (const k of ['paragraphSpacing', 'listSpacing']) if (n[k] != null) e[k] = n[k];
+      dropUnlistedSpacing(n, e);
       if (n.textCase) e.textCase = n.textCase.toLowerCase();
       if (n.textDecoration) e.textDecoration = n.textDecoration.toLowerCase();
       textFace(n, e);

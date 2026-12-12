@@ -777,7 +777,9 @@ function gradeOf(changes) {
  *            spec where the earlier walk recorded none;
  *   DEFAULTS_RELEASE (spec.cjs)  a spec's `textDefaults` and each slot's `layers` (with its `variants` and `layerVariants`), which derive
  *            reads for a text property's default and a slot layer's property: taken out of the later spec where the
- *            earlier walk recorded none.
+ *            earlier walk recorded none;
+ *   0.138.0  a list-spaced text's list type (`listType`, beside its list spacing; the earlier walk recorded none): taken
+ *            out of the later spec's texts (LIST_ARRIVAL, kept out of ARRIVALS);
  * Gated on the earlier side's release (olderThan, never where both sides share one): per component the release of the
  * file it came from where the snapshot's index says which (`index`), else the oldest of its files', and only where the
  * later side's is at or past the release (arrivedFor).
@@ -790,6 +792,10 @@ const ARRIVALS = [...new Set(Object.values(ARRIVAL))];
 // (0.135.0's step, kept out of ARRIVALS: what it began recording no contract carries (derive.cjs reads none of it, its
 // NOT_DERIVED list), so a library walked before it is no less a measure of the Figma leg, and libraryBehind says nothing)
 const LOOK_ARRIVAL = '0.135.0';
+// (0.138.0's step, kept out of ARRIVALS too (the coordinator's ruling, 2026-12-12): the contract carries no list type, and
+// a library walked before it keeps its texts' list spacing in the contract as before (derive.cjs dropUnlistedSpacing needs
+// the type), so its Figma leg is measured as it was until its next retake, never refused)
+const LIST_ARRIVAL = '0.138.0';
 const PATHS_OLD_CAP = 1000; // the walk's cap on a vector's paths before 0.122.0 (plugins/design-system-snapshot/code.js)
 const SET_OWN = ['strokes', 'strokeSides', 'strokeAlign', 'strokesInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
@@ -827,15 +833,16 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     const flipExposed = arrivedFor(before, after, k, ARRIVAL.flipExposed), flips = arrivedFor(before, after, k, ARRIVAL.flips);
     const paths = arrivedFor(before, after, k, ARRIVAL.paths), foreign = arrivedFor(before, after, k, ARRIVAL.foreign);
     const swapped = arrivedFor(before, after, k, ARRIVAL.swapped), look = arrivedFor(before, after, k, LOOK_ARRIVAL);
-    const defaults = arrivedFor(before, after, k, ARRIVAL.defaults);
+    const defaults = arrivedFor(before, after, k, ARRIVAL.defaults), listType = arrivedFor(before, after, k, LIST_ARRIVAL);
     const setOwn = arrivedFor(before, after, k, ARRIVAL.setOwn), noMark = arrivedFor(before, after, k, ARRIVAL.noMark);
-    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed && !flips && !paths && !foreign && !swapped && !look && !defaults) continue;
+    if (!ins && !turn && !room && !exposing && !setOwn && !noMark && !live && !face && !flipExposed && !flips && !paths && !foreign && !swapped && !look && !defaults && !listType) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
     const later = (n) => {
       if (room && n.strokesInLayout === true && !n.strokes) delete n.strokesInLayout;
       if (exposing && n.type === 'INSTANCE' && n.overrides === undefined) delete n.children;
       if (face && n.type === 'TEXT') for (const f of FACE_KEYS) delete n[f];
+      if (listType && n.type === 'TEXT') delete n.listType;
       if (look) { for (const f of LOOK_KEYS) delete n[f]; if (Array.isArray(n.effectLayers)) n.effectLayers = n.effectLayers.map(({ blendMode: _b, showShadowBehindNode: _s, ...r }) => r); }
       // (0.122.0 began keeping a vector's paths past the old cap, PATHS_OLD_CAP characters: the earlier walk kept only its outline)
       if (paths && n.type === 'VECTOR' && Array.isArray(n.paths) && n.paths.reduce((t, p) => t + String(p.data || '').length, 0) > PATHS_OLD_CAP) delete n.paths;

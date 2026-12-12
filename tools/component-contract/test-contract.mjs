@@ -469,6 +469,16 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: letter-spacing-px case-upper decoration-underline paragraph-spacing list-spacing font-size font-family
   ok('a literal text whose size is recorded keeps its spacing, case and decoration, its paragraph and list spacing in one line of words too; its line height is its typography\'s',
     now.typography === 'literal 12/16 regular Inter' && now.letterSpacing === 0.16 && now.textCase === 'upper' && now.textDecoration === 'underline' && now.lineHeight === undefined && now.paragraphSpacing === 8 && now.listSpacing === 8);
+  // 2026-12-12 (S2 F46): a text the walk records as holding no list (snapshot 0.138.0 listType NONE) has no list spacing in
+  // the contract, which spaces nothing there; one that holds a list, or a walk that says nothing of it, keeps it
+  const lit = { text: 'Hi', textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Regular' };
+  // covers derive: list-spacing
+  ok('a text the walk records as holding no list drops its list spacing, its paragraph spacing kept; a list, or a walk that says nothing of it, keeps it; the type is carried nowhere',
+    !('listSpacing' in w({ ...lit, listSpacing: 8, paragraphSpacing: 8, listType: 'NONE' })) && w({ ...lit, listSpacing: 8, paragraphSpacing: 8, listType: 'NONE' }).paragraphSpacing === 8 && !('listSpacing' in w({ listSpacing: 8, listType: 'NONE' }))
+    && w({ ...lit, listSpacing: 8, listType: 'UNORDERED' }).listSpacing === 8 && w({ ...lit, listSpacing: 8, listType: 'MIXED' }).listSpacing === 8 && w({ ...lit, listSpacing: 8 }).listSpacing === 8
+    && !('listType' in w({ ...lit, listSpacing: 8, listType: 'UNORDERED' })));
+  const hover = (listType) => derive({ name: 'T', props: { State: ['rest', 'hover'] }, variants: ['rest', 'hover'].map((st) => ({ name: `State=${st}`, type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', ...lit, ...(st === 'hover' && { listSpacing: 12, ...(listType && { listType }) }) }] })) }).variants;
+  ok('…and a variant that spaces it alone, with no list, sets nothing; with nothing said of its list, sets it', JSON.stringify(hover('NONE')) === '[]' && JSON.stringify(hover(null)) === '[{"when":{"state":"hover"},"set":{"w.listSpacing":12}}]', JSON.stringify([hover('NONE'), hover(null)]));
   // 2026-12-05 (F4c): the decoration's face, the paragraph indent, the wrap and the hanging settings the walk now records
   // (0.114.0), carried as the text's own where no style gives them, the keys lower-cased or numbers as the contract keeps them
   const face = { textDecoration: 'UNDERLINE', textDecorationStyle: 'WAVY', textDecorationOffset: '3px', textDecorationThickness: '8%', textDecorationColor: '#ff0000', textDecorationSkipInk: false, paragraphIndent: 12, textWrapStyle: 'BALANCE', hangingPunctuation: true, hangingList: true };

@@ -993,6 +993,7 @@ export const SPEC_KEYS = {
   smoothing: why('unobservable', 'Figma corner smoothing; CSS draws a circular corner and has no property for it'),
   paragraphSpacing: why('carried', 'carried on the text style\'s token and applied by the stylesheet to p + p; the block\'s height absorbs it'),
   listSpacing: why('carried', 'carried on the text style\'s token and applied to li + li, as paragraphSpacing is'),
+  listType: why('carried', 'whether a text holds a list (snapshot 0.138.0): derive drops listSpacing where it is NONE, as Figma\'s list spacing spaces only list items; no leg compares the type itself'),
   fillRanges: why('carried', 'each run of a text\'s words in its own fill (snapshot 0.131.0); the contract carries it as colorRanges, which the Figma leg draws and compares; code writes one colour and reads one, so the code legs count such texts as not read (report b423ea43: the runs as spans)'),
   grid: why('carried', 'a grid layout\'s tracks (snapshot 0.132.0): column and row counts, gaps, track sizing; the contract carries them on layout, the Figma leg draws and compares them, and the code legs count such layers as not read (no CSS grid of them yet)'),
   cell: why('carried', 'a layer\'s cell in its grid (snapshot 0.132.0): row and column anchors and spans; carried and counted as grid is'),

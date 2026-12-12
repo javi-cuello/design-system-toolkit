@@ -2229,6 +2229,12 @@ delete globalThis.figma;
   ok('…a variant kept as a delta is read whole, on both sides',
     !refused(two(sizes(), { ...sizes(), fontSize: 18 }), two({}, {})) && refused(two(sizes(), { ...sizes(), fontSize: 20 }), two(sizes(), { ...sizes(), fontSize: 18 })));
   ok('…with no stored snapshot to ask, nothing of the live read is left out', j(walkedAs(one('Top', [text(sizes())]), null)).includes('"fontSize":14'));
+  // 2026-12-14 (S2 F46 review): a library walked before 0.138.0 keeps a text's list spacing in its contract; the drawing's
+  // walk, which records the text holds no list, is held to it without the type, so no row; one walked at 0.138.0 on drops it alike
+  const spaced = (x) => one('Top', [text({ ...sizes(), listSpacing: 8, ...x })]);
+  ok('5: a drawing read live with a list type is held to a library walked before the type as that library: no refusal, no row; one that records the type drops the spacing on both sides',
+    !refused(spaced({ listType: 'NONE' }), spaced({})) && !j(walkedAs(spaced({ listType: 'NONE' }), kn(spaced({})))).includes('listType')
+    && !refused(spaced({ listType: 'NONE' }), spaced({ listType: 'NONE' })) && !('listSpacing' in read(compact(walkedAs(spaced({ listType: 'NONE' }), kn(spaced({ listType: 'NONE' })))), null).anatomy.l));
   // 2026-11-23: the live walk says each layer's place among all its parent's children (0.83.0 on), which orders two
   // layers two booleans show where they would tie; against an older snapshot it is left out, so the same library is no
   // change, and against one that records it, it is kept
@@ -4221,6 +4227,31 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   };
   // covers to-figma: corner-smoothing
   ok('the patch writes a hugging layer\'s smoothing that draws differently, and keeps a fixed one\'s that draws alike', (await run('HUG')) === 0.6 && (await run('FIXED')) === 0.5, JSON.stringify([await run('HUG'), await run('FIXED')]));
+}
+{ // 2026-12-14 (S2 F46 review): an update in place keeps the library's list spacing on a text of its that holds no list
+  // (read off its segments' listOptions: it spaces nothing), where the drawing, whose contract left it out, has none;
+  // on a text that holds a list, or one whose list the library's text does not say, the drawing's is written
+  const { fakeFigma } = await import('./offline-figma.mjs');
+  const spec = createRequire(import.meta.url)('../snapshot/spec.cjs');
+  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const after = new Function('pairProps', 'bareProp', 'smoothingEffect', 'sameDrawnSmoothing', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), spec.smoothingEffect, spec.sameDrawnSmoothing, DATA_NS);
+  const had = globalThis.__after;
+  // (the patch's font wait races a timer the plugin's code defines, DEADLINES: one that keeps no test alive)
+  globalThis.__after = (ms) => new Promise((r) => { const t = setTimeout(r, ms); if (t.unref) t.unref(); });
+  const spaced = async (type) => {
+    const { figma: F } = fakeFigma(), saved = globalThis.figma;
+    const variant = (ls, listType) => { const v = F.createComponent(); v.name = 'Size=md'; v.layoutMode = 'HORIZONTAL'; const t = F.createText(); t.name = 'Label'; t.characters = 'Hi'; t.listSpacing = ls; if (listType) t.setRangeListOptions(0, 2, { type: listType }); v.appendChild(t); return v; };
+    const target = F.combineAsVariants([variant(8, type)], F.currentPage), fresh = F.combineAsVariants([variant(0)], F.currentPage);
+    const token = Date.now(); F.root.setSharedPluginData(DATA_NS, 'to-figma-running', String(token));
+    globalThis.figma = F;
+    try { await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
+    return target.children[0].children[0].listSpacing;
+  };
+  try {
+    const got = [await spaced('NONE'), await spaced('UNORDERED'), await spaced(null)];
+    // covers to-figma: list-spacing
+    ok('an update in place keeps a library text\'s list spacing where the text holds no list, and writes the drawing\'s on a list or a text that says nothing of its list', JSON.stringify(got) === '[8,0,0]', JSON.stringify(got));
+  } finally { globalThis.__after = had; }
 }
 { // an update in place carries a layer's colour style over with its fills: the drawing's style set on the library's layer
   const { fakeFigma } = await import('./offline-figma.mjs');

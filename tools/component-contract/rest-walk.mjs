@@ -235,7 +235,15 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
       const want = Object.entries(r.componentPropertyDefinitions || {}).filter(([, d]) => d.type === 'VARIANT').map(([k, d]) => `${k}=${d.defaultValue}`);
       Object.defineProperty(n, 'defaultVariant', { get: () => n.children.find((c) => want.every((w) => c.name.split(', ').includes(w))) || null });
     }
-    n.getStyledTextSegments = () => { say(`a text with several faces (${r.name})`); return []; };
+    // a text's list formatting is REST's `lineTypes`, one per line (ORDERED | UNORDERED | NONE, developers.figma.com
+    // rest-api file-node-types, TEXT, read 2026-12-12): one segment a line, as the plugin asks for listOptions alone
+    n.getStyledTextSegments = (fields) => {
+      if (r.type === 'TEXT' && Array.isArray(fields) && fields.length === 1 && fields[0] === 'listOptions') {
+        if (Array.isArray(r.lineTypes) && r.lineTypes.length) return r.lineTypes.map((type) => ({ listOptions: { type } }));
+        say(`a text's list formatting, which REST names in lineTypes, not given (${r.name})`); return [];
+      }
+      say(`a text with several faces (${r.name})`); return [];
+    };
     const p = proxied(n);
     // inside an instance a layer hidden is not handed over while the plugin skips invisible instance children
     if (r.children) {

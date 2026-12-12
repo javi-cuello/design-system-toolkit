@@ -126,6 +126,7 @@ export const FIELDS = [
   { spec: 'text', contract: 'content', rest: 'characters; componentPropertyReferences.characters', how: 'value' },
   { spec: 'textStyle, fontSize, fontFamily, fontStyle, lineHeight, letterSpacing', contract: 'typography, letterSpacing', rest: 'styles.text, style.*', how: 'value' },
   { spec: 'textAlign, textAutoResize, textAlignVertical, truncate, maxLines, textCase, textDecoration, paragraphIndent', contract: 'textAlign, autoResize, verticalAlign, truncate, maxLines, textCase, textDecoration, paragraphIndent', rest: 'style.*', how: 'value' },
+  { spec: 'listSpacing, listType', contract: 'listSpacing (left out where listType is NONE)', rest: 'style.listSpacing, lineTypes', how: 'value' },
   { spec: 'instanceOf, instanceOfKey, instanceOfId', contract: 'component, key', rest: 'componentId; components/componentSets maps', how: 'value' },
   { spec: 'props (instance)', contract: 'with', rest: 'componentProperties', how: 'value' },
   { spec: 'overrides', rest: 'overrides', how: 'value' },
@@ -395,6 +396,9 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     if (st.maxLines > 0) o.maxLines = st.maxLines;
     if (st.paragraphSpacing > 0) o.paragraphSpacing = r2(st.paragraphSpacing);
     if (st.listSpacing > 0) o.listSpacing = r2(st.listSpacing);
+    // (beside it, whether the text holds a list, as the walk records it from its segments (0.138.0): REST's lineTypes, one
+    // per line, the one type every line holds or MIXED; none where REST gives none)
+    if (st.listSpacing > 0 && n.characters && Array.isArray(n.lineTypes) && n.lineTypes.length && n.lineTypes.every((t) => typeof t === 'string')) { const ts = [...new Set(n.lineTypes)]; o.listType = ts.length === 1 ? ts[0] : 'MIXED'; }
     if (st.paragraphIndent > 0) o.paragraphIndent = r2(st.paragraphIndent);
     if (st.textCase && st.textCase !== 'ORIGINAL') o.textCase = st.textCase;
     if (st.textDecoration && st.textDecoration !== 'NONE') o.textDecoration = st.textDecoration;

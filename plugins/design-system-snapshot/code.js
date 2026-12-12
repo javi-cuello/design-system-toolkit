@@ -1,4 +1,4 @@
-// Design system snapshot — v0.137.3 · plugin-standard v1.1.0
+// Design system snapshot — v0.138.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1312,7 +1312,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.137.3';
+const VERSION = '0.138.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1885,7 +1885,16 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     if (n.textTruncation && n.textTruncation !== 'DISABLED') o.truncate = n.textTruncation;
     if (typeof n.maxLines === 'number' && n.maxLines > 0) o.maxLines = n.maxLines;
     if (typeof n.paragraphSpacing === 'number' && n.paragraphSpacing > 0) o.paragraphSpacing = round(n.paragraphSpacing);
-    if (typeof n.listSpacing === 'number' && n.listSpacing > 0) o.listSpacing = round(n.listSpacing);
+    if (typeof n.listSpacing === 'number' && n.listSpacing > 0) {
+      o.listSpacing = round(n.listSpacing);
+      // whether the text holds a list for that spacing to space (0.138.0): Figma's list spacing is "the spacing between
+      // list items" (StyledTextSegment.listSpacing), and a range whose listOptions type is NONE is "plain text and is not
+      // part of any list" (TextListOptions), developers.figma.com, read 2026-12-12. The one type every segment holds;
+      // 'MIXED' where they differ; none recorded for a text with no characters, or a segment that names no type
+      const segs = n.characters && typeof n.getStyledTextSegments === 'function' ? n.getStyledTextSegments(['listOptions']) : [];
+      const each = segs.map((s) => s.listOptions && s.listOptions.type), types = [...new Set(each)];
+      if (each.length && each.every((t) => typeof t === 'string')) o.listType = types.length === 1 ? types[0] : 'MIXED';
+    }
     if (n.textCase && n.textCase !== 'ORIGINAL') o.textCase = n.textCase;
     if (n.textDecoration && n.textDecoration !== 'NONE') o.textDecoration = n.textDecoration;
     // the decoration's own face, only where it differs from what Figma gives an underline (read on a fresh text node,

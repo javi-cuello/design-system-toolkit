@@ -1490,7 +1490,7 @@
   "figma": "listSpacing; setRangeListOptions",
   "css": "<ul>/<ol> + li margin",
   "relation": "synonym",
-  "note": "Not written: Figma exposes a text's list formatting (TextNode getRangeListOptions, TextListOptions ORDERED | UNORDERED | NONE; developers.figma.com/docs/plugins/api/TextListOptions/, read 2026-12-11), but the snapshot's walk does not record it, so the contract holds no list to space; to-code says it unwritten.",
+  "note": "Figma's list spacing is 'the spacing between list items' (StyledTextSegment.listSpacing; a NONE range is 'plain text and is not part of any list', TextListOptions; developers.figma.com/docs/plugins/api/StyledTextSegment/ and /TextListOptions/, read 2026-12-12). The walk records beside it whether the text holds a list (listType, snapshot 0.138.0, from getStyledTextSegments listOptions; REST lineTypes), and derive leaves the spacing out of the contract on a text that holds none. A list's spacing is not written (the markup draws no list items), nor an older walk's, which says nothing of the list.",
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/"
  },
  {

@@ -537,6 +537,16 @@ test('a walk release\'s arrival: a text\'s decoration face, indent, wrap and han
   assert.ok(!quiet(of('0.114.0', {}), of('0.114.0', face)), 'between two 0.114.0 snapshots it is one');
 });
 
+// 2026-12-12 (S2 F46): 0.138.0 records a list-spaced text's list type; a 0.137 snapshot re-taken by 0.138.0 says it not
+// as added
+test('a walk release\'s arrival: a list-spaced text\'s list type (0.138.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const of = (plugin, text) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { chip: compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [{ name: 'Label', type: 'TEXT', w: 20, h: 12, text: 'Hi', textStyle: 'literal', listSpacing: 8, ...text }] }] }) } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('chip'); };
+  assert.ok(quiet(of('0.137.0', {}), of('0.138.0', { listType: 'NONE' })), 'a list type first recorded by 0.138.0 is no change from 0.137.0');
+  assert.ok(!quiet(of('0.138.0', { listType: 'NONE' }), of('0.138.0', { listType: 'UNORDERED' })), 'between two 0.138.0 snapshots it is one');
+});
+
 // 2026-12-07: 0.122.0 keeps a vector's paths up to 12 000 characters (1 000 before); a 0.118 snapshot re-taken by 0.122.0
 // says none of the paths it could not keep as added, and one past the old cap that changes is still said
 test('a walk release\'s arrival: a vector\'s paths past the old cap (0.122.0)', () => {

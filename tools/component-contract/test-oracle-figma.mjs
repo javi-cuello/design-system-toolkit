@@ -68,6 +68,9 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
     assert.equal(addressParts(flat, v, { 'Swap icon': 'swapIcon' }).found.get('icon'), v.children[0]);
     assert.equal(addressParts({ root: {}, icon: { ...flat.icon, swappedBy: 'other' } }, v, { 'Swap icon': 'swapIcon' }).found.get('icon'), undefined, 'another property: no pair'); }
   // a text's weight is its face's name, as the contract says it: Lucida Grande's Regular is 400 though its file says 500
+  { // 2026-12-12 (S2 F46): a list-spaced text's list type read off REST's lineTypes as the walk records it (0.138.0)
+    const t = (lineTypes, listSpacing = 8) => restWalk({ id: 't', name: 'T', type: 'TEXT', size: { x: 10, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], characters: 'A', style: { fontSize: 14, listSpacing }, ...(lineTypes && { lineTypes }) }, { styles: {}, components: {}, componentSets: {} }, 1, null, 0).listType;
+    assert.ok(t(['NONE']) === 'NONE' && t(['NONE', 'ORDERED']) === 'MIXED' && t(null) === undefined && t(['NONE'], 0) === undefined, 'a list-spaced text\'s list type off lineTypes, MIXED where lines differ, none where REST gives none or no spacing'); }
   { const tx = (fontStyle) => restPart({ id: 't', name: 'T', type: 'TEXT', size: { x: 10, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], characters: 'A', style: { fontFamily: 'Lucida Grande', fontStyle, fontWeight: 500, fontSize: 14, lineHeightPx: 18, lineHeightUnit: 'PIXELS' } }, null, { styles: {}, components: {}, componentSets: {} }, {}).typography.weight;
     // covers oracle: font-weight
     assert.equal(tx('Regular'), 400); assert.equal(tx('Bold'), 700); assert.equal(tx(undefined), 500); }

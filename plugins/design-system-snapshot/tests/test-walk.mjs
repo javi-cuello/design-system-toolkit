@@ -1632,6 +1632,20 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…and a pretty wrap", (await walk(txt({ textWrapStyle: "PRETTY" }), 1)).textWrapStyle === "PRETTY");
   ok("…none of them left unrecorded", unrecorded(txt({ paragraphIndent: 12, textWrapStyle: "BALANCE", hangingPunctuation: true, hangingList: true }), set).length === 0);
 }
+
+// 0.138.0 (S2 F46): a text with list spacing records whether it holds a list for it to space, from its segments' list
+// options (TextListOptions ORDERED | UNORDERED | NONE): the one type all hold, MIXED where they differ, none where unread
+{
+  const txt = (x = {}) => ({ name: "Label", type: "TEXT", width: 30, height: 16, x: 0, y: 0, characters: "Label", textStyleId: "", textAlignHorizontal: "LEFT", fontSize: 12, fontName: { family: "Inter", style: "Regular" }, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PIXELS", value: 0 }, listSpacing: 8, ...x });
+  const segs = (...types) => (f) => (f.includes("listOptions") ? types.map((type, i) => ({ start: i, end: i + 1, listOptions: type === undefined ? undefined : { type } })) : []);
+  const none = await walk(txt({ getStyledTextSegments: segs("NONE") }), 1);
+  // covers walk: list-spacing
+  ok("a text with list spacing and no list records listType NONE beside the spacing", none.listSpacing === 8 && none.listType === "NONE", JSON.stringify(none));
+  ok("…a bulleted one UNORDERED", (await walk(txt({ getStyledTextSegments: segs("UNORDERED", "UNORDERED") }), 1)).listType === "UNORDERED");
+  ok("…segments of two types MIXED", (await walk(txt({ getStyledTextSegments: segs("NONE", "ORDERED") }), 1)).listType === "MIXED");
+  ok("…a segment that names no type, none", !("listType" in (await walk(txt({ getStyledTextSegments: segs("NONE", undefined) }), 1))));
+  ok("…and a text with no list spacing reads no list options", !("listType" in (await walk(txt({ listSpacing: 0, getStyledTextSegments: segs("NONE") }), 1))));
+}
 { // code run inside Figma with no window of its own (the Bridge, the cloud) waits on no timer alone: a Figma window out
   // of sight fires chained timers once a minute (Chromium's intensive wake-up throttling), and 75 pauses of 50 ms held a
   // library's tokens read past ten minutes (2026-12-07). A timer racing an answer (a deadline) only fires late; one

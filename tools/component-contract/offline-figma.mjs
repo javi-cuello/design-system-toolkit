@@ -98,6 +98,8 @@ const RELAYS = new Set(['paddingTop', 'paddingRight', 'paddingBottom', 'paddingL
 const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'], cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'] };
 /* The node methods the stand-in does not act out that a drawing may call: each call kept in the shape (`calls`), with its
    arguments, and nothing done. Any other method the stand-in lacks throws, so a new call is met, never passed by. */
+/* A text's list formatting as the stand-in holds it (setRangeListOptions), apart from what the drawing's shape keeps. */
+const LISTS = new WeakMap();
 export const STUBBED = new Set(['setGridChildPosition', 'loadAsync', 'setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration',
   'setRangeBoundVariable', 'setRelaunchData', 'setReactionsAsync', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
 /* The properties the shape leaves out: identity, plugin bookkeeping, what the shape says its own way. */
@@ -555,6 +557,9 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       getSharedPluginDataKeys: (ns) => Object.keys(data).filter((k) => k.startsWith(`sd:${ns}:`) && data[k]).map((k) => k.slice(`sd:${ns}:`.length)),
       getPluginData: (k) => data[`pd:${k}`] || '', setPluginData: (k, v) => { data[`pd:${k}`] = v; }, getSharedPluginData: (ns, k) => data[`sd:${ns}:${k}`] || '', setSharedPluginData: (ns, k, v) => { data[`sd:${ns}:${k}`] = v; },
       getRangeAllFontNames() { return [vals.fontName]; }, getRangeFontName() { return vals.fontName; },
+      // (a text's list formatting, over its whole text: as set by setRangeListOptions, one segment of that type; none set,
+      // no segments, so a reader asking for it learns nothing, never a type the stand-in made up)
+      setRangeListOptions(start, end, o) { const n = (vals.characters || '').length; if (start !== 0 || end !== n) throw new Error(`the stand-in keeps one list type over a whole text, not a range (${start}–${end} of ${n})`); LISTS.set(vals, o && o.type); }, getStyledTextSegments(fields) { if (!fields || fields.some((f) => f !== 'listOptions')) throw new Error(`the stand-in answers getStyledTextSegments for listOptions alone, not ${JSON.stringify(fields)}`); const t = LISTS.get(vals); return fields && fields.includes('listOptions') && t ? [{ start: 0, end: (vals.characters || '').length, listOptions: { type: t } }] : []; },
       // (a SLOT layer named Slot and, with it, a SLOT property Slot#<id> it references: figma-fact:slot-property-follows-layer-name)
       // (on a variant already in a set, the property is the set's: figma-fact:slot-on-variant-goes-to-set)
       createSlot() { const s = mk('SLOT'); impl.appendChild(s); const k = `Slot#${++ids}:0`, owner = vals.parent && vals.parent.type === 'COMPONENT_SET' ? vals.parent : proxy; owner.__addDef(k, { type: 'SLOT', description: null, preferredValues: [] }); s.__set('componentPropertyReferences', { slotContentId: k }); s.__set('__slotOf', owner); return s; },

@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.138.0] - 2026-12-14
+### Added
+- A text with list spacing records whether it holds a list for it to space (`listType`: NONE, ORDERED, UNORDERED, or MIXED where its segments differ), from `getStyledTextSegments(['listOptions'])`. Figma's list spacing is the spacing between list items, so on a text that holds none it spaces nothing; derive leaves the spacing out of the contract where the text holds none, so the round trip's code legs no longer read it as a spacing they dropped. A text with no characters, or a segment that names no type, records none. Retake needed for it to show.
+
 ## [0.137.3] - 2026-12-14
 
 ### Changed

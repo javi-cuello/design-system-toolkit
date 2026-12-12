@@ -308,7 +308,7 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
   // covers to-code: paragraph-spacing
   ok('…a grid at every state, spaced only where the design spaces it', /display: grid;/.test(base) && !/row-gap/.test(base) && /row-gap: 0\.75rem;/.test(hover), b);
   // covers to-code: list-spacing
-  ok('…its list spacing said unwritten, the snapshot recording no list', /Not written[^\n]*listSpacing[^\n]*label/.test(a) && /Not written[^\n]*listSpacing[^\n]*title/.test(b), a + b);
+  ok('…its list spacing said unwritten, a list\'s or one a walk before 0.138.0 says nothing of the list of', /Not written[^\n]*listSpacing[^\n]*label/.test(a) && /Not written[^\n]*listSpacing[^\n]*title/.test(b), a + b);
   // (review: a part a pointer state takes away is hidden in the generated markup and in markup written by hand alike, the
   // none repeated under :has, which outweighs the plain rule; an empty paragraph keeps its line, on the blocks alone)
   const gone = toCss({ ...lozenge, props: { ...lozenge.props, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } }, variants: [{ when: { state: 'hover' }, remove: ['label'] }] }, 'para-tag', naming);
