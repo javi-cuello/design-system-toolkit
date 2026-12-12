@@ -114,7 +114,7 @@ const { port } = await serviceOf(project, fileKey);
 // loopback half (mode 4) or a stalled plugin made every stage sit out its whole timeout, 20 minutes in all (2026-11-26)
 {
   const { probe, world } = await import('./probe.mjs');
-  const bad = (await probe(project, fileKey, world(where), { through: 'answers' })).find((o) => !o.ok);
+  const bad = (await probe(project, fileKey, world(where, false, null, { borrow: false }), { through: 'answers' })).find((o) => !o.ok);
   if (bad) die(`${lib.name}: the bridge on port ${port} is not fit to audit (${bad.check}): ${bad.said}`);
 }
 

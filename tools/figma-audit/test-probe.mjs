@@ -298,4 +298,42 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   assert.deepEqual(keysOf(comps, 5), [['k1', false], ['k2', true]], 'keysOf takes a count');
   fs.rmSync(d, { recursive: true, force: true });
 }
-console.log('probe: 98 passed');
+// serviceOf, the service the probe checks (reports ff6f737e, d77b81fa): a service holding the file answers whatever folder
+// it serves; a project pointed at a worktree (TOOLKIT_WORKTREE) finds its main home's; none started while one holds the
+// file; none holding it, the project's dashboard started on demand, or its failure said as the one fix
+{ const { serviceOf } = await import('./probe.mjs');
+  const where = { label: 'lib', audit: '/p/lib/figma-design-system/audit', port: 9300 };
+  const wt = { label: 'lib', audit: '/wt/lib/figma-design-system/audit', port: 9300 };
+  const homes = () => [{ name: 'lib', home: '/p/lib/figma-design-system' }];
+  const own = { pid: 1, port: 9300, data: where.audit, server: null };
+  const other = { pid: 2, port: 9301, data: '/p/other/figma-design-system/audit', server: null };
+  const run = { pid: 3, port: 9302, data: '/runs/x', server: null };
+  const holding = (...ports) => async (s) => ports.includes(s.port);
+  const conn = (s) => async () => s;
+  const none = async () => null;
+  const started = [];
+  const ensure = async (dir, o) => { started.push([dir, o.fileKey, o.borrow]); return { ...own, started: true }; };
+  const at = (w, o) => { const env = { ...(o.env || {}) }; return serviceOf(w, 'F', { homes, ensure, connected: none, holds: holding(), ...o, env }).then((s) => ({ s, env })); };
+  let r = await at(where, { env: { TOOLKIT_BRIDGE_PORT: '9302' }, list: () => [own, run], holds: holding(9300) });
+  assert.equal(r.s.port, 9302, "a run's port named: its service, whatever the project's own holds");
+  r = await at(where, { list: () => [own, other], holds: holding(9300), connected: conn(other) });
+  assert.ok(r.s === own && !r.env.TOOLKIT_BRIDGE_PORT, "the project's own, holding the file, before any other, nothing pinned");
+  r = await at(where, { list: () => [own, other], connected: conn(other) });
+  assert.ok(r.s.port === 9301 && r.s.borrowed && r.env.TOOLKIT_BRIDGE_PORT === '9301' && !started.length, 'the file connected to another service: that one borrowed, its port pinned for the drawing, none started');
+  r = await at(wt, { list: () => [own], holds: holding(9300) });
+  assert.ok(r.s === own && r.env.TOOLKIT_BRIDGE_PORT === '9300', "under TOOLKIT_WORKTREE: the main home's service found, its port pinned (the drawing matches the worktree's folder)");
+  r = await at(where, { list: () => [own] });
+  assert.ok(r.s === own && !started.length, "none holding the file: the project's own, never a second started (its connected check names the file to open)");
+  r = await at(wt, { list: () => [] });
+  assert.deepEqual([r.s.started, started], [true, [['/p/lib/figma-design-system/audit', 'F', true]]], "none running: the project's dashboard started on demand, for the main home's folder, asked to borrow first");
+  started.length = 0;
+  r = await at({ ...where, port: null }, { list: () => [] });
+  assert.ok(r.s === null && !started.length, 'a project with no port of its own: none started, the caller\'s fix said');
+  r = await at(wt, { list: () => [own], connected: async () => { throw new Error('asked'); }, borrow: false });
+  assert.equal(r.s, null, 'borrow off (bin/audit): the project\'s own by its folder alone, no other asked');
+  const why = (await probe('lib', 'F', { ...world({}), service: async () => { throw new Error('the dashboards service is not running to start one: launchctl bootstrap gui/501 x.plist'); } })).at(-1);
+  assert.match(why.said, /^no docs service running for lib: the dashboards service is not running to start one: launchctl bootstrap/, 'a service that could not be started says its own fix');
+  const lent = (await probe('lib', 'F', { ...world({}), service: async (f) => ({ port: 9301, pid: 7, data: '/elsewhere', borrowed: f === 'F' }) }))[0];
+  assert.match(lent.said, /^port 9301, which F is connected to \(it serves \/elsewhere\)$/, 'a borrowed service is said as such, asked by the file');
+}
+console.log('probe: 108 passed');

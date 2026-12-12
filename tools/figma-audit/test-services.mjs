@@ -157,6 +157,13 @@ try {
       connected: (keys) => connectedService(keys, { list: () => [onDemand], status: holds(['F']) }) }).catch((e) => e);
     ok('a tool that only runs code in the file borrows the connected service, and starts none', got && got.port === 9301 && got.borrowed && !front.asked.some((u) => u.startsWith('/start')), `${got && got.message || JSON.stringify(got)} asked ${front.asked}`);
     ok('…saying why', said.length === 1 && /would not dial/.test(said[0]), JSON.stringify(said));
+    // a project pointed at a worktree (TOOLKIT_WORKTREE: its layout the worktree's) is started for its main home's folder,
+    // the one the dashboard the front door starts serves (probe.mjs serviceOf asks for it; report ff6f737e)
+    const mainHome = path.join(dir, 'main', 'figma-design-system'), mainAudit = path.join(mainHome, 'audit');
+    const fromWorktree = await ensureServiceFor(mainAudit, { fileKey: 'F', borrow: true, front: front.server.address().port, env: {}, within: 0, root: ROOT, say: () => {},
+      projects: () => ({ homes: () => [{ name: 'p', home: mainHome }], layout: () => ({ audit: path.join(dir, 'worktree', 'figma-design-system', 'audit') }) }),
+      list: () => (front.asked.some((u) => u.startsWith('/start')) ? [{ pid: 3, port: '9303', data: mainAudit, server: SERVER }] : []), connected: async () => null }).catch((e) => e);
+    ok('a project pointed at a worktree: its dashboard started by its main home, and found', fromWorktree && fromWorktree.port === '9303', fromWorktree && fromWorktree.message);
     front.server.close();
   }
   // 6. a borrowed dashboard started on demand is kept alive while the run lives: a gap between its calls longer than

@@ -120,7 +120,9 @@ export async function ensureServiceFor(auditDir, { fileKey = null, within = 2000
   const hand = `node tools/figma-audit/server.mjs --data ${auditDir} --port <the project's own port, from its project block>`;
   if (env.TOOLKIT_PROJECTS_ROOT) throw new Error(`no dashboard serves ${auditDir}, and under TOOLKIT_PROJECTS_ROOT the dashboards service starts none (it serves the default root's projects): start one by hand, ${hand}`);
   const contract = projects();
-  const home = contract.homes().find((h) => { const w = contract.layout(null, h.name); return w && !w.error && w.audit && samePath(w.audit, auditDir); });
+  // (by the folder its layout gives, or its main home's own: under TOOLKIT_WORKTREE the layout is the worktree's, and the
+  // dashboard the front door starts serves the main home, which a probe from that worktree asks for, probe.mjs serviceOf)
+  const home = contract.homes().find((h) => { if (h.home && samePath(resolve(h.home, 'audit'), auditDir)) return true; const w = contract.layout(null, h.name); return w && !w.error && w.audit && samePath(w.audit, auditDir); });
   if (!home) throw new Error(`no project keeps its records in ${auditDir}`);
   const ask = (route, method) => new Promise((ok, fail) => {
     const req = http.request({ host: '127.0.0.1', port: front, path: route, method, timeout: 60000 }, (res) => {

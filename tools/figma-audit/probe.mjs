@@ -4,7 +4,8 @@
  * the order a fault hides the next, and the first that fails names the mode and what fixes it, so a draw that would
  * fail an hour in is refused in seconds, and a dropped call is never read as evidence about the file.
  *
- *   service    the project's docs service is running (it holds the bridge), or the one a run started (TOOLKIT_BRIDGE_PORT)
+ *   service    the one a run started (TOOLKIT_BRIDGE_PORT), else the project's docs service holding the file, else any
+ *              service of this checkout the file is connected to, else the project's own, started on demand (serviceOf)
  *   port       nothing else listens on its port (a console MCP holding [::1] there takes the plugin: mode 4)
  *   connected  the file's Desktop Bridge is connected to it (a file switch or another plugin dropped it: mode 1)
  *   answers    a trivial call comes back (a call that hangs with the file connected: mode 1, the plugin stalled)
@@ -28,7 +29,7 @@ import { createRequire } from 'node:module';
 import fs, { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { drawServiceFor, running, call, figmaExec } from './services.mjs';
+import { drawServiceFor, running, call, figmaExec, pick, statusOf, connectedService, ensureServiceFor } from './services.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { NS } from '../component-contract/cloud-draw.mjs';
 import { lentFile } from '../component-contract/lend.mjs';
@@ -205,8 +206,10 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // failure the bridge met is the bridge's unless it is proven the library's or the servers', and the cloud's own first
   // call (eval.mjs, `return 1`) still refuses a run the cloud cannot draw either
   const say = (check, ok, said, skipped = false, cause = 'plugin') => { out.push({ check, ok, said, ...(skipped && { skipped: true }), ...(!ok && { cause }) }); return ok; };
-  const svc = io.service();
-  if (!say('service', !!svc, svc ? `port ${svc.port}` : `no docs service running for ${label}: ${io.serviceFix || 'start it (tools/figma-audit/README.md)'}`)) return out;
+  // (a service that could not be had says why, the fix it names in place of the caller's: the dashboards service down, another checkout's)
+  let svc = null, why = null;
+  try { svc = await io.service(fileKey); } catch (e) { why = e.message; }
+  if (!say('service', !!svc, svc ? `port ${svc.port}${svc.borrowed ? `, which ${fileKey} is connected to (it serves ${svc.data})` : ''}` : `no docs service running for ${label}: ${why || io.serviceFix || 'start it (tools/figma-audit/README.md)'}`)) return out;
   const own = new Set([svc.pid, ...(io.servicePids ? io.servicePids(svc) : [])].map(String));
   const others = io.listeners(svc.port).filter((pid) => !own.has(String(pid)));
   if (!say('port', !others.length, others.length ? `mode 4: another process (${others.join(', ')}) listens on ${svc.port}, and the plugin may dial it: give the project a port no MCP holds, or stop that one with its owner's OK` : 'only the service listens')) return out;
@@ -301,15 +304,41 @@ export const freshOf = (paths, lent) => {
   const styles = [...(t.textStyles || []), ...(t.paintStyles || [])].filter((x) => x && typeof x.key === 'string' && !/^[_.]/.test(String(x.name || '')) && !held[x.key]).slice(0, 6).map((x) => [x.key, 'style']);
   return { styles, components: keysOf(paths.components, 1e4).filter(([k]) => !held[k]).slice(0, 6) };
 };
-export const world = (where, own = false, fix = null) => ({
+export const world = (where, own = false, fix = null, { borrow = true } = {}) => ({
   own,
   keys: own ? [] : keysOf((where.paths || {}).components),
   fresh: own ? null : (fileKey) => freshOf(where.paths || {}, lentFile(fileKey)),
   serviceFix: process.env.TOOLKIT_BRIDGE_PORT ? `nothing serves port ${process.env.TOOLKIT_BRIDGE_PORT}, which TOOLKIT_BRIDGE_PORT names: the run that set it has ended; unset it` : fix || `the dashboards service starts it when it is opened (http://127.0.0.1:9220/); if that page does not answer, start the service: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist`,
-  service: () => drawServiceFor(where.audit), listeners,
+  service: (fileKey) => serviceOf(where, fileKey, { borrow }), listeners,
   servicePids: (svc) => { try { return running().filter((x) => x.data && samePath(x.data, svc.data)).map((x) => x.pid); } catch { return []; } },
   status: (svc) => call(svc, '/status'), exec: (svc, f, code, t) => figmaExec(svc, f, code, t),
 });
+
+/* The service the probe checks, and the drawing after it runs its code through: the one TOOLKIT_BRIDGE_PORT names, where
+   a run set it (drawServiceFor); else the project's own (by its folder, and under TOOLKIT_WORKTREE by its main home's
+   too: the dashboards serve the main checkout's home, and a worktree's folder matched none, report ff6f737e) when it
+   holds the file; else any running service of this checkout the file is connected to, whatever folder it serves
+   (connectedService: /exec routes a call by its file, and the Desktop Bridge dials only the services running when it
+   starts), its port pinned in `env` for the rest of the run, as eval.mjs pins one it borrows; else the project's own,
+   whose `connected` check names the file to open; else, for a project with a port of its own, its dashboard started on
+   demand as eval.mjs --draw starts it (ensureServiceFor, which starts none while a service holds the file; report
+   d77b81fa: the probe failed until the person opened the dashboard). `borrow: false` (bin/audit, which reads the
+   project's records through the service it probes) keeps the project's own by its folder alone, as before. A service that
+   cannot be had throws, its message the one fix. */
+export async function serviceOf(where, fileKey, { borrow = true, env = process.env, list = running, holds = async (s) => ((await statusOf(s, { timeout: 3000 })).files || []).some((f) => f.fileKey === fileKey),
+  connected = (keys) => connectedService(keys, { list }), ensure = ensureServiceFor, homes = () => req('../snapshot/projects.cjs').homes() } = {}) {
+  if (env.TOOLKIT_BRIDGE_PORT || !borrow) return drawServiceFor(where.audit, { env, list });
+  const main = (() => { try { const h = homes().find((x) => x.name === where.label); return h && h.home ? path.join(h.home, 'audit') : null; } catch { return null; } })();
+  const folders = [where.audit, ...(main && !samePath(main, where.audit) ? [main] : [])];
+  const all = list();
+  const mine = folders.map((f) => pick(all, f)).find(Boolean) || null;
+  const pin = (s) => { if (s && !samePath(s.data, where.audit)) env.TOOLKIT_BRIDGE_PORT = String(s.port); return s; };
+  if (mine && await holds(mine).catch(() => false)) return pin(mine);
+  const near = await connected([fileKey]);
+  if (near) return pin({ ...near, borrowed: true });
+  if (mine || !where.port) return pin(mine);
+  return pin(await ensure(folders.at(-1), { fileKey, borrow: true, connected }));
+}
 
 /* The pids listening on a TCP port, by lsof; none where lsof cannot say. */
 export function listeners(port) {
