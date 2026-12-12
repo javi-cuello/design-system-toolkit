@@ -1,4 +1,4 @@
-// Adoption score — v0.8.2 · skill-standard v1.9.0
+// Adoption score — v0.8.3 · skill-standard v1.9.0
 // @ts-check
 // A widget that scores how closely a file's screens use its design system: system components, detaches, colour,
 // spacing and text styles. The scan is figma-components-audit's composed-frame check, copied in below by sync.mjs.
@@ -407,7 +407,9 @@ const FCA_FACTORY = function () {
   // On the instance itself (`root`) or a layer inside it (`inner`): "own" is the screen's to set; "hand" never is; a
   // prop type is the screen's only where the layer's componentPropertyReferences names that field (BOOLEAN visible,
   // TEXT characters, INSTANCE_SWAP mainComponent). `byHost`: the prop sets it through the instance above (the draw
-  // writes it with that instance's props, never on the layer). A field no row names is "hand" on both sides.
+  // writes it with that instance's props, never on the layer). `byRef`: the draw carries it on the layer and writes it
+  // only where the drawn layer's own reference names a prop, else lists it as a hand override, never drawn (words on a
+  // text no text prop drives: the user's ruling, 2026-12-12). A field no row names is "hand" on both sides.
   FCA.SCREEN_SETS = [
     // the tree itself, never an override
     { contract: ["kind", "parent", "order", "exposed"], figma: [], root: "own", inner: "own" },
@@ -417,14 +419,14 @@ const FCA_FACTORY = function () {
     { contract: ["modes"], figma: ["explicitVariableModes"], root: "own", inner: "own" },
     { contract: ["component"], figma: ["mainComponent"], root: "own", inner: "INSTANCE_SWAP", byHost: true },
     { contract: ["visible"], figma: ["visible"], root: "own", inner: "BOOLEAN" },
-    { contract: ["content"], figma: ["characters"], root: "hand", inner: "TEXT" },
+    { contract: ["content"], figma: ["characters"], root: "hand", inner: "TEXT", byRef: true },
     // where the instance sits and its size: the screen's, on the instance itself only
     { contract: ["width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight"], figma: ["width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "layoutSizingHorizontal", "layoutSizingVertical", "layoutGrow", "layoutAlign", "primaryAxisSizingMode", "counterAxisSizingMode", "constrainProportions"], root: "own", inner: "hand" },
     { contract: ["absolute", "position", "constraints", "rotation", "flip"], figma: ["x", "y", "layoutPositioning", "constraints", "rotation", "relativeTransform"], root: "own", inner: "hand" },
     // not how anything looks: a plugin's data, a prototype's links, a lock
     { contract: [], figma: ["pluginData", "sharedPluginData", "reactions", "locked"], root: "own", inner: "own" },
   ];
-  const PROP_FIELD = { BOOLEAN: "visible", TEXT: "characters", INSTANCE_SWAP: "mainComponent" };
+  const PROP_FIELD = FCA.PROP_FIELD = { BOOLEAN: "visible", TEXT: "characters", INSTANCE_SWAP: "mainComponent" };
   // whether a screen may set Figma's override `field` on a layer of a placed library instance (`atRoot`: the instance
   // itself), `refs` that layer's componentPropertyReferences
   FCA.screenSets = (field, atRoot, refs) => {

@@ -718,7 +718,7 @@ export async function runOffline(code, fake) {
     const res = await new Async(`const __token = 1;\n${code}`)();
     const set = fake.byId.get(res.set);
     if (!set) return { error: 'the drawing made no set' };
-    return { set: res.set, shape: drawnShape(set, fake.varNames), missing: [...(res.missing || [])].sort() };
+    return { set: res.set, shape: drawnShape(set, fake.varNames), missing: [...(res.missing || [])].sort(), ...(res.handWords && { handWords: res.handWords }) };
   } catch (e) {
     return { error: String((e && e.message) || e).split('\n')[0] };
   } finally { if (saved === undefined) delete globalThis.figma; else globalThis.figma = saved; }

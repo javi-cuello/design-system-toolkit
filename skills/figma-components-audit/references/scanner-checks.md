@@ -784,7 +784,7 @@ A `detached` finding's `by` says which test caught it (`figma` or `name`). Its `
 **What a screen may set inside a library instance** is one table, `FCA.SCREEN_SETS`, read two ways. The walk reads its Figma override fields through `FCA.screenSets(field, atRoot, refs)`. The screens draw (`tools/component-contract/to-figma.mjs` `screenContract`) reads its contract fields, drawing those and listing the rest as hand overrides.
 
 - On the placed instance itself: its props, name, visibility, size, place, constraints, rotation and modes.
-- On a layer inside it: a nested instance's props, a name and modes. Visibility, words and a nested swap count only where the layer's `componentPropertyReferences` names a prop for that field (`visible`, `characters`, `mainComponent`).
+- On a layer inside it: a nested instance's props, a name and modes. Visibility, words and a nested swap count only where the layer's `componentPropertyReferences` names a prop for that field (`visible`, `characters`, `mainComponent`). The draw refuses words no text prop drives too, reading the drawn layer's reference (`byRef`).
 - Any other field Figma lists in the instance's `overrides` is an `override`: a fill, stroke or effect, a radius, a size or padding inside it.
 - Not how anything looks, so never one: plugin data, prototype links, a lock.
 - A layer's host is the outermost library instance above it, short of a slot. A slot's content is the screen's own; an instance placed in a slot is a host of its own.

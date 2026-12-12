@@ -2239,14 +2239,18 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const unstyleOpen = (n, e) => { if (e.fillStyle === undefined && e.kind !== 'instance' && n.type !== 'INSTANCE' && 'fillStyleId' in n && typeof n.fillStyleId === 'string' && n.fillStyleId) toFill.push([n, { id: '' }, 'an open layer\'s colour style']); };
   // texts whose words carry more than one fill (colorRanges): each run painted once the words are written (rangeFills)
   const toRanges = [];
-  const override = async (n, e) => {
+  // (words a screen set by hand on a text inside a library instance that no text prop of it drives (`byRef`, the
+  // screens audit's test): never drawn, their ids listed for the comparison)
+  const handWords = [];
+  const override = async (n, e, id) => {
     // (the swap first: a layout written before it lands on the old main, then the new main's own values show through it)
     if (e.kind === 'instance' && e.component && n.type === 'INSTANCE') { await swapTo(n, e); await withProps(n, e); }
     await layoutOver(n, e, true);
     if (e.kind === 'text' && n.type === 'TEXT') {
       await paintIf(n, 'fills', e.color);
       if (Array.isArray(e.colorRanges) && e.colorRanges.length) toRanges.push([n, e]);
-      const words = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
+      let words = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
+      if (words !== null && P.screen && e.byRef && e.byRef.content) { let refs = null; try { refs = n.componentPropertyReferences; } catch (x) { refs = null; } if (!(refs && refs[e.byRef.content])) { if (n.characters !== words && id) handWords.push(id); words = null; } }
       if (words !== null && n.characters !== words && n.fontName !== figma.mixed) { if (await loadFont(n.fontName)) n.characters = words; }
       // a text style the design sets on the placed text over its main's (a cell's body text in another size): set at the
       // end with the others, only where the instance's differs; one with no key, or whose font does not load, said
@@ -2439,10 +2443,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           // (a screen's layer Figma rebuilt while it was being set (props on an instance inside it rebuild its layers, a
           // phone screen's nested cards, 2026-12-11): found again once and set again; still gone, said, the screen drawn on)
           if (P.screen) {
-            try { await override(at, e); } catch (err) {
+            try { await override(at, e, id); } catch (err) {
               if (gone() || (err && err.busy) || !/does not exist/.test(String(err && err.message))) throw err;
               lost.delete(id); const again = live(id);
-              try { if (again && again !== at) await override(again, e); else throw err; } catch (err2) { if (gone() || (err2 && err2.busy)) throw err2; missing.add(`${e.name || id} (rebuilt by Figma while it was set: ${String(err2 && err2.message || err2).split('\n')[0]})`); }
+              try { if (again && again !== at) await override(again, e, id); else throw err; } catch (err2) { if (gone() || (err2 && err2.busy)) throw err2; missing.add(`${e.name || id} (rebuilt by Figma while it was set: ${String(err2 && err2.message || err2).split('\n')[0]})`); }
             }
           } else await override(at, e);
           if (host && (variant.anatomy[host] || {}).open) { unpaintOpen(at, e); unstyleOpen(at, e); }
@@ -3249,7 +3253,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   if (screenTarget) {
     await screenInto(set, screenTarget); set.remove(); set = screenTarget;
   } else placed(set);
-  return { set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions || {}), missing: [...missing] };
+  return { set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions || {}), missing: [...missing], ...(handWords.length && { handWords: [...new Set(handWords)] }) };
 };
 
 /* Each named component's variants, as the snapshot's specs met them: an
@@ -4736,10 +4740,12 @@ export function screenContract(screen, { known = [], options = {}, keepAll = fal
   // is that instance's inner layer, never an instance of its own)
   // (what a screen may set there is the screens audit's test too, one table: figma-components-audit's probes,
   // FCA.SCREEN_SETS, its contract fields. A field only a prop may set that the contract carries on the layer is kept,
-  // the contract naming no prop: compareScreen lists a layer hidden by hand; words on a text no text prop drives are
-  // drawn, where the audit names them. A nested instance's component is set by a prop of the instance above it
-  // (byHost): one swapped by hand is never drawn, listed)
-  const { SCREEN_SETS, libraryHost } = req('../../skills/figma-components-audit/scripts/probes.js');
+  // the contract naming no prop: compareScreen lists a layer hidden by hand. Words on a text are kept with `byRef`, the
+  // reference the drawing reads on the drawn layer: no text prop drives it, the words are not drawn, listed as the
+  // original's hand override, as the audit names them (the user's ruling, 2026-12-12). A nested instance's component is
+  // set by a prop of the instance above it (byHost): one swapped by hand is never drawn, listed)
+  const { SCREEN_SETS, PROP_FIELD, libraryHost } = req('../../skills/figma-components-audit/scripts/probes.js');
+  const BY_REF = Object.fromEntries(SCREEN_SETS.filter((r) => r.byRef).flatMap((r) => r.contract.map((f) => [f, PROP_FIELD[r.inner]])));
   const libraryAt = (id) => { let host = null; for (let x = id; x && keyless[x]; x = keyless[x].parent) { const e = keyless[x]; if (x !== id && e.kind === 'slot') return host; if (e.kind === 'instance' && libraryHost(String(e.component || ''))) host = x; } return host; };
   const ROOT_KEEPS = new Set(SCREEN_SETS.filter((r) => r.root !== 'hand').flatMap((r) => r.contract));
   const INNER_KEEPS = new Set(SCREEN_SETS.filter((r) => r.inner !== 'hand' && !r.byHost).flatMap((r) => r.contract));
@@ -4750,6 +4756,8 @@ export function screenContract(screen, { known = [], options = {}, keepAll = fal
     const keeps = host === id ? ROOT_KEEPS : INNER_KEEPS, out = {}, dropped = [];
     for (const [k, v] of Object.entries(e)) if (keeps.has(k)) out[k] = v; else dropped.push(k);
     if (dropped.length) handMade[id] = dropped;
+    const byRef = host === id ? [] : Object.keys(BY_REF).filter((k) => k in out);
+    if (byRef.length) out.byRef = Object.fromEntries(byRef.map((k) => [k, BY_REF[k]]));
     return [id, out];
   }));
   // every instance's main as the screens file holds it, by name: its recorded node id (the set's for a variant), so a
@@ -5175,6 +5183,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (what it could not draw from the source library, as eval.mjs --screens reads it: one line, JSON)
     console.log(`drawn screen ${res.set} in ${(ms / 1000).toFixed(1)}s`);
     console.log(`screen missing: ${JSON.stringify(res.missing || [])}`);
+    if ((res.handWords || []).length) console.log(`screen hand words: ${JSON.stringify(res.handWords)}`);
     if (unfound.length) console.log(`lookup unfound: ${unfound.join(', ')}`);
     process.exit(0);
   }

@@ -1524,7 +1524,7 @@ export function screensAt(where, rev = null) {
 /* One screen read back against the one it was drawn from, by the one comparer (to-figma roundTrip, as the Figma leg
    compares a component): both trees read as contracts the same way (screenContract), each row a place where the drawing
    differs from the stored screen. */
-export async function compareScreen(stored, read) {
+export async function compareScreen(stored, read, { handWords = [] } = {}) {
   const { screenContract, roundTrip } = await import('./to-figma.mjs');
   // (the read back held to where the stored read stopped: a layer the store marked `cut` (its children past the walk's cap,
   // snapshot 0.133.0) keeps none of its read-back layers; a reference older than the mark is cut at its plugin's cap, 12)
@@ -1546,7 +1546,11 @@ export async function compareScreen(stored, read) {
   // (a field of a layer in a library instance the drawing left to the library (screenContract's handMade): where the
   // original differs, its change made by hand, not drawn, listed, never blocking)
   const visual = r.rows.filter((x) => !overrides.includes(x) && (() => { const i = x.at.indexOf('.'); if (i < 0) return false; const id = x.at.slice(0, i), f = x.at.slice(i + 1).split('.')[0]; return (handMade[id] || []).includes(f); })());
-  return { rows: r.rows.filter((x) => !overrides.includes(x) && !visual.includes(x)), overrides: [...overrides.map((x) => ({ at: x.at, override: 'a library layer hidden by hand: no property of its component hides it' })), ...visual.map((x) => ({ at: x.at, override: 'a visual change by hand on a library instance: no property of its component sets it, not drawn', original: x.library, library: x.drawn }))], combinations: r.combinations };
+  // (words the drawing refused, `handWords`: set by hand on a text no text prop of its component drives, the drawn
+  // layer's reference read live; listed, never a row (the user's ruling, 2026-12-12))
+  const hand = new Set(handWords || []);
+  const words = r.rows.filter((x) => !overrides.includes(x) && !visual.includes(x) && /\.content$/.test(x.at) && hand.has(x.at.slice(0, -'.content'.length)));
+  return { rows: r.rows.filter((x) => !overrides.includes(x) && !visual.includes(x) && !words.includes(x)), overrides: [...overrides.map((x) => ({ at: x.at, override: 'a library layer hidden by hand: no property of its component hides it' })), ...visual.map((x) => ({ at: x.at, override: 'a visual change by hand on a library instance: no property of its component sets it, not drawn', original: x.library, library: x.drawn })), ...words.map((x) => ({ at: x.at, override: 'words set by hand on a library text no text property of its component drives, not drawn', original: x.library, library: x.drawn }))], combinations: r.combinations };
 }
 // (why a drawing did not happen: its refusal or failure line, never the cloud's cost line after it)
 const whyNot = (out) => { const ls = out.trim().split('\n'); return ls.find((l) => /^(refused|failed|Error)\b|^\S*Error:/.test(l)) || ls.filter((l) => !/^cloud: \d+ call/.test(l)).pop() || ls.pop(); };
@@ -1639,7 +1643,8 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
       const r = run([file, '--run', '--project', label, '--into', into, ...(library ? ['--library', library] : []), '--screen', s.figmaId && !missingIds.has(s.figmaId) ? s.figmaId : 'new', ...(inPlace ? ['--in-place'] : [])]);
       const id = (/drawn screen (\S+)/.exec(r.out) || [])[1];
       let missing = []; try { missing = JSON.parse((/screen missing: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
-      if (r.ok && id) { drawn.push({ screen: s, id, missing, ms: Date.now() - t }); log(`${s.id}: drawn in ${((Date.now() - t) / 1000).toFixed(1)}s${missing.length ? `, ${missing.length} not drawn from the library` : ''}`); }
+      let handWords = []; try { handWords = JSON.parse((/screen hand words: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
+      if (r.ok && id) { drawn.push({ screen: s, id, missing, handWords, ms: Date.now() - t }); log(`${s.id}: drawn in ${((Date.now() - t) / 1000).toFixed(1)}s${missing.length ? `, ${missing.length} not drawn from the library` : ''}`); }
       else { failed.push({ screen: s.id, why: whyNot(r.out) }); log(`${s.id}: not drawn: ${whyNot(r.out)}`); }
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
@@ -1660,7 +1665,7 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
     for (const d of drawn) {
       const back = ((payload && payload.screens) || []).find((x) => x.id === d.id);
       if (!back || !back.tree) { results.push({ screen: d.screen.id, frame: d.id, unread: unreadWhy.get(d.id) || (notFound.includes(d.id) ? 'not found at a page\'s top' : 'no tree read back'), missing: d.missing }); continue; }
-      const c = await compareScreen(d.screen, back.tree);
+      const c = await compareScreen(d.screen, back.tree, { handWords: d.handWords });
       // (a binding Figma will not take on that layer, its value drawn in its place and said by the drawing: listed apart
       // as Figma's, never as the drawing's difference (a text's maxWidth))
       const refusedHere = (w) => typeof w.library === 'string' && typeof w.drawn === 'number' && [...d.missing, ...templateNotes].some((m) => m.startsWith(`${w.library} on `) && m.includes(`'s ${w.at.split('.').pop()} (`) && m.includes(`its value ${w.drawn} drawn unbound`));

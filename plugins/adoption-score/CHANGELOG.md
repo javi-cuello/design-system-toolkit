@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.3] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated (figma-components-audit 2.64.9); the score is unchanged.
+
 ## [0.8.2] - 2026-12-12
 ### Changed
 - Its copy of the components audit's probes regenerated: the composed-frame walk can also say what was changed by hand inside a placed component (figma-components-audit 2.64.8), when a caller asks; the widget does not, so the score is unchanged.

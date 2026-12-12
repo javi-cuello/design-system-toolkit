@@ -114,7 +114,8 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
 // so each is found by its place among its same-named siblings, never all as the first
 {
   const rows = { ...screen, tree: { type: 'FRAME', name: 'S', w: 200, h: 100, children: [{ type: 'INSTANCE', name: 'List', instanceOf: 'List', instanceOfKey: 'old-list', props: {}, w: 200, h: 90, children: ['one', 'two', 'three'].map((w) => text('#Row', w)) }] } };
-  const kn = { 'k-list': { name: 'List', layers: [0, 1, 2].map(() => ({ name: '#Row', type: 'TEXT', characters: 'sample' })) } };
+  // (each row's words a text prop's, as a screen may set them: words no prop drives are not drawn, the user's ruling 2026-12-12)
+  const kn = { 'k-list': { name: 'List', props: Object.fromEntries([0, 1, 2].map((i) => [`Row ${i}#1:${i}`, { type: 'TEXT', defaultValue: 'sample' }])), layers: [0, 1, 2].map((i) => ({ name: '#Row', type: 'TEXT', characters: 'sample', componentPropertyReferences: { characters: `Row ${i}#1:${i}` } })) } };
   const f = fakeFigma({ known: kn });
   const r = await runOffline(pluginCode(screenContract(rows), { variants: { List: { List: 'k-list' } } }, { screen: {} }), f);
   const got = Object.entries(r.shape || {}).filter(([k, v]) => /\/List\/#Row/.test(k) && v.type === 'TEXT').map(([, v]) => v.characters);
@@ -125,7 +126,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
 // boolean on: a top navigation's secondary button, live 2026-12-11)
 {
   const tb = { ...screen, tree: { type: 'FRAME', name: 'S', w: 200, h: 100, children: [{ type: 'INSTANCE', name: 'Bar', instanceOf: 'Bar', instanceOfKey: 'old-bar', props: {}, w: 200, h: 40, children: [text('Button', 'Go')] }] } };
-  const kn = { 'k-bar': { name: 'Bar', layers: [{ name: 'Button', type: 'TEXT', characters: 'Extra', visible: false }, { name: 'Button', type: 'TEXT', characters: 'sample' }] } };
+  const kn = { 'k-bar': { name: 'Bar', props: { 'Label#1:0': { type: 'TEXT', defaultValue: 'sample' } }, layers: [{ name: 'Button', type: 'TEXT', characters: 'Extra', visible: false }, { name: 'Button', type: 'TEXT', characters: 'sample', componentPropertyReferences: { characters: 'Label#1:0' } }] } };
   const f = fakeFigma({ known: kn });
   const r = await runOffline(pluginCode(screenContract(tb), { variants: { Bar: { Bar: 'k-bar' } } }, { screen: {} }), f);
   const got = Object.entries(r.shape || {}).filter(([k, v]) => /\/Bar\/Button/.test(k) && v.type === 'TEXT').map(([, v]) => [v.characters, v.visible !== false]);
@@ -376,6 +377,24 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const chip = (c) => Object.entries(c.anatomy).find(([, e]) => e.component === 'Chip');
   ok('the draw keeps what the audit\'s table lets a screen set, and lists the rest: one table for both', !was && chip(given) && chip(given)[1].opacity === 0.5 && chip(held) && !('opacity' in chip(held)[1]) && (held.handMade[chip(held)[0]] || []).includes('opacity'), JSON.stringify({ given: chip(given), held: chip(held), handMade: held.handMade }));
   ok('…and a template, a name hidden from publishing, is the file\'s own for both', ['_Home', '.Card', 'Pages/_Shell', 'Button', 'Nav / Item'].every((x) => FCA.libraryHost(x) === !hiddenFromPublishing(x)));
+}
+// words set by hand on a text inside a library instance: drawn only where a text prop of its component drives that text
+// (the drawn layer's reference, read live, as the screens audit reads the original's); else never drawn, listed as the
+// original's hand override (the user's ruling, 2026-12-12)
+{
+  const cardKnown = { 'k-card': { name: 'Card', props: { 'Title#1:0': { type: 'TEXT', defaultValue: 'Title' } }, layers: [
+    { name: 'Title', type: 'TEXT', characters: 'Title', componentPropertyReferences: { characters: 'Title#1:0' } }, { name: 'Note', type: 'TEXT', characters: 'Note' }] } };
+  const tree = { type: 'FRAME', name: 'S', w: 300, h: 100, layout: 'VERTICAL', children: [{ type: 'INSTANCE', name: 'Card', instanceOf: 'Card', instanceOfKey: 'old-card', props: { Title: 'Hello' }, w: 200, h: 60, children: [text('Title', 'Hello'), text('Note', 'Mine')] }] };
+  const c = screenContract({ ...screen, tree });
+  const note = Object.entries(c.anatomy).find(([k]) => /card\/note$/.test(k));
+  const f = fakeFigma({ known: cardKnown });
+  const r = await runOffline(pluginCode(c, { variants: { Card: { Card: 'k-card' } } }, { screen: {} }), f);
+  const drawnNote = Object.entries(r.shape || {}).find(([k]) => /\/Card\/Note$/.test(k)), drawnTitle = Object.entries(r.shape || {}).find(([k]) => /\/Card\/Title$/.test(k));
+  ok('words set by hand on a text no text prop drives are not drawn, and named; a prop\'s words are', !r.error && note && note[1].byRef && drawnNote && drawnNote[1].characters !== 'Mine' && drawnTitle && drawnTitle[1].characters === 'Hello' && (r.handWords || []).includes(note[0]) && (r.handWords || []).length === 1, JSON.stringify({ error: r.error, note, handWords: r.handWords, drawnNote: drawnNote && drawnNote[1].characters, keys: Object.keys(r.shape || {}), drawnTitle: drawnTitle && drawnTitle[1].characters }));
+  const { compareScreen } = await import('./eval.mjs');
+  const back = JSON.parse(JSON.stringify(tree)); back.children[0].children[1].text = 'Note';
+  const cmp = await compareScreen({ ...screen, tree }, back, { handWords: r.handWords });
+  ok('…and the comparison lists them as the original\'s hand override, never a row', !cmp.rows.some((x) => /note\.content$/.test(x.at)) && cmp.overrides.some((o) => /note\.content$/.test(o.at) && /words set by hand/.test(o.override)), JSON.stringify({ rows: cmp.rows.map((x) => x.at), overrides: cmp.overrides }));
 }
 // an icon swapped by hand inside a library instance (no prop of its component swaps it) is never drawn, and listed
 {

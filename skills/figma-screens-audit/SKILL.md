@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.4.0** — history in CHANGELOG.md.
+**Version 0.4.1** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 
@@ -87,7 +87,7 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
 - Usage is judged only for components whose description has Usage or Don't lines (the format the Component guidelines plugin reads). A library without them gets defect rows only.
 - A detached copy Figma no longer marks is not found.
 - An override set back to the component's value is still one: Figma keeps it listed (figma-fact:override-back-kept). Reset it to clear it.
-- Words on a text no text prop drives are an override here, while the screens draw still draws them.
+- Words set by hand on a text no text prop drives are an override. By the user's ruling, the screens draw refuses them too, listing each.
 - Only components placed on the screen, or put in a slot, are counted for usage. One swapped inside another instance is not.
 - It fixes nothing. Each fix is made in Figma by hand.
 

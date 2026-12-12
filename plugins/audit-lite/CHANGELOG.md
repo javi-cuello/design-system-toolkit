@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.46] - 2026-12-12
+### Changed
+- The code it shares with the components audit is regenerated: the screens table marks words for the screens draw (figma-components-audit 2.64.9); what the screens stage raises is unchanged.
+
 ## [0.25.45] - 2026-12-12
 ### Added
 - The screens stage names a change inside a placed component that none of its properties sets (`screen-override`, figma-screens-audit 0.4.0): a fill, stroke or effect, a size or padding inside it, a layer shown or hidden, words on a text, or a nested instance swapped, each by layer and field. Its own box, Changes no property allows.
