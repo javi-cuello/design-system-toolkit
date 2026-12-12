@@ -10,7 +10,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { figmaExec, figmaBatches, connectedService, ensureServiceFor, LONG_MS } from './services.mjs';
+import { figmaExec, figmaBatches, connectedService, ensureServiceFor, LONG_MS, letGo } from './services.mjs';
+import { freePort } from '../shared/free-port.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -140,6 +141,25 @@ try {
     ok('a tool that only runs code in the file borrows the connected service, and starts none', got && got.port === 9301 && got.borrowed && !front.asked.some((u) => u.startsWith('/start')), `${got && got.message || JSON.stringify(got)} asked ${front.asked}`);
     ok('…saying why', said.length === 1 && /would not dial/.test(said[0]), JSON.stringify(said));
     front.server.close();
+  }
+  // 6. a borrowed dashboard started on demand is kept alive while the run lives: a gap between its calls longer than
+  // its idle wait (IDLE_MS, here 1.5 s) no longer stops it under the run's pinned port
+  {
+    const port = await freePort(), data = path.join(dir, 'idle', 'audit');
+    fs.mkdirSync(data, { recursive: true }); fs.mkdirSync(path.join(dir, 'idle', 'projects'));
+    const real = spawn(process.execPath, [SERVER, '--data', data, '--port', String(port), '--key-file', path.join(dir, 'no-key'), '--openai-key-file', path.join(dir, 'no-key'), '--idle-exit', '1500'],
+      { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FIGMA_TOKEN: '', FIGMA_TOKEN_FILE: path.join(dir, 'no-figma-token'), ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', FIGMA_AUDIT_TEST_PORT: '1', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'idle', 'projects') } });
+    let log = ''; real.stdout.on('data', (c) => { log += c; }); real.stderr.on('data', (c) => { log += c; });
+    try {
+      for (let i = 0; i < 200 && !/figma audit\s+http/.test(log) && real.exitCode === null; i++) await wait(100);
+      const svc = { pid: real.pid, port: String(port), data, server: SERVER, onDemand: true };
+      const got = await connectedService(['F'], { list: () => [svc], status: async () => ({ files: [{ fileKey: 'F' }] }), alive: 400 });
+      await wait(4000);
+      ok('a borrowed on-demand dashboard outlives a gap between calls longer than its idle wait', got === svc && real.exitCode === null, `exit ${real.exitCode}\n${log.slice(-300)}`);
+      letGo(svc);
+      for (let i = 0; i < 60 && real.exitCode === null; i++) await wait(100);
+      ok('…and, let go at the run\'s end, stops once idle as ever', real.exitCode !== null, log.slice(-300));
+    } finally { if (real.exitCode === null) real.kill(); }
   }
   console.log(`test-services: ${n} passed`);
 } finally {

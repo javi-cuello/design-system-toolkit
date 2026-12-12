@@ -2379,7 +2379,8 @@ export async function runAll(projects, legs, { run, say, jobs = 4, now = () => n
    never dials one started after it), else one started for the run (startService). → { port, stop, borrowed } */
 export async function serviceForDraw(keys, { connected, start }) {
   const near = await connected(keys);
-  if (near) return { port: near.port, stop: async () => {}, borrowed: true };
+  // (a dashboard started on demand, kept alive while the run lives by connectedService, let go at its end)
+  if (near) return { port: near.port, stop: async () => { if (near.onDemand) (await import('../figma-audit/services.mjs')).letGo(near); }, borrowed: true };
   return start();
 }
 

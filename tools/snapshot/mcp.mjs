@@ -921,7 +921,8 @@ export async function serviceForRun({ find, ours = () => true, connected = async
   if (found && !other) return { svc: found, stop: async () => {} };
   // else a running one the file is already connected to (connectedService), before one the plugin would not dial
   const near = await connected();
-  if (near) { if (other) say(null, other, near); return { svc: near, stop: async () => {} }; }
+  // (a dashboard started on demand, kept alive while the run lives by connectedService, let go at its end)
+  if (near) { if (other) say(null, other, near); return { svc: near, stop: async () => { if (near.onDemand) (await import('../figma-audit/services.mjs')).letGo(near); } }; }
   let started;
   try { started = await start(); } catch (e) { throw new Error(`no docs service for the library, and none could be started for the run: ${e.message}`); }
   const svc = { port: started.port, data: started.data };

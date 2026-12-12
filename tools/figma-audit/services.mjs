@@ -162,15 +162,31 @@ export function drawServiceFor(auditDir, { env = process.env, list = running } =
    folder reaches them. A run's own (--transient) is never borrowed, and one that does not answer /status in 3 s is
    passed over. A dashboard started on demand is borrowed after every always-on one: it stops once idle (ten minutes,
    dashboards.mjs IDLE_MS, the clock moved on by every call a run makes), but passed over it had a run start a service
-   the open plugin never dialled, and the plugin reopened again and again (2026-12-12). */
-export async function connectedService(fileKeys, { list = running, status = (s) => statusOf(s, { timeout: 3000 }) } = {}) {
+   the open plugin never dialled, and the plugin reopened again and again (2026-12-12). One borrowed so is kept alive
+   while this process lives (keepAlive), since a run's draws can sit further apart than its idle wait, with the run's
+   port still pinned to it (TOOLKIT_BRIDGE_PORT). */
+export async function connectedService(fileKeys, { list = running, status = (s) => statusOf(s, { timeout: 3000 }), alive = 60000 } = {}) {
   // (never a test's own service either: it ends with its test)
   // asked all at once, so a hung one costs its 3 s once; the first in list order holding every file, always-on first
   const mine = list().filter((x) => x.port && x.data && !x.transient && !x.test && x.server && samePath(x.server, SERVER));
   const held = await Promise.all(mine.map(async (s) => { try { return ((await status(s)).files || []).map((f) => f.fileKey); } catch { return []; } }));
   const holding = mine.filter((s, i) => fileKeys.every((k) => held[i].includes(k)));
-  return holding.find((s) => !s.onDemand) || holding[0] || null;
+  const got = holding.find((s) => !s.onDemand) || holding[0] || null;
+  if (got && got.onDemand) keepAlive(got, { every: alive });
+  return got;
 }
+/* A dashboard started on demand, borrowed by a run, asked /alive every `every` ms (each ask moves its idle clock on)
+   until letGo or this process ends (the timer never keeps the process alive): a run's draws, each its own process,
+   can sit further apart than its ten idle minutes. */
+const keepers = new Map();
+export function keepAlive(svc, { every = 60000 } = {}) {
+  const k = String(svc.port);
+  if (keepers.has(k)) return;
+  const t = setInterval(() => { request(svc, '/alive', undefined, { timeout: 3000 }).catch(() => { /* asked again next time */ }); }, every);
+  t.unref();
+  keepers.set(k, t);
+}
+export function letGo(svc) { const k = String(svc && svc.port); clearInterval(keepers.get(k)); keepers.delete(k); }
 
 /* A route of a service called with JSON (GET without a body): its answer, or the `error` it carries thrown, with the
    `hint` beside it on the same line (a file to reopen), since a caller prints the message and nothing else. */
