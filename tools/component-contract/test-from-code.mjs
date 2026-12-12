@@ -2105,6 +2105,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const pinnedEnd = centredEdges({ x: 2, y: 0, end: 4 }, { horizontal: 'center', vertical: 'min' }, { x: 2, y: 0, end: 6, bottom: 3 });
   // covers from-code: constraint-center
   ok('a centred part keeps its far edges as measured; a far edge the CSS says stays; a part pinned to an edge gains none', at.end === 7.7 && at.bottom === 10.25 && pinnedEnd.end === 4 && pinnedEnd.bottom === undefined);
+  // and a part scaled with its parent, whose far edges derive.cjs writes where that parent states no number: as measured,
+  // never followed from a size (a ripple 56 wide at 18.66 in a 56 state layer, its end -18.66)
+  const scaled = centredEdges({ x: 18.66, y: -36 }, { horizontal: 'scale', vertical: 'scale' }, { x: 18.66, y: -36, end: -18.66, bottom: -36 });
+  // covers from-code: constraint-scale
+  ok('a scaled part keeps its far edges as measured', scaled.end === -18.66 && scaled.bottom === -36, scaled);
 }
 // the reading reads every combination of five props or more the design draws, as the round trip compares them all: a library's
 // square extra-small icon button needs five props off default, and was only predicted from the layers, wrongly

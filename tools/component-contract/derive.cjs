@@ -625,13 +625,19 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
       // parent's end and bottom, as CSS's right and bottom say it; stretched, its size is its parent's less both
       // offsets, never a number measured at one label's width; centred, both edges say how far its centre stands from
       // the parent's, (x - end) / 2, which no size code gives either box changes (an icon 0.3 off the middle of a box that fills)
+      // scaled with it, both edges say the parent's size it was drawn at, x + w + end, whose share Figma keeps (help.figma.com
+      // 360039957734: Scale, a percentage of the frame), which code writes where the parent states no number (a state
+      // layer that fills, a ripple in it): only on an axis the parent's sizing says HUG or FILL (on one it is fixed on, its
+      // number already says it, an icon's glyph; with no sizing recorded, or the parent turned a quarter, whose sizing words
+      // name its parent's axes, nothing is written)
       // (in the frame its point is stated in: a group's child's is the frame holding the group, framesAbove)
       const frame = up && up.type === 'GROUP' ? framesAbove(byKey, segs)[0] : up;
       if (e.absolute && e.constraints && frame && frame.w != null && node.w != null) {
         const at = (v) => +v.toFixed(6);
         for (const [axis, far, from, size, own] of [['horizontal', 'end', 'x', 'width', 'w'], ['vertical', 'bottom', 'y', 'height', 'h']]) {
           const c = e.constraints[axis];
-          if (c !== 'stretch' && c !== 'max' && c !== 'center') continue;
+          const unfixed = c === 'scale' && !QUARTER(frame.rotation) && /^(HUG|FILL)$/.test(String(frame.sizing || '').split('/')[axis === 'horizontal' ? 0 : 1] || '');
+          if (c !== 'stretch' && c !== 'max' && c !== 'center' && !unfixed) continue;
           e.absolute[far] = at(frame[own] - e.absolute[from] - node[own]);
           // (turned a quarter, it keeps both sides: the side it stretches along is its own other one, which no far
           // edge here gives back, and the one dropped was its thickness: a vertical slider's row of stops, 354 by 4

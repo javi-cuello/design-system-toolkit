@@ -1712,6 +1712,16 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const markRule = ruleAt(ns, /\.ds-pin__mark$/);
   ok('a layer\'s place inside a placed component is never unset by a record that leaves it out', markRule.background === 'var(--c-strong)' && !Object.keys(markRule).some((k) => /^(position|inset)/.test(k)));
   ok('a graphic directly under a placed component takes its override', has(sheet, /\.ds-bar > \.ds-bar__row > \.ds-row__line$/, { 'background': 'var(--c-strong)' }));
+  // a layer scaled inside a placed component whose root hugs (a list item's overlay, 0,0 and as big as the item): the host
+  // restating it at its drawn size is that share, the component's own, never a length that pins it (a dialog's list items
+  // each 312 by 57, written 19.5rem, read back as no scale at all)
+  const item = { contract: 1, component: 'Item', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'hug', height: 'hug' },
+    overlay: { kind: 'graphic', parent: 'root', background: 'C/soft', width: 360, height: 88, position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [] };
+  const list = { contract: 1, component: 'List', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 } }, item: { kind: 'instance', parent: 'root', component: 'Item', with: {}, width: 'fill', height: 'hug' },
+    'item/overlay': { kind: 'graphic', parent: 'item', background: 'C/soft', width: 312, height: 57, position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [] };
+  const ls = toCss(list, 'list', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (x) => (x === 'Item' ? item : null) }), over = ruleAt(ls, /\.ds-item__overlay$/) || {};
+  // covers to-code: constraint-scale
+  ok('a layer scaled inside a placed component, restated at its drawn size, is its share there: no length written over it', !/19\.5rem|3\.5625rem/.test(ls) && !/^[\d.]+rem$/.test(over['inline-size'] || ''), ls);
 }
 // an override set on a placed instance itself (a fill on a library's toggle item, per state) is written on the instance,
 // against its component's root at its props; where a variant drops it, the component's own value there; a nested
@@ -1809,6 +1819,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const wrapped = hug(false); wrapped.anatomy.root.layout.wrap = true;
   const [w] = rule(wrapped);
   ok('…never in one that wraps, whose lines, not one, set its size', w['block-size'] !== '87.5%' && w['inset-block-start'] !== '12.5%', w);
+}
+// a part scaled in a parent that fills, which states no number: a share of the size its own far edges give (derive.cjs
+// writes them there: a tab's ripple 56 by 120 at 18.66, -36 in a 56 by 48 state layer), never its static place unread
+{
+  const tab = { contract: 1, component: 'Tab', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'hug', height: 48 },
+    layer: { kind: 'container', parent: 'root', layout: { direction: 'column', gap: 0 }, width: 'fill', height: 'fill', order: 0 },
+    'layer/ripple': { kind: 'graphic', parent: 'layer', background: 'C/strong', width: 56, height: 120, position: 'absolute', absolute: { x: 18.664063, y: -36, end: -18.664063, bottom: -36 }, constraints: { horizontal: 'scale', vertical: 'scale' }, order: 0 } }, variants: [] };
+  const css = toCss(tab, 'tab', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }), r = ruleAt(css, /\.ds-tab__ripple$/);
+  // covers to-code: constraint-scale
+  ok('a part scaled in a parent that fills is a share of the size its own far edges give it',
+    r['inset-inline-start'] === '33.328684%' && r['inline-size'] === '100%' && r['inset-block-start'] === '-75%' && r['block-size'] === '250%' && !/is no number/.test(css), r);
 }
 // and a part centred in such a parent keeps its centre's distance from that parent's, as with a parent of a number's size
 {
@@ -1967,6 +1988,16 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // covers to-code: constraint-scale
   ok('a scaled glyph with its point inside a 16 frame is written as shares: 6.25% in, 87.5% wide and high',
     at('position') === 'absolute' && at('inset-inline-start') === '6.25%' && at('inset-block-start') === '6.25%' && at('inline-size') === '87.5%' && at('block-size') === '87.5%');
+  // (with a parent box of no number, a placed component's own part restyled inside an instance (ownOverride): the parent's
+  // size its own far edges give, x + w + end, which derive.cjs writes where the parent hugs or fills, inside the border
+  // the box says; with no far edges, or no box given (its border unknown), unread)
+  const own = (absolute, box) => { const r = declarations({ kind: 'instance', width: 312, height: 57, absolute, constraints: { horizontal: 'scale', vertical: 'scale' } }, { box }, { token: (t) => `var(--${t})` }); return [Object.fromEntries(r.decls.map(([p, v]) => [p, v])), r.unread.join()]; };
+  const noNumber = { width: null, height: null, border: { start: 0, end: 0, top: 0, bottom: 0 } };
+  const [edged, edgedU] = own({ x: 0, y: 0, end: 0, bottom: 0 }, noNumber), [bare, bareU] = own({ x: 0, y: 0 }, noNumber), [unboxed, unboxedU] = own({ x: 0, y: 0, end: 0, bottom: 0 }, null);
+  // covers to-code: constraint-scale
+  ok('…in a parent of no number, a scaled part is a share of the size its own far edges give; with none, or no box given, said unread',
+    edged['inset-inline-start'] === '0%' && edged['inline-size'] === '100%' && edged['block-size'] === '100%' && !/is no number/.test(edgedU)
+    && bare['inline-size'] !== '100%' && /is no number/.test(bareU) && unboxed['inline-size'] !== '100%' && /is no number/.test(unboxedU), [edged, edgedU, bare, bareU, unboxed, unboxedU]);
   // (in a parent whose inside stroke is a CSS border, 2 all round: CSS takes the percentage of the 12 inside it, and the
   // offset from inside it, Figma's 2 from the outer edge; through toCss, as the sheet reads the parent)
   const c = { component: 'Badge', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 16, height: 16, border: { color: 'C/line', width: 2, align: 'inside', inLayout: true } },

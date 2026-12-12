@@ -578,11 +578,13 @@ export function insidePlaced(raw, id, marks = new Set()) {
 
 /* A placed part's point with, on an axis code centres it, its far edge as measured (`inset`: its x, y, end and bottom in
    its parent), as derive.cjs writes a centred part's: (x - end) / 2 is its centre's distance from the parent's. A far edge
-   already said stays. Tested by test-from-code.mjs. */
+   already said stays. And on an axis code scales it with its parent (a share), its far edge as measured too, as derive.cjs
+   writes a scaled part's where the parent states no number: x + w + end is the parent's size it is a share of.
+   Tested by test-from-code.mjs. */
 export function centredEdges(at, constraints, inset) {
-  const out = { ...at };
-  if (constraints.horizontal === 'center' && out.end == null && inset.end != null) out.end = inset.end;
-  if (constraints.vertical === 'center' && out.bottom == null && inset.bottom != null) out.bottom = inset.bottom;
+  const out = { ...at }, far = (c) => c === 'center' || c === 'scale';
+  if (far(constraints.horizontal) && out.end == null && inset.end != null) out.end = inset.end;
+  if (far(constraints.vertical) && out.bottom == null && inset.bottom != null) out.bottom = inset.bottom;
   return out;
 }
 

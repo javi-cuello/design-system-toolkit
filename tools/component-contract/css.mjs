@@ -379,7 +379,10 @@ export function declarations(e, { vector = false, root = false, holds = false, r
         // (of the parent's padding box, as CSS takes a percentage: its border, where its stroke is one, taken off the
         // whole and the offset, Figma's both from the outer edge)
         const bd = (box && box.border) || {}, side = (x) => (x in bd ? bd[x] : 0), [b0, b1] = k === 'width' ? [side('start'), side('end')] : [side('top'), side('bottom')];
-        const whole = box && typeof box[k] === 'number' && typeof b0 === 'number' && typeof b1 === 'number' ? box[k] - b0 - b1 : null, own = e[k];
+        // (where the parent states no number, the size its own far edges give, x + w + end, as derive.cjs writes them for a
+        // part scaled in such a parent; only where the caller gave the parent's box, its border known: none given, unread)
+        const outer = !box ? null : typeof box[k] === 'number' ? box[k] : box.border && typeof o === 'number' && typeof f === 'number' && typeof e[k] === 'number' ? o + e[k] + f : null;
+        const whole = typeof outer === 'number' && typeof b0 === 'number' && typeof b1 === 'number' ? outer - b0 - b1 : null, own = e[k];
         if (shareable(whole, o, own)) {
           const at = share(o - b0, whole), of = share(own, whole);
           put(near, at);

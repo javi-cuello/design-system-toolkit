@@ -119,7 +119,9 @@ function atRead(x) {
    differently, the constraints row is the difference and that axis's offsets are not repeated. Tested by
    test-to-figma.mjs. */
 // (`design`: x is a design's, on Figma's pixel grid: centreOffset)
-function pinned(x, other, design) {
+// (`oneSided`, a set the far edges a scaled part states on one side only are added to, as `<part>.absolute.<edge>`: counted
+// in notCompared by the caller, never dropped in silence)
+function pinned(x, other, design, oneSided = null) {
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) {
     if (!e || !e.absolute || !e.constraints) continue;
@@ -128,6 +130,18 @@ function pinned(x, other, design) {
       if (theirs[ax] !== to) { delete at[near]; delete at[far]; }
       else if (to === 'max') delete at[near];
       else if (to === 'min') delete at[far];
+      // scaled, its far edge is the parent's size it is a share of, said where that parent states no number (derive.cjs)
+      // and read as measured (from-code centredEdges): compared where both sides say it; one side saying none leaves its
+      // point and size to compare
+      else if (to === 'scale' && !(typeof at[far] === 'number' && typeof ((other[id] || {}).absolute || {})[far] === 'number')) {
+        // (unless the side that states none gives it by its own numbers, its parent's size less its point and size: a
+        // parent fixed on that axis, as derive.cjs writes no far edge there, so nothing there is unstated)
+        const mineSaid = typeof at[far] === 'number', theirsE = other[id] || {}, theirsAt = theirsE.absolute || {};
+        const [lackE, lackAt, lackUp] = mineSaid ? [theirsE, theirsAt, other[theirsE.parent] || {}] : [e, e.absolute, up];
+        const given = [lackUp[size], lackAt[near], lackE[size]].every((v) => typeof v === 'number');
+        if (oneSided && mineSaid !== (typeof theirsAt[far] === 'number') && !given) oneSided.add(`${id}.absolute.${far}`);
+        delete at[far];
+      }
       else if (to === 'center' && (up[size] === 'hug' || up[size] === undefined)) { delete at[near]; delete at[far]; }
       // centred, what the constraint keeps is its centre's distance from the parent's, (near - far) / 2, where both sides
       // say both edges (derive writes them, from-code reads them): x alone moves with any width either box renders at;
@@ -530,7 +544,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const design = library.code?.from !== 'code';
   // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
   // never compared, never silent)
-  const runsUnread = new Set(), gridUnread = new Set(), uncarriedMemo = new Map(), runsLibrary = library;
+  const runsUnread = new Set(), gridUnread = new Set(), farOnce = new Set(), uncarriedMemo = new Map(), runsLibrary = library;
   const uncarried = (id) => { if (!uncarriedMemo.has(id)) uncarriedMemo.set(id, runsUncarried(runsLibrary, id, ringSettings || undefined)); return uncarriedMemo.get(id); };
   // (the library's settings, which name its focus state: as given, else those the library or the pointer's contract carries)
   const ringSettings = settings ?? [library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean);
@@ -801,7 +815,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (a centred offset on Figma's pixel grid is the design's on either side: a drawing is read back from Figma too, and
       // an odd room put at 134 and 133 reads one pixel apart there as in the library, never half a pixel off the middle;
       // only code's reading (`layoutUnit`, or marked code) lays out on no such grid)
-      return [unswapped(pinned(ranked(ra, rb), rb, design), rb), unswapped(pinned(ranked(rb, ra), ra, !layoutUnit && drawn.code?.from !== 'code'), ra)];
+      return [unswapped(pinned(ranked(ra, rb), rb, design, farOnce), rb), unswapped(pinned(ranked(rb, ra), ra, !layoutUnit && drawn.code?.from !== 'code', farOnce), ra)];
     };
     diff(...sidesOf(A, listedWholeAt[i], { ...defaults, ...c }), '');
   }
@@ -818,6 +832,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
   if (runsUnread.size) notCompared.push(`colour runs code draws in one colour (a prop's words, or words a variant or state changes): ${runsUnread.size}`);
   if (gridUnread.size) notCompared.push(`grid direction, tracks and cells not read from code: ${gridUnread.size}`);
+  if (farOnce.size) notCompared.push(`a scaled part's far edge stated on one side only (the parent's size it is a share of, which derive.cjs writes where that parent hugs or fills): ${farOnce.size}`);
   for (const [name, q] of ls) {
     const d = ds.get(name);
     if (!d) continue;

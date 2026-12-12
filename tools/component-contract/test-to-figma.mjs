@@ -1882,6 +1882,25 @@ delete globalThis.figma;
   { const placed = (rootW, cons, at) => ({ component: 'Spin', props: {}, anatomy: { root: { kind: 'container', width: rootW, layout: { direction: 'row' } }, dot: { kind: 'container', parent: 'root', order: 0, constraints: cons, absolute: at } }, variants: [] });
     const mid = { horizontal: 'center', vertical: 'center' };
     ok('a part centred in a parent that hugs has no offset to compare', roundTrip(placed('hug', mid, { x: 21, y: 4 }), placed('hug', mid, { x: 20.14, y: 4.5 })).rows.length === 0);
+    // scaled with a parent that states no number: its far edges, which derive.cjs writes there and from-code reads as
+    // measured, compared where both sides say them (the parent's size it is a share of); a side that says none, as derive
+    // writes none where the parent is fixed, leaves the point and size alone to compare, never a row of a far edge
+    { const sc = { horizontal: 'scale', vertical: 'scale' }, rows = (a, b) => roundTrip(placed('fill', sc, a), placed('fill', sc, b)).rows.map((r) => r.at).sort();
+      // covers to-figma: constraint-scale
+      ok('a part scaled with its parent compares its far edges where both sides say them, and only its point where one does not',
+        JSON.stringify(rows({ x: 18.66, y: -36, end: -18.66, bottom: -36 }, { x: 18.66, y: -36, end: -10, bottom: -36 })) === '["dot.absolute.end"]'
+        && rows({ x: 18.66, y: -36 }, { x: 18.66, y: -36, end: -18.66, bottom: -36 }).length === 0
+        && JSON.stringify(rows({ x: 18.66, y: -36 }, { x: 0.13, y: -36, end: -18.66, bottom: -36 })) === '["dot.absolute.x"]');
+      // (a far edge one side alone states is said, counted in notCompared, never dropped in silence)
+      const said = (a, b) => roundTrip(placed('fill', sc, a), placed('fill', sc, b)).notCompared || [];
+      ok('…a far edge only one side states is counted in notCompared, by part and edge; both or neither stating it, nothing',
+        said({ x: 18.66, y: -36 }, { x: 18.66, y: -36, end: -18.66, bottom: -36 }).some((l) => /far edge stated on one side only.*: 2$/.test(l))
+        && said({ x: 18.66, y: -36, end: -18.66 }, { x: 18.66, y: -36 }).some((l) => /: 1$/.test(l) && /far edge/.test(l))
+        && !said({ x: 18.66, y: -36, end: -18.66, bottom: -36 }, { x: 18.66, y: -36, end: -18.66, bottom: -36 }).some((l) => /far edge/.test(l))
+        && !said({ x: 18.66, y: -36 }, { x: 18.66, y: -36 }).some((l) => /far edge/.test(l))
+        && !(roundTrip(sizedAt(56, 48, { x: 18.66, y: -36 }), sizedAt(56, 48, { x: 18.66, y: -36, end: -18.66, bottom: -36 })).notCompared || []).some((l) => /far edge/.test(l)));
+      // (…where the side stating none gives it by its own numbers, a parent of a fixed size, its point and its size: nothing unstated)
+      function sizedAt(w, h, at) { const c = placed(w, sc, at); c.anatomy.root.height = h; Object.assign(c.anatomy.dot, { width: 56, height: 120 }); return c; } }
     { const rows = (a, b, o = {}) => roundTrip(placed('fill', mid, a), placed('fill', mid, b), o).rows.map((r) => r.at);
       ok('a part centred in a parent that fills is compared by its centre\'s offset where both sides say both edges, and by the room about it (its parent less itself): another offset at the same room is one row, the same offset in more room another (a 24 icon in a state layer 40 tall in Figma, 44 in code)',
         JSON.stringify(rows({ x: 40, y: 4, end: 40, bottom: 4 }, { x: 40, y: 4, end: 30, bottom: 4 })) === '["dot.absolute.xFromCentre","dot.absolute.xRoom"]'

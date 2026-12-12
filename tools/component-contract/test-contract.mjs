@@ -405,6 +405,16 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Icon', type: 'RECTANGLE', x: 8.3, y: 7.75, w: 24, h: 24, sizing: 'FIXED/FIXED', absolute: true, constraints: 'CENTER/CENTER' }] }] }).anatomy;
   // covers derive: constraint-center
   ok('a part centred in its parent is its offsets from both edges, and keeps its size', JSON.stringify(centred.icon.absolute) === '{"x":8.3,"y":7.75,"end":7.7,"bottom":8.25}' && centred.icon.width === 24 && centred.icon.height === 24);
+  // a part scaled with a parent whose size the contract states as no number (a tab's state layer that fills, a ripple
+  // 56 by 120 at 18.66, -36 in it, 56 by 48): its far edges too, so the share Figma keeps of the parent's drawn size,
+  // x / (x + w + end), is said by the walk's numbers alone (help.figma.com 360039957734: Scale, a percentage of the frame)
+  const tab = (sizing) => derive({ name: 'Tab', id: '1:1', props: {}, variants: [{ name: 'Tab', type: 'COMPONENT', w: 56, h: 48, ...(sizing && { sizing }), children: [
+    { name: 'Ripple', type: 'ELLIPSE', x: 18.664063, y: -36, w: 56, h: 120, sizing: 'FIXED/FIXED', absolute: true, constraints: 'SCALE/SCALE' }] }] }).anatomy.ripple;
+  const scaled = tab('HUG/FILL'), fixedTall = tab('HUG/FIXED'), unsaid = tab(null);
+  // covers derive: constraint-scale
+  ok('a part scaled with a parent that hugs or fills is its offsets from both edges there, and keeps its size; on an axis the parent is fixed on, or with no sizing recorded, its point alone',
+    JSON.stringify(scaled.absolute) === '{"x":18.664063,"y":-36,"end":-18.664063,"bottom":-36}' && scaled.width === 56 && scaled.height === 120
+    && JSON.stringify(fixedTall.absolute) === '{"x":18.664063,"y":-36,"end":-18.664063}' && JSON.stringify(unsaid.absolute) === '{"x":18.664063,"y":-36}', [scaled, fixedTall, unsaid]);
   // covers derive: vector-shape
   ok('a vector keeps its paths, Figma\'s own, and not their digest', JSON.stringify(A1['free/line'].paths) === '[{"windingRule":"NONE","data":"M 0 0 L 8 0"}]' && !('outline' in A1['free/line']));
   // a path that says nothing beyond the layer's box is no shape: a line along a box of no height (or width), which the
