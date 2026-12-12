@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, entryOf, selectorOf } from './to-code.mjs';
+import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, entryOf, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -22,6 +22,9 @@ process.on('exit', () => fs.rmSync(STAND_IN, { recursive: true, force: true }));
 process.env.TOOLKIT_PROJECTS_ROOT = STAND_IN;
 
 let n = 0;
+// (a fixture under its library's settings: the house's, with what that library says beside, recorded as officials records
+// a library it reads; a convention unsaid is never taken by a name)
+const under = (c, extra = {}) => createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, { ...HOUSE, ...extra });
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
 /* A sheet as the browser reads it: one entry per selector of each rule (a comma group split where not inside brackets), with its
    declarations by property (the last of a property winning), the at-rule it sits in (`at`: a @media or @supports, never the
@@ -101,12 +104,16 @@ const setsValue = (css, value) => sheetRules(css).some((r) => Object.values(r.d)
 { const sheet = '.b { x: 1 }';
   ok('has() holds a RegExp value to a property the rule declares: one matching the empty string does not pass a missing property', has(sheet, '.b', { x: /1/ }) && !has(sheet, '.b', { missing: /.*/ }) && !has(sheet, '.b', { missing: /^$/ })) }
 
-/* A button by its name, however written; never a radio, a group of buttons, or one that holds a button. */
+/* A name that reads as a button, however written; never a radio, a group of buttons, or one that holds a button: only
+   ever the reason to name the setting (unsaidSettings), never an element drawn (the person's rule, 2026-12-11). */
 const buttons = ['Button', 'Icon button', 'IconButton', 'Button_Primary', 'Close button', 'Compact button'];
 const boxes = ['Radio Button/Item', 'Radio button', 'Button Groups', 'Button group', 'Button bar', 'Button Toolbar', 'Segmented button', 'Split button', 'Nav item'];
-ok('a button is read from its name in any spelling, and a radio, a group or a bar of buttons is not one', buttons.every((x) => controlOf(x) === 'button') && boxes.every((x) => controlOf(x) === null) && controlOf('Card button', ['Button']) === null);
+const bare = (component, placed = []) => ({ component, props: {}, anatomy: { root: { kind: 'container' }, ...Object.fromEntries(placed.map((x, i) => [`p${i}`, { kind: 'instance', component: x, parent: 'root' }])) }, variants: [] });
+ok('a name reads as a button in any spelling, and a radio, a group or a bar of buttons does not; a bare name is no element',
+  buttons.every((x) => buttonByName(bare(x))) && boxes.every((x) => !buttonByName(bare(x))) && !buttonByName(bare('Card button', ['Button'])) && buttons.every((x) => controlOf(under(bare(x))) === null));
 { // the conventions a contract is read under are its library's (components.elements, variants.textEntry,
-  // variants.checkedAxis), recorded where it is read; unsaid, today's rule by name, a guess said; unrecorded, the house's, said
+  // variants.checkedAxis), recorded where it is read; unsaid, none, the setting named (unsaidSettings), never a name
+  // taken; unrecorded, the house's, said
   const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
   // (as officials(where).of records a library it reads: each contract under its folder's settings)
   const record = (lib, at) => { for (const c of Object.values(lib)) P.recordSettings(c, at(c.folder)); };
@@ -119,21 +126,29 @@ ok('a button is read from its name in any spelling, and a radio, a group or a ba
   try {
     const lib = { a: { ...field('Hint field'), folder: 'a' }, b: { ...tick('Tick'), folder: 'b' }, c: { ...tick('Press me'), folder: 'c' }, d: { ...tick('Big button'), folder: 'd' } };
     record(lib, () => own);
-    ok("a library's text entry, checked state and element are read from its settings, whatever their names",
-      entryOf(lib.a) && entryOf(lib.a).placeholder === 'hint' && /:checked/.test(condition(lib.b, n, 'isSelected', true, own)) && controlOf(lib.c) === 'button' && controlOf(lib.d) === null);
-    ok("a text entry's sample is the value text's own default, else `Value`: one owner",
-      entrySample(lib.a) === 'Value' && entrySample({ ...lib.a, props: { ...lib.a.props, inputText: { ...lib.a.props.inputText, default: 'Ada' } } }) === 'Ada');
+    ok("a library's text entry, checked state and element are read from its settings, whatever their names, and none is said unsaid",
+      entryOf(lib.a) && entryOf(lib.a).placeholder === 'hint' && /:checked/.test(condition(lib.b, n, 'isSelected', true, own)) && controlOf(lib.c) === 'button' && controlOf(lib.d) === null && Object.values(lib).every((c) => !unsaidSettings(c).length));
+    const worded = { ...lib.a, variants: [{ ...lib.a.variants[0], add: { val: { kind: 'text', parent: 'box', content: 'Ada Lovelace' } } }] };
+    P.recordSettings(worded, own);
+    ok("a text entry's sample is the value text's own default, else the words the design draws in it, else refused: never `Value`",
+      entrySample({ ...lib.a, props: { ...lib.a.props, inputText: { ...lib.a.props.inputText, default: 'Ada' } } }) === 'Ada' && entrySample(worded) === 'Ada Lovelace' && /no sample of a value/.test((() => { try { entrySample(lib.a); return ''; } catch (e) { return e.message; } })()));
     ok('…and nothing is guessed there', !said.some((x) => /guess/.test(x)), said);
-    // the same names under the house's rule, recorded so: no text entry, no checked state, no element; a Button by name, said
-    const house = { e: { ...field('Hint field'), folder: 'e' }, f: { ...tick('Tick'), folder: 'f' } };
-    record(house, () => HOUSE);
-    ok("unsaid, today's rule by name: these names miss it", entryOf(house.e) === null && !/:checked/.test(condition(house.f, n, 'isSelected', true)) && controlOf({ ...tick('Press me'), folder: 'g' }) === null);
-    controlOf('Odd button'); controlOf('Odd button');
-    ok('…and a name it does take is said as a guess, once', said.filter((x) => /guess: Odd button is drawn in a <button>, by its name; audit-settings components.elements/.test(x)).length === 1, said);
+    // the house names none of these: no text entry, no checked state, no element, whatever the names; each setting the
+    // names would have read named as unsaid, and nothing said as a guess
+    const rec = (c, f) => P.recordSettings({ ...c, folder: f }, HOUSE);
+    const house = { e: rec(field('Hint field'), 'e'), f: rec(tick('Tick'), 'f'), g: rec(tick('Press me'), 'g'),
+      sel: rec({ ...tick('Odd button'), props: { selected: { type: 'boolean', default: false, figma: 'Selected' } } }, 'sel'),
+      entry: rec({ ...field('Search'), props: { placeholder: { type: 'string', figma: 'Placeholder', sets: ['hint'] }, value: { type: 'string', figma: 'Value', sets: ['val'] }, filled: { type: 'boolean', default: false } } }, 'entry') };
+    ok('unsaid, none: these names miss it', entryOf(house.e) === null && !/:checked/.test(condition(house.f, n, 'isSelected', true)) && controlOf(house.g) === null);
+    ok('…and a button, a Selected and a Placeholder with a Value are never taken by their names: each drawn without, its setting named',
+      controlOf(house.sel) === null && !/:checked/.test(condition(house.sel, n, 'selected', true)) && entryOf(house.entry) === null
+      && unsaidSettings(house.sel).map((u) => u.kind).join() === 'element,checked-axis' && /components\.elements/.test(unsaidSettings(house.sel)[0].why) && /variants\.checkedAxis/.test(unsaidSettings(house.sel)[1].why)
+      && unsaidSettings(house.entry).map((u) => `${u.kind} ${u.at}`).join() === 'text-entry props.placeholder' && /variants\.textEntry/.test(unsaidSettings(house.entry)[0].why)
+      && !unsaidSettings(house.g).length && !said.some((x) => /guess/.test(x)), JSON.stringify([unsaidSettings(house.sel), unsaidSettings(house.entry), said]));
     // a placed component is read under its own library's settings, not its holder's
     const main = { ...tick('Big button'), folder: 'main' }, holder = { component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, go: { kind: 'instance', component: 'Big button', parent: 'root' } }, variants: [], folder: 'holder' };
-    record({ main, holder }, (f) => (f === 'main' ? HOUSE : own));
-    ok("a placed component takes its own library's settings: a Big button its own library leaves to the name is a <button> there, though its holder's says none",
+    record({ main, holder }, (f) => (f === 'main' ? { ...HOUSE, elements: { 'Big button': 'button' } } : own));
+    ok("a placed component takes its own library's settings: a Big button its own library says is a <button> is one there, though its holder's says none",
       controlOf(main) === 'button' && P.contractSettings(holder) === own && / > button/.test(selectorOf(main, namer('big-button', { kind: 'element', prefix: 'ds-' }), 'root')));
     entryOf({ ...field('Loose field') });
     ok('a contract handed in with no settings recorded takes the house\'s, said', said.some((x) => /settings: Loose field was handed in with no library's settings recorded/.test(x)), said);
@@ -404,6 +419,7 @@ const chip = { contract: 1, component: 'Chip',
     { when: { state: 'hover' }, set: { 'root.background': 'C/hover' } }, { when: { disabled: true }, set: { 'root.opacity': 'State/Disabled/opacity' } },
     { when: { selected: true, state: 'hover' }, set: { 'root.background': 'C/on-hover' } }],
   invalid: [{ disabled: true, state: 'hover' }] };
+under(chip, { checkedAxis: 'selected' });
 // a part turned a quarter (a slider's track stood upright): Figma lays out its turned box and keeps its own width and
 // height, so code wraps it in a box that takes its place in the parent's flow, sized on the parent's axes, and draws the
 // part inside at its own size, centred and turned (a transform lays out nothing); unturned, the wrapper is no box at all
@@ -612,6 +628,7 @@ const field = { contract: 1, component: 'Search',
     'field/placeholder': { kind: 'text', parent: 'field', order: 0, color: 'T/soft', typography: 'Label/md', content: '{placeholder}' } },
   variants: [{ when: { hasValue: true }, add: { 'field/value': { kind: 'text', parent: 'field', order: 0, width: 'fill', color: 'T/strong', typography: 'Label/md', content: '{value}' } }, remove: ['field/placeholder'] },
     { when: { state: 'focus' }, set: { 'field.background': 'C/focus' } }, { when: { disabled: true }, set: { 'root.opacity': 'State/Disabled/opacity' } }] };
+under(field, { textEntry: { placeholder: 'placeholder', value: 'value' } });
 const fcss = toCss(field, 'search', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
 // covers to-code: css-placeholder state-focus state-disabled
 ok('DELIBERATE (the spelling of a selector is the contract, no declaration to read): a text entry is one input with its ::placeholder, focus and disabled reached down to it, no attribute for holding a value',
@@ -625,6 +642,32 @@ ok('a boolean on by default is off only when the attribute says false', qcss.inc
 ok('Selected is the attribute or a checked control in the box; a box naming no control is focused when what it holds is', css.includes(':has(> :checked)') && toCss({ ...chip, props: { ...chip.props, state: { ...chip.props.state, values: ['rest', 'focus'], pointer: ['focus'] } }, variants: [{ when: { state: 'focus' }, set: { 'root.background': 'C/f' } }] }, 'chip').includes(':is(:focus-visible, :has(:focus-visible))'));
 // an outer box that hugs keeps its own width where a parent would stretch it; an instance a parent fills across drops its own
 // covers to-code: size-hug size-fill-cross
+// (2026-12-11, S2 NG-b, no-guess row 15: an outer box laid out at a drawn width was written inline-size 100%, the width the
+// design states replaced; it keeps that width)
+{ const fixed = toCss({ ...chip, anatomy: { ...chip.anatomy, root: { ...chip.anatomy.root, width: 48 } } }, 'chip');
+  ok('an outer box laid out at a drawn width keeps that width, never 100% of its room', holds(fixed, 'inline-size', '3rem') && !holds(fixed, 'inline-size', '100%'), fixed); }
+// (2026-12-11, S2 NG-b, no-guess row 21: a state drawn by its fill alone took, in forced colours, an outline 2px wide and
+// -2px out, values no one stated; its style and the system's colour, width and offset left at CSS's initial values)
+{ const hover = sheetRules(css).filter((r) => r.at === '@media (forced-colors: active)');
+  ok('in forced colours a state drawn by its fill alone takes an outline of the system colour, its width and offset no one\'s',
+    hover.length > 0 && hover.every((r) => r.d.outline === 'solid Highlight' && !('outline-offset' in r.d)), JSON.stringify(hover)); }
+// (2026-12-11, S2 NG-b, no-guess row 91: a stroke whose weight nothing records was drawn 1px wide, on a box and a vector)
+ok('a stroke whose weight the contract does not record is said, never drawn at 1px',
+  ['outline', 'border', 'border-top', 'stroke-width', 'box-shadow'].every((p) => !(p in decl({ border: { color: 'C/line' } }))) && declarations({ border: { color: 'C/line' } }, {}, names).unread.some((u) => /weight the contract does not record/.test(u))
+  && !('stroke-width' in decl({ kind: 'graphic', border: { color: 'C/line' } }, { vector: true })) && declarations({ kind: 'graphic', border: { color: 'C/line' } }, { vector: true }, names).unread.some((u) => /weight/.test(u))
+  && decl({ border: { color: 'C/line', sides: { top: 2, end: 2, bottom: 2, start: 2 } } })['box-shadow'] === 'inset 0 0 0 2px var(--c-line)');
+// (2026-12-11, S2 NG-b review: an absolute part with neither constraints nor a point was drawn centred; none, said)
+{ const free = declarations({ kind: 'container', position: 'absolute' }, {}, names);
+  ok('a part out of the flow with neither constraints nor a point is placed at no inset and said, never centred',
+    free.decls.some(([p, v]) => p === 'position' && v === 'absolute') && !free.decls.some(([p]) => /^inset|translate/.test(p)) && free.unread.some((u) => /none recorded, nor a point/.test(u))); }
+{ const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
+  const f = (props, variants, t) => P.recordSettings({ component: 'F', props, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' }, ph: { kind: 'text', parent: 'box', content: 'Find' } }, variants }, { ...HOUSE, textEntry: t });
+  const props = { hint: { type: 'string', figma: 'Hint', sets: ['ph'] }, val: { type: 'string', figma: 'Val', sets: ['v'] }, on: { type: 'boolean', default: false, figma: 'On' }, full: { type: 'boolean', default: false, figma: 'Full' } };
+  const swap = (k) => ({ when: { [k]: true }, add: { v: { kind: 'text', parent: 'box', content: k } }, remove: ['ph'] });
+  ok('a text entry is read only where one variant swaps its value in, and its setting names props exactly: two such variants, or a name only its camel case meets, none',
+    !!entryOf(f(props, [swap('on')], { placeholder: 'Hint', value: 'Val' })) && entryOf(f(props, [swap('on'), swap('full')], { placeholder: 'Hint', value: 'Val' })) === null && entryOf(f(props, [swap('on')], { placeholder: 'HINT', value: 'VAL' })) === null);
+  const one = f(props, [swap('on')], { placeholder: 'Hint', value: 'Val' }), two = f(props, [swap('on'), { when: { full: true }, add: { v: { kind: 'text', parent: 'box', content: 'other' } } }], { placeholder: 'Hint', value: 'Val' });
+  ok('a value\'s sample is the words its forms draw where all draw the same; forms drawing different words, refused', entrySample(one) === 'on' && /no sample/.test((() => { try { entrySample(two, entryOf(one)); return ''; } catch (e) { return e.message; } })())); }
 ok('a hugging outer box is fit-content, and a placed instance filled across is auto', holds(toCss({ ...chip, anatomy: { ...chip.anatomy, root: { ...chip.anatomy.root, width: 'hug' } } }, 'chip'), 'inline-size', /^fit\-content/)
   && decl({ kind: 'instance', width: 'fill' }, { row: false })['inline-size'] === 'auto');
 // covers to-code: stroke-outside effect-style
@@ -905,6 +948,14 @@ ok('a box that stops clipping when focused takes the ring\'s corners there, no b
 const once = cornered({}, true);
 ok('a box painted in one combination is ringed by a box of its own there, and draws none where its outline rings it', has(once, /::after$/, { 'outline': /^var\(--ds-ring/ }) && has(once, /::after$/, { 'content': 'none' }) && !sheetRules(once).some((r) => /^2px solid/.test(r.d.outline || '')));
 ok('a bare box that clips what it holds keeps its corners at focus', !/calc\(var\(--corner-16\)/.test(cornered({ overflow: 'hidden' })));
+// (2026-12-11, S2 NG-b, no-guess row 91: a ring stroked at a weight per side, all one, and no one width said was drawn
+// 1px, a width taken; its sides' weight is the ring's, and a ring no weight is recorded for is no outline)
+const bySides = JSON.parse(JSON.stringify(ringed)); Object.assign(bySides.variants.at(-1).add.ring.border, { width: undefined, sides: { top: 3, end: 3, bottom: 3, start: 3 } });
+const noWeight = JSON.parse(JSON.stringify(ringed)); delete noWeight.variants.at(-1).add.ring.border.width;
+under(bySides, { checkedAxis: 'selected' }); under(noWeight, { checkedAxis: 'selected' });
+ok('a ring stroked by its sides\' weight is an outline of that weight; one whose weight nothing records is drawn at none taken for it',
+  has(toCss(bySides, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }), /:focus-visible/, { 'outline': 'var(--ds-ring, 3px solid var(--focus-colour))', 'outline-offset': '1px' })
+  && !sheetRules(toCss(noWeight, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } })).some((r) => /\b1px solid var\(--focus-colour\)/.test(Object.values(r.d).join(' '))));
 const outside = JSON.parse(JSON.stringify(ringed)); outside.variants.at(-1).add.ring.border.align = 'outside';
 ok('a ring stroked outside its layer starts at the layer\'s edge: offset 4, not 6', holds(toCss(outside, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }), 'outline-offset', '4px'));
 // a ring layer another combination draws as a box (a library's focusBorder, shown open and drawn at focus): where its outline
@@ -1801,7 +1852,8 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const tile = { contract: 1, component: 'Tile', props: { selected: { type: 'boolean', default: false, axis: true, figma: 'Selected' } },
     anatomy: { root: { kind: 'container', background: 'C/off' }, pick: { kind: 'instance', parent: 'root', component: 'Pick button', with: { On: false }, order: 0 } },
     variants: [{ when: { selected: true }, set: { 'pick.with': { On: true }, 'root.background': 'C/on' } }] };
-  const pick = { contract: 1, component: 'Pick button', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  under(tile, { checkedAxis: 'Selected' });
+  const pick = under({ contract: 1, component: 'Pick button', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, { elements: { 'Pick button': 'button' } });
   const foreign = toCss(tile, 'tile', { naming: EL, mains: () => null }), held = toCss(tile, 'tile', { naming: EL, mains: (x) => (x === 'Pick button' ? pick : null), library: { 'Pick button': pick } });
   ok('a state a placed control chooses reaches it as its part rules do: through its button only where the library holds it',
     sheetRules(foreign).some((r) => /:has\(> \[data-part="pick"\]:checked\)/.test(r.sel)) && !sheetRules(foreign).some((r) => /\[data-part="pick"\] > button/.test(r.sel)) && sheetRules(held).some((r) => /:has\(> \[data-part="pick"\] > button:checked\)/.test(r.sel)));
@@ -2413,9 +2465,10 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const actionA = { component: 'Action', folder: 'action-a', figma: { key: 'kA' }, props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
   const actionB = { component: 'Action', folder: 'action-b', figma: { key: 'kB' }, props: {}, anatomy: { root: { kind: 'container' }, d: { kind: 'instance', parent: 'root', component: 'Dot' } }, variants: [] };
   const dot = { component: 'Dot', folder: 'dot', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const button = under({ component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, { elements: { Button: 'button' } });
   const row = (key) => ({ component: 'Row', folder: 'row', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container' }, s: { kind: 'instance', parent: 'root', component: 'Dot' } }, variants: [{ when: { on: true }, set: { 's.component': 'Action', 's.key': key } }] });
   const card = { component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } }, anatomy: { root: { kind: 'container' }, row: { kind: 'instance', parent: 'root', component: 'Row', with: { On: 'False' } } }, variants: [{ when: { state: 'focus' }, set: { 'row.with': { On: 'True' } } }] };
-  const copied = (key) => { const c = { ...card }; return pointerWithOf(c, undefined, heldOf({ Card: c, Row: row(key), Action: actionA, 'Action#b': actionB, Dot: dot })).has('row'); };
+  const copied = (key) => { const c = { ...card }; return pointerWithOf(c, undefined, heldOf({ Card: c, Row: row(key), Action: actionA, 'Action#b': actionB, Dot: dot, Button: button })).has('row'); };
   ok('a variant\'s swap is followed by its key: the contract that key picks holding a button is never copied, the other is', !copied('kA') && copied('kB'), JSON.stringify([copied('kA'), copied('kB')])); }
 // 2026-11-28: a placed component whose props a pointer state changes (pointerWithOf): copied per such state, its own
 // pointer state aside (the browser's), an override inside it its copy's, never one swapped for another component

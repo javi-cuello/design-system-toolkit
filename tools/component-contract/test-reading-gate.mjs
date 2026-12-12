@@ -99,13 +99,13 @@ export async function todayOf() { return {}; }
 export function measure(where) {
   const legs = JSON.parse(fs.readFileSync(file(where), 'utf8'));
   let rows = {}; try { rows = JSON.parse(fs.readFileSync(rowsFile(where), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; /* no rows given: counts alone */ }
-  for (const [leg, cs] of Object.entries(rows)) for (const [c, rs] of Object.entries(cs)) if (legs[leg] && c in legs[leg]) legs[leg][c] = { n: legs[leg][c], rows: rs };
+  for (const [leg, cs] of Object.entries(rows)) for (const [c, rs] of Object.entries(cs)) if (legs[leg] && c in legs[leg]) legs[leg][c] = { n: legs[leg][c], rows: rs.filter((r) => !r.unsaid), unsaid: rs.filter((r) => r.unsaid).map((r) => ({ at: r.at, kind: r.unsaid })) };
   return { legs };
 }
 export const counts = (legs) => Object.fromEntries(Object.entries(legs).map(([k, cs]) => [k, Object.fromEntries(Object.entries(cs).map(([c, x]) => [c, x && typeof x === 'object' ? x.n : x]))]));
 // (a row's kind, as eval.mjs's rowKinds tags it from the store's facts, never from the row's move: here STORE_KINDS
-// stands in for the store, { at: kind })
-export const rowKinds = (where, folder, rows) => { const k = JSON.parse(process.env.STORE_KINDS || '{}'); return rows.map((r) => k[r.at] || null); };
+// stands in for the store, { at: kind }; an entry of the reading's gap list, given it, generator-unsaid)
+export const rowKinds = (where, folder, rows, unsaid = []) => { const k = JSON.parse(process.env.STORE_KINDS || '{}'); return rows.map((r) => k[r.at] || (r.unsaid && unsaid.some((u) => u.at === r.at && u.kind === r.unsaid) ? 'generator-unsaid' : null)); };
 export { worseRows, ROW_KINDS } from './eval-real.mjs';
 // (BIAS: one number for every count, or one per count key with a default)
 const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default ?? 0);
@@ -265,6 +265,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     git('commit', '-q', '--amend', '-m', `every reading one row more\n\nReading: ${aliasOf('p')}/box, ${aliasOf('p')}/rule: the reader now reads one more row\nReading-cause: made-up-kind: a reason`);
     const byName = gate({ ...hcache('name'), ...rows([]) });
     ok('…and a trailer naming the held-out component, or a kind eval.mjs does not tag, is refused and excuses nothing', byName.status === 1 && /^refused: Reading: .*held-out components are measured, never fixed by name/m.test(byName.stdout) && /^refused: Reading-cause: made-up-kind: a reason \(made-up-kind: no kind eval\.mjs tags/m.test(byName.stdout), said(byName));
+    // (S2 NG-b: a held-out reading whose strict count moved by its gap list alone, the generated file's unsaid entries
+    // (eval.mjs measure's `unsaid`), moved by those entries, each generator-unsaid: never "moved by no row")
+    git('commit', '-q', '--amend', '-m', `every reading one row more\n\nReading: ${aliasOf('p')}/box: the reader now reads one more row\nReading-cause: generator-unsaid: the generator leaves unwritten what no source states`);
+    const gap = { at: 'title', unsaid: 'no-default' };
+    const unsaidOnly = gate({ ...hcache('unsaid'), ROWS_BASE: JSON.stringify({ self: { rule: [row('a.color')] }, second: { rule: [row('a.color')] } }), ROWS_HEAD: JSON.stringify({ self: { rule: [row('a.color'), gap] }, second: { rule: [row('a.color'), gap] } }) });
+    ok('a held-out move by the generated file\'s gap list alone is judged by its entries, generator-unsaid, and passes where a Reading-cause names it', unsaidOnly.status === 0 && /held-out: this change moves 2 accepted reading\(s\) of held-out components, 0 not by a cause .*generator-unsaid 2, as the change says/.test(unsaidOnly.stdout) && !/moved by no row/.test(unsaidOnly.stdout) && noName(unsaidOnly), said(unsaidOnly));
     fs.rmSync(heldFile); git('commit', '-q', '--amend', '-m', msgWas.trim());
   }
   const mainWas = git('rev-parse', 'main').stdout.trim();

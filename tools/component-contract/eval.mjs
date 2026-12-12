@@ -72,9 +72,9 @@ import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEAS
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
-import { partsOf, unexposed, pointerWords, swapKeysOf } from './to-markup.mjs';
+import { partsOf, unexposed, pointerWords, swapKeysOf, unsaidIn } from './to-markup.mjs';
 import { expand, variantDefaults, foreignOpened, placedOf, hiddenFromPublishing } from './layers.mjs';
-import { tokenNames, pointerModesOf, pointerNamesOf, pointerWithOf, ownPointerOf, placedPseudo } from './to-code.mjs';
+import { tokenNames, pointerModesOf, pointerNamesOf, pointerWithOf, ownPointerOf, placedPseudo, settingsOfContract } from './to-code.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { panelFile, readPanel, heldOutFile, readHeldOut } from './panel.mjs';
@@ -550,7 +550,7 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   // (only one the markup leaves closed, a mark: one it draws open is drawn, openForeign)
   const noMain = (el) => { const e = all[el] || {}; return !!mainOf && e.kind === 'instance' && !mainOf(e.component, e.key) && !opened.has(el); };
   const inForeign = (el) => el.split('/').some((_, i, s) => i < s.length - 1 && noMain(s.slice(0, i + 1).join('/')));
-  // (but its Size: to-markup passes that one, data-icon-size, and from-code reads it back)
+  // (but its Size: to-markup passes that one among its props, data-with, and from-code reads it back)
   // (nor a swap: the prop whose value names the component placed in it, its glyph, which code draws or does not, and
   // which is measured: excused, a wrong glyph read as the same)
   const swapKeys = (el) => swapKeysOf(contract, el);
@@ -717,23 +717,26 @@ const splitLeft = (rows, gap) => { const out = { rows: [], left: [] }; for (cons
    sets it, in the reading (`contract`), given the part's form and { contract, id, design: what the page was drawn from
    (the official contract, or a list: on the second leg the first reading as Figma and the official contract) }. Every other field is a
    guess, and only guesses hold a component out of strictly the same. These lists change only through review. */
+// (whether the library of the design a page was drawn from rules that a root laid out at a drawn number takes its
+// container's width: the official contract's settings, the last of a second leg's designs)
+const fluidRoots = (design) => { const d = Array.isArray(design) ? design[design.length - 1] : design; return !!d && typeof d === 'object' && settingsOfContract(d).rootWidth === 'fill'; };
 export const INPUTS = [
   // the canvas a fill root is placed in: the harness's own width, given the page and the reading (from-code roomTaken);
   // the root's width taken from that room is still a guess, since the renderer is not given that number (but for a
-  // root that lays out at a drawn number, which the renderer writes as 100% of its room whatever the number: COMPLEMENT)
+  // root laid out at a drawn number under a library that rules such roots fill their container: COMPLEMENT)
   { rule: 'design-room', field: 'canvas.width', root: true },
   // the words a text inside a placed instance draws, passed down by a code prop no design prop joins (from-code
   // placedEcho): the story's own words, given the renderer and the reader alike; the design fixes them on the instance
   { rule: 'placed-words-echo', field: 'content' },
 ];
 export const COMPLEMENT = [
-  // the width of a root laid out in auto layout at a drawn number (from-code roomTaken): to-code writes such a root
-  // `inline-size: 100%` whatever its number, so a holder's stretch is obeyed (to-code `sample`, a3c9b286), and reads it in
-  // a room that wide: two roots differing only in that number draw one page. Only a root every form of which lays
-  // out at a number or hugs (fit-content, the code's own, read from the sheet and never taken: roomTaken takes only a
-  // width equal to the room's number); one with no layout is written at its own length (rootSaysWidth), and a fill's
-  // width is its canvas's
-  { rule: 'design-room', field: 'width', root: true, legs: ['self', 'second'], holds: (e) => !!(e.layout && e.layout.direction) && (typeof e.width === 'number' || e.width === 'hug') },
+  // the width of a root laid out in auto layout at a drawn number (from-code roomTaken), where its library rules that such
+  // a root takes its container's width (audit-settings components.rootWidth "fill", read from the design the page was
+  // drawn from): to-code writes it `inline-size: 100%` whatever its number, so a holder's stretch is obeyed, and reads
+  // it in a room that wide: two roots differing only in that number draw one page. Only a root every form of which lays
+  // out at a number or hugs; one with no layout is written at its own length (rootSaysWidth), as is one under a library
+  // that rules nothing (S2 NG-b: the number, the design's), and a fill's width is its canvas's
+  { rule: 'design-room', field: 'width', root: true, legs: ['self', 'second'], holds: (e, { design }) => fluidRoots(design) && !!(e.layout && e.layout.direction) && (typeof e.width === 'number' || e.width === 'hug') },
   // the self leg names a rectangle by its structure (from-code drawnShape) and takes the name back where the design
   // draws a vector with no path, and names it a line where the design draws Figma's LINE (asShape): a graphic left with
   // no shape, a line or the rectangle the code itself named (in a form the design took nothing at: the rule borrows no
@@ -795,6 +798,13 @@ export function classified(assisted, contract = null, leg = null, ctx = {}) {
 const tagsOf = (r, leg, design = null) => (r && r.assisted && typeof r.assisted === 'object' ? { ...classified(r.assisted, r.contract, leg, { design }), ...(Array.isArray(r.declared) && r.declared.length && { declared: r.declared }) } : { untagged: true });
 /* The readings whose name or keys the code declares (from-code's `declared`, its modules' labels), said apart from the
    assisted: identity the code states, never measured. Tested by test-eval.mjs. */
+/* The readings the generated code left something unwritten in, as no source states it (`unsaid`, to-markup unsaidOf),
+   by kind: said beside the strict count they keep components out of. Tested by test-eval.mjs. */
+export const unsaidNote = (m) => {
+  const by = {}; let n = 0;
+  for (const [, x] of m) if (x.unsaid && x.unsaid.length) { n++; for (const u of x.unsaid) by[u.kind] = (by[u.kind] || 0) + 1; }
+  return n ? `; ${n} with something no source states, left unwritten (${Object.entries(by).sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)).map(([k, v]) => `${k} ${v}`).join(', ')})` : '';
+};
 export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared && x.declared.length).length; return k ? `; ${k} identified by the code's own label` : ''; };
 
 /* The measuring rule's versions, recorded on every line of the rounds ledger (roundLines), so a trend never compares two
@@ -804,7 +814,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005', 50: '665ffda479d5113d8f59f00d9b91a707f449259f' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, figmaGap, ownedRows].map(String), stored: STORED_SOURCE });
@@ -1010,6 +1020,11 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   // (the snapshot's tokens, for what a bound variable is)
   const tokens = where.paths.tokens ? read(where.paths.tokens) : null;
   const gaps = { library, specOf: specOfMain, settingsOf, tokens };
+  // (what the generated code does not write, as no source states it: to-markup's unsaidIn, the generated file's own gap
+  // list; counted on the self and second legs, never strict while any is left. By the contract, the library and the
+  // settings the self leg draws with)
+  // (a markup the generator refuses to draw at all, its refusal thrown, is one such: `refused`, never a reading counted clean)
+  const unsaidLeg = (contract, folder) => { try { return { unsaid: unsaidIn(contract, { library, settings: settingsOf(folder) }).map(({ at, kind }) => ({ at, kind })) }; } catch (e) { return { unsaid: [{ at: 'root', kind: 'refused', why: e.message }] }; } };
   // (what the Figma leg's compare reads of the store, read once and only where a reading kept its walked drawing)
   let figmaCtx = null;
   // (and a walked drawing's compare kept between reports, under all it reads: the drawing, its contract, every
@@ -1083,7 +1098,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
     const own = read(path.join(selfDir, `${folder}.json`));
     const failedSelf = ((taken.self || {})[folder] || {}).failed, olderSelf = own && own.asFigma && olderCode('self', folder, ownNow(folder));
     if (!own || !own.asFigma || (olderSelf && !older)) legs.self[folder] = { skipped: olderSelf || (failedSelf ? `its read failed (${failedSelf})` : 'not read from the toolkit\'s own rendering (eval.mjs --self)'), ...(olderSelf && { older: true }) };
-    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero, settings: settingsOf(folder) }), st = olderSelf || stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(own, 'self', contract), combinations: r.combinations, ...predicted(own), ...notComparedOf(r, own), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('self', folder, st) }; }
+    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero, settings: settingsOf(folder) }), st = olderSelf || stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(own, 'self', contract), combinations: r.combinations, ...predicted(own), ...notComparedOf(r, own), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('self', folder, st), ...unsaidLeg(contract, folder) }; }
     // the second trip, held to the first: what it changes is the translation not settling (idempotence)
     const again = read(path.join(drawn, 'self2', 'from-code', `${folder}.json`));
     // (its own key, as readSelf records it: the project's own inputs and the first reading it went round from)
@@ -1096,7 +1111,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
       const r = roundTrip({ ...own.asFigma, invalid: contract.invalid }, again.asFigma, { mains, layoutUnit: true, pointerFrom: contract, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero, settings: settingsOf(folder) }), t = (taken.second || {})[folder];
       const key = now.inputs && now.inputs[folder] && secondKey(now.inputs[folder], fs.readFileSync(path.join(selfDir, `${folder}.json`), 'utf8'));
       const st = olderSecond ? olderSecond : !t ? 'taken before readings were fingerprinted' : unchecked('second') ? unchecked('second') : t.hash !== hashOf(own.asFigma) ? 'its first reading was taken again since' : legs.self[folder].stale ? `its first reading is stale (${legs.self[folder].stale})` : moved(t, key, 'second', folder, ownSecond);
-      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: again.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(again, 'second', [own.asFigma, contract]), combinations: r.combinations, ...predicted(again), ...notComparedOf(r, again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('second', folder, st) };
+      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: again.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(again, 'second', [own.asFigma, contract]), combinations: r.combinations, ...predicted(again), ...notComparedOf(r, again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('second', folder, st), ...unsaidLeg(contract, folder) };
     }
     const back = read(path.join(drawn, `${folder}.roundtrip.json`));
     // a drawing that could not be measured (a font Figma's cloud lacks): its reason, never rows (to-figma's UNMEASURED)
@@ -1138,7 +1153,9 @@ export const isSameApartFromSkipped = (x) => !!x.skippedCombinations && isSame({
    a complement or an input echo is not scored), so every field was compared.
    A reading not tagged (taken before the tags; the Figma leg, whose drawer's copies are not tagged yet) is not known
    strictly, so never strictly the same. */
-export const isStrict = (x) => isSame(x) && !!x.assisted && !Object.keys(x.assisted).length;
+// (and nothing the generated code left unwritten as no source states it, `unsaid`, to-markup's unsaidOf: said in the
+// file, counted here; the person's rule, 2026-12-11)
+export const isStrict = (x) => isSame(x) && !!x.assisted && !Object.keys(x.assisted).length && !(x.unsaid && x.unsaid.length);
 /* A weaker tier, said beside the same and never instead: the same, or held back only by rows left to code inside or on a
    component another library holds (inside-foreign, foreign-own), which the markup marks and does not draw. */
 const FOREIGN = new Set(['inside-foreign', 'foreign-own']);
@@ -1156,7 +1173,7 @@ const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop', ...Ob
 export const isSameApartFromLibrary = (x) => compared(x) && (x.left || []).every((r) => LIBRARY.has(r.gap)) && !x.skippedCombinations;
 /* A component's strict count: its rows, its rows left to code and its fields guessed from the design. */
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
-const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x);
+const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x) + (x.unsaid || []).length;
 
 /* The kinds a row is tagged with, each from a fact the stored snapshot gives the reader, never from how a row moved: what
    the land's reading gate (reading-gate.mjs) excuses a held-out component's move by, named in a `Reading-cause:` trailer,
@@ -1164,10 +1181,13 @@ const strictCount = (x) => x.rows.length + (x.left || []).length + assistedField
 export const ROW_KINDS = {
   'text-default-unrecorded': 'a row at a text a text property sets, or at a placed instance whose component has a text property, where the stored figma.json records no default for that property (no textDefaults entry: a walk before snapshot 0.136.0)',
   'slot-layers-unrecorded': 'a row at a slot layer or inside one, or a props row differing in slot properties alone, of a component whose stored figma.json records no slot property\'s layers (no slots[].layers: a walk before snapshot 0.137.0)',
+  'generator-unsaid': 'a row at a place the generated file\'s gap list holds, as the reading\'s `unsaid` gives it (to-markup unsaidIn, S2 NG-b): one of its own entries, a row at or inside a part it names, a text a prop it names sets, or a props row differing only in props it names',
 };
 /* Each row's kind (a ROW_KINDS key) or null, in order: `rows` a component's entries, `folder` its folder in the store
-   `where` routes to, read with its official contract and the stored figma.json of it and of each component it places. */
-export function rowKinds(where, folder, rows) {
+   `where` routes to, read with its official contract and the stored figma.json of it and of each component it places;
+   `unsaid` the reading's gap list (measure's `unsaid`: what the generated code left unwritten, to-markup unsaidIn), none
+   given none read. */
+export function rowKinds(where, folder, rows, unsaid = []) {
   const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   const all = contracts(where), own = all.find((x) => x.folder === folder), specOf = (f) => read(path.join(where.paths.components, f, 'figma.json'));
   const spec = specOf(folder);
@@ -1188,18 +1208,26 @@ export function rowKinds(where, folder, rows) {
   const slots = slotsUnrecorded(spec), slotParts = new Set(slots ? [...parts].filter(([, e]) => e.kind === 'slot').map(([id]) => id) : []);
   const folderOf = new Map(all.map((x) => [x.contract.component, x.folder])), placed = new Map();
   const placedText = (e) => { const f = e && e.kind === 'instance' && folderOf.get(e.component); if (!f) return false; if (!placed.has(f)) placed.set(f, textUnrecorded(specOf(f)).size > 0); return placed.get(f); };
+  // (the gap list's places: the props it names, by contract key and by Figma name, the texts they set, and the parts it names)
+  const gapProps = new Set((unsaid || []).filter((u) => u && typeof u.at === 'string' && u.at.startsWith('props.')).map((u) => u.at.slice(6)).filter((k) => (contract.props || {})[k]));
+  const gapFigma = new Set([...gapProps].map((k) => contract.props[k].figma || k)), gapParts = new Set((unsaid || []).filter((u) => u && typeof u.at === 'string' && !u.at.startsWith('props.')).map((u) => u.at)), gapText = new Set();
+  for (const k of gapProps) { for (const s of contract.props[k].sets || []) gapText.add(s); for (const [pid, e] of parts) if (e.content === `{${k}}`) gapText.add(pid); }
   return rows.map((r) => {
     if (!r || typeof r.at !== 'string') return null;
+    // (an entry of the gap list itself, as the gate's runner keeps it beside the rows)
+    if (r.unsaid) return 'generator-unsaid';
     if (r.at === 'props') {
       // (each side as the row holds it: an object, or its key, restKey's JSON)
       const side = (v) => { if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return {}; } } return v && typeof v === 'object' ? v : {}; };
       const l = side(r.library), d = side(r.drawn);
       const moved = [...new Set([...Object.keys(l), ...Object.keys(d)])].filter((k) => l[k] !== d[k]);
-      return slots && moved.length && moved.every((k) => (l[k] ?? d[k]) === 'slot') ? 'slot-layers-unrecorded' : null;
+      if (slots && moved.length && moved.every((k) => (l[k] ?? d[k]) === 'slot')) return 'slot-layers-unrecorded';
+      return moved.length && moved.every((k) => gapFigma.has(k)) ? 'generator-unsaid' : null;
     }
     const el = r.at.split('.')[0], segs = el.split('/');
     if (segs.some((_, i) => slotParts.has(segs.slice(0, i + 1).join('/')))) return 'slot-layers-unrecorded';
     if (ownText.has(el) || placedText(parts.get(el))) return 'text-default-unrecorded';
+    if (gapText.has(el) || segs.some((_, i) => gapParts.has(segs.slice(0, i + 1).join('/')))) return 'generator-unsaid';
     return null;
   });
 }
@@ -1447,7 +1475,7 @@ export const causesOf = (legs) => Object.fromEntries(Object.entries(legs).flatMa
   if (left.length) out.push([`${leg} left`, Object.fromEntries(left.map(([c, x]) => [c, causes(x.left, x.combinations)]))]);
   // the strict count's causes: the rows', each gap's rows left to code, each rule's fields assisted
   const tagged = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && x.assisted);
-  const strictOf = (x) => { const o = causes(x.rows, x.combinations); for (const r of x.left || []) { const k = `${leftLabel(r.gap)}: ${r.gap}`; o[k] = (o[k] || 0) + 1; } for (const [rule, l] of Object.entries(x.assisted || {})) o[`assisted: ${rule}`] = l.length; return o; };
+  const strictOf = (x) => { const o = causes(x.rows, x.combinations); for (const r of x.left || []) { const k = `${leftLabel(r.gap)}: ${r.gap}`; o[k] = (o[k] || 0) + 1; } for (const [rule, l] of Object.entries(x.assisted || {})) o[`assisted: ${rule}`] = l.length; for (const u of x.unsaid || []) o[`unsaid: ${u.kind}`] = (o[`unsaid: ${u.kind}`] || 0) + 1; return o; };
   if (tagged.length) out.push([`${leg} strict`, Object.fromEntries(tagged.map(([c, x]) => [c, strictOf(x)]))]);
   return out;
 }));
@@ -1546,7 +1574,7 @@ export function report(label, { legs }, fields, byCause) {
     // what inside-foreign and foreign-own excuse, so a library's skew towards one shows)
     // (with no library to hold them to, none is counted: said so)
     const fo = m.filter(([, x]) => x.foreign), foreign = fo.some(([, x]) => x.foreign.none) ? '; another library\'s instances not counted (no library)' : fo.length ? `; another library's instances ${fo.reduce((a, [, x]) => a + x.foreign.open, 0)} drawn open, ${fo.reduce((a, [, x]) => a + x.foreign.closed, 0)} left closed` : '';
-    console.log(`${label} ${leg}: ${m.length && untagged === m.length ? `not known strictly; ${m.filter(([, x]) => isSame(x)).length} of ${all} the same counting guesses` : `strictly ${m.filter(([, x]) => isStrict(x)).length} of ${all} the same; ${m.filter(([, x]) => isSame(x)).length} counting guesses`}${byRule.length ? ` (${byRule.join(', ')})` : ''}${unscored.length ? `; not scored: ${unscored.join(', ')}` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length - old.length} of ${all}; ${nc} causes, ${rows.length} differing rows${byGap ? `; ${byGap}` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; stale ${old.length}, not measured (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
+    console.log(`${label} ${leg}: ${m.length && untagged === m.length ? `not known strictly; ${m.filter(([, x]) => isSame(x)).length} of ${all} the same counting guesses` : `strictly ${m.filter(([, x]) => isStrict(x)).length} of ${all} the same; ${m.filter(([, x]) => isSame(x)).length} counting guesses`}${byRule.length ? ` (${byRule.join(', ')})` : ''}${unscored.length ? `; not scored: ${unscored.join(', ')}` : ''}${identifiedNote(m)}${unsaidNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length - old.length} of ${all}; ${nc} causes, ${rows.length} differing rows${byGap ? `; ${byGap}` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; stale ${old.length}, not measured (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
     for (const [c, x] of m) if (x.cut) console.log(`  ${c}: ${x.cut} combination(s) past the first ${x.combinations} not compared`);
     // (under a push, the readings held to the toolkit they were read on: counted, each pin and what moved said, never a
     // refusal; read again on today's toolkit (--refresh, run unpinned) to move the pin)

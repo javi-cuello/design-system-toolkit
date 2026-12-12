@@ -19,7 +19,7 @@ import zlib from 'node:zlib';
 import { fontsAnswered } from '../parity/hosts.mjs';
 import { fileURLToPath } from 'node:url';
 import { toElement, toParity, DOM } from './to-markup.mjs';
-import { sheetAndGaps, missingSaid, BASE, edgeDemandsOf, edgeHooks, placesAny } from './to-code.mjs';
+import { sheetAndGaps, missingSaid, BASE, edgeDemandsOf, edgeHooks, placesAny, settingsOfContract } from './to-code.mjs';
 import { swapsOf } from './layers.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { createRequire } from 'node:module';
@@ -96,7 +96,10 @@ export function drawnAll(library, { settingsOf = () => undefined, naming = ELEME
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
   const out = {}, said = new Set();
   // what each component is drawn from: the generator, its settings and naming, and the closure it places (closureOf)
-  const keyOf = (c) => createHash('sha1').update([GENERATOR, JSON.stringify(settingsOf(c.folder) ?? null), JSON.stringify(naming), ...[...closureOf(library, [c.folder])].sort().map((f) => `${f}\0${JSON.stringify(byFolder[f])}\0${JSON.stringify(settingsOf(f) ?? null)}`)].join('\0')).digest('hex');
+  // (where no settings are given, the ones each contract carries, as the generators read them (to-code settingsOfContract):
+  // a contract's own recorded settings are what its element, checked state and text entry are read from, S2 NG-b)
+  const settingsAt = (f) => settingsOf(f) ?? settingsOfContract(byFolder[f]);
+  const keyOf = (c) => createHash('sha1').update([GENERATOR, JSON.stringify(settingsAt(c.folder)), JSON.stringify(naming), ...[...closureOf(library, [c.folder])].sort().map((f) => `${f}\0${JSON.stringify(byFolder[f])}\0${JSON.stringify(settingsAt(f))}`)].join('\0')).digest('hex');
   // the hooks each component sets on what it places (to-code's edgeDemandsOf), kept beside the drawings under the same
   // key, so a placed component's sheet reads the hooks the whole library sets, without drawing every placer again
   const demands = (c) => {

@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys } from './to-markup.mjs';
+import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, givenOf } from './to-markup.mjs';
 import { siteFiles, serveSite } from './site.mjs';
 import { plan } from './to-figma.mjs';
 import { codeFigma } from './from-code.mjs';
@@ -30,7 +30,10 @@ const folders = fs.readdirSync(DIR).filter((f) => fs.existsSync(path.join(DIR, f
 // (each under the house's settings, recorded as officials(where).of records a library it reads, with the range each of the
 // sample's number tokens takes, as librarySettingsFor gives a project's: tokenRange)
 const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs');
-const SAMPLE_SETTINGS = { ...HOUSE, tokenRange: PROJECTS.tokenRangeOf(JSON.parse(fs.readFileSync(path.join(SAMPLE, 'tokens.json'), 'utf8'))) };
+// (and what the sample's library says of its own conventions, as a project's audit-settings would: its Button a <button>,
+// Selected its checked state, Placeholder and Value a text entry's; never taken by the names, S2 NG-b)
+const SAID = { elements: { Button: 'button' }, checkedAxis: 'Selected', textEntry: { placeholder: 'Placeholder', value: 'Value' } };
+const SAMPLE_SETTINGS = { ...HOUSE, ...SAID, tokenRange: PROJECTS.tokenRangeOf(JSON.parse(fs.readFileSync(path.join(SAMPLE, 'tokens.json'), 'utf8'))) };
 const library = Object.fromEntries(folders.map((f) => { const c = JSON.parse(fs.readFileSync(path.join(DIR, f, 'contract.json'), 'utf8')); return [c.component, PROJECTS.recordSettings({ ...c, folder: f }, SAMPLE_SETTINGS)]; }));
 const CLASS = { kind: 'class', prefix: 'ds-', part: '__' }, ELEMENT = { kind: 'element', prefix: 'ds-' }, KIRBY = ELEMENT;
 
@@ -340,7 +343,7 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
   // content is its fallback, the caller's mark elsewhere, never saying the default's component)
   ok('…one a prop swaps drawn open where the caller passes nothing but its default, the caller\'s mark elsewhere',
     /\(glyph == null \|\| glyph === "Other"\) && h\("div", \{ "data-part": "swapped", "data-component": "Other" \},\s*h\("span", \{ "data-part": "swapped-vector"/.test(el)
-      && /\(!\(glyph == null \|\| glyph === "Other"\)\) && h\("span", \{ "data-part": "swapped", "data-icon": glyph, "aria-hidden": "true" \}/.test(el), el);
+      && /\(!\(glyph == null \|\| glyph === "Other"\)\) && h\("span", \{ "data-part": "swapped", "data-icon": glyph \}/.test(el), el);
   { // (the hand-written markup guard: the fallback's own box is styled as the mark it was, so a project's own mark under
     // that hook, or the caller's glyph, renders as before; only the insides, which no mark holds, gain rules. A glyph
     // with a stroke, which keeps its own paint, leaves the icon's colour the glyph's)
@@ -631,8 +634,11 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
     const even = toElement({ ...cb, anatomy: { ...cb.anatomy, mark: { ...cb.anatomy.mark, width: 16, height: 16 } } }, 'check', { naming: ELEMENT, library: { Check: cb } });
     const smaller = toElement({ ...cb, props: { small: { type: 'boolean', default: false, figma: 'Small' } }, anatomy: { ...cb.anatomy, mark: { ...cb.anatomy.mark, width: 16, height: 16 } }, variants: [{ when: { small: true }, set: { 'mark.width': 12, 'mark.height': 12 } }] }, 'check', { naming: ELEMENT, library: { Check: cb } });
     const swapped = toElement({ ...cb, props: { glyph: { type: 'instance', figma: 'Glyph', swaps: ['mark'] } } }, 'check', { naming: ELEMENT, library: { Check: cb } });
-    ok('a glyph drawn at another size than its own, in any combination, says its own (data-icon-size); one drawn at its own, or an icon a prop swaps, does not',
-      /"data-icon-size": "16"/.test(out) && !/data-icon-size/.test(even) && /"data-icon-size": "16"/.test(smaller) && !/data-icon-size/.test(swapped)); }
+    // (2026-12-11, S2 NG-b, no-guess row 46: the glyph's own size was read from a prop named Size, a name taken for a
+    // meaning; its props are said as given, data-with, and no size of a set is taken from a name)
+    ok('a glyph drawn at another size than its own says no size taken from a prop\'s name: its props as given, its mark unread-library\'s, never an icon\'s',
+      [out, even, smaller, swapped].every((x) => !/data-icon-size/.test(x) && !/aria-hidden/.test(x)) && /"data-with": "\{\\"Size\\":\\"16\\"\}"/.test(out)
+      && unsaidOf(cb, { Check: cb }).map((u) => `${u.kind} ${u.at}`).join() === 'unread-library mark' && /Icon\/check, a component no library the project reads holds/.test(out), out); }
   // (a component the library does not hold, placed with props of its own: the mark says them (data-with), as each
   // combination gives them, so the reading reads them from the code; a search's base at Large and Expanded, 2026-12-10)
   { const host = { component: 'Find', folder: 'find', props: { size: { type: 'enum', values: ['large', 'medium'], default: 'large', figmaValues: ['Large', 'Medium'], figma: 'Size' } },
@@ -797,19 +803,62 @@ const shapes = {
     { when: { state: 'focus' }, remove: ['chevron'], add: { 'less/inner/actionsSlot': { kind: 'slot', parent: 'less' } } },
   ] },
 };
+// (under their library's settings: its Icon button a <button>, its Field's Placeholder and Value a text entry's)
+for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, elements: { 'Icon button': 'button' }, textEntry: { placeholder: 'Placeholder', value: 'Value' } });
+// (2026-12-11, S2 NG-b: what no source states is never written and always said: unsaidOf lists it, each in the file's own
+// gap list, which eval counts out of strict; rows 9, 15, 35, 44 of the no-guess audit)
+{ const held = PROJECTS.recordSettings({ component: 'Held', folder: 'held', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, HOUSE);
+  const c = PROJECTS.recordSettings({ component: 'Row', folder: 'row', props: {
+      label: { type: 'string', figma: 'Label', sets: ['label'] }, title: { type: 'string', figma: 'Title', sets: ['title'] }, gap: { type: 'number', figma: 'Gap' }, tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } },
+    anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: '{label}', typography: 'literal 14/0 regular Inter' }, title: { kind: 'text', parent: 'root', content: 'Hello', typography: 'literal 14/20 regular Inter' },
+      held: { kind: 'instance', parent: 'root', component: 'Held' }, mark: { kind: 'instance', parent: 'root', component: 'Star' } },
+    variants: [{ when: { tone: 'b' }, set: { 'title.typography': 'literal 16/0 bold Inter', 'held.component': 'Moon' } }] }, HOUSE);
+  const lib = { Held: held, Row: c }, said = unsaidOf(c, lib).map((u) => `${u.kind} ${u.at}`).sort().join(', ');
+  const out = toElement(c, 'row', { naming: ELEMENT, library: lib }), react = toReact(c, 'row', { naming: CLASS, library: lib });
+  ok('unsaidOf: a placed component no library holds (and one a variant swaps in), a string with no default nor words, a number with no default and a text at Auto line height, each said in the file; nothing else',
+    said === 'line-height label, line-height title, no-default props.gap, no-default props.label, unread-library held, unread-library mark' && unsaidOf(c, lib).every((u) => out.includes(u.why))
+    && /"data-icon": "Star"/.test(out) && !/aria-hidden/.test(out) && /\blabel,/.test(react) && !/label = ""/.test(react) && /\bgap,/.test(react) && !/gap = 0/.test(react), JSON.stringify([said, out.split('\n').slice(0, 12)]));
+  ok('…and with no library given, no placed component is taken for another library\'s', !unsaidOf(c).some((u) => u.kind === 'unread-library')); }
+// (2026-12-11, S2 NG-b review: two values and nothing saying which, refused and counted with the rest; names exact)
+{ const rec = (c) => PROJECTS.recordSettings(c, HOUSE);
+  // (two swaps of one layer merge into one icon prop, the per-size rule: no ambiguity there)
+  const twin = rec({ component: 'Twin', folder: 'twin', props: { a: { type: 'instance', figma: 'A', swaps: ['g'] }, b: { type: 'instance', figma: 'B', swaps: ['g'] } }, anatomy: { root: { kind: 'container' }, g: { kind: 'instance', parent: 'root', component: 'Star' } }, variants: [] });
+  const tw = unsaidIn(twin, { library: { Twin: twin } }), out = toElement(twin, 'twin', { naming: ELEMENT, library: { Twin: twin } });
+  ok('the file\'s gap list and eval\'s count are one list (unsaidIn): every entry said in the file, every unsaidOf entry among them',
+    tw.length > 0 && tw.every((u) => out.includes(u.why)) && unsaidOf(twin, { Twin: twin }).every((u) => tw.some((v) => v.why === u.why)), JSON.stringify(tw));
+  // a slot prop two layers are named for, neither bound
+  const two = rec({ component: 'Two', folder: 'two', props: { body: { type: 'slot', figma: 'Body' } }, anatomy: { root: { kind: 'container' }, a: { kind: 'container', parent: 'root' }, 'a/body': { kind: 'slot', parent: 'a' }, b: { kind: 'container', parent: 'root' }, 'b/body': { kind: 'slot', parent: 'b' } }, variants: [] });
+  ok('a slot prop two layers are named for, neither bound, is placed in neither: unbound-slot', unsaidOf(two).some((u) => u.kind === 'unbound-slot' && u.at === 'props.body'));
+  // a placed component's prop given under another case
+  const tag = rec({ component: 'Tag', folder: 'tag', props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } }, anatomy: { root: { kind: 'container' } }, variants: [] });
+  const row = rec({ component: 'Row', folder: 'row', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'instance', parent: 'root', component: 'Tag', with: { tone: 'b' } }, u: { kind: 'instance', parent: 'root', component: 'Tag', with: { Tone: 'b' } } }, variants: [] });
+  const r = toReact(row, 'row', { naming: CLASS, library: { Tag: tag, Row: row } });
+  ok('a placed component\'s prop is given under its own Figma name only, never one in another case', /<Tag className="ds-row__u" tone="b" \/>/.test(r) && /<Tag className="ds-row__t" \/>/.test(r)
+    && JSON.stringify(givenOf(tag, { Tone: 'b' })) === '{"tone":"b"}' && JSON.stringify(givenOf(tag, { tone: 'b' })) === '{}', r.split('\n').filter((l) => /<Tag/.test(l)).join('\n') + JSON.stringify(givenOf(tag, { tone: 'b' })));
+  // a string prop setting two layers that draw different words
+  const words = rec({ component: 'W', folder: 'w', props: { label: { type: 'string', figma: 'Label', sets: ['x', 'y'] } }, anatomy: { root: { kind: 'container' }, x: { kind: 'text', parent: 'root', content: 'One' }, y: { kind: 'text', parent: 'root', content: 'Two' } }, variants: [] });
+  const same = rec({ ...words, props: { label: { type: 'string', figma: 'Label', sets: ['x', 'y'] } }, anatomy: { ...words.anatomy, y: { ...words.anatomy.y, content: 'One' } } });
+  ok('a string prop with no default takes the words its layers draw only where all draw the same, never the first layer\'s', propsOf(words).find((x) => x.key === 'label').default === undefined && unsaidOf(words).some((u) => u.kind === 'no-default') && propsOf(same).find((x) => x.key === 'label').default === 'One' && !unsaidOf(same).length);
+  // a boolean the design gives no default
+  const flag = rec({ component: 'Flag', folder: 'flag', props: { open: { type: 'boolean', figma: 'Open' } }, anatomy: { root: { kind: 'container' } }, variants: [] });
+  ok('a boolean with no default stated has none, never false taken for it: said and counted', propsOf(flag).find((x) => x.key === 'open').default === undefined && unsaidOf(flag).some((u) => u.kind === 'no-default' && u.at === 'props.open') && !/open = false/.test(toReact(flag, 'flag', { naming: CLASS, library: { Flag: flag } }))); }
 const iconButton = toReact(shapes['Icon button'], 'icon-button', { naming: CLASS, library: shapes });
 ok('an icon Figma keeps one swap of for each size is one icon prop in code, named without its size', /icon\?: string;/.test(iconButton) && !/icon16|icon20/.test(iconButton));
 // covers markup: button
 // covers kb: code-a11y.accessible-names-and-descriptions.7
-ok('a control that draws no words requires its name by its type (code-standard rule 18), and its stories give it one', /& \{ 'aria-label': string \};/.test(iconButton) && /"aria-label":"Icon button"/.test(toStories(shapes['Icon button'], 'icon-button', 'react', { library: shapes })) && /It draws no words: give it its name/.test(toElement(shapes['Icon button'], 'icon-button', { naming: ELEMENT, library: shapes })));
+// (2026-12-11, S2 NG-b, no-guess rows 24 and 36: the stories gave it the component's name, and a placed one the icon's;
+// what it does no design says, so none is written: its type fails the build until frontend-build names it, the gap says so)
+ok('a control that draws no words requires its name by its type (code-standard rule 18); its stories give it none, a gap', /& \{ 'aria-label': string \};/.test(iconButton) && !/aria-label/.test(toStories(shapes['Icon button'], 'icon-button', 'react', { library: shapes })) && /It draws no words: give it its name/.test(toElement(shapes['Icon button'], 'icon-button', { naming: ELEMENT, library: shapes })) && /frontend-build: its accessible name \(aria-label\), what it does/.test(iconButton) && unsaidOf(shapes['Icon button'], shapes).some((u) => u.kind === 'accessible-name' && u.at === 'root'));
 const stepper = toReact(shapes.Stepper, 'stepper', { naming: CLASS, library: shapes });
 // covers markup: button
 // covers kb: code-a11y.accessible-names-and-descriptions.7
-ok('a placed icon is the one the instance draws, and the placed control is named, a gap saying by what', /<IconButton className="ds-stepper__less" icon="minus" disabled aria-label="minus" \/>/.test(stepper) && /frontend-build: Less: its aria-label is the icon's name/.test(stepper));
+ok('a placed icon is the one the instance draws, and the placed control is given no name: a gap, its type fails the build until it has one', /<IconButton className="ds-stepper__less" icon="minus" disabled \/>/.test(stepper) && /frontend-build: Less: Icon button's accessible name \(aria-label\)/.test(stepper), stepper.split('\n').filter((l) => /IconButton|aria/.test(l)).join('\n'));
 ok('a placed field is given its Value only where it is drawn holding one, and then as its first value, never a controlled one', /<Field className="ds-stepper__find" \/>/.test(stepper) && !/ value=/.test(stepper));
 ok('a part inside a box drawn under the same condition is not asked it again', /<div className="ds-stepper__more">\n\s*<span className="ds-stepper__hint">/.test(stepper));
 ok('a part a "not not" would draw is drawn by the value itself', /\{showNote && \(/.test(stepper) && !/!!/.test(stepper));
-ok('a slot a boolean shows is found under its own name, never a placed component\'s slot of the same name', /<div className="ds-stepper__show-more-actions-slot" data-slot="actionsSlot">\{actionsSlot\}<\/div>/.test(stepper));
+// (2026-12-11, S2 NG-b, no-guess row 81: a slot whose layer name only ends like the prop was taken for it; no layer is
+// bound to Actions slot here, so none is, never a placed component's slot of the same name either, and the gap says so)
+ok('a slot prop no layer is bound to nor named for takes none whose name only ends like it, nor a placed component\'s slot of its name: a gap', !/data-slot="actionsSlot"/.test(stepper) && /frontend-build: Actions slot: no layer is bound to it, nor named for it/.test(stepper) && unsaidOf(shapes.Stepper, shapes).some((u) => u.kind === 'unbound-slot' && u.at === 'props.actionsSlot'), stepper.split('\n').filter((l) => /actions/i.test(l)).join('\n'));
 ok('a part a pointer state takes away stays, a gap saying so', /chevron-down/.test(stepper) && /frontend-build: Chevron is taken away at a pointer state/.test(stepper));
 { const border = { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 } };
   const tile = { component: 'Tile', props: { kind: { type: 'enum', values: ['plain', 'framed'], default: 'plain' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'] } },
@@ -866,7 +915,8 @@ ok('words from the design never end a comment early: none of them is code in eit
   let parsed = true; try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); } catch { parsed = false; }
   ok('and the web component\'s file parses as a module', parsed);
 }
-ok('a number is a number in code, whatever the design wrote', /count = 0,/.test(tileReact));
+// (2026-12-11, S2 NG-b, no-guess row 91: a default that is no number was written 0; none is written, the gap says so)
+ok('a number is a number in code: a default the design wrote that is no number is none, never 0, and said', /\bcount,/.test(tileReact) && !/count = /.test(tileReact) && unsaidOf(hostile).some((u) => u.kind === 'no-default' && u.at === 'props.count'), tileReact.split('\n').filter((l) => /count/.test(l)).join('\n'));
 ok('a prop spelt as a name the generated code binds is renamed, never bound twice', /restOption/.test(toReact({ component: 'R', props: { rest: { type: 'string', default: 'x', figma: 'Rest', sets: ['t'] } }, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root' } } }, 'r', { naming: CLASS, library: {} })));
 ok('a DOM handler is the element\'s own, passed with the rest and named once; another event is taken, never reaching an element', (tileReact.match(/\bonClick\b(?!=)/g) || []).length >= 1 && !/onClick, [^}]*onClick,/.test(tileReact) && /changed: _changed/.test(tileReact) && /frontend-build: changed: when it fires/.test(tileReact));
 ok('a prop named as an HTML attribute is never the host\'s own attribute', /"data-style": styleOption/.test(tileEl) && !/[{ ,]style: styleOption/.test(tileEl));
@@ -907,6 +957,7 @@ const evil = { component: 'Quote\'s "Field"', props: {
   'field/placeholder': { kind: 'text', parent: 'field', order: 0, content: EVIL, color: 'Color/Text/secondary', typography: 'Body/md' },
   note: { kind: 'text', parent: 'root', order: 1, content: EVIL },
 }, variants: [{ when: { filled: true }, add: { 'field/value': { kind: 'text', parent: 'field', order: 0, content: 'Ada', color: 'Color/Text/primary', typography: 'Body/md' } }, remove: ['field/placeholder'] }] };
+PROJECTS.recordSettings(evil, { ...HOUSE, textEntry: { placeholder: 'Placeholder', value: 'Value' } });
 const field = toReact(evil, 'quotes-field', { naming: CLASS, library: {} });
 // covers markup: text-input
 // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.1
@@ -980,7 +1031,7 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
 { const save = { contract: 1, component: 'Save button', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const card = { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container' },
     action: { kind: 'instance', parent: 'root', component: 'Reply button', order: 0 }, save: { kind: 'instance', parent: 'root', component: 'Save button', order: 1 } }, variants: [] };
-  const lib = { 'Save button': { ...save, folder: 'save-button' }, Card: { ...card, folder: 'card' } };
+  const lib = { 'Save button': PROJECTS.recordSettings({ ...save, folder: 'save-button' }, { ...HOUSE, elements: { 'Save button': 'button' } }), Card: { ...card, folder: 'card' } };
   const m = toParity(card, 'card', { naming: ELEMENT, library: lib, framework: 'web-components' }), out = toElement(card, 'card', { naming: ELEMENT, library: lib });
   ok('a part placing a component the library does not hold is mapped to the mark the markup draws; one it holds through its control',
     /"data-part": "action"[^)]*"data-icon"/.test(out) && m.layers.Action === 'ds-card > [data-part="action"]' && m.layers.Save === 'ds-card > [data-part="save"] > button');
@@ -1023,7 +1074,7 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
 // sheet alike: never the sheet's own lookup, which is case-blind and holds no name two contracts share. Two contracts of
 // one name (the library keeps one) and two names that differ only in case each read the same on both sides
 { const { byComponentName } = (await import('node:module')).createRequire(import.meta.url)('./derive.cjs');
-  const close = (name, k) => ({ contract: 1, component: name, figma: { key: k }, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] });
+  const close = (name, k) => PROJECTS.recordSettings({ contract: 1, component: name, figma: { key: k }, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, { ...HOUSE, elements: { [name]: 'button' } });
   const card = { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 } },
     close: { kind: 'instance', parent: 'root', component: 'Close button', order: 0, width: 24 } }, variants: [] };
   const agree = (all) => {
@@ -1041,7 +1092,8 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', order: 0, content: 'x', color: 'A' } }, variants: [] });
   const card = { contract: 1, component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 } },
     close: { kind: 'instance', parent: 'root', component: 'Close button', order: 0 }, 'close/label': { kind: 'text', parent: 'close', order: 0, content: 'x', color: 'B' } }, variants: [] };
-  const library = { 'Close Button': close('Close Button', 'a'), 'Close button': close('Close button', 'b'), Card: card };
+  const button = (x) => PROJECTS.recordSettings(x, { ...HOUSE, elements: { [x.component]: 'button' } });
+  const library = { 'Close Button': button(close('Close Button', 'a')), 'Close button': button(close('Close button', 'b')), Card: card };
   const all = drawnAll(library, { dir: null }), d = all.card, sel = d.parts['close/label'];
   // (through the placed component's hook, set on the instance's own element, code-standard rule 5: nothing selects the
   // part from here, and the placed component's own sheet reads the hook at its part)
@@ -1342,7 +1394,10 @@ ok('Kirby: every value is escaped for where it lands: an attribute\'s for an att
 ok('Kirby: Disabled is the button\'s own, busy its aria-disabled, and the click a busy button refuses a gap for the page\'s script', /<\?= \$disabled \? ' disabled' : '' \?>/.test(snip) && /<\?= \$state === 'loading' \? ' aria-disabled="true"' : '' \?>/.test(snip) && /frontend-build: state: the page's script refuses the click/.test(snip));
 ok('Kirby: a placed component is its own snippet, given its values by its names and the part\'s hook as its host', /<\?php snippet\('ds\/icon-container', \['icon' => 'loader-circle', 'size' => '16', 'host' => \['data-part' => 'spinner'\]\]\) \?>/.test(snip));
 ok('Kirby: what a caller adds reaches the button through the scaffold\'s helper, and the host through its own', /\$restAttrs = ds_attrs\(\$attrs \?\? \[\]\);/.test(snip) && /\$hostAttrs = ds_attrs\(\$host \?\? \[\]\);/.test(snip));
-ok('Kirby: a slot is Kirby\'s own, a named one by its prop', /<\?= \$slots->actionsSlot\(\) \?>/.test(toSnippet(shapes.Stepper, 'stepper', { naming: KIRBY, library: shapes })));
+// (its slot layer bound to the prop, as the design binds one: S2 NG-b takes no slot by a name that only ends like it)
+const boundStepper = PROJECTS.recordSettings(JSON.parse(JSON.stringify(shapes.Stepper)), PROJECTS.contractSettings(shapes.Stepper));
+boundStepper.variants[0].add.showMoreActionsSlot.content = '{actionsSlot}';
+ok('Kirby: a slot is Kirby\'s own, a named one by its prop', /<\?= \$slots->actionsSlot\(\) \?>/.test(toSnippet(boundStepper, 'stepper', { naming: KIRBY, library: { ...shapes, Stepper: boundStepper } })));
 {
   const r = toSnippet({ component: 'Pager', props: { page: { type: 'string', default: '1', figma: 'Page', sets: ['t'] }, site: { type: 'boolean', default: false, figma: 'Site' } }, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root' } } }, 'pager', { naming: KIRBY, library: {} });
   ok('Kirby: a prop named as a variable Kirby hands every snippet is renamed, never read as Kirby\'s', /\$pageOption = \$pageOption \?\? '1';/.test(r) && /\$siteOption/.test(r) && !/\$page\b/.test(r));
@@ -1536,6 +1591,7 @@ else {
         mark: { kind: 'instance', parent: 'root', component: 'Image', width: 16, height: 16, order: 0 },
         'mark/icon': { kind: 'container', parent: 'mark', width: 14, height: 14, order: 0 },
         'mark/icon/glyph': { kind: 'graphic', parent: 'mark/icon', width: 14, height: 14, absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#000', order: 0 } }, variants: [] };
+      PROJECTS.recordSettings(btn, { ...HOUSE, elements: { Button: 'button' } });
       const s3 = await serveSite(siteFiles({ Button: btn }, { tokensCss: '' }));
       try {
         await navigate(tab, `${s3.url}index.html`);
@@ -1842,6 +1898,7 @@ else {
     hasValue: { type: 'boolean', default: false, axis: true, figmaValues: ['false', 'true'], figma: 'hasValue' } },
     anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' }, 'box/ph': { kind: 'text', parent: 'box', content: '{placeholder}' } },
     variants: [{ when: { hasValue: true }, add: { 'box/val': { kind: 'text', parent: 'box', content: '{value}' } }, remove: ['box/ph'] }] };
+  PROJECTS.recordSettings(field, { ...HOUSE, textEntry: { placeholder: 'placeholder', value: 'value' } });
   const m = toParity(field, 'field', { naming: ELEMENT, library: {}, framework: 'web-components' });
   const odd = { component: 'Odd', props: { on: { type: 'boolean', default: false, axis: true, figmaValues: ['Off', 'On'], figma: 'on' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
   let refused = '';

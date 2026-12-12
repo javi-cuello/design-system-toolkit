@@ -2619,12 +2619,15 @@ delete globalThis.figma;
     && roundTrip(g(undefined), g('none'), { layoutUnit: true, mains: (c) => (c === 'Graphic' ? { anatomy: { root: { kind: 'container', background: 'Fill/red' } } } : null) }).rows.length === 1,
     JSON.stringify([rows(g(undefined), g('none')), rows(g('Fill/red'), g('none')), rows(noGr, g('none'))])); }
 
+// (S2 NG-b, no-guess row 89: a drawn prop is the design's only under its exact Figma name and type, and a value only as
+// spelled; one in another case was taken for it, a guess: now passed as the design spells it, the difference shown)
 { const lib = { props: { showTitle: { type: 'boolean', figma: 'title' } } }, drawn = { props: { showTitle: { type: 'boolean', figma: 'title' }, title: { type: 'string', figma: 'Title' } } };
-  ok('a combination takes the drawing\'s prop of its own spelling, else of its type in any case: a boolean title beside a string Title is the boolean',
+  ok('a combination takes the drawing\'s prop of its exact Figma name and type: a boolean title beside a string Title is the boolean; one only another case spells is not taken',
     JSON.stringify(inWordsOf(lib, drawn)({ showTitle: false })) === '{"showTitle":false}'
-    && JSON.stringify(inWordsOf(lib, { props: { title: drawn.props.title, show: { type: 'boolean', figma: 'TITLE' } } })({ showTitle: false })) === '{"show":false}'); }
-ok('inWordsOf: a drawn prop of the same type in another case beats one of the exact name and another type',
-  JSON.stringify(inWordsOf({ props: { title: { type: 'boolean', figma: 'Title', default: true } } }, { props: { words: { type: 'string', figma: 'Title' }, shown: { type: 'boolean', figma: 'title' } } })({ title: false })) === '{"shown":false}');
+    && JSON.stringify(inWordsOf(lib, { props: { title: drawn.props.title, show: { type: 'boolean', figma: 'TITLE' } } })({ showTitle: false })) === '{"showTitle":false}'); }
+ok('inWordsOf: neither a drawn prop of another case nor one of another type is the design\'s, and an enum value is taken only as spelled',
+  JSON.stringify(inWordsOf({ props: { title: { type: 'boolean', figma: 'Title', default: true } } }, { props: { words: { type: 'string', figma: 'Title' }, shown: { type: 'boolean', figma: 'title' } } })({ title: false })) === '{"title":false}'
+  && JSON.stringify(inWordsOf({ props: { size: { type: 'enum', figma: 'Size', values: ['Sm', 'Md'] } } }, { props: { size: { type: 'enum', figma: 'Size', values: ['sm', 'md'] } } })({ size: 'Sm' })) === '{"size":"Sm"}');
 // asked `whens`, each row carries the design's combinations it was found in (eval's gapOf holds it there); unasked, none
 { const lib = { contract: 1, component: 'Box', props: { size: { type: 'enum', values: ['s', 'l'], default: 's' } }, anatomy: { root: { kind: 'container', width: 10 } }, variants: [{ when: { size: 'l' }, set: { 'root.width': 20 } }] };
   const drawn = { ...lib, anatomy: { root: { kind: 'container', width: 10 } }, variants: [] };

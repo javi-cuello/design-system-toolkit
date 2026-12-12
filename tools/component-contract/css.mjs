@@ -45,13 +45,17 @@ export const fractional = (v) => typeof v === 'number' && v > 0 && v % 1 !== 0;
 /* Whether a part that scales with its parent can be written as a share of it: the parent's size on that axis, its own
    offset and its own size, each a number (the parent's above 0). Where not (a parent that hugs or fills, a part with no
    size or point of its own there), the sheet says it unread. */
+/* A stroke's width by side (top, end, bottom, start): its token or weight, else the weight the stroke records for that
+   side (derive's `sides`); null where neither says one, never a width taken for it (no-guess row 91: it was 1). One
+   owner for borderBox, strokeChannel and declarations. */
+export const strokeWidths = (b) => (Array.isArray(b.width) ? b.width : SIDES.map((s) => b.width ?? (b.sides && typeof b.sides[s] === 'number' ? b.sides[s] : null)));
 /* The widths a part's stroke takes as a CSS border, by side (start, end, top, bottom): only an inside stroke in the
    layout is one (declarations' border), else 0 all round; a side whose width is a token, null (no number to take off).
    A child placed in it is offset from inside that border (CSS's padding box), Figma's from the outer edge. */
 export function borderBox(P) {
   const b = P && P.border, none = { start: 0, end: 0, top: 0, bottom: 0 };
   if (!b || b.color === undefined || (b.align || 'inside') !== 'inside' || !b.inLayout) return none;
-  const widths = Array.isArray(b.width) ? b.width : SIDES.map((x) => b.width ?? (b.sides && typeof b.sides[x] === 'number' ? b.sides[x] : 1));
+  const widths = strokeWidths(b);
   return Object.fromEntries(SIDES.map((x, i) => [x, (b.sides ? !b.sides[x] : widths[i] === 0) ? 0 : typeof widths[i] === 'number' ? widths[i] : null]));
 }
 /* The channel declarations draws a part's stroke in, read from the same conditions it writes by: null (no stroke: no
@@ -66,7 +70,7 @@ export function strokeChannel(e) {
   if ((b.color && typeof b.color === 'object' && !Array.isArray(b.color)) || (typeof b.color === 'string' && b.color.startsWith('GRADIENT_'))) return 'gradient';
   // a side's width by its token, else the weight the stroke records for that side (derive's `sides` where the stroke
   // says no one width: a 3 on the bottom is 3, never the 1 an unstated width would be)
-  const widths = Array.isArray(b.width) ? b.width : SIDES.map((s) => b.width ?? (b.sides && typeof b.sides[s] === 'number' ? b.sides[s] : 1));
+  const widths = strokeWidths(b);
   const on = SIDES.map((s, i) => (b.sides ? !!b.sides[s] : widths[i] !== 0) && widths[i] !== 0);
   const align = b.align || 'inside', laid = align === 'inside' && b.inLayout, round = on.every(Boolean) && widths.every((x) => x === widths[0]);
   // a line (a layer no wide or no tall, a divider): its stroke is the one edge it draws, its leading one, as parity reads it
@@ -288,7 +292,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (!b || b === CLEARED) put('stroke', 'none');
     else {
       put('stroke', raw(b.color) ? b.color : names.token(b.color), raw(b.color) ? NOTE : undefined);
-      put('stroke-width', len(b.width ?? 1, true), literal(b.width ?? 1));
+      // (its weight as recorded: none recorded, none written and said, never 1 taken for it)
+      if (b.width == null) unread.push('border (a stroke whose weight the contract does not record)');
+      else put('stroke-width', len(b.width, true), literal(b.width));
       if (b.cap === 'round' || b.cap === 'square') put('stroke-linecap', b.cap);
       // (Figma's NONE is SVG's butt, its default: nothing written)
       else if (b.cap && b.cap !== 'none') unread.push(`border.cap (${b.cap}: no SVG line cap draws it)`);
@@ -298,18 +304,20 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   }
   const ch = vector ? null : strokeChannel(e);
   if (ch === 'gradient') {
-    const W = Array.isArray(b.width) ? b.width : [b.width ?? 1];
+    const W = Array.isArray(b.width) ? b.width : [b.width ?? null];
     const g = typeof b.color === 'object' ? gradientCss(b.color, { w: e.width, h: e.height }, (f) => (f == null ? undefined : raw(f) ? f : names.token(f))) : { unread: [`border (a ${b.color.toLowerCase().replace(/_/g, ' ')} stroke recorded without its stops)`] };
     const square = !e.radius || (Array.isArray(e.radius) ? e.radius.every((r) => !r) : false);
     const allRound = !b.sides || SIDES.every((k) => b.sides[k]);
     // (a stop whose colour names no token leaves gradientCss saying nothing: said here, the border never dropped silently)
     if (!g.value) unread.push(...(g.unread.length ? g.unread.map((u) => u.replace(/^background/, 'border')) : ['border (a gradient stroke a stop of which names no colour)']));
-    else if ((b.align || 'inside') === 'inside' && b.inLayout && allRound && W.every((x) => x === W[0]) && square && !b.dash) { put('border', `${len(W[0], true)} solid transparent`); put('border-image', `${g.value} 1`); }
+    else if ((b.align || 'inside') === 'inside' && b.inLayout && allRound && W[0] != null && W.every((x) => x === W[0]) && square && !b.dash) { put('border', `${len(W[0], true)} solid transparent`); put('border-image', `${g.value} 1`); }
     else unread.push('border (a gradient stroke off the layout, on some sides or round corners: border-image is the one CSS channel that paints a gradient edge, and it takes room and draws no rounded corner)');
   }
+  // (a side drawn whose weight nothing records: said, never drawn at a width taken for it)
+  else if (ch && strokeWidths(b).some((x, i) => x == null && (b.sides ? !!b.sides[SIDES[i]] : true))) unread.push('border (a stroke whose weight the contract does not record)');
   else if (ch) {
     // (which channel is strokeChannel's; the widths as it reads them)
-    const widths = Array.isArray(b.width) ? b.width : SIDES.map((s) => b.width ?? (b.sides && typeof b.sides[s] === 'number' ? b.sides[s] : 1));
+    const widths = strokeWidths(b);
     const on = SIDES.map((s, i) => (b.sides ? !!b.sides[s] : widths[i] !== 0) && widths[i] !== 0);
     const w = (i) => len(widths[i], true) ?? (b.sides && typeof b.sides[SIDES[i]] === 'number' ? len(b.sides[SIDES[i]], true) : undefined);
     const c = raw(b.color) ? b.color : names.token(b.color);
@@ -410,12 +418,14 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // (a part placed at a point here no tree records in its variant's frame, derive's placeUnrecorded: out of the flow, at
   // no inset, and said, never a point guessed)
   if (unplaced) { put('position', 'absolute'); unread.push('absolute (placeUnrecorded: no tree records its point here, so no inset is written)'); }
+  // (out of the flow with neither constraints nor a point recorded: out of the flow at no inset, and said, never centred
+  // as a guess; no-guess row 91)
+  else if ((position === 'absolute' || at) && !cons && !at) { put('position', 'absolute'); unread.push('constraints (none recorded, nor a point: no inset is written)'); }
   else if (position === 'absolute' || at) {
     put('position', 'absolute');
-    // with no constraints recorded (a snapshot before 0.61.0), pinned at its point where it has one; with neither,
-    // centred, as a spinner over a button's words is, and said
-    const c = cons || (at ? { horizontal: 'min', vertical: 'min' } : { horizontal: 'center', vertical: 'center' });
-    if (!cons && !at) unread.push('constraints (none recorded: drawn centred)');
+    // with no constraints recorded, pinned at its point: the walk leaves out MIN on both axes, Figma's default, and records
+    // any other (snapshot plugin code.js, `constraints`, 0.61.0 on), so none recorded is MIN/MIN stated by omission
+    const c = cons || { horizontal: 'min', vertical: 'min' };
     const shift = [];
     for (const [to, near, far, o, f, size, k] of [[c.horizontal, 'inset-inline-start', 'inset-inline-end', at?.x, at?.end, 'inline-size', 'width'], [c.vertical, 'inset-block-start', 'inset-block-end', at?.y, at?.bottom, 'block-size', 'height']]) {
       const off = len(o ?? 0), offFar = f !== undefined ? len(f) : null;

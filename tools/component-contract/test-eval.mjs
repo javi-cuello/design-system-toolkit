@@ -7,10 +7,10 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { holdsLock, routeTaken, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine } from './eval.mjs';
+import { unsaidNote, holdsLock, routeTaken, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine } from './eval.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
-import { partsOf } from './to-code.mjs';
+import { partsOf, HOUSE as HOUSE_FLAT, settingsOfContract } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
 import { chromeMajor, chromeVersion } from '../shared/cdp.mjs';
 import { selfDrawn, siteFiles, drawnAll, GENERATOR, withoutComments } from './site.mjs';
@@ -154,7 +154,16 @@ ok('a component measured since the accept is held until accepted; one that came 
   put(path.join(home, 'components', 'field', 'figma.json'), { name: 'Field', props: { Value: 'TEXT', More: 'BOOLEAN', List: 'SLOT' }, textDefaults: { Value: 'Label' }, slots: { List: { settings: {}, layers: ['4:1'] } } });
   put(path.join(home, 'components', 'label', 'figma.json'), { name: 'Label', props: { Text: 'TEXT' }, textDefaults: { Text: 'Label' } });
   ok('…while the same rows of a component whose figma.json records its text defaults and its slots\' layers have no kind: the fact is the store\'s, never the row\'s', rowKinds(where, 'field', rows).every((x) => x === null), rowKinds(where, 'field', rows));
-  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 2 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
+  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 3 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
+  // (S2 NG-b: a row at a place the generated file's gap list holds, as the reading's `unsaid` says (to-markup unsaidIn),
+  // is generator-unsaid: a props row differing only in props the list leaves without a default, a row at or inside a part
+  // the list names, a text such a prop sets, and the list's own entries; never a row the list does not reach)
+  const unsaid = [{ at: 'props.more', kind: 'no-default' }, { at: 'label', kind: 'unread-library' }, { at: 'props.value', kind: 'no-default' }];
+  const gen = [{ at: 'props', library: { More: 'boolean', Value: 'string' }, drawn: {} }, { at: 'label.width', library: 'fill', drawn: 'hug' }, { at: 'label/inner.color', library: 'C/a', drawn: null },
+    { at: 'box/value.content', library: '{value}', drawn: '' }, { at: 'props.more', unsaid: 'no-default' }, { at: 'props', library: { More: 'boolean', Other: 'string' }, drawn: {} }, { at: 'box.width', library: 'fill', drawn: 'hug' }];
+  const g = rowKinds(where, 'field', gen, unsaid);
+  ok('…a row the generated file\'s gap list reaches (a props row of its unsaid props alone, a part it names and its insides, a text its unsaid prop sets, its own entry) is generator-unsaid', g.slice(0, 5).every((x) => x === 'generator-unsaid'), g);
+  ok('…while a props row moved by another prop too, and a part it does not name, are not; and with no gap list given, none but the list\'s own entry is', g[5] === null && g[6] === null && rowKinds(where, 'field', gen).every((x, i) => (x === 'generator-unsaid') === (i === 4)), g);
   fs.rmSync(home, { recursive: true, force: true });
 }
 // measure: a reading from code compared with the official contract by value; no reading, not measured and said
@@ -2045,6 +2054,14 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true });
 }
+// (2026-12-11, S2 NG-b: what the generated code left unwritten as no source states it, to-markup's unsaidOf, is counted:
+// a reading with any is the same, never strictly, its count and causes carry each, and the headline says them by kind)
+{ const x = { rows: [], assisted: {}, unsaid: [{ at: 'root', kind: 'element' }, { at: 'icon', kind: 'unread-library' }] };
+  ok('strict: anything the generated code left unwritten as no source states it holds a component out of strict, counted by kind',
+    isSame(x) && !isStrict(x) && isStrict({ ...x, unsaid: [] }) && counts({ self: { a: x } })['self strict'].a === 2
+    && causesOf({ self: { a: x } })['self strict'].a['unsaid: element'] === 1 && causesOf({ self: { a: x } })['self strict'].a['unsaid: unread-library'] === 1
+    && unsaidNote([['a', x], ['b', { ...x, unsaid: [{ at: 'p', kind: 'element' }] }], ['c', { rows: [] }]]) === '; 2 with something no source states, left unwritten (element 2, unread-library 1)' && unsaidNote([['c', { rows: [] }]]) === '',
+    JSON.stringify([counts({ self: { a: x } }), causesOf({ self: { a: x } })])); }
 // strict beside assisted: a field from-code took from the design (the reading's `assisted`, rule → fields) was not
 // compared, so a component holding one is the same only as assisted; a reading taken before the tags is not known strictly
 { ok('strict: the same with no field taken from the design; one with a taken field, or untagged, is the same only assisted',
@@ -2076,14 +2093,20 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('classes: only the canvas width of the root, by the reading\'s own contract, is an input; the root\'s width from the same room, a part\'s canvas, or one read with no contract, are guesses',
     assistClass('design-room', 'anatomy.root.canvas.width', vec) === 'input' && assistClass('design-room', 'anatomy.root.width', vec) === 'guess' && assistClass('text-align', 'anatomy.root.canvas.width', vec) === 'guess'
     && assistClass('design-room', 'anatomy.bar.canvas.width', vec) === 'guess' && assistClass('design-room', 'anatomy.root.canvas.width') === 'guess');
-  // 2026-12-10: a root laid out at a drawn number is written 100% of its room (to-code), so its width taken from that room
-  // is the complement on the self and second legs; with no layout in some form, no width stated, or on the browser leg, a guess
-  { const root = (r, set = null) => ({ props: { size: { type: 'enum', values: ['s', 'l'], default: 's' } }, anatomy: { root: { kind: 'container', ...r } }, variants: set ? [{ when: { size: 'l' }, set }] : [] });
+  // 2026-12-11 (S2 NG-b, no-guess row 15): a root laid out at a drawn number is written at it, the design's, unless its
+  // library rules such roots fill their container (components.rootWidth "fill"): there it is written 100% of its room,
+  // so its width taken from that room is the complement on the self and second legs; anywhere else, or with no layout
+  // in some form, no width stated, or on the browser leg, a guess
+  { const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
+    const root = (r, set = null) => ({ props: { size: { type: 'enum', values: ['s', 'l'], default: 's' } }, anatomy: { root: { kind: 'container', ...r } }, variants: set ? [{ when: { size: 'l' }, set }] : [] });
     const laid = { layout: { direction: 'column', gap: 0 } };
-    ok('classes: design-room\'s width of a root laid out at a drawn number is the complement on the self and second legs; a root with no layout in any form, no width, a fill, or the browser leg, a guess',
-      assistClass('design-room', 'anatomy.root.width', root({ ...laid, width: 48 }), 'self') === 'complement' && assistClass('design-room', 'anatomy.root.width', root({ ...laid, width: 'hug' }, { 'root.width': 109 }), 'second') === 'complement'
-      && assistClass('design-room', 'anatomy.root.width', root({ ...laid, width: 48 }), 'browser') === 'guess' && assistClass('design-room', 'anatomy.root.width', root({ width: 48 }), 'self') === 'guess'
-      && assistClass('design-room', 'anatomy.root.width', root({ ...laid, width: 48 }, { 'root.layout': null }), 'self') === 'guess' && assistClass('design-room', 'anatomy.root.width', root(laid), 'self') === 'guess' && assistClass('design-room', 'anatomy.root.width', root({ ...laid, width: 'fill' }, { 'root.width': 48 }), 'self') === 'guess'); }
+    const fill = P.recordSettings({ component: 'D' }, { ...HOUSE_FLAT, rootWidth: 'fill' }), stated = P.recordSettings({ component: 'D' }, HOUSE_FLAT);
+    const at = (c, leg, design = fill) => assistClass('design-room', 'anatomy.root.width', c, leg, { design });
+    ok('classes: design-room\'s width of a root laid out at a drawn number is the complement on the self and second legs only where its library rules roots fill; elsewhere, with no layout in any form, no width, a fill, or the browser leg, a guess',
+      at(root({ ...laid, width: 48 }), 'self') === 'complement' && at(root({ ...laid, width: 'hug' }, { 'root.width': 109 }), 'second', [{}, fill]) === 'complement'
+      && at(root({ ...laid, width: 48 }), 'self', stated) === 'guess' && at(root({ ...laid, width: 48 }), 'self', null) === 'guess'
+      && at(root({ ...laid, width: 48 }), 'browser') === 'guess' && at(root({ width: 48 }), 'self') === 'guess'
+      && at(root({ ...laid, width: 48 }, { 'root.layout': null }), 'self') === 'guess' && at(root(laid), 'self') === 'guess' && at(root({ ...laid, width: 'fill' }, { 'root.width': 48 }), 'self') === 'guess'); }
   // 2026-12-03: a placed Label's words, which a date input's own label passes down, are the story's words echoed
   { const placed = { component: 'Field', props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'instance', parent: 'root', component: '_Label' }, 'label/label': { kind: 'text', parent: 'label', content: 'Label' } }, variants: [] };
     ok('classes: the words a placed instance\'s text draws through a code prop no design prop joins are an input echo',
@@ -2135,17 +2158,21 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   // (the sheet as the browser takes it: a comment draws nothing, css.mjs's note of what CSS cannot say included; taken out
   // by site.mjs withoutComments, which steps over strings)
   const css = (x) => withoutComments(x).split('\n').filter((l) => l.trim()).join('\n');
-  const draw = (c) => { const d = selfDrawn(c, { library: { [c.component]: c }, mains: () => null, settings: {} }); return [d.markup, css(d.sheet), JSON.stringify(d.mapping)]; };
+  // (under the settings a contract carries where it carries any, recorded as a library's: a ruling a witness needs, S2 NG-b)
+  const own = (c) => (Object.getOwnPropertySymbols(c).length ? settingsOfContract(c) : {});
+  const draw = (c) => { const d = selfDrawn(c, { library: { [c.component]: c }, mains: () => null, settings: own(c) }); return [d.markup, css(d.sheet), JSON.stringify(d.mapping)]; };
   // (the sheet whole, its comments too, for a control a page draws only as a note: css.mjs's word on what CSS cannot say)
   const raw = (c) => selfDrawn(c, { library: { [c.component]: c }, mains: () => null, settings: {} }).sheet;
   const { changedPaths } = await import('./from-code.mjs');
   const WITNESSES = {
-    // (2026-12-10) a root laid out at a drawn width, 48 or 52, draws one page: to-code writes it 100% of its room (and the
-    // control: a root with no layout is written at its own length, so the two differ)
+    // (2026-12-10; S2 NG-b) a root laid out at a drawn width, 48 or 52, under a library that rules roots fill: one page, as
+    // to-code writes it 100% of its room (and the controls: a root with no layout, or the same roots under no ruling, are
+    // written at their own lengths, so the two differ)
     'design-room width': () => {
-      const box = (width, layout = true) => ({ contract: 1, component: 'Box', folder: 'box', props: {}, anatomy: { root: { kind: 'container', ...(layout && { layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } } }), width, height: 40, background: 'Bg/x' },
-        dot: { kind: 'container', parent: 'root', width: 8, height: 8, background: 'Bg/y' } }, variants: [] });
-      return isDeepStrictEqual(draw(box(48)), draw(box(52))) && draw(box(48, false))[1] !== draw(box(52, false))[1] ? [[box(48), box(52)]] : null;
+      const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
+      const box = (width, layout = true, rule = { rootWidth: 'fill' }) => P.recordSettings({ contract: 1, component: 'Box', folder: 'box', props: {}, anatomy: { root: { kind: 'container', ...(layout && { layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } } }), width, height: 40, background: 'Bg/x' },
+        dot: { kind: 'container', parent: 'root', width: 8, height: 8, background: 'Bg/y' } }, variants: [] }, { ...HOUSE_FLAT, ...rule });
+      return isDeepStrictEqual(draw(box(48)), draw(box(52))) && draw(box(48, false))[1] !== draw(box(52, false))[1] && draw(box(48, true, {}))[1] !== draw(box(52, true, {}))[1] ? [[box(48), box(52)]] : null;
     },
     // a rectangle and a pathless vector draw the same page (and the control: an ellipse would not)
     'design-shape shape': () => (isDeepStrictEqual(draw(rect), draw(vec)) && draw(rect)[1] !== draw(bar('ellipse'))[1] ? [[rect, vec]] : null),

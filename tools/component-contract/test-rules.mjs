@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { declarations } from './css.mjs';
 import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, sameDecl, rawColour, lengthPx } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
+import { fillCss, fillsFromCss, inWordsOf } from './rules.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -346,4 +347,16 @@ ok('a literal colour is recognised in every CSS form; a token name is not, a low
 // noPaintEither: a paint cleared on one side, unrecorded on the other
 ok('a paint cleared on one side and unrecorded on the other is no paint either way; two cleared or two paints are no such pair',
   noPaintEither(CLEARED, null) && noPaintEither(undefined, CLEARED) && !noPaintEither(CLEARED, CLEARED) && !noPaintEither(CLEARED, 'Fill/red') && !noPaintEither(null, undefined));
+
+// (2026-12-11, S2 NG-b review: no scale mode taken for an image, no type crossed for a prop)
+{ const col = (x) => x;
+  ok('an image fill is drawn at the size its mode says (FILL cover, FIT contain, TILE repeat); a crop or a mode not recorded is said, never cover',
+    /cover/.test(fillCss(['IMAGE:FILL'], null, col).value || '') && /contain/.test(fillCss(['IMAGE:FIT'], null, col).value || '') && /repeat/.test(fillCss(['IMAGE:TILE'], null, col).value || '')
+    && !fillCss(['IMAGE:CROP'], null, col).value && fillCss(['IMAGE:CROP'], null, col).unread.some((u) => /CROP/.test(u)) && fillCss(['IMAGE'], null, col).unread.some((u) => /scale mode/.test(u)));
+  const read = (size) => fillsFromCss(null, 'url("x.png")', { w: 10, h: 10 }, (c) => !c, { size, repeat: 'no-repeat' });
+  ok('an image read back at cover is FILL, at contain FIT; at auto, CSS\'s initial, or a length, no Figma mode: said, never FILL',
+    read('cover').fills[0] === 'IMAGE:FILL' && read('contain').fills[0] === 'IMAGE:FIT' && !read('auto').fills.length && read('auto').unread.some((u) => /auto/.test(u)) && !read('10px 10px').fills.length);
+  const lib = { props: { title: { type: 'string', figma: 'Title' } } };
+  const drawnBoth = { props: { Title: { type: 'boolean', figma: 'Title' }, TitleText: { type: 'string', figma: 'Title' } } }, drawnBool = { props: { Title: { type: 'boolean', figma: 'Title' } } };
+  ok('a combination\'s prop is the drawing\'s of its own type and spelling: a boolean of the same name is never the string, nor one in another case', JSON.stringify(inWordsOf(lib, drawnBoth)({ title: 'a' })) === '{"TitleText":"a"}' && JSON.stringify(inWordsOf(lib, drawnBool)({ title: 'a' })) === '{"title":"a"}' && JSON.stringify(inWordsOf(lib, { props: { T: { type: 'string', figma: 'TITLE' } } })({ title: 'a' })) === '{"title":"a"}'); }
 console.log(`${n}/${n} passed`);

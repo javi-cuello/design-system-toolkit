@@ -2667,7 +2667,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const card = { contract: 1, component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, btn: { kind: 'instance', parent: 'root', component: 'Button', with: { On: 'False' } } },
     variants: [{ when: { state: 'focus' }, set: { 'btn.with': { On: 'True' } } }] };
-  const library = { Card: card, Button: btn }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  // (its library says its Button is a <button>: never taken from the name, S2 NG-b)
+  const own = { ...HOUSE, elements: { Button: 'button' } };
+  for (const c of [btn, card]) (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, own);
+  const library = { Card: card, Button: btn }, files = selfSiteFiles(library, 'card', { settingsOf: () => own });
   if (!fs.existsSync(findChrome())) ok('Chrome is here to focus a placed button in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({}), site = await serveSite(files);
@@ -2709,7 +2712,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, serveSite } = await import('./site.mjs');
   const { HOUSE } = await import('./to-code.mjs');
-  const btn = { contract: 1, component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10 } }, variants: [] };
+  // (its library says its Button is a <button>: never taken from the name, S2 NG-b)
+  const btn = (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings({ contract: 1, component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10 } }, variants: [] }, { ...(await import('./to-code.mjs')).HOUSE, elements: { Button: 'button' } });
   const wrap = { contract: 1, component: 'Wrap', folder: 'wrap', props: { full: { type: 'boolean', default: true, axis: true, figma: 'Full' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } } },
     variants: [{ when: { full: true }, add: { b: { kind: 'instance', parent: 'root', component: 'Button' } } }] };
   const row = { contract: 1, component: 'Row', folder: 'row', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, w: { kind: 'instance', parent: 'root', component: 'Wrap' } },
@@ -2735,7 +2739,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, serveSite } = await import('./site.mjs');
   const { HOUSE } = await import('./to-code.mjs');
-  const btn = { contract: 1, component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10 } }, variants: [] };
+  // (its library says its Button is a <button>: never taken from the name, S2 NG-b)
+  const btn = (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings({ contract: 1, component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10 } }, variants: [] }, { ...(await import('./to-code.mjs')).HOUSE, elements: { Button: 'button' } });
   const dot = { contract: 1, component: 'Dot', folder: 'dot', props: {}, anatomy: { root: { kind: 'container', width: 4, height: 4 } }, variants: [] };
   const wrap = { contract: 1, component: 'Wrap', folder: 'wrap', props: { full: { type: 'boolean', default: true, axis: true, figma: 'Full' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, b: { kind: 'instance', parent: 'root', component: 'Dot' } },
     variants: [{ when: { full: true }, set: { 'b.component': 'Button' } }] };
@@ -2828,9 +2833,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'marks.json');
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {};
       // covers from-code: vector-shape
-      ok('the self leg reads an empty aria-hidden ellipse and rectangle as graphics from the page, the rectangle by its structure, borrowing nothing of either; a root at 100% takes the room',
+      // (2026-12-11, S2 NG-b: a root laid out at a drawn width is written at it, so its width is its own sheet's and nothing
+      // is taken from the room it is read in)
+      ok('the self leg reads an empty aria-hidden ellipse and rectangle as graphics from the page, the rectangle by its structure, borrowing nothing of either; a root at its drawn width takes nothing from the room',
         r.status === 0 && a.dot && a.dot.kind === 'graphic' && a.dot.shape === 'ellipse' && a.bar && a.bar.kind === 'graphic' && a.bar.shape === 'rectangle'
-        && !(j.assisted || {})['design-shape'] && !(j.assisted || {})['design-kind'] && JSON.stringify((j.assisted || {})['design-room']) === '["anatomy.root.canvas.width"]',
+        && !(j.assisted || {})['design-shape'] && !(j.assisted || {})['design-kind'] && !(j.assisted || {})['design-room'] && a.root.width === 40,
         JSON.stringify([r.status, a.dot, a.bar, a.root && a.root.width, j && j.assisted, r.stderr.slice(-300)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }

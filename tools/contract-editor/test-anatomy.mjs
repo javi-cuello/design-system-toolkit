@@ -220,7 +220,7 @@ ok('an icon instance is drawn at the size its set\'s size axis says, by the name
 ok('an effect style is a shadow the preview draws, beside the stroke', () => {
   const t = tokenLists({ collections: { C: { values: { L: { 'Line/a': '#000000' } } } }, effects: [{ name: 'Elevation/raised', layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: 'rgb(0 0 0 / 0.2)' }] }] });
   assert.deepEqual(t.shadows, [{ group: 'Elevation', name: 'Elevation/raised', value: '0px 2px 4px 0px rgb(0 0 0 / 0.2)' }]);
-  const anatomy = { root: { kind: 'container', layout: { direction: 'row' }, shadow: 'Elevation/raised', border: { color: 'Line/a' } } };
+  const anatomy = { root: { kind: 'container', layout: { direction: 'row' }, shadow: 'Elevation/raised', border: { color: 'Line/a', width: 1 } } };
   const parts = fromAnatomy(anatomy, [], {});
   assert.equal(toAnatomy(parts, []).anatomy.root.shadow, 'Elevation/raised');
   assert.equal(preview(parts, [], t).style.boxShadow, 'inset 0 0 0 1px #000000, 0px 2px 4px 0px rgb(0 0 0 / 0.2)');
@@ -262,7 +262,8 @@ ok('an absolute layer is pinned as its constraints say, at its offset; one fille
   assert.deepEqual([ring.left, ring.right, ring.top, ring.bottom, ring.width, ring.height], ['-4px', '-4px', '-4px', '-4px', undefined, undefined]);
   assert.deepEqual([head.left, head.right, head.top, head.bottom, head.translate], ['0', '0', '0', undefined, undefined]);
   assert.deepEqual([foot.left, foot.bottom, foot.top, foot.translate], ['50%', '0', undefined, '-50% 0']);
-  assert.deepEqual([spin.left, spin.top, spin.translate], ['50%', '50%', '-50% -50%']);
+  // (no constraints nor a point recorded: out of the flow at no inset, and said, never centred: NG-b, toolkit-standard §D 15)
+  assert.deepEqual([spin.position, spin.left, spin.top, spin.translate], ['absolute', undefined, undefined, undefined]);
 });
 
 ok('an opacity bound to a token is drawn at its value, a percentage as Figma keeps it', () => {

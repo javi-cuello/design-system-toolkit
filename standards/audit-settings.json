@@ -304,8 +304,8 @@
       "sizeShared": "true to ask where one size name is drawn at different heights across components (figma-standard rule 6)",
       "emphasisAxes": "the axes that sit between the size axis and the disabled axis, in order (figma-standard rule 1's Appearance → Feedback/…)",
       "imageVariant": "the variant a placed component takes where the code shows an image (`Axis=Option`); absent, a Content axis with one photo or image option is taken by its name and the drawing says it guessed (tools/component-contract/to-figma.mjs; project)",
-      "textEntry": "a text entry's two text props, by Figma prop name: `{ placeholder, value }`; absent, props named Placeholder and Value are taken by those names and the drawing says it guessed (to-code entryOf)",
-      "checkedAxis": "the boolean that is a component's checked state, by Figma prop name; absent, one named Selected or Checked is taken by its name and the drawing says it guessed (to-code controlsOf)"
+      "textEntry": "a text entry's two text props, by Figma prop name: `{ placeholder, value }`; absent, no text entry: its texts are drawn as texts, never taken by their names, and where props named Placeholder and Value exist the drawing's gap list names this setting (to-code entryOf, to-markup unsaidOf)",
+      "checkedAxis": "the boolean that is a component's checked state, by Figma prop name; absent, none: drawn as an attribute, never taken by its name, and where a boolean named Selected or Checked exists the drawing's gap list names this setting (to-code controlsOf, to-markup unsaidOf)"
     },
     "pages": {
       "statusMarker": "leading page and component marker of work in progress, stripped from generated text (figma-standard rule 13)",
@@ -343,7 +343,8 @@
     },
     "components": {
       "prose": "the prose components a long-form article is built from and the variant that spaces them: `axis` (the variant property, After), `first` (its option on a stack's first child) `after` (each prose set by name, and the option an instance takes with that set straight above it) and, optionally, `levels` (a heading set's level, for sets not named h1 to h6); no house default (figma-prose-spacing)",
-      "elements": "the native element each component is drawn in, by component name: `{ \"Icon button\": \"button\", \"Split button\": null }` (null for a box); absent, one whose own name has the word Button is a <button> by its name, said as a guess (to-code controlOf)",
+      "elements": "the native element each component is drawn in, by component name: `{ \"Icon button\": \"button\", \"Split button\": null }` (null for a box); absent, a box, never an element taken from a name, and where its name reads as a button the drawing's gap list names this setting (to-code controlOf, to-markup unsaidOf)",
+      "rootWidth": "how a component's outer box laid out in auto layout at a drawn width is sized in code: \"fill\", its container's width (a parent that stretches it obeyed); absent, the width the design states (to-code drawn)",
       "descriptionPlaceholder": "regular expression for a description that is a placeholder (figma-standard rule 25)",
       "minDescription": "fewest characters a real description has (figma-standard rule 25)",
       "a11yTarget": "the house's WCAG conformance target, taken where the project states no a11yTarget of its own at the top level of its audit-settings (figma-standard rule 26)",

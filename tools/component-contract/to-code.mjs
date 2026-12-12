@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
-import { declarations, holds, rem, borderBox, fractional, outlineOf } from './css.mjs';
+import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths } from './css.mjs';
 import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
@@ -198,17 +198,19 @@ const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs');
 /* A component's library settings, as its loader recorded them (projects.cjs contractSettings): the house's, said, for a
    contract handed in with none. */
 export const settingsOfContract = (c) => PROJECTS.contractSettings(c);
-/* The prop a library convention names (`given`, a Figma prop name or its key, from the settings), else the one the
-   house's rule finds by its name (`re`), a guess said as one: its key, or null. */
+/* The prop a library convention names (`given`, a Figma prop name or its key, from the settings): its key, or null.
+   Unsaid, none: a prop is never taken by its name (the person's rule, 2026-12-11: no guess); `re`, the name the house
+   would have read, is what unsaidOf asks to name the setting that decides it. */
 function conventionProp(c, given, re, setting, keep = () => true) {
   const keys = Object.keys(c.props || {}).filter((k) => keep(c.props[k]));
-  if (given) return keys.find((k) => k === given || c.props[k].figma === given || k.toLowerCase() === camel(given).toLowerCase()) || null;
-  const k = keys.find((x) => re.test(x)) || null;
-  if (k) PROJECTS.saidOnce(`guess: ${c.component}'s ${c.props[k].figma || k} taken by its name; audit-settings ${setting} says`);
-  return k;
+  // (by its Figma name or its key exactly: a spelling camel-cased into another key is none, no-guess review)
+  if (given) { const hit = keys.filter((k) => k === given || c.props[k].figma === given); return hit.length === 1 ? hit[0] : null; }
+  return null;
 }
-/* A text entry's two props (audit-settings variants.textEntry `{ placeholder, value }`; unsaid, Placeholder and Value):
-   { ph, val }, each a key or null. */
+// (the prop a setting would decide, unsaid: what unsaidOf names, never what is drawn)
+const namedLike = (c, re, keep = () => true) => Object.keys(c.props || {}).find((k) => keep(c.props[k]) && (re.test(k) || re.test(String(c.props[k].figma || '')))) || null;
+/* A text entry's two props (audit-settings variants.textEntry `{ placeholder, value }`; unsaid, none: unsaidOf names
+   the setting): { ph, val }, each a key or null. */
 export function entryProps(c) {
   const t = settingsOfContract(c).textEntry || {}, filled = (p) => (p.sets || []).length > 0;
   return { ph: conventionProp(c, t.placeholder, /^placeholder$/i, 'variants.textEntry', filled), val: conventionProp(c, t.value, /^value$/i, 'variants.textEntry', filled) };
@@ -218,9 +220,12 @@ export function entryOf(c) {
   const t = settingsOfContract(c);
   if (ENTRY.has(c) && ENTRY.get(c).t === t) return ENTRY.get(c).e;
   const { ph, val } = entryProps(c);
-  const placeholder = ph && c.props[ph].sets[0], value = val && c.props[val].sets[0];
+  // (each the one text its prop sets; a prop setting several names no one text: no entry, never the first; no-guess row 81)
+  const one = (k) => (k && c.props[k].sets.length === 1 ? c.props[k].sets[0] : null);
+  const placeholder = one(ph), value = one(val);
   const parentOf = (id) => (c.anatomy[id] || findAdded(c, id) || {}).parent;
-  const flag = value && (c.variants || []).find((v) => v.add && v.add[value] && Object.keys(v.when || {}).length === 1 && (v.remove || []).includes(placeholder));
+  // (the one variant that swaps the value in for the placeholder, by one prop; two such, none taken: no-guess review)
+  const flags = value ? (c.variants || []).filter((v) => v.add && v.add[value] && Object.keys(v.when || {}).length === 1 && (v.remove || []).includes(placeholder)) : [], flag = flags.length === 1 ? flags[0] : null;
   const flagKey = flag && Object.keys(flag.when)[0];
   const e = placeholder && value && parentOf(placeholder) === parentOf(value) && flagKey && c.props[flagKey].type === 'boolean'
     ? { placeholder, value, box: parentOf(value), flag: flagKey, on: flag.when[flagKey], input: `${parentOf(value)}/input` } : null;
@@ -228,8 +233,17 @@ export function entryOf(c) {
   return e;
 }
 
-/* The sample a text entry's value holds where the design says none: the value text's own default, else `Value`. One owner for the oracle, the parity mapping and the reading. */
-export const entrySample = (c, entry = entryOf(c)) => (c.props[Object.keys(c.props).find((k) => (c.props[k].sets || []).includes(entry.value))] || {}).default || 'Value';
+/* The sample a text entry's value holds: the value prop's default, else the words the design draws in the value text
+   (the variant that adds it). Neither said, refused, never words taken for it (no-guess row 91: it was `Value`). One
+   owner for the oracle, the parity mapping and the reading. */
+export const entrySample = (c, entry = entryOf(c)) => {
+  const said = (c.props[Object.keys(c.props).find((k) => (c.props[k].sets || []).includes(entry.value))] || {}).default;
+  if (typeof said === 'string' && said !== '') return said;
+  // (the one set of words every form draws there; forms drawing different words, none taken: no-guess review)
+  const words = [...new Set([(c.anatomy || {})[entry.value], ...(c.variants || []).map((v) => (v.add || {})[entry.value])].map((e) => e && e.content).filter((w) => typeof w === 'string' && w !== '' && !/^\{.*\}$/.test(w)))];
+  if (words.length === 1) return words[0];
+  throw new Error(`${c.component}: its value text holds no words the design states and its prop no default, so no sample of a value can be shown`);
+};
 
 /* The part a numbered copy repeats: `item_2` beside `item`, the same component in the same box, drawn alike (its
    values, words and place in the box aside) and changed by no variant, so one rule says both. One that differs (a
@@ -850,25 +864,36 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
   return memo.get(t);
 }
 
-/* The native control a component is, by its name: a button's parts are held in a <button>. The contract names no
-   element, so its name is the one evidence there is, and it is read narrowly: a radio button is an input, and a group
-   of buttons (by its name, or by a button placed in it) is a box; anything else is a box, its element
-   frontend-build's to say. `placed` is the components it places, where they are known. The library says it where its
-   settings do (audit-settings components.elements, by component name: the element, or null for none): a contract
-   given in place of the name is read under its own library's settings, a bare name under the house's rule. */
-export function controlOf(name, placed = []) {
-  let c = null;
-  if (name && typeof name === 'object') { c = name; name = c.component; placed = placedIn(c); }
-  const said = c ? settingsOfContract(c).elements : null;
-  if (said && Object.prototype.hasOwnProperty.call(said, name)) return said[name] || null;
-  // its words, however written: IconButton, Button_Primary and Icon button alike
+/* The native control a component is, as its library's settings say it (audit-settings components.elements, by
+   component name: the element, or null for none): a contract is read under its own library's settings. The contract
+   names no element, and a name is no statement (the person's rule, 2026-12-11): unsaid, or a bare name whose library is
+   not known, none, a box, and unsaidOf names the setting where the name reads as a button (buttonByName). */
+export function controlOf(name) {
+  if (!name || typeof name !== 'object') return null;
+  const said = settingsOfContract(name).elements;
+  return said && Object.prototype.hasOwnProperty.call(said, name.component) ? said[name.component] || null : null;
+}
+/* Whether a component's name reads as a button (IconButton, Button_Primary and Icon button alike; never a radio button,
+   a group or bar of buttons, or one that places a button): only ever to name the setting that decides its element
+   (unsaidOf), never to draw one. */
+export function buttonByName(c) {
   const words = (s) => String(s || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[^\p{L}\p{N}/]+/gu, ' ').toLowerCase();
-  const all = words(name), own = all.split('/').pop().trim();
-  if (!/\bbutton\b/.test(own) || /\bradio\b/.test(all) || /\b(buttons|groups?|bar|toolbar|segmented|split)\b/.test(own)) return null;
-  if (placed.some((x) => /button/i.test(String(x)))) return null;
-  // (unsaid, the name is a guess, and said as one)
-  PROJECTS.saidOnce(`guess: ${name} is drawn in a <button>, by its name; audit-settings components.elements says`);
-  return 'button';
+  const all = words(c.component), own = all.split('/').pop().trim();
+  if (!/\bbutton\b/.test(own) || /\bradio\b/.test(all) || /\b(buttons|groups?|bar|toolbar|segmented|split)\b/.test(own)) return false;
+  return !placedIn(c).some((x) => /button/i.test(String(x)));
+}
+/* The settings a component's drawing needs that its library leaves unsaid, each where the component gives the house a
+   reason to ask (a name that reads as a button, a boolean named Selected or Checked, texts named Placeholder and Value):
+   { at, kind, why }, drawn without what the setting would give and said, never taken by the name (the person's rule,
+   2026-12-11). to-markup's unsaidOf, one list with the rest. */
+export function unsaidSettings(c) {
+  const t = settingsOfContract(c), out = [];
+  if (!(t.elements && Object.prototype.hasOwnProperty.call(t.elements, c.component)) && buttonByName(c)) out.push({ at: 'root', kind: 'element', why: 'its element: its name reads as a button, which says no element; drawn as a box until audit-settings components.elements says which' });
+  const fig = (k) => c.props[k].figma || k;
+  if (!t.checkedAxis) { const k = namedLike(c, /^(selected|checked)$/i, (p) => p.type === 'boolean'); if (k) out.push({ at: `props.${k}`, kind: 'checked-axis', why: `${fig(k)}: whether it is the checked state (:checked, the control's own) audit-settings variants.checkedAxis says; drawn as an attribute until it does` }); }
+  const filled = (p) => (p.sets || []).length > 0;
+  if (!(t.textEntry && (t.textEntry.placeholder || t.textEntry.value))) { const ph = namedLike(c, /^placeholder$/i, filled), val = namedLike(c, /^value$/i, filled); if (ph && val) out.push({ at: `props.${ph}`, kind: 'text-entry', why: `${fig(ph)} and ${fig(val)}: whether they are a text entry's placeholder and value (an <input>) audit-settings variants.textEntry says; drawn as texts until it does` }); }
+  return out;
 }
 export const placedIn = (c) => Object.values(c.anatomy || {}).filter((e) => e.kind === 'instance').map((e) => e.component);
 // what a placed instance holds: the components its own sheet's controlOf is given, so a holder reaches it as its own
@@ -998,7 +1023,9 @@ function ringShape(c, when, id, e, a, t) {
   const SIDES = ['top', 'end', 'bottom', 'start'];
   if (b.sides && !SIDES.every((k) => b.sides[k] && b.sides[k] === b.sides.top)) return null;
   if (Array.isArray(b.width) && !b.width.every((v) => v === b.width[0])) return null;
-  const width = Array.isArray(b.width) ? b.width[0] : b.width ?? 1;
+  // (its width as recorded, a side's weight where no one width is said; none recorded, no outline: css.mjs says it)
+  const width = strokeWidths(b)[0];
+  if (width == null) return null;
   const w = typeof width === 'string' ? tokenNames.token(width) : `${width}px`;
   // the layer's edge stands `edge` outside the box; its stroke inside that edge, across it or outside it: the outline
   // starts where the stroke does (outline-offset), and its corners follow the box's grown by the edge
@@ -1806,10 +1833,12 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       continue;
     }
     const parent = e.parent ? a[e.parent] : null;
-    // an outer box laid out at a drawn width: the width is the frame's, and the box takes its container's, so a
-    // parent that stretches it is obeyed; a component that keeps its own width says so in its own sheet
-    const sample = id === 'root' && e.layout && e.layout.direction && typeof e.width === 'number';
-    if (sample) e = { ...e, width: 'fill' };
+    // an outer box laid out at a drawn width keeps that width, the design's; one that takes its container's instead (a
+    // parent that stretches it obeyed) is the library's ruling, audit-settings components.rootWidth "fill", never taken
+    // unsaid (no-guess row 15: it was written so for every such root)
+    // (read from the contract's own library settings, as its element, checked state and text entry are, and as eval reads it)
+    const fluid = id === 'root' && settingsOfContract(c).rootWidth === 'fill' && e.layout && e.layout.direction && typeof e.width === 'number';
+    if (fluid) e = { ...e, width: 'fill' };
     const anchors = Object.values(a).some((x) => x.parent === id && (x.position === 'absolute' || x.absolute) && !ringOf(c, when, Object.keys(a).find((k) => a[k] === x), x, a, t));
     // the parent's own size, where it is a number: what a part that scales with it is a share of
     // (or one stretched between its own parent's edges, placed out of the flow: that parent's size less both offsets,
@@ -1878,7 +1907,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // (swapOf): no sheet of the drawing's own lays that mark out, so the layout the instance states goes on it whole)
       if (e.layout && swappedDrawing(c, id, e, mains)) kept.push(...declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls);
     }
-    if (sample) kept.push(['inline-size', '100%']);
+    if (fluid) kept.push(['inline-size', '100%']);
     // (a button's parts are spans, phrasing inside its <button> (to-markup): a frame of no auto layout, or a mark, in a
     // box that lays out none either is inline there and keeps no size; a box all the same, as a div would be)
     if (id !== 'root' && !slotted && (e.kind === 'container' || unheld) && controlOf(c) && !kept.some(([p]) => p === 'display') && !(parent && parent.layout && parent.layout.direction) && !(e.position === 'absolute' || e.absolute)) kept.push(['display', 'block']);
@@ -2211,7 +2240,8 @@ const passedIn = (c, id, mains) => {
   // (per contract and library lookup, as hostIn keeps its)
   const byLib = OWN_INSIDE.get(c) || OWN_INSIDE.set(c, new WeakMap()).get(c), key = mains || NO_LIB;
   const memo = byLib.get(key) || byLib.set(key, new Map()).get(key);
-  if (!memo.has(id)) { const info = {}; try { chain(c, namer(c.folder || folderOf(c.component)), id, '', mains, (mains && mains.library) || {}, info); } catch { /* named as it is */ } memo.set(id, !info.m || !!info.passed); }
+  // (chain's own refusal is never read as "its own": it throws on, as to-markup's does; no-guess row 82)
+  if (!memo.has(id)) { const info = {}; chain(c, namer(c.folder || folderOf(c.component)), id, '', mains, (mains && mains.library) || {}, info); memo.set(id, !info.m || !!info.passed); }
   return memo.get(id);
 };
 export function edgeKey(c, id, a, mains) {
@@ -2615,6 +2645,14 @@ export function logicalPadding(value) {
 }
 /* An interaction state's rule that differs from the box before it by its fill alone: it takes an outline in forced
    colours (sheetOf). */
+/* The outline a state that differs by its fill alone takes in forced colours (knowledge/code/accessibility.md, *An
+   outline, never only a shadow*): its style and the system's colour, Highlight (CSS Color 4 §6.2,
+   https://drafts.csswg.org/css-color-4/#css-system-colors), and nothing the design does not state: the shorthand leaves
+   its width at the initial `medium` (CSS UI 4 §3.2, https://drafts.csswg.org/css-ui-4/#propdef-outline-width; a
+   shorthand sets each longhand it omits to its initial value, CSS Cascade 4 §1.2,
+   https://drafts.csswg.org/css-cascade-4/#shorthand) and writes no offset, whose initial is 0 (CSS UI 4 §3.5). The 2px
+   and -2px it was written with before were no one's (S2 NG-b, no-guess row 21). */
+export const FORCED_OUTLINE = 'solid Highlight';
 const forcedOutline = (c, r, decls) => Object.keys(r.when).some((k) => (c.props[k] || {}).role === 'interaction') && [...decls].every(([p, { v }]) => /^background/.test(p) && v !== 'unset');
 
 export const placesAny = (c) => JSON.stringify([c.anatomy, (c.variants || []).map((v) => [v.add, v.set])]).includes('"instance"') || /"[^"]*component":/.test(JSON.stringify(c.variants || []));
@@ -2637,7 +2675,7 @@ export function edgeDemandsOf(c, library, settingsOf = null, t = (settingsOf && 
     const E = edgeOf(opened, n, id, '', mains, library);
     if (!E) continue;
     const qs = [...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v).map(([q]) => q));
-    for (const q of [...qs, ...(forcedOutline(opened, r, decls) ? ['outline', 'outline-offset'] : [])]) for (const [P, kind] of E.paths) {
+    for (const q of [...qs, ...(forcedOutline(opened, r, decls) ? ['outline'] : [])]) for (const [P, kind] of E.paths) {
       const I = P[P.length - 1];
       put([kind, folderOfC(I.m), I.key, q]);
       for (let i = 0; i < P.length - 1; i++) put(['forward', folderOfC(P[i].m), P[i].key, q, P.slice(i + 1).map((x) => [folderOfC(x.m), x.key])]);
@@ -2766,7 +2804,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
           return `${nextHook(prefix, P, q)}: ${v};`; });
         for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob)) at.own.push(...set(q, text).map((x) => `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`));
         // (forced colours: the outline an interaction state's fill takes, through the same hooks: edgeDemandsOf asks them)
-        if (forcedOutline(c, r, decls)) at.forced.push(...set('outline', '2px solid Highlight'), ...set('outline-offset', '-2px'));
+        if (forcedOutline(c, r, decls)) at.forced.push(...set('outline', FORCED_OUTLINE));
         continue;
       }
       // (a part inside a placed component this one passes in, its own: keyed apart, written as it is)
@@ -2803,7 +2841,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
       // state would show nothing; it takes an outline in the system's colour there (set by its own rule, so the rules after
       // it, a focus ring's among them, still outrank it)
       if (forcedOutline(c, r, decls)) {
-        lines.push('  @media (forced-colors: active) {', `    ${selector} { outline: 2px solid Highlight; outline-offset: -2px; }`, '  }');
+        lines.push('  @media (forced-colors: active) {', `    ${selector} { outline: ${FORCED_OUTLINE}; }`, '  }');
       }
       // and sets it on what it holds, so a dimmed component inside does not dim again (to a quarter)
       // and takes it back where a later rule undoes the dim (initial: the knob unset, so the token stands)
@@ -2906,7 +2944,12 @@ if (isMain) {
   // instance the sheet asks is the markup's own, of the same library (toCss)
   const library = {};
   for (const d of fs.existsSync(dir) ? fs.readdirSync(dir).sort().filter((x) => !gone.has(x)) : []) {
-    try { const x = of(JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8')), d); x.folder ||= d; library[x.component] = x; } catch { /* not a component */ }
+    // (a folder with no contract is no component; one whose contract does not read is refused by name, never left out, so
+    // its instances elsewhere are never drawn as marks of a library not read: no-guess row 82)
+    if (!fs.existsSync(path.join(dir, d, 'contract.json'))) continue;
+    let x;
+    try { x = of(JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8')), d); } catch (e) { console.error(`to-code: ${d}/contract.json does not read (${e.message}): refused, as the library would be drawn without it`); process.exit(2); }
+    x.folder ||= d; library[x.component] = x;
   }
   const mains = heldOf(library, settingsOf);
   // the hooks each component reads, which its placers set (edgeHooks), each placer's under the settings its sheet is

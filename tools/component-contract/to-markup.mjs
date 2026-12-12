@@ -32,9 +32,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf } from './to-code.mjs';
+import { entryProps, entrySample, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, paragraphed, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, runCuts, runsUncarried, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing, placedSettings, vectorSvgOf, unsaidSettings } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
-import { PARAGRAPH_BREAK, roundPaths } from './rules.mjs';
+import { PARAGRAPH_BREAK, roundPaths, typeOfValue } from './rules.mjs';
 import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
@@ -69,6 +69,65 @@ const placedFolder = (placed) => require('../snapshot/store.cjs').folderOf(place
 // a control that draws no words of its own: its name is the caller's to give, and its type requires it
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
 const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
+/* What the generated code could not read from the contract or its library's settings, and so does not write (the
+   person's rule, 2026-12-11: no value the source does not state): each { at, kind, why }, said in the file's gap list
+   (build) and counted by eval.mjs (its `unsaid`), which keeps the component out of the strict count. One owner: the
+   markup's header and the count read this list. `library`: the store by component name (none known, no placed
+   component is taken to be another library's). Kinds:
+   - element, checked-axis, text-entry: a setting unsaid (to-code unsaidSettings);
+   - unread-library: a placed component no library the project reads holds, drawn closed: a mark of its name, never
+     taken for an icon (it was, aria-hidden), as no icon library is declared to hold its key (no-guess row 9);
+   - no-default: a string or number prop with no default and no words the design draws for it: none written (it was ''
+     or 0; rows 44, 91);
+   - accessible-name: a control with no words of its own (iconOnlyOf), placed here or itself: its aria-label is what it
+     does, which no design says; none written (it was the icon's or the component's name; rows 24, 36);
+   - line-height: a text at Figma's Auto line height, written `normal`, the CSS initial value, which leaves the height to
+     the browser, "a reasonable value based on the font" (CSS 2.1 §10.8.1, https://www.w3.org/TR/CSS2/visudet.html#leading),
+     where Figma's Auto states no number either (https://developers.figma.com/docs/plugins/api/LineHeight/): the two need
+     not draw one height (row 35);
+   - unbound-slot: a slot prop no layer is bound to (`{key}`) nor named for: never one whose name only ends like it
+     (row 81). Tested by test-to-markup.mjs. */
+/* The words a string prop with no default draws: the one set every layer it sets draws in the design, base or added by a
+   variant, never a binding's `{…}`; layers drawing different words, or none, undefined (never the first layer's). */
+const wordsOfProp = (c, p) => {
+  const all = [c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})], set = [];
+  for (const id of p.sets || []) for (const A of all) if (A[id]) set.push(A[id].content);
+  const ws = [...new Set(set)];
+  return ws.length === 1 && typeof ws[0] === 'string' && !/^\{.+\}$/.test(ws[0]) ? ws[0] : undefined;
+};
+export function unsaidOf(c, library = {}) {
+  // (as build draws it: another library's instance whose insides the contract records drawn open, layers.mjs openForeign)
+  c = opened(c, library);
+  const out = [...unsaidSettings(c)];
+  const all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
+  const held = library && Object.keys(library).length;
+  // (an instance inside a held placed one is that component's file's to say, never this one's)
+  const insideHeld = (id) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && held && placedOf(library, all[up])) return true; return false; };
+  for (const [id, e] of Object.entries(all)) {
+    if (!e || e.kind !== 'instance' || insideHeld(id)) continue;
+    const m = held ? placedOf(library, e) : null;
+    if (held && !m && !Object.keys(all).some((k) => k.startsWith(`${id}/`))) out.push({ at: id, kind: 'unread-library', component: e.component, why: `${partName(id)}: ${e.component}, a component no library the project reads holds: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw` });
+    if (m && iconOnlyOf(m)) out.push({ at: id, kind: 'accessible-name', why: `${partName(id)}: ${m.component}'s accessible name (aria-label), what it does here, which the design does not say: none written, its type requires one` });
+  }
+  // (and a component a variant swaps in for a part, by its name and key, where no library holds it)
+  if (held) for (const v of c.variants || []) for (const k of Object.keys(v.set || {})) {
+    if (!k.endsWith('.component')) continue;
+    const id = k.slice(0, -'.component'.length), sw = swapIn(v, id);
+    if (sw && sw.component && !placedOf(library, sw) && !out.some((u) => u.kind === 'unread-library' && u.at === id && u.component === sw.component)) out.push({ at: id, kind: 'unread-library', component: sw.component, why: `${partName(id)}: ${sw.component}, which a variant swaps in, a component no library the project reads holds: drawn as a mark of its name, never taken for an icon; frontend-build's to draw` });
+  }
+  if (iconOnlyOf(c)) out.push({ at: 'root', kind: 'accessible-name', why: 'its accessible name (aria-label), what it does, which the design does not say: the caller\'s, required by its type; its stories give none' });
+  for (const [k, p] of Object.entries(c.props || {})) {
+    if (p.type === 'string' && p.default == null && wordsOfProp(c, p) === undefined) out.push({ at: `props.${k}`, kind: 'no-default', why: `${p.figma || k}: no default, and no words the design draws for it: none written` });
+    if (p.type === 'boolean' && typeof p.default !== 'boolean') out.push({ at: `props.${k}`, kind: 'no-default', why: `${p.figma || k}: no default the design states: none written` });
+    if (p.type === 'number' && !Number.isFinite(Number(p.default ?? NaN))) out.push({ at: `props.${k}`, kind: 'no-default', why: `${p.figma || k}: no default the design states: none written` });
+  }
+  for (const [k, p] of Object.entries(c.props || {})) if (p.type === 'slot' && !slotPartOf(c, k)) out.push({ at: `props.${k}`, kind: 'unbound-slot', why: `${p.figma || k}: no layer is bound to it, nor named for it: the slot it fills is frontend-build's to place` });
+  const auto = new Set();
+  for (const [id, e] of Object.entries(all)) if (e && (typeOfValue(e.typography) || {}).lineHeight === 0) auto.add(id);
+  for (const v of c.variants || []) for (const [k, x] of Object.entries(v.set || {})) if (k.endsWith('.typography') && (typeOfValue(x) || {}).lineHeight === 0) auto.add(k.slice(0, -'.typography'.length));
+  for (const id of [...auto].sort()) out.push({ at: id, kind: 'line-height', why: `${partName(id)}: Figma's Auto line height, written normal, which the browser takes from the font's metrics (CSS 2.1 §10.8.1): the two need not draw one height` });
+  return out;
+}
 const at = (c, id) => (c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
 // the values a busy state is, by the settings' busyStates, in any case or spacing, in any script (letters, their marks
 // and digits compared, in compatibility form, NFKC: a full-width name is its letters, and a mark that makes another
@@ -114,17 +173,19 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     }
     if (entry && key === entry.flag) continue;
     if (entry && (p.sets || []).includes(entry.value)) { out.push({ ...base, type: 'value', default: p.default ?? '' }); continue; }
-    if (entry && (p.sets || []).includes(entry.placeholder)) { out.push({ ...base, type: 'string', default: p.default ?? '', input: 'placeholder' }); continue; }
+    if (entry && (p.sets || []).includes(entry.placeholder)) { out.push({ ...base, type: 'string', default: p.default ?? wordsOfProp(c, p), input: 'placeholder' }); continue; }
     if (p.type === 'enum') out.push({ ...base, type: 'enum', values: p.values || [], default: p.default, attr: true });
-    else if (p.type === 'boolean') out.push({ ...base, type: 'boolean', default: p.default === true, native: key === dis && !!(control || entry), attr: !(key === dis && (control || entry)) });
-    // a string with no default of its own draws its layer's words (a placeholder's "Search")
+    // (a boolean the design states no default for has none here, never false taken for it: unsaidOf's no-default)
+    else if (p.type === 'boolean') out.push({ ...base, type: 'boolean', default: typeof p.default === 'boolean' ? p.default : undefined, native: key === dis && !!(control || entry), attr: !(key === dis && (control || entry)) });
+    // a string with no default of its own draws the words its layers all draw (a placeholder's "Search")
     // (one that sets no layer, a prop the design declares and binds to nothing, is carried on the element as an attribute,
     // `carried`, so what it is given is in the code though it draws nothing, as in the design: S2 F45, a slider's value
     // indicator given its Label text)
     // (with no default of its own stated, it has none in code either: undefined, the caller's alone)
     else if (p.type === 'string' && !(p.sets || []).length) out.push({ ...base, type: 'string', default: p.default, carried: true });
-    else if (p.type === 'string') { const t = (c.anatomy[(p.sets || [])[0]] || {}).content; out.push({ ...base, type: 'string', default: p.default ?? (typeof t === 'string' && !/^\{.+\}$/.test(t) ? t : '') }); }
-    else if (p.type === 'number') out.push({ ...base, type: 'number', default: Number.isFinite(Number(p.default)) ? Number(p.default) : 0 });
+    // (neither said, none: no words taken for it, unsaidOf's gap)
+    else if (p.type === 'string') out.push({ ...base, type: 'string', default: p.default ?? wordsOfProp(c, p) });
+    else if (p.type === 'number') out.push({ ...base, type: 'number', default: p.default != null && Number.isFinite(Number(p.default)) ? Number(p.default) : undefined });
     else if (p.type === 'instance') out.push({ ...base, ...swapOf(c, p, library, lang, key) });
     // (`sample`: the design holds something in it, which the markup draws while the caller passes nothing)
     else if (p.type === 'slot') { const slots = slotParts(c, key); out.push({ ...base, type: 'node', slot: slotPartOf(c, key), slots, ...(sampled(c, slots) && { sample: true }) }); }
@@ -237,7 +298,8 @@ export function unexposed(c, id, mainOf) {
 export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE) {
   const theirs = propsOf(placed, library, lang, settings), low = (v) => String(v).toLowerCase(), out = {};
   for (const [fig, v] of Object.entries(w || {})) {
-    const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => f && low(f) === low(bareProp(fig))));
+    // (by its Figma name as the design spells it, the property id Figma appends aside; never in another case, no-guess row 81)
+    const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => f && f === bareProp(fig)));
     // (a swap that takes content, given a drawing by name, not a component of the library's this holder passes as its
     // own instance (placedItem): that name, which the placed one draws as its mark, swapOf's `swapped`)
     if (x && x.type === 'node' && x.swapped && typeof v === 'string' && !Object.values(library).some((m) => m && !isDrawing(m) && (m.component === v || String(m.component).split('/').pop() === v))) { out[x.name] = v; continue; }
@@ -257,7 +319,7 @@ export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE) {
    only where the design keeps the instance whole, so a part it does not list is not drawn). `a` is one combination's
    anatomy (expand), `hid` the instance there, `whole` the instances it keeps whole (derive's wholeIn); `seen` collects
    each layer so carried. Tested by test-to-markup.mjs. */
-export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), added = null, redrawn = null, library = {}, lang = JS, settings = HOUSE, sheet = true, opened = new Set(), modesTaken = new Set(), gaps = null } = {}) {
+export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), added = null, redrawn = null, library = {}, lang = JS, settings = HOUSE, sheet = true, opened = new Set(), modesTaken = new Set(), gaps = null, unsaid = null } = {}) {
   const e = a[hid], m = e && e.kind === 'instance' && mainOf(e.component, e.key);
   if (!m) return {};
   const { M, back } = placedAs(a, hid, m, mainOf);
@@ -275,7 +337,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     const L = inner[rel], X = M[mk], at = `${hid}/${rel}`, entry = {};
     const Lm = L.kind === 'instance' && mainOf(L.component, L.key), Xm = X.kind === 'instance' && mainOf(X.component, X.key);
     if (Lm) {
-      const nested = insideOf(a, at, mainOf, { whole, seen, added, redrawn, library, lang, settings, sheet: false, opened, modesTaken, gaps });
+      const nested = insideOf(a, at, mainOf, { whole, seen, added, redrawn, library, lang, settings, sheet: false, opened, modesTaken, gaps, unsaid });
       // (another of the library's drawn in its place: given its props, and the modes the design sets on it, as placed gives a part's)
       if (Lm !== Xm) Object.assign(entry, { render: Lm, props: givenOf(Lm, L.with, library, lang, settings), ...(L.modes && Object.keys(L.modes).length && { host: MODES.attributesOf(L.modes) }) });
       else {
@@ -307,8 +369,10 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // (a mark the library does not hold, the placed one's own, given another glyph by the prop it names its glyph by: a
     // picker's chevron drawn as a clear icon where a value is held, as that mark's markup takes the glyph, swapKeysOf)
     else if (L.kind === 'instance' && X.kind === 'instance' && !Lm && !Xm && L.component && L.component === X.component) {
-      const k = [...swapKeysOf(m, back[mk] || mk)].find((q) => typeof (L.with || {})[q] === 'string' && L.with[q] !== (X.with || {})[q]);
-      if (k) entry.attrs = { 'data-icon': L.with[k] };
+      // (the one prop that differs; two that do, neither taken: no-guess row 81)
+      const ks = [...swapKeysOf(m, back[mk] || mk)].filter((q) => typeof (L.with || {})[q] === 'string' && L.with[q] !== (X.with || {})[q]);
+      if (ks.length === 1) entry.attrs = { 'data-icon': L.with[ks[0]] };
+      else if (ks.length > 1 && gaps && unsaid) { const why = `${partName(`${hid}/${back[mk] || mk}`)}: given ${ks.join(' and ')}, each naming another glyph, and nothing says which it draws: none drawn, frontend-build's to say`; if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: `${hid}/${back[mk] || mk}`, kind: 'ambiguous', why }); } }
     }
     // its look, where no sheet reaches it (inside a component placed in the placed one, `sheet` false: to-code writes an
     // override one placed component deep): what the design draws there that the placed component's part does not
@@ -404,7 +468,7 @@ function addedOf(a, id, mainOf, { library, lang, settings }) {
   const open = e.kind === 'instance' && !mainOf(e.component, e.key) && Object.keys(a).some((k) => a[k].parent === id);
   if (e.kind === 'instance' && !open) {
     const m = mainOf(e.component, e.key);
-    return m ? { render: m, props: givenOf(m, e.with, library, lang, settings), attrs } : { tag: 'span', attrs: { ...attrs, 'data-icon': e.component, 'aria-hidden': 'true' } };
+    return m ? { render: m, props: givenOf(m, e.with, library, lang, settings), attrs } : { tag: 'span', attrs: { ...attrs, 'data-icon': e.component } };
   }
   // (another library's instance whose layers the design records: drawn open, as openForeign draws one of this
   // component's own, a frame of its layers, its component, key and props said for the reading, foreignAsInstance)
@@ -492,8 +556,11 @@ function slotPartOf(c, key) {
   const placedIn = (id) => { for (let e = all[id]; e && e.parent; e = all[e.parent]) if ((all[e.parent] || {}).kind === 'instance') return true; return false; };
   const slots = Object.entries(all).filter(([id, e]) => e.kind === 'slot' && !placedIn(id));
   const last = (id) => camel(id.split('/').pop());
-  const hit = slots.find(([, e]) => e.content === `{${key}}`) || slots.find(([id]) => last(id) === key) || slots.find(([id]) => last(id).endsWith(cap(key)));
-  return hit ? hit[0] : null;
+  // (the slot the prop is bound to, `{key}`, else the one derive named it from (derive keys a slot prop by its layer's
+  // name); a name that only ends like the key, or two of either, is no binding: none, no-guess row 81)
+  // (several bound to it, a variant drawing it elsewhere, each is the prop's: the first in the contract's order stands for them)
+  const bound = slots.filter(([, e]) => e.content === `{${key}}`), named = slots.filter(([id]) => last(id) === key);
+  return bound.length ? bound[0][0] : named.length === 1 ? named[0][0] : null;
 }
 // whether the design holds anything in any of these slot parts, at any combination (its sample)
 function sampled(c, slots) {
@@ -625,7 +692,10 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   const entry = entryOf(c);
   const control = controlOf(c);
   const inline = phrasing(c);
-  const gaps = [];
+  // (what no source states, so nothing is written for it: unsaidOf's, counted by eval)
+  const unsaid = unsaidOf(c, library), gaps = [...new Set(unsaid.map((u) => u.why))];
+  // (a refusal the drawing meets, said and counted as unsaidOf's are: one list, the file's and eval's)
+  const refuse = (at, kind, why) => { if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at, kind, why }); } };
   const used = new Set(); // the placed components the markup draws, each imported once
   const kids = childrenOf(parts);
   for (const [up, list] of kids) kids.set(up, inOrder(c, list));
@@ -716,7 +786,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   const tiedGap = (id) => { const g = `${partName(id)}'s words are one of two props of the same words, and the markup cannot say which here: a reading binds them by the design's word`; if (!gaps.includes(g)) gaps.push(g); return []; };
   // (by the words each draws: its default, else its layer's own, else none, so two with no default stated, both drawing
   // no words, are tied too)
-  const tied = (y) => typeof y.default === 'string' && props.some((z) => z !== y && z.type === 'string' && z.default === y.default);
+  // (none stated is none drawn, never '' taken for it: two such are tied as two of the same words are)
+  const drawn = (y) => (typeof y.default === 'string' ? y.default : null);
+  const tied = (y) => y.type === 'string' && props.some((z) => z !== y && z.type === 'string' && drawn(z) === drawn(y));
   const wordsFrom = (id, e, words = []) => {
     const bound = boundOf(id, e, words);
     if (!bound) return [];
@@ -807,7 +879,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     // (the layers inside it whose modes a variant drawn here takes away: set to none)
     const w = { ...D, ...when }, modesTaken = new Set((c.variants || []).filter((v) => Object.entries(v.when || {}).every(([k, x]) => w[k] === x))
       .flatMap((v) => Object.entries(v.set || {}).filter(([k, m]) => /\.modes$/.test(k) && (m == null || !Object.keys(m).length)).map(([k]) => k.slice(0, -'.modes'.length))));
-    return insideOf(a, id, mainOf, { whole: wholeIn(a, mainOf), seen: carried, library, lang, settings, sheet: !copied, opened: foreignOpened(c, library), modesTaken, gaps });
+    return insideOf(a, id, mainOf, { whole: wholeIn(a, mainOf), seen: carried, library, lang, settings, sheet: !copied, opened: foreignOpened(c, library), modesTaken, gaps, unsaid });
   };
   // (`host`: the attributes of the part it takes the place of, its hook, said first so the node's own name stays)
   const nodeLit = (x, host = null) => {
@@ -818,7 +890,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   const partsLit = (x) => `{ ${Object.entries(x).map(([k, v]) => `${str(k)}: { ${[
     ...(v.hidden ? ['hidden: true'] : []),
     ...(v.render && v.render.node ? [`render: (_, host) => ${nodeLit(v.render.node, 'host')}`] : []),
-    ...(v.render && v.render.icon ? [`render: (_, host) => h("span", { ...host, "data-icon": ${str(v.render.icon)}, ${Object.entries(v.render.attrs || {}).map(([k, x]) => `${str(k)}: ${str(x)}, `).join('')}"aria-hidden": "true" })`] : []),
+    ...(v.render && v.render.icon ? [`render: (_, host) => h("span", { ...host, "data-icon": ${str(v.render.icon)}, ${Object.entries(v.render.attrs || {}).map(([k, x]) => `${str(k)}: ${str(x)}, `).join('')} })`] : []),
     ...(v.render && !v.render.icon && !v.render.node ? (() => { const name = Object.keys(library).find((k2) => library[k2] === v.render) || v.render.component; if (v.render.component !== c.component) used.add(name); return [`render: ${fnOf(v.render)}`]; })() : []),
     ...(v.props ? [`props: { ${Object.entries(v.props).map(([p, l]) => `${IDENT.test(p) ? p : str(p)}: ${str(l)}`).join(', ')} }`] : []),
     ...(v.parts ? [`parts: ${partsLit(v.parts)}`] : []),
@@ -892,7 +964,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     if (unknown) gaps.push(`${partName(id)} is drawn by whether the field holds a value: the input's own :placeholder-shown, or frontend-build's to say`);
     if (when === 'false') return null;
     // (of two swaps of this layer, the one that drives it, as the layer says: an Icon (selected) on its own layer)
-    const icons = props.filter((x) => x.type === 'icon' && (x.p.swaps || []).includes(id)), icon = icons.find((x) => x.key === e.swappedBy) || icons[0];
+    // (one alone, or the one the layer says drives it; several and none said, none taken: the mark's gap, no-guess row 81)
+    const icons = props.filter((x) => x.type === 'icon' && (x.p.swaps || []).includes(id)), icon = icons.length === 1 ? icons[0] : icons.find((x) => x.key === e.swappedBy) || null;
+    if (icons.length > 1 && !icon) refuse(id, 'ambiguous', `${partName(id)}: swapped by ${icons.map((x) => x.name).join(' and ')}, and the layer says which drives it by none: frontend-build's to say`);
     const slot = props.find((x) => x.type === 'node' && ((x.slots || [x.slot]).includes(id) || (x.p.swaps || []).includes(id)));
     const tag = e.kind === 'text' || control || inline ? 'span' : 'div';
     let out;
@@ -900,7 +974,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     // where none swaps it, the held one where its variant holds: instanceOut)
     const toHeld = !icon && e.kind === 'instance' && !placedOf(library, e) && (c.variants || []).some((v) => { const sw = swapIn(v, id); return !!sw && placedOf(library, { ...e, component: sw.component, key: sw.key }); });
     if (!toHeld && (icon || (e.kind === 'instance' && !placedOf(library, e)))) {
-      gaps.push(`${partName(id)}: draw the icon ${icon ? `its ${icon.name} names` : e.component}, as the project draws icons`);
+      // (one no prop swaps is unsaidOf's, said once there)
+      if (icon) gaps.push(`${partName(id)}: draw what its ${icon.name} names, a component of a library the project does not read, as the project draws that library's`);
       // the glyph a variant changes (an alert's error icon): the one its condition draws, else the part's own
       let glyph = icon ? { code: ref(icon.name) } : { lit: e.component };
       // (a variant that hands this layer to another of its swaps: that one's name where it holds)
@@ -925,10 +1000,6 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
         const prev = glyph.code ? `(${glyph.code})` : lang.str(glyph.lit);
         glyph = { code: t === 'true' ? lang.str(g) : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${lang.str(g)} : ${prev}` };
       }
-      // the glyph's own size, where it is drawn at another (a 16 check drawn at 12): which of its set's sizes it is
-      // (at any combination: a variant that draws it smaller says the same glyph's size)
-      const widths = [e.width, ...(c.variants || []).map((v) => (v.set || {})[`${id}.width`]).filter((w) => w !== undefined)];
-      const size = !icon && e.with && e.with.Size !== undefined && widths.some((w) => String(w) !== String(e.with.Size)) && !(c.variants || []).some((v) => `${id}.with` in (v.set || {})) ? String(e.with.Size) : null;
       // the props it is given, each combination's (a component the library does not hold, placed by no prop: a search's
       // base at Large and Expanded), as the mark says them, so a reading reads them from the code (from-code markWith);
       // the glyph a wrapper's prop names is its data-icon already. One a prop swaps holds the caller's glyph, its props
@@ -940,7 +1011,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       const base = icon ? '' : givenW(e.with);
       const withCode = withSets.length ? byVariant(withSets, (v) => lang.str(givenW(`${id}.with` in (v.set || {}) ? v.set[`${id}.with`] : v.add[id].with)), lang.str(base)) : null;
       const given = withCode ? { code: withCode } : base ? { lit: base } : null;
-      out = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', glyph], ...(size ? [['data-icon-size', { lit: size }]] : []), ...(given ? [['data-with', given]] : []), ['aria-hidden', { lit: 'true' }]], children: [] };
+      out = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', glyph], ...(given ? [['data-with', given]] : [])], children: [] };
       // another library's instance a swap drives, its default's layers recorded (layers.mjs openForeign's `fallback`):
       // drawn open, a frame of this component's own saying the component, key and props, where the caller passes nothing
       // but that default, or a variant hands the layer back from the prop; the mark of what the caller passes elsewhere,
@@ -958,7 +1029,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // a swap that takes content (swapOf's `swapped`): what the caller passes stands in the swapped layer's place, as
       // the design swaps that layer for it; a drawing passed by name (a holder's own choice: givenOf), marked by that
       // name as an icon is; else the design's own placeholder, so marked
-      const r = ref(slot.name), mark = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', { code: `typeof ${r} === "string" ? ${r} : ${lang.str(e.component)}` }], ['aria-hidden', { lit: 'true' }]], children: [] };
+      const r = ref(slot.name), mark = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', { code: `typeof ${r} === "string" ? ${r} : ${lang.str(e.component)}` }]], children: [] };
       const and = (t) => (when ? `(${when}) && (${t})` : t);
       // (another library's default, its layers recorded, drawn open as the swap's fallback (layers.mjs openForeign) where
       // the caller passes nothing or that default by name, as the icon branch draws it)
@@ -1070,11 +1141,10 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     // a component the library does not hold that a variant swaps in (a status icon set of its own at the error state):
     // marked where it goes, as any such instance is, its drawing the project's; never the base's component drawn on
     function foreignMark(x) {
-      const gap = x === e ? `${partName(id)}: draw the icon ${x.component}, as the project draws icons` : `${partName(id)}: draw ${x.component} where its variant swaps it in, as the project draws icons`;
-      if (!gaps.includes(gap)) gaps.push(gap);
+      // (said by unsaidOf, the base's and each a variant swaps in, once each)
       // (and the props it is given there, as any such mark says them: data-with, from-code markWithRead)
       const w = x.with && typeof x.with === 'object' && Object.keys(x.with).length ? JSON.stringify(x.with) : null;
-      return { tag: 'span', attrs: [...hook(id), ['data-icon', { lit: x.component }], ...(w ? [['data-with', { lit: w }]] : []), ['aria-hidden', { lit: 'true' }]], children: [] };
+      return { tag: 'span', attrs: [...hook(id), ['data-icon', { lit: x.component }], ...(w ? [['data-with', { lit: w }]] : [])], children: [] };
     }
     // a placed instance of the library's: the component, the props it is given and what this one puts in its slots
     function placedItem(e, copy = null) {
@@ -1153,14 +1223,13 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
         const drawnAs = String((x.p.swaps.map((s) => at(c, `${id}/${s}`)).find((y) => y && y.component) || {}).component || '').split('/').pop();
         const by = (atProps(placed, e.with)[x.p.swaps[0]] || {}).swappedBy, byFigma = by && (placed.props[by] || {}).figma;
         const byValue = byFigma && (e.with || {})[byFigma];
-        const mine = given.filter(([k]) => k === x.name), keep = mine.find(([, v]) => String(v.lit) === drawnAs) || (byValue !== undefined && mine.find(([, v]) => String(v.lit) === String(byValue))) || mine[0];
+        // (neither said, and more than one given: none kept, never the first; no-guess row 81)
+        const mine = given.filter(([k]) => k === x.name), keep = mine.find(([, v]) => String(v.lit) === drawnAs) || (byValue !== undefined && mine.find(([, v]) => String(v.lit) === String(byValue))) || (mine.length === 1 ? mine[0] : null);
         for (const g of mine) if (g !== keep) given.splice(given.indexOf(g), 1);
+        if (mine.length > 1 && !keep) refuse(id, 'ambiguous', `${partName(id)}: ${x.name}, which Figma keeps one swap of per size, given ${mine.map(([, v]) => String(v.lit)).join(' and ')}, the instance drawing none of them: frontend-build's to say which`);
       }
-      if (iconOnlyOf(placed)) {
-        const icon = given.find(([k]) => theirs.some((y) => y.type === 'icon' && y.name === k));
-        gaps.push(`${partName(id)}: its aria-label is the icon's name until frontend-build says what it does`);
-        given.push(['aria-label', { lit: String(icon ? icon[1].lit : placed.component) }]);
-      }
+      // (a placed control with no words of its own takes no aria-label here: what it does no design says, so none is
+      // written and its type, which requires one, fails the build until frontend-build gives it; unsaidOf says it)
       // what this component puts in the placed one's slot (a menu's items): that slot's content, each drawn as its own
       // component; a snippet's slot takes no markup from its caller, so there it is frontend-build's
       for (const x of theirs.filter((y) => y.type === 'node' && y.slot)) {
@@ -1246,13 +1315,14 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   for (const x of props) if (x.type === 'event') gaps.push(`${x.name}: when it fires, frontend-build's to wire (taken here, so it reaches no element)`);
   for (const x of props) if (x.type === 'number') gaps.push(`${x.name}: what the number does`);
   for (const x of props.filter((y) => y.renamed && y.renamed !== 'role')) gaps.push(`${x.name}: Figma's ${x.p.figma || x.renamed} is an HTML attribute's name, so it is ${x.name} here; name it for what it means`);
-  return { n, props, gaps, hooks, own, children, control, entry, busy: busyCode, inline, placed: [...used].sort(), iconOnly: iconOnlyOf(c), modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
+  return { n, props, gaps, unsaid, hooks, own, children, control, entry, busy: busyCode, inline, placed: [...used].sort(), iconOnly: iconOnlyOf(c), modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
 }
 
 /* ── React ───────────────────────────────────────────────────────────── */
 
 const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.type === 'boolean' ? 'boolean' : x.type === 'number' ? 'number' : x.type === 'node' ? 'ReactNode' : x.type === 'event' ? '() => void' : 'string');
-const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'value' || (x.carried && x.default === undefined) ? null : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number.isFinite(Number(x.default)) ? Number(x.default) : 0) : str(x.default));
+// (a string or number with no default said: none written, unsaidOf's gap)
+const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'value' || (['string', 'number', 'boolean'].includes(x.type) && x.default === undefined) ? null : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number(x.default)) : str(x.default));
 
 /* A text's words one block per paragraph (rules.mjs PARAGRAPH_BREAK, the one splitter), as each language spells it:
    the words' expression split, each paragraph a span the sheet lays out as a block (data-paragraph). */
@@ -1363,6 +1433,13 @@ function hOf(item, depth) {
    it the behaviour (code-standard rule 8), the rest of the props given it reach the control, and every value is an
    attribute's text or a text node (dom.js `h`), never parsed as HTML. No class is registered: a visual or native
    interactive component is markup and its stylesheet (knowledge/code/web-components.md). */
+/* Everything the generated markup leaves unwritten as no source states it: unsaidOf's, and each refusal the drawing meets
+   (`ambiguous`: two values and nothing saying which), as build says them in the file's gap list. One list for the file
+   and for eval.mjs's count (`unsaid`), so the two never disagree. Tested by test-to-markup.mjs. */
+export function unsaidIn(c, { library = {}, settings = HOUSE } = {}) {
+  const { out: t } = withTokenNames(c, settings, () => build(c, c.folder || 'x', { naming: { kind: 'element', prefix: 'ds-' }, library, jsx: false, settings }));
+  return t.unsaid.map(({ at, kind, why }) => ({ at, kind, why }));
+}
 export function toElement(c, folder, { naming, library = {}, settings = HOUSE, settingsOf = null } = {}) {
   // (a token the build writes per collection, by the collection the contract records: to-code withTokenNames)
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, folder, { naming, library, jsx: false, settings, settingsOf }));
@@ -1532,7 +1609,8 @@ function merge(a = {}, b = {}) {
 const PHPVAR = /^[A-Za-z_]\w*$/;
 const snippetBase = (naming) => String(naming.prefix || '').replace(/-$/, '');
 const phpLit = (v) => (typeof v === 'boolean' || typeof v === 'number' ? String(v) : phpStr(v));
-const phpDefault = (x) => (x.carried && x.default === undefined ? 'null' : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number.isFinite(Number(x.default)) ? Number(x.default) : 0) : x.type === 'value' ? "''" : phpStr(x.default ?? ''));
+// (a string or number with no default said: null, PHP's none, unsaidOf's gap; a field's value '', an input's own)
+const phpDefault = (x) => (x.type === 'boolean' && x.default !== undefined ? String(x.default === true) : x.type === 'value' ? "''" : x.default === undefined ? 'null' : x.type === 'number' ? String(Number(x.default)) : phpStr(x.default));
 // an attribute's literal as it stands where nothing in it can be read as markup or code, else through esc()
 const attrLit = (v) => (/^[A-Za-z0-9 _.:/-]*$/.test(v) ? v : `<?= esc(${phpStr(v)}, 'attr') ?>`);
 
@@ -1601,7 +1679,7 @@ export function toGallery(c, { library = {} } = {}) {
   const props = propsOf(c, library, PHP).filter((x) => x.type !== 'event' && x.type !== 'node');
   const control = (x) => (x.type === 'enum' ? `['type' => 'select', 'options' => [${x.values.map(phpStr).join(', ')}], 'default' => ${phpDefault(x)}]`
     : x.type === 'boolean' ? `['type' => 'boolean', 'default' => ${phpDefault(x)}]`
-    : `['type' => 'text', 'default' => ${x.type === 'number' ? phpStr(phpDefault(x)) : phpDefault(x)}]`);
+    : `['type' => 'text', 'default' => ${x.type === 'number' && x.default !== undefined ? phpStr(phpDefault(x)) : phpDefault(x)}]`);
   const api = (x) => (x.type === 'enum' ? x.values.join(' · ') : x.type === 'boolean' ? 'true · false' : x.type === 'icon' ? "the icon's name" : x.type === 'value' ? "the field's value" : x.type === 'number' ? 'a number' : 'text');
   const tier = controlOf(c) || entryOf(c) ? 'Native interactive' : 'Visual';
   return ['<?php', `/* ${BANNER} */`, 'return [',
@@ -1931,7 +2009,7 @@ export function toStories(c, folder, framework, { library = {}, platform = null,
   const props = propsOf(c, library, JS, settings);
   const shown = props.filter((x) => !['node', 'event', 'value'].includes(x.type));
   const args = Object.fromEntries(shown.map((x) => [x.name, x.default]));
-  if (iconOnlyOf(c)) args['aria-label'] = c.component;
+  // (no aria-label for a control with no words: what it does no design says, unsaidOf's gap; never its name)
   const stories = [['Default', {}]];
   const seen = new Set(['Default']);
   const add = (id, a) => { let s = id.replace(/[^\w$]/g, ''); if (!IDENT.test(s)) s = `S${s}`; while (seen.has(s)) s += '_'; seen.add(s); stories.push([s, a]); };

@@ -189,14 +189,15 @@ const names = only.split(',');
 const today = await E.todayOf(label, where, names, () => {});
 const m = E.measure(where, names, today, { legs: legs.split(',') });
 const c = E.counts(m.legs);
-// (and each held-out component's entries on each leg read: its rows, its rows left to code and its fields guessed, each
-// tagged with its kind where this side's eval.mjs tags one (rowKinds): what a held-out move is judged by, never its name)
-const entries = (x) => (!x || typeof x !== 'object' || !Array.isArray(x.rows) ? null : [...x.rows.map((r) => ({ at: r.at, library: r.library, drawn: r.drawn })), ...(x.left || []).map((r) => ({ at: r.at, library: r.library, drawn: r.drawn, gap: r.gap })), ...Object.entries(x.assisted || {}).flatMap(([rule, l]) => l.map((at) => ({ at, assisted: rule })))]);
+// (and each held-out component's entries on each leg read: its rows, its rows left to code, its fields guessed and what
+// the generated code left unwritten (\`unsaid\`, the file's gap list), each tagged with its kind where this side's eval.mjs
+// tags one (rowKinds, given that gap list): what a held-out move is judged by, never its name)
+const entries = (x) => (!x || typeof x !== 'object' || !Array.isArray(x.rows) ? null : [...x.rows.map((r) => ({ at: r.at, library: r.library, drawn: r.drawn })), ...(x.left || []).map((r) => ({ at: r.at, library: r.library, drawn: r.drawn, gap: r.gap })), ...Object.entries(x.assisted || {}).flatMap(([rule, l]) => l.map((at) => ({ at, assisted: rule }))), ...(x.unsaid || []).map((u) => ({ at: u.at, unsaid: u.kind }))]);
 const held = {};
 for (const leg of legs.split(',')) for (const h of heldArg.split(',').filter(Boolean)) {
-  const e = entries((m.legs[leg] || {})[h]);
+  const x = (m.legs[leg] || {})[h], e = entries(x);
   if (!e) continue;
-  const kinds = E.rowKinds ? E.rowKinds(where, h, e) : [];
+  const kinds = E.rowKinds ? E.rowKinds(where, h, e, x.unsaid || []) : [];
   (held[leg] ||= {})[h] = e.map((r, i) => (kinds[i] ? { ...r, kind: kinds[i] } : r));
 }
 // (every count of the legs read: the rows and the derived ones, left, predicted, strict)
@@ -436,9 +437,9 @@ export function baseLayoutError(tools, root, label) {
   const code = `const w = require(${JSON.stringify(path.join(tools, 'snapshot', 'projects.cjs'))}).layout(null, ${JSON.stringify(label)}); process.stdout.write(JSON.stringify(w && w.error ? String(w.error) : null));`;
   try { const error = JSON.parse(execFileSync(process.execPath, ['-e', code], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root }, stdio: ['ignore', 'pipe', 'pipe'] })); return error ? { error } : null; } catch (e) { return { broke: `its base's layout read broke (${sentence(String(e.stderr || '').trim() || String(e.message))})` }; }
 }
-/* The entries `now` holds beyond `base` (a reading's rows, rows left to code and fields guessed, as the runner keeps them),
-   each as many times as it is there beyond the base's: what a held-out reading moved by. */
-const entryKey = (e) => JSON.stringify([e.at, e.library ?? null, e.drawn ?? null, e.gap ?? null, e.assisted ?? null]);
+/* The entries `now` holds beyond `base` (a reading's rows, rows left to code, fields guessed and its gap list's entries, as
+   the runner keeps them), each as many times as it is there beyond the base's: what a held-out reading moved by. */
+const entryKey = (e) => JSON.stringify([e.at, e.library ?? null, e.drawn ?? null, e.gap ?? null, e.assisted ?? null, e.unsaid ?? null]);
 export function movedEntries(base = [], now = []) {
   const left = new Map();
   for (const e of base) left.set(entryKey(e), (left.get(entryKey(e)) || 0) + 1);

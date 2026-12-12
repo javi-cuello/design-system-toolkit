@@ -173,7 +173,8 @@ const byCss = Object.fromEntries(ALIGN_ROWS.flatMap((r) => [[r[2], r[0]], ...r[3
 byFigma.STRETCH = 'stretch';
 
 export const alignFromFigma = (v) => byFigma[v] || v;
-export const alignToFigma = (w) => (byContract[w] && byContract[w][1]) || (ALIGN_LOSSY[w] && ALIGN_LOSSY[w].toFigma) || 'MIN';
+// (a word no row holds: none, never MIN taken for it; no-guess row 91)
+export const alignToFigma = (w) => (byContract[w] && byContract[w][1]) || (ALIGN_LOSSY[w] && ALIGN_LOSSY[w].toFigma) || undefined;
 export const alignToCss = (w) => (byContract[w] ? byContract[w][2] : undefined);
 // across, normal and stretch stretch the children with no size of their own: that is each child's fill, read with the
 // child (sizeFromCss), so the container's own word is Figma's, start
@@ -716,8 +717,14 @@ export function fillCss(fills, box, colour) {
     // an image fill: the image is the project's, set as --image on the component (an illustration's own asset); until it
     // is, a clear pixel holds its place. Sized as Figma fits it: FIT inside the box, FILL and CROP over it, TILE repeated
     if (typeof f === 'string' && f.startsWith('IMAGE')) {
-      const how = f.split(':')[1] || 'FILL';
-      layers.unshift(`var(--image, ${CLEAR}) ${how === 'TILE' ? 'repeat' : `center / ${how === 'FIT' ? 'contain' : 'cover'} no-repeat`}`);
+      // (its scale mode as recorded; none recorded, no size taken for it: said, no-guess row 91)
+      const how = f.split(':')[1];
+      if (!how) { unread.push('background (an image fill whose scale mode the snapshot does not record)'); return; }
+      // (Figma's FILL is CSS's cover, FIT contain, TILE a repeat; a crop, placed by a transform the snapshot does not
+      // record, and any other mode, no size of CSS's said for it: refused, said; no-guess review)
+      const size = { FILL: 'center / cover no-repeat', FIT: 'center / contain no-repeat', TILE: 'repeat' }[how];
+      if (!size) { unread.push(`background (an image fill at ${how}, which no CSS size draws as recorded)`); return; }
+      layers.unshift(`var(--image, ${CLEAR}) ${size}`);
       return;
     }
     // a paint the snapshot names by its type (a radial, angular or diamond gradient, a video, a pattern) or a variable
@@ -789,7 +796,9 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
   const per = (v, i, n) => { const xs = v ? splitTop(v).map((x) => x.trim()) : []; return xs.length ? xs[(n - 1 - i) % xs.length] : ''; };
   for (const [i, l] of layers.entries()) {
     // an image: Figma's image fill, by how it is sized (fillCss writes it so)
-    if (/^url\(/.test(l)) { const sz = per(size, i, layers.length), rp = per(repeat, i, layers.length); fills.push(/^repeat\b/.test(rp) && !/no-repeat/.test(rp) && !/contain|cover/.test(sz) ? 'IMAGE:TILE' : sz === 'contain' ? 'IMAGE:FIT' : 'IMAGE:FILL'); continue; }
+    // (a size neither contain nor cover, repeated nowhere, the initial auto among them (CSS Backgrounds 3 §3.9,
+    // https://drafts.csswg.org/css-backgrounds-3/#background-size), is no scale mode Figma has: said, never FILL taken)
+    if (/^url\(/.test(l)) { const sz = per(size, i, layers.length), rp = per(repeat, i, layers.length); const tile = /^repeat\b/.test(rp) && !/no-repeat/.test(rp) && !/contain|cover/.test(sz); if (tile) fills.push('IMAGE:TILE'); else if (sz === 'contain') fills.push('IMAGE:FIT'); else if (sz === 'cover') fills.push('IMAGE:FILL'); else unread.push(`background (an image sized ${sz || 'auto'}, no scale mode Figma has)`); continue; }
     // (a repeating gradient is stripes, never one Figma gradient)
     // a radial one at a centre and two radii in percentages, as gradientCss writes it (and Chrome computes it)
     if (/^radial-gradient\(/.test(l)) { const p = radialFromCss(l); if (p) fills.push(p); else unread.push(`background (${l.slice(0, 40)}…: a layer no Figma paint reads)`); continue; }
@@ -973,18 +982,18 @@ export function liftsAlone(get) {
 }
 
 /* A combination of the design's in a drawing's words, as the round trip compares them: each prop the drawing's of the
-   same Figma name, its value of the same word in any case; the interaction prop's rest is each side's default, whatever
-   its word (a reading's `rest` is the design's Enabled: from-code designCombo's own rule). Used by from-code's
-   stackLikeDesign and to-figma's roundTrip (here, so a change to the drawer moves no reading from code: eval.mjs readerCode). Tested by test-to-figma.mjs. */
+   same Figma name and type, its value the same word; the interaction prop's rest is each side's default, whatever its
+   word (a reading's `rest` is the design's Enabled: from-code designCombo's own rule). Exact: a name or a value in
+   another case is not this one (S2 NG-b, no-guess row 89): it is passed as the design spells it, so a drawing that
+   spells it otherwise shows as the difference it is, never matched by a guess. Used by from-code's stackLikeDesign and
+   to-figma's roundTrip (here, so a change to the drawer moves no reading from code: eval.mjs readerCode). Tested by
+   test-to-figma.mjs and test-rules.mjs. */
 export function inWordsOf(library, drawn) {
-  const low = (x) => String(x).toLowerCase();
-  // (its own spelling first, then any case among the drawing's props of its type: a boolean title beside a string Title
-  // is the boolean, never the words)
   const ds = Object.entries(drawn.props || {});
-  const nameOf = (lq, k) => { const f = lq.figma || k; return (ds.find(([dk, q]) => (q.figma || dk) === f && q.type === lq.type) || ds.find(([dk, q]) => low(q.figma || dk) === low(f) && q.type === lq.type) || ds.find(([dk, q]) => (q.figma || dk) === f) || ds.find(([dk, q]) => low(q.figma || dk) === low(f)) || [k])[0]; };
+  const nameOf = (lq, k) => { const f = lq.figma || k; return (ds.find(([dk, q]) => (q.figma || dk) === f && q.type === lq.type) || [k])[0]; };
   return (c) => Object.fromEntries(Object.entries(c).map(([k, v]) => {
     const lq = library.props[k], dk = nameOf(lq, k), dq = (drawn.props || {})[dk];
     const rest = lq.role === 'interaction' && dq && dq.role === 'interaction' && v === lq.default;
-    return [dk, dq && dq.type === 'enum' ? dq.values.find((w) => low(w) === low(v)) ?? (rest ? dq.default : v) : v];
+    return [dk, dq && dq.type === 'enum' && !dq.values.includes(v) && rest ? dq.default : v];
   }));
 }
