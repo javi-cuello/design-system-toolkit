@@ -37,7 +37,7 @@ import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
 import { CURRENT, currentStages, stageRows, exitCommand, logExit } from '../claude-hooks/stages.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const { homes, root, defaultRoot, registeredRoots } = createRequire(import.meta.url)('../snapshot/projects.cjs');
+const { homes, homeIn, root, defaultRoot, registeredRoots } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 export const LEGS = ['figma', 'self', 'second', 'browser'];
 /* The stages whose measure the ledger holds: which legs, and which count. Every other stage is "not measured" until its
    own stored source exists (coverage.mjs, the battery, the land log). */
@@ -75,7 +75,10 @@ export function ledgers({ set, registered } = {}) {
   const tmp = real(os.tmpdir()), r = real(root());
   const roots = r === tmp || r.startsWith(tmp + path.sep) ? [r] : [...new Set([real(defaultRoot()), r, ...(registered ? registeredRoots().map(real) : [])])];
   const out = [];
-  for (const at of roots) for (const h of homes(at)) {
+  // (a project a run points at a worktree, TOOLKIT_WORKTREE, is read from that worktree's home, as projects.cjs lists it: the
+  // main checkout's older ledger was judged in its place, report 48dce84c)
+  for (const at of roots) for (const h0 of homes(at)) {
+    const h = { ...h0, home: homeIn(h0.name, h0.home) };
     let text; try { text = fs.readFileSync(path.join(h.home, 'round-trip', 'rounds.jsonl'), 'utf8'); } catch { continue; }
     const lines = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && (set ? x.set === set : !x.set) && LEGS.includes(x.leg) && !x.partial);
     // a held-out set's size is the floor for its lines: the set's own record (--make-held-out's list) where there is one, else the most

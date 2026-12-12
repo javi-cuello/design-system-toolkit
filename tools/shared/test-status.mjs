@@ -268,6 +268,15 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   ok('--meets: no projects named is refused', spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S1'], { encoding: 'utf8', env: menv }).status === 2);
 }
 const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { encoding: 'utf8', env });
+// report 48dce84c: a project a run points at a worktree (TOOLKIT_WORKTREE) is read from that worktree's ledger, never the main
+// checkout's older one
+{
+  const wt = path.join(tmp, 'wt', 'lib-a'); fs.mkdirSync(path.join(wt, 'figma-design-system', 'round-trip'), { recursive: true });
+  fs.writeFileSync(path.join(wt, 'figma-design-system', 'design-system-context.md'), '# context\n');
+  fs.writeFileSync(path.join(wt, 'figma-design-system', 'round-trip', 'rounds.jsonl'), line({ date: '2026-12-04T10:00:00Z', leg: 'figma', same: 10, strictly: null, measured: 10, stale: 0, of: 10 }) + '\n');
+  const w = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan], { encoding: 'utf8', env: { ...env, TOOLKIT_WORKTREE: `lib-a=${wt}` } }).stdout.split('\n').find((l) => /^│ lib-a /.test(l)) || '';
+  ok('Table 2: a project pointed at a worktree is read from the worktree\'s ledger', /│ 10\/10 /.test(w) && !/│ 8\/10 /.test(w), w);
+}
 ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(noPlan.stderr));
 
 fs.rmSync(tmp, { recursive: true, force: true });
