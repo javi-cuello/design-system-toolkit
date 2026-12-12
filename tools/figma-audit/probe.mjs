@@ -29,7 +29,7 @@ import { createRequire } from 'node:module';
 import fs, { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { drawServiceFor, running, call, figmaExec, pick, statusOf, connectedService, ensureServiceFor } from './services.mjs';
+import { drawServiceFor, running, call, figmaExec, pick, statusOf, connectedService, ensureServiceFor, ours } from './services.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { NS } from '../component-contract/cloud-draw.mjs';
 import { lentFile } from '../component-contract/lend.mjs';
@@ -323,9 +323,11 @@ export const world = (where, own = false, fix = null, { borrow = true } = {}) =>
    whose `connected` check names the file to open; else, for a project with a port of its own, its dashboard started on
    demand as eval.mjs --draw starts it (ensureServiceFor, which starts none while a service holds the file; report
    d77b81fa: the probe failed until the person opened the dashboard). `borrow: false` (bin/audit, which reads the
-   project's records through the service it probes) keeps the project's own by its folder alone, as before. A service that
-   cannot be had throws, its message the one fix. */
-export async function serviceOf(where, fileKey, { borrow = true, env = process.env, list = running, holds = async (s) => ((await statusOf(s, { timeout: 3000 })).files || []).some((f) => f.fileKey === fileKey),
+   project's records through the service it probes) takes the one TOOLKIT_BRIDGE_PORT names, where set, else the
+   project's own by its folder alone, as before. The project's own counts as holding the file only when it runs this
+   checkout (ours): another checkout's on the same folder, pinned, would be refused at its first call (vouch). A service
+   that cannot be had throws, its message the one fix. */
+export async function serviceOf(where, fileKey, { borrow = true, env = process.env, list = running, holds = async (s) => (await ours(s)) && ((await statusOf(s, { timeout: 3000 })).files || []).some((f) => f.fileKey === fileKey),
   connected = (keys) => connectedService(keys, { list }), ensure = ensureServiceFor, homes = () => req('../snapshot/projects.cjs').homes() } = {}) {
   if (env.TOOLKIT_BRIDGE_PORT || !borrow) return drawServiceFor(where.audit, { env, list });
   const main = (() => { try { const h = homes().find((x) => x.name === where.label); return h && h.home ? path.join(h.home, 'audit') : null; } catch { return null; } })();

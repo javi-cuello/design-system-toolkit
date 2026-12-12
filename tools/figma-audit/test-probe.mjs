@@ -331,9 +331,19 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   assert.ok(r.s === null && !started.length, 'a project with no port of its own: none started, the caller\'s fix said');
   r = await at(wt, { list: () => [own], connected: async () => { throw new Error('asked'); }, borrow: false });
   assert.equal(r.s, null, 'borrow off (bin/audit): the project\'s own by its folder alone, no other asked');
+  // (the default holds: another checkout's service on the project's folder, holding the file, is not the project's own:
+  // this checkout's connected one is borrowed, never the other pinned)
+  { const http = await import('node:http');
+    const srv = http.createServer((q, res) => res.end(JSON.stringify({ files: [{ fileKey: 'F' }] })));
+    await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+    const theirs = { pid: 4, port: srv.address().port, data: where.audit, server: '/another/checkout/tools/figma-audit/server.mjs' };
+    const env = {};
+    const got = await serviceOf(where, 'F', { env, homes, ensure, list: () => [theirs], connected: conn(other) });
+    srv.close();
+    assert.ok(got.port === 9301 && got.borrowed && env.TOOLKIT_BRIDGE_PORT === '9301', `another checkout's service on the folder is not taken as holding the file: ${JSON.stringify(got)}`); }
   const why = (await probe('lib', 'F', { ...world({}), service: async () => { throw new Error('the dashboards service is not running to start one: launchctl bootstrap gui/501 x.plist'); } })).at(-1);
   assert.match(why.said, /^no docs service running for lib: the dashboards service is not running to start one: launchctl bootstrap/, 'a service that could not be started says its own fix');
   const lent = (await probe('lib', 'F', { ...world({}), service: async (f) => ({ port: 9301, pid: 7, data: '/elsewhere', borrowed: f === 'F' }) }))[0];
   assert.match(lent.said, /^port 9301, which F is connected to \(it serves \/elsewhere\)$/, 'a borrowed service is said as such, asked by the file');
 }
-console.log('probe: 108 passed');
+console.log('probe: 109 passed');

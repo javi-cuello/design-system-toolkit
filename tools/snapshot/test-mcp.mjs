@@ -506,7 +506,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   elsewhere.close();
   ok('ours: a service of this checkout\'s script; never another checkout\'s; one the listing cannot name asked, and another checkout\'s answer is not ours', (await ours({ server: HERE_SERVER })) && !(await ours({ server: '/main/tools/figma-audit/server.mjs' })) && unnamed === false);
 }
-{ // connectedService: a running service of this checkout every file is connected to, never a run's own
+{ // connectedService: a running service of this checkout every file is connected to, a run's own last
   const { connectedService } = await import('../figma-audit/services.mjs');
   const SERVER = new URL('../figma-audit/server.mjs', import.meta.url).pathname;
   const list = () => [
@@ -518,7 +518,8 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ];
   const files = { 1: ['K', 'L'], 2: ['K', 'L'], 3: ['K'], 4: ['K', 'L'], 5: ['K', 'Z'] };
   const status = async (s) => ({ files: files[s.port].map((fileKey) => ({ fileKey })) });
-  ok('connectedService: the first of this checkout\'s services holding every file, never a transient one or another checkout\'s', (await connectedService(['K', 'L'], { list, status })).port === 4);
+  ok('connectedService: the first of this checkout\'s services holding every file, a run\'s own after it, never another checkout\'s', (await connectedService(['K', 'L'], { list, status })).port === 4);
+  ok('…a run\'s own (transient) holding the files, and no other: borrowed', (await connectedService(['K', 'L'], { list: () => list().filter((x) => x.port !== 4), status })).port === 1);
   ok('…none holding them all, a test\'s own service never counted: null', (await connectedService(['K', 'Z'], { list, status })) === null);
   const slow = async (x) => { if (x.port === 3) throw new Error('refused'); await new Promise((r) => setTimeout(r, x.port === 4 ? 40 : 0)); return { files: ['K', 'L'].map((fileKey) => ({ fileKey })) }; };
   const list2 = () => [...list().slice(0, 4), { port: 6, data: '/f', server: SERVER }];

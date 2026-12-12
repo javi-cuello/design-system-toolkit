@@ -146,6 +146,9 @@ try {
     const always = { pid: 2, port: 9302, data: '/another/audit', server: SERVER };
     ok('a dashboard started on demand that holds the file is borrowed', (await connectedService(['F'], { list: () => [onDemand], status: holds(['F']) })) === onDemand);
     ok('…after an always-on one holding it too', (await connectedService(['F'], { list: () => [onDemand, always], status: holds(['F']) })) === always);
+    const runs = { pid: 4, port: 9304, data: '/runs/audit', server: SERVER, transient: true };
+    ok('a run\'s own service that holds the file is borrowed too (a dashboard started beside it the open plugin would not dial)', (await connectedService(['F'], { list: () => [runs], status: holds(['F']) })) === runs);
+    ok('…after one started on demand', (await connectedService(['F'], { list: () => [runs, onDemand], status: holds(['F']) })) === onDemand);
     // ensureServiceFor, asked to borrow: nothing serves the project's folder, a running service holds the file
     const front = { asked: [] };
     front.server = http.createServer((req, res) => { front.asked.push(req.url); res.end(JSON.stringify(req.url === '/checkout' ? { root: ROOT } : { port: 9303 })); });
