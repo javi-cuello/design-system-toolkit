@@ -69,7 +69,7 @@
       "target": "screens",
       "gather": { "script": "skills/figma-screens-audit/scripts/screens.js", "timeout": 600000 },
       "checks": null,
-      "buckets": { "rules": { "screen-unbound": "b2", "screen-orphan": "b2", "screen-detached": "b2", "screen-raw": "b2", "screen-text": "b2", "screen-local": "b2", "screen-foreign": "b2", "screen-usage": "b3" }, "default": "b3" },
+      "buckets": { "rules": { "screen-unbound": "b2", "screen-orphan": "b2", "screen-detached": "b2", "screen-raw": "b2", "screen-text": "b2", "screen-local": "b2", "screen-foreign": "b2", "screen-override": "b2", "screen-usage": "b3" }, "default": "b3" },
       "applies": { "fact": "screens" },
       "runners": ["lite"]
     },

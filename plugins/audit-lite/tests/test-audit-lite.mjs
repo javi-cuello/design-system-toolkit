@@ -383,7 +383,7 @@ const plugin = ({ fileKey, store = {} }) => {
   const all = { componentSets: true, tokens: true, icons: true, screens: true };
   ok('a product file offers the file and screens checks, no components check', JSON.stringify(offered({ componentSets: false, tokens: false, icons: false, screens: true }, false).map((s) => s.id)) === '["foundations","screens"]');
   ok('a file with everything offers every check, each with the list\'s label and description', JSON.stringify(offered(all, false).map((s) => ({ id: s.id, label: s.label, description: s.description }))) === JSON.stringify(stagesFor(registry, 'lite').map((s) => ({ id: s.id, label: s.label, description: s.description }))));
-  ok('Screens offers its own six checks, each by name', JSON.stringify((offered(all, false).find((s) => s.id === 'screens') || {}).parts) === JSON.stringify([['screens:detached', 'Detached components'], ['screens:raw', 'Hand-drawn shapes'], ['screens:unbound', 'Values without a token'], ['screens:text', 'Text without a style'], ['screens:outside', 'Parts not from the library'], ['screens:usage', 'Component usage']].map(([id, label]) => ({ id, label }))) && offered(all, false).filter((s) => s.parts).length === 1);
+  ok('Screens offers its own seven checks, each by name', JSON.stringify((offered(all, false).find((s) => s.id === 'screens') || {}).parts) === JSON.stringify([['screens:detached', 'Detached components'], ['screens:raw', 'Hand-drawn shapes'], ['screens:unbound', 'Values without a token'], ['screens:text', 'Text without a style'], ['screens:outside', 'Parts not from the library'], ['screens:override', 'Changes no property allows'], ['screens:usage', 'Component usage']].map(([id, label]) => ({ id, label }))) && offered(all, false).filter((s) => s.parts).length === 1);
   ok('a check that does not apply is not offered: no variables, no icon page', JSON.stringify(offered({ componentSets: true, tokens: false, icons: false }, false).map((s) => s.id)) === '["foundations","components"]');
   ok('a file with no components offers no components check', !offered({ componentSets: false, tokens: true, icons: false }, false).some((s) => s.id === 'components'));
   ok('a selection offers only the components check', JSON.stringify(offered(all, true).map((s) => s.id)) === '["components"]');
@@ -546,9 +546,9 @@ const plugin = ({ fileKey, store = {} }) => {
   ok('nothing selected: no selection list, and nothing to enable Selection', posted.find((m) => m.type === 'stages').selection.length === 0 && posted.find((m) => m.type === 'selection').any === 0);
   ok('the window offers Whole file and Selection as radios, Selection disabled until the selection holds something, and sends the choice with Run',
     /<fig-radio name="scope" id="scope-file"[^>]*checked/.test(ui) && /<fig-radio name="scope" id="scope-sel"[^>]*disabled/.test(ui) && /scope: chosen\(\)/.test(ui) && /toggleAttribute\('disabled', !can\)/.test(ui));
-  // Screens' own checks: a hand-drawn rectangle is found, and left out once Hand-drawn shapes is off; all six off, Screens does not run
+  // Screens' own checks: a hand-drawn rectangle is found, and left out once Hand-drawn shapes is off; all seven off, Screens does not run
   const runText = async (id) => { posted.length = 0; await figma.ui.onmessage({ type: 'run', id, scope: 'file' }); const d = posted.find((m) => m.type === 'done'); return d ? d.text : JSON.stringify(posted.filter((m) => m.type === 'failed')); };
-  const all5 = ['screens:detached', 'screens:raw', 'screens:unbound', 'screens:text', 'screens:outside', 'screens:usage'];
+  const all5 = ['screens:detached', 'screens:raw', 'screens:unbound', 'screens:text', 'screens:outside', 'screens:override', 'screens:usage'];
   const withRaw = await runText(31);
   store['stages-off'] = ['screens:raw'];
   const noRaw = await runText(32);
@@ -556,7 +556,7 @@ const plugin = ({ fileKey, store = {} }) => {
   ok('…and the report says it was switched off, so its absence is not read as clean', noRaw.includes('- Screens checks not run, switched off: Hand-drawn shapes') && !withRaw.includes('Screens checks not run'));
   store['stages-off'] = all5;
   const none = await runText(33);
-  ok('with all six off, Screens does not run', !/"rule": "screen-/.test(none) && !/Screens walked/.test(none));
+  ok('with all seven off, Screens does not run', !/"rule": "screen-/.test(none) && !/Screens walked/.test(none));
   delete store['stages-off'];
   ok('the window shows Screens\' own checks alone, with no Screens box, and Screens runs while any is on', /s\.parts\.forEach/.test(ui) && /if \(\(s\.parts \|\| \[\]\)\.length\) return s\.parts\.every/.test(ui) && /stage\.id === 'screens' \? \(SCREEN_CHECKS\.every/.test(fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8')));
   ok('a line sets the file\'s own check apart from the rest', /n === 1 && stages\[0\]\.id === 'foundations'/.test(ui) && /\.check-after-file\{border-top/.test(ui));

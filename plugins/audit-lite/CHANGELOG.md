@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.45] - 2026-12-12
+### Added
+- The screens stage names a change inside a placed component that none of its properties sets (`screen-override`, figma-screens-audit 0.4.0): a fill, stroke or effect, a size or padding inside it, a layer shown or hidden, words on a text, or a nested instance swapped, each by layer and field. Its own box, Changes no property allows.
+
 ## [0.25.44] - 2026-12-12
 ### Changed
 - The code it shares with the snapshot plugin (0.135.0) is regenerated: the walk records each layer's id and, beside the names, the ids and keys of the variables, modes, collections and swapped components it names, a set's own look, a shadow's blend mode, export settings and an instance's scale factor.

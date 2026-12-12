@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.3.0** — history in CHANGELOG.md.
+**Version 0.4.0** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 
@@ -39,10 +39,13 @@ Each screen is read by figma-components-audit's composed-frame walk (`FCA.compos
 | `screen-text` | A text with no text style | warning | 2 |
 | `screen-local` | A placed component, a bound variable or a text style that is the file's own, not a library's | warning | 2 |
 | `screen-foreign` | One from a library that is not the source (given its file key, `--library`) | warning | 2 |
+| `screen-override` | A change inside a placed component that none of its props sets: a fill, a size, a hidden layer, new words or a swap | warning | 2 |
 | `screen-unbound` | A gap, padding, radius, fill or stroke not bound to a variable or style | warning | 2 |
 | `screen-usage` | A placed component whose description has Usage or Don't lines | review | 3 |
 
-Each defect rule is one candidate per screen, listing up to eight layers and counting the rest. A usage candidate carries the component's guidelines, how often it is placed and in which variants, and the other components on the screen.
+Each defect rule is one candidate per screen, listing up to eight layers and counting the rest. An override row names each layer and its fields, as `Checkout / Button > Label: fills, not a prop`. A usage candidate carries the component's guidelines, how often it is placed and in which variants, and the other components on the screen.
+
+What a screen may set inside a placed component is one test, which the screens draw keeps too (`FCA.SCREEN_SETS`, scanner-checks §3.13). On the instance: its props, name, visibility, size and place. Inside it: a nested instance's props, and what a prop drives. A slot's content is the screen's own, and a template (a component named with `_` or `.`) is the file's.
 
 Not raised, on purpose:
 
@@ -83,6 +86,8 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
 - It never sees layout: a guideline about position, order or spacing is not judged.
 - Usage is judged only for components whose description has Usage or Don't lines (the format the Component guidelines plugin reads). A library without them gets defect rows only.
 - A detached copy Figma no longer marks is not found.
+- An override set back to the component's value is still one: Figma keeps it listed (figma-fact:override-back-kept). Reset it to clear it.
+- Words on a text no text prop drives are an override here, while the screens draw still draws them.
 - Only components placed on the screen, or put in a slot, are counted for usage. One swapped inside another instance is not.
 - It fixes nothing. Each fix is made in Figma by hand.
 

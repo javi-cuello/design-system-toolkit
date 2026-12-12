@@ -97,6 +97,48 @@ ok('…and one from another library a screen-foreign row', ob['screen-foreign'] 
     ok('…with the source\'s keys, a main, variable or text style of another library is foreign; the source\'s own are not', said(judged) === 'foreign:component:Chip,foreign:text style:Body/other,local:component:_h2,local:variable:gap/local', said(judged));
   } finally { globalThis.figma = prev; }
 }
+// a change inside a placed component that no prop of it sets (FCA.screenSets, the screens draw's test too): the row
+{
+  const rows = candidatesOf({ screen: 'Home', id: '6:1', page: 'Flows', result: { uses: {}, findings: [
+    { kind: 'override', path: 'Home / Button', layer: '', id: '10:1', fields: ['fills'] },
+    { kind: 'override', path: 'Home / Button', layer: 'Label', id: 'I10:1;m:4', fields: ['characters'] },
+  ] } });
+  const o = rows.candidates.find((c) => c.rule === 'screen-override');
+  ok('a change no prop sets is one screen-override warning per screen, naming the layer and its fields', o && o.sev === 'warning' && o.text.startsWith('2 changes inside placed components that no property sets on Home: Home / Button: fills, not a prop; Home / Button > Label: characters, not a prop.') && o.nodes.join() === '10:1,I10:1;m:4', o && o.text);
+}
+// …and the walk, over stand-in nodes: a placed Button (a library main) whose label a text prop drives, a badge and a
+// dot changed by hand, an icon swapped by hand, a variant switched on a nested chip, a layer a boolean shows, and a
+// slot whose content was recoloured; and a template placed as the screen, holding a library chip recoloured
+{
+  const iconA = { id: 'ia', name: 'Arrow', remote: true, parent: null }, iconB = { id: 'ib', name: 'Close', remote: true, parent: null };
+  const chipSet = { type: 'COMPONENT_SET', id: 'cs', name: 'Chip' }, chipV1 = { id: 'v1', name: 'Size=S', remote: true, parent: chipSet }, chipV2 = { id: 'v2', name: 'Size=L', remote: true, parent: chipSet };
+  const L = (type, name, id, extra = {}) => ({ type, name, id, visible: true, children: [], ...extra });
+  const mainKids = [L('TEXT', 'Label', 'm:2', { componentPropertyReferences: { characters: 'Label#1' } }), L('INSTANCE', 'Icon', 'm:3', { main: iconA }), L('TEXT', 'Badge', 'm:4'),
+    L('ELLIPSE', 'Dot', 'm:5'), L('SLOT', 'Content', 'm:6'), L('FRAME', 'Hint', 'm:7', { componentPropertyReferences: { visible: 'Hint#2' } }), L('INSTANCE', 'Chip', 'm:8', { main: chipV1 })];
+  const button = { type: 'COMPONENT', id: 'm:1', name: 'Button', remote: true, key: 'kb', parent: null, description: '', findAll: () => mainKids };
+  const placed = L('INSTANCE', 'Button', '10:1', { main: button, children: [
+    L('TEXT', 'Label', 'I10:1;m:2', { componentPropertyReferences: { characters: 'Label#1' } }), L('INSTANCE', 'Icon', 'I10:1;m:3', { main: iconB }), L('TEXT', 'Badge', 'I10:1;m:4'),
+    L('ELLIPSE', 'Dot', 'I10:1;m:5', { visible: false }), L('SLOT', 'Content', 'I10:1;m:6', { children: [L('FRAME', 'Mine', '77:1', { fills: [], strokes: [] })] }),
+    L('FRAME', 'Hint', 'I10:1;m:7', { visible: false, componentPropertyReferences: { visible: 'Hint#2' } }), L('INSTANCE', 'Chip', 'I10:1;m:8', { main: chipV2 })],
+    overrides: [{ id: '10:1', overriddenFields: ['componentProperties', 'width', 'fills'] }, { id: 'I10:1;m:2', overriddenFields: ['characters'] },
+      { id: 'I10:1;m:4', overriddenFields: ['characters', 'fontSize'] }, { id: 'I10:1;m:5', overriddenFields: ['visible'] }, { id: '77:1', overriddenFields: ['fills'] },
+      { id: 'I10:1;m:7', overriddenFields: ['visible'] }, { id: 'I10:1;m:3', overriddenFields: ['pluginData'] }] });
+  const screen = L('FRAME', 'Home', '9:1', { fills: [], strokes: [], children: [placed] });
+  const mainOf = async (x) => x.main;
+  const said = (r) => r.findings.filter((x) => x.kind === 'override').map((x) => `${x.path}${x.layer ? ' > ' + x.layer : ''}: ${x.fields.join(', ')}`);
+  ok('the walk: a caller that never asks is told no override', said(await FCA.composedFindings(screen, mainOf, undefined, {})).length === 0);
+  const got = said(await FCA.composedFindings(screen, mainOf, undefined, { overrides: true }));
+  ok('the walk: a fill on the instance, words and a size on a text no prop drives, a dot hidden and an icon swapped by hand are each an override; props, size, a prop\'s words, a boolean\'s layer, a variant switched and the slot\'s content are not',
+    JSON.stringify(got) === JSON.stringify(['Home / Button: fills', 'Home / Button > Badge: characters, fontSize', 'Home / Button > Dot: visible', 'Home / Button > Icon: mainComponent']), JSON.stringify(got));
+  const chip = { type: 'COMPONENT', id: 'c:1', name: 'Size=S', remote: true, parent: chipSet, description: '', findAll: () => [] };
+  const tplKids = [L('FRAME', 'Header', 't:2'), L('INSTANCE', 'Chip', 't:3', { main: chip })];
+  const template = { type: 'COMPONENT', id: 't:1', name: '_Home', remote: false, parent: null, description: '', findAll: () => tplKids };
+  const asTemplate = L('INSTANCE', 'Home', '20:1', { main: template, children: [L('FRAME', 'Header', 'I20:1;t:2'), L('INSTANCE', 'Chip', 'I20:1;t:3', { main: chip })],
+    overrides: [{ id: 'I20:1;t:2', overriddenFields: ['fills'] }, { id: 'I20:1;t:3', overriddenFields: ['fills', 'width'] }] });
+  const tpl = said(await FCA.composedFindings(asTemplate, mainOf, undefined, { overrides: true }));
+  ok('…a template placed as the screen is the file\'s own, its frame the screen\'s; a library chip in it is held to its own props, as the draw holds it',
+    JSON.stringify(tpl) === JSON.stringify(['Home > Chip: fills']), JSON.stringify(tpl));
+}
 ok('a clean screen has no candidates', candidatesOf({ screen: 'Home', id: '3:1', page: 'Flows', result: { findings: [], uses: {} } }).candidates.length === 0);
 
 // the walk over a stand-in file. A library (a page with components at its top or in a section there) holds no

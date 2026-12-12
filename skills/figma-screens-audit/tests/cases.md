@@ -1,6 +1,6 @@
-# Eval cases — figma-screens-audit (v0.3.0)
+# Eval cases — figma-screens-audit (v0.4.0)
 
-**Walked: 2026-12-11 for 0.3.0** — S6 added and run: `node tests/test-screens.mjs` passes 43 of 43; S1 to S5 read against the new rows (the stage's other rules unchanged). Before, for 0.2.2: a comment only; `node tests/test-screens.mjs` passed.
+**Walked: 2026-12-12 for 0.4.0** — S7 added and run: `node tests/test-screens.mjs` passes 49 of 49; S1 to S6 read against the new row (the other rules unchanged). Before, for 0.3.0: S6 added and run: `node tests/test-screens.mjs` passes 43 of 43; S1 to S5 read against the new rows (the stage's other rules unchanged). Before, for 0.2.2: a comment only; `node tests/test-screens.mjs` passed.
 
 ## S1 · The defects on one screen
 
@@ -62,3 +62,14 @@ Assert:
 - Each row names the layer, what it is and its name, and carries every node id.
 
 Runs: node tests/test-screens.mjs — "a part that is the file's own is one screen-local row…", "…and one from another library a screen-foreign row", "the walk: with no sources, only what is the file's own…", "…with the source's keys, a main, variable or text style of another library is foreign…".
+
+## S7 · A change no prop sets
+
+Fixture: a screen with a library Button placed. On it: a fill and a width changed, its props set. Inside it: a label a text prop drives given new words; a badge text with new words and size; a dot hidden by hand; a hint a boolean hides; an icon swapped for another component by hand; a nested chip switched to another variant; a slot whose content was recoloured. Then a template placed as the screen, holding a library chip recoloured, its own frame recoloured.
+Assert:
+- One `screen-override` warning per screen, listing `Home / Button: fills`, `Home / Button > Badge: characters, fontSize`, `Home / Button > Dot: visible` and `Home / Button > Icon: mainComponent`, each "not a prop".
+- The props, the width, the prop's words, the boolean's layer, the variant switched and the slot's content raise nothing.
+- In the template, only the chip's fill is raised; the template's own frame is the screen's.
+- The draw keeps the same table: a field the table gives a screen is drawn, one it does not is listed as a hand change.
+
+Runs: node tests/test-screens.mjs — "a change no prop sets is one screen-override warning per screen…", "the walk: a caller that never asks is told no override", "the walk: a fill on the instance, words and a size…", "…a template placed as the screen is the file's own…"; node tools/component-contract/test-screens.mjs — "the draw keeps what the audit's table lets a screen set…", "…and a template, a name hidden from publishing, is the file's own for both".

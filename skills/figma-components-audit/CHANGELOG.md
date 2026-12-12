@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.64.8 (2026-12-12): probes.js holds what a screen may set inside a placed library instance (`FCA.SCREEN_SETS`), the screens audit's and the screens draw's one test; `opts.overrides` raises `override`. §3.13.
 - 2.64.7 (2026-12-11): scripts/probes.js's composed-frame walk says, when `opts.sources` asks, what a frame takes from outside its source library (`local`, `foreign`), one per layer and part, lookups shared by `opts.lookups`.
 - 2.64.6 (2026-12-10): references/record.md opens a project's dashboard at its address, http://<label>.localhost:9220/. No check changed.
 - 2.64.5 (2026-12-09): references/record.md says the login item starts each dashboard on demand, from 127.0.0.1:9220, and that a plugin finds a dashboard started after it within seconds; the page is opened on 127.0.0.1, never localhost. No check changed.

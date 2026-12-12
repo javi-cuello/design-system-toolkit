@@ -64,7 +64,7 @@ async function selected(selection, exempt) {
 // in `failed`, and the rest still walked. skipInvisibleInstanceChildren stays as Figma has it, as for the components
 // stage: with it on, a main's hidden nested layers go unread, and a slot's default would read as the designer's own.
 async function walk(exempt, only, sources) {
-  const walked = [], failed = [], ownOf = new Map(), lookups = new Map(), keep = only && only.length ? new Set(only) : null;
+  const walked = [], failed = [], ownOf = new Map(), mainNodes = new Map(), lookups = new Map(), keep = only && only.length ? new Set(only) : null;
   const sets = {};
   for (const k of ["components", "variables", "styles"]) if (sources && Array.isArray(sources[k])) sets[k] = new Set(sources[k]);
   for (const page of await pages(exempt))
@@ -72,7 +72,7 @@ async function walk(exempt, only, sources) {
       if (keep && !keep.has(s.id)) continue;
       // read before the walk: a node removed mid-run throws on any read, its name included
       const screen = s.name, id = s.id;
-      try { walked.push({ screen, id, page: page.name, pageId: page.id, result: await FCA.composedFrame(s, undefined, { ownOf, lookups, sources: sets }) }); }
+      try { walked.push({ screen, id, page: page.name, pageId: page.id, result: await FCA.composedFrame(s, undefined, { ownOf, mainNodes, lookups, sources: sets, overrides: true }) }); }
       catch (e) { failed.push({ screen, id }); }
     }
   return { walked, failed };
@@ -111,6 +111,11 @@ function candidatesOf({ screen, id, page, result }) {
   add("screen-foreign", "warning", f.filter((x) => x.kind === "foreign"), from,
     ["part from another library", "parts from another library"], "The source library does not own them, so its changes miss them.",
     "Swap each for the source library's own, or make that library a source if it is one. A part the source has since unpublished reads as another library's too: swap it for what replaced it.");
+  // a change inside a placed component that none of its props sets (FCA.screenSets, the test the screens draw keeps
+  // to): a slot's content is the screen's own, never one
+  add("screen-override", "warning", f.filter((x) => x.kind === "override"), (x) => x.path + (x.layer ? " > " + x.layer : "") + ": " + x.fields.join(", ") + ", not a prop",
+    ["change inside a placed component that no property sets", "changes inside placed components that no property sets"], "A library update to those layers no longer reaches them.",
+    "Reset each change to its component's, or make it through a property; where screens need it, add that property or a variant to the library.");
   add("screen-unbound", "warning", f.filter((x) => x.kind === "unbound"), (x) => x.path + " " + x.prop,
     ["value not bound to a token", "values not bound to tokens"], "A theme or token change misses them.",
     "Bind each to its token: a colour variable or style, a spacing or radius variable.");

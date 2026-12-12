@@ -777,8 +777,19 @@ In what was composed, it raises:
 | `detached` | A non-root frame named like a component placed in the frame, or one in `componentNames`. Also any frame Figma marks detached (`detachedInfo`). |
 | `local` | With `opts.sources` given: a placed instance's main, a bound variable or a text style that is the file's own (`remote` false). |
 | `foreign` | With `opts.sources` given: one from a library whose published keys `sources` does not hold (`components`, `variables`, `styles`, each a Set). |
+| `override` | With `opts.overrides` given: a change inside a placed library instance that no prop of its component sets, one per layer. It names the layer's path inside the instance (`layer`) and Figma's override fields (`fields`). |
 
 A `detached` finding's `by` says which test caught it (`figma` or `name`). Its `root` is set when the root itself is the detached copy, typically a screen detached from a template.
+
+**What a screen may set inside a library instance** is one table, `FCA.SCREEN_SETS`, read two ways. The walk reads its Figma override fields through `FCA.screenSets(field, atRoot, refs)`. The screens draw (`tools/component-contract/to-figma.mjs` `screenContract`) reads its contract fields, drawing those and listing the rest as hand overrides.
+
+- On the placed instance itself: its props, name, visibility, size, place, constraints, rotation and modes.
+- On a layer inside it: a nested instance's props, a name and modes. Visibility, words and a nested swap count only where the layer's `componentPropertyReferences` names a prop for that field (`visible`, `characters`, `mainComponent`).
+- Any other field Figma lists in the instance's `overrides` is an `override`: a fill, stroke or effect, a radius, a size or padding inside it.
+- Not how anything looks, so never one: plugin data, prototype links, a lock.
+- A layer's host is the outermost library instance above it, short of a slot. A slot's content is the screen's own; an instance placed in a slot is a host of its own.
+- An instance whose component's name is hidden from publishing (`FCA.libraryHost`: a part starting `.` or `_`) is the file's own template, never a host.
+- A nested instance swapped by hand is in no instance's `overrides` (figma-fact:nested-variant-not-in-overrides). So each shown nested instance is held to its counterpart in the main, by set. A variant switched is a prop's.
 
 **What it returns besides findings.**
 

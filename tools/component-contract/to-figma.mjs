@@ -4734,11 +4734,15 @@ export function screenContract(screen, { known = [], options = {}, keepAll = fal
   // library comes back as the original's hand override, listed (handMade), never a blocking row (the user, 2026-12-11)
   // (the outermost library instance the layer is in, up to a slot, whose content is the screen's own: a nested instance
   // is that instance's inner layer, never an instance of its own)
-  const libraryAt = (id) => { let host = null; for (let x = id; x && keyless[x]; x = keyless[x].parent) { const e = keyless[x]; if (x !== id && e.kind === 'slot') return host; if (e.kind === 'instance' && !hiddenFromPublishing(String(e.component || ''))) host = x; } return host; };
-  const ROOT_KEEPS = new Set(['kind', 'parent', 'order', 'component', 'with', 'withKeys', 'name', 'width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'absolute', 'constraints', 'position', 'modes', 'visible', 'exposed', 'flip', 'rotation']);
-  // (a nested instance's component is the library's, or one swapped by a prop of an instance above it, which that prop
-  // sets: one swapped by hand is never drawn, listed)
-  const INNER_KEEPS = new Set(['kind', 'parent', 'order', 'with', 'withKeys', 'name', 'content', 'modes', 'visible', 'exposed']);
+  // (what a screen may set there is the screens audit's test too, one table: figma-components-audit's probes,
+  // FCA.SCREEN_SETS, its contract fields. A field only a prop may set that the contract carries on the layer is kept,
+  // the contract naming no prop: compareScreen lists a layer hidden by hand; words on a text no text prop drives are
+  // drawn, where the audit names them. A nested instance's component is set by a prop of the instance above it
+  // (byHost): one swapped by hand is never drawn, listed)
+  const { SCREEN_SETS, libraryHost } = req('../../skills/figma-components-audit/scripts/probes.js');
+  const libraryAt = (id) => { let host = null; for (let x = id; x && keyless[x]; x = keyless[x].parent) { const e = keyless[x]; if (x !== id && e.kind === 'slot') return host; if (e.kind === 'instance' && libraryHost(String(e.component || ''))) host = x; } return host; };
+  const ROOT_KEEPS = new Set(SCREEN_SETS.filter((r) => r.root !== 'hand').flatMap((r) => r.contract));
+  const INNER_KEEPS = new Set(SCREEN_SETS.filter((r) => r.inner !== 'hand' && !r.byHost).flatMap((r) => r.contract));
   const handMade = {};
   const anatomy = Object.fromEntries(Object.entries(keyless).map(([id, e]) => {
     const host = keepAll ? null : libraryAt(id);
