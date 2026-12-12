@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // figma-screens-audit — scripts/session.mjs
 // The screens audit run from a session: prints one script for the Figma bridge's execute tool (figma_execute), the
-// probes (figma-components-audit scripts/probes.js) and this skill's screens.js, unchanged, as Audit lite embeds them.
+// probes (figma-components-audit scripts/probes.js), what a screen may set inside a placed component
+// (tools/shared/overrides.mjs) and this skill's screens.js, unchanged, as Audit lite embeds them.
 // The session passes the printed script to the tool and judges what it returns (SKILL.md, *Judging screen rows*).
 //
 //   node skills/figma-screens-audit/scripts/session.mjs [--exempt "Cover,Archive"] [--selection] [--library <fileKey>]…
@@ -21,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { inlined } from '../../../tools/shared/overrides.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -47,8 +49,10 @@ export function sessionScript({ exempt = houseExempt(), selection = false, sourc
   const factory = globalThis.__FCA_PROBES_FACTORY;
   if (typeof factory !== 'function') throw new Error('probes.js did not register its factory');
   const screens = fs.readFileSync(path.join(HERE, 'screens.js'), 'utf8');
+  const OVERRIDES_FILE = path.join(ROOT, 'tools/shared/overrides.mjs');
   return [
     `const FCA = (${factory.toString()})();`,
+    inlined(fs.readFileSync(OVERRIDES_FILE, 'utf8'), 'OVERRIDES'),
     `const S = (function (FCA) {\n${screens}\n})(FCA);`,
     `const exempt = ${JSON.stringify(exempt)};`,
     // a selection the walk does not reach (a library's frame, an exempt page) scopes nothing, and says so

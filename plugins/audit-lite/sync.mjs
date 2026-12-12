@@ -154,12 +154,17 @@ const SCREENS_SKILL = 'skills/' + screensStage.owner + '/SKILL.md';
 const judging = /^## Judging screen rows\n([\s\S]*?)(?=^## )/m.exec(read(SCREENS_SKILL));
 if (!judging) throw new Error('sync: ' + SCREENS_SKILL + ' has no "## Judging screen rows" section');
 LITE.screensJudge = judging[1].trim();
+// What a screen may set inside a placed component (tools/shared/overrides.mjs), the screens stage's OVERRIDES, one owner
+// with the screens draw
+const OVERRIDES_FILE = 'tools/shared/overrides.mjs';
+const { inlined } = await import(path.join(ROOT, OVERRIDES_FILE));
+const overrides = inlined(read(OVERRIDES_FILE), 'OVERRIDES');
 const screens = `/** The screens audit's stage, unchanged: its parts over the probes (pages, hasScreens, walk, candidatesOf, run). */
 function screensAudit(/** @type {any} */ FCA) {
 ${screensSrc}
 }`;
 
-const block = `/* audit-lite generated start — written by plugins/audit-lite/sync.mjs from ${SCANNER}, ${FOUNDATIONS}/foundations.js, ${REGISTRY_FILE}, tools/figma-audit/stages.mjs, ${LIBRARY_FILE}, ${OWNS_FILE}, ${live[0].gather.script}, skills/figma-components-audit/scripts/probes.js, ${screensStage.gather.script}, ${SCREENS_SKILL}, ${REFERENCES}/conventions-universal.md, tools/snapshot/projects.cjs, tools/figma-audit/judge-rules.mjs, skills/figma-context-capture/assets/context-template.md, standards/audit-settings.json, standards/naming-preferences.json, instructions.md, report.html, and the audit dashboard's words and tokens (tools/docs-site/src/dashboard, stock-ui); never edit by hand */
+const block = `/* audit-lite generated start — written by plugins/audit-lite/sync.mjs from ${SCANNER}, ${FOUNDATIONS}/foundations.js, ${REGISTRY_FILE}, tools/figma-audit/stages.mjs, ${LIBRARY_FILE}, ${OWNS_FILE}, ${live[0].gather.script}, skills/figma-components-audit/scripts/probes.js, ${screensStage.gather.script}, ${OVERRIDES_FILE}, ${SCREENS_SKILL}, ${REFERENCES}/conventions-universal.md, tools/snapshot/projects.cjs, tools/figma-audit/judge-rules.mjs, skills/figma-context-capture/assets/context-template.md, standards/audit-settings.json, standards/naming-preferences.json, instructions.md, report.html, and the audit dashboard's words and tokens (tools/docs-site/src/dashboard, stock-ui); never edit by hand */
 const LITE = ${JSON.stringify(LITE)};
 const KBLOCKS = ${JSON.stringify(KBLOCKS)};
 ${readers}
@@ -169,6 +174,7 @@ const REGISTRY = ${JSON.stringify(registry)};
 ${strip(stagesSrc)}
 ${library}
 ${snapshot}
+${overrides}
 ${screens}
 /** The components audit's scanner, unchanged: TARGETS [] scans every set. @returns {Promise<any>} */
 async function scan(/** @type {string[]} */ TARGETS, /** @type {any} */ SCALES, /** @type {any} */ TOKENS) {

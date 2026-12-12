@@ -10,7 +10,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 const FCA = createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/scripts/probes.js'));
 const src = fs.readFileSync(path.join(HERE, '..', 'scripts', 'screens.js'), 'utf8');
-const load = (figma) => new Function('FCA', 'figma', src)(FCA, figma);
+import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
+const load = (figma) => new Function('FCA', 'figma', 'OVERRIDES', src)(FCA, figma, OVERRIDES);
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + why : '')); };
@@ -127,7 +128,7 @@ ok('…and one from another library a screen-foreign row', ob['screen-foreign'] 
   const mainOf = async (x) => x.main;
   const said = (r) => r.findings.filter((x) => x.kind === 'override').map((x) => `${x.path}${x.layer ? ' > ' + x.layer : ''}: ${x.fields.join(', ')}`);
   ok('the walk: a caller that never asks is told no override', said(await FCA.composedFindings(screen, mainOf, undefined, {})).length === 0);
-  const got = said(await FCA.composedFindings(screen, mainOf, undefined, { overrides: true }));
+  const got = said(await FCA.composedFindings(screen, mainOf, undefined, { overrides: OVERRIDES }));
   ok('the walk: a fill on the instance, words and a size on a text no prop drives, a dot hidden and an icon swapped by hand are each an override; props, size, a prop\'s words, a boolean\'s layer, a variant switched and the slot\'s content are not',
     JSON.stringify(got) === JSON.stringify(['Home / Button: fills', 'Home / Button > Badge: characters, fontSize', 'Home / Button > Dot: visible', 'Home / Button > Icon: mainComponent']), JSON.stringify(got));
   const chip = { type: 'COMPONENT', id: 'c:1', name: 'Size=S', remote: true, parent: chipSet, description: '', findAll: () => [] };
@@ -135,7 +136,7 @@ ok('…and one from another library a screen-foreign row', ob['screen-foreign'] 
   const template = { type: 'COMPONENT', id: 't:1', name: '_Home', remote: false, parent: null, description: '', findAll: () => tplKids };
   const asTemplate = L('INSTANCE', 'Home', '20:1', { main: template, children: [L('FRAME', 'Header', 'I20:1;t:2'), L('INSTANCE', 'Chip', 'I20:1;t:3', { main: chip })],
     overrides: [{ id: 'I20:1;t:2', overriddenFields: ['fills'] }, { id: 'I20:1;t:3', overriddenFields: ['fills', 'width'] }] });
-  const tpl = said(await FCA.composedFindings(asTemplate, mainOf, undefined, { overrides: true }));
+  const tpl = said(await FCA.composedFindings(asTemplate, mainOf, undefined, { overrides: OVERRIDES }));
   ok('…a template placed as the screen is the file\'s own, its frame the screen\'s; a library chip in it is held to its own props, as the draw holds it',
     JSON.stringify(tpl) === JSON.stringify(['Home > Chip: fills']), JSON.stringify(tpl));
 }
@@ -159,7 +160,7 @@ const ran = await api.run(['Cover']);
 ok('run: every screen walked, on the pages read', ran.screens === 2 && ran.pages === 1 && ran.failed.length === 0, JSON.stringify(ran));
 // the screen is removed mid-walk: after the walk starts, even its name throws
 const brokenFCA = Object.assign({}, FCA, { composedFrame: async (s) => { if (s.name === 'Checkout') { Object.defineProperty(s, 'name', { get() { throw new Error('removed'); } }); throw new Error('gone'); } return FCA.composedFrame(s); } });
-const partial = await new Function('FCA', 'figma', src)(brokenFCA, fakeFigma([flows])).run();
+const partial = await new Function('FCA', 'figma', 'OVERRIDES', src)(brokenFCA, fakeFigma([flows]), OVERRIDES).run();
 ok('a screen that cannot be read is named with its node id, and the rest still walked', JSON.stringify(partial.failed) === JSON.stringify([{ screen: 'Checkout', id: 'Checkout' }]) && partial.screens === 1, JSON.stringify(partial));
 
 // a selection scopes the run to the screens it covers (parents linked as Figma's are)
@@ -213,4 +214,23 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
   ok('--exempt reaches the walk', (await new AF('figma', sessionScript({ exempt: ['Flows'] }))(fig)).screens === 0);
 }
 
+// the shared test's own edges: a binding follows the field it binds, and what sets nothing anyone sees is no change
+{
+  const H = OVERRIDES.handFields;
+  ok('a binding alone is not judged; beside a fill it is the fill\'s, beside a size the size\'s', H(['boundVariables'], false, null).length === 0 && JSON.stringify(H(['fills', 'boundVariables'], true, null)) === '["fills"]' && H(['width', 'height', 'boundVariables'], true, null).length === 0 && JSON.stringify(H(['width', 'boundVariables'], false, null)) === '["width"]');
+  ok('notes, export settings, prototype links and layout grids set nothing anyone sees', H(['annotations', 'exportSettings', 'reactions', 'gridStyleId', 'pluginData'], false, null).length === 0);
+  const L = (type, name, id, extra = {}) => ({ type, name, id, visible: true, children: [], ...extra });
+  const set = { type: 'COMPONENT_SET', id: 'bs', name: 'Badge' };
+  const v = { type: 'COMPONENT', id: 'bv', name: 'Kind=_Alt', remote: true, parent: set, description: '', findAll: () => [] };
+  const placed = L('INSTANCE', 'Badge', '30:1', { main: v, overrides: [{ id: '30:1', overriddenFields: ['fills', 'boundVariables'] }] });
+  const got = (await FCA.composedFindings(L('FRAME', 'Home', '29:1', { fills: [], strokes: [], children: [placed] }), async (x) => x.main, undefined, { overrides: OVERRIDES })).findings.filter((x) => x.kind === 'override');
+  ok('a variant whose value starts with _ is its set\'s, a library instance: read by the set\'s name', got.length === 1 && got[0].fields.join() === 'fills', JSON.stringify(got));
+}
+// the walk reads hidden layers: skipInvisibleInstanceChildren off while it walks, put back after
+{
+  const fig = { ...fakeFigma([page('Flows', [node('FRAME', 'Home')])]), skipInvisibleInstanceChildren: true }, seen = [];
+  const spy = { ...FCA, composedFrame: async (sc, u, o) => { seen.push([fig.skipInvisibleInstanceChildren, o.overrides === OVERRIDES]); return { findings: [], uses: {} }; } };
+  await new Function('FCA', 'figma', 'OVERRIDES', src)(spy, fig, OVERRIDES).run();
+  ok('the walk turns skipInvisibleInstanceChildren off and puts it back, and hands the walk the shared test', JSON.stringify(seen) === '[[false,true]]' && fig.skipInvisibleInstanceChildren === true, JSON.stringify({ seen, after: fig.skipInvisibleInstanceChildren }));
+}
 console.log(`pass — ${n} of ${n} assertions`);

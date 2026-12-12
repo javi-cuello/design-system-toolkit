@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.47] - 2026-12-12
+### Changed
+- The screens stage carries what a screen may set inside a placed component from its one owner, tools/shared/overrides.mjs. A variable binding follows the field it binds, and notes, export settings, prototype links and layout grids are no change. The walk reads hidden layers, putting the setting back after.
+
 ## [0.25.46] - 2026-12-12
 ### Changed
 - The code it shares with the components audit is regenerated: the screens table marks words for the screens draw (figma-components-audit 2.64.9); what the screens stage raises is unchanged.

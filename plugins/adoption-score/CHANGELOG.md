@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.4] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated (figma-components-audit 2.64.10): the screens table left them for tools/shared/overrides.mjs, which the widget does not need; the score is unchanged.
+
 ## [0.8.3] - 2026-12-12
 ### Changed
 - Its copy of the components audit's probes regenerated (figma-components-audit 2.64.9); the score is unchanged.

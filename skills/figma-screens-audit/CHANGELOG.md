@@ -1,5 +1,6 @@
 # Changelog — figma-screens-audit
 
+- 0.4.2 (2026-12-12): the shared test moves to tools/shared/overrides.mjs (OVERRIDES, carried beside screens.js); a binding follows the field it binds; notes, exports, prototype links and grids are no change; the walk reads hidden layers.
 - 0.4.1 (2026-12-12): words on a text no text prop drives are refused by the screens draw too (the user's ruling); Limits say so.
 - 0.4.0 (2026-12-12): `screen-override`, a change inside a placed component that none of its props sets, judged by the test the screens draw keeps (figma-components-audit's `FCA.SCREEN_SETS`); case S7.
 - 0.3.0 (2026-12-11): `screen-local` and `screen-foreign` rows, the source's keys read with `--library` (report aab05a29); case S6.

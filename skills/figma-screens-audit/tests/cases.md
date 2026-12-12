@@ -1,6 +1,6 @@
-# Eval cases — figma-screens-audit (v0.4.1)
+# Eval cases — figma-screens-audit (v0.4.2)
 
-**Walked: 2026-12-12 for 0.4.1** — S7's last line extended and run: the draw refuses words no text prop drives, `node tools/component-contract/test-screens.mjs` passes 63 of 63. Before, for 0.4.0: S7 added and run: `node tests/test-screens.mjs` passes 49 of 49; S1 to S6 read against the new row (the other rules unchanged). Before, for 0.3.0: S6 added and run: `node tests/test-screens.mjs` passes 43 of 43; S1 to S5 read against the new rows (the stage's other rules unchanged). Before, for 0.2.2: a comment only; `node tests/test-screens.mjs` passed.
+**Walked: 2026-12-12 for 0.4.2** — S7 extended and run: a binding, notes and grids, a variant named with _, and hidden layers; `node tests/test-screens.mjs` passes 53 of 53. Before, for 0.4.1: S7's last line extended and run: the draw refuses words no text prop drives, `node tools/component-contract/test-screens.mjs` passes 63 of 63. Before, for 0.4.0: S7 added and run: `node tests/test-screens.mjs` passes 49 of 49; S1 to S6 read against the new row (the other rules unchanged). Before, for 0.3.0: S6 added and run: `node tests/test-screens.mjs` passes 43 of 43; S1 to S5 read against the new rows (the stage's other rules unchanged). Before, for 0.2.2: a comment only; `node tests/test-screens.mjs` passed.
 
 ## S1 · The defects on one screen
 
@@ -72,5 +72,8 @@ Assert:
 - In the template, only the chip's fill is raised; the template's own frame is the screen's.
 - The draw keeps the same table: a field the table gives a screen is drawn, one it does not is listed as a hand change.
 - The draw refuses the badge's words, which no text prop drives, and lists them as a hand override; a prop's words are drawn.
+- A binding listed alone raises nothing; beside a fill it is the fill's. Notes, export settings, prototype links and layout grids raise nothing.
+- A variant whose value starts with `_` is its set's, a library instance.
+- The walk turns `skipInvisibleInstanceChildren` off while it walks and puts it back.
 
-Runs: node tests/test-screens.mjs — "a change no prop sets is one screen-override warning per screen…", "the walk: a caller that never asks is told no override", "the walk: a fill on the instance, words and a size…", "…a template placed as the screen is the file's own…"; node tools/component-contract/test-screens.mjs — "the draw keeps what the audit's table lets a screen set…", "…and a template, a name hidden from publishing, is the file's own for both", "words set by hand on a text no text prop drives are not drawn…", "…and the comparison lists them as the original's hand override…".
+Runs: node tests/test-screens.mjs — "a change no prop sets is one screen-override warning per screen…", "the walk: a caller that never asks is told no override", "the walk: a fill on the instance, words and a size…", "…a template placed as the screen is the file's own…"; node tools/component-contract/test-screens.mjs — "the draw keeps what the audit's table lets a screen set…", "words set by hand on a text no text prop drives are not drawn…", "…and the comparison lists them as the original's hand override…"; node tests/test-screens.mjs — "a binding alone is not judged…", "notes, export settings, prototype links and layout grids…", "a variant whose value starts with _…", "the walk turns skipInvisibleInstanceChildren off…".

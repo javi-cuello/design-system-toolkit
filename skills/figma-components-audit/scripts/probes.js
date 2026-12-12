@@ -422,47 +422,11 @@ globalThis.__FCA_PROBES_FACTORY = function () {
   // hold ({ components, variables, styles }, Sets, each optional) is
   // `foreign`; each says `what` (component, variable, text style) and its
   // `name`. Lookups are shared across a run through `opts.lookups`. With
-  // `opts.overrides`, a change inside a placed library instance that no prop
-  // of its component sets (FCA.screenSets) is `override`, one per layer:
+  // `opts.overrides` (tools/shared/overrides.mjs, what a screen may set
+  // inside a library instance, which its caller carries in), a change inside a
+  // placed library instance that no prop of its component sets is `override`, one per layer:
   // `layer` its path inside the instance, `fields` Figma's override fields.
   const FRAME_NUMS = ["paddingLeft", "paddingRight", "paddingTop", "paddingBottom", "topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius"];
-  // What a screen may set inside a library instance it places: the one test for the screens audit (the walk's
-  // `override`, below, by Figma's override fields) and the screens draw (tools/component-contract/to-figma.mjs
-  // screenContract, by the contract's fields: it draws these and lists the rest as the original's hand overrides).
-  // On the instance itself (`root`) or a layer inside it (`inner`): "own" is the screen's to set; "hand" never is; a
-  // prop type is the screen's only where the layer's componentPropertyReferences names that field (BOOLEAN visible,
-  // TEXT characters, INSTANCE_SWAP mainComponent). `byHost`: the prop sets it through the instance above (the draw
-  // writes it with that instance's props, never on the layer). `byRef`: the draw carries it on the layer and writes it
-  // only where the drawn layer's own reference names a prop, else lists it as a hand override, never drawn (words on a
-  // text no text prop drives: the user's ruling, 2026-12-12). A field no row names is "hand" on both sides.
-  FCA.SCREEN_SETS = [
-    // the tree itself, never an override
-    { contract: ["kind", "parent", "order", "exposed"], figma: [], root: "own", inner: "own" },
-    // props: the placed instance's, and a nested instance's
-    { contract: ["with", "withKeys"], figma: ["componentProperties"], root: "own", inner: "own" },
-    { contract: ["name"], figma: ["name"], root: "own", inner: "own" },
-    { contract: ["modes"], figma: ["explicitVariableModes"], root: "own", inner: "own" },
-    { contract: ["component"], figma: ["mainComponent"], root: "own", inner: "INSTANCE_SWAP", byHost: true },
-    { contract: ["visible"], figma: ["visible"], root: "own", inner: "BOOLEAN" },
-    { contract: ["content"], figma: ["characters"], root: "hand", inner: "TEXT", byRef: true },
-    // where the instance sits and its size: the screen's, on the instance itself only
-    { contract: ["width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight"], figma: ["width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "layoutSizingHorizontal", "layoutSizingVertical", "layoutGrow", "layoutAlign", "primaryAxisSizingMode", "counterAxisSizingMode", "constrainProportions"], root: "own", inner: "hand" },
-    { contract: ["absolute", "position", "constraints", "rotation", "flip"], figma: ["x", "y", "layoutPositioning", "constraints", "rotation", "relativeTransform"], root: "own", inner: "hand" },
-    // not how anything looks: a plugin's data, a prototype's links, a lock
-    { contract: [], figma: ["pluginData", "sharedPluginData", "reactions", "locked"], root: "own", inner: "own" },
-  ];
-  const PROP_FIELD = FCA.PROP_FIELD = { BOOLEAN: "visible", TEXT: "characters", INSTANCE_SWAP: "mainComponent" };
-  // whether a screen may set Figma's override `field` on a layer of a placed library instance (`atRoot`: the instance
-  // itself), `refs` that layer's componentPropertyReferences
-  FCA.screenSets = (field, atRoot, refs) => {
-    const row = FCA.SCREEN_SETS.find((r) => r.figma.includes(field));
-    const v = row ? (atRoot ? row.root : row.inner) : "hand";
-    if (v === "own" || v === "hand") return v === "own";
-    return !!(refs && refs[PROP_FIELD[v]]);
-  };
-  // a placed instance whose component is hidden from publishing (a part of its name starting . or _, as the draw's
-  // hiddenFromPublishing reads it) is the file's own, a template: never a library instance, its layers the screen's
-  FCA.libraryHost = (name) => !String(name || "").split("/").some((x) => /^\s*[._]/.test(x));
   FCA.composedFindings = async (root, mainOf, componentNames, opts) => {
     const findings = [], seen = new Set(componentNames || []), frames = [], detached = new Set();
     const checked = { values: 0, paints: 0, texts: 0 }, keys = {}, uses = {};
@@ -547,7 +511,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         if (!c.description && main.description) u.byVariant[main.name] = { d: main.description, at: ((set && set.children) || []).findIndex((v) => v.id === main.id) };
       }
       // a main's own layers, read once per main however often it is placed
-      const readOwn = () => new Set(main && main.findAll ? main.findAll(() => true).map((x) => x.id) : []);
+      const readOwn = () => { try { return new Set(main && main.findAll ? main.findAll(() => true).map((x) => x.id) : []); } catch (e) { return new Set(); } };
       if (main && main.id && !ownOf.has(main.id)) ownOf.set(main.id, readOwn());
       const own = main && main.id ? ownOf.get(main.id) : readOwn();
       const pre = (String(n.id).startsWith("I") ? n.id : "I" + n.id) + ";"; // an instance inside another is already I-prefixed
@@ -561,14 +525,15 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         else if (c.children) stack.push(...c.children);
       }
     };
-    // With `opts.overrides`: what was changed by hand inside a placed instance, that FCA.screenSets says no prop of its
+    // With `opts.overrides`: what was changed by hand inside a placed instance, that its handFields says no prop of its
     // component sets (`override`, one per layer, naming its fields). A layer's host is the outermost library instance
     // above it short of a slot, as the draw's libraryAt finds it: a slot's content is the screen's own, and an instance
     // in it is a host of its own. A nested instance swapped for another component is in no instance's `overrides`
     // (figma-fact:nested-variant-not-in-overrides), so each one is held to its counterpart in the main, by set: a
     // variant switched is a prop's.
     const hostName = (m) => (m && m.parent && m.parent.type === "COMPONENT_SET" ? m.parent.name : m && m.name);
-    const mainCache = new Map();
+    // (each instance's main read once for a whole run, `opts.mainCache`, as `ownOf`)
+    const mainCache = (opts && opts.mainCache) || new Map(), O = (opts && opts.overrides) || null;
     const mainAt = async (x) => { if (!mainCache.has(x.id)) { let m = null; try { m = await mainOf(x); } catch (e) { m = null; } mainCache.set(x.id, m); } return mainCache.get(x.id); };
     const handMade = async (n, t, main) => {
       const up = new Map(), byId = new Map([[n.id, n]]), stack = [n];
@@ -578,7 +543,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         let host = null;
         for (let x = layer; x; x = x === n ? null : up.get(x.id)) {
           if (x !== layer && x.type === "SLOT") return host;
-          if (x.type === "INSTANCE" && FCA.libraryHost(hostName(x === n ? main : await mainAt(x)))) host = x;
+          if (x.type === "INSTANCE" && !O.hiddenFromPublishing(hostName(x === n ? main : await mainAt(x)))) host = x;
         }
         return host;
       };
@@ -587,7 +552,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         const host = await hostOf(layer);
         if (!host) return;
         let refs = null; try { refs = layer.componentPropertyReferences || null; } catch (e) { refs = null; }
-        const hand = fields.filter((f) => !FCA.screenSets(f, layer === host, refs));
+        const hand = O.handFields(fields, layer === host, refs);
         if (!hand.length) return;
         // (one finding per layer: a slot's instance is walked as placed too, and may list what its host's walk did)
         if (!overBy.has(layer.id)) { overBy.set(layer.id, { kind: "override", path: at(t), layer: downFrom(layer), id: layer.id, fields: [] }); findings.push(overBy.get(layer.id)); }
@@ -598,7 +563,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
       try { list = n.overrides || []; } catch (e) { list = []; }
       for (const ov of list) {
         const layer = byId.get(ov.id);
-        if (layer) await tell(layer, (ov.overriddenFields || []).filter((f) => f !== "pluginData"));
+        if (layer) await tell(layer, ov.overriddenFields || []);
       }
       // each shown nested instance against its counterpart in the main (its id relative to the placed instance)
       const nodes = mainNodes(main), pre = (String(n.id).startsWith("I") ? n.id : "I" + n.id) + ";";
@@ -616,7 +581,9 @@ globalThis.__FCA_PROBES_FACTORY = function () {
     const mainNodes = (main) => {
       if (!main || !main.findAll) return new Map();
       if (main.id && nodesOf.has(main.id)) return nodesOf.get(main.id);
-      const m = new Map(main.findAll(() => true).map((x) => [x.id, x]));
+      // (a main that cannot be read, its layers gone mid-run or a set held in error, has none: nothing inside it is told)
+      let all = []; try { all = main.findAll(() => true); } catch (e) { all = []; }
+      const m = new Map(all.map((x) => [x.id, x]));
       if (main.id) nodesOf.set(main.id, m);
       return m;
     };

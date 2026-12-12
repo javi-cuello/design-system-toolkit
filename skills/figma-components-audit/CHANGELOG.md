@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.64.10 (2026-12-12): the screens table leaves probes.js for tools/shared/overrides.mjs, which a caller hands in as `opts.overrides`; mains read once a run (`opts.mainCache`); an unreadable main tells nothing. §3.13.
 - 2.64.9 (2026-12-12): `FCA.SCREEN_SETS`'s words row is `byRef`: the screens draw refuses words no text prop drives, as the audit flags them; `FCA.PROP_FIELD` exported.
 - 2.64.8 (2026-12-12): probes.js holds what a screen may set inside a placed library instance (`FCA.SCREEN_SETS`), the screens audit's and the screens draw's one test; `opts.overrides` raises `override`. §3.13.
 - 2.64.7 (2026-12-11): scripts/probes.js's composed-frame walk says, when `opts.sources` asks, what a frame takes from outside its source library (`local`, `foreign`), one per layer and part, lookups shared by `opts.lookups`.

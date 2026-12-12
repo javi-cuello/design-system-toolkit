@@ -360,23 +360,18 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const cmp = await compareScreen(handmade, back);
   ok('the comparison lists each hand change as the original\'s override, never a row', !cmp.rows.some((x) => /(background|radius)$/.test(x.at) && !/list/.test(x.at)) && cmp.overrides.filter((o) => /visual change by hand/.test(o.override)).length >= 3, JSON.stringify({ rows: cmp.rows.map((x) => x.at), overrides: cmp.overrides.map((o) => o.at) }));
 }
-// what a screen may set inside a library instance is one table, the screens audit's (figma-components-audit probes,
-// FCA.SCREEN_SETS): a field the table gives a screen is drawn, one it does not is listed as the hand change it is; and
-// what the draw reads as a template, the audit does
+// what a screen may set inside a library instance is one table, the screens audit's too (tools/shared/overrides.mjs
+// SCREEN_SETS): a field the table gives a screen is drawn, one it does not is listed as the hand change it is
 {
-  const { createRequire } = await import('node:module');
-  const FCA = createRequire(import.meta.url)('../../skills/figma-components-audit/scripts/probes.js');
-  const { hiddenFromPublishing } = await import('./layers.mjs');
-  const was = FCA.SCREEN_SETS.find((r) => r.contract.includes('opacity'));
-  const row = { contract: ['opacity'], figma: ['opacity'], root: 'own', inner: 'hand' };
-  FCA.SCREEN_SETS.push(row);
+  const { SCREEN_SETS } = await import('../shared/overrides.mjs');
+  const was = SCREEN_SETS.find((r) => r.contract.includes('opacity'));
+  SCREEN_SETS.push({ contract: ['opacity'], figma: ['opacity'], root: 'own', inner: 'hand' });
   const tree = { type: 'FRAME', name: 'S', w: 200, h: 60, children: [{ type: 'INSTANCE', name: 'Chip', instanceOf: 'Chip', instanceOfKey: 'old-chip', props: {}, w: 40, h: 20, opacity: 0.5, children: [] }] };
   const given = screenContract({ ...screen, tree });
-  FCA.SCREEN_SETS.pop();
+  SCREEN_SETS.pop();
   const held = screenContract({ ...screen, tree });
   const chip = (c) => Object.entries(c.anatomy).find(([, e]) => e.component === 'Chip');
   ok('the draw keeps what the audit\'s table lets a screen set, and lists the rest: one table for both', !was && chip(given) && chip(given)[1].opacity === 0.5 && chip(held) && !('opacity' in chip(held)[1]) && (held.handMade[chip(held)[0]] || []).includes('opacity'), JSON.stringify({ given: chip(given), held: chip(held), handMade: held.handMade }));
-  ok('…and a template, a name hidden from publishing, is the file\'s own for both', ['_Home', '.Card', 'Pages/_Shell', 'Button', 'Nav / Item'].every((x) => FCA.libraryHost(x) === !hiddenFromPublishing(x)));
 }
 // words set by hand on a text inside a library instance: drawn only where a text prop of its component drives that text
 // (the drawn layer's reference, read live, as the screens audit reads the original's); else never drawn, listed as the

@@ -41,6 +41,7 @@
  * --version latest reads the file as it is. --offline reads the cache alone, and the version its fetch recorded.
  * Exits 2 on a usage error, 1 when a fetch fails, else 0.
  */
+import { NOT_LOOKS } from '../shared/overrides.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -1287,7 +1288,8 @@ const OVERRIDDEN_AS = {
 };
 const OVERRIDE_KNOWN = new Set(Object.values(OVERRIDDEN_AS).flat());
 // overridden fields that set nothing the contract compares on the layer: its name and visibility are the walk's, the rest no contract holds
-const OVERRIDE_IGNORED = new Set(['name', 'visible', 'componentProperties', 'locked', 'lockMode', 'pluginData', 'sharedPluginData', 'exportSettings', 'preserveRatio', 'transitionNodeID', 'transitionDuration', 'transitionEasing', 'explicitVariableModes']);
+// (and those that set nothing anyone sees, one list with the screens audit's: tools/shared/overrides.mjs NOT_LOOKS)
+const OVERRIDE_IGNORED = new Set(['name', 'visible', 'componentProperties', 'explicitVariableModes', ...NOT_LOOKS]);
 // an instance's props (Figma's names and values) in its main's contract's spelling
 function whenOfProps(main, ip, given) {
   const when = {};

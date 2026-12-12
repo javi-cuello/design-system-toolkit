@@ -53,10 +53,11 @@ node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey
 # (to-figma screenTargetRefusal, asked by both commands). --reference reads the stored screens at a git revision (one
 # taken before a library swap). A screen's template the screens file holds is placed from the main its snapshot
 # recorded; everything else comes from the source library by published name. What the clean drawing carries and what it
-# does not: props, words, slot content and a screen's pictures (read over REST from the screens file at the reference's
+# does not: props, a text prop's words, slot content and a screen's pictures (read over REST from the screens file at the reference's
 # time, put by name and place) are carried; a library layer the original hid by hand, which no property of its component
 # hides, is not: the drawing shows it and the leg lists it apart as the original's override (`overrides`), for a person
-# to rule on, never as the drawing's difference. A binding Figma refuses on a node (a text's maxWidth) is drawn as its
+# to rule on, never as the drawing's difference. Nor are words set on a text no text prop drives, nor any other change
+# the screens audit raises (one test, tools/shared/overrides.mjs). A binding Figma refuses on a node (a text's maxWidth) is drawn as its
 # value and said.
 node tools/component-contract/eval.mjs --project <label> --screens --draw <copy or empty fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]   # templates first, each drawn from every layer its screens show (two cases side by side, a list and its empty state, as the original held them), each screen an instance showing its own and hiding the rest by hand; --redraw-templates: a template the file holds with content drawn again; into a file that holds none of the frames, each drawn new
 node tools/component-contract/to-figma.mjs <screen contract> --run --project <label> --into <fileKey> --screen <frame id|new> [--template] [--redraw-template] [--in-place] [--library <fileKey>]   # one screen, as --screens draws each

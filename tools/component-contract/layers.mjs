@@ -138,12 +138,8 @@ export function placedGlyphIn(library, component, key = null, withProps = null) 
   const [token, col] = JSON.parse(said[0]);
   return { token, cols: col ? { [token]: col } : null };
 }
-/* Whether a component's name hides it from publishing: a part of it (`/`-separated) starting `.` or `_`. Figma's help
-   page "Hide styles, components, and variables when publishing" (help.figma.com/hc/en-us/articles/360039238193)
-   documents a leading `.` for a component; `_`, and a hidden folder (`.Building Blocks/…`), are what libraries are
-   observed to publish without. The one rule for the drawing (placed from its own page, never imported), its draw order
-   (drawn before what places it), the panel's pick and the compare's stand-ins. Inlined into the plugin code. */
-export const hiddenFromPublishing = (name) => String(name || '').split('/').some((x) => /^\s*[._]/.test(x));
+// whether a component's name hides it from publishing: tools/shared/overrides.mjs owns the rule
+export { hiddenFromPublishing } from '../shared/overrides.mjs';
 /* The component an instance's `instanceOf` names, its variant cut off: the walk writes a set's variant after its name
    as ` / Prop=Value, …`, and a component's own name may hold ` / ` too (`_Label / Default`), so the cut is at the
    first ` / ` part holding `=`, everything after it the variant (a value with a slash of its own, `Ratio=16/_9`,

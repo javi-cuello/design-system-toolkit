@@ -38,6 +38,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { SCREEN_SETS, PROP_FIELD } from '../shared/overrides.mjs';
 import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf } from './rules.mjs';
@@ -4738,15 +4739,14 @@ export function screenContract(screen, { known = [], options = {}, keepAll = fal
   // library comes back as the original's hand override, listed (handMade), never a blocking row (the user, 2026-12-11)
   // (the outermost library instance the layer is in, up to a slot, whose content is the screen's own: a nested instance
   // is that instance's inner layer, never an instance of its own)
-  // (what a screen may set there is the screens audit's test too, one table: figma-components-audit's probes,
-  // FCA.SCREEN_SETS, its contract fields. A field only a prop may set that the contract carries on the layer is kept,
+  // (what a screen may set there is the screens audit's test too, one table: tools/shared/overrides.mjs SCREEN_SETS,
+  // its contract fields. A field only a prop may set that the contract carries on the layer is kept,
   // the contract naming no prop: compareScreen lists a layer hidden by hand. Words on a text are kept with `byRef`, the
   // reference the drawing reads on the drawn layer: no text prop drives it, the words are not drawn, listed as the
   // original's hand override, as the audit names them (the user's ruling, 2026-12-12). A nested instance's component is
   // set by a prop of the instance above it (byHost): one swapped by hand is never drawn, listed)
-  const { SCREEN_SETS, PROP_FIELD, libraryHost } = req('../../skills/figma-components-audit/scripts/probes.js');
   const BY_REF = Object.fromEntries(SCREEN_SETS.filter((r) => r.byRef).flatMap((r) => r.contract.map((f) => [f, PROP_FIELD[r.inner]])));
-  const libraryAt = (id) => { let host = null; for (let x = id; x && keyless[x]; x = keyless[x].parent) { const e = keyless[x]; if (x !== id && e.kind === 'slot') return host; if (e.kind === 'instance' && libraryHost(String(e.component || ''))) host = x; } return host; };
+  const libraryAt = (id) => { let host = null; for (let x = id; x && keyless[x]; x = keyless[x].parent) { const e = keyless[x]; if (x !== id && e.kind === 'slot') return host; if (e.kind === 'instance' && !hiddenFromPublishing(String(e.component || ''))) host = x; } return host; };
   const ROOT_KEEPS = new Set(SCREEN_SETS.filter((r) => r.root !== 'hand').flatMap((r) => r.contract));
   const INNER_KEEPS = new Set(SCREEN_SETS.filter((r) => r.inner !== 'hand' && !r.byHost).flatMap((r) => r.contract));
   const handMade = {};

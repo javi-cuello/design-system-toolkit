@@ -10,7 +10,7 @@ It needs no bridge plugin, toolkit checkout, Node or project setup. It runs the 
 2. Open the library and run **Audit lite**.
 3. If the project has a context document, upload it. Use **Upload…** in the Context document section of the **Settings** tab, and pick `decisions.md` with it where the project keeps one.
 4. Without one, turn on the **Draft one** switch there. The chat then drafts one from the file along with the results.
-5. Untick any check you do not want; On a product file, Screens' five checks show on their own. The open page's checks show at once; Run waits until the whole file is read.
+5. Untick any check you do not want; On a product file, Screens' seven checks show on their own, Changes no property allows among them. The open page's checks show at once; Run waits until the whole file is read.
 6. Under **What to audit?**, pick **Whole file** or **Selection**: Selection needs components or screens selected. Press **Run audit**. The report downloads as `audit-<file>-<date>.md`.
 7. Upload the report to the chat and type `show me results`.
 8. For a page, ask the chat: it gives an HTML file to open in a browser.
@@ -49,7 +49,7 @@ Every later run judges by them.
 | `report.html` | The full audit's results page: figma-components-audit publishes it, filled, through `tools/figma-audit/fix-queue.mjs --page`. `sync.mjs` builds it into `code.js` for that. |
 | `tests/test-audit-lite.mjs` | Builds a report from fixtures, runs the stages against a fake Figma and renders the page. |
 
-The generated block holds the list of stages, the audit scripts and the snapshot plugin's facts mode. It holds the full audit's context-document readers, discovery, judging prompt and house settings, and copies of `instructions.md` and `report.html`. Its check, `sync.mjs --check`, fails when the block differs from its sources.
+The generated block holds the list of stages, the audit scripts and the snapshot plugin's facts mode. It holds what a screen may set inside a placed component (`tools/shared/overrides.mjs`). It holds the full audit's context-document readers, discovery, judging prompt and house settings, and copies of `instructions.md` and `report.html`. Its check, `sync.mjs --check`, fails when the block differs from its sources.
 
 The test checks that a context document gives the settings and rulings the full audit reads from it. Its document is `tests/fixtures/design-system-context.md`.
 
