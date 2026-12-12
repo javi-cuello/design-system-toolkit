@@ -118,7 +118,10 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     if (p.type === 'enum') out.push({ ...base, type: 'enum', values: p.values || [], default: p.default, attr: true });
     else if (p.type === 'boolean') out.push({ ...base, type: 'boolean', default: p.default === true, native: key === dis && !!(control || entry), attr: !(key === dis && (control || entry)) });
     // a string with no default of its own draws its layer's words (a placeholder's "Search")
-    else if (p.type === 'string') { const t = (c.anatomy[(p.sets || [])[0]] || {}).content; out.push({ ...base, type: 'string', default: p.default ?? (typeof t === 'string' && !/^\{.+\}$/.test(t) ? t : '') }); }
+    // (one that sets no layer, a prop the design declares and binds to nothing, is carried on the element as an attribute,
+    // `carried`, so what it is given is in the code though it draws nothing, as in the design: S2 F45, a slider's value
+    // indicator given its Label text)
+    else if (p.type === 'string') { const t = (c.anatomy[(p.sets || [])[0]] || {}).content; out.push({ ...base, type: 'string', default: p.default ?? (typeof t === 'string' && !/^\{.+\}$/.test(t) ? t : ''), ...(!(p.sets || []).length && { carried: true }) }); }
     else if (p.type === 'number') out.push({ ...base, type: 'number', default: Number.isFinite(Number(p.default)) ? Number(p.default) : 0 });
     else if (p.type === 'instance') out.push({ ...base, ...swapOf(c, p, library, lang, key) });
     // (`sample`: the design holds something in it, which the markup draws while the caller passes nothing)
@@ -1159,7 +1162,13 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   };
   // the root's hooks: each prop value an attribute (a boolean "true" or "false", as the sheet reads both defaults),
   // Disabled the control's own, a busy state the control's aria-disabled
-  const hooks = [...props.filter((x) => x.attr).map((x) => [n.attr(x.key), x.type === 'boolean' ? { code: lang.php ? `${ref(x.name)} ? 'true' : 'false'` : `String(${x.name})` } : { code: ref(x.name) }]), ...modeAttrs('root')];
+  // (and a string prop carried as an attribute, `carried`, only where it is given otherwise than its default (one at its
+  // default is unstated, as a reading holds it), and only on a custom element, whose attributes are its own (HTML, any
+  // attribute of no namespace: https://html.spec.whatwg.org/multipage/custom-elements.html#autonomous-custom-element);
+  // never as a data- attribute (a class-named element's, or a name HTML takes), which a reading takes for an axis's value)
+  const given = (x) => `${ref(x.name)} !== ${lang.str(x.default ?? '')}`;
+  const hooks = [...props.filter((x) => x.attr).map((x) => [n.attr(x.key), x.type === 'boolean' ? { code: lang.php ? `${ref(x.name)} ? 'true' : 'false'` : `String(${x.name})` } : { code: ref(x.name) }]),
+    ...(n.element ? props.filter((x) => x.carried && !n.attr(x.key).startsWith('data-')).map((x) => [n.attr(x.key), lang.php ? { code: `(${given(x)} ? ${ref(x.name)} : '')`, filled: true } : { code: `${given(x)} ? ${ref(x.name)} : undefined` }]) : []), ...modeAttrs('root')];
   const own = [];
   // busy, a submit button is a plain one, so the form it is in is not sent either
   if (control) own.push(['type', { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);

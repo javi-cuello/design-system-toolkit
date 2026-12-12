@@ -72,6 +72,7 @@ const { expand, variantDefaults, atProps, propsAt, drawnChildren } = req('./deri
 import { recorder, pageKey, pageCode, cacheOff } from './read-cache.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { createHash } from 'node:crypto';
+import { propAttr } from '../shared/prop-attr.mjs';
 
 /* The reader's own code, as one hash: every file a reading runs through (this module and what it imports), less the
    ones named in `skip` (file names in this folder) and NOT_READING. A browser reading carries it whole (`reader`), so eval.mjs says one
@@ -1031,7 +1032,12 @@ export function placeRings(anatomy, ring, design, combo, settings = undefined, s
   const when = combo && design && design.props ? { ...variantDefaults(design), ...combo } : combo, rings = [];
   for (const [id, e, how = {}] of ring) {
     const own = said && Object.hasOwn(said, id) && said[id] && typeof said[id].key === 'string' && !(said[id].key in anatomy) ? said[id] : null;
-    const { key, name } = own || ringKeyOf(design, id, anatomy, when, settings); rings.push(key);
+    // (never over a part the reading already holds: ringKeyOf's own `focusRing` where the design's ring at that key is a
+    // placed component (ringOf finds no instance), which the walk read as one; the outline is a box's of its own, keyed
+    // apart, so neither is lost (S2 F45: a tag's focus ring instance read as the button's outline, its radius gone))
+    const picked = own || ringKeyOf(design, id, anatomy, when, settings), name = picked.name;
+    let key = picked.key; while (Object.hasOwn(anatomy, key)) key = `${key}Outline`;
+    rings.push(key);
     const sibs = Object.values(anatomy).filter((y) => y.parent === id).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
     // (Chrome paints a box's outline over its children in the flow and under those it positions or stacks by z-index; a
     // ring drawn as the box's ::after (`how.after`) over all but those stacked by z-index. A box the code restacks, read
@@ -3827,6 +3833,9 @@ async function selfSource(project, name, { second = false } = {}) {
     figmaOf: (folder) => codeFigma(files[`components/${folder}/${folder}.js`]),
     instanceOf: (slug) => `${ELEMENT.prefix}${slug}`,
     instancePattern: rootPattern(`${ELEMENT.prefix}{slug}`),
+    // (the one attribute to-markup carries a text prop bound to no layer in, under the naming it draws this page with:
+    // propsOf `carried`; a project's own code states no such attribute, so none is read there)
+    carriedAttr: (key) => propAttr(key, ELEMENT),
     partsOf: sourceParts(project, 'self', second, (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? targetOf(x) : null; }),
     // (a swap's layers alone by the writer's ids: a boolean keeps the lookup by stored paths, since a layer drawn is not
     // what the boolean says, where its host states it and a variant draws the layer anyway)
@@ -4703,7 +4712,7 @@ async function main() {
             if (childrenMeet(bx, getComputedStyle)) ie.overlap = true;
             // (and what of its own spills past it, as its parts out of the flow: spilledBoxes; its box clipping by any value too)
             { const sp = placedSpills(bx, getComputedStyle, spillingParts, clipsOverflow); if (sp.length) ie.spill = sp; if (clipsOverflow(getComputedStyle(bx).overflow)) ie.clipped = true; }
-            boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } if (ie.radius === undefined && !pb.unread && getComputedStyle(bx).display !== 'contents') ie.squared = true; delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
+            boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true; else if (cs.overflow === 'visible') ie.openBox = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } if (ie.radius === undefined && !pb.unread && getComputedStyle(bx).display !== 'contents') ie.squared = true; delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
             // (each at its place among the component's own drawn children, which this reading does not all read)
@@ -5265,6 +5274,9 @@ async function main() {
             if (best) for (const part of best[0].split(', ')) { const [ax, v] = part.split('='); if (ax && v) w[ax] = v; }
           }
           if (fc && x.texts) Object.assign(w, wordsOf(fc, x.texts, props, x.shown, { ...w }));
+          // (a text prop it binds to no layer, carried on its element as an attribute (to-markup propsOf `carried`): read
+          // from that one attribute alone, as the code gives it; none where the element carries none. S2 F45)
+          if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
           Object.assign(w, shownRead(fc, w, x.shown));
           const glyphOf = [];
           // the glyph goes to the swap that drives a layer drawn at these props: a button's Icon (16) or Icon (20), by its
@@ -5277,6 +5289,13 @@ async function main() {
           if (glyphOf.length) Object.defineProperty(x, 'glyphOf', { value: glyphOf });
         }
         delete x.slug; delete x.attrs; delete x.innerDisabled; delete x.glyphs; delete x.layerGlyphs; delete x.texts; delete x.shown;
+        // (a box computing no clip with nothing drawn past it, `openBox`, looks as a clip would; whether its clip is stopped
+        // is said by the rule that wins its overflow: this component's own, written on the instance (css.mjs writes UNCLIPPED
+        // as `visible`), stops its component's clip, `clipless` as one drawn past it is; a rule of the placed component's
+        // own says nothing. Asked only where that component's root clips at the instance's props, readCleared's own test.
+        // S2 F45: a list item whose clip a swipe row stops, read back as its component's clip)
+        if (x.kind === 'instance' && x.openBox && !x.clipless && (((m) => (m ? atProps(m, x.with || {}).root || {} : {}))(mainOf(x.component, x.key))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]'))) x.clipless = true; }
+        delete x.openBox;
         // an instance's own styling is what this component writes on it: a field whose CSS wins from a rule of the placed
         // component's own (its sheet, a theme) is that component's drawing, whatever the design's root says, never an override
         if (x.kind === 'instance') for (const [f, css] of Object.entries(INSTANCE_CSS)) {

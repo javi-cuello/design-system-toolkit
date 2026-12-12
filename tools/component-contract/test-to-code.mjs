@@ -1669,6 +1669,21 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const from = (v) => hookFrom(v, (k) => set[k] ?? null);
   ok('hookFrom: the rule that gave a hook\'s value, past a forward that passes it on; none where the part draws its own',
     from('var(--a__b__color, red)') === 'outer' && from('var(--i__b__color, red)') === null && from('var(--zz__b__color, red)') === null && from('var(--c-own)') === null); }
+// (S2 F45) a placeholder drawing a placed component's swap takes (a Slot) is drawn as that component's own mark (to-markup
+// swapOf, data-icon), never as the drawing's element: no sheet of the drawing's reads a hook there. So an override a
+// placer sets on it (a page's dashed stroke on a banner's slot) is that component's own part's hook, read by its own
+// sheet at the mark, never the drawing's root hook, which nothing reads (2026-12-12: a page's slot border read back none)
+{ const slot = { contract: 1, component: 'Slot', folder: 'slot', props: {}, anatomy: { root: { kind: 'container', width: 204, height: 40 } }, variants: [] };
+  const banner = { contract: 1, component: 'Banner', folder: 'banner', props: { slot: { type: 'instance', swaps: ['slot'], figma: 'slot' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, slot: { kind: 'instance', parent: 'root', component: 'Slot', width: 'fill', height: 20 } }, variants: [] };
+  const page = { contract: 1, component: 'Page', folder: 'page', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, banner: { kind: 'instance', parent: 'root', component: 'Banner', with: { slot: 'Slot' } },
+    'banner/slot': { kind: 'instance', parent: 'banner', component: 'Slot', width: 'fill', height: 20, border: { color: 'C/edge', dash: [1, 2], width: 1 } } }, variants: [] };
+  const library = { Slot: slot, Banner: banner, Page: page }, naming = { kind: 'element', prefix: 'ds-' };
+  const pageCss = toCss(page, 'page', { naming, library }), bannerCss = toCss(banner, 'banner', { naming, library });
+  const at = Object.assign({}, ...sheetRules(pageCss).filter((r) => !r.hook && r.sel === 'ds-page > [data-part="banner"]').map((r) => r.raw));
+  const reads = sheetRules(bannerCss).filter((r) => /\[data-part="slot"\]$/.test(r.sel)).map((r) => r.raw);
+  ok('an override on a swapped placeholder drawing is set as the placing component\'s own part\'s hook, which its sheet reads at the mark; never the drawing\'s root hook',
+    /var\(--c-edge\)/.test(at['--ds-banner__slot__outline'] || '') && reads.some((x) => /^var\(--ds-banner__slot__outline, /.test(x.outline || ''))
+    && !/--ds-slot__root__/.test(pageCss + bannerCss), JSON.stringify([at, reads])); }
 // two deep: the outer sets the middle component's forward for the one instance it means, and the middle sets the inner
 // hook on that instance from it, `var(<its forward>, <its own value>)` where it overrides there too, so the outer's
 // override stands as its crossing rule did (figma-fact:override-back-kept, below) and reaches no other instance of the

@@ -2554,9 +2554,11 @@ function hostSel(c, n, host, rootCond, mains, library) {
 // overrides on it, and its component's own, its root's look. Both are set, each read where its sheet declares it: the
 // placing one's part (`place`, only where it writes that property, as its rule outweighs the root's) and the root
 // (`part`); review and a project's option pills, 2026-12-11. `[path, kind]` pairs.)
+// (but a drawing alone a swap of that component takes, swappedDrawing: drawn as its own mark (to-markup swapOf), which no
+// sheet of the drawing's draws, so it is that component's own part, read there alone; S2 F45, a page's slot border)
 const pathsOf = (path, mains) => {
   const last = path[path.length - 1], e = last.key !== 'root' && allOf(last.m)[last.key], m = e && e.kind === 'instance' && mains && mains(e.component, e.key ?? null);
-  return m ? [[path, 'place'], ...pathsOf([...path, { m, key: 'root' }], mains)] : [[path, 'part']];
+  return m && !swappedDrawing(last.m, last.key, e, mains) ? [[path, 'place'], ...pathsOf([...path, { m, key: 'root' }], mains)] : [[path, 'part']];
 };
 function edgeOf(c, n, id, rootCond, mains, library) {
   if (id.endsWith(EDGE)) {

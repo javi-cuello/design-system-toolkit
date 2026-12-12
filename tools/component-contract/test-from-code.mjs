@@ -1324,6 +1324,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       const other = placeRings(read(), [['root', { ...ring, parent: 'root' }]], null, null, undefined, { input: { key: 'focusBorder' } });
       return JSON.stringify(a) === JSON.stringify(b) && a.rings.join() === 'focusBorder' && a.focusBorder.name === 'Focus border' && a.focusBorder.order === 2 && a.icon.order === 1
         && held.rings.join() === 'focusRing' && other.rings.join() === 'focusRing'; })());
+  // (S2 F45, 2026-12-12: a tag whose focus ring is a placed component at `focusRing`: ringOf finds no instance, so the
+  // outline the button draws was keyed `focusRing` and written over the instance the walk had read there, its radius lost)
+  ok('a ring read from an outline never overwrites a part the reading holds at its key: the placed ring instance stays, the outline keyed apart',
+    (() => { const d = { props, anatomy, variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'instance', parent: 'root', component: 'Focus ring', radius: 3 } } }] };
+      const got = placeRings({ root: {}, focusRing: { kind: 'instance', parent: 'root', component: 'Focus ring', radius: 3, order: 0 } }, [['root', { ...ring, parent: 'root' }]], d, { state: 'focus' });
+      return got.focusRing.kind === 'instance' && got.focusRing.radius === 3 && got.rings.join() === 'focusRingOutline' && got.focusRingOutline.kind === 'graphic'; })());
   // (S2 F10, 2026-12-10: Chrome paints a box's outline over its children in the flow and under those it positions or
   // stacks by z-index; the review's probe)
   ok('…placed where Chrome paints the outline: before the first part out of the flow, and in a box the code restacks (read first on top) under all, last',
@@ -3048,6 +3054,60 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract : null;
       ok('the self leg reads an override set through a placed component\'s hooks as written: a fill, a fill colour at the defaults and at the variant that changes it',
         r.status === 0 && !!j && j.anatomy['tag/box'].background === 'rgba(34, 170, 34, 1)' && j.anatomy['tag/box'].width === 'fill' && JSON.stringify(j.variants) === JSON.stringify([{ when: { loud: true }, set: { 'tag/box.background': 'rgba(255, 0, 0, 1)' } }]), JSON.stringify([r.status, j && j.anatomy['tag/box'], j && j.variants, r.stderr.slice(-300)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// (S2 F45) end to end on the self leg: a placed component's own look the design overrides on the instance, read back as
+// the code writes it. A clip the instance stops where nothing inside draws past it (its box looks as a clip would) is
+// read from the rule that wins its overflow, this component's own (a swipe row's list item read as its component's clip,
+// 2026-12-12); one this component writes nothing of reads nothing. And a stroke set on a placeholder drawing a placed
+// component's swap takes (a page's dashed border on a banner's slot) is that component's own part's hook, read back
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'own-look-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  const spec = (name, id, key, kids = []) => ({ name, id, page: 'P', description: '', props: {}, key, default: { name, type: 'COMPONENT', children: kids }, variants: [] });
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 20, overflow: 'hidden', background: '#000000' }, box: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } }, variants: [] });
+    put(path.join(comps, 'card', 'figma.json'), spec('Card', '1:2', 'kc', [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }]));
+    for (const [folder, name, over] of [['row', 'Row', { overflow: 'visible' }], ['still', 'Still', {}]]) {
+      put(path.join(comps, folder, 'contract.json'), { contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, card: { kind: 'instance', parent: 'root', component: 'Card', order: 0, with: {}, ...over } }, variants: [] });
+      put(path.join(comps, folder, 'figma.json'), spec(name, `2:${folder.length}`, `k${folder}`, [{ name: 'Card', type: 'INSTANCE', component: 'Card', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }]));
+    }
+    put(path.join(comps, 'slot', 'contract.json'), { contract: 1, component: 'Slot', props: {}, anatomy: { root: { kind: 'container', width: 60, height: 20 } }, variants: [] });
+    put(path.join(comps, 'slot', 'figma.json'), spec('Slot', '3:1', 'ks'));
+    put(path.join(comps, 'banner', 'contract.json'), { contract: 1, component: 'Banner', props: { slot: { type: 'instance', swaps: ['slot'], figma: 'slot' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 100, height: 40 }, slot: { kind: 'instance', parent: 'root', component: 'Slot', order: 0, width: 60, height: 20 } }, variants: [] });
+    put(path.join(comps, 'banner', 'figma.json'), spec('Banner', '3:2', 'kb', [{ name: 'Slot', type: 'INSTANCE', component: 'Slot' }]));
+    put(path.join(comps, 'page', 'contract.json'), { contract: 1, component: 'Page', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, banner: { kind: 'instance', parent: 'root', component: 'Banner', order: 0, with: { slot: 'Slot' } },
+      'banner/slot': { kind: 'instance', parent: 'banner', component: 'Slot', order: 0, width: 60, height: 20, border: { color: '#ff00ff', dash: [1, 2], width: 1 } } }, variants: [] });
+    put(path.join(comps, 'page', 'figma.json'), spec('Page', '3:3', 'kp', [{ name: 'Banner', type: 'INSTANCE', component: 'Banner', children: [{ name: 'Slot', type: 'INSTANCE', component: 'Slot' }] }]));
+    // (a text prop the placed component binds to no layer: carried on its element, read back from there)
+    put(path.join(comps, 'ind', 'contract.json'), { contract: 1, component: 'Ind', props: { labelText: { type: 'string', figma: 'Label text' }, note: { type: 'string', figma: 'Note', default: '50' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } }, variants: [] });
+    put(path.join(comps, 'ind', 'figma.json'), { ...spec('Ind', '4:1', 'ki', [{ name: 'Box', type: 'FRAME', index: 0, w: 10, h: 10 }]), props: { 'Label text': 'TEXT', Note: 'TEXT' } });
+    for (const [folder, name, w] of [['bar', 'Bar', { 'Label text': '0', Note: '50' }], ['bare', 'Bare', {}]]) {
+      put(path.join(comps, folder, 'contract.json'), { contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ind: { kind: 'instance', parent: 'root', component: 'Ind', order: 0, with: w } }, variants: [] });
+      put(path.join(comps, folder, 'figma.json'), spec(name, `4:${folder.length}`, `k${folder}`, [{ name: 'Ind', type: 'INSTANCE', component: 'Ind', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }]));
+    }
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a placed component\'s own look in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const read = (folder) => {
+        const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', folder, '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
+        const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', `${folder}.json`);
+        return { r, j: fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract : null };
+      };
+      const row = read('row'), still = read('still'), page = read('page');
+      ok('the self leg reads a clip the instance stops where nothing draws past it from the rule that wins its overflow, this component\'s own; one it writes nothing of reads nothing',
+        row.r.status === 0 && row.j.anatomy.card.overflow === 'visible' && still.r.status === 0 && still.j.anatomy.card.overflow === undefined, JSON.stringify([row.j && row.j.anatomy.card, still.j && still.j.anatomy.card, row.r.stderr.slice(-300)]));
+      const sb = page.j && page.j.anatomy['banner/slot'];
+      ok('…and a stroke on a swapped placeholder drawing inside a placed component, set through that component\'s own part\'s hook, reads back',
+        page.r.status === 0 && !!sb && !!sb.border && sb.border.dash === 'dashed' && sb.border.width === 1, JSON.stringify([sb, page.r.stderr.slice(-400)]));
+      const bar = read('bar'), bare = read('bare');
+      ok('…and a text prop the placed component binds to no layer reads back as given, from the attribute its element carries; one at its default, or not given, reads none',
+        bar.r.status === 0 && (bar.j.anatomy.ind.with || {})['Label text'] === '0' && !('Note' in (bar.j.anatomy.ind.with || {})) && bare.r.status === 0 && !('Label text' in (bare.j.anatomy.ind.with || {})), JSON.stringify([bar.j && bar.j.anatomy.ind, bare.j && bare.j.anatomy.ind, bar.r.stderr.slice(-300)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
