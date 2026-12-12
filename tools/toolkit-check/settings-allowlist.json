@@ -79,12 +79,6 @@
       "reason": "the importer's own variant name for the icon components it builds from Lucide; it reads no project's library"
     }
   ],
-  "tools/component-contract/to-figma.mjs": [
-    {
-      "literal": "? e.content : 'Text');",
-      "reason": "the placeholder characters a new text layer is drawn with when the contract gives it no words, not the text-role token segment"
-    }
-  ],
   "tools/contract-editor/anatomy.mjs": [
     {
       "literal": "['text', 'Text']",
