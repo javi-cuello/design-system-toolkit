@@ -9,7 +9,10 @@
  *   <variant>/<layer>/…           a layer only one side has, its side `{ kind: <type> }`
  *   <variant>                     a variant only one side has
  *   <set>.set                     the set's size
+ *   <set>.set.<field>             the set's own look or a binding the drawing does not draw (`undrawn`, UNDRAWN)
  *
+ * A row on a field the drawing does not draw, or the drawn side cannot state, carries `undrawn`, its UNDRAWN name: set
+ * aside by it, counted, never a difference. Ids are the file's own and never compared; a swap is compared by its keys.
  * Variants are matched by their sorted axis values (spec.cjs pairVariants; the drawing names axes in the house's order); every difference is
  * its own row, never deduped. A number is the same within TOLERANCE, parity's comparison (schema.mjs near) at the
  * walk's rounding step; everything else exactly. What a layer paints past its box is not read by the walk, so not here.
@@ -29,7 +32,36 @@ const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'index', 'nam
   // the main's still marks one, and every value it could hide is compared on its own field (parity's adapt.mjs agrees)
   'overrides',
   // the walk's mark on an instance of another library's component it walked inside for that alone (code.js 0.124.0)
-  'foreign']);
+  'foreign',
+  // the ids of the modes a layer sets, by its collection's id (code.js 0.135.0): ids are the file's own, a drawing in
+  // another file never shares one, and the same modes are compared by name in `modes`
+  'modeIds']);
+/* What the walk records that the drawing does not draw, or that the drawn side cannot state, each a row set aside by its
+   name (eval.mjs's Figma leg puts a row's `undrawn` among its left rows and counts it by name, never as a difference and
+   never dropped): test-walk-keys.mjs NOT_DRAWN lists the keys the drawing never reads. */
+export const UNDRAWN = {
+  'undrawn-set-look': 'a set\'s fills, dash, corners and bindings beyond its stroke weight\'s (snapshot 0.135.0): the drawing gives the set its own look (to-figma\'s set look), the frame the library arranges the variants in, never the component',
+  'undrawn-scale': 'an instance\'s scale-tool factor (snapshot 0.135.0): the drawing places the instance at the recorded size, at factor 1',
+  'undrawn-exports': 'a layer\'s export settings (snapshot 0.135.0): what an export of it makes, which the drawing sets none of',
+  'undrawn-notes': 'a designer\'s Dev Mode annotations on a layer: behaviour to build, which the drawing writes none of',
+  'unread-glyph': 'the one colour an instance\'s main paints (snapshot 0.134.0), which the walk records only where the main is the file\'s own: in a drawing in another file the main is the library\'s, imported by its key, so the drawn side cannot state it',
+};
+const UNDRAWN_FIELD = { scaleFactor: 'undrawn-scale', exports: 'undrawn-exports', notes: 'undrawn-notes' };
+/* How the comparison holds a layer's field the drawing does not draw: `never compared` (how the store finds a layer, or
+   an id of the file's own), its UNDRAWN name, or null where it is compared. test-walk-keys.mjs holds every key its
+   NOT_DRAWN lists to it, so a key the drawing never draws is never a row of every redraw. */
+export const heldAside = (k) => (IDS.has(k) ? 'never compared' : UNDRAWN_FIELD[k] || null);
+// (a set's own look the drawing does not draw: SET_LOOK in store.cjs, its bindings apart)
+const SET_UNDRAWN = ['fills', 'dashed', 'radius'];
+/* An instance's swaps (code.js 0.135.0: by the property's name, { id, key, setKey, variant }) by what another file shares
+   with the library: the component's key, its set's key and its variant, never its id, the file's own. A swap recorded by
+   its id alone (a component with no key) says nothing another file can match: left out. */
+export const swapsByKey = (s) => {
+  if (!s || typeof s !== 'object') return s;
+  const out = {};
+  for (const [k, v] of Object.entries(s)) { if (!v || typeof v !== 'object') { out[k] = v; continue; } const { id: _id, ...rest } = v; if (Object.keys(rest).length) out[k] = rest; }
+  return Object.keys(out).length ? out : undefined;
+};
 // (a row's place is read by `/` and `.`: a name holding them keeps one segment)
 export const seg = (s) => String(s).replace(/[/.]/g, '_');
 
@@ -373,7 +405,7 @@ export function aliasModes(spec, aliases) {
 export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, mainOf = null, libraryRelease, aliases = null } = {}) {
   library = aliasModes(library, aliases); drawn = aliasModes(drawn, aliases);
   const rows = [];
-  const row = (at, l, d, why) => rows.push({ at, library: l ?? null, drawn: d ?? null, ...(why && { why }) });
+  const row = (at, l, d, why, undrawn) => rows.push({ at, library: l ?? null, drawn: d ?? null, ...(why && { why }), ...(undrawn && { undrawn }) });
   // (a loose vector the walk recorded an outline for and no paths, past its cap: the drawing had only its box to draw)
   const fields = (x, y, at, loose = false) => {
     // (paths that say nothing beyond each side's box, a line along it, are that box however each
@@ -387,6 +419,11 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
       // so a library's stored 0.6 and a drawing's 0.33 on one corner are one corner, figma-fact:smoothing-capped-by-side)
       if (k === 'smoothing' && !(known && !known.has(k) && x[k] === undefined)) { const a = smoothingEffect(x.smoothing, x.radius, x.w, x.h, x.sizing, x.constraints), b = smoothingEffect(y.smoothing, y.radius, y.w, y.h, y.sizing, y.constraints); if (!same(a, b, tolerance)) row(`${at}.${k}`, a, b); continue; }
       if (IDS.has(k) || (known && !known.has(k) && x[k] === undefined) || (boxes && (k === 'outline' || k === 'paths'))) continue;
+      // (a field the drawing does not draw: its difference set aside by name, UNDRAWN)
+      if (k in UNDRAWN_FIELD) { if (!same(x[k], y[k], tolerance)) row(`${at}.${k}`, x[k], y[k], undefined, UNDRAWN_FIELD[k]); continue; }
+      // (a glyph the drawn side cannot state, its main another file's: set aside; one it states is compared)
+      if ((k === 'glyph' || k === 'glyphCollection') && y.glyph === undefined && x.glyph !== undefined) { row(`${at}.${k}`, x[k], y[k], undefined, 'unread-glyph'); continue; }
+      if (k === 'swaps') { const a = swapsByKey(x[k]), b = swapsByKey(y[k]); if (!same(a, b, tolerance)) row(`${at}.${k}`, a, b); continue; }
       if (k === 'bindings') {
         const bx = x.bindings || {}, by = y.bindings || {};
         // (a bound stroke weight by what draws it: none on a layer painting no stroke)
@@ -427,16 +464,26 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
   // layout only where the library's set paints a stroke, as Figma draws by them (spec.cjs strokeEffect), a walk before
   // snapshot 0.108.0 recording none of them)
   const placed = (x) => (x && x.sizing ? { ...x, sizing: String(x.sizing).split('/').map((a) => (a === 'FILL' ? 'FIXED' : a)).join('/') } : x);
+  // (its fills, dash, corners and every binding but its stroke weight's (which the drawing binds where the set paints a
+  // stroke, and which draws nothing where it paints none) are the drawing's own look or not drawn: each set aside by name where it differs, `undrawn-set-look`, and only where the library's walk
+  // records them, snapshot 0.135.0 on, an older one having recorded none of them)
+  const draws = drawsStroke(library.set);
   const look = (s) => {
     if (!s) return s;
-    const { strokes, ...rest } = s, draws = drawsStroke(library.set);
+    const { strokes, ...rest } = s;
     for (const k of ['strokeSides', 'strokeAlign', 'strokesInLayout']) { if (draws && strokeEffect(s, k) !== undefined) rest[k] = strokeEffect(s, k); else delete rest[k]; }
-    if (!draws && rest.bindings) { const { strokeWeight, ...b } = rest.bindings; if (Object.keys(b).length) rest.bindings = b; else delete rest.bindings; }
+    for (const k of SET_UNDRAWN) delete rest[k];
+    if (rest.bindings) { const sw = draws ? rest.bindings.strokeWeight : undefined; if (sw !== undefined) rest.bindings = { strokeWeight: sw }; else delete rest.bindings; }
     return rest;
   };
+  const own = (s) => { if (!s) return {}; const o = {}; for (const k of SET_UNDRAWN) if (s[k] !== undefined) o[k] = s[k]; const { strokeWeight: _w, ...b } = s.bindings || {}; if (Object.keys(b).length) o.bindings = b; return o; };
   const grid = library.set && !DRAWN_LAYOUTS.includes(library.set.layout) && library.set.layout;
   const held = grid ? { w: library.set.w, h: library.set.h } : look(placed(library.set));
   const got = grid && drawn.set ? { w: drawn.set.w, h: drawn.set.h } : look(placed(drawn.set));
   if (held && !same(held, got, tolerance)) row(`${seg(library.name)}.set`, held, got);
+  if (library.set && drawn.set && !(libraryRelease !== undefined && (!libraryRelease || versionLess(libraryRelease, '0.135.0')))) {
+    const a = own(library.set), b = own(drawn.set);
+    for (const k of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) if (!same(a[k], b[k], tolerance)) row(`${seg(library.name)}.set.${k}`, a[k], b[k], undefined, 'undrawn-set-look');
+  }
   return rows;
 }

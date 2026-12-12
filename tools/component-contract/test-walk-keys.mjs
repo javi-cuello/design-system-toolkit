@@ -26,6 +26,7 @@ import { walkKeys } from '../parity/spec-keys.mjs';
 import { SPEC_KEYS } from '../parity/adapt.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { codeFiles } from './offline-figma.mjs';
+import { heldAside } from './geometry.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const store = createRequire(import.meta.url)('../snapshot/store.cjs');
@@ -41,6 +42,14 @@ const NOT_DRAWN = {
   exports: 'a layer\'s export settings: what an export of it makes, nothing the drawing draws',
   modeIds: 'the ids of the modes a layer sets, beside `modes`, which the drawing reads for the same modes by name',
   scaleFactor: 'an instance\'s scale-tool factor: the drawing places it at the recorded w and h, its layers not scaled apart',
+};
+
+/* Keys of NOT_DRAWN the drawing gives back all the same, so the comparison holds them, each with how. Every other key it
+   lists is one geometry.mjs sets aside or never compares (heldAside): a key the drawing never draws and the comparison
+   holds is a row on every redraw of a library that records it (2026-12-12: snapshot 0.135.0's scale factor, a set's
+   bindings and the modes' ids, one library's redraw from 30 the same to 11). */
+const CARRIED = {
+  fillRotation: 'the picture the drawing copies from the library\'s own layer carries its turn, so the drawing reads back the same',
 };
 
 /* Keys the walk writes that derive.cjs (and the files it runs) never reads, so no contract carries them, each with why. A
@@ -84,7 +93,7 @@ function deriveSource() {
 /* One line per key the walk writes that parity has no declaration for or the drawing never reads, per key inside a
    value it writes that parity has no declaration for (read through its parent by the drawing), and per stale entry
    of the not-drawn list. */
-function walkGaps({ keys, nested }, declared, drawing, notDrawn = NOT_DRAWN, derived = null, notDerived = NOT_DERIVED) {
+function walkGaps({ keys, nested }, declared, drawing, notDrawn = NOT_DRAWN, derived = null, notDerived = NOT_DERIVED, aside = heldAside, carried = CARRIED) {
   const out = [];
   for (const k of [...keys].sort()) {
     if (!(k in declared)) out.push(`${k}: the walk writes it and SPEC_KEYS (tools/parity/adapt.mjs) does not declare it: add the rule that reads it, or the reason none can`);
@@ -101,8 +110,11 @@ function walkGaps({ keys, nested }, declared, drawing, notDrawn = NOT_DRAWN, der
   for (const k of [...nested].sort()) if (!(k in declared)) out.push(`${k}: the walk writes it inside a value and SPEC_KEYS (tools/parity/adapt.mjs) does not declare it`);
   for (const k of Object.keys(notDrawn).sort()) {
     if (!keys.has(k)) out.push(`${k}: listed as not drawn, and the walk no longer writes it: take it off NOT_DRAWN`);
-    else if (names(drawing, k)) out.push(`${k}: listed as not drawn, and the drawing reads it now: take it off NOT_DRAWN`);
+    // (geometry.mjs naming a key to set it aside is no read by the drawing)
+    else if (names(drawing, k) && !aside(k)) out.push(`${k}: listed as not drawn, and the drawing reads it now: take it off NOT_DRAWN`);
+    if (keys.has(k) && !aside(k) && !(k in carried)) out.push(`${k}: listed as not drawn, and geometry.mjs compares it, so a library that records it is a row on every redraw: set it aside there (UNDRAWN, heldAside), or list in CARRIED (test-walk-keys.mjs) how the drawing gives it back`);
   }
+  for (const k of Object.keys(carried).sort()) if (!(k in notDrawn)) out.push(`${k}: listed as carried and not as not drawn: take it off CARRIED`);
   return out;
 }
 
@@ -159,8 +171,17 @@ ok('a slash after return is a regular expression, so a quote inside it hides no 
 ok('a not-derived entry the walk no longer writes, or derive reads now, is stale', stale.some((l) => /^zzGone: .*no longer writes/.test(l)) && stale.some((l) => /^place: .*derive reads it now/.test(l)), stale.join('\n'));
 }
 ok('a not-drawn entry the walk no longer writes, or the drawing reads now, is stale', (() => {
-  const gaps = walkGaps(walked, SPEC_KEYS, drawing + ' e.notes', { ...NOT_DRAWN, zzGone: 'retired' });
-  return gaps.some((l) => /^zzGone: .*no longer writes/.test(l)) && gaps.some((l) => /^notes: .*reads it now/.test(l));
+  const gaps = walkGaps(walked, SPEC_KEYS, drawing + ' e.fillRotation', { ...NOT_DRAWN, zzGone: 'retired' });
+  return gaps.some((l) => /^zzGone: .*no longer writes/.test(l)) && gaps.some((l) => /^fillRotation: .*reads it now/.test(l));
+})());
+// failing first: a key listed as not drawn that the comparison still holds is a row on every redraw (snapshot 0.135.0)
+ok('a not-drawn key geometry compares is a gap, unless it sets it aside or the drawing carries it', (() => {
+  const none = () => null;
+  const held = walkGaps(walked, SPEC_KEYS, drawing, NOT_DRAWN, null, NOT_DERIVED, none);
+  return ['exports', 'modeIds', 'notes', 'scaleFactor'].every((k) => held.some((l) => l.startsWith(`${k}: `) && /geometry\.mjs compares it/.test(l)))
+    && !held.some((l) => l.startsWith('fillRotation: '))
+    && walkGaps(walked, SPEC_KEYS, drawing, NOT_DRAWN, null, NOT_DERIVED, heldAside, {}).some((l) => /^fillRotation: .*geometry\.mjs compares it/.test(l))
+    && walkGaps(walked, SPEC_KEYS, drawing, NOT_DRAWN, null, NOT_DERIVED, heldAside, { ...CARRIED, zzCarried: 'x' }).some((l) => /^zzCarried: .*take it off CARRIED/.test(l));
 })());
 
 /* A variant carrying every key the walk writes, written by the store as a snapshot is (writeLibrary) and read back as

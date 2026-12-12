@@ -2,7 +2,7 @@
 // geometry.mjs: the drawn set's reading held to the library's stored one, per variant and per layer path. A made-up
 // reading with one change seeded per kind gives exactly its row; identical readings give none; a reading is read the
 // same twice; the walk's rounding is no difference, one step past it is.
-import { geometry, TOLERANCE, knownOf, mainsIn, openedAs, collectionAliases, relaid } from './geometry.mjs';
+import { geometry, TOLERANCE, knownOf, mainsIn, openedAs, collectionAliases, relaid, UNDRAWN, swapsByKey } from './geometry.mjs';
 import { mechanisms } from './eval.mjs';
 import { createRequire } from 'node:module';
 
@@ -514,6 +514,44 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('a mode set on one of two collections holding a key reads as the other: no row, with the tokens', at({ 'Icon tile color helper': 'blueBold' }, { 'Color/Icon tile': 'blueBold' }) === 0);
   ok('…the same pair is a row without them', at({ 'Icon tile color helper': 'blueBold' }, { 'Color/Icon tile': 'blueBold' }, null) === 1);
   ok('…another mode, or a collection of another key, is still a row', at({ 'Icon tile color helper': 'blueBold' }, { 'Color/Icon tile': 'red' }) === 1 && at({ 'Icon tile color helper': 'blueBold' }, { Other: 'blueBold' }) === 1);
+}
+{
+  // what snapshot 0.134.0 and 0.135.0 began recording, each by what is true of a drawing in another file (a redraw of one
+  // library went from 30 the same to 11 on these fields alone, 2026-12-12)
+  const at = (l, d, o = {}) => geometry(l, d, o);
+  const icon = (extra) => { const l = copy(library); Object.assign(l.variants[0].children[0], extra); return l; };
+  // ids are the file's own: a mode's and a collection's never match in another file; `modes` names them
+  const m = at(icon({ modes: { Theme: 'Dark' }, modeIds: { 'VariableCollectionId:1:2': '3:0' } }), icon({ modes: { Theme: 'Dark' }, modeIds: { 'VariableCollectionId:abc/9:9': '3:0' } }));
+  ok('modeIds: ids of another file are no row; the modes by name still are', m.length === 0 && at(icon({ modes: { Theme: 'Dark' } }), icon({ modes: { Theme: 'Light' } })).length === 1, m);
+  // a swap by its key, its set's key and its variant, never its id
+  const sw = (id, key, variant = 'Size=20') => icon({ swaps: { 'Icon swap': { id, key, setKey: 'S1', variant } } });
+  ok('swaps: the same component under another file\'s id is no row', at(sw('1:1', 'K1'), sw('9:9', 'K1')).length === 0, at(sw('1:1', 'K1'), sw('9:9', 'K1')));
+  const other = at(sw('1:1', 'K1'), sw('9:9', 'K2', 'Size=24'));
+  ok('…another key or variant is a row, its ids left out of it', other.length === 1 && /\.swaps$/.test(other[0].at) && !JSON.stringify(other[0]).includes('9:9') && !other[0].undrawn, other);
+  ok('…a swap recorded by its id alone says nothing another file can match', JSON.stringify(swapsByKey({ a: { id: '1:1' }, b: { id: '2:2', key: 'K' } })) === '{"b":{"key":"K"}}');
+  // a glyph is the main's colour, recorded only where the main is the file's own: a drawing's main is the library's
+  const g = at(icon({ glyph: 'Icon/strong', glyphCollection: 'Color' }), icon({}));
+  ok('glyph: one the drawn side cannot state is set aside by name, never a difference', g.length === 2 && g.every((r) => r.undrawn === 'unread-glyph'), g);
+  const g2 = at(icon({ glyph: 'Icon/strong' }), icon({ glyph: 'Icon/weak' }));
+  ok('…one both sides state is compared', g2.length === 1 && !g2[0].undrawn, g2);
+  // what the drawing does not draw: set aside by name where it differs, nothing where it does not
+  const sf = at(icon({ scaleFactor: 0.75 }), icon({}));
+  ok('scaleFactor: not drawn, set aside by name', sf.length === 1 && sf[0].undrawn === 'undrawn-scale' && sf[0].library === 0.75, sf);
+  const ex = at(icon({ exports: [{ format: 'SVG' }] }), icon({}));
+  ok('exports: not drawn, set aside by name', ex.length === 1 && ex[0].undrawn === 'undrawn-exports', ex);
+  const no = at(icon({ notes: [{ text: 'read-only when signed out' }] }), icon({}));
+  ok('notes: a designer\'s annotations, not drawn, set aside by name', no.length === 1 && no[0].undrawn === 'undrawn-notes', no);
+  ok('…the same on both sides is no row', at(icon({ scaleFactor: 0.75, exports: [{ format: 'SVG' }] }), icon({ scaleFactor: 0.75, exports: [{ format: 'SVG' }] })).length === 0);
+  // a set's own look and its bindings beyond its stroke weight's: the drawing's own look, its padding's bindings undrawn
+  const set = (x) => ({ ...copy(library), set: { w: 300, h: 40, layout: 'HORIZONTAL', pad: [24, 24, 24, 24], gap: 24, ...x } });
+  const look = { dashed: [10, 5], radius: 5 };
+  const s1 = at(set({ ...look, bindings: { pad: ['S/24', 'S/24', 'S/24', 'S/24'], gap: 'S/24' } }), set(look), { libraryRelease: '0.135.0' });
+  ok('set bindings: not drawn, one row per field set aside by name, never the set\'s own row', s1.length === 1 && s1[0].at === 'Button.set.bindings' && s1[0].undrawn === 'undrawn-set-look', s1);
+  const s2 = at(set({ fills: ['Surface'], radius: 8 }), set(look), { libraryRelease: '0.135.0' });
+  ok('…its fills, dash and corners alike', s2.map((r) => r.at).join() === 'Button.set.dashed,Button.set.fills,Button.set.radius' && s2.every((r) => r.undrawn === 'undrawn-set-look'), s2);
+  ok('…a library walked before 0.135.0 recorded none of them: nothing to hold the drawing to', at(set({}), set(look), { libraryRelease: '0.134.0' }).length === 0);
+  ok('…and the set\'s size beside them is still a row of its own', at(set(look), { ...set(look), set: { ...set(look).set, w: 280 } }, { libraryRelease: '0.135.0' }).some((r) => r.at === 'Button.set' && !r.undrawn));
+  ok('every name a row is set aside by is said', ['unread-glyph', 'undrawn-scale', 'undrawn-exports', 'undrawn-notes', 'undrawn-set-look'].every((k) => typeof UNDRAWN[k] === 'string' && UNDRAWN[k].length > 40));
 }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

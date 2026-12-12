@@ -2144,6 +2144,20 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('apart from what the library holds back: foreign rows and overrides no prop carries; one on an exposed instance is ours',
     isSameApartFromLibrary({ rows: [], left: [f('inside-foreign'), f('unexposed-override')] }) && !isSameApartFromForeign({ rows: [], left: [f('unexposed-override')] })
     && !isSameApartFromLibrary({ rows: [], left: [f('exposed-unforwarded')] }) && !isSameApartFromLibrary({ rows: [{ at: 'x' }], left: [f('unexposed-override')] }));
+  // (a Figma-leg geometry row on a field the drawing does not draw, or its drawn side cannot state, geometry.mjs UNDRAWN:
+  // set aside by its name, never the same and never a flip; a redraw went from 30 the same to 11 on such fields, 2026-12-12)
+  { const { mechanismEntries, roundLines: lines, figmaGap } = await import('./eval.mjs');
+    const undrawn = ['undrawn-set-look', 'undrawn-scale', 'undrawn-exports', 'undrawn-notes', 'unread-glyph'];
+    // (each name met where geometry gives it: a row's `undrawn` before the stored file's own gap, any other row the stored one's)
+    const gap = figmaGap((at) => (at === 'stored' ? 'stored-text-measure' : null));
+    const met = undrawn.map((g) => gap('x.y', { at: 'x.y', undrawn: g }));
+    for (const g of met) if (g) seenGaps.add(g);
+    ok('figmaGap: a row geometry sets aside is its own name; any other the stored file\'s gap, or none; an unknown name is no gap of its own',
+      JSON.stringify(met) === JSON.stringify(undrawn) && gap('stored', {}) === 'stored-text-measure' && gap('x', { undrawn: 'made-up' }) === null && gap('x', {}) === null);
+    const r = { rows: [], left: undrawn.map(f), assisted: {} }, l = lines('lib', { legs: { figma: { a: r } } }, { commit: 'c', date: 'd' })[0];
+    ok('apart from what the library holds back: a field the drawing does not draw, by its name, said apart from left to code; never the same',
+      undrawn.every((g) => g in GAPS) && isSameApartFromLibrary(r) && !isSame(r) && mechanismEntries(r).every((e) => /^not drawn by the Figma leg: /.test(e.mechanism))
+      && JSON.stringify(l.setAsideSet) === '["a"]' && l.sameSet.length === 0 && undrawn.every((g) => l.setAsideRows[g] === 1), { r, l }); }
   // (combinations the mapping skips were not compared: the same apart from them is its own line, never a tier's)
   ok('apart from what the library holds back, or from foreign insides: never with combinations the mapping skips, as isSame',
     !isSameApartFromLibrary({ rows: [], left: [f('unexposed-override')], skippedCombinations: 3 }) && !isSameApartFromLibrary({ rows: [], skippedCombinations: 1 })

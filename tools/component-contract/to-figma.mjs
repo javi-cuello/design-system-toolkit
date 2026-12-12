@@ -5063,13 +5063,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         const { contracts } = await import('./official.mjs');
         const ctx = storeContext(where, { mains: req('./derive.cjs').byComponentName(contracts(where).map(({ contract }) => contract)), walkVersion: (walk.match(/const VERSION = '([^']+)'/) || [])[1] });
         const { rt, geo } = heldInStore(ctx, folder, held, comp);
-        back = rt.rows.length + (geo ? geo.length : 0);
+        // (a geometry row on a field the drawing does not draw is set aside by its name, geometry.mjs UNDRAWN: said, no failure)
+        const aside = (geo || []).filter((r) => r.undrawn).length;
+        back = rt.rows.length + (geo ? geo.length - aside : 0);
         const rtOut = path.join(path.dirname(report), `${path.basename(report, '.json')}.roundtrip.json`);
         // (the walked drawing kept beside the rows, so a report measures it again against the store as it is then)
         const body = JSON.stringify({ component: p.name, route, combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), ...(rt.notCompared && { notCompared: rt.notCompared }), rows: rt.rows, ...(geo && { geometry: geo }), walked: packWalked(comp) }, null, 2) + '\n';
         writeReading(rtOut, body);
         geoMs = Date.now() - tr;
-        console.log(`${p.name} as drawn, against the library's own: ${rt.rows.length ? `${rt.rows.length} difference(s)` : 'the same'} over ${rt.combinations} combination(s), ${!geo ? 'geometry not compared (no stored figma.json)' : geo.length ? `${geo.length} geometry row(s)` : 'geometry the same'} — ${path.relative(process.cwd(), rtOut)}`);
+        console.log(`${p.name} as drawn, against the library's own: ${rt.rows.length ? `${rt.rows.length} difference(s)` : 'the same'} over ${rt.combinations} combination(s), ${!geo ? 'geometry not compared (no stored figma.json)' : geo.length ? `${geo.length} geometry row(s)${aside ? ` (${aside} on what the drawing does not draw, set aside)` : ''}` : 'geometry the same'} — ${path.relative(process.cwd(), rtOut)}`);
         for (const r of rt.rows.slice(0, 12)) console.log(`  ${r.at}: library ${JSON.stringify(r.library)}, drawn ${JSON.stringify(r.drawn)} (${r.in}/${rt.combinations})`);
         for (const r of (geo || []).slice(0, 12)) console.log(`  geometry ${r.at}: library ${JSON.stringify(r.library)}, drawn ${JSON.stringify(r.drawn)}`);
       } else { back = 1; const stale = path.join(path.dirname(report), `${path.basename(report, '.json')}.roundtrip.json`); if (fs.existsSync(stale)) fs.unlinkSync(stale); console.log(`${p.name}: not found drawn in ${into}, so it could not be held to the library's own: failed`); }
