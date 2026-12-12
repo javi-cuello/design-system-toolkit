@@ -28,6 +28,14 @@ const reordered = copy(library); for (const v of reordered.variants) v.name = v.
 ok('(a) variants matched by sorted axis values, whatever order the drawing names them in', geometry(library, reordered).length === 0, geometry(library, reordered));
 // ids, keys and a layer's place among hidden siblings are how the store finds things, never a difference
 const restamped = copy(library); restamped.key = 'other'; restamped.variants[0].id = '9:9'; restamped.variants[0].children[0].instanceOfKey = 'k2'; restamped.variants[0].children[1].index = 4;
+// report d30f0a6e: a variant's cell in its set's grid is the canvas arrangement, never a row; a cell inside the component's
+// own grid frame is still compared
+{
+  const gridded = copy(library); gridded.variants.forEach((v, i) => { v.cell = { row: 0, column: i, rowSpan: 1, columnSpan: 1, alignX: 'CENTER' }; });
+  const inner = copy(library); inner.variants[0].children[2].cell = { row: 0, column: 0 };
+  const innerMoved = copy(inner); innerMoved.variants[0].children[2].cell = { row: 1, column: 0 };
+  ok('(a) a variant\'s cell in its set\'s grid is no row, a cell inside it still is', geometry(gridded, copy(library)).length === 0 && geometry(inner, innerMoved).some((r) => /Badge\.cell$/.test(r.at)), geometry(gridded, copy(library)));
+}
 ok('(a) ids, keys and index are no difference', geometry(library, restamped).length === 0, geometry(library, restamped));
 
 // (c) one change seeded per kind, each giving exactly its row

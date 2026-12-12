@@ -447,7 +447,11 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
   for (const [a, b] of pairs) {
     const vk = seg(variantKey(a.name) || a.name);
     if (!b) { row(vk, { kind: 'variant' }, null); continue; }
-    fields(a, b, vk);
+    // (a variant's place in its set's grid, its `cell`, is the canvas arrangement, as its x and y are, never a fact of
+    // the component: derive drops it from the contract's roots and the drawing lays its variants out its own way, so it
+    // is no row; a cell inside a component's own grid frame is compared as ever, d30f0a6e)
+    const { cell: _ca, ...ra } = a, { cell: _cb, ...rb } = b;
+    fields(ra, rb, vk);
     const pa = paths(a), pb = paths(b);
     // (a layer inside an instance is its component's drawing: no paths recorded there, by design)
     const loose = (p) => !p.split(' > ').slice(0, -1).some((_, i, s) => (pa.get(s.slice(0, i + 1).join(' > ')) || {}).type === 'INSTANCE');
