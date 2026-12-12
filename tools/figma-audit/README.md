@@ -32,7 +32,7 @@ To add a project, give its context document a free port from 9223 to 9232:
 
 Open it at its address, `http://<label>.localhost:9220/`, which stays put. `http://127.0.0.1:9220/` lists the projects. To restart one, open `http://<label>.localhost:9220/_restart`; while an audit or a build is in progress it says so, unless you add `?now`. A dashboard starts when it is opened or a tool needs it. It stops after 10 idle minutes, which keeps the bridge's ports free for drawing. A project whose block says `publish` stays on.
 
-Then open Figma, run the Desktop Bridge plugin in the library, and press **Audit**. A plugin already running finds a service started after it within 10 s, through its `/health` discovery. The port rules are under [Adding a project](REFERENCE.md#adding-a-project-the-port).
+Then open Figma, run the Desktop Bridge plugin in the library, and press **Audit**. A running plugin may miss a service started after it, so a tool uses the service the file is connected to. The port rules are under [Adding a project](REFERENCE.md#adding-a-project-the-port).
 
 From a Claude session with no API key, `bin/audit <project>` runs the session's stages through this service. These are the file, the components, the variables and styles, and the icons. A stage that fails stops only itself. The session judges them.
 
@@ -49,6 +49,10 @@ node tools/figma-audit/scores.mjs --data <record> [--file-key <key>] [--sets <sc
 node tools/figma-audit/probe.mjs --project <label> [--file <fileKey>]
 node tools/figma-audit/check-services.mjs
 ```
+
+## Calls into Figma
+
+Every tool runs code in a file through `services.mjs` `figmaExec`, which keeps Figma from dropping the plugin. It sends one call at a time per file, and refuses a call allowed over two minutes unless the caller says why. A long job runs in short batches through `figmaBatches`, and resumes where it stopped. The rules are under [One call at a time per file](REFERENCE.md#one-call-at-a-time-per-file).
 
 ## What is in the folder
 
@@ -73,7 +77,7 @@ node tools/figma-audit/check-services.mjs
 | `probe.mjs` | checks the bridge can draw |
 | `check-services.mjs` | checks running services |
 | `check-breaking.mjs` | checks each project's breaking-change rows against its live grades (a warning in bin/check) |
-| `services.mjs` | finds running services |
+| `services.mjs` | finds running services; `figmaExec`, the one client for code run in Figma, and `figmaBatches` |
 
 The routes, the page's constraints and what needs a restart are in [REFERENCE.md](REFERENCE.md).
 
@@ -91,6 +95,7 @@ node tools/figma-audit/test-stored-components.mjs  # the components audit filed 
 node tools/figma-audit/test-fix-queue.mjs      # the queue text, against the golden files in fixtures/
 node tools/figma-audit/test-routes.mjs         # the HTTP routes, on a real service over a scratch project
 node tools/figma-audit/test-claude.mjs         # the /claude proxy and its cap, against a fake API; the port guard
+node tools/figma-audit/test-services.mjs       # figmaExec's lock and budget, figmaBatches, no service started beside a connected one
 ```
 
 Each test names what it holds in its first lines. `bin/check` runs every one. See [Test](REFERENCE.md#test).

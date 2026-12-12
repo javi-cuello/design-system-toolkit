@@ -1041,7 +1041,9 @@ async function bridge(name, flag) {
       }));
     } catch (e) { console.error(`${name}: ${e.message}`); process.exit(2); }
     // (a part took up to 132 s in the cloud, 2026-11-25: ten minutes a call)
-    run = (code, timeout) => figmaExec(svc, fileKey, code, timeout);
+    // (allowed past the bridge's budget, services.mjs LONG_MS: each part stops itself at BUDGET's 120 s of walks, then
+    // writes its holder, and the plan and token calls read the whole file)
+    run = (code, timeout) => figmaExec(svc, fileKey, code, timeout, { long: 'a snapshot part stops itself at its 120 s BUDGET of walks, then writes its holder; the plan and the tokens read the whole file' });
   }
   const exec = async (code, what, timeout = 600000) => { const t = Date.now(); const r = await run(code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
   let release = async () => {};
@@ -1115,7 +1117,8 @@ async function screensBridge(project, flag, fileKey, cloud = false) {
       say: (port, other, near) => console.error(`${project.name}: ${other ? `the docs service for ${where.audit} on port ${other.port} runs another checkout${other.server ? ` (${other.server})` : ''}, left running` : `no docs service for ${where.audit}`}: ${near ? `the service on port ${near.port}, which the screens file is connected to, used` : `one started for this run on port ${port}, waiting for the screens file to connect (run the Desktop Bridge plugin in it; its log: ${log})`}`),
     }));
   } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(2); }
-  const exec = async (code, what, timeout) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
+  // (the screens read is one call, allowed past the bridge's budget, services.mjs LONG_MS: screensRun)
+  const exec = async (code, what, timeout) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout, { long: 'the screens snapshot reads every frame in one call (screensRun)' }); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
   let payload;
   try {
     payload = await screensRun(exec, { settings, check, route });

@@ -104,11 +104,19 @@ export const ours = async (svc) => (svc.server ? samePath(svc.server, SERVER) : 
    it started is waited for until the Desktop Bridge in `fileKey` (or in any file, with none named) has dialled it, up to
    `within`: the plugin finds a new service by its /health discovery, every 3 to 10 s, and a first call made before
    that was refused (wrong_file_not_open). Only the projects under the default root have a front door: under another
-   (TOOLKIT_PROJECTS_ROOT, a trial copy) it starts nothing, since the same label there is the real project. */
+   (TOOLKIT_PROJECTS_ROOT, a trial copy) it starts nothing, since the same label there is the real project.
+   `borrow`, for a caller that only runs code in the file (figmaExec), never the project's records: with none serving
+   the folder, a running service `fileKey` is already connected to (connectedService) is returned, marked `borrowed`,
+   and none is started: the Desktop Bridge dials the services running when it starts, so one started beside a connected
+   one went unanswered until the plugin was reopened (2026-12-12). */
 export async function ensureServiceFor(auditDir, { fileKey = null, within = 20000, every = 500, list = running, front = FRONT, root = ROOT, env = process.env,
-  projects = () => createRequire(import.meta.url)('../snapshot/projects.cjs') } = {}) {
+  projects = () => createRequire(import.meta.url)('../snapshot/projects.cjs'), borrow = false, connected = (keys) => connectedService(keys, { list }), say = (m) => console.error(m) } = {}) {
   const found = pick(list(), auditDir);
   if (found) { try { await request(found, '/alive', undefined, { timeout: 3000 }); return found; } catch { /* stopping: started again below */ } }
+  if (borrow && fileKey) {
+    const near = await connected([fileKey]);
+    if (near) { say(`no dashboard serves ${auditDir}: the service on port ${near.port}, which ${fileKey} is connected to, used rather than one started now, which the open plugin would not dial`); return { ...near, borrowed: true }; }
+  }
   const hand = `node tools/figma-audit/server.mjs --data ${auditDir} --port <the project's own port, from its project block>`;
   if (env.TOOLKIT_PROJECTS_ROOT) throw new Error(`no dashboard serves ${auditDir}, and under TOOLKIT_PROJECTS_ROOT the dashboards service starts none (it serves the default root's projects): start one by hand, ${hand}`);
   const contract = projects();
@@ -152,14 +160,16 @@ export function drawServiceFor(auditDir, { env = process.env, list = running } =
    the services running when it starts and never one started after it (2026-11-30: three files connected to every
    running service, none to the one a run started), and /exec routes a call by its file, so a service serving another
    folder reaches them. A run's own (--transient) is never borrowed, and one that does not answer /status in 3 s is
-   passed over. */
+   passed over. A dashboard started on demand is borrowed after every always-on one: it stops once idle (ten minutes,
+   dashboards.mjs IDLE_MS, the clock moved on by every call a run makes), but passed over it had a run start a service
+   the open plugin never dialled, and the plugin reopened again and again (2026-12-12). */
 export async function connectedService(fileKeys, { list = running, status = (s) => statusOf(s, { timeout: 3000 }) } = {}) {
   // (never a test's own service either: it ends with its test)
-  // asked all at once, so a hung one costs its 3 s once; the first in list order holding every file
-  // (nor a dashboard started on demand: it stops once idle, and a run borrowing it would lose it between draws)
-  const mine = list().filter((x) => x.port && x.data && !x.transient && !x.onDemand && !x.test && x.server && samePath(x.server, SERVER));
+  // asked all at once, so a hung one costs its 3 s once; the first in list order holding every file, always-on first
+  const mine = list().filter((x) => x.port && x.data && !x.transient && !x.test && x.server && samePath(x.server, SERVER));
   const held = await Promise.all(mine.map(async (s) => { try { return ((await status(s)).files || []).map((f) => f.fileKey); } catch { return []; } }));
-  return mine.find((s, i) => fileKeys.every((k) => held[i].includes(k))) || null;
+  const holding = mine.filter((s, i) => fileKeys.every((k) => held[i].includes(k)));
+  return holding.find((s) => !s.onDemand) || holding[0] || null;
 }
 
 /* A route of a service called with JSON (GET without a body): its answer, or the `error` it carries thrown, with the
@@ -216,12 +226,57 @@ async function request(svc, route, body, { timeout = 0 } = {}) {
    once and a draw lost three components and stopped. Only refusals made before the code was sent are retried
    (wrong_file_not_open, a refused connection), never a call cut off mid-run, whose writes may have landed. A service not
    answering is waited for with no file named too, and calls waiting on one file at once say so once between them. A file
-   that did not come back is not waited for again in this process until a call to it succeeds. */
+   that did not come back is not waited for again in this process until a call to it succeeds.
+   One call at a time per file, across processes: a call holds its file's lock (shared/lock.mjs holdKey, kind 'bridge',
+   by the file key, whichever service carries it: every service reaches the same plugin) for as long as it runs, and lets
+   it go however it ends; a second caller waits, saying once whom for. Two processes sending large calls through one
+   plugin at once dropped it (2026-12-12). A call allowed PING_MS or less is never held up: the drawing's no-op every 2 s
+   that keeps a long execution advancing (to-figma drawRun's HEARD) and a claim's beat run beside the call they serve.
+   A call allowed more than LONG_MS is refused unless its caller says why it must run long (`long`), and one that ran
+   past LONG_MS is said once, naming the caller (`who`, by default this process's command line). */
+/* Two minutes: Figma runs plugin code on its main thread, so a call that runs for minutes freezes the app until Figma
+   drops the plugin, and it has to be reopened (2026-12-12: one call cloning and resetting 125 screens). The snapshot's
+   parts already stop themselves at this (snapshot/mcp.mjs BUDGET), and a long job is split into calls under it
+   (figmaBatches). */
+export const LONG_MS = 120000;
+// a call this short is a ping or a beat, run beside a held call rather than queued behind the call it keeps alive
+export const PING_MS = 10000;
 export const REJOIN_MS = 30000;
 const away = new Set();
 // the files being waited for now, by port and file, with how many calls wait on each: said once between them
 const waiting = new Map();
-export async function figmaExec(svc, fileKey, code, timeout = 30000, { within = REJOIN_MS, every = 1000, say = (m) => console.error(m), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), now = Date.now } = {}) {
+// this process's calls per file, in turn (the kernel lock is the process's, so its own calls queue here first)
+const turns = new Map();
+const caller = () => [process.argv[1] ? process.argv[1].split(/[\\/]/).pop() : 'node', ...process.argv.slice(2)].join(' ');
+async function inTurn(fileKey, what, { lockDir, say }, run) {
+  const key = fileKey || 'any-file', dir = lockDir ? { dir: lockDir } : {};
+  const before = turns.get(key) || Promise.resolve();
+  let done;
+  const mine = new Promise((ok) => { done = ok; }), tail = before.then(() => mine);
+  turns.set(key, tail);
+  await before;
+  const L = await import('../shared/lock.mjs');
+  try {
+    await L.holdKey('bridge', key, what, { say, every: 0, ...dir });
+    return await run();
+  } finally {
+    L.releaseKey('bridge', key, dir);
+    done();
+    if (turns.get(key) === tail) turns.delete(key);
+  }
+}
+export async function figmaExec(svc, fileKey, code, timeout = 30000, { within = REJOIN_MS, every = 1000, say = (m) => console.error(m), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), now = Date.now, long = null, who = caller(), lockDir = null } = {}) {
+  if (timeout > LONG_MS && !long) throw new Error(`${who}: a Figma call allowed ${Math.round(timeout / 1000)} s is over the ${LONG_MS / 1000} s budget (services.mjs LONG_MS), and refused before it was sent: Figma runs it on its main thread and drops the plugin when it freezes for minutes. Split it into calls under the budget (services.mjs figmaBatches), or pass { long: '<why>' } where one call must run long`);
+  const run = async () => {
+    const t0 = now();
+    try { return await exec1(svc, fileKey, code, timeout, { within, every, say, sleep, now }); } finally {
+      const ms = now() - t0;
+      if (ms > LONG_MS) say(`${who}: a Figma call to ${fileKey || 'the open file'} ran ${Math.round(ms / 1000)} s, over the ${LONG_MS / 1000} s budget${long ? ` (allowed long: ${long})` : ''}`);
+    }
+  };
+  return timeout <= PING_MS ? run() : inTurn(fileKey, who, { lockDir, say }, run);
+}
+async function exec1(svc, fileKey, code, timeout, { within, every, say, sleep, now }) {
   const k = `${svc.port}\0${fileKey || ''}`;
   let j, joined = false;
   try {
@@ -243,4 +298,38 @@ export async function figmaExec(svc, fileKey, code, timeout = 30000, { within = 
   const r = j.result;
   if (r && r.success === false) throw new Error(r.error);
   return r && typeof r === 'object' && 'result' in r ? r.result : r;
+}
+
+/* A long job as one short call per batch: `items` cut `size` to a call, each batch's code made by `code(batch)` and
+   allowed `per` ms (under LONG_MS), what each returned kept in the `state` file as it lands, so a run stopped part way
+   (Figma dropped the plugin, a call failed) takes up at the first batch not done when run again with the same items.
+   A failure stops the run there and is never tried again in a loop: the error says where it stopped and to resume with
+   the same command (a call cut off mid-run may have landed its writes: the batch is run again on resume, so its code
+   must be safe to run twice). The state file is removed once every batch is done; one written for another list of items
+   (or another file) is set aside, said, and the job starts at its first batch. → every batch's result, in order. */
+export async function figmaBatches(svc, fileKey, { items, size, code, state, per = 60000, say = (m) => console.error(m), exec = figmaExec, ...opts }) {
+  if (!Array.isArray(items) || !(size > 0) || typeof code !== 'function' || !state) throw new Error('figmaBatches: items, size, code(batch) and a state file are required');
+  if (per > LONG_MS) throw new Error(`figmaBatches: a batch allowed ${Math.round(per / 1000)} s is over the ${LONG_MS / 1000} s budget: make the batches smaller`);
+  const { createHash } = await import('node:crypto');
+  const id = createHash('sha256').update(JSON.stringify([fileKey, size, items])).digest('hex').slice(0, 16);
+  const n = Math.ceil(items.length / size);
+  let st = null;
+  try { st = JSON.parse(fs.readFileSync(state, 'utf8')); } catch { /* none: from the first batch */ }
+  if (st && st.id !== id) { say(`${state} was written for another list of items or another file: starting at the first batch`); st = null; }
+  st = st || { id, fileKey, n, results: [] };
+  if (st.results.length) say(`taking up at batch ${st.results.length + 1} of ${n} (${state})`);
+  const save = () => { fs.mkdirSync(resolve(state, '..'), { recursive: true }); fs.writeFileSync(state, JSON.stringify(st)); };
+  for (let i = st.results.length; i < n; i++) {
+    const batch = items.slice(i * size, (i + 1) * size);
+    let r;
+    try { r = await exec(svc, fileKey, code(batch), per, opts); } catch (e) {
+      save();
+      const gone = /wrong_file_not_open|plugin_not_connected|ECONNREFUSED|plugin_timeout|timed out|socket hang up|ECONNRESET/i.test(e.message);
+      throw Object.assign(new Error(`batch ${i + 1} of ${n} failed${gone ? ' (the Desktop Bridge dropped or did not answer: reopen it in the file)' : ''}: ${e.message.split('\n')[0]}. ${i} of ${n} done, kept in ${state}: resume with the same command`), { batch: i + 1, of: n });
+    }
+    st.results.push(r === undefined ? null : r);
+    save();
+  }
+  try { fs.rmSync(state, { force: true }); } catch { /* left: the next run of these items finds every batch done */ }
+  return st.results;
 }

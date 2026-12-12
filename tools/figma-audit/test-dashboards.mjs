@@ -277,12 +277,14 @@ r = await new Promise((ok2) => http.request({ host: '127.0.0.1', port: front2, m
 ok('no port free: refused, naming who holds them, nothing forked', r.code === 502 && /no port of \d+–\d+ free for quiet's dashboard/.test(r.t), r.t);
 none.stop();
 
-// a dashboard started on demand is known by its --idle-exit, and never borrowed for a run's drawing: it would stop between draws
+// a dashboard started on demand is known by its --idle-exit
 const line = `  4242 Wed Dec  9 10:00:00 2026 node ${path.join(HERE, 'server.mjs')} --data /p/a/audit --port 9225 --idle-exit 600000`;
 const seen = parse(line, { tmp: dir });
 ok('the process listing marks a dashboard started on demand', seen.length === 1 && seen[0].onDemand === true, JSON.stringify(seen));
-ok('a run never borrows one', (await connectedService(['F'], { list: () => seen, status: async () => ({ files: [{ fileKey: 'F' }] }) })) === null);
-ok('an always-on one is still borrowed', !!(await connectedService(['F'], { list: () => seen.map((x) => ({ ...x, onDemand: undefined })), status: async () => ({ files: [{ fileKey: 'F' }] }) })));
+// (borrowed when it holds the file, after any always-on one: passed over, a run started a service the open plugin never
+// dialled, 2026-12-12; test-services.mjs holds the order)
+ok('a run borrows one that holds the file', (await connectedService(['F'], { list: () => seen, status: async () => ({ files: [{ fileKey: 'F' }] }) })) === seen[0]);
+ok('an always-on one is borrowed too', !!(await connectedService(['F'], { list: () => seen.map((x) => ({ ...x, onDemand: undefined })), status: async () => ({ files: [{ fileKey: 'F' }] }) })));
 
 // the real service: --idle-exit says so to its parent, then exits with the idle code (75)
 const port = await freePort();

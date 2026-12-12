@@ -4933,7 +4933,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
   const cloud = route === 'cloud';
   // (the project's dashboard started if it is stopped, as the dashboards run on demand; never with a run's port named)
-  const svc = cloud ? null : drawServiceFor(where.audit) || (process.env.TOOLKIT_BRIDGE_PORT ? null : await ensureServiceFor(where.audit, { fileKey: into }).catch((e) => { console.error(`refused: ${e.message}`); process.exit(2); }));
+  const svc = cloud ? null : drawServiceFor(where.audit) || (process.env.TOOLKIT_BRIDGE_PORT ? null : await ensureServiceFor(where.audit, { fileKey: into, borrow: true }).catch((e) => { console.error(`refused: ${e.message}`); process.exit(2); }));
   if (!cloud && !svc) { console.error(`refused: the bridge route, and no Desktop Bridge service runs for ${label}: draw through node tools/component-contract/eval.mjs --projects ${label} --draw, or set TOOLKIT_DRAW_ROUTE=cloud to draw through Figma's cloud`); process.exit(2); }
   // (one cloud session per file, shared with the lend and the readback's names: lend.mjs cloudRunner)
   // (`keep` false: a short call that needs no kept parts, into a file that may be a project's own, §D 29)
@@ -4941,7 +4941,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     try { return await (await import('./lend.mjs')).cloudRunner(where.repo, fileKey, { libKey, into, keep }); } catch (e) { console.error(/^refused:/.test(e.message) ? e.message.replace(/^refused: the cloud/, 'refused: the cloud route') : `refused: ${e.message}`); process.exit(2); }
   };
   // (sent without its comments, as the snapshot's own cloud run sends its plugin: what the agent copies is half the size)
-  const exec = cloud ? async (code, fileKey, timeout) => (await cloudFor(fileKey))(code, timeout) : (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout);
+  // (allowed past the bridge's budget, services.mjs LONG_MS: a component's drawing runs whole in one call, nine minutes for
+  // 300 variants importing their graphics (drawRun), and the library lookup three (lookIn); a screen is a component here)
+  const LONG = 'a drawing runs whole in one call (drawRun, up to 540 s), and the library lookup in one (lookIn, 180 s)';
+  const exec = cloud ? async (code, fileKey, timeout) => (await cloudFor(fileKey))(code, timeout) : (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout, { long: LONG });
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const { libraryOf } = await import('../parity/project.mjs');
   const settings = drawSettings(libraryOf(label)); if (screenAt && sourceLib) settings.libKey = sourceLib; const { libKey } = settings;

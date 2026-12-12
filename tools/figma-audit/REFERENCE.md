@@ -132,6 +132,10 @@ only question is what the reader has to do to see it:
 
 **A file that drops mid-run is waited for.** The one client (`services.mjs` `figmaExec`) waits up to 30 s (`REJOIN_MS`) for a file whose bridge is away, or a service that is restarting, saying so once, then fails; a file that did not come back is not waited for again in that process until a call to it succeeds. Only a refusal made before the code was sent is retried, never a call cut off mid-run. The service logs each file's bridge as it connects and closes (`bridge: "<name>" (<key>) connected` / `closed; N calls lost`), so a drop can be dated from the log. Several files are held at once, one socket each, and every running service is dialled by every open file's bridge; what ends a file's bridge is Figma ending the plugin's runtime ([bridge issue #67][67]) or a service restart: neither the service nor the bridge closes one file's socket for another's. Held by `test-socket.mjs`.
 
+### One call at a time per file
+
+None past two minutes unasked. `figmaExec` holds the file's lock (`shared/lock.mjs` `holdKey`, kind `bridge`, by the file key) for each call and lets it go however the call ends; a call allowed 10 s or less (`PING_MS`: the drawing's no-op, a claim's beat) is not held up. A call allowed more than `LONG_MS` (120 s) is refused unless it passes `{ long: '<why>' }`; to-figma's drawing and lookup, eval's screens readback, the snapshot's parts and screens read, an audit stage's gather and the battery's walk pass one. `figmaBatches` runs a long job one short call per batch, resumable from its state file. A service the file is connected to is used before one is started: `connectedService` takes a dashboard started on demand after the always-on ones, and `ensureServiceFor(…, { borrow: true })` (to-figma, eval's draw) borrows one rather than start the project's. Held by `test-services.mjs`.
+
 Nothing is copied per project, so there is no propagation step to remember and no
 project that can fall behind.
 

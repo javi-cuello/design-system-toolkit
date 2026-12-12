@@ -315,7 +315,7 @@ async function figmaSide(into) {
   const { connectedService, figmaExec } = await import('../figma-audit/services.mjs');
   const svc = await connectedService([into]);
   if (!svc) throw new Error(`${into}: no running service of this checkout has the file connected; open it in Figma with the Desktop Bridge plugin running`);
-  const exec = (code, timeout) => figmaExec(svc, into, code, timeout);
+  const exec = (code, timeout) => figmaExec(svc, into, code, timeout, { long: 'the battery\'s walk of a drawn set is one call (180 s)' });
   const { drawRun, drawingPage, houseSettings, roundTrip } = await import('./to-figma.mjs');
   // a file a project claims is refused before anything is made in it (drawRun asks again, and claims nothing)
   const owner = await exec("return figma.root.getSharedPluginData('toolkit.roundtrip', 'round-trip-project') || null;", 30000);

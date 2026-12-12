@@ -2885,9 +2885,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       console.log(`drawing through Figma's cloud: no Figma app needed`);
     } else {
       process.env.TOOLKIT_BRIDGE_PORT = String(svc.port);
-      exec = (code, ms) => figmaExec(svc, into, code, ms);
+      exec = (code, ms, long) => figmaExec(svc, into, code, ms, { long });
     }
-    const readBack = (ids) => exec(screensCode(settings, ids), 600000);
+    // (the readback of the drawn screens is one call, as the snapshot's screens read is: allowed long, LONG_MS)
+    const readBack = (ids) => exec(screensCode(settings, ids), 600000, 'the drawn screens read back in one call, as the screens snapshot reads them (mcp.mjs screensRun)');
     const saveVersion = async (title) => { const v = await exec(`const v = await figma.saveVersionHistoryAsync(${JSON.stringify(title)}); return v && v.id;`, 60000); return v || title; };
     // the version the pictures are read at: the screens file as it stood when the reference was taken (the store's
     // snapshotAt for that file, at the reference's revision), the newest saved version at or before it (--pictures-at names one)
@@ -3034,7 +3035,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const { probe, world } = await import('../figma-audit/probe.mjs');
       // the project's dashboard started if it is stopped (on demand, dashboards.mjs), and the file waited for until it has
       // dialled it; never with a run's port named. One that cannot start is the probe's to say.
-      if (!process.env.TOOLKIT_BRIDGE_PORT && where.port) { const { ensureServiceFor } = await import('../figma-audit/services.mjs'); await ensureServiceFor(where.audit, { fileKey: into }).catch(() => {}); }
+      // (or, none serving it, a running service the file is already connected to, borrowed for the run's drawing as a run's
+      // own port is, TOOLKIT_BRIDGE_PORT: one started beside it, the open plugin would not dial, services.mjs ensureServiceFor)
+      if (!process.env.TOOLKIT_BRIDGE_PORT && where.port) { const { ensureServiceFor } = await import('../figma-audit/services.mjs'); const s = await ensureServiceFor(where.audit, { fileKey: into, borrow: true }).catch(() => null); if (s && s.borrowed) process.env.TOOLKIT_BRIDGE_PORT = String(s.port); }
       // the library's own file draws its components from itself, so no import is asked of the bridge there
       // (a project that states no port has no service of its own: the one fix is the run that starts one for its draw)
       // (in another file, the library's keys it checks imported through the cloud first, as the drawing's are: lendable)

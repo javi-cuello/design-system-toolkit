@@ -164,13 +164,15 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
    key), so two draws into one file run in turn while draws into different files run side by side. The same kernel
    lock and helper as the slots, one file per key (toolkit-<kind>-<key>.flock in the lock dir, its note beside it), held
    until this process ends: the system lets it go however the process ends. A waiter says who holds it, then each
-   minute. Resolves true once held, false where it cannot be taken (said: the run goes ahead without it). */
+   minute (`every`; 0 says it once). Resolves true once held, false where it cannot be taken (said: the run goes ahead
+   without it). `dir` puts the key's file in another folder (a test's own). releaseKey lets one go before the process
+   ends: the Figma bridge's per-call lock (figma-audit/services.mjs figmaExec) holds a file's key for one call only. */
 const keyHolds = new Map();
-export const keyFile = (kind, key) => path.join(lockDir(), `toolkit-${kind}-${String(key).replace(/[^\w.-]/g, '_')}.flock`);
-export function holdKey(kind, key, what, { say = (l) => console.error(l), every = 60000 } = {}) {
-  const file = keyFile(kind, key), info = file.replace(/\.flock$/, '.holder.json');
+export const keyFile = (kind, key, dir = lockDir()) => path.join(dir, `toolkit-${kind}-${String(key).replace(/[^\w.-]/g, '_')}.flock`);
+export function holdKey(kind, key, what, { say = (l) => console.error(l), every = 60000, dir = lockDir() } = {}) {
+  const file = keyFile(kind, key, dir), info = file.replace(/\.flock$/, '.holder.json');
   if (keyHolds.has(file)) return Promise.resolve(true);
-  try { fs.mkdirSync(lockDir(), { recursive: true }); } catch { /* the open says it */ }
+  try { fs.mkdirSync(dir, { recursive: true }); } catch { /* the open says it */ }
   return new Promise((resolve) => {
     let timer = null, buf = '', done = false;
     const finish = (ok, why) => { if (done) return; done = true; clearInterval(timer); if (!ok) say(`${kind} lock on ${key}: ${why}; running without it`); resolve(ok); };
@@ -185,10 +187,10 @@ export function holdKey(kind, key, what, { say = (l) => console.error(l), every 
         const l = buf.slice(0, i); buf = buf.slice(i + 1);
         if (l === 'busy') {
           const tell = () => { let h = null; try { h = JSON.parse(fs.readFileSync(info, 'utf8')); } catch { /* not written yet */ } say(`${kind} lock on ${key}: waiting for ${h ? describe(h) : 'a run'}`); };
-          tell(); timer = setInterval(tell, every);
+          tell(); if (every) timer = setInterval(tell, every);
         } else if (l === 'nolock') finish(false, `cannot open ${file}`);
         else if (l.startsWith('held')) {
-          // kept until this process ends: its pipe closes then, and the helper lets go
+          // kept until releaseKey or this process ends: its pipe closes then, and the helper lets go
           c.removeAllListeners('close'); c.unref(); c.stdin.unref?.(); c.stdout.destroy();
           keyHolds.set(file, c);
           finish(true);
@@ -196,6 +198,13 @@ export function holdKey(kind, key, what, { say = (l) => console.error(l), every 
       }
     });
   });
+}
+export function releaseKey(kind, key, { dir = lockDir() } = {}) {
+  const file = keyFile(kind, key, dir), c = keyHolds.get(file);
+  if (!c) return;
+  keyHolds.delete(file);
+  // (the helper ends on its signal, and the system lets the flock go with it)
+  try { c.kill(); } catch { /* already gone */ }
 }
 export function release() {
   if (child) { try { child.kill(); } catch { /* already gone */ } child = null; }

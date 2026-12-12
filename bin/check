@@ -767,6 +767,7 @@ tools/figma-audit/test-probe.mjs                                 -
 tools/figma-audit/test-routes.mjs                                -
 tools/figma-audit/test-rows.mjs                                  -
 tools/figma-audit/test-scores.mjs                                -
+tools/figma-audit/test-services.mjs                              -
 tools/figma-audit/test-session.mjs                               -
 tools/figma-audit/test-socket.mjs                                -
 tools/memory-check/test-check.mjs                                tree
