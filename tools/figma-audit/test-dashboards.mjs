@@ -125,7 +125,10 @@ ok('opened again, it starts again', r.code === 200 && r.j.port === pb && forksOf
 
 // its own port held by another process (a drawing run's service): it starts on a port no project names
 const other = http.createServer((q, res) => res.end('{"pid":1}'));
-await new Promise((res) => other.listen(pc, '127.0.0.1', res));
+// (held by another process is what this case needs: a test running beside this one that took the port meanwhile holds it
+// just as well, so EADDRINUSE is that, never a crash; CI 2026-12-12)
+const held = (srv, port, host) => new Promise((res, rej) => { srv.once('error', (e) => (e.code === 'EADDRINUSE' ? res() : rej(e))); srv.listen(port, host, res); });
+await held(other, pc, '127.0.0.1');
 r = await ask('POST', '/start/held');
 ok('its own port held, it starts on a port no project names, never another project\'s, and the page is sent there', r.code === 200 && [s1, s2].includes(r.j.port) && forksOf('held').length === 1, `${r.t} ${JSON.stringify(forks)}`);
 r = await ask('GET', `/reopen/${svc.live.get('held').port}`);
@@ -135,7 +138,7 @@ other.close();
 if (has6) {
   // [::1] taken between the look and the bind (a console MCP): that try is stopped, and the next port taken
   const mcp = http.createServer((q, res) => res.end('{"status":"ok"}'));
-  await new Promise((res) => mcp.listen(pd, '::1', res));
+  await held(mcp, pd, '::1');
   liar = pd;
   r = await ask('POST', '/start/six');
   const six = forksOf('six');
