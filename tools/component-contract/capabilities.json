@@ -1774,6 +1774,15 @@
  },
  {
   "family": "structure",
+  "id": "pointer-name",
+  "figma": "name of a layer a pointer-state variant renames (State=Hover)",
+  "css": "custom property --figma-name-<part> under the state's pseudo-class",
+  "relation": "synonym",
+  "note": "The markup's data-figma-name holds the rest's name, as no pointer state changes an attribute; the sheet states the state's own as a custom property, which draws nothing (https://www.w3.org/TR/css-variables-1/#defining-variables), and the reader reads it at the forced state.",
+  "source": "https://developers.figma.com/docs/plugins/api/properties/nodes-name/"
+ },
+ {
+  "family": "structure",
   "id": "state-disabled",
   "figma": "variant/boolean Disabled",
   "css": "pseudo-class :disabled / [aria-disabled]",

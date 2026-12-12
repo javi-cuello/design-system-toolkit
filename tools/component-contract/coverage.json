@@ -2,6 +2,17 @@
  "$comment": "Cells coverage.mjs counts that no test covers yet, each under the date and reason it was waived. A cell a test covers is taken out (coverage.mjs --check is red on one listed and covered).",
  "waivers": [
   {
+   "date": "2026-12-12",
+   "reason": "pointer-name, a cell new with S2 F43 (to-code and from-code cover it): no test of these stages asserts on a layer a pointer-state variant renames yet; the walk and derive keep a variant's name as any other field, to-figma draws it, and the oracle and parity do not read layer names",
+   "cells": [
+    "walk:pointer-name",
+    "derive:pointer-name",
+    "to-figma:pointer-name",
+    "oracle:pointer-name",
+    "parity:pointer-name"
+   ]
+  },
+  {
    "date": "2026-12-04",
    "reason": "no test asserts on the snapshot walk's result for it yet: stage S3's battery to cover, one case each",
    "cells": [

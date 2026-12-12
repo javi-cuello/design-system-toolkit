@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf, selectorOf } from './to-code.mjs';
+import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, entryOf, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -2447,6 +2447,30 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // hand-written markup guard: a sheet whose parts bind no such variable is the sheet it was, byte for byte
   ok('…a contract binding none writes the same sheet with the settings as without', toCss(spec(null), 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings }) === toCss(spec(null), 'bar', { naming: { kind: 'class', prefix: '', part: '__' } }));
 }
+// 2026-12-12 (S2 F43): a part's design name a pointer state gives (a placed icon renamed at hover, per another prop): the
+// name at that state written under the state's pseudo-class as the part's own custom property, a string; none at rest,
+// where the markup's attribute says it; a state with no pseudo-class, or two pointer props, stays eval's gap
+{ const c = { contract: 1, component: 'Lnk', props: { state: { type: 'enum', values: ['rest', 'hover', 'drag'], default: 'rest', role: 'interaction', pointer: ['hover', 'drag'], figma: 'State' }, tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, 'box/icon': { kind: 'instance', parent: 'root', component: 'Icon', name: 'Icon' } },
+    variants: [{ when: { state: 'hover' }, set: { 'box/icon.name': 'Icon "Beta"' } }, { when: { state: 'hover', tone: 'b' }, set: { 'box/icon.name': 'Icon – Core' } }] };
+  const css = toCss(c, 'lnk', { naming: ELEMENT }), key = figmaNameProperty('box/icon');
+  // covers to-code: pointer-name
+  ok('a name a pointer state gives is the part\'s own custom property under that state\'s pseudo-class, per the other props; none at rest',
+    key === '--figma-name-box_2f_icon' && has(css, /:where\(:hover\)/, { [key]: '"Icon \\"Beta\\""' }) && has(css, /:where\(:hover\):where\(\[tone="b"\]\)/, { [key]: '"Icon – Core"' })
+    && !sets(css, key, /^(?!.*:hover)/) && pointerNamesOf(c).has('box/icon'), css);
+  ok('…a state with no pseudo-class names nothing, and stays the gap', !pointerNamesOf({ ...c, variants: [...c.variants, { when: { state: 'drag' }, set: { 'box/icon.name': 'Dragged' } }] }).has('box/icon'));
+  // (review: a combination whose anatomy another shares, the rest apart, is drawn for its own rest: hover names the part
+  // H at every tone, tone b names it H at rest too, so only tone a's hover states it)
+  const shared = { ...c, variants: [{ when: { tone: 'b' }, set: { 'box/icon.name': 'H' } }, { when: { state: 'hover' }, set: { 'box/icon.name': 'H' } }] }, sh = toCss(shared, 'lnk', { naming: ELEMENT });
+  ok('…each combination held to its own rest, whatever anatomy another shares', has(sh, /:where\(:hover\)/, { [key]: '"H"' }) && has(sh, /^(?=.*:hover)(?=.*\[tone="b"\])/, { [key]: 'unset' }), sh);
+  // (review: never the root, a part inside a placed component, or one in a slot: their names stay the gap)
+  const inside = { ...c, anatomy: { ...c.anatomy, 'box/icon/glyph': { kind: 'container', parent: 'box/icon', name: 'Glyph' } }, variants: [...c.variants, { when: { state: 'hover' }, set: { 'box/icon/glyph.name': 'G', 'root.name': 'R' } }] };
+  ok('…never the root nor a part inside a placed component', !pointerNamesOf(inside).has('box/icon/glyph') && !pointerNamesOf(inside).has('root') && pointerNamesOf(inside).has('box/icon'));
+  // hand-written markup guard: what the names add is custom properties alone, which draw nothing; a sheet with no
+  // pointer rename is the sheet it was
+  const plain = toCss({ ...c, variants: [] }, 'lnk', { naming: ELEMENT });
+  ok('…the names add custom properties alone, and nothing where no pointer state renames',
+    sheetRules(css).every((r) => Object.keys(r.d).every((k) => k.startsWith('--figma-name-') || sheetRules(plain).some((p) => p.sel === r.sel && p.d[k] === r.d[k]))) && !/--figma-name-/.test(plain), css); }
 // 2026-12-11 (S2 F26): a blur: a layer blur as filter: blur() (Baseline widely available), a background blur as
 // backdrop-filter: blur() behind its feature test (Baseline newly available 2024-09-16: code-standard rule 68), each at
 // half Figma's radius, as Figma's own Dev Mode writes it (its radius is effectively twice CSS blur()'s standard deviation)

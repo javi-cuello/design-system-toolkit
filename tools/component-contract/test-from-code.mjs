@@ -2534,6 +2534,46 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     } finally { await browser.close(); await site.close(); }
   }
 }
+// 2026-12-12 (S2 F43): a part's design name a pointer state gives, per another prop (a placed icon renamed at hover by
+// type): the sheet states it under the state as the part's own custom property (to-code pointerNamesOf), read at the
+// forced state over the attribute, which says the rest's; a string's escapes undone; none set, the attribute's; anything
+// else refused, never read as the attribute (review: a silent fallback would be a guess)
+{ const { statedName } = await import('./from-code.mjs');
+  const refused = (v) => { try { statedName(v); return false; } catch { return true; } };
+  ok('a stated name is one CSS string, its escapes undone; an empty one names nothing; none set states none; anything else is refused',
+    statedName(' "Icon \\"Beta\\""') === 'Icon "Beta"' && statedName('\'a\\2014 b\'') === 'a—b' && statedName('"x\\0 y"') === 'x�y' && statedName('""') === ''
+    && statedName('') === null && statedName(' ') === null && statedName(null) === null && refused('"a" "b"') && refused('Icon'));
+  const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
+  const { selfSiteFiles, serveSite } = await import('./site.mjs');
+  const { HOUSE, figmaNameProperty } = await import('./to-code.mjs');
+  const lnk = { contract: 1, component: 'Lnk', folder: 'lnk', props: { state: { type: 'enum', values: ['rest', 'press'], default: 'rest', role: 'interaction', pointer: ['press'] }, tone: { type: 'enum', values: ['a', 'b'], default: 'a' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', name: 'Box', layout: { direction: 'row' } }, 'box/icon': { kind: 'container', parent: 'box', name: 'Icon', width: 4, height: 4, background: '#ff0000' } },
+    variants: [{ when: { state: 'press' }, set: { 'box/icon.name': 'Icon "Beta"' } }, { when: { state: 'press', tone: 'b' }, set: { 'box/icon.name': 'Icon – Core \\ \u{1F600}\u0007' } }] };
+  const files = selfSiteFiles({ Lnk: lnk }, 'lnk', { settingsOf: () => HOUSE });
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to force a pointer state in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({}), site = await serveSite(files);
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
+      // (both tones drawn at once, so the state forced on each holds while both are read)
+      await call(tab, () => { const ss = ['a', 'b'].map((t) => { const s = document.createElement('section'); s.append(window.R.lnk({ tone: t })); return s; }); document.getElementById('stage').replaceChildren(...ss); });
+      const read = () => call(tab, ([kSrc, sSrc]) => {
+        const key = new Function(`return ${kSrc}`)(), stated = new Function(`return ${sSrc}`)();
+        return [...document.querySelectorAll('#stage section')].map((sec) => {
+          const n = [...sec.querySelectorAll('[data-figma-name]')].find((x) => x.getAttribute('data-figma-name') === 'Icon');
+          return n ? stated(getComputedStyle(n).getPropertyValue(key('box/icon'))) ?? n.getAttribute('data-figma-name') : 'no part';
+        });
+      }, [figmaNameProperty.toString(), statedName.toString()]);
+      const rest = await read();
+      await forceState(tab, [{ selector: '#stage section > *', pseudo: 'active' }]);
+      const pressed = await read();
+      // covers from-code: pointer-name
+      ok('at rest, the attribute\'s name; forced :active, the name the sheet states there, per the other prop, a backslash, a code point past the BMP and a control character as written', rest.join('|') === 'Icon|Icon' && pressed.join('|') === 'Icon "Beta"|Icon – Core \\ \u{1F600}\u0007', JSON.stringify({ rest, pressed }));
+    } finally { await browser.close(); await site.close(); }
+  }
+}
 // 2026-11-28: props a pointer state gives a placed component (a card's link On at hover), on a real page: the markup
 // holds a copy per state (data-pointer), the sheet shows the one the forced state draws at the placed root's own display,
 // and the mapping's selector finds that one, its attributes the props the reading takes (axisValueOf); a placed

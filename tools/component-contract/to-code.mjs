@@ -620,6 +620,44 @@ export function pointerModesOf(c, t = HOUSE) {
   return out;
 }
 
+/* The parts whose design name a pointer state's variant gives (the design renaming a placed icon at hover), where the
+   sheet can state it: each part's name at that state written under the state's pseudo-class as a custom property of
+   its own (figmaNameProperty), which from-code reads at the state it forces (statedName); the markup's data-figma-name
+   stays the rest's, as no pointer state changes an attribute. Each with the pointer prop. Only where every variant naming
+   it there is under one pointer prop at values that each have a pseudo-class (as pointerModesOf); any other stays
+   eval's gap (`pointer-name`). Sources: a custom property is any property whose name starts with two dashes and its
+   value any token sequence, a string among them (w3.org/TR/css-variables-1/#defining-variables), and a custom property
+   draws nothing of itself, so a sheet holding one renders as without it. Tested by test-to-code.mjs. */
+const POINTER_NAMES = new WeakMap();
+export function pointerNamesOf(c, t = HOUSE) {
+  const memo = POINTER_NAMES.get(c) || new Map(); POINTER_NAMES.set(c, memo);
+  if (memo.has(t)) return memo.get(t);
+  const out = new Map(), bad = new Set(), ps = pseudoClasses(t), parts = partsOf(c, t), entry = entryOf(c);
+  // (never a part inside a placed component or in a slot, whose name its own component's sheet and markup say, nor the
+  // root, whose hooks the markup may put on a host the root's rule does not reach, nor an entry field's box or input,
+  // whose rules are written whole apart: each stays the gap)
+  const held = (id) => { const x = parts.get(id); return id === 'root' || !x || !!x.inside || !!x.slotted || (!!entry && (id === entry.input || id === entry.box)); };
+  for (const v of c.variants || []) {
+    const ks = Object.keys(v.when || {}).filter((k) => pointerAt(c, k, v.when[k]));
+    if (!ks.length) continue;
+    const ids = [...Object.keys(v.set || {}).map((k) => /^(.+)\.name$/.exec(k)).filter(Boolean).map((m) => m[1]), ...Object.keys(v.add || {})];
+    for (const id of ids) {
+      const at = out.get(id) || out.set(id, { key: ks[0] }).get(id);
+      if (ks.length !== 1 || ks[0] !== at.key || !ps[v.when[ks[0]]] || held(id)) bad.add(id);
+    }
+  }
+  for (const id of bad) out.delete(id);
+  memo.set(t, out);
+  return out;
+}
+/* The custom property a part's design name at a pointer state is written under: its id, every character but a letter,
+   a digit or a dash written as `_<hex code point>_`, so two ids never meet in one name (a custom property's name is
+   case-sensitive, w3.org/TR/css-variables-1/#defining-variables). Read in the page as written: plain source, no import. */
+export function figmaNameProperty(id) { return `--figma-name-${String(id).replace(/[^A-Za-z0-9-]/gu, (ch) => `_${ch.codePointAt(0).toString(16)}_`)}`; }
+/* A name as a CSS string: a quote and a backslash escaped, a control character as its hex escape with the space that
+   ends it (w3.org/TR/css-syntax-3/#consume-escaped-code-point). */
+const cssString = (s) => `"${String(s).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]/g, (ch) => `\\${ch.codePointAt(0).toString(16)} `)}"`;
+
 /* partsOf's parts by the box they sit in (`root` for one with no parent), the root aside: the lists to-markup writes
    in markupOrder, and reordered reads. */
 export function childrenOf(parts) {
@@ -2063,6 +2101,16 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       for (const [nm, v] of decls) out[id].decls.set(nm, { v });
     }
   }
+  // a part whose design name a pointer state gives: at that state, where the name differs from the rest's (the markup's
+  // attribute), the name as its own custom property (pointerNamesOf); an empty string where the state takes the name away
+  // (only a part the rest draws too: one only the state draws is pointer-only-part's, which no markup holds)
+  for (const [id, { key }] of pointerNamesOf(c, t)) {
+    if (!a[id] || !pointerAt(c, key, when[key])) continue;
+    const rest = expand(c, { ...when, [key]: variantDefaults(c)[key] })[id];
+    if (!rest || (a[id].name ?? null) === (rest.name ?? null)) continue;
+    out[id] ||= { decls: new Map(), unread: [] };
+    out[id].decls.set(figmaNameProperty(id), { v: cssString(a[id].name ?? '') });
+  }
   const entry = entryOf(c);
   if (entry && out[entry.box]) {
     const at = (on) => expand(c, { ...when, [entry.flag]: on ? entry.on : !entry.on });
@@ -2136,7 +2184,10 @@ const drawnOnce = (c) => {
     }
     return bySet.get(key);
   };
-  const key = (w) => [A(w), ...(entry ? [true, false].map((on) => A({ ...w, [entry.flag]: on ? entry.on : !entry.on })) : []), JSON.stringify(direct.map((k) => w[k]))].join('|');
+  // (and the anatomy at the rest of each pointer state it is at, which drawn reads for what the state alone gives: the
+  // modes it sets and the names it gives, pointerModesOf and pointerNamesOf)
+  const rest = (w) => direct.filter((k) => pointerAt(c, k, w[k])).map((k) => A({ ...w, [k]: variantDefaults(c)[k] }));
+  const key = (w) => [A(w), ...(entry ? [true, false].map((on) => A({ ...w, [entry.flag]: on ? entry.on : !entry.on })) : []), JSON.stringify(direct.map((k) => w[k])), ...rest(w)].join('|');
   // (only for the contract it was made for: another's drawing would be read from this one's memo)
   const mine = (c2) => { if (c2 !== c) throw new Error('drawnOnce: asked to draw a contract it was not made for'); };
   const draw = (c2, full, mains, t) => { mine(c2); const k = key(full); if (!memo.has(k)) memo.set(k, edgeKeyed(c, drawn(c, full, mains, t, { a: anatomies[A(full)], B: anatomies[A(variantDefaults(c))] }), anatomies[A(full)], mains)); return memo.get(k); };
