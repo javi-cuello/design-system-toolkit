@@ -67,7 +67,7 @@ const projects = [
 // a service started by hand for byhand, answering /alive for it; and a listed one that answers for nothing (dying)
 const hand = http.createServer((q, res) => res.end(q.url === '/alive' ? '{"label":"byhand"}' : '{}'));
 await new Promise((r) => hand.listen(0, '127.0.0.1', r));
-const handPort = hand.address().port, deadPort = await freePort();
+const handPort = hand.address().port; let deadPort = await freePort();
 const older = http.createServer((q, res) => res.end('{"ok":true}'));
 await new Promise((r) => older.listen(0, '127.0.0.1', r));
 const olderPort = older.address().port;
@@ -158,6 +158,9 @@ ok('the next start asks again rather than repeat the failure, and starts no seco
 
 r = await ask('POST', '/start/byhand');
 ok('a project already served by a service this did not start, answering for it, is sent to it, no second writer started', r.code === 200 && r.j.port === handPort && !forksOf('byhand').length, r.t);
+// (the dead port checked still free just before: picked at the start, another process on a busy runner can take it
+// meanwhile, and its answer reads as unsure, the flake met on CI, 2026-12-13)
+while (!(await isFree(deadPort))) deadPort = await freePort();
 r = await ask('POST', '/start/stale');
 ok('one listed that does not answer for the project (dying, old code) is passed over, and the project started', r.code === 200 && r.j.port !== deadPort && forksOf('stale').length === 1, r.t);
 r = await ask('POST', '/start/older');
