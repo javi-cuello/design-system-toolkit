@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.9.13 (2026-12-13): the goal in the person's words at the top: main library only, no invalid or stale change, nothing valid broken.
 - 1.9.12 (2026-12-13): an edit after the dry run refuses the write; a restore missing a slotted layer is never said restored; a dry run never restores.
 - 1.9.11 (2026-12-13): --file reads repair.js once a run, so an edit mid-run never mixes versions across its calls.
 - 1.9.10 (2026-12-13): a screen reverted one by one says its stale touches kept, never cleared; a branch that could not run removed.
