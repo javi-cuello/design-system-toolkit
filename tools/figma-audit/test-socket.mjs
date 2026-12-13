@@ -150,14 +150,21 @@ try {
   ok("…and lets it go once the run has finished, the waiting call sent then", await waitFor(async () => !!sentCode("big-b"), 3000));
   plugin.send({ id: sentCode("big-b").id, result: { success: true, result: "b" } });
   ok("…which answers as ever", (await b).result.result === "b");
-  ok("a large call carries its deadline into Figma, its time from its start", /globalThis\.__toolkitDeadline = Date\.now\(\) \+ 20000;/.test(sentCode("big-b").params.code), sentCode("big-b").params.code.slice(0, 160));
+  ok("a large call carries its deadline into Figma, what is left of its time, cleared as it ends where still its own", /globalThis\.__toolkitDeadline = Date\.now\(\) \+ (1\d|20)\d{3};/.test(sentCode("big-b").params.code) && /if \(globalThis\.__toolkitDeadline === __dl\d+\) delete globalThis\.__toolkitDeadline;/.test(sentCode("big-b").params.code), sentCode("big-b").params.code.slice(0, 200));
+  ok("…and a ping carries none", !/__toolkitDeadline/.test(sentCode("ping-a").params.code));
   // a call queued behind a run that outlasts the queued call's own time fails then, naming the run, never waiting in silence
   const slow = long("return 'big-c'");
   await waitFor(async () => !!sentCode("big-c"));
-  const queued = await fetch(`${base}/exec`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ code: "return 'big-d'", fileKey: "FILE", timeout: 11000 }) }).then((r) => r.json());
-  ok("a call that waits past its own time behind a held run fails, naming that run, and is never sent", queued.ok === false && /^held: the file is busy with run \d+ \(\d+ chars, since/.test(queued.error) && !sentCode("big-d"), JSON.stringify(queued));
+  const queuedP = fetch(`${base}/exec`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ code: "return 'big-d'", fileKey: "FILE", timeout: 11000 }) }).then((r) => r.json());
+  await sleep(200);
+  const afterP = long("return 'big-e'");
+  const queued = await queuedP;
+  ok("a call that waits past its own time behind a run fails, naming that run, and is never sent", queued.ok === false && /^held: the file is busy with run \d+ \(\d+ chars, since/.test(queued.error) && !sentCode("big-d"), JSON.stringify(queued));
   plugin.send({ id: sentCode("big-c").id, result: { success: true, result: "c" } });
   ok("…and the run it waited for answers as ever", (await slow).result.result === "c");
+  ok("…and a call queued behind the one that gave up is sent once that run ends, in turn", await waitFor(async () => !!sentCode("big-e"), 3000) && !sentCode("big-d"));
+  plugin.send({ id: sentCode("big-e").id, result: { success: true, result: "e" } });
+  ok("…which answers as ever", (await afterP).result.result === "e");
 
   // a runtime Figma tore down: still connected, never answering, so a reconnect takes the file
   const dead = await connect({ pongs: false });

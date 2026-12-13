@@ -4391,7 +4391,7 @@ export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
   try { return await exec(code, ms); } catch (first) {
     let e = first;
     if (HOST_THREW.test(e.message)) { try { return await exec(code, ms); } catch (again) { e = again; } }
-    if (!/timed out|plugin_timeout/i.test(e.message)) throw e;
+    if (!/timed out|plugin_timeout|held: the file is busy/i.test(e.message)) throw e;
     const heard = await exec(HEARD, 10000).catch(() => null), s = Math.round(ms / 1000);
     if (Array.isArray(heard) && !heard[2]) throw Object.assign(new Error(`${what} outran its ${s} s: Figma answered a read at once after it, with no drawing holding the file, so the read is too slow for its time, not Figma busy`), { outran: true });
     throw Object.assign(new Error(`refused: Figma busy: refused at ${what}, reading the drawing back; nothing was changed. Where it stopped: ${what}, unanswered in ${s} s${heldBy(heard, now())}.`), { unanswered: [`${what} (no answer: Figma busy)`] });
@@ -4421,7 +4421,7 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
     // stands read once more, bounded (ownerSilent). Thirty seconds with no step named failed the component drawn after
     // an 840-variant one, Figma still busy for 35 s after that drawing's readback (2026-12-01)
     const owner = await exec(project ? `const p = figma.root.getSharedPluginData(${DQ}, 'round-trip-project') || ${LEGACY_OWNER};${cloud && !screen ? ` if (!p) { ${UNRECORDED} if (__u.length) return { unrecorded: __u }; }` : ''} if (!p) figma.root.setSharedPluginData(${DQ}, 'round-trip-project', ${JSON.stringify(project)}); return p || null;` : `return figma.root.getSharedPluginData(${DQ}, 'round-trip-project') || ${LEGACY_OWNER} || null;`, 60000).catch(async (e) => {
-      if (!/timed out|plugin_timeout/i.test(e.message)) throw e;
+      if (!/timed out|plugin_timeout|held: the file is busy/i.test(e.message)) throw e;
       throw ownerSilent(await exec(HEARD, 10000).catch(() => null));
     });
     if (owner && owner.unrecorded) throw new Error(`refused: ${into} has no owner claim the cloud can read, and ${owner.unrecorded.length === 1 ? 'a page holds' : `${owner.unrecorded.length} pages hold`} content with no shared record (${owner.unrecorded.slice(0, 5).join(', ')}): drawings made before the records moved to shared plugin data keep theirs where only the Desktop Bridge reads, so run eval.mjs --adopt-legacy through the Bridge first (a file this tool never drew in has nothing to adopt: draw through the Bridge once to claim it)`);

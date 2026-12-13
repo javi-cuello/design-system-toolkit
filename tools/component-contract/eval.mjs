@@ -1775,11 +1775,11 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       fs.rmSync(reading(folder), { force: true });
       inFlight = { folder, last };
       const step = (args) => run([file, ...args, '--project', label, '--into', into, '--library', file, '--folder', folder]);
-      // a drawing still holding the file (one that failed lets go within a minute), or a connection that dropped, is waited
+      // a drawing still holding the file (one that failed lets go within a minute; the service's `held:`), or a connection that dropped, is waited
       // out: 15 s, eight times (a failed one lets go within two minutes), then it counts as a failure
       const drawIt = () => step(['--run', ...(looked ? ['--looked', looked] : [])]);
       let d = drawIt();
-      for (let i = 0; i < 8 && !d.ok && /still running in this file|Unable to establish connection/.test(d.out); i++) { execFileSync('sleep', ['15']); d = drawIt(); }
+      for (let i = 0; i < 8 && !d.ok && /still running in this file|held: the file is busy|Unable to establish connection/.test(d.out); i++) { execFileSync('sleep', ['15']); d = drawIt(); }
       // a scratch file another project claims refuses every drawing alike: a setup error, not a reading, so the last
       // reading goes back and the run stops at once
       if (!d.ok && /refused: \S+ is \S+'s scratch file/.test(d.out)) { fs.unlinkSync(file); if (last) writeKept(reading(folder), last); console.log(`${folder}: ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; return; }

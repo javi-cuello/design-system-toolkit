@@ -2907,6 +2907,9 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const held = await busyRead(async (code) => { if (code === HEARD) return ['06:00:00 variant 3 of 840', 1000, '123']; timeout(); }, 'the drawn set, found on its page', () => 6000)('find', 60000).then(() => null, (x) => x);
     ok('…a drawing holding the file is Figma busy too, that drawing named with its last step',
       held && held.unanswered && /unanswered in 60 s; another drawing is still running in this file, last at 06:00:00 variant 3 of 840 \(5 s before\)\.$/.test(held.message), held && held.message);
+    // (the service's own word for a call it held back behind another run, never sent: Figma busy as a timeout is)
+    const queued = await busyRead(async (code) => { if (code === HEARD) return ['06:00:00 variant 3 of 840', 1000, '123']; throw new Error('held: the file is busy with run 7 (900 chars, since 06:00:00), not yet finished; this call waited 60 s and was not sent'); }, 'the drawn set, found on its page', () => 6000)('find', 60000).then(() => null, (x) => x);
+    ok('…a call the service held back behind another run is Figma busy too, never a plain failure', queued && queued.unanswered && /another drawing is still running in this file/.test(queued.message), queued && queued.message);
     const slow = await busyRead(async (code) => { if (code === HEARD) return ['05:00:00 done', 1000, '']; timeout(); }, "the snapshot's walk of the drawn set")('walk', 120000).then(() => null, (x) => x);
     ok('…Figma answering at once with the file free: the read outran its time, said as that, no row, never busy',
       slow && slow.outran && !slow.unanswered && slow.message === "the snapshot's walk of the drawn set outran its 120 s: Figma answered a read at once after it, with no drawing holding the file, so the read is too slow for its time, not Figma busy", slow && slow.message);
