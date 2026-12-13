@@ -788,7 +788,7 @@ A `detached` finding's `by` says which test caught it (`figma` or `name`). Its `
 - Not how anything looks, so never one (`NOT_LOOKS`, which the Figma oracle ignores too): plugin data, a lock, export settings, prototype links, notes, grids. A picture placed where the component has none is the screen's content.
 - Every other listed field is judged by Figma's own reset, never modelled (`opts.verdicts`, from `judgeScreen` in tools/shared/screens-walk.js). The screen is cloned onto a throwaway page and each placed or slot-placed instance in the clone is reset. Then the props that differ are set back and each listed field compared. Different is an `override`, equal is stale, unreadable is `override-unread`. A nested instance whose component differs after the reset is a swap by hand (`mainComponent`).
 - An instance a slot holds lists its own changes, which the placed instance's list leaves out: both are read.
-- Stale fields are told on their placed instance (`stale`, its id the instance to reset). A reset keeps slot content (figma-fact:remove-overrides-keeps-slot-content, probed).
+- Stale fields are told on their placed instance (`stale`, its id the instance to reset). A reset can lose slot content on library instances (figma-fact:remove-overrides-keeps-slot-content, contradicted live): the repair never resets an instance holding it.
 - Without verdicts, no override is told.
 - A layer's host is the outermost library instance above it, short of a slot. A slot's content is the screen's own; an instance placed in a slot is a host of its own.
 - An instance whose set's name is hidden from publishing (`hiddenFromPublishing`: a part starting `.` or `_`) is the file's own template, never a host.

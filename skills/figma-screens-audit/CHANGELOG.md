@@ -1,5 +1,6 @@
 # Changelog — figma-screens-audit
 
+- 0.9.6 (2026-12-13): a reset can lose slot content on library instances: the line saying it keeps it, contradicted live, made true.
 - 0.9.5 (2026-12-13): --file reads screens.js once a run, so an edit mid-run never mixes versions across its calls.
 - 0.9.4 (2026-12-13): a swap inside another swap is the outer one's, never a swap of its own.
 - 0.9.3 (2026-12-13): --file keeps its parts until the libraries call is done and stops at a part that stops; the judge knows a dropped layer by id.

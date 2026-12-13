@@ -46,10 +46,11 @@
     },
     {
       "id": "remove-overrides-keeps-slot-content",
-      "fact": "removeOverrides() on an instance clears its own direct overrides and keeps the content put in its slots.",
+      "fact": "removeOverrides() on an instance clears its own direct overrides. It kept the content put in its slot for a local component in a scratch file; on library instances in a real screens file it did not: the content of a slot was lost when the instance directly owning that slot was reset (9 of 10 owners on two screens), and when a component further out was reset. Never reset an instance holding slot content.",
       "status": "checked",
       "source": "probe through Figma's cloud in a scratch library (probes/remove-overrides-keeps-slot-content.mjs: a component with a frame and a slot, an instance with the frame recoloured and a frame put in the slot; a throwaway page, then removed), 2026-12-12: overrides [] after, the frame no longer red, the slot content kept",
-      "on": "2026-12-12"
+      "on": "2026-12-12",
+      "contradicted": "probe through Figma's cloud on throwaway clones of two screens of a copy of a production screens file, 2026-12-13: removeOverrides on each instance directly owning a slot with content (13 tried): content kept 1, lost 9; on a placed component above them, every nested slot's content dropped, removed or replaced by the slot's default"
     },
     {
       "id": "same-swap-value-resets",

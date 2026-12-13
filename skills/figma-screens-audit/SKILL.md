@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.9.5** — history in CHANGELOG.md.
+**Version 0.9.6** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 
@@ -105,7 +105,7 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
 - Usage is judged only for components whose description has Usage or Don't lines (the format the Component guidelines plugin reads). A library without them gets defect rows only.
 - A detached copy Figma no longer marks is not found.
 - Words set by hand on a text no text prop drives are an override, and the screens draw refuses them too (*Decisions*).
-- A reset keeps what was put in a slot (figma-fact:remove-overrides-keeps-slot-content, probed live), so slot content does not stop one.
+- A reset can lose what was put in a slot. On library instances in a real file, resetting the slot's owner or a component around it lost the content (figma-fact:remove-overrides-keeps-slot-content, contradicted live). The judge resets only its clone. It says a screen whose content a reset would drop.
 - The judge is Figma's reset on a clone. Where a clone of a file lists other overrides than its screen, the run stops rather than judge something else.
 - A change Figma cannot read on the screen or the clone is counted in the row, never listed.
 - A picture placed where the component has none, or another image, is the screen's content, never a change.
