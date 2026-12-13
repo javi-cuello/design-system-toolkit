@@ -6,7 +6,7 @@
  * ledger"). Nothing is measured here: a stage whose measure has no stored source says "not measured", never a number.
  *
  *   bin/status [--plan <file>]               Table 0 (every stage: progress, change since the last run, measure, oldest
- *                                            reading), Table 1 (the current stage's fronts), Table 2 (each project with
+ *                                            reading; and, where the table orders its stages, rank, blocked-by, unblocks), Table 1 (the current stage's fronts), Table 2 (each project with
  *                                            a ledger × leg, total, stale)
  *   node tools/shared/status.mjs --meets S1|S2 --projects <label,label…> [--root <path>]   a stage's exit from the ledgers, no plan: exit 0
  *                                            only when each project's panel AND held-out set read at the stage's target
@@ -34,7 +34,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
-import { CURRENT, currentStages, stageRows, exitCommand, logExit } from '../claude-hooks/stages.mjs';
+import { CURRENT, currentStages, stageRows, exitCommand, logExit, stageOrder, orderWarning, loggedExits } from '../claude-hooks/stages.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { homes, homeIn, root, defaultRoot, registeredRoots } = createRequire(import.meta.url)('../snapshot/projects.cjs');
@@ -53,11 +53,11 @@ export const MEASURES = {
 };
 const WIDTH = 79; // every table line under 80 columns: the maintainer's rule for tables in a reply
 
-/* A box-drawn table no wider than `max`: the widest column is cut (…) until it fits. */
-export function render(head, rows, max = WIDTH) {
+/* A box-drawn table no wider than `max`: the widest column not `kept` (by index) is cut (…) until it fits. */
+export function render(head, rows, max = WIDTH, kept = []) {
   const len = (s) => [...String(s)].length, cut = (s, w) => (len(s) > w ? [...String(s)].slice(0, w - 1).join('') + '…' : String(s));
   const w = head.map((h, i) => Math.max(len(h), ...rows.map((r) => len(r[i]))));
-  while (w.reduce((a, b) => a + b, 0) + 3 * w.length + 1 > max) { const i = w.indexOf(Math.max(...w)); if (w[i] <= 4) break; w[i]--; }
+  while (w.reduce((a, b) => a + b, 0) + 3 * w.length + 1 > max) { const free = w.map((x, i) => (kept.includes(i) ? -1 : x)), i = free.indexOf(Math.max(...free)); if (w[i] <= 4) break; w[i]--; }
   const line = (l, m, r) => l + w.map((x) => '─'.repeat(x + 2)).join(m) + r;
   // padded by what is shown (code points), as the widths were counted: padEnd counts UTF-16 units
   const row = (r) => '│' + r.map((c, i) => { const t = cut(c, w[i]); return ` ${t}${' '.repeat(w[i] - len(t))} `; }).join('│') + '│';
@@ -188,15 +188,27 @@ const lastFile = () => path.join(stateDir(), 'toolkit-status-last.json');
 // A stage takes the rounds ledger's measure only where its own Measure cell names eval, the ledger's writer: a plan whose
 // stages are only called S1 and S2 is no round-trip plan (2026-12-09: a project's plan showed the round trip's 100% and
 // 3%). And over every registered root, as --meets reads them: the default root alone read 2 of the round trip's 5.
-export function tables(text, all = ledgers({ registered: true }), before = {}) {
+// A plan whose table orders its stages (stages.mjs stageOrder, §D 28) shows each stage's rank among the unblocked (done,
+// or – while blocked), what blocks it and what it unblocks; the reading's date then joins its measure, so the table
+// stays under 80 columns. An older plan's table is as before, with orderWarning's line under it.
+export function tables(text, all = ledgers({ registered: true }), before = {}, { plan = null, exits = loggedExits(), blocks } = {}) {
+  const order = stageOrder(text, plan, exits, ...(blocks ? [blocks] : []));
   const now = {}, t0 = stageRows(text).map((r) => {
     const cell = Object.entries(r.cells).find(([h]) => /^measure\b/i.test(h))?.[1] || '';
     const m = /\beval\b/i.test(cell) ? measure(r.id, all) : null;
-    if (!m) return [r.id, 'not measured', '–', cell, '–'];
-    now[r.id] = m.pct;
-    const d = before[r.id] === undefined ? '–' : m.pct > before[r.id] ? `▲${m.pct - before[r.id]}` : m.pct < before[r.id] ? `▼${before[r.id] - m.pct}` : '0';
-    return [r.id, bar(m.pct), d, m.label, m.at];
+    let row;
+    if (!m) row = [r.id, 'not measured', '–', cell, '–'];
+    else {
+      now[r.id] = m.pct;
+      const d = before[r.id] === undefined ? '–' : m.pct > before[r.id] ? `▲${m.pct - before[r.id]}` : m.pct < before[r.id] ? `▼${before[r.id] - m.pct}` : '0';
+      row = [r.id, bar(m.pct), d, m.label, m.at];
+    }
+    if (!order.shaped) return row;
+    const s = order.stages.find((x) => x.id === r.id);
+    const out = [...s.dependents, ...s.unblocks.filter((u) => u.kind === 'session' || u.kind === 'report').map((u) => `${u.kind} ${u.id}`)];
+    return [r.id, s.done ? 'done' : s.rank ? String(s.rank) : '–', row[1], row[2], row[4] === '–' ? row[3] : `${row[4].slice(5)} ${row[3]}`, s.blockedBy.join(', ') || '–', out.length ? `${out.length}: ${out.join(', ')}` : '–'];
   });
+  const warn = orderWarning(text);
   const cur = currentStages(text)[0];
   // the current stage's fronts: its "- F<n> …" lines, up to the next heading
   const after = cur ? text.slice(text.search(new RegExp(CURRENT, 'im'))) : '';
@@ -211,7 +223,9 @@ export function tables(text, all = ledgers({ registered: true }), before = {}) {
     return [p.label, ...cells, of ? `${Math.round((100 * same) / of)}%` : '–', String(stale)];
   });
   const out = [
-    `Table 0 · stages (current: ${cur || 'none'})`, render(['Stage', 'Bar + %', '▲▼', 'Measure', 'At'], t0),
+    `Table 0 · stages (current: ${cur || 'none'}${order.shaped ? `, top unblocked: ${order.top || 'none'}` : ''})`,
+    order.shaped ? render(['Stage', 'Rank', 'Bar + %', '▲▼', 'Measure', 'Blocked by', 'Unblocks'], t0, WIDTH, [0, 1, 2, 3]) : render(['Stage', 'Bar + %', '▲▼', 'Measure', 'At'], t0),
+    ...(warn ? [`warning: ${warn}`] : []), ...order.gaps.map((g) => `order: ${g}`),
     `Table 1 · ${cur || 'no current stage'}: fronts`, render(['Front', 'What'], t1.length ? t1 : [['–', 'none listed under the current stage']]),
     'Table 2 · projects × legs (last panel reading)', render(['Project', 'Figma', 'self', 'second', 'browser', 'total', 'stale'], t2.length ? t2 : [['none', '', '', '', '', '', '']]),
   ].join('\n');
@@ -295,7 +309,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   let all = {}; try { all = JSON.parse(fs.readFileSync(lastFile(), 'utf8')); } catch { /* the first run */ }
   if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
   const before = all[key] && typeof all[key] === 'object' ? all[key] : {};
-  const { out, now } = tables(text, undefined, before);
+  const { out, now } = tables(text, undefined, before, { plan: key });
   console.log(out);
   try { fs.writeFileSync(lastFile(), JSON.stringify({ ...all, [key]: now })); } catch { /* read-only: no change shown next time */ }
 }

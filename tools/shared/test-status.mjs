@@ -103,6 +103,27 @@ const third = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--pla
 const r3 = (id) => third.find((l) => new RegExp(`^│ ${id} `).test(l)) || '';
 ok('a stage whose Measure cell does not name eval takes no ledger number, whatever its id', /not measured/.test(r3('S1')) && /not measured/.test(r3('S2')) && !/\d+%/.test(r3('S1') + r3('S2')), r3('S1') + '\n' + r3('S2'));
 
+// the order (§D 28): an older plan's table warns; a table that orders its stages shows rank, blocked-by and unblocks
+ok('an old plan warns: no order columns, its order not checked', out.includes('warning: no Needs, Unblocks, Impact, Size columns: order not checked'), out);
+const plan4 = path.join(tmp, 'plan4.md');
+fs.writeFileSync(plan4, `# Plan
+## Stages
+| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |
+|---|---|---|---|---|---|---|---|
+| S1 Figma leg | b | eval figma line | \`true\` | – | session other | stage | 3 |
+| S2 self | c | pages | \`true\` | S1 | – | aim | 5 |
+| S3 later | d | pages | \`true\` | S2; person: the go | – | aim | 1 |
+| S4 free | e | pages | \`true\` | – | – | aim | 1 |
+
+## Current stage: S1
+`);
+const fourth = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan4], { encoding: 'utf8', env }).stdout;
+const r4 = (id) => fourth.split('\n').find((l) => new RegExp(`^│ ${id} `).test(l)) || '';
+ok('an ordered table: rank, blocked-by and unblocks columns, under 80 columns', /│ Stage │ Rank │ Bar \+ % +│ ▲▼ │ Measure +│ Blocked by +│ Unblocks/.test(fourth) && fourth.split('\n').every((l) => [...l].length < 80), fourth);
+ok('rank 1 for the stage that unblocks most, its dependents and outside entries counted', /^│ S1 +│ 1 +│ █/.test(r4('S1')) && /│ 3: S2, S3,? ?[s…]/.test(r4('S1')) && /█+░* +\d+%/.test(r4('S1')), r4('S1'));
+ok('a blocked stage is skipped, never ranked, and says by what', /^│ S2 +│ – +│/.test(r4('S2')) && /│ S1 /.test(r4('S2')) && /^│ S3 +│ – +│/.test(r4('S3')) && /S2, pers/.test(r4('S3')), r4('S2') + '\n' + r4('S3'));
+ok('the rest rank after, by impact for size', /^│ S4 +│ 2 +│/.test(r4('S4')) && /top unblocked: S1/.test(fourth) && !/warning:/.test(fourth), r4('S4'));
+
 // the table holds its edges whatever the text: padded by what is shown, and a bar past 100 is clamped
 const { render, bar } = await import('./status.mjs');
 const wide = render(['a', 'b'], [['𝔸𝔸𝔸', 'x'], ['y', 'z']]).split('\n');

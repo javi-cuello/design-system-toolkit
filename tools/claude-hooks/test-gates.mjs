@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
+import { stageOrder, orderWarning } from './stages.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
 
@@ -244,6 +245,39 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0').replace('`false` | y', '`false` | done'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /logged exit 0 for S1/, '"done" in a row is refused without a logged 0');
   fs.rmSync(exits, { force: true });
+  // the order (§D 28, the person 2026-12-13): stages ordered by what they unblock, then impact for their size, never by
+  // what is in flight; the edges live in Needs only
+  const ORDERED = (rows) => `| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n${rows}`;
+  const PAIR = ORDERED('| S0 base | a | m | `true` | – | – | upkeep | 5 |\n| S1 next | b | m | `false` | S0 | session other | aim | 1 |\n');
+  const ORDER = (table, cur, goal = `x\nStage: ${cur}`, extra = '') => STAGED(goal, extra).replace(TABLE, table).replace('## Current stage: S0', `## Current stage: ${cur}`);
+  fs.writeFileSync(planPath(s.id), ORDER(PAIR, 'S0'));
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'the current stage is the top-ranked unblocked one');
+  fs.writeFileSync(planPath(s.id), ORDER(PAIR, 'S1'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /top-ranked unblocked one, S0 \(unblocks 1[^]*S1 is blocked by S0/, 'a current stage that is not the top-ranked unblocked one is refused');
+  fs.writeFileSync(planPath(s.id), ORDER(PAIR, 'S1', 'x\nStage: S1', 'Deviation (2026-12-13): order S1: the person ruled it\n'));
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'an order Deviation passes');
+  // with nothing between them, impact for its size decides, never the row
+  const FREE = ORDERED('| S0 base | a | m | `true` | – | – | upkeep | 5 |\n| S1 next | b | m | `false` | – | – | aim | 1 |\n');
+  fs.writeFileSync(planPath(s.id), ORDER(FREE, 'S0'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /top-ranked unblocked one, S1 \(unblocks 0, impact ÷ size 3/, 'impact for its size ranks stages that unblock as much');
+  fs.writeFileSync(planPath(s.id), ORDER(ORDERED('| S0 base | a | m | `true` | S1 | – | upkeep | 5 |\n| S1 next | b | m | `false` | S0 | – | aim | 1 |\n'), 'S0'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /a cycle of needs, S0 → S1 → S0/, 'a needs cycle is refused');
+  fs.writeFileSync(planPath(s.id), ORDER(PAIR.replace('| S0 | session other', '| S7 | session other'), 'S0'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /S1 needs S7, which is no stage of the table/, 'a Needs entry naming an unknown stage is refused');
+  fs.writeFileSync(planPath(s.id), ORDER(PAIR.replace('| – | – | upkeep | 5 |', '| – | S1 | upkeep | 5 |'), 'S0'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /S0's Unblocks names S1: one stage names another only in Needs/, 'a stage named in Unblocks is refused');
+  fs.writeFileSync(planPath(s.id), ORDER(PAIR.replace('| upkeep | 5 |', '| high | 2 |'), 'S0'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /S0's Impact: aim, stage or upkeep[^]*S0's Size: its appetite in days, 1, 3, 5, 10/, 'Impact and Size are on their scales');
+  fs.writeFileSync(planPath(s.id), ORDER(PAIR.replace('| Needs | Unblocks | Impact | Size |', '| Needs | x | y | z |'), 'S0'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /Unblocks, Impact, Size column\(s\)/, 'a table that orders its stages carries all four columns');
+  fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0'));
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'an old plan without the columns is not refused');
+  assert.match(orderWarning(fs.readFileSync(planPath(s.id), 'utf8')), /no Needs, Unblocks, Impact, Size columns: order not checked/, 'an old plan warns');
+  // a report it needs, while open, blocks a stage: skipped, never ranked lower
+  const REPORTED = ORDER(ORDERED('| S0 base | a | m | `true` | report abcdef12 | – | aim | 1 |\n| S1 next | b | m | `false` | – | – | upkeep | 10 |\n'), 'S0');
+  assert.equal(stageOrder(REPORTED, planPath(s.id), [], () => 'open').top, 'S1', 'a stage whose report is open is blocked');
+  assert.equal(stageOrder(REPORTED, planPath(s.id), [], () => null).top, 'S0', 'a settled report blocks nothing');
+  assert.deepEqual(stageOrder(REPORTED.replace('report abcdef12', 'person: the go, to publish'), planPath(s.id), [], () => null).stages[0].blockedBy, ['person: the go, to publish'], 'a stage that waits on a person is blocked');
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
   // the run itself, read from the transcript: a pasted line can be written after the fact
   const unrun = session([user('go'), edit('a.mjs', 200)], { checked: false });
