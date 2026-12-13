@@ -204,6 +204,7 @@ globalThis.figma = {
     getVariableByIdAsync: async () => ({ name: "Radius/2" }),
   },
 };
+delete globalThis.__fcaLibraries;
 expect("discover: allowedKeys holds the library's keys and this file's local collection keys, labelled local",
   (await FCA.discover()).allowedKeys, { "k-lib": "Lib :: Semantic", "k-local": "local :: Local tokens" });
 // A default-named stray is a finding, not an allowed source; a remote collection is a library's, never relabelled local.
@@ -217,6 +218,22 @@ expect("discover: a default-named collection and a remote collection are not all
   d2.allowedKeys, { "k-lib": "Lib :: Semantic", "k-local": "local :: Local tokens" });
 expect("discover: the default-named stray is still listed and flagged",
   d2.localCollections.filter((c) => c.defaultName).map((c) => c.name), ["Collection 1"]);
+// The libraries are read once a run, kept in globalThis between calls; a slow or failing read is said, never thrown,
+// and the local collections are still read (a screen walk ended four times on an 8-second lookup, 2026-12-12)
+{
+  let asked = 0;
+  delete globalThis.__fcaLibraries;
+  globalThis.figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync = async () => { asked++; throw new Error("Unable to establish connection to Figma after 10 seconds"); };
+  const d3 = await FCA.discover();
+  const d4 = await FCA.discover();
+  expect("discover: a library read that fails is said (unread), never thrown, the local collections still read, and asked once a run",
+    { unread: /could not be read.*10 seconds/.test(d3.unread || ""), local: d3.allowedKeys["k-local"], asked, again: !!d4.unread }, { unread: true, local: "local :: Local tokens", asked: 1, again: true });
+  delete globalThis.__fcaLibraries;
+  globalThis.figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync = () => new Promise(() => {});
+  const slow = await FCA.libraries(50);
+  expect("libraries: a read with no answer in time is said, never waited on", /no answer in/.test(slow.unread || ""), true);
+  delete globalThis.__fcaLibraries;
+}
 delete globalThis.figma;
 
 // ---- §3.13 a composed frame ---------------------------------------------
@@ -385,5 +402,16 @@ expect("live calls are defined", ["locate", "discover", "nameSpaces", "detachedS
   delete globalThis.figma;
 }
 
+// one owner: the probes' prop-field map is tools/shared/overrides.mjs PROP_FIELD, key for key (the sandbox cannot import it)
+{
+  const { PROP_FIELD } = await import(new URL("../../../tools/shared/overrides.mjs", import.meta.url));
+  expect("the probes' PROP_FIELD is tools/shared/overrides.mjs's, key for key", Object.entries(FCA.PROP_FIELD).sort(), Object.entries(PROP_FIELD).sort());
+  // (each plugin's copy is written by its sync from overrides.mjs itself, never from the probes' copy)
+  const fs = await import("node:fs");
+  for (const plugin of ["audit-lite", "adoption-score"]) {
+    const code = fs.readFileSync(new URL("../../../plugins/" + plugin + "/code.js", import.meta.url), "utf8");
+    expect(plugin + " carries the probes' PROP_FIELD as overrides.mjs writes it", (code.match(/FCA\.PROP_FIELD = (\{[^}]*\});/) || [])[1], JSON.stringify(PROP_FIELD));
+  }
+}
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
 process.exit(failed ? 1 : 0);

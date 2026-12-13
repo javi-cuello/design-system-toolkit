@@ -1,5 +1,27 @@
 # Changelog — figma-components-audit
 
+- 2.64.32 (2026-12-13): a swap by hand is added to a copy of the instance's override list, which Figma hands back frozen.
+- 2.64.31 (2026-12-13): a field under a swap by hand is never told; the swap says it.
+- 2.64.30 (2026-12-13): a field the screens judge marks dropped is never told, the reset-drops row says it.
+- 2.64.29 (2026-12-13): a field the screens judge marks dropped is counted as unread, never told.
+- 2.64.28 (2026-12-12): the composed walk's override and stale findings no longer carry the repair's plan (inst, verdicts): the repair runs the judge itself. §3.13.
+- 2.64.27 (2026-12-12): a template is never a host: each change is owned by the placed library instance above it (OVERRIDES.ownerOf), one class for rows and the repair's write (classOf). §3.13.
+- 2.64.26 (2026-12-12): the composed walk takes Figma's own verdicts (opts.verdicts) and models nothing; each override and stale finding names the placed instance a reset reverts it from. §3.13.
+- 2.64.25 (2026-12-12): the carry past a swap is back (Figma's own reset keeps a variant's icon colour on a swapped-in icon); an instance in a slot's own list is read; a renamed layer found by type; text ranges read. §3.13.
+- 2.64.24 (2026-12-12): the counterpart no longer carries a copy's overrides past a swap or switch (Figma's own reset refutes it); a prop-made swap is known from the main's node or an instance's property; opts.trace gives each field's verdict. §3.13.
+- 2.64.23 (2026-12-12): FCA.libraries reads the available libraries once a run, kept in globalThis, bounded in time; discover says a failed read (unread) and never throws.
+- 2.64.22 (2026-12-12): the composed walk carries a nested instance's own main's listings, holds a nested instance of another variant to its own main, and never judges a size that hugs or fills. §3.13.
+- 2.64.21 (2026-12-12): the composed walk's override and stale findings carry their component (its main's key) and each stale layer's path within it, for distinct counts. §3.13.
+- 2.64.20 (2026-12-12): the composed walk no longer blocks a reset on slot content (probed). §3.13.
+- 2.64.19 (2026-12-12): a copy carried past a swap steps by layer name and type where the swapped-in component's places differ, as Figma carries its overrides. §3.13.
+- 2.64.18 (2026-12-12): past a swap or switch, the copy the current main leaves still carries what it lists (a Primary button's inverse icon over a swapped-in icon), as Figma carries it. §3.13.
+- 2.64.17 (2026-12-12): the prop-field map (`FCA.PROP_FIELD`, read by `FCA.refKind`) is tools/shared/overrides.mjs PROP_FIELD's copy, held equal to it key for key by tests/test-probes.mjs: the plugin sandbox cannot import the owner, and a third hand-written copy is gone.
+- 2.64.16 (2026-12-12): the composed walk's counterpart steps on from the copy until a level whose component differs, gathers every crossed copy's listing, and holds swaps to the current variant. §3.13.
+- 2.64.15 (2026-12-12): review fixes in the composed walk: `boundVariables.<field>` judged by key, the copy only for fields it lists, slot content blocks a reset, a prop's swap and hidden nested instances. §3.13.
+- 2.64.14 (2026-12-12): past a nested instance the counterpart is the main's own copy first, its own main only where the copy lacks the layer; children matched by id, never by object. §3.13.
+- 2.64.13 (2026-12-12): the walk finds a main's counterpart by place, compares a variable by key, keeps a picture the main lacks as content, and plans a reset beside a real change; `FCA.fix.resetStale` moves to figma-screens-repair. §3.13.
+- 2.64.12 (2026-12-12): the walk says listed fields equal to the main's (`stale`, `stale-by-hand`) per owning instance; `FCA.fix.resetStale` resets one with removeOverrides, its props set again. §3.13, §4f.
+- 2.64.11 (2026-12-12): the walk's `override` holds each listed field's value to the main's counterpart (overrides.mjs `differs`), naming both; an uncomparable one is `override-unread`. §3.13.
 - 2.64.10 (2026-12-12): the screens table leaves probes.js for tools/shared/overrides.mjs, which a caller hands in as `opts.overrides`; mains read once a run (`opts.mainCache`); an unreadable main tells nothing. §3.13.
 - 2.64.9 (2026-12-12): `FCA.SCREEN_SETS`'s words row is `byRef`: the screens draw refuses words no text prop drives, as the audit flags them; `FCA.PROP_FIELD` exported.
 - 2.64.8 (2026-12-12): probes.js holds what a screen may set inside a placed library instance (`FCA.SCREEN_SETS`), the screens audit's and the screens draw's one test; `opts.overrides` raises `override`. §3.13.

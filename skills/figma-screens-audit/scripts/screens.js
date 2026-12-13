@@ -1,20 +1,16 @@
 // figma-screens-audit — scripts/screens.js
 // The Screens stage: each screen of a product file read by the composed-frame walk (figma-components-audit's
-// FCA.composedFrame, handed in as FCA), and turned into candidates for the agent to judge. The body of a function of FCA;
-// it returns its parts, so a runner walks the open file and a test calls the pure half on stand-in results.
+// FCA.composedFrame, handed in as FCA), and turned into candidates for the agent to judge. The body of a function of FCA
+// and W (tools/shared/screens-walk.js: the pages, the walk, the judge, shared with figma-screens-repair); it returns its
+// parts and W's, so a runner walks the open file and a test calls the pure half on stand-in results.
 //
-//   pages(exempt)    the pages that hold screens: none in a library (a file with a component page: its other pages
-//                    are its cover and docs), else every page but those `exempt` names (the project's exemptPages)
-//   hasScreens(ex)   whether any such page holds a screen (the stage's `screens` fact), stopping at the first
-//   covered(sel)     the screens a selection covers, as nodes: a selected screen, the screen a selected layer sits in,
-//                    every screen in a selected section
-//   selected(sel, exempt) of those, the ones this audit walks: { screens: [{ id, name }], dropped: [names on a page
-//                    it does not read] }; none in a library, so a selected docs frame there scopes nothing
-//   walk(exempt, only, sources) every screen on those pages (only those ids, when given), walked, what comes from outside
-//                    the source library judged against `sources` (its published keys, { components, variables, styles }
-//                    as arrays; none: only what is the file's own): { walked: [{ screen, id, page, pageId, result }], failed: [{ screen, id }] }
 //   candidatesOf(s)  one walked screen's candidates, in the audit's shape: { set, id, page, candidates: [...] }
-//   run(exempt, only, sources) walk, then candidates for every screen with any: { audited, screens, names, pages, failed }
+//   distinctOf(walked) the changes inside placed components as distinct changes (component, layer, field, from → to),
+//                    each with its instance and screen counts: { changes, stale, counts }
+//   missingLibraries(exempt, only, sources, walked) what the screens still use from a library not available to the
+//                    file: { collections, components, unread? } with counts; components (the walk's `foreign`) only given `sources`
+//   missingRows(found) those as the audit's rows (screen-missing-library)
+//   run(exempt, only, sources, go) walk, then candidates for every screen with any: { audited, screens, names, pages, failed, distinct }
 
 // a list of layers is cut here, the count of the rest kept, so one screen's row stays readable
 const LIST = 8;
@@ -22,73 +18,15 @@ const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 const listOf = (items) => items.slice(0, LIST).join("; ") + (items.length > LIST ? "; and " + (items.length - LIST) + " more" : "");
 const SEV_ORDER = { error: 0, warning: 1, review: 2 };
 
-// a component page holds a component or set at its top, or in a section there; one made inside a screen does not count
-const holdsComponents = (nodes) => nodes.some((c) => c.type === "COMPONENT" || c.type === "COMPONENT_SET" || (c.type === "SECTION" && holdsComponents(c.children || [])));
-
-async function pages(exempt) {
-  await figma.loadAllPagesAsync();
-  const all = figma.root.children;
-  if (all.some((p) => holdsComponents(p.children))) return [];
-  return all.filter((p) => !(exempt || []).includes(p.name));
-}
-
-async function hasScreens(exempt) {
-  return (await pages(exempt)).some((p) => FCA.screensIn(p.children).length > 0);
-}
-
-// A selection lives on one page, so selecting everything on a page scopes the run to that page.
-// the node at a screen's level above a selected one: itself when its parent is a page or a section
-const atScreenLevel = (n) => { let up = n; while (up && up.parent && up.parent.type !== "PAGE" && up.parent.type !== "SECTION") up = up.parent; return up; };
-
-function covered(selection) {
-  const out = new Map();
-  for (const n of selection || []) for (const s of FCA.screensIn([atScreenLevel(n)].filter(Boolean))) out.set(s.id, s);
-  return [...out.values()];
-}
-
-// only what walk() reaches counts: a screen on a page the project exempts, or a hidden frame or section selected, is
-// named as dropped; a library has no screens, so there nothing is either
-async function selected(selection, exempt) {
-  const want = covered(selection);
-  // a hidden screen or section, selected or above a selected layer, is named; a hidden layer inside a visible screen is that screen's
-  const hidden = [...new Set((selection || []).map(atScreenLevel).filter((u) => u && u.visible === false && /^(FRAME|INSTANCE|SECTION)$/.test(u.type)).map((u) => u.name))];
-  if (!want.length && !hidden.length) return { screens: [], dropped: [] };
-  if (!(await pages([])).length) return { screens: [], dropped: [] };
-  const read = await pages(exempt);
-  const walkable = new Set();
-  for (const p of read) for (const s of FCA.screensIn(p.children)) walkable.add(s.id);
-  return { screens: want.filter((s) => walkable.has(s.id)).map((s) => ({ id: s.id, name: s.name })), dropped: want.filter((s) => !walkable.has(s.id)).map((s) => s.name).concat(hidden) };
-}
-
-// Each screen walked on its own: one that cannot be read (its node gone mid-run, a main that will not load) is named
-// in `failed`, and the rest still walked. skipInvisibleInstanceChildren is off for the walk and put back after, as the
-// snapshot walk does (Audit lite's components stage leaves it on): with it on, a main's hidden nested layers go unread,
-// a slot's default would read as the designer's own, and a layer hidden by hand would go untold. What a screen may set
-// inside a placed component is OVERRIDES (tools/shared/overrides.mjs), carried in beside this script.
-async function walk(exempt, only, sources) {
-  const walked = [], failed = [], ownOf = new Map(), mainNodes = new Map(), mainCache = new Map(), lookups = new Map(), keep = only && only.length ? new Set(only) : null;
-  const sets = {};
-  for (const k of ["components", "variables", "styles"]) if (sources && Array.isArray(sources[k])) sets[k] = new Set(sources[k]);
-  const k = "skipInvisibleInstanceChildren", was = figma[k];
-  figma[k] = false;
-  try {
-    for (const page of await pages(exempt))
-      for (const s of FCA.screensIn(page.children)) {
-        if (keep && !keep.has(s.id)) continue;
-        // read before the walk: a node removed mid-run throws on any read, its name included
-        const screen = s.name, id = s.id;
-        try { walked.push({ screen, id, page: page.name, pageId: page.id, result: await FCA.composedFrame(s, undefined, { ownOf, mainNodes, mainCache, lookups, sources: sets, overrides: OVERRIDES }) }); }
-        catch (e) { failed.push({ screen, id }); }
-      }
-  } finally { figma[k] = was; }
-  return { walked, failed };
-}
-
 // One screen's candidates. A kind of defect is one candidate per screen, listing its layers; a component with
 // guidelines in its description is one usage candidate, carrying them with what the screen shows of its use.
-function candidatesOf({ screen, id, page, result }) {
+function candidatesOf({ screen, id, page, result, lost }) {
   const f = result.findings || [];
   const out = [];
+  // (the judge's reset would drop what the screen placed in a slot of a nested component: what it drops, and sizes
+  // around it, are not judged; the repair reverts the rest one by one, without a reset)
+  if (lost) out.push({ sev: "warning", rule: "screen-reset-drops", key: "screen-reset-drops|" + id, text: "On " + screen + ", " + lost + ". Changes inside that content, and sizes and places on the screen, are not judged.",
+    advice: "figma-screens-repair reverts this screen's other changes one by one, without a reset, and leaves the content and its listed touches as they are.", nodes: [] });
   // each defect row names its layers (up to eight) and carries every one's node id, so a fix reaches them all
   const add = (rule, sev, found, label, what, cost, advice) => {
     if (!found.length) return;
@@ -119,9 +57,18 @@ function candidatesOf({ screen, id, page, result }) {
     "Swap each for the source library's own, or make that library a source if it is one. A part the source has since unpublished reads as another library's too: swap it for what replaced it.");
   // a change inside a placed component that none of its props sets (OVERRIDES, the test the screens draw keeps to): a
   // slot's content is the screen's own, never one
-  add("screen-override", "warning", f.filter((x) => x.kind === "override"), (x) => x.path + (x.layer ? " > " + x.layer : "") + ": " + x.fields.join(", ") + ", not a prop",
-    ["change inside a placed component that no property sets", "changes inside placed components that no property sets"], "A library update to those layers no longer reaches them.",
-    "Reset each change to its component's, or make it through a property; where screens need it, add that property or a variant to the library.");
+  // (each field with the main's value and the screen's, where they were read: a change is a value that differs; one
+  // that could not be compared is counted in the row, never listed as one)
+  const unread = f.filter((x) => x.kind === "override-unread").reduce((k, x) => k + x.fields.length, 0);
+  const where = (x) => x.path + (x.layer ? " > " + x.layer : "");
+  add("screen-override", "warning", f.filter((x) => x.kind === "override"), (x) => where(x) + ": " + x.fields.map((k) => k + (x.values && x.values[k] ? " (" + x.values[k][0] + " → " + x.values[k][1] + ")" : "")).join(", ") + ", not a prop",
+    ["change inside a placed component that no property sets", "changes inside placed components that no property sets"], "A library update to those layers no longer reaches them." + (unread ? " " + plural(unread, "other listed change", "other listed changes") + " could not be judged by Figma's reset, so " + (unread === 1 ? "it is" : "they are") + " left out." : ""),
+    "figma-screens-repair reverts each to what the component and its props give, and reports it, on the person's go. Where screens need the change, add a property or a variant to the library first.");
+  // (listed fields Figma's own reset leaves as they are)
+  add("screen-stale-override", "warning", f.filter((x) => x.kind === "stale"), (x) => where(x) + ": " + x.fields.join(", "),
+    ["instance whose changes are all the same as its component's", "instances whose changes are all the same as their component's"],
+    "Figma still lists those fields as changed, so a library update to them no longer reaches them.",
+    "figma-screens-repair makes the same reset on the screen and reads it back; nothing it shows changes. A dry run comes first.");
   add("screen-unbound", "warning", f.filter((x) => x.kind === "unbound"), (x) => x.path + " " + x.prop,
     ["value not bound to a token", "values not bound to tokens"], "A theme or token change misses them.",
     "Bind each to its token: a colour variable or style, a spacing or radius variable.");
@@ -150,9 +97,101 @@ function candidatesOf({ screen, id, page, result }) {
   return { set: screen, id, page, candidates: out };
 }
 
-async function run(exempt, only, sources) {
-  const { walked, failed } = await walk(exempt, only, sources);
-  return { audited: walked.map(candidatesOf).filter((s) => s.candidates.length), screens: walked.length, names: walked.map((s) => s.screen), pages: new Set(walked.map((s) => s.pageId)).size, failed };
+// The changes inside placed components counted as distinct changes (OVERRIDES.distinctCount, the repair's counter
+// too): `changes` (no property sets them) and `stale` (listed, the same as the component's, the repair's to reset).
+function distinctOf(walked) {
+  const changes = [], stale = [];
+  for (const w of walked || []) for (const f of (w.result && w.result.findings) || []) {
+    if (f.kind === "override") for (const fl of f.fields) { const v = (f.values || {})[fl] || ["?", "?"]; changes.push({ component: f.component, layer: f.layer, field: fl, from: v[0], to: v[1], screen: w.id }); }
+    else if (f.kind === "stale") for (const c of f.changes || []) stale.push({ component: f.component, layer: c.layer, field: c.field, from: c.value, to: c.value, screen: w.id });
+  }
+  const c = OVERRIDES.distinctCount(changes), st = OVERRIDES.distinctCount(stale);
+  const total = (xs) => xs.reduce((n, x) => n + x.instances, 0);
+  return { changes: c, stale: st, counts: { changes: c.length, changeInstances: total(c), stale: st.length, staleInstances: total(st) } };
 }
 
-return { pages, hasScreens, covered, selected, walk, candidatesOf, run };
+// Missing libraries, as Figma's Manage libraries shows them for the file: a library the screens still use that is not
+// available to the file (typically a duplicate of the published library, which publishes nothing). Variables: one whose
+// collection is none of the available libraries' collections, bound on a screen's layers (instances' own layers
+// included), never one reached only through a library style (a published style holding a hidden variable is normal,
+// and Figma carries it: the user, 2026-12-12); figma-variable-audit checks each component's links by key, this counts
+// what the screens bind. Components: the walk's own `foreign` findings (one rule, FCA.composedFindings), counted by
+// component, so only where the caller gave the source library's keys (`sources`, a session's --library).
+// the components the walked screens place from another library, by name, with their uses: summed across parts by name
+function foreignOf(walked) {
+  const byName = {};
+  for (const w of walked || []) for (const f of (w.result && w.result.findings) || []) if (f.kind === "foreign" && f.what === "component") byName[f.name] = (byName[f.name] || 0) + 1;
+  return byName;
+}
+// `foreign`, given, is those counts from the parts of a run made one screen a call (session.mjs --file)
+async function missingLibraries(exempt, only, sources, walked, foreign) {
+  const byName = Object.entries(foreign || foreignOf(walked));
+  const components = sources && Array.isArray(sources.components) ? byName.map(([name, uses]) => ({ name, uses })).sort((a, b) => b.uses - a.uses) : null;
+  // (the run's one read of the available libraries, FCA.libraries: a failure is said, never thrown)
+  const got = await FCA.libraries(undefined, figma);
+  if (got.unread) return { unread: got.unread, collections: [], components };
+  const collections = new Map((got.collections || []).map((c) => [c.key, c]));
+  const aliases = (x, out = []) => { if (Array.isArray(x)) x.forEach((y) => aliases(y, out)); else if (x && typeof x === "object") { if (x.type === "VARIABLE_ALIAS" && typeof x.id === "string") out.push(x.id); else Object.values(x).forEach((y) => aliases(y, out)); } return out; };
+  const bound = new Map(), keep = only && only.length ? new Set(only) : null;
+  const k = "skipInvisibleInstanceChildren", was = figma[k];
+  figma[k] = false;
+  try {
+    for (const page of await W.pages(exempt)) for (const s of FCA.screensIn(page.children)) {
+      if (keep && !keep.has(s.id)) continue;
+      const stack = [s];
+      while (stack.length) {
+        const x = stack.pop();
+        let bv = null; try { bv = x.boundVariables; } catch (e) { bv = null; }
+        if (bv) for (const vid of aliases(bv)) bound.set(vid, (bound.get(vid) || 0) + 1);
+        for (const c of x.children || []) stack.push(c);
+      }
+    }
+  } finally { figma[k] = was; }
+  const byCollection = new Map();
+  for (const [vid, uses] of bound) {
+    let v = null; try { v = await figma.variables.getVariableByIdAsync(vid); } catch (e) { v = null; }
+    if (!v || v.remote === false) continue;
+    let c = null; try { c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId); } catch (e) { c = null; }
+    if (c && collections.has(c.key)) continue;
+    const name = (c && c.name) || "(a collection no longer readable)", key = (c && c.key) || v.variableCollectionId;
+    if (!byCollection.has(key)) byCollection.set(key, { collection: name, variables: 0, uses: 0 });
+    const g = byCollection.get(key); g.variables++; g.uses += uses;
+  }
+  return { collections: [...byCollection.values()].sort((a, b) => b.uses - a.uses), components };
+}
+
+// the missing library as the audit's rows: one per collection and per component it still lends the screens
+function missingRows(found) {
+  // (variables not judged where the libraries cannot be read: said in the run's `libraries`, never a row)
+  if (!found) return [];
+  const advice = "In Figma, Manage libraries → This file → Swap library, to the published library that holds the same collections and components; the repair does not script it.";
+  return [
+    ...(found.collections || []).map((c) => ({ sev: "warning", rule: "screen-missing-library", key: "screen-missing-library|collection|" + c.collection,
+      text: "The variable collection " + c.collection + " comes from a library not available to this file: " + plural(c.variables, "variable", "variables") + ", bound " + plural(c.uses, "time", "times") + " on the screens.", advice })),
+    ...(found.components || []).map((c) => ({ sev: "warning", rule: "screen-missing-library", key: "screen-missing-library|component|" + c.name,
+      text: "The component " + c.name + " comes from a library not available to this file: " + plural(c.uses, "instance", "instances") + " on the screens.", advice })),
+  ];
+}
+
+// One run over the screens. With `part` (one screen a call, session.mjs --file), the file-wide entry for missing
+// libraries is left to the run's last call (libraries()), and the part says what that needs and what merges exactly:
+// its pages by id, its foreign components by name.
+async function run(exempt, only, sources, go, part) {
+  const { walked, failed, swept, stopped } = await W.walk(exempt, only, sources, go);
+  // (the file as a whole: one entry for what its screens take from a missing library)
+  const libs = part ? null : await missingLibraries(exempt, only, sources, walked), missing = part ? [] : missingRows(libs);
+  const audited = walked.map(candidatesOf).filter((s) => s.candidates.length);
+  if (missing.length) audited.push({ set: "Missing libraries", id: "", page: "", candidates: missing });
+  return { audited, screens: walked.length, names: walked.map((s) => s.screen), pages: new Set(walked.map((s) => s.pageId)).size, ...(part && { pageIds: [...new Set(walked.map((s) => s.pageId))], foreign: foreignOf(walked) }), failed, distinct: distinctOf(walked), overrides: stopped ? { stopped } : go ? { judged: true, swept } : { notRun: "the override check writes a throwaway clone of each screen, so it runs only with the person's go for this file" }, libraries: libs ? librariesSaid(libs) : null };
+}
+
+// what a run says of the libraries it read: one that could not be, and whether components were judged against sources
+const librariesSaid = (libs) => ({ ...(libs.unread && { unread: libs.unread }), components: libs.components !== null });
+// The last call of a run made one screen a call: the file-wide entry for what its screens take from a missing library,
+// from the parts' foreign components, and what the run says of the libraries. → { entry (or null), libraries }
+async function libraries(exempt, sources, foreign) {
+  const libs = await missingLibraries(exempt, null, sources, [], foreign), missing = missingRows(libs);
+  return { entry: missing.length ? { set: "Missing libraries", id: "", page: "", candidates: missing } : null, libraries: librariesSaid(libs) };
+}
+
+return { ...W, candidatesOf, distinctOf, missingLibraries, missingRows, run, libraries };

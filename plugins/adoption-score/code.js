@@ -1,11 +1,11 @@
-// Adoption score — v0.8.4 · skill-standard v1.9.0
+// Adoption score — v0.8.26 · skill-standard v1.9.0
 // @ts-check
 // A widget that scores how closely a file's screens use its design system: system components, detaches, colour,
 // spacing and text styles. The scan is figma-components-audit's composed-frame check, copied in below by sync.mjs.
 // Data stored: the token in clientStorage (this machine); in synced state the last run (with the libraries it found),
 // the libraries unticked on the card, and the libraries added by link.
 
-/* adoption-score generated start — written by plugins/adoption-score/sync.mjs from skills/figma-components-audit/scripts/probes.js; never edit by hand */
+/* adoption-score generated start — written by plugins/adoption-score/sync.mjs from skills/figma-components-audit/scripts/probes.js and tools/shared/overrides.mjs; never edit by hand */
 const FCA_FACTORY = function () {
   const FCA = {};
   const isArr = Array.isArray;
@@ -500,67 +500,103 @@ const FCA_FACTORY = function () {
         else if (c.children) stack.push(...c.children);
       }
     };
-    // With `opts.overrides`: what was changed by hand inside a placed instance, that its handFields says no prop of its
-    // component sets (`override`, one per layer, naming its fields). A layer's host is the outermost library instance
-    // above it short of a slot, as the draw's libraryAt finds it: a slot's content is the screen's own, and an instance
-    // in it is a host of its own. A nested instance swapped for another component is in no instance's `overrides`
-    // (figma-fact:nested-variant-not-in-overrides), so each one is held to its counterpart in the main, by set: a
-    // variant switched is a prop's.
+    // With `opts.overrides` and `opts.verdicts`: what was changed by hand inside a placed instance, judged by Figma's own
+    // reset, never modelled (the user, 2026-12-13). `opts.verdicts` is the screen's judgement (figma-screens-audit
+    // screens.js judgeScreen: a clone of the screen, its placed and slot-placed instances reset with removeOverrides, the
+    // props that differ set back, each listed field compared): a Map of "<layer id>|<field>" to { verdict: "real" |
+    // "stale" | "unread", now, truth }, `now` the screen's value and `truth` the reset's. Here each listed field takes
+    // its class first: the props, fields that set nothing seen (NOT_LOOKS), a placed instance's own size, place, name
+    // and visibility (`own`, screenSets on it), a picture (`content`); every other field its verdict. A real one is an
+    // `override` (one per layer, its fields with the reset's value and the screen's), a stale one goes to the placed
+    // instance's `stale` (the repair's target), an unjudged one to `override-unread`. Without verdicts, nothing is told.
     const hostName = (m) => (m && m.parent && m.parent.type === "COMPONENT_SET" ? m.parent.name : m && m.name);
     // (each instance's main read once for a whole run, `opts.mainCache`, as `ownOf`)
     const mainCache = (opts && opts.mainCache) || new Map(), O = (opts && opts.overrides) || null;
     const mainAt = async (x) => { if (!mainCache.has(x.id)) { let m = null; try { m = await mainOf(x); } catch (e) { m = null; } mainCache.set(x.id, m); } return mainCache.get(x.id); };
     const handMade = async (n, t, main) => {
+      const V = opts && opts.verdicts;
+      if (!V) return;
       const up = new Map(), byId = new Map([[n.id, n]]), stack = [n];
       while (stack.length) { const x = stack.pop(); for (const c of x.children || []) { up.set(c.id, x); byId.set(c.id, c); stack.push(c); } }
-      // the layer's host, or null where a slot holds it with no library instance between
-      const hostOf = async (layer) => {
-        let host = null;
-        for (let x = layer; x; x = x === n ? null : up.get(x.id)) {
-          if (x !== layer && x.type === "SLOT") return host;
-          if (x.type === "INSTANCE" && !O.hiddenFromPublishing(hostName(x === n ? main : await mainAt(x)))) host = x;
-        }
-        return host;
-      };
       const downFrom = (layer) => { const names = []; for (let x = layer; x && x !== n; x = up.get(x.id)) names.unshift(x.name); return names.join(" > "); };
-      const tell = async (layer, fields) => {
-        const host = await hostOf(layer);
-        if (!host) return;
-        let refs = null; try { refs = layer.componentPropertyReferences || null; } catch (e) { refs = null; }
-        const hand = O.handFields(fields, layer === host, refs);
-        if (!hand.length) return;
-        // (one finding per layer: a slot's instance is walked as placed too, and may list what its host's walk did)
-        if (!overBy.has(layer.id)) { overBy.set(layer.id, { kind: "override", path: at(t), layer: downFrom(layer), id: layer.id, fields: [] }); findings.push(overBy.get(layer.id)); }
-        const got = overBy.get(layer.id).fields;
-        for (const f of hand) if (!got.includes(f)) got.push(f);
-      };
+      // (the placed instance that owns a layer, OVERRIDES.ownerOf, the one rule: a template is never one, and a library
+      // instance inside it, or in a slot, is placed itself; a layer with none is the file's own, never told)
+      const templates = new Set();
+      for (const [, x] of byId) if (x.type === "INSTANCE" && O.isTemplateMain(x === n ? main : await mainAt(x))) templates.add(x.id);
+      const ownerOf = (layer) => O.ownerOf(layer, (x) => (x === n ? null : up.get(x.id) || null), (x) => templates.has(x.id));
+      const placed = (x) => x.type === "INSTANCE" && ownerOf(x) === x;
+      const compOf = async (inst) => { const m = inst === n ? main : await mainAt(inst); if (!m) return null; const set = m.parent && m.parent.type === "COMPONENT_SET" ? m.parent : null; return { key: m.key || m.id, name: set ? set.name + " / " + m.name : m.name }; };
+      // (what n lists, and what each other instance placed inside it (in a slot, or in a template) lists itself)
       let list = [];
-      try { list = n.overrides || []; } catch (e) { list = []; }
+      // (a copy: Figma hands its own lists back frozen, and a swap by hand is added to it below)
+      try { list = [...(n.overrides || [])]; } catch (e) { list = []; }
+      for (const [, x] of byId) if (x !== n && placed(x)) { try { list = list.concat(x.overrides || []); } catch (e) { /* none read */ } }
+      // (a nested instance the reset swapped back: its component is in no list, the judge says it apart)
+      for (const [id] of byId) if (V.has(id + "|mainComponent")) list.push({ id, overriddenFields: ["mainComponent"] });
+      const toldFields = new Map(), same = [];
       for (const ov of list) {
         const layer = byId.get(ov.id);
-        if (layer) await tell(layer, ov.overriddenFields || []);
+        if (!layer || !ownerOf(layer)) continue;
+        const seen = toldFields.get(ov.id) || new Set();
+        const hand = [], unread = [];
+        for (const f of ov.overriddenFields || []) {
+          if (seen.has(f)) continue;
+          seen.add(f);
+          // (the class, OVERRIDES.classOf, as the repair's write takes it)
+          let refs = null; try { refs = layer.componentPropertyReferences || null; } catch (e) { refs = null; }
+          const cls = O.classOf(f, placed(layer), refs);
+          if (cls !== "judged") { tr(layer, f, cls); continue; }
+          const v = V.get(layer.id + "|" + f);
+          // (dropped content, and what lies under a swap by hand, are not judged: the reset-drops row and the swap say them)
+          if (v && (v.verdict === "dropped" || v.verdict === "underSwap")) { tr(layer, f, v.verdict); continue; }
+          if (!v || v.verdict === "unread") { tr(layer, f, "unread"); unread.push(f); continue; }
+          const fv = V.get(layer.id + "|fills");
+          if (v.verdict === "real" && O.screenContent(f, v.now, v.truth, fv ? [fv.now, fv.truth] : null)) { tr(layer, f, "content"); continue; }
+          for (const x of [...O.idsIn(f, v.now), ...O.idsIn(f, v.truth)]) await refOf(x.kind, x.id);
+          const named = (kind, id) => (refs_.get(kind + id) || {}).name;
+          if (v.verdict === "stale") { tr(layer, f, "stale"); same.push({ layer, f, value: f === "mainComponent" ? String(v.now) : O.shortValue(f, v.now, named) }); continue; }
+          tr(layer, f, "real");
+          hand.push(f);
+          seenAs.set(layer.id + "|" + f, f === "mainComponent" ? [String(v.truth), String(v.now)] : [O.shortValue(f, v.truth, named), O.shortValue(f, v.now, named)]);
+        }
+        toldFields.set(ov.id, seen);
+        if (unread.length) { if (!unreadBy.has(layer.id)) { unreadBy.set(layer.id, { kind: "override-unread", path: at(t), layer: downFrom(layer), id: layer.id, fields: [] }); findings.push(unreadBy.get(layer.id)); } for (const f of unread) if (!unreadBy.get(layer.id).fields.includes(f)) unreadBy.get(layer.id).fields.push(f); }
+        if (hand.length) {
+          if (!overBy.has(layer.id)) { const o = ownerOf(layer); overBy.set(layer.id, { kind: "override", path: at(t), layer: downFrom(layer), id: layer.id, fields: [], component: await compOf(o)}); findings.push(overBy.get(layer.id)); }
+          const got = overBy.get(layer.id).fields, vals = overBy.get(layer.id).values = overBy.get(layer.id).values || {};
+          for (const f of hand) { if (!got.includes(f)) got.push(f); if (seenAs.has(layer.id + "|" + f)) vals[f] = seenAs.get(layer.id + "|" + f); }
+        }
       }
-      // each shown nested instance against its counterpart in the main (its id relative to the placed instance)
-      const nodes = mainNodes(main), pre = (String(n.id).startsWith("I") ? n.id : "I" + n.id) + ";";
-      for (const [id, c] of byId) {
-        if (c === n || c.type !== "INSTANCE" || c.visible === false || !id.startsWith(pre)) continue;
-        const rel = id.slice(pre.length), cp = nodes.get(rel.includes(";") ? "I" + rel : rel);
-        if (!cp || cp.type !== "INSTANCE") continue;
-        const [a, b] = [await mainAt(c), await mainAt(cp)];
-        const of = (m) => (m && m.parent && m.parent.type === "COMPONENT_SET" ? m.parent.id : m && m.id);
-        if (a && b && of(a) !== of(b)) await tell(c, ["mainComponent"]);
+      // stale fields: on the placed instance a reset clears them from (this one, or a slot's item)
+      // (once per instance: one a slot holds is walked again as placed, and its list read twice)
+      for (const o of [...new Set(same.map((x) => ownerOf(x.layer)))]) {
+        if (staleDone.has(o.id)) continue;
+        staleDone.add(o.id);
+        const mine = same.filter((x) => ownerOf(x.layer) === o);
+        const within = (x) => (x.layer === o ? "" : o === n ? downFrom(x.layer) : downFrom(x.layer).slice(downFrom(o).length + 3)), label = (x) => (x.layer === o ? "" : within(x) + ": ") + x.f;
+        findings.push({ kind: "stale", path: at(t) + (o === n ? "" : " > " + downFrom(o)), layer: "", id: o.id, component: await compOf(o), fields: mine.map(label), values: Object.fromEntries(mine.map((x) => [label(x), x.value])),
+          changes: mine.map((x) => ({ layer: within(x), field: x.f, value: x.value })) });
       }
     };
-    // a main's layers by id, read once per main for the whole run (`opts.mainNodes`, as `ownOf`)
-    const nodesOf = (opts && opts.mainNodes) || new Map(), overBy = new Map();
-    const mainNodes = (main) => {
-      if (!main || !main.findAll) return new Map();
-      if (main.id && nodesOf.has(main.id)) return nodesOf.get(main.id);
-      // (a main that cannot be read, its layers gone mid-run or a set held in error, has none: nothing inside it is told)
-      let all = []; try { all = main.findAll(() => true); } catch (e) { all = []; }
-      const m = new Map(all.map((x) => [x.id, x]));
-      if (main.id) nodesOf.set(main.id, m);
-      return m;
+    const overBy = new Map(), unreadBy = new Map(), seenAs = new Map(), staleDone = new Set();
+    // (with `opts.trace`, an array: each listed field's verdict, for scoring the walk against Figma's own reset)
+    const tr = (x, f, verdict) => { if (opts && Array.isArray(opts.trace)) opts.trace.push({ id: x.id, field: f, verdict }); };
+    // a variable or style for a comparison, each id read once a run (`opts.lookups`): { key, name }, compared by key, said
+    // by name; a variable without a key, or with no figma to ask, is unknown
+    const refs_ = new Map(), looked = (opts && opts.lookups) || new Map();
+    const refOf = async (kind, id) => {
+      const k = kind + id;
+      if (refs_.has(k)) return refs_.get(k);
+      let x = null;
+      if (typeof figma !== "undefined" && figma) {
+        const lk = (kind === "variable" ? "v" : "s") + id;
+        if (!looked.has(lk)) { try { looked.set(lk, kind === "variable" ? await figma.variables.getVariableByIdAsync(id) : await figma.getStyleByIdAsync(id)); } catch (e) { looked.set(lk, null); } }
+        x = looked.get(lk);
+      }
+      // (a variable without a key is unknown, never matched by its name)
+      const got = x ? { key: x.key || null, name: x.name || x.key || id } : { key: null, name: id };
+      refs_.set(k, got);
+      return got;
     };
     if (root.type === "INSTANCE") await instance(root, [root.name]); else await authored(root, [], true);
     // a set with no description of its own: each placed variant's, kept apart (a heading in one never runs into the
@@ -701,7 +737,10 @@ const FCA_FACTORY = function () {
   };
 
   // ---- §4b-2 property wiring: pure halves -------------------------------
-  FCA.refKind = (type) => ({ TEXT: "characters", BOOLEAN: "visible", INSTANCE_SWAP: "mainComponent" })[type] || null;
+  // (which field a prop of each type drives: tools/shared/overrides.mjs PROP_FIELD is its one owner. The plugin sandbox
+  // cannot import it, so this copy is held equal to it, key for key, by tests/test-probes.mjs; a change there fails here)
+  FCA.PROP_FIELD = {"BOOLEAN":"visible","TEXT":"characters","INSTANCE_SWAP":"mainComponent"};
+  FCA.refKind = (type) => FCA.PROP_FIELD[type] || null;
   // Spread, never replace: a layer can carry visible, characters and
   // mainComponent at once, and a fresh object drops the rest silently.
   FCA.mergeRefs = (existing, kind, key) => Object.assign({}, existing || {}, { [kind]: key });
@@ -720,11 +759,34 @@ const FCA_FACTORY = function () {
     return { page: page.name, sets: sets.map((s) => ({ name: s.name, id: s.id, variants: s.children.length })) };
   };
 
+  // The libraries available to the file (teamLibrary's variable collections), read at most once a run and kept in
+  // globalThis, which the plugin keeps between calls: a run split into many calls (one screen each) asks once. The
+  // lookup is a network call that can be slow or fail (over 8 s live, 2026-12-12, which ended whole screen walks):
+  // bounded by `ms`, and a failure is kept as `{ unread }`, never thrown, so a check that needs it says "libraries not
+  // read" and every other check, the override judgement included, runs on.
+  FCA.LIBRARY_TTL = 15 * 60 * 1000;
+  FCA.libraries = async (ms, fig) => {
+    const api = fig || (typeof figma !== "undefined" ? figma : null);
+    const g = globalThis, now = Date.now();
+    if (g.__fcaLibraries && now - g.__fcaLibraries.at < FCA.LIBRARY_TTL) return g.__fcaLibraries.value;
+    let value;
+    try {
+      let timer;
+      const ask = api.teamLibrary.getAvailableLibraryVariableCollectionsAsync();
+      const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("no answer in " + Math.round((ms || 20000) / 1000) + " s")), ms || 20000); });
+      try { value = { collections: await Promise.race([ask, late]) }; } finally { clearTimeout(timer); }
+    } catch (e) { value = { unread: "the available libraries could not be read (" + String((e && e.message) || e) + ")" }; }
+    g.__fcaLibraries = { at: now, value };
+    return value;
+  };
+
   // §0.5 discovery, from the COMPLETE library (teamLibrary), plus local
-  // collections. Collection identity is the KEY.
+  // collections. Collection identity is the KEY. Libraries not read: `unread`
+  // says so, and the local collections are still read.
   FCA.discover = async () => {
-    const libs = await figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync();
-    const out = { collections: [], scales: {}, colourRoles: {}, allowedKeys: {}, localCollections: [] };
+    const got = await FCA.libraries();
+    const libs = got.collections || [];
+    const out = { collections: [], scales: {}, colourRoles: {}, allowedKeys: {}, localCollections: [], ...(got.unread && { unread: got.unread }) };
     for (const l of libs) {
       const label = l.libraryName + " :: " + l.name;
       out.collections.push({ name: l.name, key: l.key, library: l.libraryName });

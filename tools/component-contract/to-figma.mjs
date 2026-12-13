@@ -38,7 +38,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { SCREEN_SETS, PROP_FIELD } from '../shared/overrides.mjs';
+import { SCREEN_SETS, PROP_FIELD, resetOverridesOf, fontsUnder } from '../shared/overrides.mjs';
 import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf } from './rules.mjs';
@@ -1426,7 +1426,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (!seed) return main.createInstance();
     const n = seed.clone();
     root.appendChild(n);
-    n.resetOverrides();
+    resetOverridesOf(n);
     // (shown, as a new instance is: a seed the library hides keeps its own visibility through the clone and the reset,
     // figma-fact:clone-keeps-own-visibility; a split button's menu slot was cloned from a text field's hidden one and drawn
     // hidden, its menu empty, 2026-12-10)
@@ -1935,13 +1935,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // a swap is said by the part inside it, which swapTo draws
   // every font a placed instance's words use, loaded before it is changed or appended: Figma refuses either over a
   // font not loaded ("in appendChild: unloaded font"), which a library's own components in its own file meet first
+  // (which fonts: tools/shared/overrides.mjs fontsUnder, the repair's and the screens judge's too)
   const fontsOf = async (n) => {
-    const texts = n.type === 'TEXT' ? [n] : n.findAllWithCriteria ? n.findAllWithCriteria({ types: ['TEXT'] }) : [];
     let all = true;
-    for (const t of texts) {
-      const names = t.fontName === figma.mixed ? (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : []) : [t.fontName];
-      for (const f of names) if (!(await loadFont(f))) all = false;
-    }
+    for (const f of fontsUnder(n, figma.mixed)) if (!(await loadFont(f))) all = false;
     return all;
   };
   const withProps = async (n, e) => {
@@ -3461,6 +3458,8 @@ ${propKeyFor.toString()}
 ${makeProps.toString()}
 ${pairProps.toString()}
 const styleIdsOf = ${styleIdsOf.toString()};
+const resetOverridesOf = ${resetOverridesOf.toString()};
+const fontsUnder = ${fontsUnder.toString()};
 const DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};
 const drawnPageOf = ${drawnPageOf.toString()};
 const COLOUR_FUNCTION = ${COLOUR_FUNCTION};

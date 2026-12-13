@@ -17,6 +17,76 @@
       "on": "2026-11-20"
     },
     {
+      "id": "override-lists-equal-rebind",
+      "fact": "An instance's `overrides` lists fields whose value equals its main's: a `fills` listing (often beside `boundVariables`) on a layer whose paints look the same and bind the same variable, by key, as the main's counterpart. An equal value set through the plugin API is not listed (figma-fact:api-equal-set-not-listed), so these come from edits in Figma's UI or a library update.",
+      "status": "checked",
+      "source": "a read-only reading of a real screens file through Figma's cloud, 2026-12-12: 400 `fills` listings on placed instances, each layer compared with its counterpart in the instance's main found by place: 178 the same look and the same variable key, 6 different, 216 not found then (by place without following nested mains)",
+      "on": "2026-12-12"
+    },
+    {
+      "id": "remote-main-ids-differ",
+      "fact": "An override's id names the source's layer (`I<instance>;32:1672`); the main an instance has from an imported library carries other ids for its layers, so the id names no node of it. The counterpart is found by place: the same child index at each step, its name checked.",
+      "status": "checked",
+      "source": "a read-only reading of a real screens file through Figma's cloud, 2026-12-12: 400 `fills` listings on placed instances, each layer compared with its counterpart in the instance's main found by place",
+      "on": "2026-12-12"
+    },
+    {
+      "id": "api-equal-set-not-listed",
+      "fact": "A fill set through the plugin API to the value it already has, or rebound to the same variable, is not listed in the instance's `overrides` (the list stays empty).",
+      "status": "checked",
+      "source": "probe through Figma's cloud in a scratch library (a component drawn on a throwaway page, then removed), 2026-12-12; no script kept",
+      "on": "2026-12-12"
+    },
+    {
+      "id": "remove-overrides-nested",
+      "fact": "`removeOverrides()` (InstanceNode; `resetOverrides()` deprecated in plugin typings 1.142.0) on a nested instance clears that instance's own direct overrides and leaves its parent's other overrides in place: the parent's override on a plain sublayer stayed, its list going from 2 entries to 1.",
+      "status": "checked",
+      "source": "probe through Figma's cloud in a scratch library (a component drawn on a throwaway page, then removed), 2026-12-12; no script kept",
+      "on": "2026-12-12"
+    },
+    {
+      "id": "remove-overrides-keeps-slot-content",
+      "fact": "removeOverrides() on an instance clears its own direct overrides and keeps the content put in its slots.",
+      "status": "checked",
+      "source": "probe through Figma's cloud in a scratch library (probes/remove-overrides-keeps-slot-content.mjs: a component with a frame and a slot, an instance with the frame recoloured and a frame put in the slot; a throwaway page, then removed), 2026-12-12: overrides [] after, the frame no longer red, the slot content kept",
+      "on": "2026-12-12"
+    },
+    {
+      "id": "same-swap-value-resets",
+      "fact": "setProperties with an instance-swap property set to the component the instance already holds resets that swapped instance's overrides to its own component's values (what its parent main sets on it is lost), where removeOverrides alone keeps them.",
+      "status": "checked",
+      "source": "probe through Figma's cloud in a scratch library (probes/same-swap-value-resets.mjs: a button whose main recolours its nested icon's glyph, an instance of it; a throwaway page, then removed), 2026-12-13: glyph 255 before, 26 after setProperties with the same icon, 26 after removeOverrides",
+      "on": "2026-12-13"
+    },
+    {
+      "id": "no-per-layer-reset",
+      "fact": "No plugin API call resets one plain layer inside an instance as Figma's UI does (select the layer, Reset changes): `removeOverrides()` is on InstanceNode alone and resets that instance's direct overrides.",
+      "status": "unchecked",
+      "source": "plugin typings 1.142.0 (plugin-api.d.ts): `removeOverrides` and `removeOverridesForVariable` are declared on InstanceNode only",
+      "settles": "reset one sublayer in Figma's UI, then look for a plugin call that leaves the instance's other overrides listed while clearing that layer's"
+    },
+    {
+      "id": "sublayer-property-references-readable",
+      "fact": "`componentPropertyReferences` can be read on layers inside an instance (setting it there throws): the references are the main's.",
+      "status": "checked",
+      "source": "probe through Figma's cloud in a scratch library (a component drawn on a throwaway page, then removed), 2026-12-12; no script kept (11 references read)",
+      "on": "2026-12-12"
+    },
+    {
+      "id": "instance-resize-lists-root-only",
+      "fact": "Resizing a placed instance lists one entry in its `overrides`, on the instance itself (`boundVariables,height,primaryAxisSizingMode,width`); no inner layer's size is listed.",
+      "status": "checked",
+      "source": "probe through Figma's cloud in a scratch library (a component drawn on a throwaway page, then removed), 2026-12-12; no script kept",
+      "on": "2026-12-12"
+    },
+    {
+      "id": "text-prop-not-in-overrides",
+      "fact": "A text set through its text property (`setProperties`) is not listed in the instance's `overrides`.",
+      "status": "checked",
+      "source": "probe through Figma's cloud in a scratch library (a component drawn on a throwaway page, then removed), 2026-12-12; no script kept",
+      "on": "2026-12-12"
+    },
+    {
       "id": "nested-resize-override",
       "fact": "An instance can override the size of a non-text layer inside its component.",
       "status": "unchecked",

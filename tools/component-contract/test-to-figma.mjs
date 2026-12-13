@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // tools/component-contract/to-figma.mjs: the plan a contract is drawn from.
+import { resetOverridesOf } from '../shared/overrides.mjs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -1458,7 +1459,7 @@ delete globalThis.figma;
   // new exposure there, figma-fact:expose-needs-property-reference) is born a clone of an exposed instance of that main
   // already in the file, held in the variant's root, its overrides reset and its properties back at the main's defaults
   const src = toFigmaSource(), a = src.indexOf('  const seeds = new Map();'), b = src.indexOf('  // every call to Figma is made up front');
-  const make = (P, read = (_, f) => f()) => new Function('P', 'read', 'DATA_NS', `${src.slice(a, b)} return born;`)(P, read, 'ns');
+  const make = (P, read = (_, f) => f()) => new Function('P', 'read', 'DATA_NS', 'resetOverridesOf', `${src.slice(a, b)} return born;`)(P, read, 'ns', resetOverridesOf);
   const kept = [], made = [];
   const seed = (extra = {}) => ({ isExposedInstance: true, removed: false, getSharedPluginData: () => '', componentProperties: { 'Label#1:0': { type: 'TEXT', value: '0' }, Size: { type: 'VARIANT', value: 'S' } }, resetOverrides() { kept.push('reset'); }, setProperties(p) { kept.push(p); }, clone() { const c = { ...this, constraints: null }; made.push(c); return c; }, ...extra });
   const main = (extra = {}) => ({ id: '1:1', name: 'Value', type: 'COMPONENT', parent: { type: 'PAGE' }, componentPropertyDefinitions: { 'Label#1:0': { type: 'TEXT', defaultValue: '50' } }, findAll: () => [], createInstance: () => ({ fresh: true }), getInstancesAsync: async () => [], ...extra });

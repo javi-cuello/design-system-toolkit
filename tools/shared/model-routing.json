@@ -294,11 +294,11 @@
   },
   {
     "keys": [
-      "figma-screens-rebuild"
+      "figma-screens-repair"
     ],
-    "task": "Screens rebuild (remake a product file's screens with clean library instances)",
+    "task": "Screens repair (revert changes no property allows, or move the screens to another library, in place)",
     "skills": [
-      "figma-screens-rebuild"
+      "figma-screens-repair"
     ],
     "model": "Sonnet",
     "effort": "Low–medium",
@@ -306,7 +306,7 @@
       "model": "sonnet",
       "effort": "low"
     },
-    "why": "The drawing and readback are eval's tested leg; what is left is asking four questions and wording its rows"
+    "why": "The reset, swap and read back are a tested script; what is left is asking for the go per file and wording its rows"
   },
   {
     "keys": [

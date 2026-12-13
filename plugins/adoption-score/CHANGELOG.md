@@ -1,6 +1,94 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.26] - 2026-12-13
+### Fixed
+- It carries the composed walk as revised: a frozen override list copied before a swap is added.
+
+## [0.8.25] - 2026-12-13
+### Changed
+- It carries the composed walk as revised: a field under a swap by hand is never told; its scores are unchanged.
+
+## [0.8.24] - 2026-12-13
+### Changed
+- It carries the composed walk as revised: a dropped field is never told; its scores are unchanged.
+
+## [0.8.23] - 2026-12-13
+### Changed
+- It carries the composed walk as revised: a field the screens judge marks dropped is unread; its scores are unchanged.
+
+## [0.8.22] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated; the score is unchanged.
+
+## [0.8.21] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated; the score is unchanged.
+
+## [0.8.20] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated, its prop-field map from its one owner; the score is unchanged.
+
+## [0.8.19] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated; the score is unchanged.
+
+## [0.8.18] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated; the score is unchanged.
+
+## [0.8.17] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated; the score is unchanged.
+
+## [0.8.16] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated; the score is unchanged.
+
+## [0.8.15] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated; the score is unchanged.
+
+## [0.8.14] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated; the score is unchanged.
+
+## [0.8.13] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated (figma-components-audit 2.64.19); the score is unchanged.
+
+## [0.8.12] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated (figma-components-audit 2.64.18); the score is unchanged.
+
+## [0.8.11] - 2026-12-12
+### Changed
+- The shared probes regenerated: the prop-field map is held equal to the shared override module's (figma-components-audit 2.64.17).
+
+## [0.8.10] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated (figma-components-audit 2.64.16); the score is unchanged.
+
+## [0.8.9] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated (figma-components-audit 2.64.15); the score is unchanged.
+
+## [0.8.8] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated (figma-components-audit 2.64.14); the score is unchanged.
+
+## [0.8.7] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated (figma-components-audit 2.64.13); the score is unchanged.
+
+## [0.8.6] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated (figma-components-audit 2.64.12); the score is unchanged.
+
+## [0.8.5] - 2026-12-12
+### Changed
+- Its copy of the components audit's probes regenerated (figma-components-audit 2.64.11); the score is unchanged.
+
 ## [0.8.4] - 2026-12-12
 ### Changed
 - Its copy of the components audit's probes regenerated (figma-components-audit 2.64.10): the screens table left them for tools/shared/overrides.mjs, which the widget does not need; the score is unchanged.

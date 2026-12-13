@@ -113,6 +113,8 @@ ok('a report with no file key says it has no links', report(r, { fileName: 'X', 
     pc.set === 'Checkout' && pc.setId === '5:1' && pc.area === 'screens' && bucketOf('screen-unbound') === 2 && bucketOf('screen-detached') === 2 && bucketOf('screen-usage') === 3, JSON.stringify(pc));
   ok('the screens audit\'s judging rules come with them, once the stage ran', pmd.includes('## Judging screen rows') && pmd.includes('Screens walked: 3, on 1 page. Not read, so not judged: Cart (6:1).') && pmd.includes('A usage row is a question'));
   ok('a run with no screens carries no screen judging', !md.includes('## Judging screen rows'));
+  const off = report({ ...pr, screens: { ...pr.screens, overrides: { notRun: 'the override check writes a throwaway clone of each screen' }, distinct: { counts: { changes: 0, changeInstances: 0, stale: 0, staleInstances: 0 }, changes: [] } } }, { fileName: 'Product', fileKey: 'P1', date: 'd' });
+  ok('the override check, not run in the plugin, is said with where it runs, and no distinct counts claim a clean file', off.includes('Changes inside placed components not checked here') && off.includes('--go') && !off.includes('Distinct changes:'));
   ok('the report says the components check did not apply, and that Screens ran', pmd.includes('- Checks run: Screens'));
 }
 // Audit lite's own Screens handler, on a fixture product file: a Cover page (exempt), and a Flows page whose screen holds

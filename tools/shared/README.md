@@ -63,7 +63,10 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `dialect.cjs` | which English spelling a project uses |
 | `names.js` | how a component's Figma name is shown |
 | `slug.mjs` | a name as one kebab-case slug, in any script |
-| `overrides.mjs` | what a screen may set inside a placed component, one test for the screens audit and draw; names hidden from publishing |
+| `overrides.mjs` | what a screen may set inside a placed component, for the screens audit, repair and draw; their shared classes, reset, plan and counts |
+| `screens-walk.js` | a product file's screens as the screens audit and repair read them: pages, the walk, placed instances, and the judge (Figma's reset on a clone) |
+| `screens-session.mjs` | the node side of those two skills' sessions: exempt pages, library keys and token, the script's prelude, a service for a run |
+| `fake-clone.mjs` | a stand-in Figma for tests, whose clone, reset and swap behave as Figma's did live |
 | `fixtures/slug-corpus.mjs` | the names every copy of the slug is tested on |
 | `prop-attr.mjs` | a prop's name as an HTML attribute |
 | `colour.js` | sRGB, contrast ratio and OKLab maths |

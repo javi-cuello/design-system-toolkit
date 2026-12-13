@@ -1,5 +1,41 @@
 # Changelog — figma-screens-audit
 
+- 0.9.5 (2026-12-13): --file reads screens.js once a run, so an edit mid-run never mixes versions across its calls.
+- 0.9.4 (2026-12-13): a swap inside another swap is the outer one's, never a swap of its own.
+- 0.9.3 (2026-12-13): --file keeps its parts until the libraries call is done and stops at a part that stops; the judge knows a dropped layer by id.
+- 0.9.2 (2026-12-13): a screen the walk cannot read keeps the reason; a lone nested swap by hand no longer fails its screen.
+- 0.9.1 (2026-12-13): --file starts a service of this checkout when none holds the file (tools/shared/screens-session.mjs serviceForScreens).
+- 0.9.0 (2026-12-13): `--file`, one screen a call through the file's service, the parts merged equal to one call; missing libraries read once.
+- 0.8.14 (2026-12-13): a placed layer gone from its slot after the reset is dropped; the clone's binding of a bindable number recorded.
+- 0.8.13 (2026-12-13): fields under a nested swap by hand are under the swap, never unread; styledTextSegments read as a text's ranges.
+- 0.8.12 (2026-12-13): instancesOf read once a screen until a reset, its components in one await, its parents from the tree.
+- 0.8.11 (2026-12-13): the judge reads each tree once for its paths (treeOf), never a parent's children per listed change.
+- 0.8.10 (2026-12-13): each font loaded once a run, a component read only for a swap: no await between a clone's edits, measured slow live.
+- 0.8.9 (2026-12-13): any layer in a slot checked for a dropping reset; no size judged on such a screen; the walk stops over its time.
+- 0.8.8 (2026-12-13): the judge stops at its call's deadline, its clone removed, and finds layers by id from one map per tree.
+- 0.8.7 (2026-12-13): a screen whose reset drops placed slot content is still judged, but for that content and the sizes around it.
+- 0.8.6 (2026-12-13): `screen-reset-drops`, a reset that would drop placed slot content, is a finding on the screen, as the repair leaves it, never a failure.
+- 0.8.5 (2026-12-12): the walk's one reader and setter (readValue, setValue); the judge's clone in the screen's mode context, its listed values checked before the reset; a swap verdict carries its components' ids; planOf keeps every listed field and takes a root binding beside own fields as own.
+- 0.8.4 (2026-12-12): the judge's reset is one procedure (screens-walk.js resetAs, setPropsBack, loadFonts) the repair makes on the screen; planOf gives each listed field's value after it; the rows carry no plan.
+- 0.8.3 (2026-12-12): the walk, the judge, the sweep and the placed rule moved to tools/shared/screens-walk.js; the session helpers to tools/shared/screens-session.mjs; the test stand-in to tools/shared/fake-clone.mjs: shared with the repair, never this skill's own.
+- 0.8.2 (2026-12-12): instancesOf (the placed instances, one rule) for the judge and the repair's swap; publishedKeys names each published component; libraryToken shared with the repair.
+- 0.8.1 (2026-12-12): the review's findings: templates never targets, fonts loaded before the judge's setProperties and a refusal said, one class (classOf), a fill style beside a picture is content; S16.
+- 0.8.0 (2026-12-12): overrides judged by Figma's own reset on a throwaway clone, only with the person's go (--go); missing components from the walk's foreign findings; one distinct counter; S7–S9, S12 rewritten.
+- 0.7.4 (2026-12-12): against Figma's own reset read live: the carry back, slot items' own lists read, renamed layers and text ranges never unread; S15.
+- 0.7.3 (2026-12-12): judged as Figma's own reset judges: no carry past a swap, prop-made swaps the property's, a trace for scoring; S10, S13 flipped to the evidence, S14.
+- 0.7.2 (2026-12-12): missing libraries read the available libraries once a run (FCA.libraries); a slow or failed read is said, never a lost screen.
+- 0.7.1 (2026-12-12): the live file's false shapes fixed (an icon a Primary variant colours, a badge's variant and width); --library reads the token as the toolkit does and says what a 403 means; S13.
+- 0.7.0 (2026-12-12): `screen-missing-library`: a variable collection or component the screens still use from a library not available to the file, counted; never a hidden variable a published style carries; S12.
+- 0.6.0 (2026-12-12): distinct changes first: run() returns `distinct` (component, layer, field, from → to, with instance and screen counts); Judging says to lead with them; S11.
+- 0.5.7 (2026-12-12): slot content no longer keeps an instance from a reset (the probe held); S10 updated.
+- 0.5.6 (2026-12-12): the live case: a slot-placed Primary button whose icon is swapped by its property keeps its variant's inverse glyph, matched by name and type; S10 extended.
+- 0.5.5 (2026-12-12): a glyph a variant's copy colours stays that copy's over an icon swapped in by a property (about 60 false rows on a real file); S10 extended.
+- 0.5.4 (2026-12-12): two nested levels read right: the current main steps on from the copy until a level whose component differs, a copy's listing holds over a switch, swaps held to the current variant; S10 extended.
+- 0.5.3 (2026-12-12): review fixes: number bindings judged per field, the main's copy only for fields it lists, slot content blocks a reset, a prop's swap is no change, hidden nested instances count; cases S10.
+- 0.5.2 (2026-12-12): a nested layer is held to the main's own copy of its instance first; measured live on a real screens file, 387 of 400 fills listings resolved, 23 real.
+- 0.5.1 (2026-12-12): its stale row carries the repair's plan and points to figma-screens-repair; audit and repair as one run; the order ruling in *Decisions*; the counterpart found by place, a variable by key, a picture the main lacks is content.
+- 0.5.0 (2026-12-12): `screen-stale-override`, bucket 1: a listed change that looks the same as the component's, reset at the nearest instance that owns it, else a step by hand (the user's ruling); *Decisions*; case S8.
+- 0.4.3 (2026-12-12): a listed field is a change only where its value differs from the main's layer, the row naming both values; one that cannot be compared is counted, never listed. S7 extended.
 - 0.4.2 (2026-12-12): the shared test moves to tools/shared/overrides.mjs (OVERRIDES, carried beside screens.js); a binding follows the field it binds; notes, exports, prototype links and grids are no change; the walk reads hidden layers.
 - 0.4.1 (2026-12-12): words on a text no text prop drives are refused by the screens draw too (the user's ruling); Limits say so.
 - 0.4.0 (2026-12-12): `screen-override`, a change inside a placed component that none of its props sets, judged by the test the screens draw keeps (figma-components-audit's `FCA.SCREEN_SETS`); case S7.

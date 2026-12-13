@@ -1,6 +1,166 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.87] - 2026-12-13
+### Fixed
+- Its screens stage tells a swap inside another swap as the outer one's only.
+
+## [0.25.86] - 2026-12-13
+### Changed
+- Its screens stage says a layer the reset replaced as what it is: slot content, or a component's own layer.
+
+## [0.25.85] - 2026-12-13
+### Fixed
+- Its screens stage knows a layer the reset takes away by id, never by place; a swap's own layers are never told as swaps of their own.
+
+## [0.25.84] - 2026-12-13
+### Fixed
+- A screen with a nested swap by hand and no other placed instance inside is audited, never failed.
+
+## [0.25.83] - 2026-12-13
+### Changed
+- Carries tools/shared/overrides.mjs as revised (the fields a variable binds, by node type); its rows are unchanged.
+
+## [0.25.82] - 2026-12-13
+### Changed
+- Carries tools/shared/overrides.mjs as revised: more fields set back; its rows are unchanged.
+
+## [0.25.81] - 2026-12-13
+### Changed
+- Its screens stage carries screens.js as revised (a run in parts, its libraries read once); one call over the file, as before.
+
+## [0.25.80] - 2026-12-13
+### Changed
+- Its screens stage carries the judge as revised: content gone from its slot after the reset is dropped.
+
+## [0.25.79] - 2026-12-13
+### Changed
+- Its screens stage carries the judge as revised: fields under a nested swap by hand are under the swap.
+
+## [0.25.78] - 2026-12-13
+### Changed
+- Its screens stage carries the walk as revised: a screen's instances read once, their components in one await.
+
+## [0.25.77] - 2026-12-13
+### Changed
+- Its screens stage carries the judge as revised: each tree read once for its paths.
+
+## [0.25.76] - 2026-12-13
+### Changed
+- Its screens stage carries the judge as revised: each font loaded once, no await but where needed.
+
+## [0.25.75] - 2026-12-13
+### Changed
+- Its screens stage carries the judge as revised by its review: any layer in a slot checked, dropped fields never told.
+
+## [0.25.74] - 2026-12-13
+### Changed
+- Its screens stage carries the judge as revised: layers found by id from one map, and a stop at the call's deadline.
+
+## [0.25.73] - 2026-12-13
+### Changed
+- Its screens stage still judges a screen whose reset drops placed slot content, but for that content and the sizes around it.
+
+## [0.25.72] - 2026-12-13
+### Added
+- Its screens stage files `screen-reset-drops`: a screen whose reset would drop content it placed in a nested slot, with the step by hand.
+
+## [0.25.71] - 2026-12-13
+### Changed
+- Its screens stage carries the shared judge as revised: a reset that drops what a screen placed is said, never read as a dead layer.
+
+## [0.25.70] - 2026-12-13
+### Changed
+- Its screens stage carries the shared walk as revised (a text's style ranges read whole, the old segment list retired); its rows are unchanged.
+
+## [0.25.69] - 2026-12-12
+### Changed
+- Its screens stage carries the shared judge as revised (mode context, value check); its rows are unchanged.
+
+## [0.25.68] - 2026-12-12
+### Changed
+- Its screens stage carries the shared judge as one procedure; its rows are unchanged.
+
+## [0.25.67] - 2026-12-12
+### Changed
+- Its screens stage carries the shared screens walk (tools/shared/screens-walk.js); its rows are unchanged.
+
+## [0.25.66] - 2026-12-12
+### Changed
+- Its copy of the screens stage regenerated (the placed instances read by one rule); its rows are unchanged.
+
+## [0.25.65] - 2026-12-12
+### Changed
+- The screens stage never takes the file's own template for a target, and reads each change as its placed library instance's.
+
+## [0.25.64] - 2026-12-12
+### Changed
+- The screens stage says the override check did not run here and where it runs (a session with the person's go); its probes' prop-field map comes from its one owner.
+
+## [0.25.63] - 2026-12-12
+### Changed
+- The screens stage keeps a variant's icon colour on an icon swapped in by a property, reads what items in a component's slot list themselves, and reads renamed layers and text ranges.
+
+## [0.25.62] - 2026-12-12
+### Changed
+- The screens stage holds a swapped-in icon to its own values (as Figma's own reset shows) and leaves a swap an instance-swap property makes to the property.
+
+## [0.25.61] - 2026-12-12
+### Changed
+- The available libraries are read once a run and a slow or failed read is said, never ending a screen's walk.
+
+## [0.25.60] - 2026-12-12
+### Changed
+- The screens stage reads a button's icon as its variant colours it, a nested badge's fill by its own variant, and never a size that hugs its content as a change.
+
+## [0.25.59] - 2026-12-12
+### Changed
+- The screens stage names a variable collection the screens still use from a library not available to the file (`screen-missing-library`), counted, under Parts not from the library; a hidden variable a published style carries is not one. The fix it names is Figma's Swap library.
+
+## [0.25.58] - 2026-12-12
+### Changed
+- The screens stage's report leads with distinct changes (the same change on copied screens is one), then the instances, and lists them.
+
+## [0.25.57] - 2026-12-12
+### Changed
+- The screens stage no longer holds back a reset of an instance holding slot content: a probe showed a reset keeps it.
+
+## [0.25.56] - 2026-12-12
+### Changed
+- What a variant sets on its icon holds over an icon swapped in by a property even where the new icon's layers sit at other places, matched by name and type.
+
+## [0.25.55] - 2026-12-12
+### Changed
+- The screens stage keeps what a variant sets on its icon when the icon is swapped through a property: a Primary button's inverse glyph is no change.
+
+## [0.25.54] - 2026-12-12
+### Changed
+- The shared probes regenerated: the prop-field map is held equal to the shared override module's (figma-components-audit 2.64.17).
+
+## [0.25.53] - 2026-12-12
+### Changed
+- The screens stage reads a layer two components deep against the right component: the parent's copy until a level switched to another variant, and what a copy sets holds over a switch.
+
+## [0.25.52] - 2026-12-12
+### Changed
+- The screens stage judges a number field's variable binding on its own, holds a nested layer to its parent's copy only for what that copy changes, never plans a reset of an instance holding slot content, and counts hidden nested instances and a property's swap rightly.
+
+## [0.25.51] - 2026-12-12
+### Changed
+- A layer inside a nested component is held to what its parent component sets there first, so a nested icon coloured as its parent colours it is no change.
+
+## [0.25.50] - 2026-12-12
+### Changed
+- The screens stage finds each changed layer's counterpart in its component by place, following nested components, and compares a variable by key; a picture the component lacks is the screen's content. Its stale rows are repaired by the figma-screens-repair skill, never written here.
+
+## [0.25.49] - 2026-12-12
+### Added
+- The screens stage names an instance whose listed changes all look the same as its component's (`screen-stale-override`, bucket 1, figma-screens-audit 0.5.0), under Changes no property allows. Fixing the row resets that instance's own overrides and sets its properties again; a change on a plain layer inside an instance holding a real change is a step by hand.
+
+## [0.25.48] - 2026-12-12
+### Changed
+- A change no property allows is listed only where its value differs from the component's own layer, with both values. A binding moved to another copy of the same token is no change. One that cannot be compared is counted, never listed.
+
 ## [0.25.47] - 2026-12-12
 ### Changed
 - The screens stage carries what a screen may set inside a placed component from its one owner, tools/shared/overrides.mjs. A variable binding follows the field it binds, and notes, export settings, prototype links and layout grids are no change. The walk reads hidden layers, putting the setting back after.

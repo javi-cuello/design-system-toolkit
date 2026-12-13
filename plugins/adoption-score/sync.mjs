@@ -18,8 +18,12 @@ createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/sc
 const CODE = path.join(HERE, 'code.js');
 const BLOCK = /\/\* adoption-score generated start[\s\S]*?\/\* adoption-score generated end \*\//;
 
-const block = `/* adoption-score generated start — written by plugins/adoption-score/sync.mjs from skills/figma-components-audit/scripts/probes.js; never edit by hand */
-const FCA_FACTORY = ${globalThis.__FCA_PROBES_FACTORY.toString()};
+// (the probes' prop-field map from its one owner, tools/shared/overrides.mjs, never the probes' own copy for a paste)
+const { PROP_FIELD } = await import(path.join(ROOT, 'tools/shared/overrides.mjs'));
+const factory = globalThis.__FCA_PROBES_FACTORY.toString();
+if (!/FCA\.PROP_FIELD = \{[^}]*\};/.test(factory)) { console.error('sync: FCA.PROP_FIELD not found in the probes'); process.exit(1); }
+const block = `/* adoption-score generated start — written by plugins/adoption-score/sync.mjs from skills/figma-components-audit/scripts/probes.js and tools/shared/overrides.mjs; never edit by hand */
+const FCA_FACTORY = ${factory.replace(/FCA\.PROP_FIELD = \{[^}]*\};/, () => 'FCA.PROP_FIELD = ' + JSON.stringify(PROP_FIELD) + ';')};
 /* adoption-score generated end */`;
 
 const src = fs.readFileSync(CODE, 'utf8');

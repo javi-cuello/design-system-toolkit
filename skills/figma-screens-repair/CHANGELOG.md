@@ -1,0 +1,38 @@
+# Changelog — figma-screens-repair
+
+- 1.9.12 (2026-12-13): an edit after the dry run refuses the write; a restore missing a slotted layer is never said restored; a dry run never restores.
+- 1.9.11 (2026-12-13): --file reads repair.js once a run, so an edit mid-run never mixes versions across its calls.
+- 1.9.10 (2026-12-13): a screen reverted one by one says its stale touches kept, never cleared; a branch that could not run removed.
+- 1.9.9 (2026-12-13): carried changes looked for on instances beneath a swap too; a held field a later write changes is that write's; stale counted as reverts are.
+- 1.9.8 (2026-12-13): one snapshot rule for both writes (snapshotEntry), bindings of a swapped instance included; carried changes found on the lists around it.
+- 1.9.7 (2026-12-13): a swap reverted alone holds every field the instance lists, read back and restored; a carried change leaves the screen, never stops the run.
+- 1.9.6 (2026-12-13): a swap reverted alone keeps the instance's own name, size and props, as the judge does; changes carried onto its new layers fail the read back.
+- 1.9.5 (2026-12-13): a layer the reset takes away is known by id; a swap's own layers lie under it; a swap reverted alone clears its overrides; auto layout in Figma's order.
+- 1.9.4 (2026-12-13): --file starts a service of this checkout when none holds the file, and says which other checkout's does.
+- 1.9.3 (2026-12-13): a swap by hand holding content the screen put in a slot is left with that reason and its step, never a bare refusal.
+- 1.9.2 (2026-12-13): a binding is set only where Figma's setBoundVariable takes its field on that node; any other is left by hand.
+- 1.9.1 (2026-12-13): every override field the typings declare writable on a node is set back; openTypeFeatures and vectorNetwork stay by hand.
+- 1.9.0 (2026-12-13): one by one also reverts a nested swap, a binding and an unbound number; content a reset removes from its slot is dropped.
+- 1.8.6 (2026-12-13): a nested swap by hand is judged even where its props do not fit the reset's component; what lies under it is kept for a restore.
+- 1.8.5 (2026-12-13): a screen's instances read once and their components in one await: the slowest screens through the repair in about 15 s, not 37–43.
+- 1.8.4 (2026-12-13): each tree read once for its paths, and a layer's presence read without an await: the slowest screens judged in 3–10 s, not 26 to over 100.
+- 1.8.3 (2026-12-13): no await while a clone is reset but a swap's or a new font's: a live screen judged in 4.9 s, not over 115.
+- 1.8.2 (2026-12-13): a plain layer in a nested slot is checked as an instance is; range values and bindings read as Figma does; a bindable number left by hand.
+- 1.8.1 (2026-12-13): a screen too large to judge within its call's time is left, said; the judge finds layers by id from one map per tree.
+- 1.8.0 (2026-12-13): a screen whose reset would drop placed slot content is reverted one change at a time, without a reset, never left whole.
+- 1.7.4 (2026-12-13): a reset that drops what the screen placed in a nested slot leaves the screen by hand, never written (21 of 33 screens on the copy).
+- 1.7.3 (2026-12-13): a text styled in parts is put back whole, its words and every style range (screens-walk.js textRanges); a revert on one is left by hand.
+- 1.7.2 (2026-12-13): the snapshot's shared plugin data namespace is `screens_repair`: Figma takes only letters, digits, _ and . there, and `screens-repair` threw on the first live dry run (the copy, three screens); the stand-in now enforces the rule.
+- 1.7.1 (2026-12-12): the review of d7574e73: every listed field but the reverts put back, seen or not; the snapshot on the root's shared plugin data, kept after a failed restore; the write held to the approved plan's hash (--approved); swaps read back by id; P7.
+- 1.7.0 (2026-12-12): the judge's own reset made on the screen, held to the judge's clone field for field; a snapshot of every listing, templates' too, kept in plugin data and restored on resume; the dry run is the same plan; --to-library moved to step 2; P1–P6.
+- 1.6.1 (2026-12-12): the shared walk and judge (tools/shared/screens-walk.js), never figma-screens-audit's scripts; without --findings it walks and judges itself, the audit's rows left to the audit.
+- 1.6.0 (2026-12-12): --to-library, the rebuild merged in: each placed instance swapped to that library's own component by its published key, then the same reset and report; a missing counterpart left, said; P13.
+- 1.5.1 (2026-12-12): the review's findings: fonts loaded before setProperties, a hand swap with changes under it reported, a failed restore stops the run, writes one screen a call (--screen, --file through figmaBatches); P12.
+- 1.5.0 (2026-12-12): revert and report (the user's ruling): every change no prop allows reverted and reported, real ones too; held to the audit's verdicts; shared FAITHFUL, reset, rounding and counter; P2, P4, P6–P9, P11.
+- 1.4.1 (2026-12-12): only the props that differ after the reset are set back, never an unchanged swap (figma-fact same-swap-value-resets, probed); P10.
+- 1.4.0 (2026-12-12): counts distinct changes first (component, layer, field, from → to), then instances; the run's rows carry their component and changes; P9.
+- 1.3.0 (2026-12-12): slot content no longer blocks a reset (figma-fact remove-overrides-keeps-slot-content probed live); each slot's layers read back with the look; P3 extended.
+- 1.2.0 (2026-12-12): the fourth review: entries by node id; texts styled apart refused, autoRename put back; typography bindings as lists; sizing after a resize; paints exact; nested props read back; listed bindings kept; P8.
+- 1.1.0 (2026-12-12): no prediction: each instance snapshotted, reset, and what moved set back from its snapshot; restore entry by entry; removed bindings held as null; P7 (the third review).
+- 1.0.1 (2026-12-12): review fixes: bindings set back as bindings, a snapshot of every listed field restored on a miss, targets from findings judged again live, skipInvisibleInstanceChildren off while it runs, fonts loaded before a text style; P6.
+- 1.0.0 (2026-12-12): first version. Resets the screens audit's stale overrides at the owning instance, props and real changes set again and read back, else restored; from the audit's findings; dry run first. P1–P5.

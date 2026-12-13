@@ -49,7 +49,7 @@ node tools/component-contract/eval.mjs --project <label> --make-held-out <n> [--
 node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> --keep-unchanged --panel --held-out
 # the screens leg: each stored screen remade from clean library instances in a copy of the screens file, read back by id
 # and compared part by part (rows in round-trip/screens.json). A project's library is never drawn into; its screens file
-# only with --in-place (the figma-screens-rebuild skill's ask), a version saved first; any other file it registers never
+# only with --in-place, a version saved first. It is the round trip's measuring tool, never a skill: moving screens to another library is figma-screens-repair's `--to-library`, in place; any other file it registers never
 # (to-figma screenTargetRefusal, asked by both commands). --reference reads the stored screens at a git revision (one
 # taken before a library swap). A screen's template the screens file holds is placed from the main its snapshot
 # recorded; everything else comes from the source library by published name. What the clean drawing carries and what it

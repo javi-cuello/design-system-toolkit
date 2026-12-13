@@ -777,20 +777,21 @@ In what was composed, it raises:
 | `detached` | A non-root frame named like a component placed in the frame, or one in `componentNames`. Also any frame Figma marks detached (`detachedInfo`). |
 | `local` | With `opts.sources` given: a placed instance's main, a bound variable or a text style that is the file's own (`remote` false). |
 | `foreign` | With `opts.sources` given: one from a library whose published keys `sources` does not hold (`components`, `variables`, `styles`, each a Set). |
-| `override` | With `opts.overrides` given (`tools/shared/overrides.mjs`, carried in by the caller): a change no prop sets inside a placed library instance, one per layer. It names the layer's path inside the instance (`layer`) and Figma's override fields (`fields`). |
+| `override` | With `opts.overrides` and `opts.verdicts` given: a change no prop sets inside a placed library instance, one per layer, as Figma's own reset judged it. It names the layer's path inside the instance (`layer`), Figma's override fields (`fields`) and each field's value after the reset and on the screen (`values`). |
 
 A `detached` finding's `by` says which test caught it (`figma` or `name`). Its `root` is set when the root itself is the detached copy, typically a screen detached from a template.
 
-**What a screen may set inside a library instance** is one table, `SCREEN_SETS` in `tools/shared/overrides.mjs`, read two ways. The walk reads its Figma override fields through that module's `handFields(fields, atRoot, refs)`. The screens draw (`tools/component-contract/to-figma.mjs` `screenContract`) reads its contract fields, drawing those and listing the rest as hand overrides.
+**What a screen may set inside a library instance** is one table, `SCREEN_SETS` in `tools/shared/overrides.mjs`, read two ways. The walk reads its Figma override fields through that module's `screenSets(field, atRoot, refs)`. The screens draw (`tools/component-contract/to-figma.mjs` `screenContract`) reads its contract fields, drawing those and listing the rest as hand overrides.
 
 - On the placed instance itself: its props, name, visibility, size, place, constraints, rotation and modes.
 - On a layer inside it: a nested instance's props, a name and modes. Visibility, words and a nested swap count only where the layer's `componentPropertyReferences` names a prop for that field (`visible`, `characters`, `mainComponent`). The draw refuses words no text prop drives too, reading the drawn layer's reference (`byRef`).
-- Any other field Figma lists in the instance's `overrides` is an `override`: a fill, stroke or effect, a radius, a size or padding inside it.
-- Not how anything looks, so never one (`NOT_LOOKS`, which the Figma oracle ignores too): plugin data, a lock, export settings, prototype links, notes, layout grids.
-- `boundVariables` follows the field it binds, named instead: a fill's, a size's. Listed alone, it is not judged.
+- Not how anything looks, so never one (`NOT_LOOKS`, which the Figma oracle ignores too): plugin data, a lock, export settings, prototype links, notes, grids. A picture placed where the component has none is the screen's content.
+- Every other listed field is judged by Figma's own reset, never modelled (`opts.verdicts`, from `judgeScreen` in tools/shared/screens-walk.js). The screen is cloned onto a throwaway page and each placed or slot-placed instance in the clone is reset. Then the props that differ are set back and each listed field compared. Different is an `override`, equal is stale, unreadable is `override-unread`. A nested instance whose component differs after the reset is a swap by hand (`mainComponent`).
+- An instance a slot holds lists its own changes, which the placed instance's list leaves out: both are read.
+- Stale fields are told on their placed instance (`stale`, its id the instance to reset). A reset keeps slot content (figma-fact:remove-overrides-keeps-slot-content, probed).
+- Without verdicts, no override is told.
 - A layer's host is the outermost library instance above it, short of a slot. A slot's content is the screen's own; an instance placed in a slot is a host of its own.
 - An instance whose set's name is hidden from publishing (`hiddenFromPublishing`: a part starting `.` or `_`) is the file's own template, never a host.
-- A nested instance swapped by hand is in no instance's `overrides` (figma-fact:nested-variant-not-in-overrides). So each shown nested instance is held to its counterpart in the main, by set. A variant switched is a prop's.
 - The caller turns `skipInvisibleInstanceChildren` off for the walk, so a layer hidden by hand is read; figma-screens-audit does.
 
 **What it returns besides findings.**

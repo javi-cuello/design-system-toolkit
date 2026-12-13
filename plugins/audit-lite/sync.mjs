@@ -143,7 +143,11 @@ ${gatherCode(live[0], snapshotSrc)}
 }`;
 
 // The full audit's discovery and probes (figma-components-audit scripts/probes.js), its factory by source.
-const probes = `const FCA_FACTORY = ${globalThis.__FCA_PROBES_FACTORY.toString()};`;
+// (its prop-field map from its one owner, tools/shared/overrides.mjs, never the probes' own copy for a paste)
+const { PROP_FIELD } = await import(path.join(ROOT, 'tools/shared/overrides.mjs'));
+const factory = globalThis.__FCA_PROBES_FACTORY.toString();
+if (!/FCA\.PROP_FIELD = \{[^}]*\};/.test(factory)) throw new Error('sync: FCA.PROP_FIELD not found in the probes');
+const probes = `const FCA_FACTORY = ${factory.replace(/FCA\.PROP_FIELD = \{[^}]*\};/, () => 'FCA.PROP_FIELD = ' + JSON.stringify(PROP_FIELD) + ';')};`;
 
 // The screens stage (figma-screens-audit scripts/screens.js), the body of a function of the probes, as the list names it;
 // and how the chat judges its rows, the skill's own section, carried into the report where the stage ran.
@@ -159,12 +163,17 @@ LITE.screensJudge = judging[1].trim();
 const OVERRIDES_FILE = 'tools/shared/overrides.mjs';
 const { inlined } = await import(path.join(ROOT, OVERRIDES_FILE));
 const overrides = inlined(read(OVERRIDES_FILE), 'OVERRIDES');
-const screens = `/** The screens audit's stage, unchanged: its parts over the probes (pages, hasScreens, walk, candidatesOf, run). */
+// the shared screens walk and its judge (tools/shared/screens-walk.js), which the stage runs over, as W
+const WALK_FILE = 'tools/shared/screens-walk.js';
+const screens = `/** The screens audit's stage, unchanged, over the shared walk: its parts and the walk's (pages, hasScreens, walk, candidatesOf, run). */
 function screensAudit(/** @type {any} */ FCA) {
+const W = (function (/** @type {any} */ FCA) {
+${read(WALK_FILE)}
+})(FCA);
 ${screensSrc}
 }`;
 
-const block = `/* audit-lite generated start — written by plugins/audit-lite/sync.mjs from ${SCANNER}, ${FOUNDATIONS}/foundations.js, ${REGISTRY_FILE}, tools/figma-audit/stages.mjs, ${LIBRARY_FILE}, ${OWNS_FILE}, ${live[0].gather.script}, skills/figma-components-audit/scripts/probes.js, ${screensStage.gather.script}, ${OVERRIDES_FILE}, ${SCREENS_SKILL}, ${REFERENCES}/conventions-universal.md, tools/snapshot/projects.cjs, tools/figma-audit/judge-rules.mjs, skills/figma-context-capture/assets/context-template.md, standards/audit-settings.json, standards/naming-preferences.json, instructions.md, report.html, and the audit dashboard's words and tokens (tools/docs-site/src/dashboard, stock-ui); never edit by hand */
+const block = `/* audit-lite generated start — written by plugins/audit-lite/sync.mjs from ${SCANNER}, ${FOUNDATIONS}/foundations.js, ${REGISTRY_FILE}, tools/figma-audit/stages.mjs, ${LIBRARY_FILE}, ${OWNS_FILE}, ${live[0].gather.script}, skills/figma-components-audit/scripts/probes.js, ${screensStage.gather.script}, ${WALK_FILE}, ${OVERRIDES_FILE}, ${SCREENS_SKILL}, ${REFERENCES}/conventions-universal.md, tools/snapshot/projects.cjs, tools/figma-audit/judge-rules.mjs, skills/figma-context-capture/assets/context-template.md, standards/audit-settings.json, standards/naming-preferences.json, instructions.md, report.html, and the audit dashboard's words and tokens (tools/docs-site/src/dashboard, stock-ui); never edit by hand */
 const LITE = ${JSON.stringify(LITE)};
 const KBLOCKS = ${JSON.stringify(KBLOCKS)};
 ${readers}

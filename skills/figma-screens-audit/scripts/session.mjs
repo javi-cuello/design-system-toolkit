@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // figma-screens-audit — scripts/session.mjs
 // The screens audit run from a session: prints one script for the Figma bridge's execute tool (figma_execute), the
-// probes (figma-components-audit scripts/probes.js), what a screen may set inside a placed component
-// (tools/shared/overrides.mjs) and this skill's screens.js, unchanged, as Audit lite embeds them.
+// shared prelude (tools/shared/screens-session.mjs: the probes, OVERRIDES and the shared screens walk) and this skill's
+// screens.js, unchanged, as Audit lite embeds them.
 // The session passes the printed script to the tool and judges what it returns (SKILL.md, *Judging screen rows*).
 //
-//   node skills/figma-screens-audit/scripts/session.mjs [--exempt "Cover,Archive"] [--selection] [--library <fileKey>]…
+//   node skills/figma-screens-audit/scripts/session.mjs [--exempt "Cover,Archive"] [--selection] [--library <fileKey>]… [--go]
+//   … --file <fileKey>   every screen one call each through the file's service (figmaBatches), each part's result kept in
+//                        the temp folder as it lands, then one call for the missing libraries; the parts merged into
+//                        what one call over the file returns, printed as JSON. A whole file's override check passes
+//                        the bridge's two-minute budget only this way.
 //
 //   --exempt     page names the walk leaves out: the project's exemptPages, from its context document; without it,
 //                the house default (standards/audit-settings.json), as Audit lite uses with no document
@@ -15,64 +19,104 @@
 //                components, sets, text styles and variables read over REST, so a part from any other library is
 //                named (screen-foreign). Without one, only the parts that are the file's own (screen-local). Published
 //                variables are refused on a plan without them: said, and only variables go unjudged then.
+//   --go         the person's go for this file: the override check runs, judged by Figma's own reset on a throwaway
+//                clone of each screen (a page it removes, and sweeps if a run stopped). Without it, the check does not
+//                run and the result says so.
 //
 // The script returns { audited, screens, names, pages, failed, scope }: audited is one entry per screen with
 // candidates, in the audit's shape ({ set, id, page, candidates }); scope says whether a selection scoped it.
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { inlined } from '../../../tools/shared/overrides.mjs';
+import { houseExempt, publishedKeys, libraryToken, screensPrelude } from '../../../tools/shared/screens-session.mjs';
+import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, '../../..');
 
-// the house's exempt pages, the one list Audit lite also falls back to
-export const houseExempt = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'standards/audit-settings.json'), 'utf8'))['audit-defaults'].pages.exemptPages;
-
-/* A source library's published keys over REST: { components, variables, styles, unread: [{ kind, why }] }. */
-export async function publishedKeys(fileKeys, { token, fetch: send = globalThis.fetch } = {}) {
-  const out = { components: [], variables: [], styles: [], unread: [] };
-  const get = async (u) => { const r = await send(`https://api.figma.com/v1/${u}`, { headers: { 'X-Figma-Token': token } }); if (!r.ok) throw new Error(`${r.status}`); return (await r.json()).meta || {}; };
-  for (const k of fileKeys) {
-    const read = async (kind, u, list) => { try { out[kind].push(...list(await get(u)).map((x) => x.key)); } catch (e) { out.unread.push({ kind, why: `${k} ${u.split('/').pop()} (${e.message})` }); } };
-    await read('components', `files/${k}/components`, (m) => m.components || []);
-    await read('components', `files/${k}/component_sets`, (m) => m.component_sets || []);
-    await read('styles', `files/${k}/styles`, (m) => m.styles || []);
-    await read('variables', `files/${k}/variables/published`, (m) => Object.values(m.variables || {}));
-  }
-  return out;
-}
-
-export function sessionScript({ exempt = houseExempt(), selection = false, sources = null } = {}) {
-  createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/scripts/probes.js'));
-  const factory = globalThis.__FCA_PROBES_FACTORY;
-  if (typeof factory !== 'function') throw new Error('probes.js did not register its factory');
-  const screens = fs.readFileSync(path.join(HERE, 'screens.js'), 'utf8');
-  const OVERRIDES_FILE = path.join(ROOT, 'tools/shared/overrides.mjs');
+// (`source`, screens.js and the prelude read once by a run of many calls, so a file edited mid-run never mixes versions)
+export const auditSource = () => ({ prelude: screensPrelude(), screens: fs.readFileSync(path.join(HERE, 'screens.js'), 'utf8') });
+export function sessionScript({ exempt = houseExempt(), selection = false, sources = null, go = false, only = null, source = auditSource() } = {}) {
   return [
-    `const FCA = (${factory.toString()})();`,
-    inlined(fs.readFileSync(OVERRIDES_FILE, 'utf8'), 'OVERRIDES'),
-    `const S = (function (FCA) {\n${screens}\n})(FCA);`,
+    ...source.prelude,
+    `const S = (function (FCA, W) {\n${source.screens}\n})(FCA, W);`,
     `const exempt = ${JSON.stringify(exempt)};`,
     // a selection the walk does not reach (a library's frame, an exempt page) scopes nothing, and says so
-    selection
+    // (a part of a run made one screen a call names its screens by id)
+    only ? `const sel = null, only = ${JSON.stringify(only)};`
+      : selection
       ? 'const sel = await S.selected(figma.currentPage.selection, exempt);\nconst only = sel.screens.map((s) => s.id);'
       : 'const sel = null, only = [];',
-    `const out = await S.run(exempt, only, ${JSON.stringify(sources)});`,
-    "return Object.assign(out, { scope: only.length ? { screens: sel.screens.map((s) => s.name), dropped: sel.dropped } : { whole: true, dropped: sel ? sel.dropped : [] } });",
+    `const out = await S.run(exempt, only, ${JSON.stringify(sources)}, ${go ? 'true' : 'false'}, ${only ? 'true' : 'false'});`,
+    // (a part names no selection: the merge says the whole file)
+    "return Object.assign(out, { scope: sel && only.length ? { screens: sel.screens.map((s) => s.name), dropped: sel.dropped } : { whole: true, dropped: sel ? sel.dropped : [] } });",
   ].join('\n');
+}
+
+// a script that lists the screens the walk reads, by id, and one for the missing libraries over the whole file
+function prelude(source = auditSource()) { return [...source.prelude, `const S = (function (FCA, W) {\n${source.screens}\n})(FCA, W);`]; }
+export function listScript({ exempt = houseExempt(), source } = {}) {
+  return [...prelude(source), `const ids = []; for (const page of await W.pages(${JSON.stringify(exempt)})) for (const s of FCA.screensIn(page.children)) ids.push(s.id);`, 'return ids;'].join('\n');
+}
+export function librariesScript({ exempt = houseExempt(), sources = null, foreign = {}, source } = {}) {
+  return [...prelude(source), `return await S.libraries(${JSON.stringify(exempt)}, ${JSON.stringify(sources)}, ${JSON.stringify(foreign)});`].join('\n');
+}
+
+/* The parts of a run made one screen a call, merged into what one call over the file returns: entries and names in
+   order, pages by id, failures, the distinct changes and stale touches by key (OVERRIDES.mergeDistinct), the override
+   check's sweep and stop, and the foreign components by name, summed (the libraries call's input). */
+export function mergeParts(parts) {
+  const ok = parts.filter(Boolean), pageIds = new Set(), foreign = {};
+  for (const p of ok) { for (const id of p.pageIds || []) pageIds.add(id); for (const [k, n] of Object.entries(p.foreign || {})) foreign[k] = (foreign[k] || 0) + n; }
+  const total = (xs) => xs.reduce((n, x) => n + x.instances, 0);
+  const changes = OVERRIDES.mergeDistinct(ok.map((p) => (p.distinct && p.distinct.changes) || [])), stale = OVERRIDES.mergeDistinct(ok.map((p) => (p.distinct && p.distinct.stale) || []));
+  const stopped = ok.find((p) => p.overrides && p.overrides.stopped);
+  const notRun = ok.find((p) => p.overrides && p.overrides.notRun);
+  return {
+    audited: ok.flatMap((p) => p.audited || []), screens: ok.reduce((n, p) => n + (p.screens || 0), 0), names: ok.flatMap((p) => p.names || []), pages: pageIds.size,
+    failed: ok.flatMap((p) => p.failed || []),
+    distinct: { changes, stale, counts: { changes: changes.length, changeInstances: total(changes), stale: stale.length, staleInstances: total(stale) } },
+    overrides: stopped ? { stopped: stopped.overrides.stopped } : notRun ? notRun.overrides : { judged: true, swept: ok.reduce((n, p) => n + ((p.overrides && p.overrides.swept) || 0), 0) },
+    scope: { whole: true, dropped: [] }, foreign,
+  };
+}
+
+/* The audit as one call per screen through the file's service (services.mjs figmaBatches: each part kept in `state` as
+   it lands, a run taken up where it stopped), then one call for the missing libraries. `exec` is any bridge call. */
+export async function auditBatches({ svc, fileKey, state, exempt = houseExempt(), sources = null, go = false, exec, say = (m) => console.error(m) }) {
+  const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
+  const run = exec || figmaExec, source = auditSource();
+  const ids = await run(svc, fileKey, listScript({ exempt, source }), 60000);
+  // (the parts kept beside the state once all are in, until the libraries call is done: figmaBatches removes its own
+  // state at its end, and a failed last call would otherwise judge every screen again)
+  const kept = state + '.parts.json', sig = JSON.stringify([fileKey, ids, exempt, sources, go, sessionScript({ exempt, sources, go, only: ['*'], source })]);
+  let parts = null;
+  try { const k = JSON.parse(fs.readFileSync(kept, 'utf8')); if (k.sig === sig) { parts = k.parts; say(`the parts of an earlier run, all in, taken up (${kept})`); } } catch { /* none kept */ }
+  if (!parts) {
+    // (a part whose clone check stops the run stops it there, as one call over the file would)
+    const stopping = async (...a) => { const r = await run(...a); if (r && r.overrides && r.overrides.stopped) throw Object.assign(new Error(r.overrides.stopped), { stopped: r }); return r; };
+    try { parts = await figmaBatches(svc, fileKey, { items: ids, size: 1, state, per: 100000, exec: stopping, say, code: (batch) => sessionScript({ exempt, sources, go, only: batch, source }) }); }
+    catch (e) { const st = e.cause && e.cause.stopped; if (!st) throw e; let done = []; try { done = JSON.parse(fs.readFileSync(state, 'utf8')).results || []; } catch { done = []; } return mergeParts([...done, st]); }
+    fs.writeFileSync(kept, JSON.stringify({ sig, parts }));
+  }
+  const merged = mergeParts(parts);
+  const lib = await run(svc, fileKey, librariesScript({ exempt, sources, foreign: merged.foreign, source }), 100000);
+  if (lib.entry) merged.audited.push(lib.entry);
+  merged.libraries = lib.libraries;
+  fs.rmSync(kept, { force: true });
+  return merged;
 }
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const args = process.argv.slice(2);
   const fail = (why) => { console.error(why); process.exit(2); };
   /** @type {string|undefined} */ let value;
-  let selection = false, given = false;
+  let selection = false, given = false, go = false, fileKey = null;
   const libraries = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--selection') { selection = true; continue; }
+    if (a === '--go') { go = true; continue; }
+    if (a === '--file') { fileKey = args[++i]; if (!fileKey || fileKey.startsWith('--')) fail('--file needs the file key'); continue; }
     if (a === '--library') { const k = args[++i]; if (!k || k.startsWith('--')) fail('--library needs a file key'); libraries.push(k); continue; }
     if (a === '--exempt' || a.startsWith('--exempt=')) {
       if (given) fail('--exempt is given once');
@@ -87,13 +131,20 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   const exempt = given ? String(value).split(',').map((s) => s.trim()).filter(Boolean) : houseExempt();
   let sources = null;
   if (libraries.length) {
-    const token = createRequire(import.meta.url)(path.join(ROOT, 'tools/snapshot/version.cjs')).tokenFor(null, null);
-    if (!token) fail('--library reads the library over REST, and this machine has no Figma token: bin/set-key figma');
+    const token = libraryToken(libraries, fail);
     const got = await publishedKeys(libraries, { token });
     // (what could not be read is left unjudged, said: an empty list would name every part foreign)
-    for (const u of got.unread) console.error(`not read, so its kind is not judged: ${u.why}`);
+    // (Figma's REST endpoint for published variables answers 403 on any plan below Enterprise, whatever the token: the
+    // variables are judged in the file instead, from the libraries available to it; any other 403 is the token's access)
+    for (const u of got.unread) console.error(`not read, so its kind is not judged: ${u.why}${!/\(403\)/.test(u.why) ? '' : u.kind === 'variables' ? ' — the REST published-variables endpoint needs an Enterprise plan; the run judges variables from the libraries available in the file instead' : ' — the token has no access to that file: give one that can read it (its project\'s figmaToken in snapshot.config.json, or bin/set-key figma)'}`);
     sources = {};
     for (const k of ['components', 'variables', 'styles']) if (!got.unread.some((u) => u.kind === k)) sources[k] = got[k];
   }
-  process.stdout.write(sessionScript({ exempt, selection, sources }) + '\n');
+  if (fileKey) {
+    if (selection) fail('--file runs every screen of the file: --selection is a single call\'s');
+    const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');
+    let got; try { got = await serviceForScreens(fileKey); } catch (e) { fail(e.message); }
+    const state = path.join((await import('node:os')).tmpdir(), `screens-audit-${fileKey}${go ? '-go' : ''}.json`);
+    try { process.stdout.write(JSON.stringify(await auditBatches({ svc: got.svc, fileKey, state, exempt, sources, go }), null, 1) + '\n'); } finally { await got.stop(); }
+  } else process.stdout.write(sessionScript({ exempt, selection, sources, go }) + '\n');
 }

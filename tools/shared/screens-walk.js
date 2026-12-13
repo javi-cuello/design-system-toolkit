@@ -1,0 +1,431 @@
+// tools/shared/screens-walk.js
+// The screens of a product file as both the screens audit (figma-screens-audit) and the repair (figma-screens-repair)
+// read them: which pages hold screens, a selection's screens, every screen walked by the composed-frame walk
+// (figma-components-audit's FCA.composedFrame, handed in as FCA), each screen's placed instances, and Figma's own reset
+// on a throwaway clone as the judge of its overrides. The body of a function of FCA, with figma and OVERRIDES
+// (tools/shared/overrides.mjs) in scope; it returns its parts. Never a skill's own: both call it (toolkit-standard §D 2).
+//
+//   pages(exempt)    the pages that hold screens: none in a library (a file with a component page: its other pages
+//                    are its cover and docs), else every page but those `exempt` names (the project's exemptPages)
+//   hasScreens(ex)   whether any such page holds a screen (the stage's `screens` fact), stopping at the first
+//   covered(sel)     the screens a selection covers, as nodes: a selected screen, the screen a selected layer sits in,
+//                    every screen in a selected section
+//   selected(sel, exempt) of those, the ones this audit walks: { screens: [{ id, name }], dropped: [names on a page
+//                    it does not read] }; none in a library, so a selected docs frame there scopes nothing
+//   instancesOf(s)   every instance on a screen and which it placed: { all, placed, placedBy, templates }
+//   wantOf(s), resetAs(root, want) what each instance holds, and Figma's reset made as the judge makes it, on a root
+//   judgeScreen(s, opts) Figma's own reset on a throwaway clone of the screen as the judge of its overrides: { verdicts }
+//   planOf(s, verdicts) the value each listed field must hold after a write of that reset: { entries, unread }
+//   readValue, setValue, read  the one reader and setter of a listed field, and its rounded value as compared
+//   sweep()          removes throwaway pages a stopped run left
+//   walk(exempt, only, sources, go) every screen on those pages (only those ids, when given), walked, what comes from outside
+//                    the source library judged against `sources` (its published keys, { components, variables, styles }
+//                    as arrays; none: only what is the file's own): { walked: [{ screen, id, page, pageId, result }], failed: [{ screen, id }] }
+
+// a component page holds a component or set at its top, or in a section there; one made inside a screen does not count
+const holdsComponents = (nodes) => nodes.some((c) => c.type === "COMPONENT" || c.type === "COMPONENT_SET" || (c.type === "SECTION" && holdsComponents(c.children || [])));
+
+async function pages(exempt) {
+  await figma.loadAllPagesAsync();
+  const all = figma.root.children;
+  if (all.some((p) => holdsComponents(p.children))) return [];
+  return all.filter((p) => !(exempt || []).includes(p.name));
+}
+
+async function hasScreens(exempt) {
+  return (await pages(exempt)).some((p) => FCA.screensIn(p.children).length > 0);
+}
+
+// A selection lives on one page, so selecting everything on a page scopes the run to that page.
+// the node at a screen's level above a selected one: itself when its parent is a page or a section
+const atScreenLevel = (n) => { let up = n; while (up && up.parent && up.parent.type !== "PAGE" && up.parent.type !== "SECTION") up = up.parent; return up; };
+
+function covered(selection) {
+  const out = new Map();
+  for (const n of selection || []) for (const s of FCA.screensIn([atScreenLevel(n)].filter(Boolean))) out.set(s.id, s);
+  return [...out.values()];
+}
+
+// only what walk() reaches counts: a screen on a page the project exempts, or a hidden frame or section selected, is
+// named as dropped; a library has no screens, so there nothing is either
+async function selected(selection, exempt) {
+  const want = covered(selection);
+  // a hidden screen or section, selected or above a selected layer, is named; a hidden layer inside a visible screen is that screen's
+  const hidden = [...new Set((selection || []).map(atScreenLevel).filter((u) => u && u.visible === false && /^(FRAME|INSTANCE|SECTION)$/.test(u.type)).map((u) => u.name))];
+  if (!want.length && !hidden.length) return { screens: [], dropped: [] };
+  if (!(await pages([])).length) return { screens: [], dropped: [] };
+  const read = await pages(exempt);
+  const walkable = new Set();
+  for (const p of read) for (const s of FCA.screensIn(p.children)) walkable.add(s.id);
+  return { screens: want.filter((s) => walkable.has(s.id)).map((s) => ({ id: s.id, name: s.name })), dropped: want.filter((s) => !walkable.has(s.id)).map((s) => s.name).concat(hidden) };
+}
+
+// Each screen walked on its own: one that cannot be read (its node gone mid-run, a main that will not load) is named
+// in `failed`, and the rest still walked. skipInvisibleInstanceChildren is off for the walk and put back after, as the
+// snapshot walk does (Audit lite's components stage leaves it on): with it on, a main's hidden nested layers go unread,
+// a slot's default would read as the designer's own, and a layer hidden by hand would go untold. What a screen may set
+// inside a placed component is OVERRIDES (tools/shared/overrides.mjs), carried in beside this script.
+// With `go` (the person's go for this file: the judge writes a throwaway clone), each screen's overrides are judged by
+// Figma's own reset first (judgeScreen), the first screen checked that its clone lists what it does; without it, the
+// override check does not run and the run says so.
+async function walk(exempt, only, sources, go) {
+  const walked = [], failed = [], ownOf = new Map(), mainCache = new Map(), lookups = new Map(), keep = only && only.length ? new Set(only) : null;
+  const sets = {};
+  for (const k of ["components", "variables", "styles"]) if (sources && Array.isArray(sources[k])) sets[k] = new Set(sources[k]);
+  const k = "skipInvisibleInstanceChildren", was = figma[k];
+  figma[k] = false;
+  let first = true, swept = 0;
+  try {
+    if (go) swept = await sweep();
+    for (const page of await pages(exempt))
+      for (const s of FCA.screensIn(page.children)) {
+        if (keep && !keep.has(s.id)) continue;
+        // read before the walk: a node removed mid-run throws on any read, its name included
+        const screen = s.name, id = s.id;
+        let verdicts, lost;
+        if (go) {
+          // (over the call's time, the walk stops before another clone: the screens left are said)
+          try { overTime(); } catch (e) { return { walked, failed, swept, stopped: "over its call's time: the walk stopped before " + screen + "; run the rest in another call" }; }
+          try { const j = await judgeScreen(s, { check: first }); verdicts = j.verdicts; if (j.dropped && j.dropped.length) lost = "the reset drops " + j.dropped.join(", ") + ", which the screen placed in a slot of a component nested in another"; }
+          // (a reset that would drop what the screen placed is a finding on the screen, as the repair leaves it, not a
+          // failure: the rest of the screen is still audited)
+          catch (e) { if (e && e.stop) return { walked, failed, swept, stopped: e.message }; verdicts = undefined; failed.push({ screen, id, why: "not judged: " + String((e && e.message) || e).slice(0, 120) }); }
+          first = false;
+        }
+        try { walked.push({ screen, id, page: page.name, pageId: page.id, ...(lost && { lost }), result: await FCA.composedFrame(s, undefined, { ownOf, mainCache, lookups, sources: sets, overrides: OVERRIDES, ...(verdicts && { verdicts }) }) }); }
+        catch (e) { failed.push({ screen, id, why: "not walked: " + String((e && e.message) || e).slice(0, 160) }); }
+      }
+  } finally { figma[k] = was; }
+  return { walked, failed, swept };
+}
+
+// The throwaway page the judge clones a screen onto, by its name: a run sweeps any left by one that stopped.
+const THROWAWAY = "Screens audit (throwaway, removed)";
+async function sweep() {
+  let n = 0;
+  for (const p of [...figma.root.children]) if (p.name === THROWAWAY) { try { p.remove(); n++; } catch (e) { /* said by the next sweep */ } }
+  return n;
+}
+
+// Every instance on a screen (the screen too where it is one), and which the screen placed (OVERRIDES.ownerOf: a
+// template never one): { all, placed, placedBy, templates }. The judge and the repair reset the placed ones.
+// (read once a screen until something resets it, kept by its id: the judge, the plan and the repair each asked again,
+// 13 s of one screen's 20 in the desktop app, 2026-12-13; every component read in one await, every parent from the
+// tree, never `parent` per level)
+const seen = new Map();
+const forget = (id) => (id ? seen.delete(id) : seen.clear());
+async function instancesOf(screen) {
+  if (seen.has(screen.id)) return seen.get(screen.id);
+  const T = treeOf(screen), all = [...T.byId.values()].filter((x) => x.type === "INSTANCE");
+  const mains = await Promise.all(all.map((o) => o.getMainComponentAsync().catch(() => null)));
+  const mainOf = new Map(all.map((o, k) => [o.id, mains[k]]));
+  const templates = new Set(all.filter((o) => OVERRIDES.isTemplateMain(mainOf.get(o.id))).map((o) => o.id));
+  const up = (x) => { if (x.id === screen.id) return null; const p = T.path.get(x.id); return p && p.length ? T.at(p.slice(0, -1)) : null; };
+  const placedBy = (o) => OVERRIDES.ownerOf(o, up, (x) => templates.has(x.id)) === o;
+  const r = { all, placed: all.filter(placedBy), placedBy, templates, mainOf, tree: T, up };
+  seen.set(screen.id, r);
+  return r;
+}
+
+// a layer's place under a root, as child indexes, and the layer at a place (a clone's ids differ from the screen's)
+const pathOf = (root, n) => { const p = []; for (let x = n; x && x.id !== root.id; x = x.parent) p.unshift(x.parent.children.findIndex((c) => c.id === x.id)); return p; };
+// A tree read once: every layer's id, its path (child indexes from the root) and the layer at each path, in one walk.
+// A layer's path read up through `parent.children` for each listed change instead, measured in the desktop app,
+// 2026-12-13: the judge's check and verdicts took 17 and 27 s of one screen, 2.7 to 10 s a screen once read through
+// this walk. A layer that no longer exists (a reset dropped it) is kept at its path, unread.
+function treeOf(root) {
+  const byId = new Map(), path = new Map(), byPath = new Map();
+  const go = (n, p) => { byPath.set(p.join(","), n); let id = null; try { id = n.id; } catch (e) { return; } byId.set(id, n); path.set(id, p); let kids = null; try { kids = n.children; } catch (e) { kids = null; } if (kids) for (let k = 0; k < kids.length; k++) go(kids[k], [...p, k]); };
+  go(root, []);
+  return { byId, path, at: (p) => (p ? byPath.get(p.join(",")) || null : null), rel: (x, n) => { const a = path.get(x.id), b = path.get(n.id); return a && b ? b.slice(a.length) : null; } };
+}
+const at = (root, p) => { let x = root; for (const i of p) { if (!x || !x.children || !x.children[i]) return null; x = x.children[i]; } return x; };
+// The one reader and setter of a listed field, for the judge, the repair's snapshot and its restore. A value is a copy
+// (JSON); a binding (OVERRIDES.BOUND + field) the variable's id, a list of ids for a text's typography, or null; a
+// node's own plugin data { key: value }; a text's words and style ranges (textRanges) by getStyledTextSegments. Mixed, or a field the node lacks,
+// throws.
+const BOUND = OVERRIDES.BOUND;
+function readValue(x, f) {
+  if (f.startsWith(BOUND)) {
+    const a = (x.boundVariables || {})[f.slice(BOUND.length)];
+    if (Array.isArray(a)) { const ids = a.map((v) => v && v.id).filter(Boolean); return ids.length ? ids : null; }
+    return a && a.id ? a.id : null;
+  }
+  if (f === "styledTextSegments") f = "textRanges";
+  if (f === "textRanges") { if (typeof x.getStyledTextSegments !== "function") throw new Error(f + " cannot be read"); return { characters: x.characters, ranges: x.getStyledTextSegments(OVERRIDES.TEXT_RANGES).map(({ characters, ...r }) => r) }; }
+  if (f === "pluginData") { const out = {}; for (const k of (x.getPluginDataKeys ? x.getPluginDataKeys() : [])) out[k] = x.getPluginData(k); return out; }
+  const v = x[f];
+  if (typeof v === "symbol") throw new Error(f + " is mixed");
+  if (v === undefined || typeof v === "function") throw new Error(f + " cannot be read");
+  return JSON.parse(JSON.stringify(v));
+}
+// a listed field's value as compared: rounded (OVERRIDES.rounded), or undefined where it cannot be read
+const read = (n, f) => { try { return OVERRIDES.rounded(readValue(n, f)); } catch (e) { return undefined; } };
+// a field set back: a binding with setBoundVariable, a text field after the layer's fonts and the value's own, a style
+// or prototype links with their async setters, a size by resize, plugin data key by key
+async function setValue(x, f, v) {
+  if (f.startsWith(BOUND)) {
+    const key = f.slice(BOUND.length), ids = Array.isArray(v) ? [...new Set(v)] : v ? [v] : [];
+    if (ids.length > 1) throw new Error(key + " is bound to more than one variable");
+    if (x.type === "TEXT") await loadFonts(x);
+    x.setBoundVariable(key, ids.length ? await figma.variables.getVariableByIdAsync(ids[0]) : null);
+    return;
+  }
+  if (f === "textRanges" || f === "styledTextSegments") { await setRanges(x, v); return; }
+  if (f === "pluginData") { for (const k of (x.getPluginDataKeys ? x.getPluginDataKeys() : [])) if (!(k in v)) x.setPluginData(k, ""); for (const [k, val] of Object.entries(v || {})) x.setPluginData(k, val); return; }
+  if (OVERRIDES.TEXT_FIELDS.includes(f)) {
+    await loadFonts(x);
+    if (f === "fontName" && v) await figma.loadFontAsync(v);
+    if (f === "textStyleId") { const st = v ? await figma.getStyleByIdAsync(v) : null; if (st && st.fontName) await figma.loadFontAsync(st.fontName); await (typeof x.setTextStyleIdAsync === "function" ? x.setTextStyleIdAsync(v) : (x.textStyleId = v)); return; }
+  }
+  const asyncSetter = { fillStyleId: "setFillStyleIdAsync", strokeStyleId: "setStrokeStyleIdAsync", effectStyleId: "setEffectStyleIdAsync", gridStyleId: "setGridStyleIdAsync", reactions: "setReactionsAsync" }[f];
+  if (asyncSetter && typeof x[asyncSetter] === "function") { await x[asyncSetter](v); return; }
+  if (f === "width" || f === "height") { x.resize(f === "width" ? v : x.width, f === "height" ? v : x.height); return; }
+  x[f] = v;
+}
+// a text's words and style ranges set back as read (readValue "textRanges"): its fonts and each range's loaded, the
+// words set where they differ, then each range's fields where they differ from what the range holds now (a field set
+// to the value it already has would still detach the range's text style), the text style first, bindings last
+const cap = (f) => f[0].toUpperCase() + f.slice(1);
+// the fields a text range can bind to a variable (OVERRIDES.TEXT_BINDABLE, Figma's VariableBindableTextField)
+const TEXT_BINDABLE = OVERRIDES.TEXT_BINDABLE;
+async function setRanges(x, v) {
+  await loadFonts(x);
+  for (const r of v.ranges) if (r.fontName && typeof r.fontName === "object") await figma.loadFontAsync(r.fontName);
+  if (x.characters !== v.characters) x.characters = v.characters;
+  // (a range split otherwise on the canvas reads mixed: never the same, so set)
+  const same = (a, b) => typeof a !== "symbol" && typeof b !== "symbol" && JSON.stringify(OVERRIDES.rounded(a)) === JSON.stringify(OVERRIDES.rounded(b));
+  for (const r of v.ranges) if (r.textStyleId) { const st = await figma.getStyleByIdAsync(r.textStyleId); if (st && st.fontName) await figma.loadFontAsync(st.fontName); }
+  const now = (r, f) => { const g = x["getRange" + cap(f)]; return typeof g === "function" ? g.call(x, r.start, r.end) : undefined; };
+  for (const r of v.ranges) {
+    if ("textStyleId" in r && !same(now(r, "textStyleId"), r.textStyleId)) await x.setRangeTextStyleIdAsync(r.start, r.end, r.textStyleId);
+    for (const f of OVERRIDES.TEXT_RANGES) {
+      if (f === "textStyleId" || f === "fillStyleId" || f === "boundVariables" || !(f in r) || same(now(r, f), r[f])) continue;
+      const set = x["setRange" + cap(f)]; if (typeof set !== "function") throw new Error(x.name + ": a range's " + f + " cannot be set back");
+      set.call(x, r.start, r.end, r[f]);
+    }
+    if ("fillStyleId" in r && !same(now(r, "fillStyleId"), r.fillStyleId)) await x.setRangeFillStyleIdAsync(r.start, r.end, r.fillStyleId);
+    // (a range's bindings, each read by Figma's getRangeBoundVariable, one field at a time: every field a text range can
+    // bind, so one the snapshot lacks is cleared)
+    for (const k of TEXT_BINDABLE) {
+      const want = (r.boundVariables || {})[k];
+      let has = null; try { has = x.getRangeBoundVariable(r.start, r.end, k); } catch (e) { has = null; }
+      if (typeof has !== "symbol" && (want && want.id || null) === (has && has.id || null)) continue;
+      x.setRangeBoundVariable(r.start, r.end, k, want && want.id ? await figma.variables.getVariableByIdAsync(want.id) : null);
+    }
+  }
+}
+// every font under a node loaded (OVERRIDES.fontsUnder): Figma refuses setProperties and a text's words over an unloaded font
+// (each font once a run: with every font already loaded, nothing is awaited. Measured in the desktop app, 2026-12-13:
+// an await between a clone's edits took 26 and 44 s at single instances, the fonts themselves loading in 0 ms; with
+// those awaits gone the screen took 4.9 s, not over 115. Why the await costs so is not documented: Figma's docs and
+// blog say an edit can cascade layout through nested instances, not when that runs)
+const fontsLoaded = new Set();
+async function loadFonts(n) { for (const f of OVERRIDES.fontsUnder(n, figma.mixed)) { const k = f.family + "\u0000" + f.style; if (fontsLoaded.has(k)) continue; await figma.loadFontAsync(f); fontsLoaded.add(k); } }
+// an instance's props set back where they differ from what it holds now, its fonts loaded first: setting a swap
+// property to the component it already holds resets what its parent sets (figma-fact:same-swap-value-resets), so an
+// unchanged prop is never set. One rule for the judge, the repair and its restore.
+async function setPropsBack(c, want) {
+  const now = {}; for (const [k, v] of Object.entries(c.componentProperties || {})) now[k] = v.value;
+  const diff = {}; for (const [k, v] of Object.entries(want || {})) if (k in now && now[k] !== v) diff[k] = v;
+  if (Object.keys(diff).length) { await loadFonts(c); c.setProperties(diff); }
+}
+// What each instance on the screen holds before anything is written: its place, whether the screen placed it, its
+// component, whether a property swaps it, and its props. Beside them (`slotted`), every layer the screen put in a slot,
+// whatever its type: a reset above it can drop it, and a frame or a text there names no instance to be checked by.
+async function wantOf(screen) {
+  const { all, placedBy, mainOf, tree: T } = await instancesOf(screen), out = [];
+  for (const o of all) {
+    const m = mainOf.get(o.id) || null;
+    const props = {}; for (const [k, v] of Object.entries(o.componentProperties || {})) props[k] = v.value;
+    out.push({ id: o.id, name: o.name, p: o === screen ? [] : T.path.get(o.id), placed: placedBy(o), main: m, mainName: m ? m.name : null, propSwap: !!(o.componentPropertyReferences && o.componentPropertyReferences.mainComponent), props });
+  }
+  out.slotted = [];
+  for (const slot of screen.findAll((x) => x.type === "SLOT")) for (const c of slot.children || []) out.slotted.push({ id: c.id, name: c.name, p: T.path.get(c.id) });
+  return out;
+}
+// Figma's reset as the judge makes it, on `root` (the throwaway clone, or the screen itself for the repair): each
+// placed instance reset with removeOverrides, deepest first; then, top down, a swap a property made put back where its
+// component differs, and the props that differ set back. The one procedure for the judge and the repair. With
+// `skipDropped` (the judge's clone), a placed layer the reset dropped is skipped and returned, never set back.
+// The deadline the service gives a run (figma-audit server.mjs, globalThis.__toolkitDeadline), less 10 s to tidy up:
+// a judge or a reset past it stops, its clone removed, rather than run on in Figma after its caller gave up.
+const SPARE_MS = 10000;
+const overTime = () => { const d = globalThis.__toolkitDeadline; if (d && Date.now() > d - SPARE_MS) throw Object.assign(new Error("over its call's time"), { overTime: true }); };
+async function resetAs(root, want, opts) {
+  forget(root.id);
+  // (what each place held before the reset, by id: the clone's ids differ from the screen's, so the judge gives its
+  // own; on the screen itself, each layer's own id)
+  const idAt = (opts && opts.idAt) || ((w) => w.id);
+  for (const w of [...want].reverse()) { overTime(); if (!w.placed) continue; const c = at(root, w.p); if (c && c.type === "INSTANCE") OVERRIDES.resetOverridesOf(c); }
+  // (a layer the reset took away is known by identity, never by place, all three ways met live 2026-12-13: still
+  // listed but dead, gone from its slot, or replaced at its place by the slot's own default content. Read without an
+  // await: a dead layer throws on any read, and an await between edits was measured slow, above)
+  const alive = (c) => { try { return !!(c && c.id && !c.removed); } catch (e) { return false; } };
+  const sameAt = (w) => { let c = null; try { c = at(root, w.p); } catch (e) { return null; } try { return c && alive(c) && c.id === idAt(w) ? c : null; } catch (e) { return null; } };
+  // (a layer replaced under a nested instance whose component the reset gave back, a swap by hand undone: it lies under
+  // that swap, never dropped, and its props belong to the other component. The ancestor's component read only then)
+  const swapped = [], mainNow = new Map();
+  const ancestors = (w) => want.filter((a) => !a.placed && a.p.length < w.p.length && a.p.every((k, i) => w.p[i] === k)).sort((a, b) => b.p.length - a.p.length);
+  const underSwap = async (w) => {
+    for (const a of ancestors(w)) {
+      const c = sameAt(a); if (!c || c.type !== "INSTANCE") continue;
+      if (!mainNow.has(a.id)) { let m = null; try { m = await c.getMainComponentAsync(); } catch (e) { m = null; } mainNow.set(a.id, m); }
+      const m = mainNow.get(a.id);
+      if (m && a.main && m.id !== a.main.id) { if (!swapped.some((p) => p.join() === a.p.join())) swapped.push(a.p); return true; }
+    }
+    return false;
+  };
+  // (said as what it is: content in a slot, or a layer of a component the reset replaced with no swap above it)
+  const inSlot = (w) => (want.slotted || []).some((x) => x.id === w.id);
+  const lost = (w) => Object.assign(new Error("the reset drops " + (w.name || w.id) + (inSlot(w) ? ", content in a slot of a component nested in another" : ", a layer the reset replaced with no swap above it")), { lost: true });
+  const skip = !!(opts && opts.skipDropped), dropped = [];
+  const under = (w) => [...dropped.map((d) => d.p), ...swapped].some((p) => p.length <= w.p.length && p.every((k, i) => w.p[i] === k));
+  for (const w of want) {
+    overTime();
+    if (under(w)) continue;
+    const c = sameAt(w);
+    // (what the screen placed is its own, a swap above it or not: never under a swap, always a loss)
+    if (!c) { if (!w.placed && await underSwap(w)) continue; if (!skip) throw lost(w); dropped.push(w); continue; }
+    if (c.type !== "INSTANCE") continue;
+    try {
+      // (its component read only where a property swaps it: no await for any other instance)
+      if (w.propSwap && w.main) { const cm = await c.getMainComponentAsync(); if (cm && w.main.id !== cm.id) c.swapComponent(w.main); }
+      // (a nested instance swapped by hand: the reset gives back the component's own, which the screen's props do not fit
+      // — an Avatar's on a user-round icon, met live. Its props are skipped; the judge says the swap)
+      try { await setPropsBack(c, w.props); } catch (e) { if (!/Unable to find a variant/.test(String(e && e.message))) throw e; const cm = await c.getMainComponentAsync(); if (!w.main || !cm || cm.id === w.main.id) throw e; }
+    } catch (e) { throw new Error("could not be set back at " + (w.name || w.id) + " (" + String((e && e.message) || e).slice(0, 80) + ")"); }
+  }
+  // (every layer the screen put in a slot still held, a frame or a text as much as an instance)
+  // (the screen's own, under a swap or not: only one inside content already counted dropped is passed over)
+  const inDropped = (w) => dropped.some((d) => d.p.length <= w.p.length && d.p.every((k, i) => w.p[i] === k));
+  for (const w of want.slotted || []) {
+    if (inDropped(w) || sameAt(w)) continue;
+    if (!skip) throw lost(w);
+    dropped.push(w);
+  }
+  dropped.swapped = swapped;
+  return dropped;
+}
+// The fields that losing content can move: a size, a place, a sizing mode. Inside a placed component whose reset
+// dropped content, the clone's value of one is no judge of it.
+const MOVES = ["width", "height", "x", "y", "minWidth", "maxWidth", "minHeight", "maxHeight", "layoutSizingHorizontal", "layoutSizingVertical", "primaryAxisSizingMode", "counterAxisSizingMode", "layoutAlign", "layoutGrow", "relativeTransform"];
+
+// Figma's own reset as the only judge of a screen's overrides (the user, 2026-12-13): the screen cloned onto a
+// throwaway page and reset there as resetAs makes it; then every field any instance on the screen lists (templates'
+// lists too) compared with the clone's: equal is stale, different real, one Figma cannot read unread. A nested
+// instance whose component differs after the reset is a swap by hand (`mainComponent`). A clone that cannot be set
+// back is not judged, said. Content the reset drops (a slot's, in a component nested in another) is never judged:
+// each field inside it, and each size or place on the screen, is `dropped`. With `check`, the clone's lists are first held to the screen's: a clone that lists
+// otherwise would judge something else, so the run stops. The clone and the page are removed in a finally.
+// → { verdicts, dropped }: "<layer id>|<field>" to { verdict, now, truth, raw } (raw: the clone's value, unrounded,
+// for a write), and the names of the placed layers the reset dropped.
+async function judgeScreen(screen, opts) {
+  const check = !!(opts && opts.check), verdicts = new Map();
+  overTime();
+  let page = null, clone = null;
+  try {
+    const { all, placedBy } = await instancesOf(screen), want = (opts && opts.want) || await wantOf(screen);
+    page = figma.createPage(); page.name = THROWAWAY;
+    clone = screen.clone(); page.appendChild(clone);
+    // (the clone in the screen's mode context: each mode its ancestors set, nearest first, that it does not set itself)
+    const modes = {};
+    for (let x = screen; x && x.type !== "DOCUMENT"; x = x.parent) for (const [c, m] of Object.entries((x && x.explicitVariableModes) || {})) if (!(c in modes)) modes[c] = m;
+    for (const [c, m] of Object.entries(modes)) if (!((clone.explicitVariableModes || {})[c])) { const col = await figma.variables.getVariableCollectionByIdAsync(c); if (col) clone.setExplicitVariableModeForCollection(col, m); }
+    // (what an instance lists, by each layer's place below it: ids differ in a clone)
+    // (each layer found by id from one map per tree, never a search of an instance per listed change: on a screen of
+    // thousands of layers that search held Figma's main thread for minutes, met live 2026-12-13)
+    const S = treeOf(screen), wById = new Map(all.map((x) => [x.id, x]));
+    let C = treeOf(clone);
+    const sMap = S.byId, cMap = C.byId;
+    const sig = (x) => { const T = cMap.has(x.id) && !sMap.has(x.id) ? C : S, map = T.byId; let ovs = []; try { ovs = x.overrides || []; } catch (e) { ovs = []; } return ovs.map((o) => { const node = o.id === x.id ? x : map.get(o.id); return JSON.stringify(node ? T.rel(x, node) : null) + ":" + [...(o.overriddenFields || [])].sort().join(","); }).sort().join("|"); };
+    if (check) for (const w of want) {
+      overTime();
+      const o = wById.get(w.id), c = C.at(w.p);
+      if (!c || c.type !== "INSTANCE" || sig(o) !== sig(c)) throw Object.assign(new Error("the clone of " + screen.name + " lists other overrides than the screen at " + (w.name || w.id) + ": Figma's reset on a clone cannot judge this file; the run stops"), { stop: true });
+      // (and resolves every listed field to the screen's value before the reset: a clone in another context would judge
+      // another screen)
+      for (const ov of o.overrides || []) { const node = ov.id === o.id ? o : sMap.get(ov.id), twin = node ? C.at(S.path.get(node.id)) : null; for (const f of ov.overriddenFields || []) if (node && JSON.stringify(read(node, f)) !== JSON.stringify(twin ? read(twin, f) : undefined)) throw Object.assign(new Error("the clone of " + screen.name + " resolves " + (node.name || node.id) + " " + f + " otherwise than the screen: Figma's reset on a clone cannot judge it; the run stops"), { stop: true }); }
+    }
+    let dropped = [];
+    // (each place's layer before the reset, on the clone: what the reset kept is known by its id)
+    const before = (w) => { const n = C.at(w.p); try { return n ? n.id : null; } catch (e) { return null; } };
+    try { dropped = (await resetAs(clone, want, { skipDropped: true, idAt: before })) || []; } catch (e) { if (e && e.overTime) throw e; throw new Error("its clone " + e.message); }
+    C = treeOf(clone);
+    // (inside dropped content, or a size or place inside the outermost placed layer around it: not judged)
+    const prefix = (a, b) => a.length <= b.length && a.every((k, i) => b[i] === k);
+    // (and with any content dropped, no size or place anywhere on the screen: a frame shrinking moves what is around it,
+    // up through any template above)
+    const droppedAt = (p, f) => dropped.length > 0 && (MOVES.includes(f) || dropped.some((d) => prefix(d.p, p)));
+    // (first, each nested instance's component: none lists it; after the reset, with the props set back, another one is
+    // a swap by hand, read all in one await. What the screen lists under such a swap has no twin to judge it by: the
+    // swap is the change, and reverting it replaces all beneath, so those fields are `underSwap`, never unread)
+    // (never one under a swap the reset undid: its place holds the other component's layer, no swap of its own)
+    const undone = (dropped.swapped || []);
+    const nested = all.filter((o) => { const p = S.path.get(o.id) || []; return !placedBy(o) && !dropped.some((d) => prefix(d.p, p)) && !undone.some((sp) => sp.length < p.length && prefix(sp, p)); });
+    const pairs = await Promise.all(nested.map(async (o) => { const twin = C.at(S.path.get(o.id)); let om = null, tm = null; try { om = await o.getMainComponentAsync(); tm = twin && twin.type === "INSTANCE" ? await twin.getMainComponentAsync() : null; } catch (e) { /* not judged */ } return { o, om, tm }; }));
+    const swaps = [];
+    // (a swap inside another swap is under the outer one: reverting the outer replaces it, never a swap of its own)
+    const found = pairs.filter(({ om, tm }) => om && tm && om.id !== tm.id).map((x) => ({ ...x, p: S.path.get(x.o.id) || [] }));
+    for (const { o, om, tm, p } of found) {
+      if (found.some((f) => f.p.length < p.length && prefix(f.p, p))) continue;
+      verdicts.set(o.id + "|mainComponent", { verdict: "real", now: om.name, truth: tm.name, nowId: om.id, truthId: tm.id }); swaps.push(p);
+    }
+    const underSwap = (p) => swaps.some((sp) => sp && sp.length < p.length && prefix(sp, p));
+    for (const o of all) {
+      overTime();
+      let ovs = []; try { ovs = o.overrides || []; } catch (e) { ovs = []; }
+      for (const ov of ovs) {
+        const node = ov.id === o.id ? o : sMap.get(ov.id);
+        if (!node) continue;
+        const p = S.path.get(node.id) || pathOf(screen, node);
+        const twin = C.at(p);
+        for (const f of ov.overriddenFields || []) {
+          const key = node.id + "|" + f;
+          if (verdicts.has(key)) continue;
+          const a = read(node, f);
+          if (droppedAt(p, f)) { verdicts.set(key, { verdict: "dropped", now: a }); continue; }
+          if (underSwap(p)) { verdicts.set(key, { verdict: "underSwap", now: a }); continue; }
+          const b = twin ? read(twin, f) : undefined;
+          let raw; if (b !== undefined) { try { raw = readValue(twin, f); } catch (e) { raw = undefined; } }
+          // (a number a variable can bind: the clone's binding too, so a value set alone is known not to lose one)
+          let truthBound; if (b !== undefined && OVERRIDES.BINDABLE.includes(f)) { try { truthBound = readValue(twin, OVERRIDES.BOUND + f); } catch (e) { truthBound = undefined; } }
+          verdicts.set(key, a === undefined || b === undefined ? { verdict: "unread", now: a, truth: b } : { verdict: JSON.stringify(a) === JSON.stringify(b) ? "stale" : "real", now: a, truth: b, raw, ...(truthBound !== undefined && { truthBound }) });
+        }
+      }
+    }
+    return { verdicts, dropped: dropped.map((w) => w.name || w.id), droppedPaths: dropped.map((w) => w.p) };
+  } finally {
+    try { if (clone && !clone.removed) clone.remove(); } catch (e) { /* the page goes below */ }
+    try { if (page && !page.removed) page.remove(); } catch (e) { /* swept by the next run */ }
+  }
+}
+
+// What a write of the judge's reset leaves on the screen, field by field, from its verdicts: each listed field's class
+// (OVERRIDES.classOf; a layer no placed instance owns is the file's own, and a picture is the screen's content) and the
+// value it must hold after the write: the clone's where the class is judged (a visible revert, or a stale touch), else
+// the screen's own, whatever it sets (every field nothing reverts is put back). The repair's dry run and its read back
+// both come from this. → { entries: [{ id, field, cls, verdict, now, expected, owner }], unread: [keys] }.
+async function planOf(screen, verdicts) {
+  const { all, templates, tree, up } = await instancesOf(screen), byId = tree.byId;
+  const entries = [], unread = [], dropped = [], underSwap = [];
+  for (const [key, v] of verdicts) {
+    const cut = key.lastIndexOf("|"), id = key.slice(0, cut), field = key.slice(cut + 1), node = byId.get(id);
+    if (!node) continue;
+    if (v.verdict === "unread") { unread.push(key); continue; }
+    if (v.verdict === "dropped") { dropped.push(key); continue; }
+    if (v.verdict === "underSwap") { underSwap.push({ id, field }); continue; }
+    const owner = OVERRIDES.ownerOf(node, up, (x) => templates.has(x.id));
+    let refs = null; try { refs = node.componentPropertyReferences || null; } catch (e) { refs = null; }
+    let cls = field === "mainComponent" ? "judged" : !owner ? "own" : OVERRIDES.classOf(field, owner === node, refs);
+    // (a binding listed beside the screen's own fields is the screen's when every key that moved is one of them)
+    if (field === "boundVariables" && owner) { const a = v.now || {}, b = v.truth || {}, moved = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])); if (moved.length && moved.every((k) => OVERRIDES.classOf(k, owner === node, refs) === "own")) cls = "own"; }
+    const fv = verdicts.get(id + "|fills");
+    if (cls === "judged" && OVERRIDES.screenContent(field, v.now, v.truth, fv ? [fv.now, fv.truth] : null)) cls = "own";
+    entries.push({ id, field, cls, verdict: v.verdict, now: v.now, expected: cls === "judged" ? v.truth : v.now, ...(cls === "judged" && v.raw !== undefined && { raw: v.raw }), ...(cls === "judged" && v.truthBound !== undefined && { truthBound: v.truthBound }), owner: owner ? owner.id : null, ...(field === "mainComponent" && { expectedId: v.truthId, nowId: v.nowId }) });
+  }
+  return { entries, unread, dropped, underSwap, all };
+}
+
+
+return { forget, pages, hasScreens, covered, selected, walk, instancesOf, judgeScreen, planOf, wantOf, resetAs, setPropsBack, loadFonts, read, readValue, setValue, pathOf, at, sweep, THROWAWAY };

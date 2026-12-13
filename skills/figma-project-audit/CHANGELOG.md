@@ -1,5 +1,8 @@
 # Changelog — figma-project-audit
 
+- 1.10.10 (2026-12-13): stages.json files `screen-reset-drops` in bucket 3.
+- 1.10.9 (2026-12-12): stages.json files `screen-missing-library` in bucket 3.
+- 1.10.8 (2026-12-12): stages.json files `screen-stale-override` in bucket 1.
 - 1.10.7 (2026-12-12): stages.json files the screens stage's new `screen-override` in bucket 2.
 - 1.10.6 (2026-12-10): the dashboard is opened at its address, http://<label>.localhost:9220/. No stage changed.
 - 1.10.5 (2026-12-09): the dashboard is opened from 127.0.0.1:9220, which starts it: the dashboards run on demand. No stage changed.
