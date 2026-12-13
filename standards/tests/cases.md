@@ -4,6 +4,8 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
+**Walked: 2026-12-13, for toolkit-standard 2.79.0** — §D 14: a probe's result goes to `figma-facts.json` and is cited, never restated in a comment. A judgement rule, reviewed at the closing pass, so no new case (§C clause E); the citation half is checked by `node tools/component-contract/test-figma-facts.mjs` (every `figma-fact:<id>` resolves): clean.
+
 **Walked: 2026-12-07, for figma-standard 2.37.1** — rule 39's Reviewed line edited, no check changed: `node tools/toolkit-check/check-standards.mjs` clean.
 
 **Walked: 2026-12-07, for figma-standard 2.37.0** — rules 32 and 39 extended, 61 and 62 added: figma-components-audit case A150 walked (`node skills/figma-components-audit/tests/test-audit.mjs` 185 pass, each check broken in turn failing its assertions; `node skills/figma-components-audit/tests/test-from-snapshot.mjs` 31 pass); `node tools/toolkit-check/check-standards.mjs` resolves the new *Checked:* strings.
