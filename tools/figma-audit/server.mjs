@@ -632,7 +632,11 @@ const RUNS = "globalThis.__toolkitRuns";
 // chosen 2026-12-12: a held run is asked after every 2 s (its mark is one property read, the plugin answers it at once), and
 // let go after 15 min, past the longest call a caller may ask for (an audit gather, 1,200 s), so a lost mark never holds a file for good
 const WATCH_MS = 2000, HOLD_MAX_MS = 15 * 60000;
-const marked = (n, code) => `${RUNS} = ${RUNS} || {}; ${RUNS}[${n}] = 1;\ntry {\n${code}\n} finally { delete ${RUNS}[${n}]; }`;
+// (and its deadline, globalThis.__toolkitDeadline, the time it was allowed from its start: code that checks it in its
+// loops stops itself instead of running on in Figma past its caller, as the screens judge does; 2026-12-13, a screen
+// judged for over 15 min after its caller gave up at 120 s)
+const DEADLINE = "globalThis.__toolkitDeadline";
+const marked = (n, code, timeout) => `${RUNS} = ${RUNS} || {}; ${RUNS}[${n}] = 1; ${DEADLINE} = Date.now() + ${Number(timeout) || 30000};\ntry {\n${code}\n} finally { delete ${RUNS}[${n}]; }`;
 const headOf = (code) => (String(code).match(/const MODE = "([a-z]+)"/) ? `MODE ${String(code).match(/const MODE = "([a-z]+)"/)[1]}` : `${String(code).length} chars`);
 const liveKey = () => { const live = [...plugins.entries()].filter(([, e]) => !e.socket.destroyed); return live.length === 1 ? live[0][0] : null; };
 async function exec(code, timeout = 30000, fileKey = null) {
@@ -644,13 +648,22 @@ async function exec(code, timeout = 30000, fileKey = null) {
   flights.set(key, tail);
   const h = holding.get(key);
   if (h) console.log(`plugin … a ${headOf(code)} call to ${key} waits for run ${h.n} (${h.head}, since ${h.since})`);
-  await before;
+  // (a wait is bounded by the call's own time: past it the call fails, naming the run it waited for, and its turn is
+  // passed on when that run ends; never a caller waiting in silence, 2026-12-13)
+  let waited = null;
+  const turn = await Promise.race([before.then(() => true), new Promise((ok) => { waited = setTimeout(() => ok(false), timeout); })]);
+  clearTimeout(waited);
+  if (!turn) {
+    before.then(() => { free(); if (flights.get(key) === tail) flights.delete(key); });
+    const w = holding.get(key);
+    throw new Error(`held: the file is busy with run ${w ? `${w.n} (${w.head}, since ${w.since})` : "before this one"}, still running in Figma; this call waited ${Math.round(timeout / 1000)} s and was not sent`);
+  }
   const n = runs++;
   holding.set(key, { n, head: headOf(code), since: new Date().toTimeString().slice(0, 8) });
   let held = false;
   const done = () => { holding.delete(key); free(); if (flights.get(key) === tail) flights.delete(key); };
   try {
-    const r = await send(marked(n, code), timeout, fileKey);
+    const r = await send(marked(n, code, timeout), timeout, fileKey);
     if (r && r.success === false && /timed out/i.test(r.error || "")) held = true;
     return r;
   } catch (e) {
