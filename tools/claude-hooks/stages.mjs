@@ -16,20 +16,28 @@ const DATED = '\\(\\d{4}-\\d{2}-\\d{2}\\)';
 export const CURRENT = `^[ \\t#>*_-]*Current stage[*_]*[ \\t]*:[ \\t]*[*_]*(${ID})\\b`;
 export const currentStages = (text) => [...String(text || '').matchAll(new RegExp(CURRENT, 'gim'))].map((m) => m[1]);
 const cellsOf = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
-/* The stage table's rows, in the plan's order: { id, cells: { <header>: <text> } }. */
-export function stageRows(text) {
-  const lines = String(text || '').split('\n'), rows = [];
+/* Every table whose first header cell is "Stage", in the plan's order, each its rows: { id, cells: { <header>: <text> } }.
+   The first is the stage table; a later one is a Backlog. */
+export function stageTables(text) {
+  const lines = String(text || '').split('\n'), tables = [];
   for (let i = 0; i < lines.length; i++) {
     if (!lines[i].trim().startsWith('|') || !/^stage$/i.test(cellsOf(lines[i])[0] || '')) continue;
-    const head = cellsOf(lines[i]);
-    for (let j = i + 1; j < lines.length && lines[j].trim().startsWith('|'); j++) {
+    const head = cellsOf(lines[i]), rows = [];
+    let j = i + 1;
+    for (; j < lines.length && lines[j].trim().startsWith('|'); j++) {
       const c = cellsOf(lines[j]), id = (c[0].match(new RegExp(`^(${ID})\\b`)) || [])[1];
       if (id) rows.push({ id, cells: Object.fromEntries(head.map((h, k) => [h, c[k] || ''])) });
     }
-    break;
+    tables.push(rows);
+    i = j - 1;
   }
-  return rows;
+  return tables;
 }
+/* The stage table's rows, in the plan's order. */
+export const stageRows = (text) => stageTables(text)[0] || [];
+/* The one reader of a column: the cell under the first header that starts with `name` (any case, markup ignored), or
+   null where the table has no such column. */
+export const cellOf = (row, name) => { const k = Object.keys(row?.cells || {}).find((h) => h.replace(/[*_`]/g, '').trim().toLowerCase().startsWith(name.toLowerCase())); return k === undefined ? null : row.cells[k]; };
 /* A staged plan's head: its non-blank lines up to the first top-level "# " heading after the title (the first one),
    outside fences; a blank line costs nothing to read, so it is not counted (round-trip's trial, 2026-12-05). */
 export const HEAD_LINES = 80;
@@ -46,7 +54,7 @@ export function headLines(text) {
   return n;
 }
 /* A stage's exit command: the first `backticked` text in its row's Exit cell, or null. */
-export const exitCommand = (row) => ((row?.cells?.Exit || '').match(/`([^`]+)`/) || [])[1] || null;
+export const exitCommand = (row) => ((cellOf(row, 'Exit') || '').match(/`([^`]+)`/) || [])[1] || null;
 
 /* The exits bin/status ran, one JSON line each: { stage, code, at, command }. */
 export const exitsFile = () => path.join(stateDir(), 'toolkit-stage-exits.jsonl');
@@ -60,68 +68,83 @@ const passed = (row, exits, plan) => exits.some((e) => e.stage === row.id && e.c
 const waived = (text, id) => new RegExp(`^\\W*Deviation ${DATED}:\\s*exit ${id}\\s*:\\s*\\S`, 'm').test(text);
 
 /* The order of a plan's stages (§D 28): by what each unblocks, then by its impact for its size, never by what is in
-   flight. Four columns carry it: Needs (stage ids, `report <id>`, `session <name>`, `person: <what>`; the only place
-   one stage names another), Unblocks (outside the plan only: `session <name>`, `report <id>`), Impact (aim 3, stage 2,
-   upkeep 1) and Size (appetite in days: 1, 3, 5 or 10). A stage without a logged exit 0 (or a waived one) is blocked
-   while a stage it needs has none, a report it needs is open, or it waits on a person or another session; a blocked
-   stage is skipped, never ranked lower. The rest rank by the stages that need them, directly or further down, plus
-   their Unblocks entries, then Impact ÷ Size, then row order. A table without any of the four columns is an older plan:
-   warned (orderWarning), never refused; a table with any of them is held to all four. */
+   flight. Four columns carry it: Needs (stage ids, `report <id>`, `session <name>`, `person: <what>`, each with an
+   optional note in parentheses; the only place one stage names another, a Backlog stage included), Unblocks (outside
+   the plan only: `session <name>`, `report <id>`), Impact (aim 3, stage 2, upkeep 1) and Size (appetite in days: 1, 3,
+   5 or 10). A stage is done on a logged exit 0 or a waived exit; a Backlog stage never is, and needs no exit command. A
+   stage not done is blocked while a stage it needs is not done, a report it needs is open or awaiting a ruling, or it
+   waits on a person or another session; a blocked stage is skipped, never ranked lower. The rest rank by the stages
+   still to run that need them, directly or further down (through done ones too), plus their outside Unblocks entries,
+   then Impact ÷ Size, then row order. A table without any of the four columns is an older plan: warned (orderWarning),
+   never refused; a table with any of them is held to all four. */
 export const ORDER_COLUMNS = ['Needs', 'Unblocks', 'Impact', 'Size'];
 export const IMPACT = { aim: 3, stage: 2, upkeep: 1 };
 export const SIZES = [1, 3, 5, 10];
-const cellOf = (row, name) => { const k = Object.keys(row.cells).find((h) => h.replace(/[*_`]/g, '').trim().toLowerCase().startsWith(name.toLowerCase())); return k === undefined ? null : row.cells[k]; };
-// a cell's entries: split at commas and semicolons, a "person:" entry running to the next semicolon
+// a cell's entries: split at commas and semicolons outside parentheses, a "person:" entry running to the next semicolon
 function entries(cell) {
   const out = [], s = String(cell || '').replace(/[`*_]/g, '');
-  const re = /\s*(person\s*:[^;]*|[^,;]+)[,;]?/giy;
+  const re = /\s*(person\s*:[^;]*|(?:[^,;(]|\([^)]*\))+)[,;]?/giy;
   for (let m; (m = re.exec(s)) && m[0];) { const e = m[1].trim(); if (e && !/^(?:[-–—]|none|n\/a)$/i.test(e)) out.push(e); }
   return out;
 }
 export function needOf(e) {
   let m;
-  if ((m = e.match(new RegExp(`^(${ID})$`)))) return { kind: 'stage', id: m[1] };
-  if ((m = e.match(/^report\s+([0-9a-f]{8})$/i))) return { kind: 'report', id: m[1].toLowerCase() };
-  if ((m = e.match(/^session\s+(\S+)$/i))) return { kind: 'session', id: m[1] };
   if ((m = e.match(/^person\s*:\s*(\S.*)$/i))) return { kind: 'person', id: m[1].trim() };
+  const bare = e.replace(/\s*\([^)]*\)\s*/g, ' ').trim(); // a note in parentheses: "S1 (after land)"
+  if ((m = bare.match(new RegExp(`^(${ID})$`)))) return { kind: 'stage', id: m[1] };
+  if ((m = bare.match(/^report\s+([0-9a-f]{8})$/i))) return { kind: 'report', id: m[1].toLowerCase() };
+  if ((m = bare.match(/^session\s+(\S+)$/i))) return { kind: 'session', id: m[1] };
   return { kind: 'bad', id: e };
 }
-/* Whether a report a stage needs still blocks it, from bin/report's store and the toolkit's main (reports.mjs): its
-   status while open or awaiting a ruling, "not in the store" where this machine has no such report, else null. Read
-   once a process, and only for a plan that needs a report. */
+const OUTSIDE = (u) => u.kind === 'session' || u.kind === 'report';
+/* bin/report's store folded with the toolkit's main (reports.mjs), once a process: { all, unread }. */
 let reportsRead = null;
-export function reportBlocks(id) {
-  if (!reportsRead) reportsRead = fold(events(), readMain().commits);
-  let at = id;
-  for (let i = 0; i < 20 && reportsRead.aliases?.has(at); i++) at = reportsRead.aliases.get(at);
-  const r = reportsRead.get(at);
-  return !r ? 'not in the store' : r.status === 'open' || r.status === 'routed' ? r.status : null;
+const readReports = () => { if (!reportsRead) { const main = readMain(); reportsRead = { all: fold(events(), main.commits), unread: main.unread || '' }; } return reportsRead; };
+/* A report a stage needs: 'open' or 'routed' (awaiting a ruling) while it blocks; 'missing' where the store has no such
+   id (a gap, never a silent block); 'unread' where it looks open but main could not be read, so a settled one cannot be
+   told from it (warned, never blocking); null once settled or closed. A duplicate follows the report it duplicates. */
+export function reportState(id, read = readReports) {
+  const { all, unread } = read();
+  let at = id, r = null;
+  for (let i = 0; i < 20; i++) {
+    for (let k = 0; k < 20 && all.aliases?.has(at); k++) at = all.aliases.get(at);
+    r = all.get(at);
+    if (r?.status === 'closed' && r.dupOf && r.dupOf !== at) { at = r.dupOf; continue; }
+    break;
+  }
+  if (!r) return 'missing';
+  if (r.status === 'open' || r.status === 'routed') return unread ? 'unread' : r.status;
+  return null;
 }
-/* → { shaped, stages: [{ id, row, done, needs, unblocks, impact, size, blockedBy, dependents, score, ratio, rank }],
-   top, gaps }: `gaps` are what a shaped table gets wrong (a missing column, an unknown id, a cycle, a value off its
-   scale); `top` the first-ranked unblocked stage, or null. */
-export function stageOrder(text, plan, exits = loggedExits(), blocks = reportBlocks) {
-  const rows = stageRows(text), gaps = [];
+/* → { shaped, stages: [{ id, row, backlog, done, needs, unblocks, outside, impact, size, blockedBy, dependents, score,
+   ratio, rank }], top, gaps, warnings }: `gaps` what a shaped table gets wrong (a missing column, an unknown id, a
+   cycle, a value off its scale, a report not in the store), `warnings` what it cannot judge (main unread; the current
+   stage blocked with nothing unblocked); `top` the first-ranked unblocked stage, or null. `blocks(id)` is reportState's
+   shape. */
+export function stageOrder(text, plan, exits = loggedExits(), blocks = reportState) {
+  const [rows = [], ...later] = stageTables(text), gaps = [], warnings = [];
   const have = ORDER_COLUMNS.filter((c) => rows.length && cellOf(rows[0], c) !== null);
-  const shaped = have.length > 0;
-  if (shaped && have.length < ORDER_COLUMNS.length) gaps.push(`the stage table's ${ORDER_COLUMNS.filter((c) => !have.includes(c)).join(', ')} column(s): a table that orders its stages carries all four, ${ORDER_COLUMNS.join(', ')} (§D 28)`);
-  const ids = new Set(rows.map((r) => r.id));
-  const stages = rows.map((row) => {
+  const shaped = have.length > 0, whole = have.length === ORDER_COLUMNS.length;
+  if (shaped && !whole) gaps.push(`the stage table's ${ORDER_COLUMNS.filter((c) => !have.includes(c)).join(', ')} column(s): a table that orders its stages carries all four, ${ORDER_COLUMNS.join(', ')} (§D 28)`);
+  const read = (row, backlog) => {
     const needs = shaped ? entries(cellOf(row, 'Needs')).map(needOf) : [];
     const unblocks = shaped ? entries(cellOf(row, 'Unblocks')).map(needOf) : [];
     const impact = IMPACT[String(cellOf(row, 'Impact') || '').replace(/[`*_]/g, '').trim().toLowerCase().split(/\W/)[0]];
     const size = Number(String(cellOf(row, 'Size') || '').replace(/[`*_]/g, '').trim().match(/^\d+/)?.[0]);
-    return { id: row.id, row, done: passed(row, exits, plan) || waived(text, row.id), needs, unblocks, impact, size: SIZES.includes(size) ? size : undefined };
-  });
-  const by = new Map(stages.map((s) => [s.id, s]));
-  if (shaped && have.length === ORDER_COLUMNS.length) for (const s of stages) {
+    return { id: row.id, row, backlog, done: !backlog && (passed(row, exits, plan) || waived(text, row.id)), needs, unblocks, outside: unblocks.filter(OUTSIDE), impact, size: SIZES.includes(size) ? size : undefined };
+  };
+  const stages = rows.map((r) => read(r, false));
+  const backlog = later.flat().filter((r) => !stages.some((s) => s.id === r.id)).map((r) => read(r, true));
+  const all = [...stages, ...backlog], by = new Map(all.map((s) => [s.id, s]));
+  if (whole) for (const s of all) {
     for (const n of s.needs) {
       if (n.kind === 'bad') gaps.push(`${s.id}'s Needs entry "${n.id}": a stage id, "report <id>", "session <name>" or "person: <what>" (§D 28)`);
-      else if (n.kind === 'stage' && !ids.has(n.id)) gaps.push(`${s.id} needs ${n.id}, which is no stage of the table: a Needs entry names a stage the plan has (§D 28)`);
+      else if (n.kind === 'stage' && !by.has(n.id)) gaps.push(`${s.id} needs ${n.id}, which is no stage of the table or the Backlog: a Needs entry names a stage the plan has (§D 28)`);
     }
+    if (s.backlog) continue;
     for (const u of s.unblocks) {
       if (u.kind === 'stage') gaps.push(`${s.id}'s Unblocks names ${u.id}: one stage names another only in Needs, so put ${s.id} in ${u.id}'s Needs (§D 28)`);
-      else if (u.kind !== 'session' && u.kind !== 'report') gaps.push(`${s.id}'s Unblocks entry "${u.id}": outside the plan only, "session <name>" or "report <id>" (§D 28)`);
+      else if (!OUTSIDE(u)) gaps.push(`${s.id}'s Unblocks entry "${u.id}": outside the plan only, "session <name>" or "report <id>" (§D 28)`);
     }
     if (!s.done && s.impact === undefined) gaps.push(`${s.id}'s Impact: aim, stage or upkeep (§D 28)`);
     if (!s.done && s.size === undefined) gaps.push(`${s.id}'s Size: its appetite in days, ${SIZES.join(', ')} (§D 28)`);
@@ -135,26 +158,36 @@ export function stageOrder(text, plan, exits = loggedExits(), blocks = reportBlo
     for (const n of by.get(id)?.needs || []) if (n.kind === 'stage' && by.has(n.id)) visit(n.id, [...trail, id]);
     state.set(id, 2);
   };
-  for (const s of stages) visit(s.id, []);
+  for (const s of all) visit(s.id, []);
   for (const c of cycles) gaps.push(`a cycle of needs, ${c}: no stage on it can start; cut one edge (§D 28)`);
-  for (const s of stages) {
+  const said = new Set();
+  for (const s of all) {
     s.blockedBy = s.done ? [] : s.needs.flatMap((n) => {
       if (n.kind === 'stage') return by.has(n.id) && !by.get(n.id).done ? [n.id] : [];
-      if (n.kind === 'report') { const why = blocks(n.id); return why ? [`report ${n.id}${why === 'open' ? '' : ` (${why})`}`] : []; }
+      if (n.kind === 'report') {
+        const why = blocks(n.id);
+        if (why === 'missing') { if (!said.has(n.id)) gaps.push(`${s.id} needs report ${n.id}, which bin/report's store does not have: name a report it holds (bin/report list) (§D 28)`); said.add(n.id); return []; }
+        if (why === 'unread') { if (!said.has(n.id)) warnings.push(`report ${n.id} not judged: main unread`); said.add(n.id); return []; }
+        return why ? [`report ${n.id}${why === 'open' ? '' : ` (${why})`}`] : [];
+      }
       if (n.kind === 'session') return [`session ${n.id}`];
       if (n.kind === 'person') return [`person: ${n.id}`];
       return [];
     });
-    // the stages still to run that need this one, directly or further down
+  }
+  for (const s of all) {
+    // the stages still to run that need this one, directly or further down, the walk passing through done ones
     const seen = new Set(), queue = [s.id];
-    while (queue.length) { const at = queue.shift(); for (const t of stages) if (!t.done && !seen.has(t.id) && t.id !== s.id && t.needs.some((n) => n.kind === 'stage' && n.id === at)) { seen.add(t.id); queue.push(t.id); } }
-    s.dependents = [...seen];
-    s.score = s.dependents.length + s.unblocks.filter((u) => u.kind === 'session' || u.kind === 'report').length;
+    while (queue.length) { const at = queue.shift(); for (const t of all) if (!seen.has(t.id) && t.id !== s.id && t.needs.some((n) => n.kind === 'stage' && n.id === at)) { seen.add(t.id); queue.push(t.id); } }
+    s.dependents = [...seen].filter((id) => !by.get(id).done);
+    s.score = s.dependents.length + s.outside.length;
     s.ratio = s.impact && s.size ? s.impact / s.size : 0;
   }
   const ranked = stages.filter((s) => !s.done && !s.blockedBy.length).sort((a, b) => b.score - a.score || b.ratio - a.ratio || rows.indexOf(a.row) - rows.indexOf(b.row));
   ranked.forEach((s, i) => { s.rank = i + 1; });
-  return { shaped, stages, top: shaped ? ranked[0]?.id || null : null, gaps };
+  const cur = by.get(currentStages(text)[0]);
+  if (shaped && cur && !cur.done && cur.blockedBy.length && !ranked.length) warnings.push(`${cur.id} is blocked by ${cur.blockedBy.join(', ')}, and no stage is unblocked`);
+  return { shaped, stages, top: shaped ? ranked[0]?.id || null : null, gaps, warnings };
 }
 /* An older plan's table, without the order's columns: said, never refused, until the table is edited to carry them. */
 export function orderWarning(text) {
@@ -169,7 +202,7 @@ export function orderWarning(text) {
    its stages (stageOrder) is held to its columns and its current stage to the top-ranked unblocked one, unless a line
    says "Deviation (YYYY-MM-DD): order Sx: <why>"; there a stage is passed by its Today cell, not by its row. `goal` is the Goal
    section's text (gates.mjs section), `plan` the plan's file, which each logged exit names. */
-export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = reportBlocks) {
+export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = reportState) {
   const cur = currentStages(text);
   if (!cur.length) return [];
   if (cur.length > 1) return [`one "Current stage:" line (the plan has ${cur.length}: ${cur.join(', ')})`];
@@ -181,21 +214,22 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
   const rows = stageRows(text), at = rows.findIndex((r) => r.id === now);
   if (rows.length && at < 0) gaps.push(`a row for ${now} in the stage table`);
   // top-down: every stage says what it is for and how that is measured, so each piece can say which goal it moves (§D 28)
-  const heads = rows.length ? Object.keys(rows[0].cells).map((h) => h.toLowerCase()) : [];
-  const cols = ['goal', 'measure'].filter((c) => rows.length && !heads.some((h) => h.startsWith(c)));
+  const cols = ['goal', 'measure'].filter((c) => rows.length && cellOf(rows[0], c) === null);
   if (cols.length) gaps.push(`${cols.map((c) => `a ${c[0].toUpperCase() + c.slice(1)} column`).join(' and ')} in the stage table: each stage's goal in plain words and how it is measured (§D 28)`);
   // a table that orders its stages (§D 28): row order no longer says which stages have passed; the current stage is the
   // top-ranked unblocked one, or the plan says why not
-  const order = rows.length ? stageOrder(text, plan, exits, blocks) : { shaped: false, stages: [], gaps: [] };
+  const order = rows.length ? stageOrder(text, plan, exits, blocks) : { shaped: false, stages: [], gaps: [], warnings: [] };
   gaps.push(...order.gaps);
   const orderWaived = new RegExp(`^\\W*Deviation ${DATED}:\\s*order ${now}\\s*:\\s*\\S`, 'm').test(text);
-  if (order.top && order.top !== now && at >= 0 && !orderWaived) {
+  const doneCell = (r) => /^\W*done\b/i.test(cellOf(r, 'Today') || '');
+  const owed = rows.filter((r, i) => ((!order.shaped && i < at) || doneCell(r)) && !passed(r, exits, plan) && !waived(text, r.id)).map((r) => r.id);
+  // a top stage the plan calls done is owed its exit, not the current stage: the exit's gap below says so
+  if (order.top && order.top !== now && at >= 0 && !orderWaived && !owed.includes(order.top)) {
     const t = order.stages.find((s) => s.id === order.top), c = order.stages.find((s) => s.id === now);
     const why = c.done ? `${now} has exited` : c.blockedBy.length ? `${now} is blocked by ${c.blockedBy.join(', ')}` : `${now} unblocks ${c.score}, impact ÷ size ${+c.ratio.toFixed(2)}`;
     gaps.push(`the current stage to be the top-ranked unblocked one, ${order.top} (unblocks ${t.score}, impact ÷ size ${+t.ratio.toFixed(2)}; ${why}): make ${order.top} current, or add "Deviation (<date>): order ${now}: <why>" (§D 28)`);
   }
-  const owed = rows.filter((r, i) => ((!order.shaped && i < at) || /^\W*done\b/i.test(r.cells.Today || '')) && !passed(r, exits, plan) && !waived(text, r.id)).map((r) => r.id);
-  if (owed.length) gaps.push(`a logged exit 0 for ${owed.join(', ')} (bin/status --exit <stage>): a stage is done only when its exit command passed`);
+  if (owed.length) gaps.push(`a logged exit 0 for ${owed.join(', ')} (bin/status --exit <stage>), or a waiver, "Deviation (<date>): exit <stage>: <why>": a stage is done only when its exit command passed`);
   // a stage ahead is one whose exit is already a command; until then it is a Backlog row, not a stage (§D 28, Stage-Gate)
   const ahead = at < 0 ? [] : order.shaped ? order.stages.filter((s) => !s.done && s.id !== now).map((s) => s.row) : rows.slice(at + 1);
   const unexited = ahead.filter((r) => !exitCommand(r)).map((r) => r.id);

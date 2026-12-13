@@ -6,7 +6,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
-import { stageOrder, orderWarning } from './stages.mjs';
+import { stageOrder, orderWarning, reportState, exitCommand } from './stages.mjs';
+import { fold } from './reports.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
 
@@ -278,6 +279,38 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   assert.equal(stageOrder(REPORTED, planPath(s.id), [], () => 'open').top, 'S1', 'a stage whose report is open is blocked');
   assert.equal(stageOrder(REPORTED, planPath(s.id), [], () => null).top, 'S0', 'a settled report blocks nothing');
   assert.deepEqual(stageOrder(REPORTED.replace('report abcdef12', 'person: the go, to publish'), planPath(s.id), [], () => null).stages[0].blockedBy, ['person: the go, to publish'], 'a stage that waits on a person is blocked');
+  // the review's fixes (2026-12-13)
+  // a Backlog stage may be needed: not done, so what needs it is blocked, and it needs no exit command
+  const BACKLOGGED = ORDER(PAIR.replace('| S0 | session other', '| S5 (after land) | session other'), 'S0') + '\n## Backlog\n| Stage | Goal | Measure | Exit | Needs |\n|---|---|---|---|---|\n| S5 later | e | m | written when it opens | S0 |\n';
+  fs.writeFileSync(planPath(s.id), BACKLOGGED);
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'a Needs entry may name a Backlog stage, with a note in parentheses');
+  assert.deepEqual(stageOrder(BACKLOGGED, planPath(s.id), [], () => null).stages[1].blockedBy, ['S5'], 'a Backlog stage is never done: what needs it is blocked');
+  assert.deepEqual(stageOrder(BACKLOGGED, planPath(s.id), [], () => null).stages[0].dependents, ['S5', 'S1'], 'a Backlog stage that needs a stage counts among its dependents');
+  // a report blocks while open or routed; an id not in the store is a gap; main unread warns, never blocks
+  const REP = (state) => stageOrder(REPORTED, planPath(s.id), [], () => state);
+  assert.equal(REP('routed').top, 'S1', 'a routed report blocks');
+  assert.match(REP('missing').gaps.join('\n'), /S0 needs report abcdef12, which bin\/report's store does not have/, 'a report not in the store is refused, never a silent block');
+  assert.equal(REP('missing').top, 'S0', 'a report not in the store does not block');
+  assert.ok(REP('unread').top === 'S0' && /report abcdef12 not judged: main unread/.test(REP('unread').warnings.join()), 'main unread warns and does not block');
+  const ev = (o) => ({ v: 2, tool: 'tools/x', where: 'tools/x/a.mjs', at: 1, project: 'p', ...o });
+  const store = (evs, unread = '') => () => ({ all: fold(evs, []), unread });
+  assert.equal(reportState('abcdef12', store([ev({ kind: 'open', id: 'abcdef12' }), { kind: 'triage', id: 'abcdef12', class: 'ruling', at: 2 }])), 'routed', 'a report awaiting a ruling is routed');
+  assert.equal(reportState('abcdef12', store([])), 'missing', 'an id the store lacks is missing');
+  assert.equal(reportState('abcdef12', store([ev({ kind: 'open', id: 'abcdef12' })], 'origin/main not found')), 'unread', 'an open report with main unread is unread');
+  assert.equal(reportState('abcdef12', store([ev({ kind: 'open', id: 'abcdef12' }), ev({ kind: 'open', id: '12345678' }), { kind: 'close', id: 'abcdef12', why: 'dup', same: '12345678', at: 3 }])), 'open', 'a duplicate follows the report it duplicates');
+  // the count goes through a waived stage
+  const THROUGH = ORDER(ORDERED('| S0 base | a | m | `true` | – | – | aim | 1 |\n| S1 mid | b | m | `true` | S0 | – | aim | 1 |\n| S2 top | c | m | `true` | S1 | – | aim | 1 |\n'), 'S0', 'x\nStage: S0', 'Deviation (2026-12-13): exit S1: the person ruled it\n');
+  assert.deepEqual(stageOrder(THROUGH, planPath(s.id), [], () => null).stages[0].dependents, ['S2'], 'the dependents count goes through a waived stage');
+  // a top stage the plan calls done, its exit unlogged: log or waive it, never "make it current"
+  const TODAY = STAGED('x\nStage: S1').replace(TABLE, '| Stage | Goal | Measure | Exit | Today | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|---|\n| S0 base | a | m | `true` | done | – | – | aim | 1 |\n| S1 next | b | m | `false` | y | S0 | – | aim | 1 |\n').replace('## Current stage: S0', '## Current stage: S1');
+  fs.writeFileSync(planPath(s.id), TODAY);
+  const told = String(planGate(s.id, s.file, REPOS, next, TOOLKIT));
+  assert.ok(/logged exit 0 for S0[^]*or a waiver, "Deviation \(<date>\): exit <stage>/.test(told) && !/make S0 current/.test(told), `a stage called done with no logged exit is told to log or waive it\n${told}`);
+  // the current stage blocked with nothing unblocked is warned
+  assert.match(stageOrder(ORDER(ORDERED('| S0 base | a | m | `true` | person: the go | – | aim | 1 |\n'), 'S0'), planPath(s.id), [], () => null).warnings.join(), /S0 is blocked by person: the go, and no stage is unblocked/, 'a blocked current stage with nothing unblocked warns');
+  // one owner for the outside Unblocks, one reader of a column
+  assert.deepEqual(stageOrder(ORDER(PAIR, 'S0'), planPath(s.id), [], () => null).stages[1].outside, [{ kind: 'session', id: 'other' }], 'stageOrder owns the outside Unblocks list');
+  assert.equal(exitCommand({ cells: { '**Exit** (command)': '`true`' } }), 'true', 'a column is read by one reader, its header in markup or with a note');
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
   // the run itself, read from the transcript: a pasted line can be written after the fact
   const unrun = session([user('go'), edit('a.mjs', 200)], { checked: false });

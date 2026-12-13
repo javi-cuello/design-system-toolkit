@@ -34,7 +34,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stateDir, planPath } from '../claude-hooks/state-dir.mjs';
-import { CURRENT, currentStages, stageRows, exitCommand, logExit, stageOrder, orderWarning, loggedExits } from '../claude-hooks/stages.mjs';
+import { CURRENT, currentStages, stageRows, exitCommand, logExit, stageOrder, orderWarning, loggedExits, cellOf } from '../claude-hooks/stages.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { homes, homeIn, root, defaultRoot, registeredRoots } = createRequire(import.meta.url)('../snapshot/projects.cjs');
@@ -63,6 +63,15 @@ export function render(head, rows, max = WIDTH, kept = []) {
   const row = (r) => '│' + r.map((c, i) => { const t = cut(c, w[i]); return ` ${t}${' '.repeat(w[i] - len(t))} `; }).join('│') + '│';
   return [line('┌', '┬', '┐'), row(head), line('├', '┼', '┤'), rows.map(row).join('\n' + line('├', '┼', '┤') + '\n'), line('└', '┴', '┘')].filter(Boolean).join('\n');
 }
+/* A line of prose under a table, broken at spaces into lines under 80 columns, the rest indented. */
+export const wrap = (text, max = WIDTH) => {
+  const out = [];
+  let line = '';
+  for (const word of String(text).split(' ')) {
+    if (line && [...`${line} ${word}`].length > max) { out.push(line); line = `  ${word}`; } else line = line ? `${line} ${word}` : word;
+  }
+  return [...out, line].join('\n');
+};
 export const bar = (pct, n = 10) => { pct = Math.min(100, Math.max(0, pct)); const f = Math.round((pct / 100) * n); return '█'.repeat(f) + '░'.repeat(n - f) + ` ${String(pct).padStart(3)}%`; };
 
 /* The projects with a rounds ledger, each with the last panel line per leg: a held-out line (`set`) left out, a line
@@ -194,7 +203,7 @@ const lastFile = () => path.join(stateDir(), 'toolkit-status-last.json');
 export function tables(text, all = ledgers({ registered: true }), before = {}, { plan = null, exits = loggedExits(), blocks } = {}) {
   const order = stageOrder(text, plan, exits, ...(blocks ? [blocks] : []));
   const now = {}, t0 = stageRows(text).map((r) => {
-    const cell = Object.entries(r.cells).find(([h]) => /^measure\b/i.test(h))?.[1] || '';
+    const cell = cellOf(r, 'Measure') || '';
     const m = /\beval\b/i.test(cell) ? measure(r.id, all) : null;
     let row;
     if (!m) row = [r.id, 'not measured', '–', cell, '–'];
@@ -205,7 +214,7 @@ export function tables(text, all = ledgers({ registered: true }), before = {}, {
     }
     if (!order.shaped) return row;
     const s = order.stages.find((x) => x.id === r.id);
-    const out = [...s.dependents, ...s.unblocks.filter((u) => u.kind === 'session' || u.kind === 'report').map((u) => `${u.kind} ${u.id}`)];
+    const out = [...s.dependents, ...s.outside.map((u) => `${u.kind} ${u.id}`)];
     return [r.id, s.done ? 'done' : s.rank ? String(s.rank) : '–', row[1], row[2], row[4] === '–' ? row[3] : `${row[4].slice(5)} ${row[3]}`, s.blockedBy.join(', ') || '–', out.length ? `${out.length}: ${out.join(', ')}` : '–'];
   });
   const warn = orderWarning(text);
@@ -225,7 +234,7 @@ export function tables(text, all = ledgers({ registered: true }), before = {}, {
   const out = [
     `Table 0 · stages (current: ${cur || 'none'}${order.shaped ? `, top unblocked: ${order.top || 'none'}` : ''})`,
     order.shaped ? render(['Stage', 'Rank', 'Bar + %', '▲▼', 'Measure', 'Blocked by', 'Unblocks'], t0, WIDTH, [0, 1, 2, 3]) : render(['Stage', 'Bar + %', '▲▼', 'Measure', 'At'], t0),
-    ...(warn ? [`warning: ${warn}`] : []), ...order.gaps.map((g) => `order: ${g}`),
+    ...[warn, ...order.warnings].filter(Boolean).map((w) => wrap(`warning: ${w}`)), ...order.gaps.map((g) => wrap(`order: ${g}`)),
     `Table 1 · ${cur || 'no current stage'}: fronts`, render(['Front', 'What'], t1.length ? t1 : [['–', 'none listed under the current stage']]),
     'Table 2 · projects × legs (last panel reading)', render(['Project', 'Figma', 'self', 'second', 'browser', 'total', 'stale'], t2.length ? t2 : [['none', '', '', '', '', '', '']]),
   ].join('\n');

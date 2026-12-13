@@ -83,7 +83,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `owners.mjs` | which session owns a path or commit |
 | `validate-turn.mjs` | the system's checker at a stop |
 | `state-dir.mjs` | where plans and gate state live |
-| `stages.mjs` | a staged plan's current stage, stage table and logged exits |
+| `stages.mjs` | a staged plan's current stage, stage table and logged exits, and its order: `stageOrder` ranks the stages by what they unblock (Needs, Unblocks), then Impact ÷ Size, skipping the blocked ones |
 | `impact.mjs` | who reads the files a change touches |
 | `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |

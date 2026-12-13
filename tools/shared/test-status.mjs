@@ -124,6 +124,11 @@ ok('rank 1 for the stage that unblocks most, its dependents and outside entries 
 ok('a blocked stage is skipped, never ranked, and says by what', /^│ S2 +│ – +│/.test(r4('S2')) && /│ S1 /.test(r4('S2')) && /^│ S3 +│ – +│/.test(r4('S3')) && /S2, pers/.test(r4('S3')), r4('S2') + '\n' + r4('S3'));
 ok('the rest rank after, by impact for size', /^│ S4 +│ 2 +│/.test(r4('S4')) && /top unblocked: S1/.test(fourth) && !/warning:/.test(fourth), r4('S4'));
 
+// the order's gaps and warnings under Table 0 stay under 80 columns
+const plan5 = path.join(tmp, 'plan5.md');
+fs.writeFileSync(plan5, fs.readFileSync(plan4, 'utf8').replace('| S2; person: the go |', '| S2, S9 |').replace('| S1 | – | aim | 5 |', '| S1 | – | huge | 7 |'));
+const fifth = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', plan5], { encoding: 'utf8', env }).stdout;
+ok('the order gap lines under Table 0 stay under 80 columns', /^order: /m.test(fifth) && fifth.split('\n').every((l) => [...l].length < 80), fifth);
 // the table holds its edges whatever the text: padded by what is shown, and a bar past 100 is clamped
 const { render, bar } = await import('./status.mjs');
 const wide = render(['a', 'b'], [['𝔸𝔸𝔸', 'x'], ['y', 'z']]).split('\n');
