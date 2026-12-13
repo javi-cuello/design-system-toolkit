@@ -202,5 +202,11 @@
       "literal": "/^(refused|failed|Error)\\b|^\\S*Error:/",
       "reason": "a thrown error's own name in a child process's output (whyNot), not a house value"
     }
+  ],
+  "tools/claude-hooks/stages.mjs": [
+    {
+      "literal": "['Needs', 'Unblocks', 'Impact', 'Size']",
+      "reason": "the stage table's column names that toolkit-standard §D 28 fixes for every plan, not a Figma size axis or any project's value"
+    }
   ]
 }
