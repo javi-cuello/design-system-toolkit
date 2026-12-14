@@ -13,7 +13,8 @@ import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept,
 import { partsOf, HOUSE as HOUSE_FLAT, settingsOfContract } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
 import { chromeMajor, chromeVersion } from '../shared/cdp.mjs';
-import { selfDrawn, siteFiles, drawnAll, GENERATOR, withoutComments } from './site.mjs';
+import { selfDrawn, siteFiles, drawnAll, GENERATOR } from './site.mjs';
+import { withoutComments } from './faces.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
@@ -2156,7 +2157,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && assistClass('one-paragraph-spacing', 'variants.0.add.label.listSpacing', { ...words({}), variants: [{ when: { tone: 'b' }, add: { label: { kind: 'text', parent: 'root', content: 'Hi', listSpacing: 8 } } }] }, 'second') === 'complement'
     && assistClass('one-paragraph-spacing', 'anatomy.label.paragraphSpacing', withSet(words({}), { 'label.content': 'a\nb' }), 'self') === 'guess' && assistClass('one-paragraph-spacing', 'anatomy.label.letterSpacing', words({}), 'self') === 'guess');
   // (the sheet as the browser takes it: a comment draws nothing, css.mjs's note of what CSS cannot say included; taken out
-  // by site.mjs withoutComments, which steps over strings)
+  // by faces.mjs withoutComments, which steps over strings)
   const css = (x) => withoutComments(x).split('\n').filter((l) => l.trim()).join('\n');
   // (under the settings a contract carries where it carries any, recorded as a library's: a ruling a witness needs, S2 NG-b)
   const own = (c) => (Object.getOwnPropertySymbols(c).length ? settingsOfContract(c) : {});

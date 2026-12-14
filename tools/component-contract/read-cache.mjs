@@ -25,6 +25,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { lockDir } from '../shared/lock.mjs';
+import { importClosure } from '../shared/import-closure.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // the format of what is kept: a change to it moves every key
@@ -48,15 +49,18 @@ export const cacheDir = () => path.join(lockDir(), 'read-cache');
 /* The node code that shapes what the page answers beyond the files it is served: how Chrome is launched (its flags, the
    window), how a function is evaluated in it, how a pointer state is forced and a page navigated (cdp.mjs); how every
    render is waited on, its fonts, pictures, DOM and animations settled (hosts.mjs); how the page is served and its
-   faces checked (site.mjs). Each whole. The reader's interpretation is not among them: its questions carry their own
-   source. */
-export const pageCodeFiles = () => [path.join(HERE, '..', 'shared', 'cdp.mjs'), path.join(HERE, '..', 'parity', 'hosts.mjs'), path.join(HERE, 'site.mjs')];
+   faces checked (served.mjs); and every file they import, followed (shared/import-closure.mjs), each whole. Never what
+   builds the files served (site.mjs, to-code.mjs, to-markup.mjs): those files are in the key by their bytes, so a change
+   to how they are built moves only the readings whose files it changes (report 23c3d2bb: site.mjs keyed whole read
+   every component of every project cold, 5 material3 components 46 s warm and 301 s after a comment changed in it).
+   The reader's interpretation is not among them: its questions carry their own source. */
+export const pageCodeFiles = () => importClosure([path.join(HERE, '..', 'shared', 'cdp.mjs'), path.join(HERE, '..', 'parity', 'hosts.mjs'), path.join(HERE, 'served.mjs')]);
 
 /* A page's key: its served files (a font's by its bytes), the Chrome it runs in (its major: a release within one lays
    text out alike, an assumption, not measured), the system, the locale and time zone it is pinned to (`env`) and the
    node code that drives it (`code`: pageCodeFiles' contents and whatever else the caller renders with). No font
    installed here is in it: the reader serves the project's faces and refuses any text they do not draw, save a
-   character no served face has a glyph for (site.mjs facesMissing `lacks`), which the system's fallback face draws: that
+   character no served face has a glyph for (served.mjs facesMissing `lacks`), which the system's fallback face draws: that
    face is the system's (`system`), and a font installed by hand that takes the fallback over is not in the key. Not in it either: on Linux, how the text
    is rasterised (hinting, antialiasing, subpixel positioning) follows the machine's fontconfig settings, unread here. */
 export function pageKey({ files, chrome, system, code, env = '' }) {

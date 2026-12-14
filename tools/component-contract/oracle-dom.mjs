@@ -25,7 +25,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { expand, variantDefaults, camel } from './layers.mjs';
-import { selfSiteFiles, serveSite, facesOf, facesMissing, ELEMENT } from './site.mjs';
+import { selfSiteFiles, ELEMENT } from './site.mjs';
+import { serveSite, facesMissing } from './served.mjs';
+import { facesOf } from './faces.mjs';
 import { partSeg, entryOf, entrySample, pseudoName, HOUSE } from './to-code.mjs';
 import { propsOf } from './to-markup.mjs';
 import { TOLERANCE } from './geometry.mjs';
@@ -502,7 +504,7 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
         await forceState(tab, pseudo.map((p) => ({ selector: box ? `${sel} > *:first-child` : sel, pseudo: p })));
       }
       // text in a face the project does not serve is a row (asked with a forced state held), and the combination is not measured in the fallback
-      // (a glyph the project's faces lack included: this leg rows it, where the self leg notes it; site.mjs facesMissing)
+      // (a glyph the project's faces lack included: this leg rows it, where the self leg notes it; served.mjs facesMissing)
       const found = await facesMissing(tab, '#stage', faces), unserved = [...found, ...found.lacks];
       if (unserved.length) { rows.push({ at: `${at}/root`, contract: 'a face the project serves', drawn: unserved.join('; '), kind: 'face not served' }); continue; }
       const colours = [...new Set(Object.values(parts).flatMap((x) => [x.background, x.strokeColour, x.color, ...['background', 'strokeColour', 'color'].flatMap((f) => (x.tokens[f] ? Object.values(value.modes(x.tokens[f])) : []))]).filter((v) => typeof v === 'string'))];

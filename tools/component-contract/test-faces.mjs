@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// tools/component-contract/site.mjs projectFaces and facesMissing, with cdp.mjs's pool pinning the locale and time zone:
+// tools/component-contract/faces.mjs projectFaces and facesMissing, with cdp.mjs's pool pinning the locale and time zone:
 // a reading's text is set in faces served from the project, never in one the machine has: whatever Chrome drew with
 // another font, or with a served face at a weight or style it lacks, is named rather than measured. On a real Chrome
 // page, with faces made here (fixtures/face.mjs) under made-up names.
@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { projectFaces, facesOf, facesMissing, fontNames, cmapCovers, serveSite } from './site.mjs';
+import { projectFaces, facesOf } from './faces.mjs';
+import { facesMissing, fontNames, cmapCovers, serveSite } from './served.mjs';
 import { face, wrap, collection } from './fixtures/face.mjs';
 import { findChrome, launch, pool, navigate, call, waitFor } from '../shared/cdp.mjs';
 

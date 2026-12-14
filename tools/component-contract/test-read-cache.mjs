@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { recorder, pageKey, pageCodeFiles, cacheOff, prune, pruneDaily } from './read-cache.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { authoredWidth } from '../parity/external.mjs';
+import { importClosure } from '../shared/import-closure.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -119,7 +120,17 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   ok('the page key moves with each of its inputs', ['files', 'chrome', 'system', 'code'].every((k) => pageKey({ ...base, [k]: k === 'files' ? { 'index.html': 'b' } : 'x' }) !== pageKey(base)) && pageKey(base) === pageKey({ ...base }));
   const files = pageCodeFiles().map((f) => path.basename(f));
   ok('the node code in the page key is the code that drives Chrome (cdp.mjs), not the reader\'s interpretation (derive.cjs, from-code.mjs)', files.includes('cdp.mjs') && !files.includes('derive.cjs') && !files.includes('from-code.mjs'));
-  ok('and the code every render runs beside it: its settle (hosts.mjs: fonts, pictures, a quiet DOM, animations run out) and the page served and its faces checked (site.mjs), each whole', files.includes('hosts.mjs') && files.includes('site.mjs'));
+  ok('and the code every render runs beside it: its settle (hosts.mjs: fonts, pictures, a quiet DOM, animations run out) and the page served and its faces checked (served.mjs), each whole', files.includes('hosts.mjs') && files.includes('served.mjs'));
+  // (report 23c3d2bb: site.mjs was keyed whole, so a change to how its served files are built (a face's stylesheet read, a
+  // component drawn), already keyed by those files' bytes, read every component of every project cold: 5 material3
+  // components 46 s warm, 301 s after a comment changed in it)
+  ok('never the code that only builds the files served (site.mjs, to-code.mjs, to-markup.mjs): the files themselves are in the key', !files.includes('site.mjs') && !files.includes('to-code.mjs') && !files.includes('to-markup.mjs'));
+  const closure = importClosure(['cdp.mjs', 'hosts.mjs', 'served.mjs'].map((b) => pageCodeFiles().find((f) => path.basename(f) === b)));
+  // (and the self drawings, kept by site.mjs's closure (GENERATOR), never redrawn for a change to how a page is served or
+  // its faces read: before-site's 301 s was mostly every component drawn again, the read cache's own misses near 40 s)
+  const drawing = importClosure([path.join(HERE, 'site.mjs')]).map((f) => path.basename(f));
+  ok('the self drawings\' key (site.mjs and what it imports) holds neither the page\'s code (served.mjs) nor how the faces are read (faces.mjs)', drawing.includes('to-code.mjs') && !drawing.includes('served.mjs') && !drawing.includes('faces.mjs'));
+  ok('and every file that code imports, followed (shared/import-closure.mjs), so a helper it takes from another file moves the key too', closure.length > 3 && closure.join() === [...pageCodeFiles()].sort().join() && files.includes('chromes.mjs'));
 }
 
 // the matched styles a read asks of an element come through the cache where one is given, never from the tab

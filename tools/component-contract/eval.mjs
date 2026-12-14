@@ -78,7 +78,8 @@ import { tokenNames, pointerModesOf, pointerNamesOf, pointerWithOf, ownPointerOf
 import { chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { panelFile, readPanel, heldOutFile, readHeldOut } from './panel.mjs';
-import { closureOf, facesOf } from './site.mjs';
+import { closureOf } from './site.mjs';
+import { facesOf } from './faces.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { lockDir } from '../shared/lock.mjs';
 import { readerCode as fromCodeReader, cacheStatsOf, UNKEYED_RING } from './from-code.mjs';

@@ -53,7 +53,7 @@ try {
 // serveSite each threw on `/%` inside the handler, which ends the process (review of 2026-12-10)
 const get = (base, p) => new Promise((ok, no) => { const u = new URL(base); http.get({ host: u.hostname, port: u.port, path: p }, (r) => { r.resume(); r.on('end', () => ok(r.statusCode)); }).on('error', no); });
 const { serve } = await import('../parity/serve.mjs');
-const { serveSite } = await import('../component-contract/site.mjs');
+const { serveSite } = await import('../component-contract/served.mjs');
 const os = await import('node:os');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-servers-')); fs.writeFileSync(path.join(dir, 'index.html'), 'x');
 const parity = await serve(dir), site = await serveSite({ 'index.html': 'x' });

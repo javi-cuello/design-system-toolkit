@@ -2419,6 +2419,20 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const planOf = (x) => plan(x, { own: own('Send') });
   await cachedRender(rec, planOf, async (p) => { drawn.push(p); })(all);
   ok('a cached render is kept by planLabel(planOf(all)), not by the combination asked, and draws that plan', reset.length === 1 && reset[0] === planLabel(planOf(all)) && reset[0] !== before(all) && drawn.length === 1 && JSON.stringify(drawn[0]) === JSON.stringify(planOf(all))); }
+// the node code the self reading's page key holds beside read-cache's pageCode (selfPageCode): a function the page's answers
+// depend on and the key leaves out is a stale answer kept as current (report 23c3d2bb: isSlotMark decides which text the
+// faces check passes over, and a change to it kept every reading's faces answer)
+{ const { selfPageCode, isSlotMark } = await import('./from-code.mjs');
+  const parts = { draw: async function draw() { return 1; }, live: async function live() { return 2; }, faces: { css: '', files: { 'fonts/a.woff2': Buffer.from([1, 2, 3]) } }, name: 'n', tier: 'Light', container: '#stage' };
+  const code = selfPageCode(parts);
+  ok('the self page key holds what draws a render and launches the page, and the reader\'s own-text test the faces check is given (isSlotMark)', code.includes(parts.draw.toString()) && code.includes(parts.live.toString()) && code.includes(isSlotMark.toString()));
+  ok('and the faces the check reads, by their bytes: another face moves it, the same holds', selfPageCode({ ...parts, faces: { css: '', files: { 'fonts/a.woff2': Buffer.from([1, 2, 4]) } } }) !== code && selfPageCode({ ...parts, faces: { css: '', files: { 'fonts/a.woff2': Buffer.from([1, 2, 3]) } } }) === code);
+  ok('and the component, its tier and its container', ['name', 'tier', 'container'].every((k) => selfPageCode({ ...parts, [k]: 'x' }) !== code));
+  ok('and the colour scheme the tab is pinned to (the project\'s modes map a tier to dark: every light answer kept before misses)', selfPageCode({ ...parts, scheme: 'dark' }) !== selfPageCode({ ...parts, scheme: 'light' }));
+  // (and the self reading keys its page by it, given the scheme live pins: an inline list beside it would pass the cases above)
+  const fs = await import('node:fs'), text = fs.readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  ok('the self reading\'s page key is selfPageCode\'s, with the scheme live pins the tab to', /code: selfPageCode\(\{ draw: src\.draw, live, faces, scheme: schemeOf\(tier, project\.schemes\)/.test(text) && (text.match(/pageCode\(\)/g) || []).length === 1 && /const scheme = schemeOf\(tier, project\.schemes\);/.test(text));
+}
 { const { customProperties, reachedTokens } = await import('./site.mjs');
   // several on a line, a string holding `;`, a comment holding `}` and a var(), brackets holding `;`, the last with no `;`
   const css = ':root { --a: 1px; --s: "x;y"; /* } var(--gone) */ --f: fn(a;b) ; color: red; --last: var(--a) }\n@media screen { [data-t="d"] { --a: 2px;--b:var( --c , var(--d));} }';
@@ -2435,7 +2449,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     JSON.stringify(customProperties(reachedTokens(odd, 'var(--é)')).map((d) => d.name)) === JSON.stringify(['--é', '--t']));
   ok('a sheet reaching nothing keeps no token, and one reaching all keeps the sheet as it was', customProperties(reachedTokens(css, '')).length === 0 && reachedTokens(css, 'var(--s) var(--f) var(--last) var(--b) var(--c) var(--d)') === css); }
 { const fs = await import('node:fs'), path = await import('node:path');
-  const { selfSiteFiles, siteFiles, serveSite } = await import('./site.mjs');
+  const { selfSiteFiles, siteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   // (a browser's spare connection, opened and never asked anything: Node 22 waits on it forever, and CI timed out at 30 min)
   { const site = await serveSite({}), net = await import('node:net'), spare = net.connect(+new URL(site.url).port, '127.0.0.1').on('error', () => {});
     await new Promise((r) => spare.on('connect', r)); await new Promise((r) => setTimeout(r, 100));
@@ -2550,7 +2564,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // shows and the rest's hides, and the reader works out both back from what the page computes
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite } = await import('./site.mjs');
+  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   const { wordsAsDrawn, wordNodes, stateModes } = await import('./from-code.mjs');
   const { createRequire } = await import('node:module');
@@ -2594,7 +2608,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     && statedName('') === null && statedName(' ') === null && statedName(null) === null && refused('"a" "b"') && refused('Icon'));
   const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite } = await import('./site.mjs');
+  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE, figmaNameProperty } = await import('./to-code.mjs');
   const lnk = { contract: 1, component: 'Lnk', folder: 'lnk', props: { state: { type: 'enum', values: ['rest', 'press'], default: 'rest', role: 'interaction', pointer: ['press'] }, tone: { type: 'enum', values: ['a', 'b'], default: 'a' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', name: 'Box', layout: { direction: 'row' } }, 'box/icon': { kind: 'container', parent: 'box', name: 'Icon', width: 4, height: 4, background: '#ff0000' } },
@@ -2629,7 +2643,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // component's own pointer state at the holder's is read as the pseudo-class the reader forces on it
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite, selfMapping } = await import('./site.mjs');
+  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   const link = { contract: 1, component: 'Link', folder: 'link', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } } }, variants: [] };
@@ -2659,7 +2673,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // element, which stays drawn while it holds focus; the props its state gives stay the markup's gap)
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite } = await import('./site.mjs');
+  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   const { toElement } = await import('./to-markup.mjs');
   const btn = { contract: 1, component: 'Button', folder: 'button', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } },
@@ -2688,7 +2702,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // turn's wrapper (to-code turnedParts), so each is counted among its siblings, the first alone found by the first's selector)
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite, selfMapping } = await import('./site.mjs');
+  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   const day = { contract: 1, component: 'Day', folder: 'day', props: {}, anatomy: { root: { kind: 'container', width: 10, height: 4 } }, variants: [] };
   const week = { contract: 1, component: 'Week', folder: 'week', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, day: { kind: 'instance', parent: 'root', order: 0, component: 'Day', rotation: 90 }, day_2: { kind: 'instance', parent: 'root', order: 1, component: 'Day', rotation: 90 } }, variants: [] };
@@ -2710,7 +2724,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // (second review of 2026-11-28: at any depth: a placed row whose wrap a variant gives a button is never copied either)
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite } = await import('./site.mjs');
+  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   // (its library says its Button is a <button>: never taken from the name, S2 NG-b)
   const btn = (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings({ contract: 1, component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10 } }, variants: [] }, { ...(await import('./to-code.mjs')).HOUSE, elements: { Button: 'button' } });
@@ -2737,7 +2751,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // (third review of 2026-11-28: and through a variant's swap: a placed row whose wrap a variant swaps a dot for a button)
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite } = await import('./site.mjs');
+  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   // (its library says its Button is a <button>: never taken from the name, S2 NG-b)
   const btn = (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings({ contract: 1, component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10 } }, variants: [] }, { ...(await import('./to-code.mjs')).HOUSE, elements: { Button: 'button' } });
@@ -2766,7 +2780,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // wrapper with them, and the one shown keeps its wrapper's box)
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite } = await import('./site.mjs');
+  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   const tag = { contract: 1, component: 'Tag', folder: 'tag', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 10, background: '#000000' } }, variants: [{ when: { on: true }, set: { 'root.background': '#ff0000' } }] };
@@ -3215,7 +3229,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // holder's attribute, its rest's elsewhere (to-code's drawnAsOf), and the reading takes it at that value
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite, selfMapping } = await import('./site.mjs');
+  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE, drawnAsOf, heldOf } = await import('./to-code.mjs');
   const { drawnAsSeen } = await import('./from-code.mjs');
   const link = { contract: 1, component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } },
@@ -3257,7 +3271,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // component's own :active stands, never the hover look outranking it)
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite, selfMapping } = await import('./site.mjs');
+  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   const link = { contract: 1, component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'hover', 'press'], default: 'rest', figmaValues: ['Rest', 'Hover', 'Press'], role: 'interaction', pointer: ['hover', 'press'], figma: 'State' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10, background: '#000000' } }, variants: [{ when: { state: 'hover' }, set: { 'root.background': '#ff0000' } }, { when: { state: 'press' }, set: { 'root.background': '#0000ff' } }] };
@@ -3286,7 +3300,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // components of one library with pointer states of their own, the placed one's Glow at :hover, which the holder's lack)
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite, selfMapping } = await import('./site.mjs');
+  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   const GLOW = { ...HOUSE, pseudoClasses: { ...(HOUSE.pseudoClasses || {}), glow: ':hover' } };
   const link = { contract: 1, component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'glow'], default: 'rest', figmaValues: ['Rest', 'Glow'], role: 'interaction', pointer: ['glow'], figma: 'State' } },
@@ -3324,7 +3338,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // holder with no pointer state of its own, the placed component's sheet loaded first, its own :active stands)
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite, selfMapping } = await import('./site.mjs');
+  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   const link = { contract: 1, component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'hover', 'press'], default: 'rest', figmaValues: ['Rest', 'Hover', 'Press'], role: 'interaction', pointer: ['hover', 'press'], figma: 'State' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10, background: '#000000' } }, variants: [{ when: { state: 'hover' }, set: { 'root.background': '#ff0000' } }, { when: { state: 'press' }, set: { 'root.background': '#0000ff' } }] };
@@ -3353,7 +3367,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // draw it at the holder's own state, here a fade its hover gives it, and the look the page shows go unclaimed)
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite, selfMapping } = await import('./site.mjs');
+  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   const { drawnAsSeen } = await import('./from-code.mjs');
   const link = { contract: 1, component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'hover', 'press'], default: 'rest', figmaValues: ['Rest', 'Hover', 'Press'], role: 'interaction', pointer: ['hover', 'press'], figma: 'State' } },
@@ -3467,7 +3481,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // shown it hugs that layer
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, serveSite } = await import('./site.mjs');
+  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
   const { emptyRuleOf, BOUND_CSS, EMPTY_FORMS } = await import('./from-code.mjs');
   const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');

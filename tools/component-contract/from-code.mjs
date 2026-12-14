@@ -3356,6 +3356,15 @@ export const planLabel = ({ args, at, also }) => JSON.stringify([args, at, also]
    label, and drawn from that same plan on a miss. Tested by test-from-code.mjs. */
 export const cachedRender = (rec, planOf, draw) => (all) => { const plan = planOf(all); return rec.reset(planLabel(plan), () => draw(plan)); };
 
+/* The node code a self reading's page key holds beside read-cache's pageCode: what draws a render and forces its state
+   (`draw`, forceAt, pageReusable), what launches the page (`live`), the test of which text is the reader's own that the
+   faces check is given (isSlotMark: it moves the faces-lack answer, report 23c3d2bb), the faces that check reads, by
+   their bytes (siteFiles serves them too, so the files' key holds them already: kept here as the check's own input),
+   and the colour scheme `live` pins the tab to (hosts.mjs schemeOf of the tier and the project's modes: the modes are
+   the project's, in no file served); then the component, its tier and its container. A function the page's answers
+   depend on and this leaves out is a stale answer kept as current. Tested by test-from-code.mjs. */
+export const selfPageCode = ({ draw, live, faces, scheme, name, tier, container }) => [pageCode(), forceAt.toString(), pageReusable.toString(), isSlotMark.toString(), draw.toString(), live.toString(),
+  JSON.stringify({ name, tier, container, scheme, faces: Object.keys(faces.files || {}).sort().map((f) => [f, createHash('sha1').update(faces.files[f]).digest('hex')]) })].join('\0');
 /* The read cache's line for one reading (a recorder's stats), and its numbers read back from a reading's output, or null
    where it says none: one format, which eval.mjs sums over a leg (cacheLine). */
 export const cacheSaid = (c) => `read cache: ${c.hits} answers kept, ${c.misses} combination(s) asked of the page, ${c.kept} answer(s) newly kept; Chrome ${c.launched ? 'launched' : 'not launched'}${c.pruned ? `; the daily prune started beside it (pid ${c.pruned.background})` : ''}`;
@@ -3769,7 +3778,7 @@ async function selfSource(project, name, { second = false } = {}) {
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
   const { propsOf } = await import('./to-markup.mjs');
-  const { selfSiteFiles, serveSite, selfMapping, facesOf, facesMissing, ELEMENT } = await import('./site.mjs');
+  const { selfSiteFiles, selfMapping, ELEMENT } = await import('./site.mjs'), { serveSite, facesMissing } = await import('./served.mjs'), { facesOf } = await import('./faces.mjs');
   const { launch, pool, navigate, call, waitFor, media } = await import('../shared/cdp.mjs');
   const { schemeOf } = await import('../parity/hosts.mjs');
   const { valueOf } = req('../snapshot/tokens.cjs');
@@ -3851,7 +3860,7 @@ async function selfSource(project, name, { second = false } = {}) {
   let elements;
   try { elements = G.elements(); } catch (e) { throw Object.assign(new Error(`${name}'s mapping from to-markup: ${e.message}`), { usage: true }); }
   // the tokens as the project's token build writes them (plain custom properties), and the project's own faces
-  // (site.mjs projectFaces): text in any other is refused at each render, never measured in the machine's
+  // (faces.mjs projectFaces): text in any other is refused at each render, never measured in the machine's
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
   const tokensCss = (where.paths.styles ? read(path.join(where.paths.styles, '_tokens.scss')) : '');
   if (!tokensCss) throw Object.assign(new Error(`${project.config.project}: no _tokens.scss under paths.styles to render the tokens with`), { usage: true });
@@ -3964,7 +3973,7 @@ async function selfSource(project, name, { second = false } = {}) {
       const { missed } = await forceAt(tab, at, also);
       // (asked with the state held: a pointer state's rules can set another family)
       const unserved = await facesMissing(tab, container, faces, { own: isSlotMark });
-      // (a glyph the project's faces lack is the project's, said on the reading, never refused: site.mjs facesMissing)
+      // (a glyph the project's faces lack is the project's, said on the reading, never refused: served.mjs facesMissing)
       src.lacks = unserved.lacks;
       // (a finding about the project's faces, exit 3, not a broken run: fonts are per component, and no number of them stops a run)
       if (unserved.length) throw Object.assign(new Error(`${name}: text the project's faces do not draw (an @font-face with a url() in a stylesheet snapshot.config.json's paths.stylesheets names, or, with none listed, in the stylesheet the site serves: styles.compiled, else its sass build's output), so not measured in this machine's: ${unserved.join('; ')}`), { refusal: true, kind: 'faces-unserved' });
@@ -3988,7 +3997,7 @@ async function selfSource(project, name, { second = false } = {}) {
   // page through a tab that answers from it
   const key = pageKey({ files, chrome, env: JSON.stringify(env), system: `${process.platform} ${(await import('node:os')).release()}`,
     // (how a render's args are worked out is not here: each render is kept by what it draws, planLabel)
-    code: [pageCode(), forceAt.toString(), pageReusable.toString(), src.draw.toString(), live.toString(), JSON.stringify({ name, tier, container })].join('\0') });
+    code: selfPageCode({ draw: src.draw, live, faces, scheme: schemeOf(tier, project.schemes), name, tier, container }) });
   // (an element's matched styles kept once by their content: every element inherits the tokens' :root rule)
   const rec = recorder({ key, live, pool: (o) => Array.isArray(o.cssProperties) });
   const draw = src.draw, close = src.close;

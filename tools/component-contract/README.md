@@ -61,7 +61,7 @@ node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey
 # value and said.
 node tools/component-contract/eval.mjs --project <label> --screens --draw <copy or empty fileKey> [--reference <git rev>] [--library <fileKey>] [--in-place | --redraw-templates] [--pictures-at <version id>] [screen ids…]   # templates first, each drawn from every layer its screens show (two cases side by side, a list and its empty state, as the original held them), each screen an instance showing its own and hiding the rest by hand; --redraw-templates: a template the file holds with content drawn again; into a file that holds none of the frames, each drawn new
 node tools/component-contract/to-figma.mjs <screen contract> --run --project <label> --into <fileKey> --screen <frame id|new> [--template] [--redraw-template] [--in-place] [--library <fileKey>]   # one screen, as --screens draws each
-# screens through the Desktop Bridge by default; Figma's cloud is the backup when no bridge is connected to the copy, or where TOOLKIT_DRAW_ROUTE=cloud asks (the user, 2026-12-11: "cloud is backup when bridge unavailable"); each screen's pictures read over REST from the screens file at the reference's time; a library layer the original hid by hand listed apart as its override
+# screens by the route tools/shared/figma-route.mjs chooses (figma-standard rule 63); each screen's pictures read over REST from the screens file at the reference's time; a library layer the original hid by hand listed apart as its override
 node tools/component-contract/eval.mjs --project <label> --figma-stale   # each ledger set's Figma readings stale by today's inputs, one JSON line
 node tools/component-contract/eval.mjs --project <label> --stale-today --legs figma,self,second   # each ledger set's readings stale, unread or (self) not read twice the same today, one JSON line (status.mjs --meets reads it)
 node tools/component-contract/eval.mjs --project <label> --self --twice --panel --held-out   # read twice; each reading the same both times marked `repeated` in taken.json
@@ -97,7 +97,7 @@ Each script's header comment gives its full usage. The [modules](REFERENCE.md#mo
 
 ## What it reads and writes
 
-It reads a project's stored specs and, for the code commands, the project's rendered code. It writes `contract.json` beside each spec. The code commands write generated stylesheets and markup, which nobody edits, into the project's repo. A project can also make its own contract files official instead of Figma's reading.
+It reads a project's stored specs and, for the code commands, its rendered code, and writes `contract.json` beside each spec. The code commands write generated stylesheets and markup, which nobody edits, into the project's repo. A project can also make its own contract files official instead of Figma's reading.
 
 ## What is in the folder
 
@@ -111,6 +111,7 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `to-code.mjs` | writes each component's stylesheet |
 | `to-markup.mjs` | writes each component's markup, mapping and stories |
 | `site.mjs` | renders a library with no project code |
+| `served.mjs`, `faces.mjs` | serve that page, checking its text draws in the faces its stylesheets name |
 | `from-code.mjs` | reads a contract back from code |
 | `read-cache.mjs` | keeps the self reading's page answers (`TOOLKIT_READ_CACHE=off` bypasses it) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
@@ -136,7 +137,7 @@ See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
 
 ## How it fits
 
-- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. That includes a pointless-looking prop and a wrapper's part. It shows the code as it is; a difference from the library belongs in the comparison and the audit. Exclude nothing without asking (maintainer-decreed).
+- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. Even a pointless-looking prop and a wrapper's part. Differences from the library belong to the comparison and audit. Exclude nothing without asking (maintainer-decreed).
 - [REFERENCE.md](REFERENCE.md) holds the detail: every module, [the contract's shape](REFERENCE.md#the-shape-contract-1) and how it is checked.
 - [snapshot](../snapshot/README.md) stores the specs this folder reads.
 - [parity](../parity/README.md) holds code to the spec, which stays the source of truth.
@@ -162,4 +163,4 @@ The round trip judges the machinery; components are only references. Every findi
 node tools/component-contract/test-contract.mjs
 ```
 
-That test covers derive, expand and the self-check on a fixture built to hit each case. Each module has its own `test-<module>.mjs`, and `bin/check` runs every one. Tests that need Chrome skip without it.
+It covers derive, expand and the self-check on a fixture hitting each case. Each module has its own `test-<module>.mjs`, and `bin/check` runs every one. Chrome tests skip without Chrome.
