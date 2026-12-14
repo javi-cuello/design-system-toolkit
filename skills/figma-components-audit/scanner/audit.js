@@ -159,7 +159,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     const count=n=>{ if(n.type==="INSTANCE"||n.type==="SLOT") return;
       if(n.layoutMode&&n.layoutMode!=="NONE"&&n.layoutMode!=="GRID"&&n.itemSpacing===0&&n.primaryAxisAlignItems!=="SPACE_BETWEEN"){ if(b(n,"itemSpacing")) bound++; else raw++; }
       for(const c of n.children||[]) count(c); };
-    for(const p of facts.pages) for(const s of p.sets) count(s);
+    // the variants, as the walk reads them: a set frame's own gap is never checked, so it is not counted either
+    for(const p of facts.pages) for(const s of p.sets) for(const v of (s.type==="COMPONENT_SET"?s.children||[]:[s])) count(v);
     return bound>raw; })();
   // Measures accumulate as the walk goes. They are only RETURNED on a full scan:
   // a targeted re-audit of three sets counts three sets, and writing that over a
@@ -1482,7 +1483,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   let measures=null, scopeMeasures=null;
   // A scoped run still owes the report its Coverage line (report d2f987af): the same counts over the sets it walked,
   // apart from `measures` and labelled with the scope, so nothing takes them for the library's.
-  if(skipped>0) scopeMeasures={scope:walked.length+" of "+(walked.length+skipped)+" component sets: "+walked.join(", "), ...counted};
+  if(skipped>0) scopeMeasures={scope:walked.length+" of "+(walked.length+skipped)+" components on the pages read: "+walked.join(", "), ...counted};
   if(skipped===0){
     const colls=file.collections;
     measures={
@@ -1556,7 +1557,12 @@ const fromLibrary=[];
 // An import can neither resolve nor reject in a file that has not enabled the library
 // (figma-fact:import-variable-hangs-without-library; five imports past 120 s took a whole scan down, report bc4aa1cc),
 // so each library read is held to 4 s; what did not come in time is skipped, and the library named in `settings`.
+// A library's imports are held together, to 4 s with none arriving: a large enabled library arrives slowly but steadily.
 const STALL={}, held=p=>Promise.race([p,new Promise(r=>setTimeout(()=>r(STALL),4000))]), stalled=[];
+const importAll=keys=>new Promise(res=>{ const got=keys.map(()=>STALL); let left=keys.length, t=null;
+  const arm=()=>{ if(t!==null) clearTimeout(t); t=setTimeout(()=>res(got),4000); };
+  if(!left) return res(got); arm();
+  keys.forEach((k,i)=>figma.variables.importVariableByKeyAsync(k).catch(()=>null).then(v=>{ got[i]=v; if(--left===0){ clearTimeout(t); res(got); } else arm(); })); });
 const reach=", so a raw colour's advice names only the colours the file already reaches";
 try{ if(anyRaw&&SEM.length&&figma.teamLibrary){
   const libs=await held(figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync());
@@ -1566,9 +1572,9 @@ try{ if(anyRaw&&SEM.length&&figma.teamLibrary){
     const listed=await held(figma.teamLibrary.getVariablesInLibraryCollectionAsync(lc.key));
     if(listed===STALL){ stalled.push(where+": its variables were not listed within 4 s"+reach); continue; }
     const want=listed.filter(x=>x.resolvedType==="COLOR");
-    const got=await Promise.all(want.map(lv=>held(figma.variables.importVariableByKeyAsync(lv.key).catch(()=>null))));
+    const got=(await importAll(want.map(lv=>lv.key))).slice();
     const late=got.filter(x=>x===STALL).length;
-    if(late) stalled.push(where+": "+late+" of "+want.length+" colour variables did not import within 4 s (figma-fact:import-variable-hangs-without-library)"+reach);
+    if(late) stalled.push(where+": "+late+" of "+want.length+" colour variables had not imported when 4 s passed with none arriving (figma-fact:import-variable-hangs-without-library)"+reach);
     fromLibrary.push(...got.filter(x=>x&&x!==STALL)); } } }
 catch(e){ /* no access to the library: the components' own variables stand in */ }
 const seen=new Set();

@@ -467,6 +467,17 @@ expect("live calls are defined", ["locate", "discover", "nameSpaces", "detachedS
   globalThis.figma = { getNodeByIdAsync: async () => r };
   const no = await FCA.fix.gridLayout(r.id, "Size", "Colour");
   expect("a refused plan writes nothing", [!!no.refused, r.writes], [true, 0]);
+  // a set already a grid whose variant spans two cells is refused, since its cell would overlap the next (the review's point)
+  const spanned = mkSet(all(S, C), S, C); spanned.layoutMode = "GRID"; spanned.children[1].gridColumnSpan = 2;
+  expect("a variant spanning more than one cell is refused", FCA.gridPlan(spanned, "Size", "Colour").refused,
+    "Size=sm, Colour=Yellow spans more than one cell, so it would overlap the cell beside it: set its span to 1 first");
+  // a write that throws partway says so, and what it had changed, never a bare error
+  const t = gridOf(mkSet(all(S, C), S, C));
+  t.children[4].setGridChildPosition = () => { throw new Error("in setGridChildPosition: occupied"); };
+  globalThis.figma = { getNodeByIdAsync: async () => t };
+  const half = await FCA.fix.gridLayout(t.id, "Size", "Colour");
+  expect("a write that throws partway returns the error and that the set is left a grid, to undo by hand",
+    [half.error, half.changed], ["in setGridChildPosition: occupied", "the set is now a grid of 4 by 9 with 4 of 9 variants placed: undo it (Cmd+Z) before anything else"]);
   delete globalThis.figma;
 }
 

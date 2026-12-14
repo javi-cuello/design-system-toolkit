@@ -1,5 +1,7 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
+**Walked: 2026-12-14 for 2.68.1** — the review's four points, each with an assertion failing first on 2.68.0: A156 a slow library loses none, A159 the count skips set frames, A160 a spanning variant is refused and a write that throws partway is reported; A157's label reads "components on the pages read". `node tests/test-audit.mjs` 216 of 216, `test-probes.mjs` 79 of 79.
+
 **Walked: 2026-12-14 for 2.68.0** — A160 added and executed: `node tests/test-probes.mjs` 77 of 77; on 2.67.0 it stops at the missing `FCA.gridPlan`. `test-audit.mjs` 214 of 214 (A158's advice now names the recipe; its assertion reads the text, not the advice).
 
 **Walked: 2026-12-14 for 2.67.0** — A159 added and executed: `node tests/test-audit.mjs` 214 of 214; on 2.66.0 the new assertions fail. The token-notes case's expectation gains its probe's zero gap, raw now that its scale has a 0 step.
@@ -2165,13 +2167,13 @@ Runs: node tests/test-audit.mjs — "a set whose kind the KB does not know is no
 
 ## A156 · A library import that never settles is skipped and named, and the scan returns — WALKED 2026-12-14
 Fixture: the library slice run through its live body with a stand-in `figma` whose linked library lists two colour variables and whose `importVariableByKeyAsync` never settles (figma-fact:import-variable-hangs-without-library), Chip's fill made raw so the advice reads the library.
-Assert: the scan returns, and `settings` names "library Foundations, collection Semantic: 2 of 2 colour variables did not import within 4 s".
-Negative: without the 4 s hold the scan never returns (report bc4aa1cc: five imports past 120 s, the scan timed out at 60 s and 280 s).
+Assert: the scan returns, and `settings` names "library Foundations, collection Semantic: 2 of 2 colour variables had not imported when 4 s passed with none arriving". A library of twelve whose imports arrive one every 10 ms, past the whole hold, loses none: slow is not hung.
+Negative: without the 4 s hold the scan never returns (report bc4aa1cc: five imports past 120 s, the scan timed out at 60 s and 280 s). With a hold per import, all started at once, a slow library lost 7 of its 12 (the review's point).
 Runs: node tests/test-audit.mjs — "a library import that never settles is skipped, and the scan returns"; control: on 2.64.35 it times out and both assertions fail.
 
 ## A157 · A scoped run measures the sets it walked, labelled, and leaves the library's measures alone — WALKED 2026-12-14
 Fixture: the library slice scanned with TARGETS `Chip` and `Progress bar`.
-Assert: `measures` is null and `scopeMeasures` holds the counts over the two sets, `scope` "2 of 8 component sets: Chip, Progress bar", coverage 100, no file-level counts; a full run returns no `scopeMeasures`.
+Assert: `measures` is null and `scopeMeasures` holds the counts over the two sets, `scope` "2 of 8 components on the pages read: Chip, Progress bar", coverage 100, no file-level counts; a full run returns no `scopeMeasures`.
 Negative: a scoped run that returned nothing left a one-component audit with no Coverage line (report d2f987af); one that filled `measures` would be taken for the library's by every reader that tests it.
 Runs: node tests/test-audit.mjs — "a scoped run measures its own sets apart, labelled with its scope"; control: on 2.64.36 it fails.
 

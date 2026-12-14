@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.68.1 (2026-12-14): review fixes: a library's imports are held together until 4 s pass with none arriving, so a slow library is not called hung; the zero-gap count reads variants, never set frames; `scope` says the components on the pages read; `FCA.gridPlan` refuses a variant spanning cells, and a grid write that throws partway says how far it got.
 - 2.68.0 (2026-12-14): `FCA.fix.gridLayout(setId, rowAxis, colAxis)` lays a set out as a grid, every variant placed once in its options' recorded order below the cells Figma's flow filled, the default kept top-left, options read before and after; `FCA.gridPlan` refuses where the order or the default cannot be kept. §4f (report da8c7a09).
 - 2.67.0 (2026-12-14): an unbound zero gap is raised where the spacing scale has a 0 step, or, without one, where most of the file's zero gaps are bound (report ce9e24cb).
 - 2.66.0 (2026-12-14): a component set frame of two or more variants with no auto layout is raised (`structure|no-autolayout|set`, a review), suggesting a grid or wrap; a stored run does not see it (report 92643de8).

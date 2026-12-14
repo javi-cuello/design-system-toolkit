@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.30] - 2026-12-14
+### Changed
+- Carries the probes as revised: the grid-layout recipe refuses a spanning variant and reports a write that stops partway; what the score reads is unchanged.
+
 ## [0.8.29] - 2026-12-14
 ### Changed
 - Carries the probes as revised: a set's grid-layout recipe (FCA.gridPlan, FCA.fix.gridLayout); what the score reads is unchanged.

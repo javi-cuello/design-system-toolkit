@@ -65,7 +65,7 @@ expect("and returns no measures, because a partial count is not a library measur
 // report d2f987af: a one-component audit still owes its Coverage line, so the scoped sets are measured apart, labelled
 expect("a scoped run measures its own sets apart, labelled with its scope",
   r.scopeMeasures && [r.scopeMeasures.scope, r.scopeMeasures.sets, r.scopeMeasures.coverage, "collections" in r.scopeMeasures],
-  ["2 of 8 component sets: Chip, Progress bar", 2, 100, false]);
+  ["2 of 8 components on the pages read: Chip, Progress bar", 2, 100, false]);
 expect("a full run carries no scoped measures", (await run(fresh())).scopeMeasures, undefined);
 r = await run(fresh(), { targets: ["No such set"] });
 expect("a scope naming nothing that exists audits nothing", r.audited, []);
@@ -1197,6 +1197,16 @@ expect("a layer that is the same in every variant still fires when some forget i
   for (const p of fx.pages) for (const s of p.sets) descend(s, (n) => { if (n.itemSpacing === 0 && n.boundVariables) delete n.boundVariables.itemSpacing; });
   r = await run(fx, { tokens: Object.assign({}, fx.settings.tokens, { spacing: [4, 8] }) });
   expect("with no 0 step and zero gaps left unbound across the library, it is not", zeroGaps(r), []);
+  // the count reads what the walk checks, the variants, never the set frames around them (the review's point)
+  const zv = (name, bound, kids) => leaf("COMPONENT", name, { layoutMode: "VERTICAL", primaryAxisAlignItems: "MIN", itemSpacing: 0,
+    boundVariables: bound ? { itemSpacing: { type: "VARIABLE_ALIAS", id: "gap0" } } : {}, children: kids || [] });
+  const zs = (name, variants) => ({ id: "0:" + name, type: "COMPONENT_SET", name, description: "A probe.", layoutMode: "HORIZONTAL", primaryAxisAlignItems: "MIN",
+    itemSpacing: 0, boundVariables: {}, componentPropertyDefinitions: {}, children: variants });
+  const raw = zv("Raw", false, [leaf("TEXT", "A", { textStyleId: "S:1" }), leaf("TEXT", "B", { textStyleId: "S:1" })]);
+  const zfacts = { pages: [{ name: "Page", id: "0:0", sets: [zs("One", [zv("A", true), zv("B", true), raw]), zs("Two", [zv("C", true)]), zs("Three", [zv("D", true)])] }] };
+  r = await checkFacts(zfacts, {}, {}, [], async () => ({ name: "Spacing/0", collection: "Primitive", key: "k" }), FX.file);
+  expect("the zero-gap count reads the variants (4 bound, 1 raw), not the three set frames' raw zero gaps",
+    keyed(r, "One", /^tokens\|itemSpacing\|/).length, 1);
 }
 
 // ---- The live body, through a stand-in `figma` (report bc4aa1cc) -------------
@@ -1224,7 +1234,14 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("a library import that never settles is skipped, and the scan returns", r === "timed out" ? r : "returned", "returned");
   expect("and the skipped library is named in settings",
     ((r && r.settings) || []).filter((x) => /^library Foundations/.test(x)),
-    ["library Foundations, collection Semantic: 2 of 2 colour variables did not import within 4 s (figma-fact:import-variable-hangs-without-library), so a raw colour's advice names only the colours the file already reaches"]);
+    ["library Foundations, collection Semantic: 2 of 2 colour variables had not imported when 4 s passed with none arriving (figma-fact:import-variable-hangs-without-library), so a raw colour's advice names only the colours the file already reaches"]);
+  // a large enabled library whose imports keep arriving, one every 10 ms, past the hold (here 50 ms) in all: slow, not hung
+  const slow = (fx, figma) => new AsyncFunction("figma", "TARGETS", "SCALES", "TOKENS", "setTimeout", src)(
+    figma, [], fx.settings.optionOrder, fx.settings.tokens, (f) => realTimeout(f, 50));
+  const f2 = figmaOf(fx, (() => { let n = 0; return (key) => new Promise((res) => realTimeout(() => res({ id: "V:" + key, name: key, variableCollectionId: "C", valuesByMode: {} }), 10 * ++n)); })());
+  f2.teamLibrary.getVariablesInLibraryCollectionAsync = async () => [...Array(12).keys()].map((i) => ({ key: "k" + i, resolvedType: "COLOR" }));
+  r = await Promise.race([slow(fx, f2), new Promise((res) => realTimeout(() => res("timed out"), 3000))]);
+  expect("a library whose imports keep arriving is slow, not hung: none is skipped", ((r && r.settings) || []).filter((x) => /^library /.test(x)), []);
 }
 
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");

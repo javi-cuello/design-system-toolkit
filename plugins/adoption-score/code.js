@@ -1,4 +1,4 @@
-// Adoption score — v0.8.29 · skill-standard v1.9.0
+// Adoption score — v0.8.30 · skill-standard v1.9.0
 // @ts-check
 // A widget that scores how closely a file's screens use its design system: system components, detaches, colour,
 // spacing and text styles. The scan is figma-components-audit's composed-frame check, copied in below by sync.mjs.
@@ -917,6 +917,7 @@ const FCA_FACTORY = function () {
     for (const ch of set.children || []) {
       const val = variantValues(ch.name), row = rows.indexOf(val[rowAxis]), col = cols.indexOf(val[colAxis]);
       if (row < 0 || col < 0) return { refused: ch.name + " has no " + (row < 0 ? rowAxis : colAxis) + " option the set lists" };
+      if ((ch.gridRowSpan || 1) > 1 || (ch.gridColumnSpan || 1) > 1) return { refused: ch.name + " spans more than one cell, so it would overlap the cell beside it: set its span to 1 first" };
       const k = row + "," + col;
       if (taken.has(k)) return { refused: [taken.get(k), ch.name].sort().join(" and ") + " share one cell, so a grid of " + rowAxis + " by " + colAxis + " cannot hold them" };
       taken.set(k, ch.name); cells.push({ id: ch.id, name: ch.name, row, col });
@@ -941,17 +942,24 @@ const FCA_FACTORY = function () {
       if (plan.refused) return { set: set ? set.name : setId, refused: plan.refused };
       const options = () => ({ [rowAxis]: set.componentPropertyDefinitions[rowAxis].variantOptions.slice(), [colAxis]: set.componentPropertyDefinitions[colAxis].variantOptions.slice() });
       const before = options();
-      if (set.layoutMode !== "GRID") set.layoutMode = "GRID";
-      if ("gridAutoTracks" in set && set.gridAutoTracks !== "NONE") set.gridAutoTracks = "NONE";
-      if (set.gridItemsPositioning !== "MANUAL") set.gridItemsPositioning = "MANUAL";
-      const spare = set.gridRowCount;
-      set.gridColumnCount = Math.max(set.gridColumnCount, plan.cols);
-      set.gridRowCount = spare + plan.rows;
-      const byId = new Map(set.children.map((ch) => [ch.id, ch]));
-      for (const x of plan.cells) byId.get(x.id).setGridChildPosition(spare + x.row, x.col);
-      set.reorderRows({ fromIndices: [...Array(spare).keys()], insertionIndex: spare + plan.rows });
-      set.gridRowCount = plan.rows;
-      set.gridColumnCount = plan.cols;
+      // a throw partway leaves the set half laid out: say so, and how far it got, so the maintainer undoes it at once
+      let placed = 0;
+      try {
+        if (set.layoutMode !== "GRID") set.layoutMode = "GRID";
+        if ("gridAutoTracks" in set && set.gridAutoTracks !== "NONE") set.gridAutoTracks = "NONE";
+        if (set.gridItemsPositioning !== "MANUAL") set.gridItemsPositioning = "MANUAL";
+        const spare = set.gridRowCount;
+        set.gridColumnCount = Math.max(set.gridColumnCount, plan.cols);
+        set.gridRowCount = spare + plan.rows;
+        const byId = new Map(set.children.map((ch) => [ch.id, ch]));
+        for (const x of plan.cells) { byId.get(x.id).setGridChildPosition(spare + x.row, x.col); placed++; }
+        set.reorderRows({ fromIndices: [...Array(spare).keys()], insertionIndex: spare + plan.rows });
+        set.gridRowCount = plan.rows;
+        set.gridColumnCount = plan.cols;
+      } catch (e) {
+        return { set: set.name, error: String((e && e.message) || e), before,
+          changed: set.layoutMode === "GRID" ? "the set is now a grid of " + set.gridRowCount + " by " + set.gridColumnCount + " with " + placed + " of " + plan.cells.length + " variants placed: undo it (Cmd+Z) before anything else" : "nothing" };
+      }
       const after = options(), kept = JSON.stringify(after) === JSON.stringify(before);
       const defaultKept = !!set.defaultVariant && set.defaultVariant.id === plan.defaultId;
       return { set: set.name, before, after, kept, defaultKept,

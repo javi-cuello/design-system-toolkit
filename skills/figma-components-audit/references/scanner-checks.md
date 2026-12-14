@@ -903,9 +903,10 @@ So the row this audit files is the finding, and the fix is a hand-off. Report th
 **Engine:** `FCA.fix.gridLayout(setId, rowAxis, colAxis)` in `scripts/probes.js`, for `structure|no-autolayout|set`. Never set a set's `layoutMode` to `GRID` by hand. Figma reads the option order back from where the variants sit, and §4b says the API cannot set it. One library's set came back with Colour and Size sorted after a hand placement, which only a drag in the Variants panel undoes (report da8c7a09).
 
 - `FCA.gridPlan` gives each variant its cell, rows by one axis and columns by the other, in the recorded option order.
-- It refuses before writing when the order or the default cannot be kept. That is a variant in no option, two variants in one cell (a third axis), or a first row or column missing an option. It is also a default variant that is not first on both axes: the default is the top-left variant.
+- It refuses before writing when the order or the default cannot be kept. That is a variant in no option, a variant spanning more than one cell, two variants in one cell (a third axis), or a first row or column missing an option. It is also a default variant that is not first on both axes: the default is the top-left variant.
 - The write places every variant once, straight into its cell. It uses rows below the ones Figma's own flow filled, never an occupied cell. Then it moves the emptied rows to the end and drops them.
 - It returns the options and the default before and after. Where Figma's options differ, it says so and gives the drag as the step.
+- A write that throws partway returns the error and how far it got, with an undo as the first step. It never leaves a half-laid set unsaid.
 
 **Unprobed live**: whether Figma derives the order row by row or column by column, and whether it reads it once or after each move. The plan keeps the first row and first column whole, so either reading gives the recorded order. The test runs on a stand-in grid; the result's `kept` and `defaultKept` are the live check.
 

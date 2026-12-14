@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.112] - 2026-12-14
+### Fixed
+- Carries figma-components-audit 2.68.1: a slow library's colours are waited for while they keep arriving, and the zero-gap count reads variants only.
+
 ## [0.25.111] - 2026-12-14
 ### Added
 - Carries figma-components-audit 2.68.0: the set grid-layout recipe, and the set's no-autolayout advice names it.
