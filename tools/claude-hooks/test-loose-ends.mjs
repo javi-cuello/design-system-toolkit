@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, checkAll } from './loose-ends.mjs';
 import { lastTurn } from './stop-items.mjs';
 
 // owners resolved by stubs: one open report, one stage not yet passed
@@ -340,5 +340,18 @@ test('the stop check stays under 2 s at p95 on a large transcript', async () => 
     const p95 = [...times].sort((a, b) => a - b)[Math.ceil(0.95 * times.length) - 1];
     console.log(`stop check on ${Math.round(fs.statSync(f).size / 1e6)} MB read back: p95 ${Math.round(p95)} ms`);
     assert.ok(p95 < 2000, `p95 ${p95} ms`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// LE4: the whole tree, and an allowed entry whose line is gone said so it leaves the list
+test('the whole-tree check finds a tracked file\'s loose end and says each allowed entry whose line is gone', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-ends-'));
+  try {
+    const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe', encoding: 'utf8' });
+    g('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(dir, 'a.mjs'), 'try { f(); } catch {}\n'); g('add', 'a.mjs'); g('commit', '-q', '-m', 'a');
+    const r = checkAll(dir, { ctx });
+    assert.deepEqual(r.hits.map((h) => `${h.kind} ${h.file}:${h.line}`), ['empty-catch a.mjs:1']);
+    assert.ok(r.stale.length > 0 && r.stale.every((x) => x.file && x.why), 'no allowed line is in this repo: each is said gone');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

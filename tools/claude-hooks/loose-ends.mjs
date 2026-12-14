@@ -9,6 +9,7 @@
  *
  * --check is bin/check's step (LE2): a branch's own loose ends refuse it; --replay and --bench only read.
  *   --check [--base origin/main]           the commits since the base and the lines not yet committed: exit 1 on any
+ *   --all                                  every tracked file, and allowed entries gone stale (bin/check's full run)
  *   --messages <git range>                 the deferrals the range's messages say (messages-check.sh, before the cache)
  *   --replay --since <date> [--ref main]   walk the ref's commits since the date: added lines and messages, per kind
  *   --bench                                time the scan of a turn's diff (the last commits on the ref), p50 and p95
@@ -404,6 +405,20 @@ export function checkBranch(repo, { base, ctx = defaultCtx(), now = Date.now() }
 }
 const said = (h) => `${h.kind}: ${h.commit}${h.where === 'message' ? ` message line ${h.line}` : ` ${h.file}:${h.line}`}: ${h.text.slice(0, 120)}${h.phrase ? ` ("${h.phrase}")` : ''}${h.note ? ` (${h.note})` : ''}`;
 
+/* The whole tree: every tracked file's lines read as added (LE4, bin/check's full run), and each allowed line (loose-ends.json
+   allowed.lines) whose line is gone, said so the list holds only what is still there. → { hits, stale } */
+export function checkAll(repo, { ctx = defaultCtx() } = {}) {
+  const lines = [];
+  for (const f of git(repo, ['ls-files', '-z']).split('\0').filter(Boolean)) {
+    let text = ''; try { text = fs.readFileSync(path.join(repo, f), 'utf8'); } catch { continue; /* listed, gone from the disk: nothing to read */ }
+    if (text.includes('\0')) continue;
+    text.split('\n').forEach((t, i) => lines.push({ file: f, line: i + 1, text: t }));
+  }
+  const hits = scanAdded(lines, ctx, atDisk(repo));
+  const stale = ALLOWED.filter((x) => !lines.some((l) => l.file === x.file && l.text.includes(x.text)));
+  return { hits, stale };
+}
+
 /* ── bench ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)]; };
@@ -435,6 +450,13 @@ async function main(argv) {
   if (ref.startsWith('-')) { console.error('loose-ends: --ref takes a ref, never an option'); return 2; }
   const ctx = defaultCtx();
   await ctx.ready;
+  if (argv.includes('--all')) {
+    const r = checkAll(repo, { ctx });
+    for (const h of r.hits) console.log(`${h.kind}: ${h.file}:${h.line}: ${h.text.slice(0, 120)}`);
+    for (const x of r.stale) console.log(`allowed, its line gone: ${x.file} (${x.kind}): take the entry out of loose-ends.json`);
+    console.log(r.hits.length || r.stale.length ? `${r.hits.length} loose end(s) in the tree, ${r.stale.length} allowed entr(ies) gone stale` : 'no loose end in the tree');
+    return r.hits.length || r.stale.length ? 1 : 0;
+  }
   if (argv.includes('--messages')) {
     const range = argv.slice(argv.indexOf('--messages') + 1).filter((a) => a !== '--repo' && a !== arg('--repo'));
     // (rev-list's range options only, as messages-check.sh's callers pass them (bin/land: --no-walk and its commits; the
@@ -456,7 +478,7 @@ async function main(argv) {
     return r.refused.length ? 1 : 0;
   }
   if (!argv.includes('--replay') && !argv.includes('--bench')) {
-    console.error('usage: loose-ends.mjs --check [--base origin/main] | --messages <git range> | --replay --since <YYYY-MM-DD> [--ref main] [--repo <dir>] | --bench [--ref main]');
+    console.error('usage: loose-ends.mjs --check [--base origin/main] | --all | --messages <git range> | --replay --since <YYYY-MM-DD> [--ref main] [--repo <dir>] | --bench [--ref main]');
     return 2;
   }
   if (argv.includes('--replay')) {

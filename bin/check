@@ -232,6 +232,13 @@ RC=$?
 [ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | sed 's/^/  /'; } || bad "$OUT"
 }
 
+# The whole tree, not only what a branch adds (LE4): every loose end paid down or allowed with its reason, so none comes back.
+s_loose_ends_all() {
+step "no loose end in the tree"
+OUT=$(node tools/claude-hooks/loose-ends.mjs --all 2>&1)
+[ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$OUT"
+}
+
 # A script's main guard compared argv[1] as typed: run through ~/.claude/skills
 # (a symlink) it did nothing and exited 0, and a --check passed every
 # description that way. Twelve scripts did it on 2026-10-30.
@@ -979,6 +986,7 @@ steps_list() {
     l -        s_skills_install
     l -        s_every_skill
     [ "$QUICK" = "1" ] && return 0
+    l tree     s_loose_ends_all
     UNREAD=
     HOMES=$(node tools/snapshot/projects.cjs homes) || UNREAD=homes
     while IFS="$TAB" read -r label home; do
