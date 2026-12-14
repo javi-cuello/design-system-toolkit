@@ -250,35 +250,48 @@ export function strip(text) {
 export function scanMessage(text, ctx = defaultCtx()) {
   const hits = [];
   const at = walkOpen(text);
-  String(strip(text)).split('\n').forEach((l, i) => {
-    if (at[i].state !== 'out') return;
+  String(strip(text)).split('\n').forEach((l0, i) => {
+    // (a head line's text before its `Open:` is outside it; a markdown table row is data, a status reported, never read)
+    const l = at[i].state === 'head' ? at[i].before || '' : at[i].state === 'out' ? l0 : '';
+    if (!l.trim() || TABLE_ROW.test(l)) return;
     const w = waivers(l, ctx);
     for (const b of w.bare) hits.push({ kind: VOCAB.waiver.kind, line: i + 1, text: l.trim(), note: b });
     if (w.ok.has(VOCAB.deferral.kind)) return;
-    for (const m of l.matchAll(PHRASES)) hits.push({ kind: VOCAB.deferral.kind, line: i + 1, text: l.trim(), phrase: m[1].toLowerCase() });
+    // (a phrase in a question asks the person, never defers: "Should I drop it for now?")
+    const asked = [...l.matchAll(/[^.!?]*\?/g)].map((q) => [q.index, q.index + q[0].length]);
+    for (const m of l.matchAll(PHRASES)) if (!asked.some(([a, b]) => m.index >= a && m.index < b)) hits.push({ kind: VOCAB.deferral.kind, line: i + 1, text: l.trim(), phrase: m[1].toLowerCase() });
   });
   return hits;
 }
 
 const NOTHING = re(VOCAB.openSection.nothing, 'i');
+const CLOSER = re(VOCAB.openSection.closers);
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const BLOCKER = re(`\\b(${VOCAB.openSection.blockers.join('|')})\\b`, 'i');
 const BULLET = /^\s*([-*+]|\d+[.)])\s+/;
+/* Whether an Open: item names what blocks it, in one of openSection.blockers' forms. */
+export const blocked = (text) => BLOCKER.test(text);
 
 /* Where each line of a message stands to its `Open:` sections, read outside quotes and code: [{ state, rest }], state
-   'head' (an `Open:` line, `rest` what follows it on the raw line, so a blocker in a code span still names it), 'item'
-   (a line under it), 'cont' (an indented line wrapping the item above) or 'out'. A section runs to the next blank line
-   or heading; "Open: nothing" (or none, n/a, a dash) closes it at once; a bare "Open:" keeps it over one blank line. */
+   'head' (an `Open:` line, or one where it follows a sentence's end; `rest` what follows it on the raw line, so a
+   blocker in a code span still names it, `before` what comes before it), 'item'
+   (a line under it), 'cont' (an indented line wrapping the item above) or 'out'. A section runs to the next blank line,
+   heading or line opening another closing label (openSection.closers: Docs:, Toolkit:, Needed from you: …); "Open: nothing" (or none, n/a, a dash) closes it at once; a bare "Open:" keeps it over one blank line. */
 export function walkOpen(text) {
   const raw = String(text).split('\n');
   let inOpen = false, bare = false, item = false;
   return String(strip(text)).split('\n').map((l, i) => {
-    if (OPEN.test(l)) {
-      const rest = raw[i].replace(OPEN, '').replace(/^[*_\s]+/, '').trim();
+    const m = l.match(OPEN);
+    if (m) {
+      // (read on the raw line where it holds the same `Open:`, so a blocker in a code span still names it; the text
+      // before a mid-line `Open:` ("Done. Open: nothing.") is the line's own, read as outside)
+      const r = raw[i].match(OPEN) || m, on = raw[i].match(OPEN) ? raw[i] : l;
+      const rest = on.slice(r.index + r[0].length).replace(/^[*_\s]+/, '').trim();
       inOpen = !NOTHING.test(rest); bare = inOpen && !rest; item = inOpen && !!rest;
-      return { state: 'head', rest };
+      return { state: 'head', rest, before: l.slice(0, m.index + (m[0].match(/^[.!?]/) ? 1 : 0)) };
     }
     if (!l.trim()) { if (!bare) inOpen = false; bare = false; return { state: 'out' }; }
-    if (/^\s*#/.test(l)) { inOpen = bare = false; return { state: 'out' }; }
+    if (/^\s*#/.test(l) || CLOSER.test(l)) { inOpen = bare = false; return { state: 'out' }; }
     if (!inOpen) return { state: 'out' };
     bare = false;
     if (item && /^\s/.test(raw[i]) && !BULLET.test(raw[i])) return { state: 'cont' };
@@ -315,7 +328,7 @@ export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = d
         ? { key: `deferral|${h.phrase}|${h.text}`, say: `"${h.phrase}" outside Open:, line ${h.line}: ${h.text.slice(0, 120)}` }
         : { key: `waiver|${h.note}|${h.text}`, say: `a waiver whose owner does not resolve, line ${h.line}: ${h.note}` });
     }
-    for (const it of open.items) if (!BLOCKER.test(it.text)) found.push({ key: `open-item|${it.text}`, say: `an Open: item naming no blocker, line ${it.line}: ${it.text.slice(0, 120)}` });
+    for (const it of open.items) if (!blocked(it.text)) found.push({ key: `open-item|${it.text}`, say: `an Open: item naming no blocker, line ${it.line}: ${it.text.slice(0, 120)}` });
     if (!open.present) found.push({ key: `open-missing|${turn}`, say: 'no "Open:" line: a turn that wrote anything ends with one, "Open: nothing" when clear' });
     else if (!open.clear && !open.items.length) found.push({ key: `open-missing|${turn}`, say: 'an "Open:" line that lists nothing: name each item with its blocker, or say "Open: nothing"' });
   }

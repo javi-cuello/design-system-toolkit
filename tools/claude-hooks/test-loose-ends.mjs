@@ -585,3 +585,23 @@ test('an allowed entry with an owner is said by --all once its owner no longer r
     assert.ok(/allowed, its (owner|line) gone/.test(out.stdout) || out.status === 0, out.stdout);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// finding 3: the deferral and Open: readings' false positives (the review's probes, the re-plan sample, and one seen live)
+test('a phrase that describes rather than defers is no deferral; one that defers still is', () => {
+  for (const m of ['The guard reads a commit not yet on main.', 'Fixed the follow-up test.', 'An agent follow-up\'s tokens are counted.', 'Was it untested? No: the case ran.',
+    'none is restacked on a sibling not yet decided.', 'the check imports one component not yet in the file.', 'Nine reports wait for later stages of the plan.',
+    'Review: the fixpoint untested, the name path dropping a condition; all built with cases.', '| Round-trip says | not yet: S2 is next |'])
+    assert.deepEqual(scanMessage(m, ctx), [], m);
+  for (const m of ['The change is not yet landed.', 'Not yet: review.', 'The docs follow-up comes next.', 'The panel order is left untested.', 'Left for later.', 'It stays for now.', 'the suite not yet rerun'])
+    assert.equal(scanMessage(m, ctx).length, 1, m);
+});
+
+test('a mid-line "Open:", a blocker that needs credentials, and a closing label after Open: are read as written', () => {
+  assert.equal(said('Done. Open: nothing.'), null, 'an Open: after a sentence\'s end');
+  assert.deepEqual(keys('Wired it for now. Open: nothing.'), ['deferral'], 'the text before it is still read');
+  assert.equal(said('Done.\nOpen:\n- deploy, needs credentials'), null);
+  assert.equal(said('Done.\nOpen:\n- the land (queued)\n- the batch, in progress'), null);
+  // (seen live, 2026-12-14: a Docs: line straight after the Open: bullets was read as an item)
+  assert.equal(said('Done.\nOpen:\n- LE4, waits on the land\nDocs: the hooks README is updated\n- tools/shared/README.md still right\nNeeded from you: nothing'), null);
+  assert.deepEqual(openItems('Open:\n- a, waits on b\nToolkit: none\nMeasure: 3 → 0').items.map((i) => i.text), ['a, waits on b']);
+});
