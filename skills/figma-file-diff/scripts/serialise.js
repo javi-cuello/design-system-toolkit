@@ -117,7 +117,7 @@ function ser(n){
     p.push('DESC:'+(n.descriptionMarkdown||plain(n.description)));
     // a variant's definitions belong to its set, and reading them there throws
     if (n.type==='COMPONENT_SET' || !(n.parent && n.parent.type==='COMPONENT_SET')){
-      let d={}; try{ d = n.componentPropertyDefinitions||{}; }catch(e){}
+      let d={}; try{ d = n.componentPropertyDefinitions||{}; }catch { p.push('PD!'); /* unreadable (a set with errors): marked, never hashed as no properties */ }
       p.push('PD['+Object.keys(d).map(k=>[stripKey(k), d[k].type, JSON.stringify(d[k].defaultValue),
         JSON.stringify(d[k].variantOptions||[]), // a preferred value is a key, which differs in a copy: its type and count, never the key
         (d[k].preferredValues||[]).map(v=>v.type).join(',')].join(':')).sort().join(';')+']');
@@ -125,7 +125,7 @@ function ser(n){
   }
 
   if (n.type==='INSTANCE'){
-    let cp={}; try{ cp = n.componentProperties||{}; }catch(e){}
+    let cp={}; try{ cp = n.componentProperties||{}; }catch { p.push('CP!'); /* unreadable: marked, never hashed as no properties */ }
     p.push('CP['+Object.keys(cp).sort().map(k=>stripKey(k)+'='+JSON.stringify(cp[k].value)).join(';')+']');
   }
 

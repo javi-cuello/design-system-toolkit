@@ -1,4 +1,6 @@
-# Eval cases — figma-file-diff (v1.7.3)
+# Eval cases — figma-file-diff (v1.7.4)
+
+**Walked: 2026-12-14 for 1.7.4** — A13 added; other cases stand: node tests/test-serialise.mjs 11 passed, node tests/test-report.mjs 7 passed.
 
 **Walked: 2026-12-02 for 1.7.3** — A12 added for a bound effect field; other cases stand: `node tests/test-serialise.mjs` 10 passed, `node tests/test-report.mjs` 30 passed.
 
@@ -112,3 +114,9 @@ Fixture: one component whose variants carry a ring, its spread bound to a variab
 Assert: the bound ring hashes the same stored 0 or 4, in `serialise.js`'s `deepHash` and `manifest.js`'s style hash; an unbound spread's value and another variable each hash differently in both; another library variable in `serialise.js`'s.
 Assert the negative: a change of binding is never read as equal because the stored value matches.
 Runs: node tests/test-serialise.mjs — "a bound spread hashes by its variable, so a colour re-bind's stored 0 is no difference", "an unbound spread's value is still a difference", "a ring bound to another variable is a difference, a library's by its id"; node tests/test-report.mjs — "an effect style's bound spread is hashed without its stored value", "an effect style keeps its binding, and an unbound spread its value"
+
+## A13 · A component whose properties cannot be read is marked, never hashed as having none — *executed* 2026-12-14
+Fixture: the stub file's component set, once with `componentPropertyDefinitions` throwing ("Component set has existing errors") and once with none.
+Assert: the two hash differently in `serialise.js`'s `deepHash`.
+Assert the negative: an unreadable set never reads as equal to one that has no properties.
+Runs: node tests/test-serialise.mjs — "a set whose definitions throw (a set with errors) is a difference from one with none"

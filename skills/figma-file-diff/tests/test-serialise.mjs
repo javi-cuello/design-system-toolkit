@@ -40,4 +40,10 @@ const ring = (spread, bound, id = "v") => [{ type: "DROP_SHADOW", visible: true,
 await ok("a bound spread hashes by its variable, so a colour re-bind's stored 0 is no difference", async () => assert.equal((await run(fileOf({ effects: ring(0, true) }))).deepHash, (await run(fileOf({ effects: ring(4, true) }))).deepHash));
 await ok("an unbound spread's value is still a difference", async () => assert.notEqual((await run(fileOf({ effects: ring(0) }))).deepHash, (await run(fileOf({ effects: ring(4) }))).deepHash));
 await ok("a ring bound to another variable is a difference, a library's by its id", async () => { assert.notEqual((await run(fileOf({ effects: ring(0, true, "w") }))).deepHash, (await run(fileOf({ effects: ring(0, true) }))).deepHash); assert.notEqual((await run(fileOf({ effects: ring(0, true, "lib:1") }))).deepHash, (await run(fileOf({ effects: ring(0, true, "lib:2") }))).deepHash); });
+await ok("a set whose definitions throw (a set with errors) is a difference from one with none", async () => {
+  const broken = fileOf(), empty = fileOf();
+  Object.defineProperty(broken.root.children[0].children[0], "componentPropertyDefinitions", { get() { throw new Error("Component set has existing errors"); } });
+  empty.root.children[0].children[0].componentPropertyDefinitions = {};
+  assert.notEqual((await run(broken)).deepHash, (await run(empty)).deepHash);
+});
 console.log(`${n} passed`);
