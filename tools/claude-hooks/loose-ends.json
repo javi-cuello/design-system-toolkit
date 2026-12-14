@@ -99,6 +99,13 @@
       "stage [A-Za-z]+\\d+[a-z]?"
     ]
   },
+  "state": {
+    "_": "The Stop hook's state checks (LE3's second piece): where a temp file lives (`tmp`, besides $TMPDIR), the scratchpad a session may write in freely, the folder a temp file worth keeping moves to, and how an Open: item names a land.",
+    "tmp": ["/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/"],
+    "scratchpad": "/claude-\\d+/[^/]+/[^/]+/scratchpad(/|$)",
+    "keep": "~/Projects/temp/",
+    "land": "\\b(land(?:s|ed|ing)?|bin/land|push(?:es|ed|ing)?)\\b"
+  },
   "waiver": {
     "kind": "waiver",
     "pattern": "keep\\(([a-z-]+)\\)\\s*:\\s*(.*?)\\s+[—-]{1,2}\\s+(report\\s+[0-9a-f]{8}|stage\\s+[A-Za-z]+\\d+[a-z]?|person\\s+\\d{4}-\\d{2}-\\d{2})\\b",

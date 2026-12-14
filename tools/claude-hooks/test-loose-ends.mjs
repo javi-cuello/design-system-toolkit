@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, checkAll } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, checkAll, sessionState, shellParts, makes } from './loose-ends.mjs';
 import { lastTurn } from './stop-items.mjs';
 
 // owners resolved by stubs: one open report, one stage not yet passed
@@ -324,21 +324,22 @@ test('the turn is read back to the person\'s message: its writes, its key, and a
 });
 
 // the plan's budget: the Stop check's p95 under 2000 ms, on a turn longer than the largest transcript seen (137 MB, 2026-12-14)
-test('the stop check stays under 2 s at p95 on a large transcript', async () => {
+test('the stop check, message and state together, stays under 2 s at p95 on a large transcript', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-bench-'));
   try {
     const f = path.join(dir, 't.jsonl');
-    // the worst case: 150 MB of tool output since the person's message, all of it read back through
+    // the worst case: 150 MB of tool output since the person's message, all of it read back through, and read forward
+    // whole for the session's state
     transcript(f, { calls: 1500, pad: 1e5 });
     const message = Array.from({ length: 40 }, (_, i) => `- step ${i}: wired and checked "for now" in \`code\``).join('\n') + '\nOpen:\n- LE4 waits on this land';
     const times = [];
     for (let i = 0; i < 10; i++) {
       const t0 = performance.now();
-      stopCheck(message, { ...(await lastTurn(f)), ctx });
+      stopCheck(message, { ...(await lastTurn(f)), ctx, state: await sessionState(f, { repos: [dir] }) });
       times.push(performance.now() - t0);
     }
     const p95 = [...times].sort((a, b) => a - b)[Math.ceil(0.95 * times.length) - 1];
-    console.log(`stop check on ${Math.round(fs.statSync(f).size / 1e6)} MB read back: p95 ${Math.round(p95)} ms`);
+    console.log(`stop check (message and state) on ${Math.round(fs.statSync(f).size / 1e6)} MB: p95 ${Math.round(p95)} ms`);
     assert.ok(p95 < 2000, `p95 ${p95} ms`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
@@ -353,5 +354,122 @@ test('the whole-tree check finds a tracked file\'s loose end and says each allow
     const r = checkAll(dir, { ctx });
     assert.deepEqual(r.hits.map((h) => `${h.kind} ${h.file}:${h.line}`), ['empty-catch a.mjs:1']);
     assert.ok(r.stale.length > 0 && r.stale.every((x) => x.file && x.why), 'no allowed line is in this repo: each is said gone');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+/* ── LE3: the Stop hook's state checks ───────────────────────────────────────────────────────────────────────────── */
+
+const state = (o = {}) => ({ made: [], running: [], unlanded: [], temps: [], ...o });
+const skeys = (m, st, o = {}) => (stopCheck(m, { wrote: true, turn: 't1', ctx, state: state(st), ...o })?.keys || []).map((k) => k.split('|').slice(0, 2).join('|'));
+const wt = { kind: 'worktree', id: '/r/.claude/worktrees/le3b', names: ['le3b', 'worktree-le3b'] };
+
+test('a worktree, branch or stash this session made that still exists blocks unless an Open: item names it', () => {
+  assert.deepEqual(skeys('Done.\nOpen: nothing', { made: [wt] }), ['made|worktree']);
+  assert.deepEqual(skeys('Done.\nOpen: worktree le3b, waits on the land', { made: [wt] }), []);
+  const stash = { kind: 'stash', id: 'On main: tag', names: ['stash', 'On main: tag'] };
+  assert.deepEqual(skeys('Done.\nOpen: the stash, waits on your decision', { made: [stash] }), []);
+  assert.deepEqual(skeys('Done.\nOpen: the docs, waits on your decision', { made: [stash] }), ['made|stash'], 'an item that names something else');
+  assert.deepEqual(skeys('Done.\nOpen: nothing', { made: [wt] }, { wrote: false }), [], 'a turn that wrote nothing is not asked');
+});
+
+test('commits not on origin/main block unless a land is queued or running, or an Open: item names the land', () => {
+  const u = { repo: '/r', branch: 'worktree-le3b', sha: 'abcdef1234', landing: false };
+  assert.deepEqual(skeys('Done.\nOpen: nothing', { unlanded: [u] }), ['unlanded|/r']);
+  assert.deepEqual(skeys('Done.\nOpen: nothing', { unlanded: [{ ...u, landing: true }] }), [], 'a land queued or running');
+  assert.deepEqual(skeys('Done.\nOpen: the land, blocked by the red on main', { unlanded: [u] }), []);
+  assert.match(stopCheck('Done.\nOpen: nothing', { wrote: true, turn: 't', ctx, state: state({ unlanded: [u] }) }).reason, /bin\/land/);
+});
+
+test('a temp file this session left blocks; "Open: nothing" with a background task running blocks', () => {
+  assert.deepEqual(skeys('Done.\nOpen: nothing', { temps: ['/tmp/x.log'] }), ['temp|/tmp/x.log']);
+  const r = { kind: 'agent', id: 'a1', what: 'review the diff' };
+  assert.deepEqual(skeys('Done.\nOpen: nothing', { running: [r] }), ['running|a1']);
+  assert.deepEqual(skeys('Done.\nOpen: the review, waits on agent a1', { running: [r] }), [], 'named, it is not "nothing"');
+  assert.deepEqual(skeys('The answer is 4.\nOpen: nothing', { running: [r] }, { wrote: false }), ['running|a1'], 'on any turn that says "nothing"');
+  assert.deepEqual(skeys('The answer is 4.', { running: [r] }, { wrote: false }), []);
+});
+
+test('each state finding blocks once a session, by its key', () => {
+  const st = state({ made: [wt], temps: ['/tmp/x.log'], running: [{ kind: 'task', id: 'b1', what: 'bench' }] });
+  const first = stopCheck('Done.\nOpen: nothing', { wrote: true, turn: 't1', ctx, state: st });
+  assert.equal(first.keys.length, 3);
+  assert.equal(stopCheck('Done.\nOpen: nothing', { wrote: true, turn: 't2', ctx, state: st, seen: new Set(first.keys) }), null, 'the next turn too');
+  const more = state({ ...st, temps: ['/tmp/x.log', '/tmp/y.log'] });
+  assert.deepEqual(stopCheck('Done.\nOpen: nothing', { wrote: true, turn: 't2', ctx, state: more, seen: new Set(first.keys) }).keys, ['temp|/tmp/y.log'], 'a new one is said');
+});
+
+test('a shell command\'s parts: cd moves the folder, quoted text and heredocs make nothing', () => {
+  assert.deepEqual(shellParts('cd /r && git branch x; echo "git branch y"', '/'), [{ dir: '/r', text: 'git branch x' }, { dir: '/r', text: "echo ''" }]);
+  assert.deepEqual(makes({ dir: '/r', text: 'git -C sub worktree add ../wt -b feat' }), { kind: 'worktree', dir: '/r/sub', path: '/r/wt', branch: 'feat' });
+  assert.deepEqual(makes({ dir: '/r', text: 'git checkout -b feat' }), { kind: 'branch', dir: '/r', name: 'feat' });
+  assert.deepEqual(makes({ dir: '/r', text: 'git switch -c feat' }), { kind: 'branch', dir: '/r', name: 'feat' });
+  for (const t of ['git branch', 'git branch -D x', 'git branch --show-current', 'git stash list', 'git stash pop', 'git checkout main', 'git worktree list'])
+    assert.equal(makes({ dir: '/r', text: t }), null, t);
+  for (const t of ['git stash', 'git stash push -u -m tag', 'git stash -u']) assert.equal(makes({ dir: '/r', text: t }).kind, 'stash', t);
+  assert.equal(makes({ dir: '/r', text: 'bin/worktree le3b' }).kind, 'worktree-tool');
+  assert.equal(makes({ dir: '/r', text: 'bin/worktree --prepare' }), null);
+});
+
+test('sessionState reads what this session made from its own calls, and checks it against git and the disk now', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'loose-state-')));
+  try {
+    const g = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const origin = path.join(dir, 'origin.git'), repo = path.join(dir, 'repo'), wtp = path.join(dir, 'wt');
+    g(dir, 'init', '-q', '--bare', '-b', 'main', origin);
+    g(dir, 'init', '-q', '-b', 'main', repo);
+    fs.writeFileSync(path.join(repo, 'a'), 'a\n');
+    g(repo, 'add', 'a'); g(repo, 'commit', '-qm', 'one'); g(repo, 'remote', 'add', 'origin', origin); g(repo, 'push', '-q', '-u', 'origin', 'main');
+    g(repo, 'worktree', 'add', '-q', wtp, '-b', 'feat');
+    g(repo, 'branch', 'side');
+    fs.writeFileSync(path.join(repo, 'a'), 'changed\n');
+    const stashOut = g(repo, 'stash', 'push', '-m', 'tag');
+    fs.writeFileSync(path.join(repo, 'b'), 'b\n');
+    g(repo, 'add', 'b');
+    const commitOut = g(repo, 'commit', '-m', 'two');
+    const temp = path.join(dir, 'note.txt'), scratch = path.join(dir, 'claude-501/proj/sess/scratchpad/x.txt');
+    fs.writeFileSync(temp, 'x'); fs.mkdirSync(path.dirname(scratch), { recursive: true }); fs.writeFileSync(scratch, 'x');
+    const lines = [];
+    const call = (id, name, input) => lines.push({ type: 'assistant', cwd: repo, message: { content: [{ type: 'tool_use', id, name, input }] } });
+    const result = (id, content) => lines.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+    call('c1', 'Bash', { command: `git worktree add ${wtp} -b feat` }); result('c1', 'Preparing worktree');
+    call('c2', 'Bash', { command: `cd ${repo} && git branch side && echo "git branch fake"` }); result('c2', '');
+    call('c3', 'Bash', { command: 'git stash push -m tag' }); result('c3', stashOut);
+    call('c4', 'Bash', { command: 'git add b && git commit -m "two"' }); result('c4', commitOut);
+    call('c5', 'Write', { file_path: temp }); call('c6', 'Write', { file_path: scratch }); call('c7', 'Write', { file_path: path.join(dir, 'gone.txt') });
+    call('c8', 'Bash', { command: 'sleep 99', run_in_background: true, description: 'a long wait' }); result('c8', 'Command running in background with ID: bwait. Output is being written to: x');
+    call('c9', 'Bash', { command: 'sleep 1', run_in_background: true }); result('c9', 'Command running in background with ID: bdone.');
+    lines.push({ type: 'user', message: { content: '<task-notification>\n<task-id>bdone</task-id>\n<tool-use-id>c9</tool-use-id>\n<status>completed</status>\n</task-notification>' } });
+    call('c10', 'Agent', { description: 'review the diff', prompt: 'p' }); result('c10', [{ type: 'text', text: 'Async agent launched successfully.\nagentId: arev (internal ID)' }]);
+    call('c11', 'Agent', { description: 'done one', prompt: 'p' }); result('c11', 'Async agent launched successfully.\nagentId: adone');
+    lines.push({ type: 'queue-operation', content: '<agent-message from="adone">\n[Subagent hand-back] the report' });
+    call('c12', 'Bash', { command: 'sleep 5', run_in_background: true }); result('c12', 'Command running in background with ID: bstop.');
+    call('c13', 'TaskStop', { task_id: 'bstop' });
+    const t = path.join(dir, 't.jsonl');
+    fs.writeFileSync(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    let st = await sessionState(t, { repos: [repo] });
+    assert.deepEqual(st.made.map((m) => `${m.kind}:${m.names[0]}`).sort(), ['branch:side', 'stash:stash', 'worktree:wt']);
+    assert.deepEqual(st.running.map((r) => r.id).sort(), ['arev', 'bwait']);
+    assert.equal(st.running.find((r) => r.id === 'bwait').what, 'a long wait');
+    assert.deepEqual(st.unlanded.map((u) => [u.branch, u.landing]), [['main', false]]);
+    assert.deepEqual(st.temps, [temp], 'the scratchpad and a file gone are not left');
+    assert.deepEqual((await sessionState(t, { repos: [] })).made, [], 'a repo outside the given ones is not this check\'s');
+    // closed: the worktree removed (its branch outlives it), the side branch and the stash dropped, main pushed
+    g(repo, 'worktree', 'remove', wtp); g(repo, 'branch', '-D', 'side'); g(repo, 'stash', 'drop', '-q'); g(repo, 'push', '-q', 'origin', 'main'); fs.rmSync(temp);
+    st = await sessionState(t, { repos: [repo] });
+    assert.deepEqual(st.made.map((m) => `${m.kind}:${m.names[0]}`), ['branch:feat'], 'a worktree\'s branch outlives its folder');
+    assert.deepEqual(st.unlanded, []);
+    assert.deepEqual(st.temps, []);
+    // a land running in the background counts as the land
+    g(repo, 'branch', '-D', 'feat');
+    fs.writeFileSync(path.join(repo, 'c'), 'c\n'); g(repo, 'add', 'c');
+    const three = g(repo, 'commit', '-m', 'three');
+    call('c14', 'Bash', { command: 'git commit -m three' }); result('c14', three);
+    call('c15', 'Bash', { command: 'bin/land', run_in_background: true }); result('c15', 'Command running in background with ID: bland.');
+    fs.writeFileSync(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    st = await sessionState(t, { repos: [repo] });
+    assert.deepEqual(st.made, []);
+    assert.deepEqual(st.unlanded.map((u) => u.landing), [true]);
+    const none = await sessionState(path.join(dir, 'none.jsonl'), { repos: [repo] });
+    assert.equal(none.made.length + none.running.length + none.temps.length + none.unlanded.length, 0, 'no transcript: nothing');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

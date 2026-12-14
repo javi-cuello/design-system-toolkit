@@ -372,3 +372,39 @@ test('the stop refuses a claimed report once, through hooks.mjs', (t) => {
   assert.match(out.reason, /c1a1c1a1.*bin\/report release/);
   assert.equal(stop(true).stdout, '', 'the stop after the block passes');
 });
+
+// the closing pass hands its items over before the loose-ends check reads the message, so a block by that check no
+// longer skips the hand-over (the LE3 review's point); and a state check (a temp file left) blocks through the hook,
+// once. A copy of the hooks with a closing pass that names one item and gates that pass.
+test('a loose-ends block still hands the closing pass\'s items over; a temp file left blocks once', (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-order-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const d of ['tools/claude-hooks', 'tools/shared']) fs.cpSync(path.join(TOOLKIT, d), path.join(dir, d), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'tools/claude-hooks/gates.mjs'), 'export const stopGate = () => null;\nexport const scriptWritten = () => ({});\n');
+  fs.mkdirSync(path.join(dir, 'tools/toolkit-check'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'tools/toolkit-check/closing.mjs'), "console.log('toolkit: the review owed on the order test');\n");
+  const tmp = path.join(dir, 'tmp');
+  fs.mkdirSync(tmp);
+  const env = { ...process.env, TMPDIR: tmp, TOOLKIT_STATE_DIR: tmp, TOOLKIT_VALIDATE: 'off', TOOLKIT_RULES: 'off' };
+  delete env.TOOLKIT_GATES; delete env.TOOLKIT_EVAL_COPY; delete env.TOOLKIT_LOOSE;
+  const session_id = `test-order-${process.pid}`;
+  const transcript_path = path.join(tmp, `${session_id}.jsonl`);
+  // (outside the copy, which is the hooks' toolkit: a file inside a repo is no temp file)
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-left-')));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const left = path.join(outside, 'left.log');
+  const rec = (r) => JSON.stringify(r) + '\n';
+  fs.writeFileSync(transcript_path, rec({ type: 'user', uuid: 'o1', message: { content: 'fix it' } })
+    + rec({ type: 'assistant', cwd: dir, message: { content: [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: path.join(dir, 'x.md') } }] } }));
+  const stop = (msg, active = false) => spawnSync('node', [path.join(dir, 'tools/claude-hooks/hooks.mjs'), 'stop'], { input: JSON.stringify({ session_id, transcript_path, cwd: dir, last_assistant_message: msg, stop_hook_active: active }), encoding: 'utf8', env });
+  const blocked = (out) => JSON.parse(out.stdout || '{}').decision === 'block' ? JSON.parse(out.stdout).reason : null;
+  assert.match(blocked(stop('Fixed.')) || '', /no "Open:" line/);
+  const pending = path.join(tmp, `toolkit-pending-${session_id}`);
+  assert.match(fs.existsSync(pending) ? fs.readFileSync(pending, 'utf8') : '', /the review owed on the order test/, 'handed over though the stop blocked');
+  // a temp file the session wrote and left: blocked once, a stop after the block passes, the next stop too
+  fs.writeFileSync(left, 'x');
+  fs.appendFileSync(transcript_path, rec({ type: 'assistant', cwd: dir, message: { content: [{ type: 'tool_use', id: 'w2', name: 'Bash', input: { command: `echo x > ${left}` } }] } }));
+  assert.match(blocked(stop('Fixed.\nOpen: nothing')) || '', /temp file .*left\.log/);
+  assert.equal(blocked(stop('Fixed.\nOpen: nothing', true)), null, 'the stop after the block passes');
+  assert.equal(blocked(stop('Fixed.\nOpen: nothing')), null, 'once a session');
+});

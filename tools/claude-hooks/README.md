@@ -38,7 +38,7 @@ At every stop the hooks check four more things, each blocking the turn once. Fir
 
 Second, the session's uncommitted files. See [The session's own edits](REFERENCE.md#the-sessions-own-edits-committed-before-a-turn-ends). Third, in a project with a built docs site, the turn's code goes through the system's checker. See [The system's checker](REFERENCE.md#the-systems-checker-at-the-end-of-a-turn).
 
-Fourth, a writing turn ends with an `Open:` line naming each item's blocker. See [The turn's last message](REFERENCE.md#the-turns-last-message).
+Fourth, a writing turn ends with an `Open:` line, held against what the session left. See [The turn's last message](REFERENCE.md#the-turns-last-message).
 
 ## Reports from projects
 
@@ -91,7 +91,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
-| `loose-ends.mjs` | a change's or a last message's loose ends |
+| `loose-ends.mjs` | loose ends: a change's, a message's, a session's |
 
 Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Claims weigh who reads the touched files; this command lists them:
 

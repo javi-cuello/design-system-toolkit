@@ -274,26 +274,202 @@ export function openItems(text) {
    `Open:` item naming no blocker, and, Decision 1, no `Open:` line at all. Only a turn that wrote: one that answered a
    question is never touched. Each finding blocks once, by its key (`seen`, kept by the hook): a deferral by its phrase
    and line, an item by its text, a missing `Open:` once per turn (the person's message). → { reason, keys } or null */
-export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = defaultCtx() } = {}) {
-  if (!wrote) return null;
+export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = defaultCtx(), state = null } = {}) {
   const found = [];
-  for (const h of scanMessage(message, ctx)) {
-    found.push(h.kind === VOCAB.deferral.kind
-      ? { key: `deferral|${h.phrase}|${h.text}`, say: `"${h.phrase}" outside Open:, line ${h.line}: ${h.text.slice(0, 120)}` }
-      : { key: `waiver|${h.note}|${h.text}`, say: `a waiver whose owner does not resolve, line ${h.line}: ${h.note}` });
-  }
   const open = openItems(message);
-  for (const it of open.items) if (!BLOCKER.test(it.text)) found.push({ key: `open-item|${it.text}`, say: `an Open: item naming no blocker, line ${it.line}: ${it.text.slice(0, 120)}` });
-  if (!open.present) found.push({ key: `open-missing|${turn}`, say: 'no "Open:" line: a turn that wrote anything ends with one, "Open: nothing" when clear' });
-  else if (!open.clear && !open.items.length) found.push({ key: `open-missing|${turn}`, say: 'an "Open:" line that lists nothing: name each item with its blocker, or say "Open: nothing"' });
+  if (wrote) {
+    for (const h of scanMessage(message, ctx)) {
+      found.push(h.kind === VOCAB.deferral.kind
+        ? { key: `deferral|${h.phrase}|${h.text}`, say: `"${h.phrase}" outside Open:, line ${h.line}: ${h.text.slice(0, 120)}` }
+        : { key: `waiver|${h.note}|${h.text}`, say: `a waiver whose owner does not resolve, line ${h.line}: ${h.note}` });
+    }
+    for (const it of open.items) if (!BLOCKER.test(it.text)) found.push({ key: `open-item|${it.text}`, say: `an Open: item naming no blocker, line ${it.line}: ${it.text.slice(0, 120)}` });
+    if (!open.present) found.push({ key: `open-missing|${turn}`, say: 'no "Open:" line: a turn that wrote anything ends with one, "Open: nothing" when clear' });
+    else if (!open.clear && !open.items.length) found.push({ key: `open-missing|${turn}`, say: 'an "Open:" line that lists nothing: name each item with its blocker, or say "Open: nothing"' });
+  }
+  if (state) found.push(...stateFindings(state, open, wrote));
   const fresh = found.filter((f) => !seen.has(f.key)).filter((f, i, a) => a.findIndex((g) => g.key === f.key) === i);
   if (!fresh.length) return null;
   return {
     keys: fresh.map((f) => f.key),
-    reason: `Loose ends in this turn's last message (toolkit-standard §D 10):\n${fresh.map((f) => `  ${f.say}`).join('\n')}\n`
+    reason: `Loose ends in this turn (toolkit-standard §D 10):\n${fresh.map((f) => `  ${f.say}`).join('\n')}\n`
       + 'Close each now, or name it under "Open:" with what blocks it (blocked by, waits on, your decision, report <id>, another session, session <name>, stage <id>); '
       + 'a deferral that must stay takes keep(deferral): <reason> — <owner> on its line. Then end again. Each is said once.',
   };
+}
+
+/* ── state ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+const LAND = re(VOCAB.state.land, 'i');
+const SCRATCH = re(VOCAB.state.scratchpad);
+
+/* The state checks (LE3's second piece), over sessionState's findings and the last message's Open: section (openItems).
+   On a writing turn: a worktree, branch or stash this session made that still exists, unless an Open: item names it; its
+   commits not on origin/main with no land queued or running, unless an Open: item names the land (Decision 4); a temp
+   file it wrote outside its repos and the scratchpad, always. On any turn, "Open: nothing" while one of its background
+   tasks or agents runs. Each by its own key, so it blocks once a session: → [{ key, say }] */
+export function stateFindings(state, open, wrote) {
+  const out = [];
+  const named = (names) => open.items.some((it) => names.some((n) => n && it.text.includes(n)));
+  if (wrote) {
+    for (const m of state.made || []) if (!named(m.names)) out.push({ key: `made|${m.kind}|${m.id}`, say: `a ${m.kind} this session made still exists and no Open: item names it: ${m.id}. Remove it, or name it under Open: with what blocks it` });
+    for (const u of state.unlanded || []) if (!u.landing && !open.items.some((it) => LAND.test(it.text))) out.push({ key: `unlanded|${u.repo}|${u.sha}`, say: `this session's commits on ${u.branch || 'a detached HEAD'} in ${u.repo} (to ${u.sha.slice(0, 8)}) are not on origin/main and no land is queued or running: land them (bin/land), or name the land under Open: with what blocks it` });
+    for (const t of state.temps || []) out.push({ key: `temp|${t}`, say: `a temp file this session wrote outside its repos and the scratchpad: ${t}. Delete it, or move what is worth keeping to ${VOCAB.state.keep}` });
+  }
+  if (open.clear) for (const r of state.running || []) out.push({ key: `running|${r.id}`, say: `"Open: nothing" while this session's background ${r.kind} ${r.id} (${r.what.slice(0, 80)}) still runs: name it under Open: with what it waits on, or stop it` });
+  return out;
+}
+
+/* A shell command's parts, each with the folder it runs in: heredoc bodies and quoted text taken out (a message that
+   says `git branch x` makes no branch), split at && || ; | and newlines, a `cd <dir>` part moving the folder for those
+   after it. */
+export function shellParts(command, cwd) {
+  const cmd = String(command || '').replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\1\b/g, '').replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+  let dir = cwd;
+  const out = [];
+  for (const p of cmd.split(/&&|\|\||[;|\n]/)) {
+    const t = p.trim();
+    if (!t) continue;
+    const cd = t.match(/^cd\s+(\S+)$/);
+    if (cd) { dir = path.resolve(dir, home(cd[1])); continue; }
+    out.push({ dir, text: t });
+  }
+  return out;
+}
+
+/* What one shell part makes that outlives it: { kind, dir, ... } or null. A worktree (git worktree add, its path and
+   -b branch; bin/worktree, its path read from the result), a branch (checkout -b, switch -c, branch <name>), a stash
+   (its description read from the result), a commit (its branch and sha read from the result). */
+export function makes({ dir, text }) {
+  const wt = text.match(/(?:^|\/)(?:bin\/worktree|worktree\.mjs)\s+([^-\s]\S*)\s*$/);
+  if (wt) return { kind: 'worktree-tool', dir };
+  const g = text.match(/^(?:\w+=\S*\s+)*git\s+((?:-[Cc]\s+\S+\s+)*)(.*)$/);
+  if (!g) return null;
+  const c = g[1].match(/-C\s+(\S+)/);
+  const at = c ? path.resolve(dir, home(c[1])) : dir;
+  const rest = g[2];
+  const add = rest.match(/^worktree\s+add\s+(.*)$/);
+  if (add) {
+    const t = add[1].split(/\s+/);
+    let branch = null, where = null;
+    for (let i = 0; i < t.length; i++) {
+      if (/^-[bB]$/.test(t[i])) branch = t[++i];
+      else if (/^--(reason|orphan)$/.test(t[i])) i++;
+      else if (!t[i].startsWith('-') && where === null) where = t[i];
+    }
+    return where && where !== "''" ? { kind: 'worktree', dir: at, path: path.resolve(at, home(where)), branch } : null;
+  }
+  const nb = rest.match(/^(?:checkout|switch)\s+(?:\S+\s+)*?-[bBcC]\s+([^-\s]\S*)/) || rest.match(/^branch\s+([^-\s']\S*)(?:\s+\S+)?\s*$/);
+  if (nb) return { kind: 'branch', dir: at, name: nb[1] };
+  if (/^stash(?:\s+(?:push|save)\b.*|\s+-.*)?$/.test(rest)) return { kind: 'stash', dir: at };
+  if (/^commit\b/.test(rest)) return { kind: 'commit', dir: at };
+  return null;
+}
+
+const resultText = (c) => (typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? c.content.map((x) => x.text || '').join('\n') : '');
+const inside = (f, dirs) => dirs.some((d) => f === d || f.startsWith(d.endsWith('/') ? d : d + '/'));
+
+/* What this session made and still holds, from its own tool calls in its transcript, checked against git and the disk
+   now (LE3's second piece): { made: [{ kind, id, names }], running: [{ kind, id, what }], unlanded: [{ repo, branch,
+   sha, landing }], temps: [path] }. Only the session's own calls are read; a worktree a harness made for it (a
+   subagent's) is never its own. `repos`: the folders a commit, branch or worktree counts in (the toolkit and the
+   registered projects, their worktrees inside them). No transcript: nothing. */
+export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir() } = {}) {
+  const none = { made: [], running: [], unlanded: [], temps: [] };
+  if (!transcript || !fs.existsSync(transcript)) return none;
+  const { transcriptLines, written } = await import('./stop-items.mjs');
+  const pending = new Map(); // tool_use id → what its result says
+  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map();
+  const tmpRoots = [...new Set([tmpdir, ...VOCAB.state.tmp])].map((d) => (d.endsWith('/') ? d : d + '/'));
+  const isTemp = (f) => tmpRoots.some((d) => f.startsWith(d)) && !SCRATCH.test(f) && !inside(f, repos);
+  for (const line of transcriptLines(fs, transcript)) {
+    // (only a line that may be a call, a pending result or a task's end is parsed: the rest is skipped unread)
+    const call = line.includes('"tool_use"');
+    const result = !call && pending.size && line.includes('"tool_result"') && [...line.matchAll(/"tool_use_id":"([^"]+)"/g)].some((m) => pending.has(m[1]));
+    const ended = !call && !result && (line.includes('<task-id>') || line.includes('Subagent hand-back'));
+    if (!call && !result && !ended) continue;
+    if (ended) {
+      for (const m of line.matchAll(/<task-id>([\w-]+)<\/task-id>[\s\S]{0,600}?<status>(\w+)<\/status>/g)) if (m[2] !== 'running') running.delete(m[1]);
+      for (const m of line.matchAll(/agent-message from=\\?"([\w-]+)\\?">(?:\\n|\s)*\[Subagent hand-back\]/g)) running.delete(m[1]);
+      continue;
+    }
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; /* a cut line: its record is lost to every reader */ }
+    for (const c of rec.message?.content || []) {
+      if (c.type === 'tool_result' && pending.has(c.tool_use_id)) {
+        const what = pending.get(c.tool_use_id), text = resultText(c);
+        pending.delete(c.tool_use_id);
+        for (const w of what) {
+          if (w.kind === 'background') { const id = (text.match(/running in background with ID: ([\w-]+)/) || text.match(/agentId: ([\w-]+)/) || [])[1]; if (id) running.set(id, w); }
+          if (w.kind === 'worktree-tool') { const p = (text.match(/^\/\S+$/m) || [])[0]; if (p) worktrees.set(p, { path: p, branch: `worktree-${path.basename(p)}` }); }
+          if (w.kind === 'stash') { const d = (text.match(/Saved working directory and index state (.+)/) || [])[1]; if (d) stashes.push({ dir: w.dir, desc: d.trim() }); }
+          if (w.kind === 'commit') { const m = text.match(/^\[(.+?) ([0-9a-f]{7,40})\]/m); if (m) commits.push({ dir: w.dir, branch: m[1].replace(/^detached HEAD$/, '').replace(/ \(root-commit\)$/, ''), sha: m[2] }); }
+        }
+        continue;
+      }
+      if (c.type !== 'tool_use') continue;
+      const input = c.input || {};
+      const cwd = rec.cwd || process.cwd();
+      for (const f of written(c, cwd)) if (isTemp(f)) temps.add(f);
+      const wait = [];
+      if (c.name === 'Agent' || c.name === 'Task') wait.push({ kind: 'background', type: 'agent', what: input.description || '', command: '' });
+      if (c.name === 'Bash' && input.run_in_background) wait.push({ kind: 'background', type: 'task', what: input.description || input.command || '', command: input.command || '' });
+      if (['TaskStop', 'KillShell'].includes(c.name)) running.delete(input.task_id || input.shell_id);
+      if (c.name === 'Bash') {
+        for (const part of shellParts(input.command, cwd)) {
+          const m = makes(part);
+          if (!m || !inside(m.dir, repos)) continue;
+          if (m.kind === 'worktree') worktrees.set(m.path, { path: m.path, branch: m.branch, dir: m.dir });
+          else if (m.kind === 'branch') branches.push(m);
+          else wait.push(m);
+        }
+      }
+      if (wait.length && c.id) pending.set(c.id, wait);
+    }
+  }
+  const git = (dir, args) => { try { return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
+  const made = [];
+  const held = new Set();
+  for (const w of worktrees.values()) {
+    if (!fs.existsSync(w.path)) continue;
+    made.push({ kind: 'worktree', id: w.path, names: [path.basename(w.path), w.branch].filter(Boolean) });
+    if (w.branch) held.add(w.branch);
+  }
+  const common = new Map();
+  const repoOf = (dir) => { if (!common.has(dir)) common.set(dir, git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'])); return common.get(dir); };
+  // (a branch a worktree of this session holds is named with it; one bin/worktree made outlives its folder)
+  for (const w of worktrees.values()) if (w.branch && !fs.existsSync(w.path)) branches.push({ dir: w.dir || path.dirname(w.path), name: w.branch });
+  const seenBranch = new Set();
+  for (const b of branches) {
+    if (held.has(b.name) || git(b.dir, ['rev-parse', '--verify', '-q', `refs/heads/${b.name}`]) === null) continue;
+    const id = `${b.name} in ${(repoOf(b.dir) || b.dir).replace(/\/\.git$/, '')}`;
+    if (seenBranch.has(id)) continue;
+    seenBranch.add(id);
+    made.push({ kind: 'branch', id, names: [b.name, b.name.replace(/^worktree-/, '')] });
+  }
+  const lists = new Map();
+  for (const s of stashes) {
+    if (!lists.has(s.dir)) lists.set(s.dir, (git(s.dir, ['stash', 'list', '--format=%gs']) || '').split('\n'));
+    if (lists.get(s.dir).includes(s.desc)) made.push({ kind: 'stash', id: s.desc, names: ['stash', s.desc] });
+  }
+  const run = [...running].map(([id, r]) => ({ id, kind: r.type, what: r.what, command: r.command }));
+  // the last commit on each branch this session committed to: the ones before it are its ancestors, or were amended away
+  const unlanded = [];
+  const tips = new Map();
+  for (const c of commits) { const repo = repoOf(c.dir); if (repo) tips.set(`${repo}|${c.branch}`, { ...c, repo }); }
+  if (tips.size) {
+    const { merged } = await import('../toolkit-check/leftovers.mjs');
+    const { queued } = await import('../shared/land.mjs');
+    for (const t of tips.values()) {
+      if (git(t.dir, ['rev-parse', '--verify', '-q', 'origin/main']) === null || git(t.dir, ['cat-file', '-e', `${t.sha}^{commit}`]) === null) continue;
+      if (merged(t.dir, t.sha, 'origin/main')) continue;
+      // (a commit no local branch holds any more was dropped on purpose, not left)
+      if (!git(t.dir, ['for-each-ref', '--count=1', '--contains', t.sha, 'refs/heads'])) continue;
+      const landing = queued(t.dir).some((q) => q.branch === t.branch) || run.some((r) => /\bbin\/land\b|\bland\.mjs\b/.test(r.command));
+      unlanded.push({ repo: t.repo.replace(/\/\.git$/, ''), branch: t.branch, sha: t.sha, landing });
+    }
+  }
+  return { made, running: run, unlanded, temps: [...temps].filter((f) => fs.existsSync(f)) };
 }
 
 /* ── replay ────────────────────────────────────────────────────────────────────────────────────────────────────────── */

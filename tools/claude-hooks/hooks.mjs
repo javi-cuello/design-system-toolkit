@@ -271,7 +271,9 @@ if (mode === 'stop') {
 }
 
 /* The turn's last message (loose-ends.mjs stopCheck, LE3): a deferral outside Open:, an Open: item with no blocker, and
-   a writing turn with no Open: line. Run last, after the closing pass has handed its items over, and on a stop after a
+   a writing turn with no Open: line; and the session's state against it (sessionState): a worktree, branch or stash it
+   made and still holds, unnamed in Open:; its commits not landed with no land queued; a temp file it left; "Open:
+   nothing" while its background task runs. Run last, after the closing pass has handed its items over, and on a stop after a
    block too, so a fix is read; each finding once, by its key kept per session, which is what ends the loop. A turn that
    wrote nothing, or with no transcript to tell, is never touched; a check that throws is said once a turn.
    TOOLKIT_LOOSE=off, or TOOLKIT_GATES=off with the gates, turns it off. */
@@ -282,9 +284,10 @@ async function looseEnds() {
   try {
     if (!payload.transcript_path || !fs.existsSync(payload.transcript_path)) return;
     const { lastTurn } = await import('./stop-items.mjs');
-    const { stopCheck } = await import('./loose-ends.mjs');
+    const { stopCheck, sessionState } = await import('./loose-ends.mjs');
     const seen = new Set(fs.existsSync(seenFile) ? fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean) : []);
-    found = stopCheck(payload.last_assistant_message || '', { ...(await lastTurn(payload.transcript_path)), seen });
+    const state = await sessionState(payload.transcript_path, { repos: ecosystemDirs() });
+    found = stopCheck(payload.last_assistant_message || '', { ...(await lastTurn(payload.transcript_path)), seen, state });
     // the kept keys are what end the loop: a block whose keys could not be kept is not made
     if (found) fs.appendFileSync(seenFile, found.keys.join('\n') + '\n');
   } catch (e) {
