@@ -269,7 +269,8 @@ const shootOne = async (tab, name, win, t, tier) => {
   const ref = t && t.kind === 'screen' && t.frame && t.frame.reference;
   if (!ref || tier !== TIERS[0]) return;
   // (a picture taken with another figma.json shows another frame: said, never compared or shown as the design, 689ed294)
-  if (ref.stale) { framed.push({ name: t.name, stale: true }); return; }
+  // (and its sheet from an earlier run removed, which a scoped run's frames/ still holds)
+  if (ref.stale) { fs.rmSync(path.join(SHOTS, 'frames', `${t.name}.png`), { force: true }); framed.push({ name: t.name, stale: true }); return; }
   try {
     const r = shots.frameCells({ reference: ref.file, scale: ref.scale, shot, cell: project.limits.frameCell, threshold: project.limits.frameCellThreshold });
     fs.mkdirSync(path.join(SHOTS, 'frames'), { recursive: true });

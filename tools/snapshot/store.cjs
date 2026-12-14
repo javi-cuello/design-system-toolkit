@@ -1814,7 +1814,8 @@ function writeScreens(p, P, { now = new Date(), version, states = [], ids: route
       writeIfChanged(path.join(dir, file), stampPicture(Buffer.from(s.image.data, 'base64'), hashOf(json)));
       for (const f of others) if (f !== file) fs.rmSync(path.join(dir, f));
       images++;
-    } else if (others.some((f) => pictureStamp(path.join(dir, f)) !== hashOf(json))) unpictured.push(id);
+    // (a picture that records none is not known stale: the shots count it apart, as readScreen's stale: null)
+    } else if (others.some((f) => { const st = pictureStamp(path.join(dir, f)); return st !== null && st !== hashOf(json); })) unpictured.push(id);
   }
   if (unpictured.length) say('warning', `${unpictured.length} frame(s) came with no picture, and the picture kept for each is older than its frame: the shots call it stale until a snapshot brings the frame's picture`, unpictured);
   for (const { from } of renamed) fs.rmSync(path.join(P.screens, from), { recursive: true, force: true });
