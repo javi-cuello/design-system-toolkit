@@ -1,5 +1,7 @@
 # Eval cases — figma-screens-repair (v1.13.9)
 
+**Walked: 2026-12-14 for 1.13.15** — a place held in a parent the write resizes, moved by its constraint (probed live first), and a restore whose swap back Figma refuses, said not restored with its snapshot kept; each new assertion failing first on 1.13.14's scripts (2 of 111); the suite 111 of 111.
+
 **Walked: 2026-12-14 for 1.13.14** — the reached rule rewritten plainly, an id the read tree lacks never counted as reached, and the slot check dropped as no reset in the set can sit above a slot holding a layer (no stand-in reached it: the suite passed with it forced true); two new assertions cover a template's listing across a slot, reached by the nested reset, and a lister holding the slot's content, set alone; they cover paths 1.13.13 already handled, so they pass on it too; the suite 109 of 109.
 
 **Walked: 2026-12-14 for 1.13.9** — the cases since 1.11.12 live in `tests/test-repair.mjs` beside each fix, each failing first on the code before it: names kept, a swap kept with what lies beneath it, an interrupted write restored, an absolute place held, layers found by a walk of the screen and the walk made again after a swap, a dropped layer passed over, a change listed after the dry run refusing the write; the suite 105 of 105.

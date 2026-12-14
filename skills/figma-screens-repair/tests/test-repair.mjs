@@ -399,6 +399,25 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const r = await R.repairScreen(screen, { write: true });
   ok('a restore that swaps back finds the layers the swap brings back: the Icon button\'s Size put back', r.resumed && r.restored === true && av.comp === avatar && btn.componentProperties.Size.value === 'sm', JSON.stringify(r) + ' Size ' + btn.componentProperties.Size.value);
 }
+// …and a restore whose swap back Figma refuses (the review of 1.13.13, Low): never a restore claimed, the run stopped
+// with its snapshot kept for the next resume
+{
+  const avatar = comp('av', 'Avatar'), icon = comp('ic', 'user-round');
+  icon.kids = (pid) => [F('FRAME', 'Glyph', pid + ';g', {})];
+  const btn = F('INSTANCE', 'Icon button', 'I99:1;a;b', { comp: comp('ib', 'Icon button'), componentProperties: { Size: { type: 'VARIANT', value: 'sm' } }, children: [] });
+  const av = F('INSTANCE', 'Avatar', 'I99:1;a', { comp: avatar, baseComp: icon, propsFit: avatar, componentProperties: {}, baseProps: {}, children: [btn] });
+  const card = F('INSTANCE', 'Card', '99:1', { comp: comp('cm', 'Card'), componentProperties: {}, children: [av], overrides: [{ id: 'I99:1;a;b', overriddenFields: ['componentProperties'] }] });
+  const screen = F('FRAME', 'Profile', '99:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const byId = fig.getNodeByIdAsync; fig.getNodeByIdAsync = async (id) => (id === 'av' ? avatar : id === 'ic' ? icon : byId.call(fig, id));
+  let snap = null; const set = fig.root.setSharedPluginData; fig.root.setSharedPluginData = (ns, k, v) => { if (v) snap = v; set(ns, k, v); };
+  const d = await R.repairScreen(screen, {});
+  await R.repairScreen(screen, { write: true, hash: d.hash });
+  av.refuseSwapTo = 'av';
+  fig.root.setSharedPluginData('screens_repair', screen.id, snap);
+  const r = await R.repairScreen(screen, { write: true });
+  ok('a restore whose swap back is refused says not restored, stops, and keeps its snapshot', r.resumed && r.restored === false && r.stop && av.comp === icon && keptOf(fig, screen) !== '', JSON.stringify(r));
+}
 // content the reset removes from its slot altogether, the slot left empty (the copy, 2026-12-13: a Modal's reset emptied
 // its Content slot, a Selection group gone): dropped, never its layers unread; its holder is never reset, so it stays
 {
@@ -546,6 +565,21 @@ for (const refuse of [false, true]) {
   const fig = fileOf(screen), { R } = load(fig);
   const w = await writeOf(R, screen);
   ok('a layer placed absolute keeps its place through the write: x and y as the screen had them, its fill reverted', w.written && !w.error && toast.layoutPositioning === 'ABSOLUTE' && toast.x === 746 && toast.y === 1033 && JSON.stringify(toast.children[0].fills) === JSON.stringify(solid(0)), JSON.stringify(w).slice(0, 300) + ' at ' + toast.x + ',' + toast.y);
+}
+// …and one whose parent the write resizes (the review of 1.13.13, Low; probed live 2026-12-14,
+// figma-fact:resize-moves-absolute-by-constraint): a Badge the component pins right, its absolute listed though the same,
+// in a Panel widened by hand to 320, which moved it to 280; the reset gives the Panel back its 200 and loses the
+// Badge's place, so it is placed as Figma's resize places it, at 160, never off the edge
+{
+  const badge = F('FRAME', 'Badge', 'I120:1;p;b', { layoutPositioning: 'ABSOLUTE', x: 280, y: 4, width: 32, height: 16, constraints: { horizontal: 'MAX', vertical: 'MIN' },
+    base: { layoutPositioning: 'ABSOLUTE', x: 0, y: 0 } });
+  const panel = F('FRAME', 'Panel', 'I120:1;p', { width: 320, height: 40, base: { width: 200 }, resize(w, h) { this.width = w; this.height = h; }, children: [badge] });
+  const card = F('INSTANCE', 'Card', '120:1', { comp: comp('c120', 'Card'), componentProperties: {}, children: [panel], alsoReset: [['I120:1;p;b', 'x'], ['I120:1;p;b', 'y']],
+    overrides: [{ id: 'I120:1;p', overriddenFields: ['width'] }, { id: 'I120:1;p;b', overriddenFields: ['layoutPositioning'] }] });
+  const screen = F('FRAME', 'Pinned', '120:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const w = await writeOf(R, screen);
+  ok('a place held in a parent the write resizes moves by its constraint: the Panel back to 200, the Badge pinned right at 160', w.written && !w.error && panel.width === 200 && badge.layoutPositioning === 'ABSOLUTE' && badge.x === 160 && badge.y === 4, JSON.stringify(w).slice(0, 400) + ' panel ' + panel.width + ' badge ' + badge.x + ',' + badge.y);
 }
 // Figma refusing a layer inside an instance by id (figma-fact:node-by-id-sublayer-refused, the copy 2026-12-14): the
 // write finds every layer of its screen by a walk, so it writes and reads back as before

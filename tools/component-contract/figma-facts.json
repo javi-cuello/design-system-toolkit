@@ -16,6 +16,13 @@
       "on": "2026-12-14"
     },
     {
+      "id": "resize-moves-absolute-by-constraint",
+      "fact": "resize() on a frame moves each child placed absolute by its constraint, as the editor does: a 320 frame resized to 200 took a 40-wide child at x 200 to 80 at MAX, 140 at CENTER, 125 (and 25 wide) at SCALE, and kept it at 200 at MIN and STRETCH (STRETCH 80 wide). A place put back after a parent changed size must move as its constraint does.",
+      "status": "checked",
+      "source": "Plugin probe on the screens copy through the bridge, 2026-12-14: a throwaway auto-layout frame with one absolute child per constraint, resized, read, removed. No script kept",
+      "on": "2026-12-14"
+    },
+    {
       "id": "rotation-direction",
       "fact": "A layer's rotation turns counter-clockwise on screen; CSS's rotate turns clockwise.",
       "status": "derived",

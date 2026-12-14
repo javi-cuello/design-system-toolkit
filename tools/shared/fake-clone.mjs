@@ -67,6 +67,8 @@ export function tree(n, parent = null) {
     // (as Figma's, probed live 2026-12-13: a component that brings its own layers, `kids`, replaces the children, new
     // ids; swapped back, the same layers come back, ids and changes kept. One that names none keeps them, as before)
     n.swapComponent = function (m, byReset = false) {
+      // (a test's instance may refuse a swap to one component, as Figma refuses a swap it cannot make)
+      if (!byReset && this.refuseSwapTo === m.id) throw new Error('in swapComponent: refused');
       this._held = this._held || new Map();
       if (this.comp) this._held.set(this.comp.id, this.children);
       const back = this._held.get(m.id);

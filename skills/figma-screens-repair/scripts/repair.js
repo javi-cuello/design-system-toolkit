@@ -143,7 +143,9 @@ async function snapshotOf(want, plan, byId, keptSwap = () => false, leftIds = ne
   for (const id of new Set(positioned)) {
     const x = byId.get(id); if (!x || !listedAt.has(id) || x.layoutPositioning !== "ABSOLUTE") continue;
     const only = (plan.underSwap || []).some((u) => u.id === id) && !keptSwap(id);
-    for (const f of ["x", "y"]) if (!fields.some((q) => q.id === x.id && q.f === f)) fields.push({ id: x.id, name: x.name, f, v: x[f], of: x.id + "|" + f, ...(only && { swapOnly: true }) });
+    // (with its parent's size and its constraint: a write that resizes the parent places it as Figma's resize would)
+    const ps = (f) => (x.parent && typeof x.parent.width === "number" ? (f === "x" ? x.parent.width : x.parent.height) : null), con = (f) => (x.constraints ? x.constraints[f === "x" ? "horizontal" : "vertical"] : null);
+    for (const f of ["x", "y"]) if (!fields.some((q) => q.id === x.id && q.f === f)) fields.push({ id: x.id, name: x.name, f, v: x[f], of: x.id + "|" + f, ps: ps(f), con: con(f), ...(only && { swapOnly: true }) });
   }
   return { instances: [...want.map((w) => ({ id: w.id, main: w.main ? w.main.id : null, props: w.props })), ...under], fields, slotted: (want.slotted || []).map((w) => w.id) };
 }
@@ -170,9 +172,18 @@ async function nodeOf(id) {
 }
 // (a place is set and read only on a layer still placed absolute: on one in the flow its layout places it)
 const placeOff = (x, f) => (f === "x" || f === "y") && x.layoutPositioning !== "ABSOLUTE";
+// (a place held where its parent now has another size moves as Figma's resize moves it, by its constraint: probed live
+// 2026-12-14, a 320 frame resized to 200 took a child at 200 to 80 at MAX, 140 at CENTER, 125 at SCALE, kept it at MIN
+// and STRETCH, figma-fact:resize-moves-absolute-by-constraint)
+const placeAt = (x, e) => {
+  if ((e.f !== "x" && e.f !== "y") || e.ps == null || !x.parent) return e.v;
+  const now = e.f === "x" ? x.parent.width : x.parent.height, d = now - e.ps;
+  if (!d) return e.v;
+  return e.con === "MAX" ? e.v + d : e.con === "CENTER" ? e.v + d / 2 : e.con === "SCALE" && e.ps ? e.v * now / e.ps : e.v;
+};
 
 async function putBack(entries) {
-  const errs = [], one = async (e) => { try { const x = await nodeOf(e.id); if (!x) throw new Error((e.name || e.id) + " is gone"); if (placeOff(x, e.f)) return; if (JSON.stringify(rounded(W.readValue(x, e.f))) !== JSON.stringify(rounded(e.v))) await W.setValue(x, e.f, e.v); } catch (err) { errs.push(String((err && err.message) || err)); } };
+  const errs = [], one = async (e) => { try { const x = await nodeOf(e.id); if (!x) throw new Error((e.name || e.id) + " is gone"); if (placeOff(x, e.f)) return; const v = placeAt(x, e); if (JSON.stringify(rounded(W.readValue(x, e.f))) !== JSON.stringify(rounded(v))) await W.setValue(x, e.f, v); } catch (err) { errs.push(String((err && err.message) || err)); } };
   const isB = (e) => e.f.startsWith(BOUND);
   // (auto layout in Figma's order: layoutWrap is refused unless the frame lays out horizontally, and
   // counterAxisAlignContent unless it wraps, as the typings say; so the mode, then the wrap, then the rest)
@@ -477,7 +488,7 @@ async function repairScreen(screen, opts) {
     for (const q of slotKids) { if (underSwap(q.id)) continue; const n = await nodeOf(q.id); if (!n) { differs.push((q.name || q.id) + ", a slot, is gone"); continue; } if ((n.children || []).map((c) => c.id).join(",") !== q.kids) differs.push((q.name || q.id) + ": its children changed"); }
     // (a size set alone: its sizing modes as they must be)
     for (const q of snap.fields.filter((q) => SIZING.includes(q.f) && sized.has(q.id))) { const r = realAt.get(q.id + "|" + q.f), x = await nodeOf(q.id); if (x && JSON.stringify(W.read(x, q.f)) !== JSON.stringify(rounded(r ? r.raw : q.v))) differs.push((x.name || q.id) + " " + q.f); }
-    for (const e of back) { const x = await nodeOf(e.id); if (!x) { if (!underSwap(e.id)) differs.push(e.id + " is gone"); continue; } if (placeOff(x, e.f)) continue; if (JSON.stringify(W.read(x, e.f)) !== JSON.stringify(rounded(e.v))) differs.push((x.name || e.id) + " " + e.f); }
+    for (const e of back) { const x = await nodeOf(e.id); if (!x) { if (!underSwap(e.id)) differs.push(e.id + " is gone"); continue; } if (placeOff(x, e.f)) continue; if (JSON.stringify(W.read(x, e.f)) !== JSON.stringify(rounded(placeAt(x, e)))) differs.push((x.name || e.id) + " " + e.f); }
     // (every instance's component as it must be: a swap reverted by its clone's, every other as the screen held it, so a
     // valid swap no reset may undo, a template's, is read back too)
     for (const w of want) {
