@@ -41,7 +41,7 @@ function read(dir, doc = path.join(dir, 'design-system-context.md')) {
   try {
     guidance = fs.readdirSync(gdir).filter((f) => f.endsWith('.md')).sort()
       .map((f) => ({ topic: f.replace(/\.md$/, ''), text: text(path.join(gdir, f)) }));
-  } catch {}
+  } catch { /* no guidance folder: no guidance pages */ }
   return { product: text(path.join(dir, 'product-context.md')), decisions: decisionsOf(decisionsText(doc)), guidance };
 }
 

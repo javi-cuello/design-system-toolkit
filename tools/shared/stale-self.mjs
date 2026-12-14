@@ -97,7 +97,7 @@ export function restartWhenStale(entries, { servers = [], busy = () => false, on
   // whether something would bring it back, read without looking or restarting (a service's /status: check-services' judge)
   handle.supervised = () => !!sup();
   // a parent that is itself stale asks whether its children are idle before it stops them (askIdle below)
-  if (typeof process.send === 'function') process.on('message', (m) => { if (m && m.idleAsked) try { process.send({ idleSaid: m.idleAsked, idle: idle() }); } catch {} });
+  if (typeof process.send === 'function') process.on('message', (m) => { if (m && m.idleAsked) try { process.send({ idleSaid: m.idleAsked, idle: idle() }); } catch { /* channel closed: unanswered, the parent counts this one busy */ } });
   handle.timer = setTimeout(tick, every);
   if (handle.timer.unref) handle.timer.unref();
   return handle;
@@ -125,7 +125,7 @@ export function askIdle(kids) {
         c.on('error', () => {});
       }
       if (c.connected === false) continue;
-      try { c.send({ idleAsked: asked }); } catch {}
+      try { c.send({ idleAsked: asked }); } catch { /* channel closed: unanswered, this child counts as busy */ }
     }
     return !ready;
   };
