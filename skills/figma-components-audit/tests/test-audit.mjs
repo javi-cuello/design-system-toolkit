@@ -1156,5 +1156,33 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("and does not claim the family, so it closes no row", r.ran.includes("annotations"), false);
 }
 
+// ---- The live body, through a stand-in `figma` (report bc4aa1cc) -------------
+// An import that never settles (figma-fact:import-variable-hangs-without-library) is held to a time: the scan
+// returns, and the library it skipped is named in `settings`. The body's setTimeout is handed in firing at once,
+// so the test does not wait the 4 s; a real 3 s guard fails the case where the scan never returns.
+{
+  const realTimeout = setTimeout;
+  const live = (fx, figma) => new AsyncFunction("figma", "TARGETS", "SCALES", "TOKENS", "setTimeout", src)(
+    figma, [], fx.settings.optionOrder, fx.settings.tokens, (f) => realTimeout(f, 0));
+  const figmaOf = (fx, importVariableByKeyAsync) => {
+    const pages = fx.pages.map((p) => ({ type: "PAGE", name: p.name, id: "p:" + p.name, children: p.sets, loadAsync: async () => {}, findAllWithCriteria: () => p.sets }));
+    return { root: { name: "Library", children: pages }, fileKey: "KEY", loadAllPagesAsync: async () => {},
+      getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [],
+      variables: { getLocalVariableCollectionsAsync: async () => [], getLocalVariablesAsync: async () => [], getVariableByIdAsync: async () => null,
+        getVariableCollectionByIdAsync: async () => null, importVariableByKeyAsync },
+      teamLibrary: { getAvailableLibraryVariableCollectionsAsync: async () => [{ key: "LC", name: "Semantic", libraryName: "Foundations" }],
+        getVariablesInLibraryCollectionAsync: async () => [{ key: "a", resolvedType: "COLOR" }, { key: "b", resolvedType: "COLOR" }] } };
+  };
+  fx = fresh();
+  const v = find(fx, "Chip").children[0];
+  v.fills = paint(1, 0, 0); delete v.boundVariables.fills;
+  const guard = new Promise((res) => realTimeout(() => res("timed out"), 3000));
+  r = await Promise.race([live(fx, figmaOf(fx, () => new Promise(() => {}))), guard]);
+  expect("a library import that never settles is skipped, and the scan returns", r === "timed out" ? r : "returned", "returned");
+  expect("and the skipped library is named in settings",
+    ((r && r.settings) || []).filter((x) => /^library Foundations/.test(x)),
+    ["library Foundations, collection Semantic: 2 of 2 colour variables did not import within 4 s (figma-fact:import-variable-hangs-without-library), so a raw colour's advice names only the colours the file already reaches"]);
+}
+
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
 process.exit(failed ? 1 : 0);

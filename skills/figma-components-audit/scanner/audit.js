@@ -1533,10 +1533,23 @@ const SEM=typeof TOKENS!=="undefined"&&TOKENS&&TOKENS.semantic?[].concat(TOKENS.
 const fromLibrary=[];
 // Imports cost a round trip each the first time a file asks (one first run took 249s, 2026-11-20), so they happen only
 // when some layer in scope has a raw colour for the advice to name.
+// An import can neither resolve nor reject in a file that has not enabled the library
+// (figma-fact:import-variable-hangs-without-library; five imports past 120 s took a whole scan down, report bc4aa1cc),
+// so each library read is held to 4 s; what did not come in time is skipped, and the library named in `settings`.
+const STALL={}, held=p=>Promise.race([p,new Promise(r=>setTimeout(()=>r(STALL),4000))]), stalled=[];
+const reach=", so a raw colour's advice names only the colours the file already reaches";
 try{ if(anyRaw&&SEM.length&&figma.teamLibrary){
-  for(const lc of (await figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync()).filter(c=>SEM.includes(c.name)))
-    fromLibrary.push(...(await Promise.all((await figma.teamLibrary.getVariablesInLibraryCollectionAsync(lc.key))
-      .filter(x=>x.resolvedType==="COLOR").map(lv=>figma.variables.importVariableByKeyAsync(lv.key).catch(()=>null)))).filter(Boolean)); } }
+  const libs=await held(figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync());
+  if(libs===STALL) stalled.push("libraries: the available libraries were not listed within 4 s"+reach);
+  else for(const lc of libs.filter(c=>SEM.includes(c.name))){
+    const where="library "+(lc.libraryName||"(unnamed)")+", collection "+lc.name;
+    const listed=await held(figma.teamLibrary.getVariablesInLibraryCollectionAsync(lc.key));
+    if(listed===STALL){ stalled.push(where+": its variables were not listed within 4 s"+reach); continue; }
+    const want=listed.filter(x=>x.resolvedType==="COLOR");
+    const got=await Promise.all(want.map(lv=>held(figma.variables.importVariableByKeyAsync(lv.key).catch(()=>null))));
+    const late=got.filter(x=>x===STALL).length;
+    if(late) stalled.push(where+": "+late+" of "+want.length+" colour variables did not import within 4 s (figma-fact:import-variable-hangs-without-library)"+reach);
+    fromLibrary.push(...got.filter(x=>x&&x!==STALL)); } } }
 catch(e){ /* no access to the library: the components' own variables stand in */ }
 const seen=new Set();
 const colours=(await Promise.all([...fromLibrary,...localColour,...used].filter(v=>!seen.has(v.id)&&seen.add(v.id)).map(async v=>{ const x=await colourOf(v).catch(()=>null);
@@ -1556,7 +1569,7 @@ const file={
   textStyles:(await figma.getLocalTextStylesAsync()).length,
   effectStyles:(await figma.getLocalEffectStylesAsync()).length
 };
-return Object.assign(
-  await checkFacts({pages}, typeof TOKENS!=="undefined"?TOKENS:undefined, typeof SCALES!=="undefined"?SCALES:undefined,
-                   typeof TARGETS!=="undefined"?TARGETS:undefined, tn, file),
-  { fileKey:figma.fileKey||null, fileName:figma.root.name });
+const result=await checkFacts({pages}, typeof TOKENS!=="undefined"?TOKENS:undefined, typeof SCALES!=="undefined"?SCALES:undefined,
+                   typeof TARGETS!=="undefined"?TARGETS:undefined, tn, file);
+if(stalled.length) result.settings=(result.settings||[]).concat(stalled);
+return Object.assign(result, { fileKey:figma.fileKey||null, fileName:figma.root.name });

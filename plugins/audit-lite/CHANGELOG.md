@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.107] - 2026-12-14
+### Fixed
+- Carries figma-components-audit 2.64.36: a linked library whose colours do not import within 4 s is skipped and named, and the scan returns.
+
 ## [0.25.106] - 2026-12-14
 ### Changed
 - The snapshot code it shares is regenerated for snapshot 0.135.2 (two catches say why); what the audit raises is unchanged.

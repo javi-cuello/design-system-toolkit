@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.64.36 (2026-12-14): the live scan holds each linked library read and colour import to 4 s; a library that did not answer is skipped and named in `settings` (figma-fact:import-variable-hangs-without-library, report bc4aa1cc).
 - 2.64.35 (2026-12-14): the composed walk passes a shape drawn wholly in tokens, every visible paint a bound solid and its stroke weight bound, as no hand-drawn layer.
 - 2.64.34 (2026-12-14): a binding whose only moved keys are ones the screen may set on that node (a card's own width, its variable unbound) is the screen's, never a change: one rule (bindingOwn) for the audit and the repair.
 - 2.64.33 (2026-12-13): the scanner checks no longer say a reset keeps slot content (contradicted live).

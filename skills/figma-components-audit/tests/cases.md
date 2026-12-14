@@ -1,5 +1,7 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
+**Walked: 2026-12-14 for 2.64.36** — A156 added and executed: `node tests/test-audit.mjs` 206 of 206; 204 of 206 on 2.64.35, whose scan never returned.
+
 **Walked: 2026-12-14 for 2.64.35** — a shape drawn wholly in tokens is not drawn by hand: the probes' new assertion failing first on the previous walk; `node tests/test-probes.mjs` passes 71 of 71.
 
 **Walked: 2026-12-08 for 2.64.1** — A153 added and executed: `node tests/test-audit.mjs` 200 of 200 (198 with the check planted out); A152 re-read and holds.
@@ -2152,3 +2154,9 @@ Fixture: three controls with the KB kind `button` at Size=md (40, 40, 36px), and
 Assert: only `Tab bar - Tab item` gets `schema|size-shared|md`; the 312px set is not compared.
 Negative: without the scope, the 312px set is asked to match the controls (report feba7fb1: four charts, eight findings). Without the KB's pages no set has a kind and nothing is compared, as the other kind checks skip.
 Runs: node tests/test-audit.mjs — "a set whose kind the KB does not know is not compared"; control: without the scope, it fails.
+
+## A156 · A library import that never settles is skipped and named, and the scan returns — WALKED 2026-12-14
+Fixture: the library slice run through its live body with a stand-in `figma` whose linked library lists two colour variables and whose `importVariableByKeyAsync` never settles (figma-fact:import-variable-hangs-without-library), Chip's fill made raw so the advice reads the library.
+Assert: the scan returns, and `settings` names "library Foundations, collection Semantic: 2 of 2 colour variables did not import within 4 s".
+Negative: without the 4 s hold the scan never returns (report bc4aa1cc: five imports past 120 s, the scan timed out at 60 s and 280 s).
+Runs: node tests/test-audit.mjs — "a library import that never settles is skipped, and the scan returns"; control: on 2.64.35 it times out and both assertions fail.
