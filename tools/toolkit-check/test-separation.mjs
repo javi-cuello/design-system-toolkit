@@ -124,7 +124,9 @@ function movedDir() {
   const quiet = console.error; console.error = () => {};
   let t; try { t = temp(REPO, sha); } finally { console.error = quiet; }
   moved.push(t);
-  for (const f of ['tools/component-contract/offline-figma.mjs', 'tools/component-contract/eval.mjs']) fs.appendFileSync(path.join(t.dir, f), '\n// the separation map: a stand-in change to this gate\'s code\n');
+  // (projects.cjs too: the browser read's code holds it, so the reading gate judges the projects then: 2026-12-14, a change
+  // to projects.cjs alone turned the gate red over one project's unreadable routing)
+  for (const f of ['tools/component-contract/offline-figma.mjs', 'tools/component-contract/eval.mjs', 'tools/snapshot/projects.cjs']) fs.appendFileSync(path.join(t.dir, f), '\n// the separation map: a stand-in change to this gate\'s code\n');
   return (movedTree = t.dir);
 }
 
@@ -166,8 +168,9 @@ const PATHS = [
     run: () => step('s_stamps') },
   { where: at('bin/check', /^s_twins\(\) \{/m), step: 's_twins', reads: 'project repos\' code', via: 'projects.cjs', standin: 'gonerepo', blocks: false,
     run: () => step('s_twins') },
-  // (a label that is a common word: the names scan finds it in the toolkit's own files)
-  { where: at('bin/check', /^s_no_project_named\(\) \{/m), step: 's_no_project_named', reads: 'labels, keys, origins', via: 'projects.cjs names', standin: 'unread', blocks: true, how: 'red: blocks',
+  // (a label that is a common word: the names scan finds it in the toolkit's own files. It still blocks, as the rule must
+  // for a real name; such a label is refused where a project is made, projects.cjs create, so none reaches a land)
+  { where: at('bin/check', /^s_no_project_named\(\) \{/m), step: 's_no_project_named', reads: 'labels, keys, origins', via: 'projects.cjs names', standin: 'unread', blocks: true, how: 'red: blocks', guarded: 'refused at create',
     run: () => step('s_no_project_named') },
   { where: at('bin/check', /^s_structure\(\) \{/m), step: 's_structure', reads: 'layout, built site', via: 'projects.cjs', standin: 'unread', blocks: false, project: true,
     run: () => step('s_structure', ['unread', home('unread')]) },
@@ -187,7 +190,7 @@ const PATHS = [
     } },
   { where: at('bin/check', /^s_offline_figma\(\) \{/m), step: 's_offline_figma', reads: 'draw sets, specs, roots file', via: 'projects.cjs + roots file', standin: 'unread, redlog', blocks: false, how: 'skip',
     run: () => step('s_offline_figma', [], { tree: movedDir() }) },
-  { where: at('bin/check', /^s_reading_gate\(\) \{/m), step: 's_reading_gate', reads: 'accepted readings', via: 'projects.cjs privateRoots', standin: 'unread, redlog', blocks: false, how: 'skip',
+  { where: at('bin/check', /^s_reading_gate\(\) \{/m), step: 's_reading_gate', reads: 'accepted readings', via: 'projects.cjs privateRoots', standin: 'unread, redlog', blocks: true, how: 'red: blocks',
     run: () => step('s_reading_gate', [], { tree: movedDir() }) },
   { where: at('bin/check', /^s_stale_accepted\(\) \{/m), step: 's_stale_accepted', reads: 'accepted browser readings', via: 'projects.cjs privateRoots', standin: 'unread', blocks: false,
     run: () => step('s_stale_accepted') },
@@ -258,7 +261,8 @@ if (MAP) {
   console.log(line(cols)); console.log(`|${w.map((x) => '-'.repeat(x + 2)).join('|')}|`);
   for (const d of data) console.log(line(d));
   const ran = rows.filter((r) => r.got.ran).length;
-  console.log(`\n${ran} of ${rows.length} paths ran against a stand-in; ${rows.filter((r) => r.got.ran && r.got.blocks).length} block today: ${rows.filter((r) => r.got.blocks).map((r) => r.step).join(', ') || 'none'}`);
+  const open = rows.filter((r) => r.got.ran && r.got.blocks && !r.guarded), held = rows.filter((r) => r.got.blocks && r.guarded);
+  console.log(`\n${ran} of ${rows.length} paths ran against a stand-in; ${open.length} block today: ${open.map((r) => r.step).join(', ') || 'none'}${held.length ? `; ${held.length} guarded where the state is made: ${held.map((r) => `${r.step} (${r.guarded})`).join(', ')}` : ''}`);
   console.log('\nReaches a copy root alone does not cover:');
   for (const l of live) console.log(`- ${l.reach} (${l.paths}): ${l.probe}`);
   for (const r of rows.filter((x) => !x.got.ran)) console.log(`\n${r.step} did not run:\n${r.got.out.split('\n').slice(-12).join('\n')}`);
@@ -270,6 +274,12 @@ const ok = (name, cond, why = '') => { k++; assert.ok(cond, `${name}${why ? `\n$
 {
   const got = await step('s_offline_figma', [], { tree: brokenDir() });
   ok('s_offline_figma: a change that cannot draw is still refused, whatever the projects\' data', got.blocks && /this change cannot draw it/.test(got.out), got.out.split('\n').slice(-12).join('\n'));
+}
+// (the guard a blocking path names holds: the stand-in's label is refused where a project is made)
+{
+  const P = req('../snapshot/projects.cjs');
+  const got = P.create('unread', { library: 'ZqZqZqZqZq99', id: 'guard-1', toolkit: REPO });
+  ok('s_no_project_named: its stand-in\'s label is refused where a project is made', /a word the toolkit's own files use/.test(got.error || ''), JSON.stringify(got));
 }
 for (const r of rows) {
   const tail = r.got.out.split('\n').slice(-15).join('\n');

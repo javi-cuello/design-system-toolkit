@@ -607,7 +607,7 @@ const EXIT = {
  * or names the toolkit's own folder, a file another project claims, and, while a project's routing cannot be read,
  * everything (snapshot-standard rule 9: it may claim the file).
  */
-function create(label, { library, id } = {}) {
+function create(label, { library, id, toolkit = null } = {}) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(label || '')) return { error: 'A project label is lower case, digits and hyphens: acme, design-system.' };
   // by the folder on disk, so a root typed in another case, or through a link, is still the toolkit's
   if (require('../shared/real-path.mjs').samePath(path.join(root(), label), MAIN)) return { error: `${label} is the toolkit's own folder.` };
@@ -622,6 +622,14 @@ function create(label, { library, id } = {}) {
   if (all.errors.length) return { error: `A project's routing cannot be read, so whether it claims this file is unknown:\n${all.errors.join('\n')}` };
   const claim = all.list.find((p) => KINDS.some((k) => namesOf(p.files[k]).some((n) => n === library || n === id)));
   if (claim) return { error: `${claim.name} already claims this file` };
+  // a label the toolkit's own files already use would turn its no-project-named check red for every session's land
+  // (project separation PS1, 2026-12-14): matched as project-names.sh matches, joined and five letters or more
+  // anywhere, shorter only as a word
+  // (a root under the system's temp folder is a test's or a scratch run's, which no land reads: `toolkit` holds a test to it)
+  const tmp = realOf(os.tmpdir()), scratchRoot = ((r) => r === tmp || r.startsWith(tmp + path.sep))(realOf(root()));
+  const word = label.replace(/-/g, ''), against = toolkit || (scratchRoot ? null : TOOLKIT);
+  const used = !against ? { status: 1 } : require('child_process').spawnSync('git', ['-C', against, 'grep', '-qi', ...(word.length >= 5 ? ['-F', word] : ['-w', '-F', word]), '--', '.'], { stdio: 'ignore' });
+  if (used.status === 0) return { error: `${label} is a word the toolkit's own files use, so its no-project-named check would refuse every change: choose a label of its own (the project's name, say).` };
   // a new project's home is a real project's tree: refused from a toolkit branch (shared/trial.cjs), after every check above
   const no = require('../shared/trial.cjs').projectWriteRefusal(home, { newProject: true });
   if (no) return { error: no, refused: true };

@@ -2113,18 +2113,21 @@ test('a project made from a library key is one every tool reads, and a taken lab
   process.env.TOOLKIT_PROJECTS_ROOT = tmp;
   try {
     const KEY = 'NEWKEY0123456789';
-    const made = contract.create('acme', { library: KEY, id: 'doc-acme-1' });
+    const made = contract.create('qorvane', { library: KEY, id: 'doc-qorvane-1' });
     assert.ok(made.doc && fs.existsSync(made.doc), 'its context document is written');
-    const where = contract.layout(null, 'acme');
+    const where = contract.layout(null, 'qorvane');
     assert.ok(!where.error, where.error);
     assert.equal(where.figmaKey, KEY, 'its library is the one named');
-    assert.equal(contract.route(contract.projects().list, 'library', 'doc-acme-1').project.name, 'acme', 'and a snapshot of it routes there by the id the plugin stamps');
+    assert.equal(contract.route(contract.projects().list, 'library', 'doc-qorvane-1').project.name, 'qorvane', 'and a snapshot of it routes there by the id the plugin stamps');
     assert.ok(contract.auditContext(made.doc).libraries[KEY], 'its settings have the library\'s entry to write to');
     assert.ok(contract.rulingsDocOf(made.doc).endsWith('decisions.md') && contract.appendRuling(fs.readFileSync(contract.rulingsDocOf(made.doc), 'utf8'), 'First', 'Button', '2026-12-04'), 'and its decisions.md beside it, whose log takes the first ruling');
-    assert.match(contract.create('acme', { library: 'OTHERKEY012345', id: 'doc-2' }).error, /home already/);
-    assert.match(contract.create('other', { library: KEY, id: 'doc-2' }).error, /acme already claims/);
-    assert.match(contract.create('other', { library: 'OTHERKEY012345', id: 'doc-acme-1' }).error, /acme already claims/);
+    assert.match(contract.create('qorvane', { library: 'OTHERKEY012345', id: 'doc-2' }).error, /home already/);
+    assert.match(contract.create('other', { library: KEY, id: 'doc-2' }).error, /qorvane already claims/);
+    assert.match(contract.create('other', { library: 'OTHERKEY012345', id: 'doc-qorvane-1' }).error, /qorvane already claims/);
     assert.match(contract.create('Bad Label', { library: KEY, id: 'doc-2' }).error, /lower case/);
+    // (a label the toolkit's own files use would turn their no-project-named check red for every land: PS1)
+    assert.match(contract.create('snapshot', { library: 'OTHERKEY012345', id: 'doc-3', toolkit: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..') }).error, /a word the toolkit's own files use/);
+    assert.ok(!/a word the toolkit/.test(contract.create('snapshot', { library: 'OTHERKEY012346', id: 'doc-4' }).error || ''), '…never under a temp root, a test\'s, which no land reads');
     assert.match(contract.create('fine', { library: 'figma.com', id: 'doc-2' }).error, /not a Figma file key/);
     assert.match(contract.create('fine', { library: 'OTHERKEY012345', id: 'not an id!' }).error, /not a file id/);
     // the toolkit's own folder, reached through a link to the folder it sits in
