@@ -268,6 +268,22 @@ if (mode === 'stop') {
       process.exit(0);
     }
   }
+  // the turn's last message (loose-ends.mjs stopCheck, LE3): a deferral outside Open:, an Open: item with no blocker, and
+  // a writing turn with no Open: line. Each finding once, by its key kept per session, so a stop after a block is read
+  // too and never looped; a turn that wrote nothing is never touched; a check that fails is said and blocks nothing.
+  if (process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
+    let found = null;
+    const seenFile = path.join(os.tmpdir(), `toolkit-loose-${payload.session_id || 'none'}`);
+    try {
+      const { lastTurn } = await import('./stop-items.mjs');
+      const { stopCheck } = await import('./loose-ends.mjs');
+      const seen = new Set(fs.existsSync(seenFile) ? fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean) : []);
+      found = stopCheck(payload.last_assistant_message || '', { ...(await lastTurn(payload.transcript_path)), seen });
+      // the kept keys are what end the loop: a block whose keys could not be kept is not made
+      if (found) fs.appendFileSync(seenFile, found.keys.join('\n') + '\n');
+    } catch (e) { found = null; process.stderr.write(`toolkit: the loose-ends stop check did not run: ${String(e?.message ?? e).split('\n')[0]}\n`); }
+    if (found) { console.log(JSON.stringify({ decision: 'block', reason: found.reason })); process.exit(0); }
+  }
 }
 
 if (!inEcosystem(payload.cwd || process.cwd())) process.exit(0);

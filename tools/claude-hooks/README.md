@@ -4,7 +4,7 @@ These hooks make Claude Code follow the toolkit's working loop, so nobody has to
 
 ## Status
 
-In use since 2026-10-28 for every Claude Code session on this machine. They run in the toolkit and in every registered project. A gate that throws an error says so and does not block the fix. The known limits are under [Status and known limits](REFERENCE.md#status-and-known-limits).
+In use since 2026-10-28 in the toolkit and every registered project. A gate that throws an error says so and does not block the fix. The known limits are under [Status and known limits](REFERENCE.md#status-and-known-limits).
 
 ## Install
 
@@ -34,9 +34,11 @@ Small work that is committed as it goes never meets a gate. Full-size work is me
 
 Each gate in full is under [Full-size work](REFERENCE.md#full-size-work).
 
-At every stop the hooks check three more things. First, a memory file the session wrote, in a folder that breaks toolkit-standard §D 25, blocks the turn once with the findings (`tools/memory-check`).
+At every stop the hooks check four more things, each blocking the turn once. First, a memory file the session wrote that breaks toolkit-standard §D 25 (`tools/memory-check`).
 
-Second, files the session wrote but did not commit block the turn once. See [The session's own edits](REFERENCE.md#the-sessions-own-edits-committed-before-a-turn-ends). Third, in a project with a built docs site, the turn's code also goes through the system's checker. See [The system's checker](REFERENCE.md#the-systems-checker-at-the-end-of-a-turn).
+Second, the session's own uncommitted files. See [The session's own edits](REFERENCE.md#the-sessions-own-edits-committed-before-a-turn-ends). Third, in a project with a built docs site, the turn's code goes through the system's checker. See [The system's checker](REFERENCE.md#the-systems-checker-at-the-end-of-a-turn).
+
+Fourth, a writing turn ends with an `Open:` line naming each item's blocker. See [The turn's last message](REFERENCE.md#the-turns-last-message).
 
 ## Reports from projects
 
@@ -64,7 +66,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 
 | Variable | Turns off |
 |---|---|
-| `TOOLKIT_GATES=off` | the gates and the uncommitted-files check |
+| `TOOLKIT_GATES=off` | the gates and the stop's file and message checks |
 | `TOOLKIT_VALIDATE=off` | the system's checker |
 | `TOOLKIT_RULES=off` | the rule list `edit` hands over |
 | `TOOLKIT_WORKTREES=off` | the worktree rule in the main checkout |
@@ -88,7 +90,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
-| `loose-ends.mjs` | the loose ends a change adds |
+| `loose-ends.mjs` | a change's or a last message's loose ends |
 
 Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Claims weigh who reads the touched files; this command lists them:
 

@@ -113,20 +113,51 @@ export function commitPaths(command, cwd) {
    that only answered a question blocks on nothing: the closing ritual turned
    one-line answers into walls of text (13 Oct). */
 export async function turnWrote(transcript) {
+  return (await lastTurn(transcript)).wrote;
+}
+
+/* A transcript's lines from its end back, a block at a time: the turn is read back to the person's message, never the
+   whole session (a 137 MB transcript, 2026-12-14). */
+export function* linesBackward(fs, file) {
+  const fd = fs.openSync(file, 'r');
+  const size = 1 << 22;
+  try {
+    let pos = fs.fstatSync(fd).size, rest = Buffer.alloc(0);
+    while (pos > 0) {
+      const n = Math.min(size, pos);
+      pos -= n;
+      const buf = Buffer.alloc(n);
+      fs.readSync(fd, buf, 0, n, pos);
+      const chunk = Buffer.concat([buf, rest]);
+      let end = chunk.length;
+      for (let i = chunk.lastIndexOf(10, end - 1); i >= 0; i = chunk.lastIndexOf(10, end - 1)) { yield chunk.toString('utf8', i + 1, end); end = i; if (i === 0) break; }
+      rest = chunk.subarray(0, end);
+    }
+    if (rest.length) yield rest.toString('utf8');
+  } finally { fs.closeSync(fd); }
+}
+
+/* The turn since the person's last message, read back from the end: { wrote, turn }, `turn` that message's uuid (a
+   key that stays one turn's across the stops a block makes). A hook's own text (a Stop block's feedback, isMeta) and a
+   tool's result are not the person: a block does not start a turn afresh. No transcript: wrote, as before. */
+export async function lastTurn(transcript) {
   const { default: fs } = await import('node:fs');
-  if (!transcript || !fs.existsSync(transcript)) return true;
-  // read forward: a person's message starts a turn afresh, a write in it marks it
+  if (!transcript || !fs.existsSync(transcript)) return { wrote: true, turn: '' };
   let wrote = false;
-  for (const line of transcriptLines(fs, transcript)) {
-    if (!line) continue;
+  for (const line of linesBackward(fs, transcript)) {
+    // (only a line that may be the person's or a write is parsed: the rest of a long turn, a tool's output above all,
+    // is skipped unread; a person's text that names `"type":"tool_result"` is escaped in the line, so never this)
+    if (line.includes('"type":"tool_result"')) continue;
+    const person = line.includes('"user"');
+    if (!person && (wrote || !line.includes('"tool_use"'))) continue;
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
     const content = rec.message?.content;
-    if (rec.type === 'user' && (typeof content === 'string' || (Array.isArray(content) && content.some((c) => c.type === 'text')))) { wrote = false; continue; }
+    if (rec.type === 'user' && !rec.isMeta && (typeof content === 'string' || (Array.isArray(content) && content.some((c) => c.type === 'text')))) return { wrote, turn: rec.uuid || rec.promptId || '' };
     if (wrote || rec.type !== 'assistant' || !Array.isArray(content)) continue;
     for (const c of content) if (c.type === 'tool_use' && (written(c, rec.cwd || process.cwd()).length || /\bgit\s+(commit|push)\b|writeFileSync|open\([^)]*['"][wa]['"]/.test(c.input?.command || ''))) wrote = true;
   }
-  return wrote;
+  return { wrote, turn: '' };
 }
 
 /* What one tool call wrote: an Edit or Write target, or in a shell command a

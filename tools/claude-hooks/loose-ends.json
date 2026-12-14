@@ -85,6 +85,11 @@
     ],
     "open": "^\\s*[*_>#-]*\\s*Open\\s*[*_]*\\s*:"
   },
+  "openSection": {
+    "_": "What a writing turn's last message ends with (LE3, Decision 1): an `Open:` line, \"Open: nothing\" when clear, and each item under it naming what blocks it in one of these forms (the plan's blocker forms, with their inflections).",
+    "nothing": "^\\W*nothing\\b",
+    "blockers": ["blocked (?:by|on)", "wait(?:s|ing)? (?:on|for)", "your (?:decision|ruling|call)", "the person", "report [0-9a-f]{8}", "another session", "sessions? [a-z][a-z0-9]*-[a-z0-9-]+", "stage [A-Za-z]+\\d+[a-z]?"]
+  },
   "waiver": {
     "kind": "waiver",
     "pattern": "keep\\(([a-z-]+)\\)\\s*:\\s*(.*?)\\s+[—-]{1,2}\\s+(report\\s+[0-9a-f]{8}|stage\\s+[A-Za-z]+\\d+[a-z]?|person\\s+\\d{4}-\\d{2}-\\d{2})\\b",

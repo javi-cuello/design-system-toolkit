@@ -229,6 +229,57 @@ export function scanMessage(text, ctx = defaultCtx()) {
   return hits;
 }
 
+const NOTHING = re(VOCAB.openSection.nothing, 'i');
+const BLOCKER = re(`\\b(${VOCAB.openSection.blockers.join('|')})\\b`, 'i');
+
+/* A message's `Open:` sections, as scanMessage bounds them (an `Open:` line read outside quotes and code, to the next
+   blank line or heading): { present, items: [{ line, text }] }. An item is the rest of the `Open:` line, or each line
+   under it, with its bullet taken off; "Open: nothing" has none. */
+export function openItems(text) {
+  const raw = String(text).split('\n');
+  const items = [];
+  let present = false, inOpen = false;
+  String(strip(text)).split('\n').forEach((l, i) => {
+    const m = l.match(OPEN);
+    if (m) {
+      present = inOpen = true;
+      // (the item read from the raw line: a blocker in a code span still names it)
+      const rest = raw[i].replace(OPEN, '').replace(/^[*_\s]+/, '').trim();
+      if (NOTHING.test(rest)) inOpen = false;
+      else if (rest) items.push({ line: i + 1, text: rest });
+      return;
+    }
+    if (!l.trim() || /^\s*#/.test(l)) { inOpen = false; return; }
+    if (inOpen) items.push({ line: i + 1, text: raw[i].trim().replace(/^([-*+]|\d+[.)])\s+/, '') });
+  });
+  return { present, items };
+}
+
+/* The Stop hook's message checks (LE3), over a turn's last message: a deferral said outside `Open:` (scanMessage), an
+   `Open:` item naming no blocker, and, Decision 1, no `Open:` line at all. Only a turn that wrote: one that answered a
+   question is never touched. Each finding blocks once, by its key (`seen`, kept by the hook): a deferral by its phrase
+   and line, an item by its text, a missing `Open:` once per turn (the person's message). → { reason, keys } or null */
+export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = defaultCtx() } = {}) {
+  if (!wrote) return null;
+  const found = [];
+  for (const h of scanMessage(message, ctx)) {
+    found.push(h.kind === VOCAB.deferral.kind
+      ? { key: `deferral|${h.phrase}|${h.text}`, say: `"${h.phrase}" outside Open:, line ${h.line}: ${h.text.slice(0, 120)}` }
+      : { key: `waiver|${h.note}|${h.text}`, say: `a waiver whose owner does not resolve, line ${h.line}: ${h.note}` });
+  }
+  const open = openItems(message);
+  for (const it of open.items) if (!BLOCKER.test(it.text)) found.push({ key: `open-item|${it.text}`, say: `an Open: item naming no blocker, line ${it.line}: ${it.text.slice(0, 120)}` });
+  if (!open.present) found.push({ key: `open-missing|${turn}`, say: 'no "Open:" line: a turn that wrote anything ends with one, "Open: nothing" when clear' });
+  const fresh = found.filter((f) => !seen.has(f.key)).filter((f, i, a) => a.findIndex((g) => g.key === f.key) === i);
+  if (!fresh.length) return null;
+  return {
+    keys: fresh.map((f) => f.key),
+    reason: `Loose ends in this turn's last message (toolkit-standard §D 10):\n${fresh.map((f) => `  ${f.say}`).join('\n')}\n`
+      + 'Close each now, or name it under "Open:" with what blocks it (blocked by, waits on, your decision, report <id>, another session, session <name>, stage <id>); '
+      + 'a deferral that must stay takes keep(deferral): <reason> — <owner> on its line. Then end again. Each is said once.',
+  };
+}
+
 /* ── replay ────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const git = (repo, args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });

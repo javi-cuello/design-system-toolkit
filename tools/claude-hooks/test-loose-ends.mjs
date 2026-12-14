@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck } from './loose-ends.mjs';
+import { lastTurn } from './stop-items.mjs';
 
 // owners resolved by stubs: one open report, one stage not yet passed
 const ctx = { report: (id) => (id === 'abcdef12' ? 'open' : id === '0badc0de' ? null : 'missing'), stage: (id) => id === 'LE2' };
@@ -209,4 +210,105 @@ test('the detectors\' precision: data, idioms and examples are not loose ends', 
   assert.deepEqual(kinds(diff('bin/deploy', '  *" --public "*) MODE=public ;;', '  *" --password "*) MODE=password ;;', '  *) echo refused; exit 2 ;;')), [], 'a shell case is no comment');
   assert.deepEqual(kinds(diff('a.mjs', '//   FLOOR = 3', '//   alpha = 1 - max(x, FLOOR) / 255', '//   base = round(t / alpha)')), [], 'an indented formula is an example');
   assert.deepEqual(kinds(diff('bin/relay', 'out=$(cmd 2>&1) || true')), [], 'a line the vocabulary allows, with its reason');
+});
+
+/* ── LE3: the Stop hook's message checks ─────────────────────────────────────────────────────────────────────────── */
+
+const said = (m, o = {}) => stopCheck(m, { wrote: true, turn: 't1', ctx, ...o });
+const keys = (m, o) => (said(m, o)?.keys || []).map((k) => k.split('|')[0]);
+
+test('a writing turn that ends with no Open: line blocks; "Open: nothing" passes', () => {
+  assert.deepEqual(keys('Landed abc123.'), ['open-missing']);
+  assert.equal(said('Landed abc123.\nOpen: nothing.'), null);
+  assert.equal(said('Landed.\n**Open:** nothing — all landed'), null);
+  assert.match(said('Landed.').reason, /no "Open:" line/);
+});
+
+test('a turn that wrote nothing is never touched, whatever its message says', () => {
+  assert.equal(stopCheck('Not yet: it lands for now.', { wrote: false, turn: 't1', ctx }), null);
+});
+
+test('a deferral outside Open: blocks; inside Open:, in quotes or in code it does not', () => {
+  assert.deepEqual(keys('Wired the parser; the docs for now.\nOpen: nothing'), ['deferral']);
+  assert.equal(said('Done.\nOpen:\n- the docs, for now: waits on report abcdef12'), null);
+  assert.equal(said('The rule refuses "not yet" and `for now`.\nOpen: nothing'), null);
+  assert.equal(said('Fixed:\n```\n// not yet wired\n```\nOpen: nothing'), null);
+});
+
+test('a deferral waived on its line with an owner that resolves passes; a bare waiver blocks', () => {
+  assert.equal(said('The docs get fixed later. keep(deferral): the KB page lands first — stage LE2\nOpen: nothing'), null);
+  assert.deepEqual(keys('The docs get fixed later. keep(deferral): no owner here — stage ZZ9\nOpen: nothing').sort(), ['deferral', 'waiver']);
+});
+
+test('each Open: item names what blocks it, in one of the plan\'s forms', () => {
+  assert.deepEqual(keys('Done.\nOpen: the bench on the large repo'), ['open-item']);
+  assert.deepEqual(keys('Done.\nOpen:\n- LE4: blocked by LE3\'s land\n- the README wording'), ['open-item']);
+  for (const b of ['blocked by the red on main', 'waits on the person', 'your decision', 'report abcdef12 holds it', 'another session holds the file', 'session toolkit-kb owns it', 'stage LE4', 'waiting for the review'])
+    assert.equal(said(`Done.\nOpen: the bench, ${b}`), null, b);
+  assert.deepEqual(openItems('x\nOpen:\n1. a waits on b\n\nAfter').items.map((i) => i.text), ['a waits on b']);
+  assert.equal(openItems('```\nOpen: nothing\n```').present, false, 'an Open: line inside a fence is not the message\'s');
+});
+
+test('each finding blocks once: a kept key is not said again; a new phrase, item or turn is', () => {
+  const first = said('Wired; docs for now.\nOpen: the bench');
+  assert.deepEqual(first.keys.map((k) => k.split('|')[0]).sort(), ['deferral', 'open-item']);
+  const seen = new Set(first.keys);
+  assert.equal(said('Wired; docs for now.\nOpen: the bench', { seen }), null, 'the same findings pass the second stop');
+  assert.deepEqual(keys('Wired; docs for now. Untested too.\nOpen: the bench', { seen }), ['deferral', 'deferral'], 'the changed line is said again, with its new phrase');
+  const missing = said('Done.', { seen });
+  assert.equal(said('Done.', { seen: new Set(missing.keys) }), null, 'a missing Open: is said once a turn');
+  assert.deepEqual(keys('Done.', { seen: new Set(missing.keys), turn: 't2' }), ['open-missing'], 'the next turn is asked again');
+});
+
+/* A transcript: an earlier turn that wrote, the person's message, a long turn of tool calls and results, then a Stop
+   block's feedback (isMeta). */
+function transcript(file, { calls = 3, pad = 0, write = true } = {}) {
+  const rec = (r) => JSON.stringify(r) + '\n';
+  const fd = fs.openSync(file, 'w');
+  fs.writeSync(fd, rec({ type: 'user', uuid: 'old', message: { content: 'an earlier ask' } }));
+  fs.writeSync(fd, rec({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: '/x/earlier.md' } }] } }));
+  fs.writeSync(fd, rec({ type: 'user', uuid: 'ask', message: { content: 'build it' } }));
+  const out = 'y'.repeat(pad);
+  for (let i = 0; i < calls; i++) {
+    fs.writeSync(fd, rec({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `c${i}`, name: 'Bash', input: { command: 'git status' } }] } }));
+    fs.writeSync(fd, rec({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `c${i}`, content: out }] } }));
+  }
+  if (write) fs.writeSync(fd, rec({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: '/x/a.mjs' } }] } }));
+  fs.writeSync(fd, rec({ type: 'user', isMeta: true, message: { content: 'Stop hook feedback:\nno Open: line' } }));
+  fs.closeSync(fd);
+}
+
+test('the turn is read back to the person\'s message: its writes, its key, and a block\'s feedback is not the person', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-turn-'));
+  try {
+    const f = path.join(dir, 't.jsonl');
+    transcript(f);
+    assert.deepEqual(await lastTurn(f), { wrote: true, turn: 'ask' });
+    transcript(f, { write: false });
+    assert.deepEqual(await lastTurn(f), { wrote: false, turn: 'ask' }, 'an earlier turn\'s write is not this one\'s');
+    // lines straddling the 4 MB read blocks still parse
+    transcript(f, { calls: 6, pad: 3e6 });
+    assert.deepEqual(await lastTurn(f), { wrote: true, turn: 'ask' });
+    assert.deepEqual(await lastTurn(path.join(dir, 'none.jsonl')), { wrote: true, turn: '' });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// the plan's budget: the Stop check's p95 under 2000 ms, on a turn longer than the largest transcript seen (137 MB, 2026-12-14)
+test('the stop check stays under 2 s at p95 on a large transcript', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-bench-'));
+  try {
+    const f = path.join(dir, 't.jsonl');
+    // the worst case: 150 MB of tool output since the person's message, all of it read back through
+    transcript(f, { calls: 1500, pad: 1e5 });
+    const message = Array.from({ length: 40 }, (_, i) => `- step ${i}: wired and checked "for now" in \`code\``).join('\n') + '\nOpen:\n- LE4 waits on this land';
+    const times = [];
+    for (let i = 0; i < 10; i++) {
+      const t0 = performance.now();
+      stopCheck(message, { ...(await lastTurn(f)), ctx });
+      times.push(performance.now() - t0);
+    }
+    const p95 = [...times].sort((a, b) => a - b)[Math.ceil(0.95 * times.length) - 1];
+    console.log(`stop check on ${Math.round(fs.statSync(f).size / 1e6)} MB read back: p95 ${Math.round(p95)} ms`);
+    assert.ok(p95 < 2000, `p95 ${p95} ms`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

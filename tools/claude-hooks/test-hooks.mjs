@@ -170,7 +170,7 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   assert.ok(!denied(out) && !/failed/.test(out.stdout), `a planned edit goes through: ${out.stdout}`);
   add(result('e1'));
   // 3. the turn ends unreviewed without a review demand (one review per batch, 2026-12-03); the push is held
-  assert.equal(blocked(hook('stop', { session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: 'Done.' })), null);
+  assert.equal(blocked(hook('stop', { session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: 'Done.\nOpen: the review, waits on the push gate' })), null);
   const push = { session_id, transcript_path, cwd: TOOLKIT, tool_name: 'Bash', tool_input: { command: 'git push' } };
   assert.ok(denied(hook('edit', push)), 'unreviewed full-size work is not pushed');
   // 4. a fresh read-only reviewer reports: the close's lines are owed
@@ -318,6 +318,30 @@ test('every other copy of the running session\'s name goes to the Trash with its
   assert.equal(fs.existsSync(path.join(dir, `${id('e')}.jsonl`)), false, 'a resume\'s stub, its mode and owner beside the name, goes too');
   for (const f of [`${id(9)}.jsonl`, path.basename(talk), `${'a'.repeat(8)}-aaaa-aaaa-aaaa-${'a'.repeat(12)}.jsonl`, `${id(2)}.jsonl`]) assert.equal(fs.existsSync(path.join(dir, f)), true, f);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// the turn's last message (loose-ends.mjs stopCheck, LE3), through hooks.mjs: a writing turn with no Open: line blocks
+// once, a stop after the block passes, and a turn that wrote nothing is never touched
+test('the stop asks a writing turn for its Open: line once, through hooks.mjs', (t) => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-loose-')));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const env = { ...process.env, TMPDIR: tmp, TOOLKIT_STATE_DIR: tmp, TOOLKIT_VALIDATE: 'off', TOOLKIT_RULES: 'off' };
+  delete env.TOOLKIT_GATES; delete env.TOOLKIT_EVAL_COPY;
+  const session_id = `test-loose-${process.pid}`;
+  const transcript_path = path.join(tmp, `${session_id}.jsonl`);
+  const ask = (uuid) => JSON.stringify({ type: 'user', uuid, message: { content: 'fix it' } }) + '\n';
+  // (a write outside every repo: the uncommitted-files check has nothing to say, so the message check is reached)
+  const edit = JSON.stringify({ type: 'assistant', cwd: tmp, message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: path.join(tmp, 'scratch.md') } }] } }) + '\n';
+  const stop = (msg, active = false) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'stop'], { input: JSON.stringify({ session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: msg, stop_hook_active: active }), encoding: 'utf8', env });
+  const blocked = (out) => JSON.parse(out.stdout || '{}').decision === 'block' ? JSON.parse(out.stdout).reason : null;
+  fs.writeFileSync(transcript_path, ask('a1'));
+  assert.equal(blocked(stop('The answer is 4.')), null, 'a turn that wrote nothing is not asked');
+  fs.appendFileSync(transcript_path, edit);
+  assert.match(blocked(stop('Fixed.')) || '', /no "Open:" line/);
+  assert.equal(blocked(stop('Fixed.', true)), null, 'the stop after the block passes');
+  assert.equal(blocked(stop('Fixed.\nOpen: nothing')), null);
+  fs.appendFileSync(transcript_path, ask('a2') + edit);
+  assert.match(blocked(stop('Fixed again.')) || '', /no "Open:" line/, 'the next turn is asked again');
 });
 
 // a report this session claimed (reports.mjs), neither settled nor released: the stop refuses once, and a stop that
