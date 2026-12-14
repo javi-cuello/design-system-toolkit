@@ -50,6 +50,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for the reader and the parity probe alike |
 | `wip.mjs` | keeps work off a single machine. At a stop, a project's commits unpushed for an hour go to origin's `wip/<host>`. Closing names another machine's. Off with `TOOLKIT_WIP=off`. |
 | `chromes.mjs` | finds the headless Chromes `cdp.mjs` started and kills those whose parent is gone |
+| `figma-route.mjs` | the route a job takes to Figma: bridge, cloud or REST |
 | `free-port.mjs` | a free port for tests |
 | `busy.mjs` | CPU load for a test or repro "under load", which never outlives its run |
 | `origin.mjs` | whether a request comes from Figma |

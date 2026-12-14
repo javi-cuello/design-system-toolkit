@@ -4337,31 +4337,9 @@ export function runCode(contract, keys, { own = false, patch = null, token = 0, 
 export const cloudFontsAbsent = (missing = []) => [...new Set(missing.map((m) => /^font of (.+?) \((?:[^)]*?)could not be loaded/.exec(m)).filter(Boolean).map((x) => x[1]))];
 /* What a drawing that cannot be measured prints, its reason after it: eval.mjs keeps the reason as the reading. */
 export const UNMEASURED = 'unmeasured: ';
-/* The route a drawing goes by: the Desktop Bridge by default (the person's ruling, 2026-12-07: "bridge for drawings and
-   cloud for imports only"); Figma's cloud where TOOLKIT_DRAW_ROUTE=cloud asks for it. A reading drawn on another route
-   than today's is stale (eval.mjs figmaInputs). */
-export const drawRoute = (env = process.env) => {
-  const r = env.TOOLKIT_DRAW_ROUTE || 'bridge';
-  if (r !== 'cloud' && r !== 'bridge') throw new Error(`refused: TOOLKIT_DRAW_ROUTE is bridge (the default) or cloud, not ${r}`);
-  return r;
-};
-/* The route a run draws by once the bridge was probed (figma-audit/probe.mjs, its checks `health`): the one owner of the
-   choice, for components and screens alike. The cloud is the backup when the bridge is unavailable (the person, 2026-12-11):
-   a bridge unfit for a cause of its own (probe's cause 'plugin': no service, not connected, a plugin tab whose font load
-   or imports hang, mode 1 to 5) falls back to the cloud, which shares none of it; a cause the cloud meets too (the library
-   refusing an import, Figma's servers out of reach) or none said still refuses, as does a bridge asked for by name
-   (TOOLKIT_DRAW_ROUTE=bridge). { route, said?, refuse? }: `said` is the run's line, said first. A run that falls back
-   sets TOOLKIT_DRAW_ROUTE=cloud for itself and its children, so drawRoute agrees from then on. */
-export const chooseRoute = (env = process.env, health = []) => {
-  const asked = drawRoute(env);
-  if (asked === 'cloud') return { route: 'cloud' };
-  const bad = health.find((h) => !h.ok);
-  if (!bad) return { route: 'bridge' };
-  const unfit = `the bridge is not fit to draw (${bad.check}): ${bad.said}`;
-  if (env.TOOLKIT_DRAW_ROUTE === 'bridge') return { route: 'bridge', refuse: true, said: `${unfit}; TOOLKIT_DRAW_ROUTE=bridge asks for the bridge alone, so nothing is drawn (unset it and the cloud draws as the backup)` };
-  if (bad.cause !== 'plugin') return { route: 'bridge', refuse: true, said: `${unfit}; the cloud would meet it too: nothing drawn` };
-  return { route: 'cloud', said: `${unfit}; drawn through Figma's cloud instead, the backup (a reading the bridge drew is stale on this route, routeMoved, so it is drawn again)` };
-};
+/* The route a drawing goes by and the choice once the bridge was probed: tools/shared/figma-route.mjs owns both (report
+   4067e459: one owner for the route to Figma), re-exported here so every caller keeps its import. */
+export { drawRoute, chooseRoute } from '../shared/figma-route.mjs';
 /* A lookup's code answering one page of its answer, { page, n }: each page's JSON at most 7 000 characters, so the
    answer is inline (cloud-draw INLINE) in a file where nothing is kept. The walk is the same each time, so the pages
    join into the one answer. */
