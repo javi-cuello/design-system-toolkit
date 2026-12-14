@@ -962,7 +962,7 @@ try {
     const kept = await js(count);
     // a tab drawing the other's draft never writes it back: restored with fresh uids it read there as a change, and the
     // tabs handed it to and fro, for ever or until their uids met by chance, an edit made meanwhile lost to the echo (CI, 2026-11-22)
-    for (const t of [tab, two]) await t.evaluate(`window.heard = 0; addEventListener('storage', (e) => { try { if (Array.isArray(JSON.parse(e.newValue))) window.heard++; } catch {} })`);
+    for (const t of [tab, two]) await t.evaluate(`window.heard = 0; addEventListener('storage', (e) => { try { if (Array.isArray(JSON.parse(e.newValue))) window.heard++; } catch { /* not a JSON draft: not counted */ } })`);
     await named(two, was + ' Two');
     await waitFor(tab, `JSON.parse(document.querySelector('[data-json]').value).component === ${JSON.stringify(was + ' Two')}`).catch(() => {});
     ok('a draft edited in another tab is shown here as it is now', (await json()).component === was + ' Two');
