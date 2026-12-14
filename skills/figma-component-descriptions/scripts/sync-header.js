@@ -22,10 +22,12 @@ const safe = (fn, fallback) => { try { return fn(); } catch (e) { if (GONE.test(
 const SILENT = {};
 const LOOKUP_MS = typeof WAIT_MS !== 'undefined' ? WAIT_MS : 11000;
 const FONT_MS = typeof WAIT_MS !== 'undefined' ? WAIT_MS : 30000;
-const bounded = async (p, ms) => { let t; try { return await Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(SILENT), ms); })]); } finally { clearTimeout(t); } };
 // The service's deadline for this call (figma-audit server.mjs, globalThis.__toolkitDeadline),
 // less 10 s to answer: past it the rest is `not reached`, never run on after the caller gave up.
-const overTime = () => { const d = globalThis.__toolkitDeadline; return !!d && Date.now() > d - 10000; };
+// No wait outlasts it: each bound is cut to the time left.
+const left = () => { const d = globalThis.__toolkitDeadline; return d ? d - 10000 - Date.now() : Infinity; };
+const overTime = () => left() <= 0;
+const bounded = async (p, ms) => { let t; try { return await Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(SILENT), Math.max(0, Math.min(ms, left()))); })]); } finally { clearTimeout(t); } };
 // The header is looked for outside components only, so the walk never enters one: a component
 // can hold a layer named like the header, and a library page's mass is inside its sets.
 const headersIn = (page) => {
@@ -53,7 +55,9 @@ const report = [];
 for (const [i, [id, md]] of CONFIG.docs.entries()) {
   const n = overTime() ? SILENT : await bounded(figma.getNodeByIdAsync(id), LOOKUP_MS);
   if (n === SILENT) {
-    return [{ id, status: overTime() ? 'not reached' : 'no answer' }, { status: 'not reached', ids: CONFIG.docs.filter((d, j) => j !== i).map((d) => d[0]) }].filter((r) => !r.ids || r.ids.length);
+    // the docs already looked up are sent again too: their pages were not written
+    const rest = [...[...byPage.values()].flatMap((x) => x.ids), ...CONFIG.docs.slice(i + 1).map((d) => d[0])];
+    return report.concat([{ id, status: overTime() ? 'not reached' : 'no answer' }, { status: 'not reached', ids: rest }].filter((r) => !r.ids || r.ids.length));
   }
   const page = n && pageOf(n);
   if (!page) { report.push({ id, status: 'not found' }); continue; }
@@ -68,9 +72,9 @@ const loadFont = (f) => {
   if (!fonts.has(k)) fonts.set(k, bounded(figma.loadFontAsync(f), FONT_MS).then((v) => (v === SILENT ? 'no answer' : true), (e) => String(e && e.message || e)));
   return fonts.get(k);
 };
-const left = [];
+const notReached = [];
 for (const { page, ids, sentences } of byPage.values()) {
-  if (overTime()) { left.push(...ids); continue; }
+  if (overTime()) { notReached.push(...ids); continue; }
   if (sentences.size > 1) { report.push({ page: page.name, status: 'not written', why: 'components on this page have different first sentences' }); continue; }
   const sentence = [...sentences][0];
   const header = headersIn(page)[0];
@@ -81,6 +85,7 @@ for (const { page, ids, sentences } of byPage.values()) {
   if (body.fontName === figma.mixed) { report.push({ page: page.name, status: 'mixed font' }); continue; }
   const before = body.characters.trim();
   const font = await loadFont(body.fontName);   // required before setting characters
+  if (font !== true && overTime()) { notReached.push(...ids); continue; }
   if (font !== true) { report.push({ page: page.name, status: 'font not loaded', why: font }); continue; }
   body.characters = sentence;
   const row = { page: page.name, status: 'written', sentence };
@@ -88,5 +93,5 @@ for (const { page, ids, sentences } of byPage.values()) {
   if (before && !sentence.startsWith(before)) row.drift = before.slice(0, 60);
   report.push(row);
 }
-if (left.length) report.push({ status: 'not reached', ids: left });
+if (notReached.length) report.push({ status: 'not reached', ids: notReached });
 return report;

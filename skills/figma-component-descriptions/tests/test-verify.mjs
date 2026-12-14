@@ -179,13 +179,13 @@ badge.name = 'Badge'; healthy.name = 'Badge';
 {
   const { sections, settingsFrom } = await import('../scripts/sections.mjs');
   const settings = settingsFrom(JSON.parse(readFileSync(join(HERE, 'fixtures', 'sections-settings.json'), 'utf8')));
-  const g = sections({ id: '2:1', name: 'Card', variantCount: 1, variantNames: ['Card'], broken: false, properties: [{ name: 'Illustration', type: 'INSTANCE_SWAP' }],
-    parts: [{ name: 'Search', inEvery: true, swappedBy: ['Illustration'] }] }, settings);
+  const g = sections({ id: '2:1', name: 'Card', variantCount: 1, variantNames: ['Card'], broken: false, properties: [{ name: 'Show art', type: 'BOOLEAN' }, { name: 'Illustration', type: 'INSTANCE_SWAP' }],
+    parts: [{ name: 'Search', inEvery: true, toggledBy: ['Show art'], swappedBy: ['Illustration'] }] }, settings);
   const was = [card.componentPropertyDefinitions, card.descriptionMarkdown];
-  card.componentPropertyDefinitions = { 'Illustration#1:2': { type: 'INSTANCE_SWAP' } };
+  card.componentPropertyDefinitions = { 'Show art#1:1': { type: 'BOOLEAN' }, 'Illustration#1:2': { type: 'INSTANCE_SWAP' } };
   card.descriptionMarkdown = 'A card groups one record.\n\n' + g.markdown.split('\n\n## Accessibility')[0] + '\n\n## Usage\n\n- One record\n\n## Don\'t\n\n- Nest cards';
   const r = await new AsyncFunction('figma', src)(figma);
   [card.componentPropertyDefinitions, card.descriptionMarkdown] = was;
-  ok('142e3795: a swap-bound part\'s generated line cites no name the file lacks', /`Illustration` prop swaps/.test(g.markdown) && r.unknownNames.length === 0);
+  ok('142e3795: a swap-bound part\'s generated line cites no name the file lacks', /`Illustration` prop swaps/.test(g.markdown) && /`Illustration` prop's instance/.test(g.markdown) && r.unknownNames.length === 0);
 }
 console.log(`${n}/${n} passed`);

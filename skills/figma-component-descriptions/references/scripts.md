@@ -173,7 +173,7 @@ Step 7. Many libraries put a documentation header on each component page: an ins
 
 **Write the description's first sentence into the header's body field, and only that sentence**. The header introduces; the sections belong in Figma's description panel.
 
-Send it with `headerName` and `headerBodyLayer` from the rulebook, and `CONFIG.docs` as the `[componentId, markdown]` pairs just applied. It finds the header by name at any depth, never by position, and skips layers inside a component. It writes the first sentence with its backticks stripped, since canvas text renders no markdown. It returns one row per page:
+Send it with `headerName` and `headerBodyLayer` from the rulebook, and `CONFIG.docs` as the `[componentId, markdown]` pairs just applied. It finds the header by name at any depth, never by position, and skips layers inside a component. It writes the first sentence with its backticks stripped, since canvas text renders no markdown. It returns one row per page, and rows that name doc ids:
 
 | Row | Meaning |
 |---|---|
@@ -186,8 +186,9 @@ Send it with `headerName` and `headerBodyLayer` from the rulebook, and `CONFIG.d
 | `no answer` | Figma left this doc's lookup unanswered for 11 s: nothing was written; send it and the `not reached` ids again |
 | `not reached` | Not asked: a lookup went unanswered, or the service's deadline (`globalThis.__toolkitDeadline`) came; its `ids` (or `id`) are sent again |
 
+- Allow the call at least 60 s (`timeout: 60000`). One wait can take 30 s, and the bridge's default is 5 s.
 - Only touch pages that already have a header. Never create one: a missing header or body layer is a report line, not a repair job.
-- The walk for the header never enters a component or a set. That guard is not optional. A real component can contain a layer sharing the header's name. A plain lookup by name matches it, and writes the purpose sentence into the component's own internals. It also keeps the walk off most of a library page, which sits inside its sets.
+- The walk for the header never enters a component or a set, and never takes a component named like it (its own main). A real component can hold a layer named like the header, and a plain lookup by name writes the purpose sentence into it. The walk also skips most of a library page, which sits inside its sets.
 - Every wait on Figma is bounded, so a batch always returns. A batch of 20 docs once held the file for over 13 minutes. A row `no answer` or `not reached` is the only thing to send again.
 - For a virtual set, the header takes the shared first sentence. It names the group ("A top bar sits at the top of a screen"), never one subpart. The script writes it once per page.
 - A `drift` row is drift that was already there between canvas and panel. Report it.

@@ -1,4 +1,6 @@
-# Eval cases — figma-component-descriptions (v1.28.1)
+# Eval cases — figma-component-descriptions (v1.28.2)
+
+**Walked: 2026-12-14 for 1.28.2** — the independent review's points: D30 and D31 extended and walked, `node tests/test-engines.mjs` 109/109, `node tests/test-sections.mjs` 36, `node tests/test-verify.mjs` 27/27; the new ordering assertion fails on 1.28.1's sections.mjs, the deadline-cut one hangs on 1.27.1's sync-header.js. Other cases unchanged.
 
 **Walked: 2026-12-14 for 1.28.1** — D31 added and walked: `node tests/test-sections.mjs` 35, `node tests/test-verify.mjs` 27/27, `node tests/test-engines.mjs` 107/107; on 1.28.0's sections.mjs the three D31 assertions and the two-props one fail. D18's golden file moved by its two swap lines only; D19's union and `--check` read the new lines unchanged. Other cases do not read the Composition wording.
 
@@ -351,14 +353,14 @@ Runs: node tests/test-verify.mjs, the two D29 assertions; control: without the l
 
 ## D30 · A multi-page `sync-header.js` batch always returns — *executed* 2026-12-14
 Fixture: three pages, each a component set (its `children` reads counted) and a `Header` instance in a frame; two bodies in a font Figma never answers, one in Inter; then a lookup by id that never answers; then the service's deadline already past.
-Assert: the run returns; the two silent-font pages are `font not loaded` (`no answer`), the Inter page is written; the silent font is asked once; the walk reads no component set's children; a silent lookup returns `no answer` for its id and `not reached` with the other ids, nothing written; past the deadline every doc is `not reached` and nothing is asked.
+Assert: the run returns; the two silent-font pages are `font not loaded` (`no answer`), the Inter page is written; the silent font is asked once; the walk reads no component set's children; a silent lookup returns `no answer` for its id and `not reached` with the other ids, nothing written; past the deadline every doc is `not reached`, no lookup is asked and nothing written; a `not found` row made before a silent lookup is kept; a font wait is cut to the deadline's time left, its pages `not reached`; a component named like the header is never written.
 Assert the negative: on 1.27.1's script each of these hangs or fails; planted without the component guard, the component's own layer is written.
 Recorded: 2026-12-14, from report e031d072: a 20-doc batch never returned (its run mark held the file for over 13 minutes) and a 6-doc batch timed out at 280 s, while one doc a call took about 1 s. Which wait stalled live is unprobed: the fix bounds every candidate (the lookup, the font load) and the walk.
 Runs: node tests/test-engines.mjs — the "sync-header:" assertions.
 
 ## D31 · A swap-bound part is said by its prop, never by its default's name — *executed* 2026-12-14
 Fixture: `Empty state` whose `Illustration` instance-swap prop is bound to a nested `Search` (another library's component) that the `Show art` boolean reveals, beside a `Title` part; then the generated lines in a `Card`'s description, verified against a file that defines no `Search`.
-Assert: Composition reads "The `Illustration` prop swaps a nested instance, revealed by the `Show art` prop", and the boolean "shows or hides the `Illustration` prop's instance and `Title`"; the markdown never cites `Search`; `verify.js` lists no unknown name.
+Assert: Composition reads "The `Illustration` prop swaps a nested instance, revealed by the `Show art` prop", and the boolean "shows or hides the `Illustration` prop's instance and `Title`"; the markdown never cites `Search`; `verify.js` lists no unknown name; lines are ordered by the prop, never the default, and one prop bound over two defaults gives one line.
 Assert the negative: on 1.28.0's script the line read "Contains `Search`, swapped through the `Illustration` prop", and `verify.js` listed `Search` as unknown.
 Recorded: 2026-12-14, from report 142e3795 (a project's Empty state, whose swap default is the Search illustration).
 Runs: node tests/test-sections.mjs — "a swap-bound part is said as what its prop swaps…", "…and a boolean that shows it…", "a part swapped by two props…"; node tests/test-verify.mjs — "142e3795: …".

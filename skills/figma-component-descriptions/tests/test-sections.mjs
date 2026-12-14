@@ -76,6 +76,14 @@ const swapped = sections({ id: '1:1', name: 'Empty state', variantCount: 2, vari
 ok('a swap-bound part is said as what its prop swaps, never by its default\'s name',
   JSON.stringify(swapped.composition) === JSON.stringify(['The `Illustration` prop swaps a nested instance, revealed by the `Show art` prop', 'Contains `Title`, revealed by the `Show art` prop']) && !/`Search`/.test(swapped.markdown));
 ok('…and a boolean that shows it names the swap prop\'s instance', swapped.behaviour.includes('The `Show art` boolean shows or hides the `Illustration` prop\'s instance and `Title`'));
+// review: the order follows what is said, not the default's hidden name, and one prop over two defaults is one line
+const twoDefaults = (defaults) => sections({ id: '1:1', name: 'Row', variantCount: 1, variantNames: ['V=a'], broken: false,
+  properties: [{ name: 'Show', type: 'BOOLEAN' }, { name: 'Icon', type: 'INSTANCE_SWAP' }],
+  parts: [...defaults.map((d) => ({ name: d, inEvery: true, toggledBy: ['Show'], swappedBy: ['Icon'] })), { name: 'Label', inEvery: true, toggledBy: ['Show'] }] }, settings);
+const az = twoDefaults(['Apple', 'Zebra']), z = twoDefaults(['Zebra']);
+ok('a swap-bound part is ordered by its prop, and one prop over two defaults says one line',
+  JSON.stringify(az.composition) === JSON.stringify(['The `Icon` prop swaps a nested instance, revealed by the `Show` prop', 'Contains `Label`, revealed by the `Show` prop'])
+  && JSON.stringify(az.composition) === JSON.stringify(z.composition) && az.behaviour[0] === "The `Show` boolean shows or hides the `Icon` prop's instance and `Label`" && az.behaviour[0] === z.behaviour[0]);
 
 // Run through a symlink, as ~/.claude/skills runs it: the main-module check once printed nothing and --check exited 0 (2026-10-30).
 const tmp = mkdtempSync(join(tmpdir(), 'sections-'));

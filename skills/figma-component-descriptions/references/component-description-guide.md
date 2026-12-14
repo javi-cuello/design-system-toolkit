@@ -79,7 +79,7 @@ The skill's generator writes Behaviour, Composition and Accessibility from the i
 
 ### Composition (highest-value section)
 
-- List every nested sub-component by its exact name, so code generation imports it rather than rebuilding it. This is the most useful signal for code generation.
+- List every nested sub-component by its exact name, so code generation imports it rather than rebuilding it. This is the most useful signal for code generation. A part a swap prop is bound to is the exception below.
 - Note open content slots: an empty slot takes any custom content, passed in rather than hard-coded.
 - Note swappable props (instance swap) by their exact prop name, and what they swap.
 - Name a part a swap prop is bound to by that prop, never by its default. The default is only where the prop starts.
@@ -229,7 +229,7 @@ A button triggers an action or event. The Appearance axis defines visual hierarc
 - Interactive states (Focus, Hover, Press, Loading) and Disabled are managed by code and not applied in static designs
 
 ## Composition
-- The icon is swapped through the Icon swap prop; import the icon component rather than recreating it
+- The `Icon swap` prop swaps a nested instance; import the icon component rather than recreating it
 
 ## Accessibility
 - Element: `button` (source: WAI-ARIA APG Button; HTML-AAM)
@@ -249,7 +249,7 @@ A button triggers an action or event. The Appearance axis defines visual hierarc
 - Disable a button without communicating why the action is unavailable
 
 ## Code gen notes
-- The icon is swapped via the Icon swap prop; import the icon component instead of recreating it
+- The `Icon swap` prop swaps a nested instance; import the icon component instead of recreating it
 - Interactive states are defined by code; do not generate static variants for them
 - Spacing and colour come from tokens; do not hardcode values
 ```

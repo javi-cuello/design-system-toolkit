@@ -1,6 +1,7 @@
 # Changelog — figma-component-descriptions
 
-- 1.28.1 (2026-12-14): sections.mjs says a swap-bound part by its prop ('The `Illustration` prop swaps a nested instance'), never by its default's name, which verify.js listed as unknown (report 142e3795, case D31).
+- 1.28.2 (2026-12-14): review of 1.28.0–1.28.1: sync-header cuts each wait to the deadline and keeps rows made before a silent lookup; a swap-bound part ordered by its prop, said once; the guide's examples match (D30, D31).
+- 1.28.1 (2026-12-14): sections.mjs says a swap-bound part by its prop ('The `Illustration` prop swaps a nested instance'), never by its default's name, which verify.js listed as unknown; `--check` names older descriptions to regenerate (report 142e3795, case D31).
 - 1.28.0 (2026-12-14): sync-header.js bounds every wait on Figma, keeps the service's deadline and never walks into a component; rows `no answer`, `not reached`, `font not loaded` (report e031d072, case D30).
 - 1.27.1 (2026-12-09): verify.js's stale-name check also knows the described component's own layers and the file's top-level frames, so a correct cited layer is no longer reported and a renamed layer or screen is (reports 8afe16f8, 6b30dc65, case D29).
 - 1.27.0 (2026-12-08): a nested label part names a field, and a Component kinds Name may name a part (report 5d6dd555); Kind `none` or a dash gives no section (report d75252a5); sources named as APG, HTML-AAM, WCAG, never `KB`; Name `aria-label`. D28.

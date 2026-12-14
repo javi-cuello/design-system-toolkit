@@ -54,7 +54,9 @@ const HEADINGS = { 'en-GB': 'Behaviour', 'en-US': 'Behavior' };
 const q = (s) => '`' + s + '`';
 // "`A`", "`A` or `B`", "`A`, `B` or `C`" — the joiner is the caller's
 const list = (xs, last = 'and') => xs.length < 2 ? xs.map(q).join('') : xs.slice(0, -1).map(q).join(', ') + ' ' + last + ' ' + q(xs[xs.length - 1]);
-const byName = (a, b) => a.name.localeCompare(b.name, 'en');
+// A part is ordered by what is said of it: a swap-bound one by its props, never by its default's hidden name.
+const shownName = (x) => (x.swappedBy || []).length ? x.swappedBy.join(' ') : x.name;
+const byName = (a, b) => shownName(a).localeCompare(shownName(b), 'en');
 // A part a swap prop is bound to is said by that prop: its name is only the default's, often another
 // library's component, which verify.js cannot know (report 142e3795).
 const partRef = (x) => (x.swappedBy || []).length ? 'the ' + list(x.swappedBy) + (x.swappedBy.length > 1 ? " props'" : " prop's") + ' instance' : q(x.name);
@@ -309,7 +311,8 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
   }
   behaviour.push(...sizeLines(subject, props.filter((p) => p.type === 'VARIANT' && p.name !== stateAxis && p.name !== disabledAxis && p.options.length > 1)));
   for (const p of props.filter((p) => p.type === 'BOOLEAN' && p.name !== disabledAxis)) {
-    const shown = parts.filter((x) => (x.toggledBy || []).includes(p.name)).sort(byName).map(partRef);
+    // (two parts one swap prop is bound to, with different defaults, are one instance to the reader)
+    const shown = [...new Set(parts.filter((x) => (x.toggledBy || []).includes(p.name)).sort(byName).map(partRef))];
     if (shown.length) behaviour.push('The ' + q(p.name) + ' boolean shows or hides ' + (shown.length < 2 ? shown[0] : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1]));
     else gaps.push('Behaviour: what the ' + q(p.name) + ' boolean shows or hides (no nested component carries it)');
   }
@@ -342,7 +345,7 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
       }
     }
     if ((x.toggledBy || []).length) line += ', revealed by the ' + list(x.toggledBy) + ' prop';
-    composition.push(line);
+    if (!composition.includes(line)) composition.push(line);
   }
   for (const p of props.filter((p) => p.type === 'INSTANCE_SWAP'))
     if (!parts.some((x) => (x.swappedBy || []).includes(p.name))) {
