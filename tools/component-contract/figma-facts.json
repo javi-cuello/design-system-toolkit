@@ -2,6 +2,20 @@
   "about": "What Figma does that the translation rests on. Each fact is checked (a primary source read or a probe run, with its date), derived (worked out from a documented API, not observed), believed or unchecked; a fact not checked names the check that settles it. Code that relies on one cites it as figma-fact:<id>; test-figma-facts.mjs holds every citation to an entry here. A fact a stored-state set-aside cites (stored-state.mjs STORED_GAPS) keeps a probe, probes/<id>.mjs, run on a fresh file and again after each Figma release (node tools/component-contract/probes/probe.mjs --record), its last run in probed. One whose probe shows Figma draws the stored state after all says refuses: false, and excuses no row. A fix's plan cites the facts its assumption rests on, under Claims.",
   "facts": [
     {
+      "id": "node-by-id-sublayer-refused",
+      "fact": "figma.getNodeByIdAsync can refuse a layer inside an instance (an id starting with I) with \"Unable to establish connection to Figma after 10 seconds\", again and again, while the same call answers the screen it sits on at once and screen.findAll finds the layer in a third of a second. Setting the page current or loading it does not help. A script that must find layers inside instances walks their screen.",
+      "status": "checked",
+      "source": "the Desktop Bridge on the screens copy, 2026-12-14: four calls for I1:5010;389:42073;149:461;1:5222;381:2282;379:676 each refused after 10 s, 1:5009 and 1:10076 answered, findAll from 1:5009 found the layer in 326 ms; the repair's run had met the same refusal mid-write. No script kept",
+      "on": "2026-12-14"
+    },
+    {
+      "id": "reset-absolute-loses-place",
+      "fact": "An instance placed absolute (layoutPositioning ABSOLUTE, listed) loses its x and y when removeOverrides runs on it or above it: its layoutPositioning goes back to the component's, and setting ABSOLUTE back leaves it where the layout put it (the screen's corner, or its place in the flow), never where it was. A write that resets must put x and y back itself.",
+      "status": "checked",
+      "source": "REST reads of the screens copy, 2026-12-14: 11 Toasts placed absolute moved from their place to the screen's 0,0 and 8 page headers from 264,0 to 0,515 or 132,88 after the repair's writes, each still listing layoutPositioning (screens-diff against the version before the first write). No script kept",
+      "on": "2026-12-14"
+    },
+    {
       "id": "rotation-direction",
       "fact": "A layer's rotation turns counter-clockwise on screen; CSS's rotate turns clockwise.",
       "status": "derived",
@@ -295,6 +309,13 @@
       "status": "checked",
       "source": "probe through the toolkit's service on the battery's scratch file, 2026-12-02: a component holding an icon instance linked to an INSTANCE_SWAP property, two instances of it, one swapped by setProperties and one by swapComponent, the child named Icon and then Icon/plus; each read back unrenamed, its overrides listing name. No script kept",
       "on": "2026-12-02"
+    },
+    {
+      "id": "editor-swap-name-unlisted",
+      "fact": "A nested icon swapped through its component's INSTANCE_SWAP property in Figma's editor shows the new component's name (\"settings\") with no override listing name; after removeOverrides on an instance above it and the swap set back through setProperties, it reads the component's own layer name (\"Icon\") and lists name: a write that resets must put such a name back itself.",
+      "status": "checked",
+      "source": "REST reads of the screens copy, 2026-12-14: the Share view's settings icon at a version before the repair's write, named settings with no listing of it, and now, named Icon, its owner listing name. No script kept",
+      "on": "2026-12-14"
     },
     {
       "id": "explicit-mode-reaches-style-variables",
@@ -601,6 +622,76 @@
         "figma": "126.13.4",
         "on": "2026-12-11"
       }
+    },
+    {
+      "id": "annotation-one-label",
+      "fact": "A layer's annotations read back with both label and labelMarkdown, but the annotations setter refuses that value (\"Only one of label or labelMarkdown should be given\"); set back with labelMarkdown alone, it reads back as before.",
+      "status": "checked",
+      "source": "probe through Figma's cloud and the Desktop Bridge on throwaway clones of a copy of a screens file (a page made and removed), 2026-12-13: one note read, set back as read (refused), then with labelMarkdown only (taken, equal on read)",
+      "on": "2026-12-13"
+    },
+    {
+      "id": "own-value-write-keeps-override",
+      "fact": "Writing a field back to the component's own value never clears its override: the field stays in the instance's overrides list; only removeOverrides (or a reset in the UI) takes it off.",
+      "status": "checked",
+      "source": "probe through Figma's cloud and the Desktop Bridge on throwaway clones of a copy of a screens file (a page made and removed), 2026-12-13: 32 of 32 fields written to the component's value stayed listed",
+      "on": "2026-12-13"
+    },
+    {
+      "id": "overrides-list-frozen",
+      "fact": "An instance's overrides list comes back frozen: its arrays cannot be changed in place, so a tool copies it before editing.",
+      "status": "checked",
+      "source": "probe through Figma's cloud and the Desktop Bridge on throwaway clones of a copy of a screens file (a page made and removed), 2026-12-13: a push onto overriddenFields threw",
+      "on": "2026-12-13"
+    },
+    {
+      "id": "swap-replaces-children",
+      "fact": "swapComponent keeps the instance's own name, fills and size and replaces its children with the new component's (new ids); swapping back returns the earlier children with the same ids and their changes, unless removeOverrides ran on it between, after which other ids can come back.",
+      "status": "checked",
+      "source": "probe through Figma's cloud and the Desktop Bridge on throwaway clones of a copy of a screens file (a page made and removed), 2026-12-13",
+      "on": "2026-12-13"
+    },
+    {
+      "id": "reset-drops-nested-slot-content",
+      "fact": "removeOverrides on a library instance that holds, at any depth, content the screen put in a slot can drop that content, remove it or replace it with the slot's default; resetting only instances that hold no slot content, deepest first, lost none.",
+      "status": "checked",
+      "source": "probe through Figma's cloud and the Desktop Bridge on throwaway clones of a copy of a screens file (a page made and removed), 2026-12-13: resetting the slot's direct owner lost content 9 of 10; resetting the instances holding none lost none and cut the listings by about 85% (430 to 63, 1944 to 345)",
+      "on": "2026-12-13"
+    },
+    {
+      "id": "slot-content-moved-out-invalid",
+      "fact": "Content moved out of a slot's component and back is no longer slot content: the move invalidates it, so slot content is never moved to protect it from a reset.",
+      "status": "checked",
+      "source": "probe through Figma's cloud and the Desktop Bridge on throwaway clones of a copy of a screens file (a page made and removed), 2026-12-13",
+      "on": "2026-12-13"
+    },
+    {
+      "id": "shared-plugin-data-namespace",
+      "fact": "A shared plugin data namespace takes only letters, digits, underscore and dot; a hyphen is refused.",
+      "status": "checked",
+      "source": "probe through Figma's cloud and the Desktop Bridge on throwaway clones of a copy of a screens file (a page made and removed), 2026-12-13: \"screens-repair\" refused, \"screens_repair\" taken",
+      "on": "2026-12-13"
+    },
+    {
+      "id": "text-binding-refused-off-text",
+      "fact": "setBoundVariable refuses a text field (fontSize and the other typography keys) on a node that is not a text, though such a key can be listed in that node's overrides.",
+      "status": "checked",
+      "source": "probe through Figma's cloud and the Desktop Bridge on throwaway clones of a copy of a screens file (a page made and removed), 2026-12-13",
+      "on": "2026-12-13"
+    },
+    {
+      "id": "save-version-labels-last-checkpoint",
+      "fact": "figma.saveVersionHistoryAsync(title) can put its title on the file's last autosaved checkpoint rather than on the state at the call: edits made since that checkpoint are not in the version it labels, so restoring it can undo them.",
+      "status": "checked",
+      "source": "probe through the Desktop Bridge and Figma's REST API on a copy of a screens file, 2026-12-14: called at about 23:21Z, the version titled by it read created_at 22:55Z in GET /v1/files/:key/versions, and an unlabelled autosave followed at 23:24Z",
+      "on": "2026-12-14"
+    },
+    {
+      "id": "slot-content-clone-loses-instance-size",
+      "fact": "A copy (clone()) of a screen's slot content put into the slot of the same name on another import of the component loses a size the screen set on an instance inside it: the instance comes back at its component's size, and the hugging frames around it grow.",
+      "status": "checked",
+      "source": "probe through the Desktop Bridge and Figma's REST API on a copy of a screens file, 2026-12-14: a confetti instance 88x88 came back 320x320, the Modal 405 to 540 px tall; every other field of the 30 layers equal (REST at the version before vs after)",
+      "on": "2026-12-14"
     }
   ]
 }

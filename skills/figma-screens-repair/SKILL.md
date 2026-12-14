@@ -1,17 +1,17 @@
 ---
 name: figma-screens-repair
-description: "Repair a Figma product file's screens in place, for what a script can fix that the screens audit found — today every change no property allows inside a placed component, real or stale: Figma's own reset made on each screen exactly as the screens judge makes it on its throwaway clone, every other listed field put back, seen or not, every visible revert reported, read back against the clone, else restored from a snapshot the file keeps until then. A dry run first that lists what will look different; it writes only on the person's go for that file. Use when someone asks to repair, clean or reset the overrides on screens, to revert hand changes or clear stale overrides, or to fix the screens audit's override rows; not to audit (figma-screens-audit)."
+description: "Repair a Figma product file's screens in place, for what a script can fix that the screens audit found — today every change no property allows inside a placed component, real or stale, by one rule on every screen: Figma's own reset on every instance that holds none of the screen's slot content, every other listed field put back, seen or not, each real change the reset leaves set alone, every visible revert reported, read back against the screens judge's clone, else restored from a snapshot the file keeps until then. A dry run first that lists what will look different; it writes only on the person's go for that file. Use when someone asks to repair, clean or reset the overrides on screens, to revert hand changes or clear stale overrides, or to fix the screens audit's override rows; not to audit (figma-screens-audit)."
 ---
 
 # Figma Screens Repair
 
-**Version 1.9.13** — history in CHANGELOG.md.
+**Version 1.13.7** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
 Two skills share a product file's screens, one job each. figma-screens-audit finds and never fixes. This skill fixes in place what a script can fix.
 
-It reverts every change no property allows inside a placed component, real or stale, to what the component and its props give. It reports each one (*Decisions*). It does so by making, on the screen itself, the reset the screens judge makes on its clone. So the screen ends as the clone did, field for field.
+It reverts every change no property allows inside a placed component, real or stale, to what the component and its props give. It reports each one (*Decisions*). It does so by one rule for every screen (*What it repairs*), held to the reset the screens judge makes on its clone. So the screen ends as the clone did, field for field.
 
 Planned, unbuilt until this lands (*Next*): moving screens to another library, exact relinks, then offers for near matches.
 
@@ -34,18 +34,23 @@ Match the file's `fileKey` against its registry. Read its exempt pages and wheth
    It lists the visible reverts first, distinct changes first, so the person sees exactly what will look different. Each names the field, the screen's value, the component's and where. It is the plan the write is held to, from the same function. It writes nothing on a screen; the shared judge (`tools/shared/screens-walk.js`) clones each screen onto a throwaway page it removes. Show the findings and the dry run together.
 2. **Show the plan and ask for the go**, once per file. Name the file, the count of screens, and anything it leaves.
 3. **Write, only on that go.** Never write to a file without the go given for it. A write is held to the dry run the go was given on: `--approved <dry run result.json>`, whose plan each screen must still have. A restore that does not bring everything back stops the run.
+   - **Dry run and write together**, only after the person's go for the file: `--go`, beside `--findings` and `--file`.
+   - `--go` then audits the file again. It names any change the write introduced, and fails if there is one.
    - **One screen a call.** `--write --screen <id>` prints one screen's script. `--write --findings <json> --file <fileKey>` runs every screen through the file's service, its rows kept as they land. With no service of this checkout holding the file, `--file` starts one, as the draws do, and waits for the Desktop Bridge to find it.
-4. **Report.** Distinct reverts first, from the run's `distinct`. The same change on copied screens is one: its component, layer, field, the screen's value → the component's. Then how many instances each covers, then a table: screen · changes reverted · stale cleared · stale kept. A screen reverted one by one keeps its stale touches. Report each restore and why, and say that the file's version history can undo the run.
+4. **Report.** Distinct reverts first, from the run's `distinct`. The same change on copied screens is one: its component, layer, field, the screen's value → the component's. Then how many instances each covers, then a table: screen · changes reverted · set alone · stale cleared · kept listed · not judged. Kept listed is what stays listed, stale or set alone, with its step by hand (`keptStep`); a dry run's `alonePredicted` is a prediction. Report each restore and why.
 
 ## What it repairs
 
-Each screen is judged first (`judgeScreen`), and its plan (`planOf`) gives the value every listed field must hold after the write. It is the screen's own where the screen may set it, else the clone's. Then, on the go:
+Each screen is judged first (`judgeScreen`), and its plan (`planOf`) gives the value every listed field must hold after the write. It is the screen's own where the screen may set it, else the clone's. On the go, one rule holds for every screen. Only Figma's reset clears an override; a field written back to the component's value stays listed. A component's reset can drop content the screen put in a slot inside it.
 
 - **Snapshot first, kept on the file.** It holds every field any instance on the screen lists, templates' too, and every instance's component and props. It is kept in the root's shared plugin data, keyed by the screen, until the write is read back. A run that finds one left restores it first, says so, and writes nothing else on that screen. One that does not come back in full is kept, and the run stops.
-- **The judge's reset, on the screen.** It is the procedure the judge runs on its clone (`resetAs`). Each placed instance is reset, deepest first. The props that differ are set back, fonts loaded first; an unchanged one never is (figma-fact:same-swap-value-resets).
-- **Everything else put back.** Every listed field but the plan's reverts and stale touches comes back. Such are the screen's own size and place, a picture, a prototype link, plugin data. Each is found by its id, a binding set back as a binding, a size's sizing modes after it.
-- **Read back against the clone.** Every reverted or cleared field must equal the clone's, a swap by its component's id. Every field put back must be as it was, and every instance's props too. Any difference, or any throw, restores everything from the snapshot and stops the run.
-- **Reverted one by one, without a reset:** a screen whose reset would drop content it placed in a slot of a nested component. Each real change is set to the component's value alone: a field, a nested swap, a binding, a number neither side binds. The content, the sizes around it and every stale touch stay as they are.
+- **The judge resets what the write resets.** That is every placed or nested instance holding no slot content whose reset leaves its slots' children alone. A first throwaway clone finds the second kind, an emptied slot refilled with its defaults among them. A clone that resets the set, puts back what the plan keeps and sets the props back judges what those instances own. A drop there refuses the write. A clone resetting every placed instance judges the rest; a template is never reset.
+- **Reset the set on the screen.** Figma's reset runs deepest first, each clearing its own list, so the screen ends as that clone did. The props are set back top down, fonts loaded first; an unchanged one never is (figma-fact:same-swap-value-resets). Every layer the screen put in a slot is held by its id.
+- **A slot is a layer.** Its own listed fields are judged and set alone when real: a fill, a padding, a bound variable. An instance the screen put in it is a placed component like any other. A frame or text the screen drew there is its own, never reverted; the audit's token and variable checks cover it. `resetSlot` is never called.
+- **Everything else put back.** Every listed field the plan keeps comes back: the screen's own, and what the judge left unjudged beside dropped content. The second is counted as not judged. Such are the screen's own size and place, a picture, a prototype link, plugin data. Each is found by its id, a binding set back as a binding, a size's sizing modes after it.
+- **Set alone what the reset left.** Each real change not yet at the clone's value is set alone. It can be a field, a binding, a number neither side binds, or a nested swap. These are the changes the placed instances outside the set own. A size set alone keeps its sizing modes. One that cannot be set alone leaves the screen restored, with the step by hand, and the run goes on.
+- **Kept listed, said.** A stale touch on an instance never reset stays listed, and so does a change set alone. Each is counted kept listed, with the step by hand, never cleared.
+- **Read back against the clone.** Every reverted or cleared field must equal the clone's, a swap by its component's id. Every field put back must be as it was, every instance's component and props too, every slotted layer present, and every slot's children in order. Any difference, or any throw, restores everything from the snapshot and stops the run.
 - **Left alone, with the step by hand:** a screen with a listed field Figma could not read, or one a write cannot set back faithfully. A text styled in parts is put back whole, its words and every style range. A revert on such a text would be undone that way, so its screen is left. So are a range fill's or a property's binding, and a field outside `FAITHFUL` (`tools/shared/overrides.mjs`).
 
 ## What it leaves
@@ -53,6 +58,7 @@ Each screen is judged first (`judgeScreen`), and its plan (`planOf`) gives the v
 What it cannot fix stays with figma-screens-audit as rows, never dropped:
 
 - a screen it left alone: the step "select the layer → Reset changes" by hand, with the reason (figma-fact:no-per-layer-reset);
+- a swap by hand holding the screen's slot content: that swap and all beneath it stay as they are. The row's `leftChanges` says it, with its step; the rest of the screen is written;
 - a picture placed where the component has none: the screen's content, never a change.
 
 ## Next
@@ -75,6 +81,9 @@ Landed in three steps, each proven on a copy of a screens file first:
 
 | Date | Decision |
 |---|---|
+| 2026-12-13 | The judge makes exactly the reset the write makes. Placed and nested instances, never a template; those holding or refilling slot content are judged apart (the user, after an independent review). |
+| 2026-12-13 | A slot is left alone, treated as a layer. An instance in it is repaired as any placed one; what the screen drew there is its own. Resetting a slot's direct owner lost its content 9 times of 10, probed live (the user). |
+| 2026-12-13 | One rule for every screen. Reset every instance that holds none of its slot content, put back what the plan keeps, set alone what the reset left. Say what stays listed. It replaces the full write and the one-by-one write (the user, after a live probe on a copy). |
 | 2026-12-12 | An override Figma lists that looks the same as the component's is reverted in Figma, reset at the nearest instance that owns it (the user). |
 | 2026-12-13 | Revert and report. Every change no property allows is reverted, real ones included, back to what the component and its props give. Each is reported with the field, the screen's value, the component's and where. Real changes are no longer set back (the user, replacing the ruling of 2026-12-12). |
 | 2026-12-12 | The audit runs alone or with the repair; the repair starts from the audit's findings, never on its own (the user). |
@@ -85,7 +94,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 ## Limits
 
 - Only overrides are repaired. A hand value with an exactly matching token is not rebound yet.
-- Live, the reset and its read-back have run only on stand-in nodes: its first real run is the dry run.
+- Live, the one rule's reset was probed on four screens of a copy; the whole write has run only on stand-in nodes.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.
 
 ## Files
@@ -94,5 +103,5 @@ Landed in three steps, each proven on a copy of a screens file first:
 |---|---|
 | `scripts/repair.js` | `repairScreen` (dry unless `{ write: true }`), the snapshot, its restore, and `distinct` |
 | `scripts/session.mjs` | Prints the script a session runs through `figma_execute`: the shared walk and its judge (`tools/shared/screens-walk.js`), then the repair |
-| `tests/test-repair.mjs` | One plan for the dry run and the write; a template's listing kept; a resume; a restore that stops the run |
+| `tests/test-repair.mjs` | One plan for the dry run and the write; the one rule beside slot content; a template's listing; a resume; a restore that stops |
 | `tests/cases.md` | The eval cases |

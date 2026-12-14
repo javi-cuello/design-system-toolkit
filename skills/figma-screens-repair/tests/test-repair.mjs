@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { repairScript, repairBatches } from '../scripts/session.mjs';
+import { repairScript, repairBatches, compareAudits, writeList } from '../scripts/session.mjs';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 
@@ -21,13 +21,13 @@ const F = FAKE.L, solid = (r) => [{ type: 'SOLID', visible: true, opacity: 1, co
 const comp = (id, name) => ({ type: 'COMPONENT', id, key: 'k' + id, name, remote: true, parent: null, description: '', children: [], findAll: () => [] });
 
 // a screen with a placed Card: its title recoloured by hand (real), its panel listed but equal (stale), its label prop
-// set, its own width set, a text in a font to load, and content in its slot
-const cardScreen = (id = '60') => {
+// set, its own width set, a text in a font to load, and, with `slot`, content in its slot
+const cardScreen = (id = '60', slot = false) => {
   const mine = F('FRAME', 'Mine', id + ':9', { fills: [] });
   const card = F('INSTANCE', 'Card', id + ':1', { comp: comp('cm', 'Card'), width: 320, height: 40, base: { width: 200 }, resize(w, h) { this.width = w; this.height = h; },
     componentProperties: { 'Label#1': { type: 'TEXT', value: 'Go' } }, defaults: { 'Label#1': { type: 'TEXT', value: 'Label' } },
     children: [F('FRAME', 'Title', `I${id}:1;t`, { fills: solid(1), base: { fills: solid(0) } }), F('FRAME', 'Panel', `I${id}:1;p`, { fills: solid(0), base: { fills: solid(0) } }),
-      F('TEXT', 'Label', `I${id}:1;l`, { fontName: { family: 'Inter', style: 'Bold' }, characters: 'Go' }), F('SLOT', 'Body', `I${id}:1;s`, { children: [mine] })],
+      F('TEXT', 'Label', `I${id}:1;l`, { fontName: { family: 'Inter', style: 'Bold' }, characters: 'Go' }), ...(slot ? [F('SLOT', 'Body', `I${id}:1;s`, { children: [mine] })] : [])],
     overrides: [{ id: `I${id}:1;t`, overriddenFields: ['fills'] }, { id: `I${id}:1;p`, overriddenFields: ['fills'] }, { id: id + ':1', overriddenFields: ['width'] }] });
   const screen = F('FRAME', 'Home', id + ':0', { fills: [], strokes: [], children: [card] });
   return { screen, card, mine };
@@ -38,15 +38,181 @@ const approve = async (R, screen) => (await R.repairScreen(screen, {})).hash;
 const writeOf = async (R, screen) => R.repairScreen(screen, { write: true, hash: await approve(R, screen) });
 const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', screen.id);
 
-// the dry run and the write, from the one plan: what the dry run lists is what the write reverts
+// the dry run and the write, from the one plan: what the dry run lists is what the write reverts. With no slot
+// content, every instance is reset, as the full write did: nothing set alone, every stale touch cleared
 {
-  const { screen, card, mine } = cardScreen();
+  const { screen, card } = cardScreen();
   const fig = fileOf(screen), { R } = load(fig);
   const dry = await R.repairScreen(screen, {});
   ok('dry: the visible revert listed (the title, the screen\'s value → the component\'s), the stale one counted, nothing written', dry.dry && dry.reverts.length === 1 && dry.reverts[0].layer === 'Title' && dry.reverts[0].field === 'fills' && dry.stale === 1 && !card.resets && card.children[0].fills[0].color.r === 1 && fig.root.children.length === 1, JSON.stringify(dry));
   const wrote = await R.repairScreen(screen, { write: true, hash: dry.hash });
-  ok('write: the same reverts as the dry run, the screen as the judge\'s clone (title reverted), the label prop, the own width, the slot content kept', wrote.written && JSON.stringify(wrote.reverts) === JSON.stringify(dry.reverts) && card.children[0].fills[0].color.r === 0 && card.componentProperties['Label#1'].value === 'Go' && card.width === 320 && card.children[3].children[0] === mine, JSON.stringify(wrote));
+  ok('write: the same reverts as the dry run, the screen as the judge\'s clone (title reverted), the label prop, the own width', wrote.written && JSON.stringify(wrote.reverts) === JSON.stringify(dry.reverts) && card.children[0].fills[0].color.r === 0 && card.componentProperties['Label#1'].value === 'Go' && card.width === 320, JSON.stringify(wrote));
   ok('…its fonts loaded before setProperties, and the snapshot cleared once read back', fig.loaded.includes('Inter Bold') && keptOf(fig, screen) === '', JSON.stringify(fig.loaded));
+  ok('no slot content: the full write\'s behaviour, the Card reset, nothing set alone, the stale touch cleared and none kept', card.resets && dry.alonePredicted === 0 && wrote.alone === 0 && wrote.stale === 1 && wrote.keptListed === 0 && card.overrides.length === 0, JSON.stringify(wrote));
+}
+// the one rule on a screen with slot content (the user, 2026-12-13): the Card holds content the screen put in its
+// slot, so it is never reset; its real change is set alone to the component's value, and its stale touch stays listed,
+// said kept with the step by hand, never counted cleared
+{
+  const { screen, card, mine } = cardScreen('61', true);
+  const fig = fileOf(screen), { R } = load(fig);
+  const dry = await R.repairScreen(screen, {});
+  ok('one rule: a real change on a component holding slot content is planned alone, its stale touch said kept', dry.dry && dry.alonePredicted === 1 && dry.stale === 0 && dry.keptListed === 2 && /Reset changes/.test(dry.keptStep || ''), JSON.stringify(dry));
+  const w = await R.repairScreen(screen, { write: true, hash: dry.hash });
+  ok('…written: the Card never reset, the title set alone to the component\'s value, the slot content, label prop and own width kept', w.written && w.alone === 1 && !card.resets && card.children[0].fills[0].color.r === 0 && card.children[3].children[0] === mine && card.componentProperties['Label#1'].value === 'Go' && card.width === 320, JSON.stringify(w));
+  ok('…the stale touch and the title stay listed (a value set back is no cleared override): kept 2, cleared 0, in the run\'s counts too', w.keptListed === 2 && w.stale === 0 && card.overrides.length === 3 && R.distinct([w]).counts.keptListed === 2 && R.distinct([w]).counts.stale === 0, JSON.stringify(w));
+}
+// the one rule beside slot content: every instance that holds none of it is reset, the placed Badge and the Chip nested
+// in the Sidebar, so their stale touches are cleared and counted, while the Sidebar, which holds the screen's item, is
+// never reset and the item stays (1.11.1: nested instances back in the reset set, on the judge's clone and the screen
+// alike)
+{
+  const item = F('FRAME', 'Plain item', 'I75:1;m;s;i', { fills: [] });
+  const menu = F('INSTANCE', 'Context menu', 'I75:1;m', { comp: comp('cx', 'Context menu'), componentProperties: {}, children: [F('SLOT', 'Actions slot', 'I75:1;m;s', { children: [item] })] });
+  const chip = F('INSTANCE', 'Chip', 'I75:1;c', { comp: comp('ch', 'Chip'), componentProperties: {}, children: [F('FRAME', 'Fill', 'I75:1;c;f', { fills: solid(0), base: { fills: solid(0) } })], overrides: [{ id: 'I75:1;c;f', overriddenFields: ['fills'] }] });
+  const side = F('INSTANCE', 'Sidebar', '75:1', { comp: comp('sb', 'Sidebar'), componentProperties: {}, children: [F('FRAME', 'Panel', 'I75:1;p', { fills: solid(0), base: { fills: solid(0) } }), chip, menu],
+    overrides: [{ id: 'I75:1;p', overriddenFields: ['fills'] }], dropsOnReset: ['I75:1;m;s;i'] });
+  const badge = F('INSTANCE', 'Badge', '75:2', { comp: comp('bd', 'Badge'), componentProperties: {}, children: [F('FRAME', 'Dot', 'I75:2;d', { fills: solid(0), base: { fills: solid(0) } }), F('FRAME', 'Ring', 'I75:2;r', { fills: solid(1), base: { fills: solid(0) } })],
+    overrides: [{ id: 'I75:2;d', overriddenFields: ['fills'] }, { id: 'I75:2;r', overriddenFields: ['fills'] }] });
+  const screen = F('FRAME', 'Account menu', '75:0', { fills: [], strokes: [], children: [side, badge] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const d = await R.repairScreen(screen, {});
+  ok('one rule: the stale touches on the placed Badge and the nested Chip planned cleared (2), the Sidebar\'s kept listed (1), nothing set alone', d.dry && d.stale === 2 && d.keptListed === 1 && d.alonePredicted === 0 && d.kept[0] === 'Plain item', JSON.stringify(d));
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash });
+  ok('…written: the Badge and the Chip reset, their lists empty and counted cleared; the Ring\'s real change reverted by the reset', w.written && badge.resets && chip.resets && badge.overrides.length === 0 && chip.overrides.length === 0 && w.stale === 2 && w.alone === 0 && badge.children[1].fills[0].color.r === 0, JSON.stringify(w));
+  ok('…the Sidebar and its Context menu never reset, the item in its slot, the Panel\'s stale touch kept listed', !side.resets && !menu.resets && !item.dead && menu.children[0].children[0] === item && w.keptListed === 1 && side.overrides.length === 1, JSON.stringify(w));
+}
+// a slot is a layer (the user, 2026-12-13): an invalid variable on the slot's own fill, listed by the Sidebar, is set
+// back alone. The Button the screen put in the slot is a placed component like any other: holding no slot content, it
+// is reset and its invalid label change reverted. The frame the screen drew there is its own, untouched
+{
+  const paint = (v) => [{ type: 'SOLID', visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: v } } }];
+  const label = F('FRAME', 'Label', 'I74:1;s;b;l', { fills: solid(1), base: { fills: solid(0) } });
+  const button = F('INSTANCE', 'Button', 'I74:1;s;b', { comp: comp('bt', 'Button'), componentProperties: {}, children: [label], overrides: [{ id: 'I74:1;s;b;l', overriddenFields: ['fills'] }] });
+  const drawn = F('FRAME', 'Divider', 'I74:1;s;d', { fills: paint('V:mine') });
+  const slot = F('SLOT', 'Actions slot', 'I74:1;s', { fills: paint('V:invalid'), base: { fills: paint('V:surface') }, children: [button, drawn] });
+  // (the Sidebar's own reset drops what the screen put in its slot, as resetting a slot's direct owner did 9 times of 10
+  // live: so the Button is judged on the clone that resets it alone, never left unjudged)
+  const side = F('INSTANCE', 'Sidebar', '74:1', { comp: comp('sb', 'Sidebar'), componentProperties: {}, children: [slot], overrides: [{ id: 'I74:1;s', overriddenFields: ['fills'] }], dropsOnReset: ['I74:1;s;b', 'I74:1;s;d'] });
+  const screen = F('FRAME', 'Account menu', '74:0', { fills: [], strokes: [], children: [side] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const d = await R.repairScreen(screen, {});
+  ok('slot: the slot\'s own fill planned alone and the Button\'s label reverted, both listed; the drawn frame not', d.dry && d.alonePredicted === 1 && d.reverts.length === 2 && d.reverts.some((r) => r.layer === 'Actions slot' && r.field === 'fills') && d.reverts.some((r) => r.layer === 'Label') && !d.reverts.some((r) => r.layer.includes('Divider')), JSON.stringify(d));
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash });
+  ok('…written: the slot\'s fill bound to the component\'s variable again, the Sidebar never reset; the Button reset, its label reverted; the drawn frame as it was', w.written && w.alone === 1 && slot.fills[0].boundVariables.color.id === 'V:surface' && !side.resets && button.resets && label.fills[0].color.r === 0 && drawn.fills[0].boundVariables.color.id === 'V:mine' && slot.children[0] === button && slot.children[1] === drawn, JSON.stringify(w));
+}
+// H1 of the review of 0175b528..558b71e9: a template holding a designer's valid swap is never reset, on the screen or on
+// its judge's clone; the Card placed in it is, its title reverted, and the swap read back by its component
+{
+  const ghost = comp('bg', 'Button / ghost'), plain = comp('bp', 'Button');
+  const btn = F('INSTANCE', 'Button', 'I73:1;b', { comp: ghost, componentProperties: {}, children: [] });
+  const card = F('INSTANCE', 'Card', 'I73:1;c', { comp: comp('cc', 'Card'), componentProperties: {}, children: [F('FRAME', 'Title', 'I73:1;c;t', { fills: solid(1), base: { fills: solid(0) } })], overrides: [{ id: 'I73:1;c;t', overriddenFields: ['fills'] }] });
+  // (and a swap the template holds on an Icon nested in the Card, which the template's reset would undo too)
+  const ghostIcon = comp('ig', 'Icon / ghost'), plainIcon = comp('ip', 'Icon');
+  const icon = F('INSTANCE', 'Icon', 'I73:1;c;i', { comp: ghostIcon, componentProperties: {}, children: [] });
+  card.children.push(icon); FAKE.tree(card, null);
+  const tpl = F('INSTANCE', 'Home', '73:1', { comp: comp('tp', '_Home'), componentProperties: {}, children: [btn, card], overrides: [] });
+  // (the template's reset gives its own Button and Icon back, undoing the designer's swaps)
+  const swapsBack = (t) => { const reset = t.removeOverrides; t.removeOverrides = function () { reset.call(this); this.children[0].swapComponent(plain, true); this.children[1].children[1].swapComponent(plainIcon, true); }; };
+  swapsBack(tpl);
+  const screen = F('FRAME', 'Home', '73:0', { fills: [], strokes: [], children: [tpl] });
+  screen.cloneHook = (c) => swapsBack(c.children[0]);
+  const fig = fileOf(screen), { R } = load(fig);
+  const d = await R.repairScreen(screen, {});
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash });
+  ok('a template holding a designer\'s swap is never reset: both swaps kept, the nested Icon\'s too, never reverted; the Card in it reset and its title reverted', w.written && !tpl.resets && card.resets && btn.comp === ghost && icon.comp === ghostIcon && card.children[0].fills[0].color.r === 0 && !d.reverts.some((r) => r.field === 'mainComponent'), JSON.stringify({ d, w }));
+}
+// M2 of the review: a slot the designer emptied, which its owner's reset refills with the slot's defaults: the owner
+// holds no slot content, yet is never reset, found on a first throwaway clone; its real change set alone
+{
+  const body = F('SLOT', 'Body', 'I72:1;s', { children: [] });
+  const card = F('INSTANCE', 'Card', '72:1', { comp: comp('cm', 'Card'), componentProperties: {}, children: [F('FRAME', 'Title', 'I72:1;t', { fills: solid(1), base: { fills: solid(0) } }), body],
+    overrides: [{ id: 'I72:1;t', overriddenFields: ['fills'] }], refillsOnReset: [['I72:1;s', () => F('FRAME', 'Placeholder', 'I72:1;s;ph' + Math.random().toString(36).slice(2, 6), { fills: [] })]] });
+  const screen = F('FRAME', 'Empty', '72:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const d = await R.repairScreen(screen, {});
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash });
+  ok('an emptied slot: its owner never reset, the slot still empty, the title set alone, throwaway clones all removed', w.written && w.alone === 1 && !card.resets && body.children.length === 0 && card.children[0].fills[0].color.r === 0 && fig.root.children.length === 1, JSON.stringify(w));
+}
+// M3 of the review: a size set alone by resize keeps its sizing mode, put back and read back under its own key
+{
+  const item = F('FRAME', 'Plain item', 'I71:5;s;i', { fills: [] });
+  const panel = F('FRAME', 'Panel', 'I71:5;p', { width: 300, height: 40, layoutSizingHorizontal: 'FILL', base: { width: 200 }, resize(w, h) { this.width = w; this.height = h; this.layoutSizingHorizontal = 'FIXED'; } });
+  const card = F('INSTANCE', 'Card', '71:5', { comp: comp('cm', 'Card'), componentProperties: {}, children: [panel, F('SLOT', 'Body', 'I71:5;s', { children: [item] })], overrides: [{ id: 'I71:5;p', overriddenFields: ['width'] }] });
+  const screen = F('FRAME', 'Sized', '71:4', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const d = await R.repairScreen(screen, {});
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash });
+  ok('a size set alone keeps its sizing mode: the panel at the component\'s width, still filling its row', w.written && w.alone === 1 && panel.width === 200 && panel.layoutSizingHorizontal === 'FILL', JSON.stringify({ w, sizing: panel.layoutSizingHorizontal }));
+}
+// the review of d754d692 and c0b852ba (M1, M2, L1, L2, and the probe's line for an instance above one it kept)
+{
+  // M1: a resized FILL child in a placed Card: its sizing goes back with its size, never put back after the reset
+  let sizing = 'FILL';
+  const panel = F('FRAME', 'Panel', 'I69:1;p', { width: 300, base: { width: 200, layoutSizingHorizontal: 'FIXED' } });
+  Object.defineProperty(panel, 'layoutSizingHorizontal', { configurable: true, enumerable: true, get: () => sizing, set: (v) => { sizing = v; if (v === 'FILL') panel.width = 300; } });
+  const card = F('INSTANCE', 'Card', '69:1', { comp: comp('cm', 'Card'), componentProperties: {}, children: [panel], overrides: [{ id: 'I69:1;p', overriddenFields: ['width'] }], alsoReset: [['I69:1;p', 'layoutSizingHorizontal']] });
+  const screen = F('FRAME', 'Sized', '69:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const w = await writeOf(R, screen);
+  ok('M1: a resized FILL child in a placed Card writes: its width and sizing go back together, as on the clone', w.written && panel.width === 200 && sizing === 'FIXED', JSON.stringify({ w, width: panel.width, sizing }));
+}
+{
+  // M2: a field derived from the instance's own size (a right-anchored close button's x) reads the same on clone B
+  const close = F('FRAME', 'Close', 'I67:1;x', { x: 300, base: { x: 180 } });
+  const card = F('INSTANCE', 'Card', '67:1', { comp: comp('cm', 'Card'), componentProperties: {}, width: 320, height: 40, base: { width: 200 }, children: [close],
+    resize(w, h) { this.width = w; this.height = h; this.children[0].x = w - 20; }, overrides: [{ id: '67:1', overriddenFields: ['width'] }, { id: 'I67:1;x', overriddenFields: ['x'] }] });
+  const screen = F('FRAME', 'Derived', '67:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const w = await writeOf(R, screen);
+  ok('M2: clone B puts back the Card\'s own width as the write does: the close button\'s x, derived from it, is no revert, and the write holds', w.written && card.width === 320 && close.x === 300 && !w.reverts.some((r) => r.field === 'x'), JSON.stringify(w));
+}
+{
+  // L1: a slot a prop set back refills: the probe sets props back too, so the Card is never reset
+  const body = F('SLOT', 'Body', 'I66:1;s', { children: [] });
+  const card = F('INSTANCE', 'Card', '66:1', { comp: comp('cm', 'Card'), componentProperties: { 'Show#1': { type: 'BOOLEAN', value: true } }, defaults: { 'Show#1': { type: 'BOOLEAN', value: false } },
+    children: [F('FRAME', 'Title', 'I66:1;t', { fills: solid(1), base: { fills: solid(0) } }), body], overrides: [{ id: 'I66:1;t', overriddenFields: ['fills'] }] });
+  const refill = (c) => { const set = c.setProperties; c.setProperties = function (p) { set.call(this, p); const slot = this.children[1]; if (p['Show#1'] === true && !slot.children.length) slot.children = [FAKE.tree(F('FRAME', 'Placeholder', slot.id + ';ph' + Math.random().toString(36).slice(2, 6), {}), slot)]; }; };
+  refill(card);
+  const screen = F('FRAME', 'Shown', '66:0', { fills: [], strokes: [], children: [card] });
+  screen.cloneHook = (c) => refill(c.children[0]);
+  const fig = fileOf(screen), { R } = load(fig);
+  const w = await writeOf(R, screen);
+  ok('L1: a slot refilled once a prop is set back is found by the probe: the Card never reset, its slot empty, the title set alone', w.written && !card.resets && body.children.length === 0 && w.alone === 1 && card.children[0].fills[0].color.r === 0, JSON.stringify(w));
+}
+{
+  // L1: a slot the screen's own reset refills where its clone's did not: the read back holds every slot's children
+  const body = F('SLOT', 'Body', 'I65:1;s', { children: [] });
+  const card = F('INSTANCE', 'Card', '65:1', { comp: comp('cm', 'Card'), componentProperties: {}, children: [F('FRAME', 'Title', 'I65:1;t', { fills: solid(1), base: { fills: solid(0) } }), body],
+    overrides: [{ id: 'I65:1;t', overriddenFields: ['fills'] }], refillsOnReset: [['I65:1;s', () => F('FRAME', 'Placeholder', 'I65:1;s;ph', {})]] });
+  const screen = F('FRAME', 'Empty', '65:0', { fills: [], strokes: [], children: [card] });
+  screen.cloneHook = (c) => { delete c.children[0].refillsOnReset; };
+  const fig = fileOf(screen), { R } = load(fig);
+  const w = await writeOf(R, screen);
+  ok('L1: a slot refilled on the screen alone fails the read back by its children, and a restore that cannot empty it says not restored', w.stop && /Body: its children changed/.test(w.error || '') && w.restored === false, JSON.stringify(w));
+}
+{
+  // L2: clone B's reset drops a layer (a Badge nested in the Card): the write would make that reset, so it is refused
+  const badge = F('INSTANCE', 'Badge', 'I64:1;b', { comp: comp('bd', 'Badge'), componentProperties: {}, children: [] });
+  const card = F('INSTANCE', 'Card', '64:1', { comp: comp('cm', 'Card'), componentProperties: {}, children: [F('FRAME', 'Title', 'I64:1;t', { fills: solid(1), base: { fills: solid(0) } }), badge],
+    overrides: [{ id: 'I64:1;t', overriddenFields: ['fills'] }], removesOnReset: ['I64:1;b'] });
+  const screen = F('FRAME', 'Dropping', '64:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const d = await R.repairScreen(screen, {});
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash });
+  ok('L2: a drop in the write\'s own reset refuses the write from the dry run on, said, never a stop', /reset the write makes drops Badge/.test(d.left || '') && !d.dry && /drops Badge/.test(w.left || '') && !w.stop && !card.resets && card.children[1] === badge, JSON.stringify({ d, w }));
+}
+{
+  // screens-walk.js's probe: a Card above a Panel the probe kept is kept too, its own reset reaching the same slot
+  const body = F('SLOT', 'Body', 'I63:1;p;s', { children: [] });
+  const make = () => F('FRAME', 'Placeholder', 'I63:1;p;s;ph' + Math.random().toString(36).slice(2, 6), {});
+  const panel = F('INSTANCE', 'Panel', 'I63:1;p', { comp: comp('pn', 'Panel'), componentProperties: {}, children: [body], refillsOnReset: [['I63:1;p;s', make]] });
+  const card = F('INSTANCE', 'Card', '63:1', { comp: comp('cm', 'Card'), componentProperties: {}, children: [F('FRAME', 'Title', 'I63:1;t', { fills: solid(1), base: { fills: solid(0) } }), panel],
+    overrides: [{ id: 'I63:1;t', overriddenFields: ['fills'] }], refillsOnReset: [['I63:1;p;s', make]] });
+  const screen = F('FRAME', 'Nested empty', '63:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const w = await writeOf(R, screen);
+  ok('the probe keeps the Card above a Panel it kept: neither reset, the slot still empty, the title set alone', w.written && !card.resets && !panel.resets && body.children.length === 0 && card.children[0].fills[0].color.r === 0, JSON.stringify(w));
 }
 // H1: a library Card inside the file's own template, its title's change listed on the template's list; the Card's
 // reset clears it too. The snapshot keeps the template's listing, so a failed write restores it.
@@ -98,9 +264,10 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const screen = F('FRAME', 'Account menu', '95:0', { fills: [], strokes: [], children: [side] });
   const fig = fileOf(screen), { R } = load(fig);
   const d = await R.repairScreen(screen, {});
-  ok('a reset that drops what the screen put in a nested slot: the dry run reverts the title alone, says what is kept, and the menu\'s width is not judged', d.dry && d.targeted && d.reverts.length === 1 && d.reverts[0].layer === 'Title' && d.kept[0] === 'Context menu item' && d.notJudged === 1, JSON.stringify(d));
+  ok('a reset that drops what the screen put in a nested slot: the dry run reverts the title alone, says what is kept, and the menu\'s width is not judged', d.dry && d.alonePredicted === 1 && d.reverts.length === 1 && d.reverts[0].layer === 'Title' && d.kept[0] === 'Context menu item' && d.notJudged === 1, JSON.stringify(d));
   const w = await R.repairScreen(screen, { write: true, hash: d.hash });
-  ok('…the write: no reset, the title reverted, the menu\'s width and the item kept, the snapshot cleared', w.written && w.targeted && !side.resets && side.children[0].fills[0].color.r === 0 && menu.width === 300 && !item.dead && keptOf(fig, screen) === '', JSON.stringify(w));
+  ok('M3 of the review of c0b852ba: the menu\'s width, not judged beside dropped content, counted in the row and the run\'s counts', d.notJudged === 1 && R.distinct([d]).counts.notJudged === 1, JSON.stringify(R.distinct([d]).counts));
+  ok('…the write: no reset of the Sidebar, the title reverted, the menu\'s width and the item kept, the snapshot cleared', w.written && w.alone === 1 && !side.resets && side.children[0].fills[0].color.r === 0 && menu.width === 300 && !item.dead && keptOf(fig, screen) === '', JSON.stringify(w));
 }
 // a screen too large to judge within the call's time (the copy, 2026-12-13: judged for over 15 min after its caller
 // gave up): past the deadline the service gives the run, the judge stops, its clone and page removed; the screen is
@@ -122,17 +289,18 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
     const title = F('FRAME', 'Title', `I${id}:1;t`, { fills: solid(1), base: { fills: solid(0) }, ...(extra.title || {}) });
     const side = F('INSTANCE', 'Sidebar', `${id}:1`, { comp: comp('sb', 'Sidebar'), componentProperties: {}, children: [title, menu],
       overrides: [{ id: `I${id}:1;t`, overriddenFields: ['fills', ...(extra.fields || [])] }], dropsOnReset: [`I${id}:1;m;s;i`] });
-    const badgeIn = F('FRAME', 'Dot', `I${id}:2;d`, { height: 12, base: { height: 8 } });
+    const badgeIn = F('FRAME', 'Dot', `I${id}:2;d`, { height: 12, width: 12, base: { height: 8 }, resize(w, h) { this.width = w; this.height = h; } });
     const badge = F('INSTANCE', 'Badge', `${id}:2`, { comp: comp('bd', 'Badge'), componentProperties: {}, children: [badgeIn], overrides: [{ id: `I${id}:2;d`, overriddenFields: ['height'] }] });
     const screen = F('FRAME', 'Account menu', `${id}:0`, { fills: [], strokes: [], children: [side, badge] });
     return { screen, item, title, badgeIn, side };
   };
   const a = mk('98'), fa = fileOf(a.screen), La = load(fa);
   const d = await La.R.repairScreen(a.screen, {});
-  ok('H1: a plain frame the screen put in a nested slot, dropped by the reset, takes the one-by-one path, named as kept', d.dry && d.targeted && d.kept[0] === 'Plain item', JSON.stringify(d));
+  ok('H1: a plain frame the screen put in a nested slot, dropped by the reset, is set alone beside it, named as kept', d.dry && d.alonePredicted === 1 && d.kept[0] === 'Plain item', JSON.stringify(d));
   const w = await La.R.repairScreen(a.screen, { write: true, hash: d.hash });
   ok('H1: …written without a reset, the frame kept', w.written && !a.side.resets && !a.item.dead && a.title.fills[0].color.r === 0, JSON.stringify(w));
-  ok('M3: with content dropped, a size elsewhere on the screen (another component\'s) is not judged, never reverted', d.notJudged === 1 && a.badgeIn.height === 12, JSON.stringify(d));
+  // (rewritten for 1.11.0: the Badge is in the reset set, judged on clone B, which drops nothing, as the write does)
+  ok('M3: a size inside another component the write resets is judged on the clone that resets exactly what the write does, and reverted', d.reverts.some((r) => r.layer === 'Dot' && r.field === 'height') && a.badgeIn.height === 8, JSON.stringify(d));
   const b = mk('99', { title: { itemSpacing: 12, boundVariables: { itemSpacing: { type: 'VARIABLE_ALIAS', id: 'v9' } }, base: { fills: solid(0), itemSpacing: 8 } }, fields: ['itemSpacing'] }), fb = fileOf(b.screen), Lb = load(fb);
   const db = await Lb.R.repairScreen(b.screen, {});
   ok('M4: a bound number reverted alone would lose its binding: the screen left to a step by hand', /itemSpacing cannot be set back alone/.test(db.left || ''), JSON.stringify(db));
@@ -160,8 +328,58 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const w = await R.repairScreen(screen, { write: true, hash: d.hash });
   ok('…the write: the swap reverted, its snapshot keeping what lay under it for a restore only, never put back', w.written && av.comp === icon && kept.length === 1 && kept[0].fields.some((e) => e.id === 'I96:1;a;d' && e.f === 'fills' && e.swapOnly), JSON.stringify({ w, kept }));
 }
+// a binding listed under a swap by hand (the copy, 2026-12-13: a Header's): kept key by key for a restore, never left
+{
+  const avatar = comp('av', 'Avatar'), icon = comp('ic', 'user-round');
+  const dot = F('FRAME', 'Dot', 'I97:1;a;d', { opacity: 0.5, boundVariables: { opacity: { type: 'VARIABLE_ALIAS', id: 'v1' } }, base: { opacity: 1, boundVariables: {} } });
+  const av = F('INSTANCE', 'Avatar', 'I97:1;a', { comp: avatar, baseComp: icon, propsFit: avatar, componentProperties: {}, baseProps: {}, children: [dot] });
+  const card = F('INSTANCE', 'Card', '97:1', { comp: comp('cm', 'Card'), componentProperties: {}, children: [av], overrides: [{ id: 'I97:1;a;d', overriddenFields: ['boundVariables', 'opacity'] }] });
+  const screen = F('FRAME', 'Profile', '97:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const kept = []; const set = fig.root.setSharedPluginData; fig.root.setSharedPluginData = (ns, k, val) => { if (val) kept.push(JSON.parse(val)); set(ns, k, val); };
+  const d = await R.repairScreen(screen, {});
+  ok('a binding under a swap by hand does not leave its screen', d.dry && !d.left, JSON.stringify(d).slice(0, 300));
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash });
+  ok('…written, the binding kept key by key in the snapshot for a restore only', w.written && av.comp === icon && kept.length === 1 && kept[0].fields.some((e) => e.id === 'I97:1;a;d' && e.f.endsWith('opacity') && e.f !== 'opacity' && e.swapOnly), JSON.stringify({ w, f: kept[0] && kept[0].fields }).slice(0, 400));
+}
+// an instance's props listed under a swap by hand (the copy, 2026-12-13: an Icon button's): kept for a restore as an
+// instance is, after the swap above it, never leaving the screen
+{
+  const avatar = comp('av', 'Avatar'), icon = comp('ic', 'user-round');
+  const btn = F('INSTANCE', 'Icon button', 'I98:1;a;b', { comp: comp('ib', 'Icon button'), componentProperties: { Size: { type: 'VARIANT', value: 'sm' } }, children: [] });
+  const av = F('INSTANCE', 'Avatar', 'I98:1;a', { comp: avatar, baseComp: icon, propsFit: avatar, componentProperties: {}, baseProps: {}, children: [btn] });
+  const card = F('INSTANCE', 'Card', '98:1', { comp: comp('cm', 'Card'), componentProperties: {}, children: [av], overrides: [{ id: 'I98:1;a;b', overriddenFields: ['componentProperties'] }] });
+  const screen = F('FRAME', 'Profile', '98:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const kept = []; const set = fig.root.setSharedPluginData; fig.root.setSharedPluginData = (ns, k, val) => { if (val) kept.push(JSON.parse(val)); set(ns, k, val); };
+  const d = await R.repairScreen(screen, {});
+  ok('props under a swap by hand do not leave their screen', d.dry && !d.left, JSON.stringify(d).slice(0, 300));
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash });
+  const ins = (kept[0] || {}).instances || [], at = ins.findIndex((i) => i.id === 'I98:1;a;b');
+  ok('…written, the inner instance kept with its props, after the swapped one, for a restore', w.written && av.comp === icon && at > ins.findIndex((i) => i.id === 'I98:1;a') && (ins[at] || {}).props && ins[at].props.Size === 'sm', JSON.stringify({ w, ins }).slice(0, 400));
+}
+// …and a restore of that write where the swapped-in component brought its own layers (figma-fact:swap-replaces-children):
+// swapping back brings the Icon button's id back, live, which the walk made before lacks (second review of 76f5e5ce,
+// High): the walk is made again after each swap, so its props are put back
+{
+  const avatar = comp('av', 'Avatar'), icon = comp('ic', 'user-round');
+  icon.kids = (pid) => [F('FRAME', 'Glyph', pid + ';g', {})];
+  const btn = F('INSTANCE', 'Icon button', 'I98:1;a;b', { comp: comp('ib', 'Icon button'), componentProperties: { Size: { type: 'VARIANT', value: 'sm' } }, children: [] });
+  const av = F('INSTANCE', 'Avatar', 'I98:1;a', { comp: avatar, baseComp: icon, propsFit: avatar, componentProperties: {}, baseProps: {}, children: [btn] });
+  const card = F('INSTANCE', 'Card', '98:1', { comp: comp('cm', 'Card'), componentProperties: {}, children: [av], overrides: [{ id: 'I98:1;a;b', overriddenFields: ['componentProperties'] }] });
+  const screen = F('FRAME', 'Profile', '98:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const byId = fig.getNodeByIdAsync; fig.getNodeByIdAsync = async (id) => (id === 'av' ? avatar : id === 'ic' ? icon : byId.call(fig, id));
+  let snap = null; const set = fig.root.setSharedPluginData; fig.root.setSharedPluginData = (ns, k, v) => { if (v) snap = v; set(ns, k, v); };
+  const d = await R.repairScreen(screen, {});
+  await R.repairScreen(screen, { write: true, hash: d.hash });
+  btn.componentProperties.Size.value = 'lg';
+  fig.root.setSharedPluginData('screens_repair', screen.id, snap);
+  const r = await R.repairScreen(screen, { write: true });
+  ok('a restore that swaps back finds the layers the swap brings back: the Icon button\'s Size put back', r.resumed && r.restored === true && av.comp === avatar && btn.componentProperties.Size.value === 'sm', JSON.stringify(r) + ' Size ' + btn.componentProperties.Size.value);
+}
 // content the reset removes from its slot altogether, the slot left empty (the copy, 2026-12-13: a Modal's reset emptied
-// its Content slot, a Selection group gone): dropped, never its layers unread; the one-by-one path keeps it
+// its Content slot, a Selection group gone): dropped, never its layers unread; its holder is never reset, so it stays
 {
   const field = F('FRAME', 'Field', 'I94:1;c;s;g;f', { fills: solid(1), base: { fills: solid(0) } });
   const group = F('INSTANCE', 'Selection group', 'I94:1;c;s;g', { comp: comp('sg', 'Selection group'), componentProperties: {}, children: [field], overrides: [{ id: 'I94:1;c;s;g;f', overriddenFields: ['fills'] }] });
@@ -172,11 +390,13 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const screen = F('FRAME', 'Filters', '94:0', { fills: [], strokes: [], children: [modal] });
   const fig = fileOf(screen), { R } = load(fig);
   const d = await R.repairScreen(screen, {});
-  ok('content the reset removes from its slot: dropped, its layers never unread; the one-by-one path names it kept', d.dry && d.targeted && d.kept[0] === 'Selection group' && !d.left, JSON.stringify(d));
+  ok('content the reset removes from its slot: dropped, its layers never unread; the title beside it set alone, the group named kept', d.dry && d.alonePredicted === 1 && d.kept[0] === 'Selection group' && !d.left, JSON.stringify(d));
   const w = await R.repairScreen(screen, { write: true, hash: d.hash });
-  ok('…written without a reset: the title reverted, the group and its field as they were', w.written && !modal.resets && slot.children[0] === group && field.fills[0].color.r === 1 && modal.children[0].fills[0].color.r === 0, JSON.stringify(w));
+  // (rewritten for 1.11.0: the group, placed in the slot and holding no slot content, is reset as the write's own clone
+  // judges it, so its invalid fill is reverted, never put back)
+  ok('…written: the Modal never reset, the title set alone; the group still in its slot, reset, its field\'s invalid fill reverted', w.written && !modal.resets && slot.children[0] === group && group.resets && field.fills[0].color.r === 0 && modal.children[0].fills[0].color.r === 0, JSON.stringify(w));
 }
-// one by one, the rest of what the copy left (2026-12-13): a nested swap by hand swapped back alone, a binding set alone,
+// beside slot content, the rest of what the copy left (2026-12-13): a nested swap by hand swapped back, a binding set alone,
 // beside content the reset drops; a swap with the dropped content inside it is left by hand
 {
   const avatar = comp('av', 'Avatar'), icon = comp('ic', 'user-round');
@@ -190,9 +410,10 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const fig = fileOf(screen); fig.getNodeByIdAsync = ((get) => async (id) => (id === icon.id ? icon : get(id)))(fig.getNodeByIdAsync);
   const { R } = load(fig);
   const d = await R.repairScreen(screen, {});
-  ok('one by one: a nested swap and a binding beside dropped content are reverted alone, never left', d.dry && d.targeted && d.reverts.some((r) => r.field === 'mainComponent') && d.reverts.some((r) => r.field === 'boundVariables'), JSON.stringify(d));
+  ok('beside dropped content, a nested swap and a binding a holder lists are planned alone, never left', d.dry && d.alonePredicted === 2 && d.reverts.some((r) => r.field === 'mainComponent') && d.reverts.some((r) => r.field === 'boundVariables'), JSON.stringify(d));
   const w = await R.repairScreen(screen, { write: true, hash: d.hash });
-  ok('…written: the Avatar swapped back to the icon, the binding cleared, the item kept, no reset', w.written && av.comp === icon && !(title.boundVariables || {}).opacity && !item.dead && !side.resets, JSON.stringify(w));
+  // (1.11.1: the nested Avatar is in the reset set again, so its own reset swaps it back; the binding is set alone)
+  ok('…written: the Avatar swapped back to the icon by its own reset, the binding cleared alone, the item kept, no reset of the Sidebar', w.written && w.alone === 1 && av.resets && av.comp === icon && !(title.boundVariables || {}).opacity && !item.dead && !side.resets, JSON.stringify(w));
 }
 // a field the typings declare writable, set back as any other (the copy, 2026-12-13: two screens left over
 // itemReverseZIndex, outside the list): reverted, its screen written
@@ -214,7 +435,120 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const screen = F('FRAME', 'Celebrate', '89:0', { fills: [], strokes: [], children: [page] });
   const fig = fileOf(screen), { R } = load(fig);
   const d = await R.repairScreen(screen, {});
-  ok('a swap by hand holding content the screen put in a slot is left, said: swapping it back would drop the content', /Modal is swapped by hand and holds content/.test(d.left || '') && /move the content out/.test(d.step || '') && modal.comp === modal2 && !item.dead, JSON.stringify(d));
+  ok('a swap by hand to another component holding content the screen put in a slot is left, said: swapping it back would drop the content', /Modal is swapped by hand to another component and holds content/.test(d.left || '') && /copy the content/.test(d.step || '') && modal.comp === modal2 && !item.dead, JSON.stringify(d));
+}
+// a field the screen keeps on content the full reset kills (the copy, 2026-12-14: 110 screens not judged, clone A putting
+// the screen's values back onto its dropped places): the judge never puts back onto a clone whose reset dropped
+{
+  const item = F('FRAME', 'Confetti', 'I92:1;s;i', { fills: [] });
+  const modal = F('INSTANCE', 'Modal', 'I92:1', { comp: comp('m9', 'Modal'), componentProperties: {}, children: [F('SLOT', 'Body', 'I92:1;s', { children: [item] })] });
+  const page = F('INSTANCE', 'Page', '92:1', { comp: comp('pg9', 'Page'), componentProperties: {}, children: [modal, F('FRAME', 'Title', 'I92:1;t', { fills: solid(1), base: { fills: solid(0) } })], overrides: [{ id: 'I92:1;s;i', overriddenFields: ['name'] }, { id: 'I92:1;t', overriddenFields: ['fills'] }], dropsOnReset: ['I92:1;s;i'] });
+  const screen = F('FRAME', 'Celebrate', '92:0', { fills: [], strokes: [], children: [page] });
+  const fig = fileOf(screen), { W } = load(fig);
+  let err = null, j = null; try { j = await W.judgeScreen(screen, { check: true }); } catch (e) { err = e.message; }
+  ok('a kept field on content the full reset kills: the screen is judged, never failed', !err && j && j.verdicts.get('I92:1;t|fills') && j.verdicts.get('I92:1;t|fills').verdict === 'real', String(err));
+}
+// …and one between two imports of the same component (one key: the copy, 2026-12-13, five Modals): the content copied,
+// the component swapped back, the copy put in the slot of the same name, written
+{
+  const modal1 = comp('m1', 'Modal'), modal2 = { ...comp('m2', 'Modal'), key: modal1.key };
+  // (as Figma did live: the content put in the slot is listed on the Modal, and the Modal is sized by it)
+  modal1.kids = (id) => { const sl = F('SLOT', 'Body', id + ';s1', { children: [F('FRAME', 'Default', id + ';s1;d', { fills: [] })] }); sl.appendChild = function (c) { if (c.parent && c.parent.children) c.parent.children = c.parent.children.filter((x) => x !== c); c.parent = this; this.children = [...this.children, c]; const m = this.parent; if (m) m.overrides = [...(m.overrides || []), { id: c.id, overriddenFields: ['fills'] }]; }; return [sl]; };
+  const item = F('FRAME', 'Confetti', 'I90:1;s;i', { fills: solid(1), width: 40, height: 20 });
+  const modal = F('INSTANCE', 'Modal', 'I90:1', { comp: modal2, baseComp: modal1, componentProperties: {}, height: 300, base: { height: 200 }, children: [F('SLOT', 'Body', 'I90:1;s', { children: [item] })] });
+  const page = F('INSTANCE', 'Page', '90:1', { comp: comp('pg', 'Page'), componentProperties: {}, children: [modal], overrides: [{ id: 'I90:1', overriddenFields: ['height'] }], dropsOnReset: ['I90:1;s;i'] });
+  const screen = F('FRAME', 'Celebrate', '90:0', { fills: [], strokes: [], children: [page] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const byId = fig.getNodeByIdAsync; fig.getNodeByIdAsync = async (id) => (id === 'm1' ? modal1 : byId.call(fig, id));
+  const d = await R.repairScreen(screen, {});
+  ok('a Modal swapped between two imports of one component, holding slot content: left, nothing written (a copy changed the screen live, 2026-12-14)', /another import of the same component/.test(d.left || '') && modal.comp === modal2, JSON.stringify(d).slice(0, 300));
+}
+// …and beside that Modal, a real change elsewhere on the screen (the copy, 2026-12-14: five Modal screens left whole kept
+// their icons at a colour no property gives): the swap alone is left and said, the rest written, the content kept
+{
+  const modal1 = comp('m1', 'Modal'), modal2 = { ...comp('m2', 'Modal'), key: modal1.key };
+  const item = F('FRAME', 'Confetti', 'I91:1;s;i', { fills: solid(1), width: 40, height: 20 });
+  const modal = F('INSTANCE', 'Modal', 'I91:1', { comp: modal2, baseComp: modal1, componentProperties: {}, children: [F('SLOT', 'Body', 'I91:1;s', { children: [item] })] });
+  const title = F('FRAME', 'Title', 'I91:1;t', { fills: solid(1), base: { fills: solid(0) } });
+  const page = F('INSTANCE', 'Page', '91:1', { comp: comp('pg', 'Page'), componentProperties: {}, children: [modal, title], overrides: [{ id: 'I91:1;t', overriddenFields: ['fills'] }, { id: 'I91:1;s;i', overriddenFields: ['fills'] }], dropsOnReset: ['I91:1;s;i'] });
+  const screen = F('FRAME', 'Celebrate', '91:0', { fills: [], strokes: [], children: [page] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const byId = fig.getNodeByIdAsync; fig.getNodeByIdAsync = async (id) => (id === 'm1' ? modal1 : byId.call(fig, id));
+  const d = await R.repairScreen(screen, {});
+  ok('a Modal swap holding slot content beside a real change: the screen is not left whole, the swap alone said', d.dry && !d.left && (d.leftChanges || []).length === 1 && /another import of the same component/.test(d.leftChanges[0].why) && !(d.reverts || []).some((r) => r.field === 'mainComponent') && (d.reverts || []).some((r) => r.field === 'fills'), JSON.stringify(d).slice(0, 400));
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash, judged: d.judged });
+  ok('…written: the change reverted, the Modal kept on its import, its slot content and its fills as the screen had them', w.written && !w.error && JSON.stringify(title.fills) === JSON.stringify(solid(0)) && modal.comp === modal2 && !item.dead && item.parent && item.parent.id === 'I91:1;s' && JSON.stringify(item.fills) === JSON.stringify(solid(1)) && (w.leftChanges || []).length === 1, JSON.stringify(w).slice(0, 400));
+}
+// …and a Button swapped by hand beneath that kept Modal, which the reset of the Button takes back (the copy, 2026-12-14:
+// the full run stopped on "Button component"): beneath a swap kept, every instance's component and props are put back
+// as the screen held them; and a write there that fails is restored and left, never a stop, the run going on
+for (const refuse of [false, true]) {
+  const modal1 = comp('m1', 'Modal'), modal2 = { ...comp('m2', 'Modal'), key: modal1.key }, b1 = comp('b1', 'Button'), b2 = comp('b2', 'Button / ghost');
+  const item = F('FRAME', 'Confetti', 'I94:1;s;i', { fills: solid(1), width: 40, height: 20 });
+  const button = F('INSTANCE', 'Button', 'I94:1;b', { comp: b2, baseComp: b1, componentProperties: {}, children: [F('FRAME', 'Glyph', 'I94:1;b;g', { fills: solid(1), base: { fills: solid(0) } })], overrides: [{ id: 'I94:1;b;g', overriddenFields: ['fills'] }] });
+  const modal = F('INSTANCE', 'Modal', 'I94:1', { comp: modal2, baseComp: modal1, componentProperties: {}, children: [F('SLOT', 'Body', 'I94:1;s', { children: [item] }), button] });
+  const title = F('FRAME', 'Title', 'I94:1;t', { fills: solid(1), base: { fills: solid(0) } });
+  const page = F('INSTANCE', 'Page', '94:1', { comp: comp('pg', 'Page'), componentProperties: {}, children: [modal, title], overrides: [{ id: 'I94:1;t', overriddenFields: ['fills'] }, { id: 'I94:1;b', overriddenFields: ['mainComponent'] }], dropsOnReset: ['I94:1;s;i'] });
+  const screen = F('FRAME', 'Celebrate', '94:0', { fills: [], strokes: [], children: [page] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const byId = fig.getNodeByIdAsync; fig.getNodeByIdAsync = async (id) => (id === 'm1' ? modal1 : id === 'b1' ? b1 : id === 'b2' ? b2 : byId.call(fig, id));
+  const d = await R.repairScreen(screen, {});
+  // (Figma refusing the swap back once, as any call may)
+  if (refuse) { const sw = button.swapComponent; let once = true; button.swapComponent = function (m, byReset) { if (once && !byReset) { once = false; throw new Error('refused'); } return sw.call(this, m, byReset); }; }
+  const w = d.dry ? await R.repairScreen(screen, { write: true, hash: d.hash, judged: d.judged }) : d;
+  const seen = JSON.stringify({ written: w.written, left: w.left, error: w.error, stop: w.stop, restored: w.restored, button: button.comp.id, modal: modal.comp.id });
+  const kept = button.comp === b2 && modal.comp === modal2 && !item.dead && JSON.stringify(button.children[0].fills) === JSON.stringify(solid(1));
+  if (!refuse) ok('beneath a kept swap, a Button swapped by hand keeps its component and its glyph; the Title beside it is reverted', w.written && !w.error && kept && JSON.stringify(title.fills) === JSON.stringify(solid(0)), seen);
+  else ok('…a write there that fails is restored and left, never a stop', !w.stop && !w.error && /kept/.test(w.left || '') && w.restored === true && kept && JSON.stringify(title.fills) === JSON.stringify(solid(1)), seen);
+}
+// an icon swapped through a Button's prop in the editor, named "settings" by the swap and never listed, which the reset
+// takes back to the component's "Icon" while setProperties swaps it again (the copy, 2026-12-14: layer names lost on 120
+// screens, figma-fact:editor-swap-name-unlisted): the write puts every instance's name back as the screen showed it
+{
+  const icon = F('INSTANCE', 'settings', 'I93:1;i', { comp: comp('ic-s', 'settings'), componentProperties: {}, baseName: 'Icon', children: [F('FRAME', 'Glyph', 'I93:1;i;g', { fills: solid(1), base: { fills: solid(0) } })] });
+  const button = F('INSTANCE', 'Button', '93:1', { comp: comp('bt', 'Button'), componentProperties: { 'Icon#1': { type: 'INSTANCE_SWAP', value: 'ic-s' } }, defaults: { 'Icon#1': { type: 'INSTANCE_SWAP', value: 'ic-d' } }, children: [icon], overrides: [{ id: 'I93:1;i;g', overriddenFields: ['fills'] }] });
+  const screen = F('FRAME', 'Share', '93:0', { fills: [], strokes: [], children: [button] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const w = await writeOf(R, screen);
+  ok('a name the editor gave a swapped icon, unlisted, is the screen\'s after the write: "settings", never the component\'s "Icon"', w.written && !w.error && icon.name === 'settings' && JSON.stringify(icon.children[0].fills) === JSON.stringify(solid(0)), JSON.stringify(w).slice(0, 300) + ' name ' + icon.name);
+}
+// a Toast placed absolute on the screen, its fill an invalid change: the reset takes its layoutPositioning back to the
+// component's and its place with it, which setting ABSOLUTE back never returns (the copy, 2026-12-14: 11 Toasts at the
+// screen's corner, 8 sticky page headers moved, figma-fact:reset-absolute-loses-place): the write puts x and y back
+{
+  const toast = F('INSTANCE', 'Toast', '94:1', { comp: comp('ts', 'Toast'), componentProperties: {}, layoutPositioning: 'ABSOLUTE', x: 746, y: 1033,
+    base: { layoutPositioning: 'AUTO', x: 0, y: 0 }, alsoReset: [['94:1', 'x'], ['94:1', 'y']],
+    children: [F('FRAME', 'Box', 'I94:1;b', { fills: solid(1), base: { fills: solid(0) } })], overrides: [{ id: '94:1', overriddenFields: ['layoutPositioning'] }, { id: 'I94:1;b', overriddenFields: ['fills'] }] });
+  const screen = F('FRAME', 'Deleted', '94:0', { fills: [], strokes: [], children: [toast] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const w = await writeOf(R, screen);
+  ok('a layer placed absolute keeps its place through the write: x and y as the screen had them, its fill reverted', w.written && !w.error && toast.layoutPositioning === 'ABSOLUTE' && toast.x === 746 && toast.y === 1033 && JSON.stringify(toast.children[0].fills) === JSON.stringify(solid(0)), JSON.stringify(w).slice(0, 300) + ' at ' + toast.x + ',' + toast.y);
+}
+// Figma refusing a layer inside an instance by id (figma-fact:node-by-id-sublayer-refused, the copy 2026-12-14): the
+// write finds every layer of its screen by a walk, so it writes and reads back as before
+{
+  const toast = F('INSTANCE', 'Toast', '95:1', { comp: comp('ts2', 'Toast'), componentProperties: {},
+    children: [F('FRAME', 'Box', 'I95:1;b', { fills: solid(1), base: { fills: solid(0) } })], overrides: [{ id: 'I95:1;b', overriddenFields: ['fills'] }] });
+  const screen = F('FRAME', 'Refused', '95:0', { fills: [], strokes: [], children: [toast] });
+  const fig = fileOf(screen), { R } = load(fig), get = fig.getNodeByIdAsync;
+  fig.getNodeByIdAsync = (id) => (String(id).startsWith('I') ? Promise.reject(new Error('Unable to establish connection to Figma after 10 seconds.')) : get(id));
+  const w = await writeOf(R, screen);
+  ok('a layer Figma refuses by id is still written and read back: found by the walk of its screen', w.written && !w.error && JSON.stringify(toast.children[0].fills) === JSON.stringify(solid(0)), JSON.stringify(w).slice(0, 300));
+}
+// a reset that drops a layer the dry run did not see dropped, its id throwing when read (review of 40b200c7, High): the
+// walk passes over it: the read back names the loss, the restore brings back all it can (the width, the label), says the
+// dropped layer is not back and stops the run, its snapshot kept
+{
+  const card = F('INSTANCE', 'Card', '96:1', { comp: comp('cm96', 'Card'), width: 320, height: 40, base: { width: 200 }, resize(w, h) { this.width = w; this.height = h; },
+    componentProperties: { 'Label#1': { type: 'TEXT', value: 'Go' } }, defaults: { 'Label#1': { type: 'TEXT', value: 'Label' } },
+    children: [F('FRAME', 'Title', 'I96:1;t', { fills: solid(1), base: { fills: solid(0) } }), F('FRAME', 'Panel', 'I96:1;p', { fills: solid(0), base: { fills: solid(0) } })],
+    overrides: [{ id: 'I96:1;t', overriddenFields: ['fills'] }, { id: 'I96:1;p', overriddenFields: ['fills'] }, { id: '96:1', overriddenFields: ['width'] }] });
+  const screen = F('FRAME', 'Home', '96:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const dry = await R.repairScreen(screen, {});
+  card.dropsOnReset = ['I96:1;p'];
+  let w; try { w = await R.repairScreen(screen, { write: true, hash: dry.hash, judged: dry.judged }); } catch (e) { w = { threw: String(e) }; }
+  ok('a layer the reset drops unforeseen never blinds the walk: named, the card\'s width and label back, the run stopped with its snapshot', !w.threw && /I96:1;p is gone/.test(w.error || '') && w.restored === false && w.stop && card.width === 320 && card.componentProperties['Label#1'].value === 'Go' && keptOf(fig, screen) !== '', JSON.stringify({ ...w, reverts: undefined, judged: undefined }).slice(0, 500) + ' width ' + card.width + ' kept ' + keptOf(fig, screen).length);
 }
 // the review of 7dce7cd8..HEAD (2026-12-13), each fact probed live first: a reset that puts the slot's own default
 // content back in the place of the screen's (H1); a swap by hand whose own layers the reset replaces (M1, M2); a swap
@@ -230,10 +564,10 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const screen = F('FRAME', 'Account menu', '88:0', { fills: [], strokes: [], children: [side] });
   const fig = fileOf(screen), { R } = load(fig);
   const d = await R.repairScreen(screen, {});
-  ok('H1: content the reset replaces with the slot\'s default, at the same place, is known by its id: the one-by-one path keeps it', d.dry && d.targeted && d.kept[0] === 'My panel', JSON.stringify(d));
+  ok('H1: content the reset replaces with the slot\'s default, at the same place, is known by its id: kept, the title set alone', d.dry && d.alonePredicted === 1 && d.kept[0] === 'My panel', JSON.stringify(d));
   const w = await R.repairScreen(screen, { write: true, hash: d.hash });
   ok('H1: …written without a reset: the frame still in its slot, the title reverted', w.written && !side.resets && slot.children[0] === item && side.children[0].fills[0].color.r === 0, JSON.stringify(w));
-  ok('…a one-by-one screen says its stale touches kept, never counts them cleared', d.stale === 0 && typeof d.staleKept === 'number' && R.distinct([d]).counts.stale === 0, JSON.stringify(d));
+  ok('…a screen beside slot content says its stale touches kept, never counts them cleared', d.stale === 0 && typeof d.keptListed === 'number' && R.distinct([d]).counts.stale === 0, JSON.stringify(d));
 }
 {
   // M1, M2: an Avatar swapped by hand, its own Badge (no slot content) replaced by the icon's Dot at the same place
@@ -249,22 +583,25 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   ok('M1: the swap\'s own Badge, replaced by the icon\'s Dot, is under the swap, never dropped; M2: never a swap of its own', dropped.length === 0 && v('I87:1;a|mainComponent') === 'real' && !verdicts.has('I87:1;a;b|mainComponent'), JSON.stringify({ dropped, v: [...verdicts] }));
   const d = await R.repairScreen(screen, {});
   const w = await R.repairScreen(screen, { write: true, hash: d.hash });
-  ok('M2: …the full write reverts the swap, the Dot keeps the icon\'s props (none set from the Badge), and the read back holds', !d.targeted && w.written && av.comp === icon && av.children[0].name === 'Dot' && av.children[0].componentProperties.Size.value === 'sm', JSON.stringify(w));
+  ok('M2: …the full write reverts the swap, the Dot keeps the icon\'s props (none set from the Badge), and the read back holds', d.alonePredicted === 0 && w.written && av.comp === icon && av.children[0].name === 'Dot' && av.children[0].componentProperties.Size.value === 'sm', JSON.stringify(w));
 }
 {
-  // M3 (as the second review found and a live probe settled): beside dropped content, a swap reverted alone, its own
-  // name, size and props kept as the judge keeps them; never removeOverrides, which resets props too
+  // M3 (as the second review found and a live probe settled): beside dropped content, a swap set alone, its own name,
+  // size and props kept as the judge keeps them. (Rewritten for the one rule: the Avatar holds no slot content, so it
+  // is reset too, its props set back after; here the screen's own reset leaves the swap, as Figma's may where the swap
+  // is the Sidebar's listing, so the swap is set alone)
   const icon = comp('ic', 'user-round'), avatar = comp('av', 'Avatar');
   const item = F('FRAME', 'Plain item', 'I86:1;m;s;i', { fills: [] });
   const menu = F('INSTANCE', 'Context menu', 'I86:1;m', { comp: comp('cx', 'Context menu'), componentProperties: {}, children: [F('SLOT', 'Actions slot', 'I86:1;m;s', { children: [item] })] });
-  const av = F('INSTANCE', 'Owner photo', 'I86:1;a', { comp: avatar, baseComp: icon, width: 48, componentProperties: { 'Label#1': { type: 'TEXT', value: 'JC' } }, base: { name: 'Avatar', width: 24 }, children: [] });
+  const av = F('INSTANCE', 'Owner photo', 'I86:1;a', { comp: avatar, width: 48, componentProperties: { 'Label#1': { type: 'TEXT', value: 'JC' } }, base: { name: 'Avatar', width: 24 }, children: [] });
   const side = F('INSTANCE', 'Sidebar', '86:1', { comp: comp('sb', 'Sidebar'), componentProperties: {}, children: [av, menu], overrides: [{ id: 'I86:1;a', overriddenFields: ['name', 'width'] }], dropsOnReset: ['I86:1;m;s;i'] });
   const screen = F('FRAME', 'Account', '86:0', { fills: [], strokes: [], children: [side] });
+  screen.cloneHook = (c) => { c.children[0].children[0].baseComp = icon; };
   const fig = fileOf(screen); fig.getNodeByIdAsync = ((get) => async (id) => (id === icon.id ? icon : get(id)))(fig.getNodeByIdAsync);
   const { R } = load(fig);
   const d = await R.repairScreen(screen, {});
   const w = await R.repairScreen(screen, { write: true, hash: d.hash });
-  ok('M3: a swap reverted alone keeps the screen\'s own name and size and its props, as the judge does; never removeOverrides', d.targeted && w.written && av.comp === icon && av.name === 'Owner photo' && av.width === 48 && av.componentProperties['Label#1'].value === 'JC' && !av.resets, JSON.stringify({ d, w, name: av.name, width: av.width, resets: av.resets }));
+  ok('M3: a swap set alone keeps the screen\'s own name and size and its props, as the judge does', d.alonePredicted === 1 && w.written && w.alone === 1 && av.comp === icon && av.name === 'Owner photo' && av.width === 48 && av.componentProperties['Label#1'].value === 'JC', JSON.stringify({ d, w, name: av.name, width: av.width, resets: av.resets }));
 }
 {
   // M4: a failed write's restore puts the frame's layout mode back before its wrap, which Figma refuses on a frame
@@ -289,9 +626,11 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
     const icon = { ...comp('ic' + id, 'user-round'), kids: (iid) => [F('FRAME', 'Vector', iid + ';v', { fills: solid(0) })], ...iconOpts }, avatar = { ...comp('av' + id, 'Avatar'), kids: (iid) => [F('FRAME', 'Photo', iid + ';p', { fills: solid(1) })] };
     const item = F('FRAME', 'Plain item', `I${id}:1;m;s;i`, { fills: [] });
     const menu = F('INSTANCE', 'Context menu', `I${id}:1;m`, { comp: comp('cx', 'Context menu'), componentProperties: {}, children: [F('SLOT', 'Actions slot', `I${id}:1;m;s`, { children: [item] })] });
-    const av = F('INSTANCE', 'Owner photo', `I${id}:1;a`, { comp: avatar, baseComp: icon, base: { name: 'Avatar' }, componentProperties: {}, children: avatar.kids(`I${id}:1;a`) });
+    // (the swap left by the screen's own reset, as Figma's may leave it where the Sidebar lists it: set alone)
+    const av = F('INSTANCE', 'Owner photo', `I${id}:1;a`, { comp: avatar, base: { name: 'Avatar' }, componentProperties: {}, children: avatar.kids(`I${id}:1;a`) });
     const side = F('INSTANCE', 'Sidebar', `${id}:1`, { comp: comp('sb', 'Sidebar'), componentProperties: {}, children: [av, menu], overrides: [{ id: `I${id}:1;a`, overriddenFields: ['name'] }], dropsOnReset: [`I${id}:1;m;s;i`] });
     const screen = F('FRAME', 'Account', `${id}:0`, { fills: [], strokes: [], children: [side] });
+    screen.cloneHook = (c) => { c.children[0].children[0].baseComp = icon; };
     const fig = fileOf(screen); fig.getNodeByIdAsync = ((get) => async (q) => (q === icon.id ? icon : q === avatar.id ? avatar : get(q)))(fig.getNodeByIdAsync);
     return { fig, screen, av, avatar, icon };
   };
@@ -310,7 +649,8 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const b = mk('83', { dropsOwn: { name: 'Avatar' } }), Lb = load(b.fig);
   const db = await Lb.R.repairScreen(b.screen, {});
   const wb = await Lb.R.repairScreen(b.screen, { write: true, hash: db.hash });
-  ok('…a field the screen keeps that the swap drops (its name) is said, and restored with the swap', /name \(on a swap\)/.test(wb.error || '') && wb.restored && b.av.comp === b.avatar && b.av.name === 'Owner photo', JSON.stringify({ wb, name: b.av.name }));
+  // (rewritten for the one rule: every field the plan keeps is put back after the swaps, so one a swap drops comes back)
+  ok('…a field the screen keeps that the swap drops (its name) is put back after the swap, and the swap holds', wb.written && wb.alone === 1 && b.av.comp === b.icon && b.av.name === 'Owner photo', JSON.stringify({ wb, name: b.av.name }));
   // (and a binding of its own, by the full write's one rule, held and restored)
   const d2 = mk('80', { dropsOwn: { boundVariables: {} } }); Object.assign(d2.av, { opacity: 0.5, boundVariables: { opacity: { type: 'VARIABLE_ALIAS', id: 'vO' } } }); d2.av.base = { ...d2.av.base, boundVariables: { opacity: { type: 'VARIABLE_ALIAS', id: 'vO' } } };
   d2.screen.children[0].overrides = [{ id: 'I80:1;a', overriddenFields: ['name', 'boundVariables'] }];
@@ -353,9 +693,92 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const fig = fileOf(screen), { R } = load(fig);
   const d = await R.repairScreen(screen, {});
   const w = await R.repairScreen(screen, { write: true, hash: d.hash });
-  ok('H2: a screen whose own reset drops slot content its clone kept is never said restored: its snapshot kept, the run stopped', w.stop && w.restored === false && keptOf(fig, screen) !== '', JSON.stringify(w));
+  // (rewritten for the one rule: the Sidebar holds the screen's slot content, so it is never reset on the screen)
+  ok('H2: a component whose own reset would drop slot content its clone kept is never reset: the content stays, the title set alone', w.written && w.alone === 1 && !side.resets && slot.children[0] === item && side.children[0].fills[0].color.r === 0, JSON.stringify(w));
+}
+{
+  // H2: a reset that takes a slotted layer away all the same (a Badge's, holding none of it: a stand-in for a loss
+  // never met live) fails the identity check; the restore cannot bring the layer back, so it says not restored
+  const item = F('FRAME', 'My panel', 'I76:1;m;s;i', { fills: [] });
+  const slot = F('SLOT', 'Actions slot', 'I76:1;m;s', { children: [item] });
+  const menu = F('INSTANCE', 'Context menu', 'I76:1;m', { comp: comp('cx', 'Context menu'), componentProperties: {}, children: [slot] });
+  const side = F('INSTANCE', 'Sidebar', '76:1', { comp: comp('sb', 'Sidebar'), componentProperties: {}, children: [F('FRAME', 'Title', 'I76:1;t', { fills: solid(1), base: { fills: solid(0) } }), menu], overrides: [{ id: 'I76:1;t', overriddenFields: ['fills'] }] });
+  const badge = F('INSTANCE', 'Badge', '76:2', { comp: comp('bd', 'Badge'), componentProperties: {}, children: [F('FRAME', 'Dot', 'I76:2;d', { fills: solid(1), base: { fills: solid(0) } })], overrides: [{ id: 'I76:2;d', overriddenFields: ['fills'] }] });
+  const screen = F('FRAME', 'Account menu', '76:0', { fills: [], strokes: [], children: [side, badge] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const d = await R.repairScreen(screen, {});
+  const reset = badge.removeOverrides; badge.removeOverrides = function () { reset.call(this); slot.children = []; };
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash });
+  ok('H2: a write whose reset takes a slotted layer away stops, and its restore, missing the layer, says not restored: its snapshot kept', w.stop && /My panel/.test(w.error || '') && w.restored === false && keptOf(fig, screen) !== '', JSON.stringify(w));
   const again = await R.repairScreen(screen, {});
   ok('M1: a dry run with a snapshot pending writes nothing and says so', /interrupted: its snapshot is kept/.test(again.left || '') && keptOf(fig, screen) !== '', JSON.stringify(again));
+}
+// the write takes the dry run's judgement and never judges again (the review of 2026-12-13: a write judging again ran
+// past its call's time on large screens); a screen changed since the dry run is left for a new one
+{
+  const { screen } = cardScreen('79');
+  const fig = fileOf(screen), { R, W } = load(fig);
+  const d = await R.repairScreen(screen, {});
+  const j = JSON.parse(JSON.stringify(d.judged));
+  let judges = 0; const judge = W.judgeScreen; W.judgeScreen = async (...a) => { judges++; return judge(...a); };
+  const w = await R.repairScreen(screen, { write: true, hash: d.hash, judged: j });
+  W.judgeScreen = judge;
+  ok('the write takes the dry run\'s judgement: written, judged none again', w.written && judges === 0, JSON.stringify({ w, judges }).slice(0, 300));
+  const s2 = cardScreen('80'), fig2 = fileOf(s2.screen), L2 = load(fig2);
+  const d2 = await L2.R.repairScreen(s2.screen, {});
+  s2.card.children[0].fills = [{ type: 'SOLID', visible: true, opacity: 1, color: { r: 0.5, g: 0.5, b: 0.5 } }];
+  const w2 = await L2.R.repairScreen(s2.screen, { write: true, hash: d2.hash, judged: JSON.parse(JSON.stringify(d2.judged)) });
+  ok('…a screen changed since the dry run is left, nothing written', !w2.written && /changed since the dry run/.test(w2.left || ''), JSON.stringify(w2).slice(0, 300));
+}
+// a snapshot over Figma's 100 kB an entry (the copy, 2026-12-13: 72 screens refused): kept in parts, cleared after
+{
+  const { screen, card } = cardScreen('81');
+  const panel = card.children[1];
+  panel.name = 'P'.repeat(150000); panel.base = { ...panel.base, name: 'Panel' };
+  card.overrides.push({ id: panel.id, overriddenFields: ['name'] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const parts = []; const set = fig.root.setSharedPluginData; fig.root.setSharedPluginData = (ns, k, val) => { if (val && k.includes('#')) parts.push(k); set(ns, k, val); };
+  const w = await writeOf(R, screen);
+  ok('a snapshot over 100 kB is kept in parts and the screen written', w.written && parts.length >= 4 && keptOf(fig, screen) === '' && fig.root.getSharedPluginData('screens_repair', screen.id + '#0') === '', JSON.stringify({ w, parts }).slice(0, 300));
+}
+// an instance whose reset alone gives a value the full reset does not (the copy, 2026-12-14: a menu item placed in a
+// slot, reset without its menu, took Icon/strong where its component gives Icon/medium): taken out of the reset set,
+// never reset, the icon left as the component gives it
+{
+  const icon = F('FRAME', 'Icon', 'I91:1;s;i;c', { fills: solid(0.3), base: { fills: solid(0.3) } });
+  const item = F('INSTANCE', 'Menu item', 'I91:1;s;i', { comp: comp('mi', 'Menu item'), componentProperties: {}, children: [icon], overrides: [{ id: 'I91:1;s;i;c', overriddenFields: ['fills'] }] });
+  const menu = F('INSTANCE', 'Menu', '91:1', { comp: comp('mn', 'Menu'), componentProperties: {}, children: [F('SLOT', 'Items', 'I91:1;s', { children: [item] })], overrides: [{ id: 'I91:1;s;i;c', overriddenFields: ['fills'] }] });
+  const screen = F('FRAME', 'Filter', '91:0', { fills: [], strokes: [], children: [menu] });
+  const strong = (x) => { const r0 = x.removeOverrides; x.removeOverrides = function () { r0.call(this); this.children[0].fills = solid(0.1); }; };
+  screen.cloneHook = (c) => strong(c.findOne((n) => n.name === 'Menu item'));
+  const fig = fileOf(screen), { R } = load(fig);
+  strong(item);
+  const w = await writeOf(R, screen);
+  ok('an instance whose lone reset gives another value than the full reset is never reset: the icon keeps its colour', !item.resets && icon.fills[0].color.r === 0.3, JSON.stringify({ w: { written: w.written, left: w.left, error: w.error }, resets: item.resets, r: icon.fills[0].color.r }));
+}
+// a field no setter takes (a text's openTypeFeatures): written when the write leaves it as it is, left when it would change it
+{
+  for (const [same, id] of [[true, '77'], [false, '78']]) {
+    const { screen, card } = cardScreen(id);
+    const title = card.children[0];
+    title.openTypeFeatures = { TNUM: true };
+    Object.assign(title, { base: { ...title.base, openTypeFeatures: same ? { TNUM: true } : {} } });
+    card.overrides.push({ id: title.id, overriddenFields: ['openTypeFeatures'] });
+    const fig = fileOf(screen), { R } = load(fig);
+    const w = await writeOf(R, screen);
+    ok(same ? 'an unchanged openTypeFeatures, which no setter takes, does not leave its screen' : 'an openTypeFeatures the write would change leaves its screen', same ? !!w.written : /openTypeFeatures cannot be set back/.test(w.left || ''), JSON.stringify(w).slice(0, 300));
+  }
+}
+// a note read back with both labels, which Figma refuses to take as read (the copy, 2026-12-13): put back with one
+{
+  const { screen, card } = cardScreen('76');
+  const panel = card.children[1];
+  panel.annotations = [{ label: 'Spec', labelMarkdown: 'Spec', categoryId: 'c1' }];
+  Object.assign(panel, { base: { ...panel.base, annotations: [] } });
+  card.overrides.push({ id: panel.id, overriddenFields: ['annotations'] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const w = await writeOf(R, screen);
+  ok('a Dev Mode note, read with both labels, is put back with one, as Figma takes it', w.written && (panel.annotations[0] || {}).labelMarkdown === 'Spec', JSON.stringify(w));
 }
 // a binding Figma refuses on the node (the copy, 2026-12-13: an instance listed a `fontSize` binding, setBoundVariable
 // refused it mid-write, the screen restored): left by hand from the dry run on, nothing written
@@ -392,13 +815,13 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
 {
   const { screen, card } = cardScreen('80');
   const fig = fileOf(screen), { R } = load(fig);
-  const get = fig.getNodeByIdAsync;
+  const get = card.getMainComponentAsync;
   // (the call ends there: Figma dropped the plugin, so nothing after the reset runs)
-  fig.getNodeByIdAsync = (id) => (card.resets ? new Promise(() => {}) : get(id));
+  card.getMainComponentAsync = function () { return card.resets ? new Promise(() => {}) : get.call(this); };
   const hash = await approve(R, screen);
   const dropped = await Promise.race([R.repairScreen(screen, { write: true, hash }).then(() => 'finished'), new Promise((r) => setTimeout(() => r('the call dropped'), 50))]);
   ok('a drop mid-write leaves the snapshot on the file\'s root, keyed by the screen, never on the screen', dropped === 'the call dropped' && keptOf(fig, screen) !== '' && !screen.pluginData && card.children[0].fills[0].color.r === 0, String(dropped));
-  fig.getNodeByIdAsync = get;
+  card.getMainComponentAsync = get;
   const r = await R.repairScreen(screen, { write: true, hash });
   ok('…the next run restores it first, said, and clears the key', r.resumed && r.restored && card.children[0].fills[0].color.r === 1 && card.width === 320 && card.componentProperties['Label#1'].value === 'Go' && keptOf(fig, screen) === '', JSON.stringify(r));
 }
@@ -420,7 +843,7 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
     const dry = await new AF('figma', repairScript({ exempt: ['Cover'] }))(fig);
     ok('the session\'s dry run judges every screen and counts the same revert on copied screens once', dry.rows.length === 2 && dry.distinct.counts.reverted === 1 && dry.distinct.reverted[0].instances === 2 && !a.card.resets, JSON.stringify(dry.distinct));
     a.card.refuseSet = true; a.screen.cloneHook = (c) => { delete c.children[0].refuseSet; };
-    const approved = Object.fromEntries(dry.rows.map((r) => [r.id, r.hash]));
+    const approved = Object.fromEntries(dry.rows.map((r) => [r.id, { hash: r.hash, judged: r.judged }]));
     const wrote = await new AF('figma', repairScript({ exempt: ['Cover'], write: true, approved }))(fig);
     ok('…a write whose read back fails is restored and stops the run: the next screen is never written', wrote.stopped && wrote.rows.length === 1 && wrote.rows[0].restored && !b.card.resets && a.card.children[0].fills[0].color.r === 1, JSON.stringify(wrote));
   } finally { globalThis.figma = prev; }
@@ -437,6 +860,21 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   try { await repairBatches({ svc: null, fileKey: 'F', screens: ['103:0', '104:0'], state: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'screens-repair-')), 's.json'), exec: async (svc, key, code) => new AF('figma', code)(fig), say: () => {} }); }
   finally { fs.readFileSync = readFile; globalThis.figma = prev; }
   ok('--file reads repair.js once a run, for all its calls', reads === 1, String(reads));
+}
+// a write run saves one version in the file's history before its first write (the review of 2026-12-13), and a run
+// taken up where it stopped saves none again
+{
+  const os = await import('node:os');
+  const a = cardScreen('105');
+  const fig = fileOf(a.screen);
+  const AF = Object.getPrototypeOf(async function () {}).constructor;
+  const prev = globalThis.figma; globalThis.figma = fig;
+  const state = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'screens-repair-')), 's.json');
+  const dry = await new AF('figma', repairScript({ exempt: ['Cover'] }))(fig);
+  const approved = Object.fromEntries(dry.rows.map((r) => [r.id, { hash: r.hash, judged: r.judged }]));
+  try { await repairBatches({ svc: null, fileKey: 'F', screens: ['105:0'], state, write: true, approved, exec: async (svc, key, code) => new AF('figma', code)(fig), say: () => {} }); }
+  finally { globalThis.figma = prev; }
+  ok('a write run saves one version before its first write, and writes', fig.versions.length === 1 && /before the write/.test(fig.versions[0]) && a.card.resets, JSON.stringify(fig.versions));
 }
 // the review of d7574e73: every listed field nothing reverts is put back, seen or not (H1); a snapshot a restore did not
 // bring back is kept (M1); the write held to the approved plan (M3); a binding beside the root's own size is the
@@ -503,6 +941,25 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   const fig = fileOf(screen), { R } = load(fig);
   fig.getNodeByIdAsync = ((get) => async (id) => (id === 'ib' ? close : get(id)))(fig.getNodeByIdAsync);
   const r = await writeOf(R, screen);
-  ok('M6: a swap is read back by its component\'s id: another component of the same name fails it, and the screen is restored', r.stop && /mainComponent/.test(r.error || '') && r.restored && icon.comp === close, JSON.stringify(r));
+  // (rewritten for 1.11.0, L2: the swap the reset left is set alone, and its failure leaves the screen by hand, never stops)
+  ok('M6: a swap is held to its component\'s id: another component of the same name is set alone, its failure leaves the screen restored, the run going on', !r.stop && /mainComponent/.test(r.left || '') && r.restored && icon.comp === close, JSON.stringify(r));
+}
+// --go's own check: the audit after the write against the audit before; a change only the audit after reports is one the
+// write introduced (the copy, 2026-12-14: icons taken from medium to strong)
+// --go writes each screen its dry run passed, and restores each a write left interrupted (the copy, 2026-12-14: a write
+// cut by Figma's connection left a screen half written, which the dry run only named)
+{
+  const { screen } = cardScreen('96'); const fig = fileOf(screen), { R } = load(fig);
+  fig.root.setSharedPluginData('screens_repair', screen.id, JSON.stringify({ instances: [], fields: [] }));
+  const dry = await R.repairScreen(screen, {});
+  const { ids, plan } = writeList([{ id: '1:1', hash: 'h', dry: true }, dry, { id: '1:3', left: 'over its call\'s time' }]);
+  ok('--go writes the screens its dry run passed and restores the one a write left interrupted, never the rest', JSON.stringify(ids) === JSON.stringify(['1:1', screen.id]) && Object.keys(plan).join() === '1:1', JSON.stringify({ ids, dry: dry.left }));
+}
+{
+  const ch = (to) => ({ component: 'Menu item', layer: 'Icon', field: 'fills', from: 'medium', to });
+  const c = compareAudits({ distinct: { counts: { changeInstances: 9 }, changes: [ch('strong')] } }, { distinct: { counts: { changeInstances: 2 }, changes: [ch('strong'), { ...ch('medium'), from: 'strong' }] } });
+  const blind = compareAudits({ failed: [], distinct: { changes: [] } }, { failed: [{ screen: 'A' }, { screen: 'B' }], distinct: { changes: [] } });
+  ok('--go counts the screens the audit after could not judge: a blind check is never a clean one', blind.notJudged[0] === 0 && blind.notJudged[1] === 2, JSON.stringify(blind));
+  ok('--go names a change the write introduced, never one the audit before had', c.introduced.length === 1 && c.introduced[0].from === 'strong' && c.before.changeInstances === 9 && c.after.changeInstances === 2, JSON.stringify(c));
 }
 console.log(`pass — ${n} of ${n} assertions`);

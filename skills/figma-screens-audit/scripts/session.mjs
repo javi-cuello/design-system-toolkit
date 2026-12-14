@@ -82,10 +82,12 @@ export function mergeParts(parts) {
 
 /* The audit as one call per screen through the file's service (services.mjs figmaBatches: each part kept in `state` as
    it lands, a run taken up where it stopped), then one call for the missing libraries. `exec` is any bridge call. */
-export async function auditBatches({ svc, fileKey, state, exempt = houseExempt(), sources = null, go = false, exec, say = (m) => console.error(m) }) {
+// (`screens`, when given, the screens to audit, of those the file lists: a repair's check of the screens it wrote)
+export async function auditBatches({ svc, fileKey, state, exempt = houseExempt(), sources = null, go = false, screens = null, exec, say = (m) => console.error(m) }) {
   const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
   const run = exec || figmaExec, source = auditSource();
-  const ids = await run(svc, fileKey, listScript({ exempt, source }), 60000);
+  const listed = await run(svc, fileKey, listScript({ exempt, source }), 60000);
+  const ids = screens ? listed.filter((id) => screens.includes(id)) : listed;
   // (the parts kept beside the state once all are in, until the libraries call is done: figmaBatches removes its own
   // state at its end, and a failed last call would otherwise judge every screen again)
   const kept = state + '.parts.json', sig = JSON.stringify([fileKey, ids, exempt, sources, go, sessionScript({ exempt, sources, go, only: ['*'], source })]);

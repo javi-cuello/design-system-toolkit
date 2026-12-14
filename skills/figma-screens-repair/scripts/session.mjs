@@ -8,6 +8,7 @@
 //
 //   node skills/figma-screens-repair/scripts/session.mjs [--findings <audit result.json>] [--exempt "Cover,Archive"] [--selection] [--write]
 //   … --write --approved <dry run.json> --screen <id>   one screen's script, held to the approved dry run's plan
+//   … --findings <audit.json> --file <fileKey> --go     the dry run, then the write of each screen it passed, in one run
 //   … --findings <json> --file <fileKey> [--write]   every screen of the findings, one call each through the file's
 //                                                service (figmaBatches), its rows kept in the temp folder as they land
 //
@@ -34,11 +35,11 @@ export function repairScript({ exempt = houseExempt(), selection = false, write 
       : selection ? 'const ids = (await W.selected(figma.currentPage.selection, exempt)).screens.map((s) => s.id);'
       : 'const ids = []; for (const page of await W.pages(exempt)) for (const s of FCA.screensIn(page.children)) ids.push(s.id);',
     // (a write holds each screen to the plan of the dry run the go was given on, by its hash)
-    `const approved = ${JSON.stringify(approved || {})};`,
+    `const approved = ${JSON.stringify(only && approved ? Object.fromEntries(only.filter((id) => approved[id]).map((id) => [id, approved[id]])) : approved || {})};`,
     'const swept = await W.sweep(), rows = [];',
     'figma.skipInvisibleInstanceChildren = false;',
     // (each screen judged, then, on the go, repaired; the first one's clone held to its lists; a stop ends the run)
-    `for (const id of ids) { const s = await figma.getNodeByIdAsync(id); if (!s) { rows.push({ id, left: 'no longer in the file' }); continue; } let r; try { r = await R.repairScreen(s, { write: ${write ? 'true' : 'false'}, hash: approved[id] }); } catch (e) { r = { screen: s.name, id, error: String((e && e.message) || e), ...(e && e.stop && { stop: true }) }; } rows.push(r); if (r.stop) break; }`,
+    `for (const id of ids) { const s = await figma.getNodeByIdAsync(id); if (!s) { rows.push({ id, left: 'no longer in the file' }); continue; } let r; try { r = await R.repairScreen(s, { write: ${write ? 'true' : 'false'}, ...(approved[id] && { hash: approved[id].hash, judged: approved[id].judged }) }); } catch (e) { r = { screen: s.name, id, error: String((e && e.message) || e), ...(e && e.stop && { stop: true }) }; } rows.push(r); if (r.stop) break; }`,
     `return { write: ${write ? 'true' : 'false'}, swept, distinct: R.distinct(rows), rows, ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).error }) };`,
   ].join('\n');
 }
@@ -55,26 +56,63 @@ export async function repairBatches({ svc, fileKey, screens, state, write = fals
     if (r && r.stopped) { fs.writeFileSync(state + '.stopped.json', JSON.stringify(r, null, 1)); throw new Error(`the repair stopped: ${r.stopped} (its rows: ${state}.stopped.json)`); }
     return r;
   };
+  // (a version in the file's history, once, before its first write: a run taken up where it stopped already saved one.
+  // Not a clean undo: Figma may title its last autosave, older than the call, figma-fact:save-version-labels-last-checkpoint;
+  // a screen's own undo is its snapshot)
+  if (write && !fs.existsSync(state)) await run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens repair: before the write"); return true;', 30000);
   const source = repairSource();
   return figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, exec: stopping, ...(say && { say }), code: (batch) => repairScript({ ...(exempt && { exempt }), write, findings, approved, only: batch, source }) });
+}
+
+/* The audit before the run against the audit after it: what the run settled, and what it introduced, a change the
+   audit after reports that the audit before did not (the same component, layer, field and values). A change
+   introduced is a value the write moved away from the component's: met live 2026-12-14, icons taken to another
+   colour. → { before, after, introduced: [change] } */
+export function compareAudits(before, after) {
+  const key = (c) => [c.component, c.layer, c.field, c.from, c.to].join('\u0000');
+  const had = new Set(((before && before.distinct && before.distinct.changes) || []).map(key));
+  const counts = (a) => (a && a.distinct && a.distinct.counts) || {};
+  // (a screen the audit after could not judge hides what it holds: counted, and the run fails on any more than before)
+  const failed = (a) => ((a && a.failed) || []).length;
+  return { before: counts(before), after: counts(after), notJudged: [failed(before), failed(after)], introduced: ((after && after.distinct && after.distinct.changes) || []).filter((c) => !had.has(key(c))) };
+}
+
+/* The screens --go writes, from its dry run's rows: each the dry run passed, held to its plan, and each a write left
+   interrupted, its snapshot on the file, which the write restores first (repair.js), never left pending. Met live
+   2026-12-14: a write cut by Figma's connection left a screen half written that --go's dry run only named. → { ids, plan } */
+export const INTERRUPTED = 'a write on this screen was interrupted';
+export function writeList(rows) {
+  const passed = rows.filter((r) => r.hash && r.dry), pending = rows.filter((r) => String(r.left || '').startsWith(INTERRUPTED));
+  return { ids: [...passed, ...pending].map((r) => r.id), plan: Object.fromEntries(passed.map((r) => [r.id, { hash: r.hash, ...(r.judged && { judged: r.judged }) }])) };
+}
+
+// One line for the run: what was written, what was left and why, and what the audit after the write says.
+function summaryOf(write, check) {
+  const rows = (Array.isArray(write) ? write.flatMap((b) => b.rows || []) : write.rows || []);
+  const why = {}; for (const r of rows) if (r.left || r.error) { const k = String(r.left || r.error).slice(0, 90); why[k] = (why[k] || 0) + 1; }
+  return { written: rows.filter((r) => r.written).length, left: rows.filter((r) => r.left).length, leftChanges: rows.reduce((n, r) => n + ((r.written && r.leftChanges) || []).length, 0), errors: rows.filter((r) => r.error).length, notRestored: rows.filter((r) => r.restored === false).length, why, ...check, introduced: check.introduced.length, introducedChanges: check.introduced.slice(0, 20) };
 }
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const args = process.argv.slice(2);
   const fail = (why) => { console.error(why); process.exit(2); };
-  let exempt, selection = false, write = false, findings = null, fileKey = null, screen = null, approved = null;
+  let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--selection') selection = true;
     else if (a === '--file') { fileKey = args[++i]; if (!fileKey || fileKey.startsWith('--')) fail('--file needs the file key'); }
     else if (a === '--screen') { screen = args[++i]; if (!screen || screen.startsWith('--')) fail('--screen needs a screen id'); }
     else if (a === '--write') write = true;
-    else if (a === '--approved') { const f = args[++i]; if (!f) fail('--approved needs the dry run\'s result, a JSON file'); const dry = JSON.parse(fs.readFileSync(f, 'utf8')); approved = Object.fromEntries((Array.isArray(dry) ? dry.flatMap((b) => b.rows || []) : dry.rows || []).filter((r) => r.hash).map((r) => [r.id, r.hash])); }
+    // (the dry run and the write in one run, for a file whose go the person has given: each screen written to the plan
+    // the dry run made of it, a moment before)
+    else if (a === '--go') go = true;
+    else if (a === '--approved') { const f = args[++i]; if (!f) fail('--approved needs the dry run\'s result, a JSON file'); const dry = JSON.parse(fs.readFileSync(f, 'utf8')); approved = Object.fromEntries((Array.isArray(dry) ? dry.flatMap((b) => b.rows || []) : dry.rows || []).filter((r) => r.hash).map((r) => [r.id, { hash: r.hash, ...(r.judged && { judged: r.judged }) }])); }
     else if (a === '--findings') { const f = args[++i]; if (!f) fail('--findings needs the audit\'s result, a JSON file'); findings = JSON.parse(fs.readFileSync(f, 'utf8')); }
     else if (a === '--exempt') { const v = args[++i]; if (v === undefined || v.startsWith('--')) fail('--exempt needs page names, comma-separated'); exempt = v.split(',').map((x) => x.trim()).filter(Boolean); }
     else fail(`unknown argument ${a}`);
   }
   // (a write is one screen a call: a script for one screen (--screen), or every screen through the file's service (--file))
+  if (go && (write || approved || !fileKey)) fail('--go runs the dry run and the write together through --file: give neither --write nor --approved');
   if (write && !approved) fail('--write needs --approved <the dry run\'s result>: each screen is held to the plan the go was given on');
   if (write && !fileKey && !screen) fail('--write writes one screen a call: give --screen <id> for one script, or --file <fileKey> to run every screen through the file\'s service');
   if (fileKey) {
@@ -85,8 +123,23 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     const svc = got.svc;
     const state = path.join((await import('node:os')).tmpdir(), `screens-repair-${fileKey}-${write ? 'write' : 'dry'}.json`);
     try {
-      const out = await repairBatches({ svc, fileKey, screens: [...new Set(screens)], state, write, exempt, findings, approved });
-      process.stdout.write(JSON.stringify(out, null, 1) + '\n');
+      if (go) {
+        const dryState = state, writeState = state.replace(/-dry\.json$/, '-write.json');
+        const dry = await repairBatches({ svc, fileKey, screens: [...new Set(screens)], state: dryState, exempt, findings });
+        const { ids, plan } = writeList(Array.isArray(dry) ? dry.flatMap((b) => b.rows || []) : dry.rows || []);
+        console.error(`dry run: ${Object.keys(plan).length} of ${screens.length} screens to write, ${ids.length - Object.keys(plan).length} interrupted to restore`);
+        const out = await repairBatches({ svc, fileKey, screens: ids, state: writeState, write: true, exempt, findings, approved: plan });
+        // (then the audit again, and what the write introduced, if anything: the run's own check)
+        const A = await import('../../figma-screens-audit/scripts/session.mjs');
+        const after = await A.auditBatches({ svc, fileKey, state: state.replace(/-dry\.json$/, '-after.json'), ...(exempt && { exempt }), go: true, screens: [...new Set(screens)] });
+        const summary = summaryOf(out, compareAudits(findings, after));
+        console.error(`written ${summary.written}, left ${summary.left} (and ${summary.leftChanges} swaps on written screens), errors ${summary.errors}, not restored ${summary.notRestored}; changes ${summary.before.changeInstances} → ${summary.after.changeInstances}, stale ${summary.before.staleInstances} → ${summary.after.staleInstances}; introduced by the write: ${summary.introduced}; not judged ${summary.notJudged[0]} → ${summary.notJudged[1]}`);
+        process.stdout.write(JSON.stringify({ summary, dry, write: out, after }, null, 1) + '\n');
+        if (summary.introduced || summary.notRestored || summary.errors || summary.notJudged[1] > summary.notJudged[0]) process.exitCode = 1;
+      } else {
+        const out = await repairBatches({ svc, fileKey, screens: [...new Set(screens)], state, write, exempt, findings, approved });
+        process.stdout.write(JSON.stringify(out, null, 1) + '\n');
+      }
     } finally { await got.stop(); }
   } else process.stdout.write(repairScript({ ...(exempt && { exempt }), selection, write, findings, approved, ...(screen && { only: [screen] }) }) + '\n');
 }

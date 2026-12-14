@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.64.34 (2026-12-14): a binding whose only moved keys are ones the screen may set on that node (a card's own width, its variable unbound) is the screen's, never a change: one rule (bindingOwn) for the audit and the repair.
 - 2.64.33 (2026-12-13): the scanner checks no longer say a reset keeps slot content (contradicted live).
 - 2.64.32 (2026-12-13): a swap by hand is added to a copy of the instance's override list, which Figma hands back frozen.
 - 2.64.31 (2026-12-13): a field under a swap by hand is never told; the swap says it.

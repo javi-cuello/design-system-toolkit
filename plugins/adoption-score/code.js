@@ -1,4 +1,4 @@
-// Adoption score — v0.8.26 · skill-standard v1.9.0
+// Adoption score — v0.8.27 · skill-standard v1.9.0
 // @ts-check
 // A widget that scores how closely a file's screens use its design system: system components, detaches, colour,
 // spacing and text styles. The scan is figma-components-audit's composed-frame check, copied in below by sync.mjs.
@@ -552,6 +552,7 @@ const FCA_FACTORY = function () {
           if (!v || v.verdict === "unread") { tr(layer, f, "unread"); unread.push(f); continue; }
           const fv = V.get(layer.id + "|fills");
           if (v.verdict === "real" && O.screenContent(f, v.now, v.truth, fv ? [fv.now, fv.truth] : null)) { tr(layer, f, "content"); continue; }
+          if (f === "boundVariables" && v.verdict === "real" && O.bindingOwn(v.now, v.truth, placed(layer), refs)) { tr(layer, f, "own"); continue; }
           for (const x of [...O.idsIn(f, v.now), ...O.idsIn(f, v.truth)]) await refOf(x.kind, x.id);
           const named = (kind, id) => (refs_.get(kind + id) || {}).name;
           if (v.verdict === "stale") { tr(layer, f, "stale"); same.push({ layer, f, value: f === "mainComponent" ? String(v.now) : O.shortValue(f, v.now, named) }); continue; }

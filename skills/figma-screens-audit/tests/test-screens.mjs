@@ -137,6 +137,14 @@ ok('…and one from another library a screen-foreign row', ob['screen-foreign'] 
   ok('…a field Figma could not judge is counted apart, never told', by('override-unread').length === 1 && by('override-unread')[0].layer === 'Extra', JSON.stringify(by('override-unread')));
   const rows = candidatesOf({ screen: 'Home', id: '9:1', page: 'Flows', result: { uses: {}, findings: got } }).candidates, row = (r) => rows.find((c) => c.rule === r);
   ok('…the row names each field with the reset\'s value and the screen\'s, and counts what was not judged', row('screen-override').text.includes('Home / Card > Title: fills (#000000 → #ff0000), not a prop') && /1 other listed change could not be judged by Figma's reset/.test(row('screen-override').text), row('screen-override').text);
+  // (a card sized by its grid, its width's variable unbound: the binding's only moved key is the screen's own size, so
+  // it is the screen's, never a row; the repair's plan holds the same, OVERRIDES.bindingOwn. Met live 2026-12-14: 180
+  // such cards were rows the repair rightly never reverted)
+  placed.overrides.push({ id: '10:1', overriddenFields: ['boundVariables'] });
+  const sized = new Map([...verdicts, ['10:1|boundVariables', { verdict: 'real', now: { topLeftRadius: { type: 'VARIABLE_ALIAS', id: 'r' } }, truth: { topLeftRadius: { type: 'VARIABLE_ALIAS', id: 'r' }, width: { type: 'VARIABLE_ALIAS', id: 'w' } } }]]);
+  const gotSized = await walk({ verdicts: sized });
+  ok('a binding whose only moved key is the instance\'s own width is the screen\'s: no row', !gotSized.some((x) => x.kind === 'override' && x.fields.includes('boundVariables')), JSON.stringify(gotSized.filter((x) => x.kind === 'override')));
+  placed.overrides.pop();
   const trace = [];
   await walk({ verdicts, trace });
   const v = Object.fromEntries(trace.map((t) => [t.id + ' ' + t.field, t.verdict]));
@@ -217,7 +225,10 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
   // one screen a call (--file): the parts merged equal one call over the file, the missing libraries read once at the end
   const { auditBatches } = await import('../scripts/session.mjs');
   const os = await import('node:os');
-  const state = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'screens-audit-')), 'state.json');
+  // (each run's state in its own folder, every folder removed when the suite ends: they were left behind, hundreds of them)
+  const dirs = [], tmpState = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-audit-')); dirs.push(d); return path.join(d, 'state.json'); };
+  process.on('exit', () => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+  const state = tmpState();
   const calls = [];
   const exec = async (svc, key, code, ms) => { calls.push(ms); return new AF('figma', code)(fig); };
   const parted = await auditBatches({ svc: null, fileKey: 'F', state, exec, say: () => {} });
@@ -226,11 +237,11 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
   // (screens.js read once a run: a file edited mid-run never mixes versions across its calls)
   const readFile = fs.readFileSync; let reads = 0;
   fs.readFileSync = function (f, ...a) { if (String(f).endsWith('screens.js')) reads++; return readFile.call(this, f, ...a); };
-  const stateR = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'screens-audit-')), 'state.json');
+  const stateR = tmpState();
   try { await auditBatches({ svc: null, fileKey: 'F', state: stateR, exec, say: () => {} }); } finally { fs.readFileSync = readFile; }
   ok('--file reads screens.js once a run, for all its calls', reads === 1, String(reads));
   // (M5: the parts kept until the libraries call is done: a failed last call takes them up again, never judging twice)
-  const state2 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'screens-audit-')), 'state.json');
+  const state2 = tmpState();
   let libCalls = 0, failLib = true;
   const exec2 = async (svc, key, code, ms) => { libCalls++; if (/S\.libraries\(/.test(code) && failLib) { failLib = false; throw new Error('timed out'); } return new AF('figma', code)(fig); };
   let threw = null; try { await auditBatches({ svc: null, fileKey: 'F', state: state2, exec: exec2, say: () => {} }); } catch (e) { threw = e.message; }
@@ -238,7 +249,7 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
   const again = await auditBatches({ svc: null, fileKey: 'F', state: state2, exec: exec2, say: () => {} });
   ok('M5: a failed libraries call keeps the parts: the run taken up again judges no screen twice', /timed out/.test(threw || '') && libCalls - libBefore === 2 && strip(again) === strip(whole) && !fs.existsSync(state2 + '.parts.json'), JSON.stringify({ threw, calls: libCalls - libBefore }));
   // (and a part whose clone check stops the run stops it there)
-  const state3 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'screens-audit-')), 'state.json');
+  const state3 = tmpState();
   let parts3 = 0;
   const exec3 = async (svc, key, code, ms) => { if (/S\.run\(/.test(code)) { parts3++; if (parts3 === 1) return { audited: [], screens: 0, names: [], pageIds: [], failed: [], distinct: { changes: [], stale: [] }, overrides: { stopped: 'the clone of Checkout lists other overrides' } }; return { audited: [], screens: 1, names: ['Welcome'], pageIds: ['P'], failed: [], distinct: { changes: [], stale: [] }, overrides: { judged: true, swept: 0 } }; } return new AF('figma', code)(fig); };
   const stopped3 = await auditBatches({ svc: null, fileKey: 'F', state: state3, exec: exec3, say: () => {} });
@@ -259,6 +270,24 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
   const late = { connectedService: async () => null, letGo: () => {}, running: () => [], statusOf: async (s) => { polls++; return { files: polls >= 2 ? [{ fileKey: 'F' }] : [] }; } };
   const run = await serviceForScreens('F', { services: late, starter: starter(), say, poll: 1, wait: 1000 });
   ok('…else starts a run\'s own and waits for the file to reach it', run.svc.port === 9301 && run.svc.transient && /started on port 9301/.test(said[0]) && stopped === 0, JSON.stringify({ run, said }));
+  // (the front door's answers to a restart: 302 to the dashboard's page when done, 409 when it is busy)
+  {
+    const { restartDashboard } = await import('../../../tools/shared/screens-session.mjs');
+    const http = await import('node:http');
+    for (const [code, want] of [[302, true], [409, false]]) {
+      const srv = http.createServer((q, r) => { r.writeHead(code, code === 302 ? { Location: '/' } : {}); r.end(code === 409 ? '{"error":"busy"}' : ''); });
+      await new Promise((go) => srv.listen(0, '127.0.0.1', go));
+      const got = await restartDashboard('sample', { port: srv.address().port });
+      srv.close();
+      ok(`a restart answered ${code} is ${want ? 'done' : 'refused'}`, got.ok === want, JSON.stringify(got));
+    }
+  }
+  // (a file held by another dashboard and not found: that dashboard nudged once, then the run's own service found)
+  let nudges = [], pollsN = 0;
+  const holderSvc = { port: 9232, data: '/projects/sample/figma-design-system/audit', server: '/main/server.mjs', files: [{ fileKey: 'F' }] };
+  const afterNudge = { connectedService: async () => null, letGo: () => {}, running: () => [holderSvc], statusOf: async (s) => (s === holderSvc ? { files: holderSvc.files } : { files: nudges.length ? [{ fileKey: 'F' }] : [] }) };
+  const nudged = await serviceForScreens('F', { services: afterNudge, starter: starter(), say, poll: 1, wait: 1000, nudgeAfter: 5, labelFor: () => 'sample', nudge: async (label) => { nudges.push(label); return { ok: true }; } });
+  ok('…a file another dashboard holds is reached by nudging that dashboard once, never by asking the person', nudged.svc.port === 9301 && nudges.length === 1, JSON.stringify({ nudges, said: said.slice(-1) }));
   const other = { port: 9232, server: '/main/tools/figma-audit/server.mjs', files: [{ fileKey: 'F' }] };
   const never = { connectedService: async () => null, letGo: () => {}, running: () => [other], statusOf: async (s) => ({ files: s === other ? other.files : [] }) };
   let err = null; try { await serviceForScreens('F', { services: never, starter: starter(), say, poll: 1, wait: 20 }); } catch (e) { err = e.message; }

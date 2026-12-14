@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.9.6** — history in CHANGELOG.md.
+**Version 0.9.16** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 
@@ -50,7 +50,7 @@ Each defect rule is one candidate per screen, listing up to eight layers and cou
 
 What a screen may set inside a placed component is one test, which the screens draw keeps too (`tools/shared/overrides.mjs`, scanner-checks §3.13). On the instance: its props, name, visibility, size and place. Inside it: a nested instance's props, and what a prop drives. A slot's content is the screen's own, and a template (a component named with `_` or `.`) is the file's.
 
-Every other listed field is judged by Figma's own reset, never by a model of it (*Decisions*). Each screen is cloned onto a throwaway page, where each placed or slot-placed instance is reset and its differing props set back. Each listed field is then compared with the clone's: equal is stale, different is real, one Figma cannot read is counted apart.
+Every other listed field is judged by Figma's own reset, never by a model of it (*Decisions*). Each screen is cloned onto a throwaway page and reset exactly as the repair resets it. A placed or nested instance holding no slot content and leaving its slots as they are is judged on a clone resetting only those. The others are judged on a clone that resets every placed instance; a template never. Each listed field is then compared with the clone's: equal is stale, different is real, one Figma cannot read is counted apart.
 
 The clone and its page are removed even when a step fails, and the next run sweeps any page a stopped run left. On the first screen, the clone's lists are held to the screen's; a clone that lists otherwise stops the run. This is the audit's only write, so the check runs only with the person's go for the file (`--go`).
 

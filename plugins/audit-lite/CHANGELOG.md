@@ -1,6 +1,50 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.98] - 2026-12-14
+### Fixed
+- Its screens stage judges a screen whose full reset drops slot content, never failing it.
+
+## [0.25.97] - 2026-12-14
+### Fixed
+- A card sized by its own grid, its width's variable unbound, is no longer reported as a change.
+
+## [0.25.96] - 2026-12-14
+### Fixed
+- Its screens stage no longer counts as safe a reset that would give a component's layer a value its component does not.
+
+## [0.25.95] - 2026-12-14
+### Changed
+- Its screens stage says whether a swapped component is another import of the same component.
+
+## [0.25.94] - 2026-12-13
+### Changed
+- Its screens stage judges each screen faster: the reset finds each layer through one remembered walk.
+
+## [0.25.93] - 2026-12-13
+### Changed
+- Its screens stage cites the Figma fact for a note's labels rather than restating it; behaviour unchanged.
+
+## [0.25.92] - 2026-12-13
+### Fixed
+- Its screens stage judges a screen with a Dev Mode note on a placed component, never failing it.
+
+## [0.25.91] - 2026-12-13
+### Changed
+- Its screens stage's judge puts back what the screen keeps on the reset-set clone, sets props back in its probe, and says a drop there as lost.
+
+## [0.25.90] - 2026-12-13
+### Changed
+- Its screens stage's judge resets nested instances again, as the repair does; a template never.
+
+## [0.25.89] - 2026-12-13
+### Changed
+- Its screens stage judges by the reset the repair makes: a placed instance that holds slot content, or whose reset would change a slot's children, is judged apart; templates and nested instances are never reset.
+
+## [0.25.88] - 2026-12-13
+### Changed
+- Carries tools/shared/screens-walk.js as revised: its reset can be told which instances to reset, for the repair; the screens stage's judge is unchanged.
+
 ## [0.25.87] - 2026-12-13
 ### Fixed
 - Its screens stage tells a swap inside another swap as the outer one's only.

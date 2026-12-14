@@ -1,5 +1,37 @@
 # Changelog — figma-screens-repair
 
+- 1.13.7 (2026-12-14): second review: the walk is made again after each swap and props write, so a restore that swaps back finds the layers it brings back; a place is also kept where the listing sits under a swap.
+- 1.13.6 (2026-12-14): review of 1.13.4–5: a layer a reset drops never blinds the walk; a place is kept only where a list holds layoutPositioning, set and read only while absolute, and set again last in a restore; a missing layer walks the screen once per step.
+- 1.13.5 (2026-12-14): the write finds each layer of its screen by a walk of the screen, never by Figma's getNodeByIdAsync, which refused layers inside instances mid-run.
+- 1.13.4 (2026-12-14): a layer placed absolute keeps its x and y through the write: the reset took Toasts and sticky page headers off their place.
+- 1.13.3 (2026-12-14): --go restores each screen a write left interrupted, its snapshot on the file, instead of only naming it.
+- 1.13.2 (2026-12-14): beneath a swap kept, every instance's component and props are put back after the reset; a write beside one that fails is restored and left, never a stop.
+- 1.13.1 (2026-12-14): every instance's name is put back as the screen showed it: a reset took icons the editor named on a swap back to "Icon".
+- 1.13.0 (2026-12-14): a swap by hand holding slot content no longer leaves its whole screen: the swap and what lies beneath it stay as they are, said in `leftChanges`, and the rest is written; --go counts them.
+- 1.12.3 (2026-12-14): --go fails when the audit after judges fewer screens than before; the judge never puts back onto a clone whose reset dropped content.
+- 1.12.2 (2026-12-14): --go audits the file again after the write and names any change the write introduced, failing if there is one.
+- 1.12.1 (2026-12-14): a binding whose only moved keys are ones the screen may set on that node (a card's own width, its variable unbound) is the screen's, never a change: one rule (bindingOwn) for the audit and the repair.
+- 1.12.0 (2026-12-14): an instance whose reset alone leaves a field otherwise than the full reset is set alone, never reset; --go runs the dry run and the write in one run.
+- 1.11.16 (2026-12-14): the report no longer says the version history undoes a run.
+- 1.11.15 (2026-12-14): the saved version is said for what it is, not a clean undo; two facts probed live recorded and cited.
+- 1.11.14 (2026-12-14): a swap holding slot content is left again, the copy carried across having changed a screen live (405 to 540 px).
+- 1.11.13 (2026-12-14): the read back takes slot content carried across a swap as the screen's own, and that instance's size as the screen held it.
+- 1.11.12 (2026-12-14): a nested swap between two imports of one component (one key) holding slot content is swapped back, the content copied into the slot of the same name; a write run saves a version first.
+- 1.11.11 (2026-12-13): a snapshot over Figma's 100 kB an entry is kept in parts; the stand-in refuses an entry over it, as Figma does.
+- 1.11.10 (2026-12-13): the write takes the dry run's judgement (--approved) and never judges again; a screen changed since is left. The reset finds each place through one remembered walk.
+- 1.11.9 (2026-12-13): --file's nudge counts the front door's 302 as the restart done (it said "not restarted" over a restart that happened).
+- 1.11.8 (2026-12-13): an instance's props or component listed under a swap by hand is kept for a restore as an instance is, after the swap above it, rather than leaving its screen.
+- 1.11.7 (2026-12-13): the Figma behaviour its probes found is recorded in the round trip's figma-facts.json and cited by its id, never restated in comments; behaviour unchanged.
+- 1.11.6 (2026-12-13): a binding listed under a swap by hand is kept key by key for a restore, as the plan's own bindings are, rather than leaving its screen.
+- 1.11.5 (2026-12-13): a judged field no setter takes (a text's openTypeFeatures) no longer leaves its screen when the write leaves its value as it is; one the write would change still does.
+- 1.11.4 (2026-12-13): --file nudges the dashboard holding the file when the plugin has not found the run's service, never asking the person.
+- 1.11.3 (2026-12-13): a Dev Mode note is put back with one label, as Figma takes it (it reads both back), probed live.
+- 1.11.2 (2026-12-13): a size's sizing goes back with it unless set alone; clone B puts back what the plan keeps; the probe sets props back; slots read back by their children; a drop in B refuses the write; not judged counted.
+- 1.11.1 (2026-12-13): nested instances back in the reset set, on the judge's clone and the screen alike, so their stale touches are cleared; a template still never reset.
+- 1.11.0 (2026-12-13): the judge resets exactly what the write resets, placed instances only, so a template's swap is kept and slot content judged; a size set alone keeps its sizing; a change that cannot be set alone leaves the screen; kept listed.
+- 1.10.2 (2026-12-13): an instance placed in a slot is repaired as any placed one again; only what the screen drew there is its own.
+- 1.10.1 (2026-12-13): a slot is a layer: its own fields judged and set alone when real; its content, the screen's own, never reset or reverted.
+- 1.10.0 (2026-12-13): one rule for every screen: reset what holds no slot content, put back what the plan keeps, set alone what the reset left, stale touches left said kept; the one-by-one write removed.
 - 1.9.13 (2026-12-13): the goal in the person's words at the top: main library only, no invalid or stale change, nothing valid broken.
 - 1.9.12 (2026-12-13): an edit after the dry run refuses the write; a restore missing a slotted layer is never said restored; a dry run never restores.
 - 1.9.11 (2026-12-13): --file reads repair.js once a run, so an edit mid-run never mixes versions across its calls.

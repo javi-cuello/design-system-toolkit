@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.27] - 2026-12-14
+### Fixed
+- A card sized by its own grid, its width's variable unbound, is no longer reported as a change.
+
 ## [0.8.26] - 2026-12-13
 ### Fixed
 - It carries the composed walk as revised: a frozen override list copied before a swap is added.

@@ -9,6 +9,8 @@ export const L = (type, name, id, extra = {}) => ({ type, name, id, visible: tru
 
 export function tree(n, parent = null) {
   n.parent = parent;
+  // (notes as Figma takes them: one of label or labelMarkdown, never both, though it reads both back, met live)
+  if ('annotations' in n && !Object.getOwnPropertyDescriptor(n, 'annotations').set) { let a = n.annotations; Object.defineProperty(n, 'annotations', { configurable: true, enumerable: true, get() { return a; }, set(v) { if ((v || []).some((x) => x.label !== undefined && x.labelMarkdown !== undefined)) throw new Error('in set_annotations: Property "annotations" failed validation: Only one of label or labelMarkdown should be given.'); a = (v || []).map((x) => ({ label: x.labelMarkdown || x.label, ...x })); } }); }
   for (const c of n.children || []) tree(c, n);
   const all = (x) => (x.children || []).flatMap((c) => [c, ...all(c)]);
   // (an instance's override list read back frozen, as Figma's is: "object is not extensible" on a push, met live)
@@ -22,14 +24,17 @@ export function tree(n, parent = null) {
   n.setBoundVariable = function (k, v) { if (!OV.bindableOn(this, k)) throw new Error(`in setBoundVariable: invalid variable field for ${this.type === 'TEXT' ? 'text' : 'non-text'} node: '${k}'`); const b = { ...(this.boundVariables || {}) }; if (v) b[k] = { type: 'VARIABLE_ALIAS', id: v.id }; else delete b[k]; this.boundVariables = b; };
   n.setExplicitVariableModeForCollection = function (c, m) { this.explicitVariableModes = { ...(this.explicitVariableModes || {}), [c.id]: m }; };
   n.remove = function () { this.removed = true; if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); };
+  if (!n.appendChild) n.appendChild = function (c) { if (c.parent && c.parent.children) c.parent.children = c.parent.children.filter((x) => x !== c); c.parent = this; this.children = [...(this.children || []), c]; };
   n.clone = function () {
     const ids = new Map();
     const dup = (x) => { const y = { ...x, id: 'k' + x.id, children: (x.children || []).map(dup) }; ids.set(x.id, y.id); for (const k of ['base', 'defaults', 'componentProperties', 'fills', 'strokes', 'ranges', 'baseProps']) if (k in x) y[k] = copy(x[k]); delete y.resets; delete y._held; delete y.setCalls; return y; };
     const c = dup(this);
-    const relist = (y) => { if (y.alsoReset) y.alsoReset = y.alsoReset.map(([id, f]) => [ids.get(id) || id, f]); if (y.dropsOnReset) y.dropsOnReset = y.dropsOnReset.map((id) => ids.get(id) || id); if (y.removesOnReset) y.removesOnReset = y.removesOnReset.map((id) => ids.get(id) || id); if (y.replacesOnReset) y.replacesOnReset = y.replacesOnReset.map(([id, make]) => [ids.get(id) || id, make]); if (y.overrides) y.overrides = y.overrides.map((o) => ({ id: ids.get(o.id) || o.id, overriddenFields: [...o.overriddenFields] })); (y.children || []).forEach(relist); };
+    const relist = (y) => { if (y.alsoReset) y.alsoReset = y.alsoReset.map(([id, f]) => [ids.get(id) || id, f]); if (y.dropsOnReset) y.dropsOnReset = y.dropsOnReset.map((id) => ids.get(id) || id); if (y.removesOnReset) y.removesOnReset = y.removesOnReset.map((id) => ids.get(id) || id); if (y.replacesOnReset) y.replacesOnReset = y.replacesOnReset.map(([id, make]) => [ids.get(id) || id, make]); if (y.refillsOnReset) y.refillsOnReset = y.refillsOnReset.map(([id, make]) => [ids.get(id) || id, make]); if (y.overrides) y.overrides = y.overrides.map((o) => ({ id: ids.get(o.id) || o.id, overriddenFields: [...o.overriddenFields] })); (y.children || []).forEach(relist); };
     relist(c);
-    if (this.cloneHook) this.cloneHook(c);
-    return tree(c, null);
+    // (a test's hook sees the clone wired as a node, so a method it wraps is kept)
+    const t = tree(c, null);
+    if (this.cloneHook) this.cloneHook(t);
+    return t;
   };
   if (n.type === 'TEXT') {
     // (a text's style ranges, `ranges` [{ start, end, …fields }]; one range over the words when none is given. Setting
@@ -92,9 +97,15 @@ export function tree(n, parent = null) {
       // (or gone from its slot altogether, the slot left empty, as Figma did on another screen)
       // (or replaced at its place by the slot's own default content, a new layer, as Figma did on a third screen)
       for (const [id, make] of this.replacesOnReset || []) { const x = at.get(id); if (x && x.parent) { const k = x.parent.children.indexOf(x); x.parent.children[k] = tree(make(), x.parent); x.gone = true; } }
+      // (or a slot the designer emptied refilled with the slot's own default content, a new layer: the review of
+      // 0175b528..558b71e9, after Figma replaced slot content with the slot's defaults live)
+      for (const [id, make] of this.refillsOnReset || []) { const s = at.get(id); if (s && !(s.children || []).length) s.children = [tree(make(), s)]; }
       for (const id of this.removesOnReset || []) { const x = at.get(id); if (x && x.parent) x.parent.children = x.parent.children.filter((c) => c !== x); }
-      for (const id of this.dropsOnReset || []) { const x = at.get(id); if (x) { x.dead = true; Object.defineProperty(x, 'id', { configurable: true, get() { throw new Error(`The node with id "${id}" does not exist`); } }); } }
+      for (const id of this.dropsOnReset || []) { const x = at.get(id); if (x) { x.dead = true; Object.defineProperty(x, 'id', { configurable: true, get() { throw new Error(`The node with id "${id}" does not exist`); } }); Object.defineProperty(x, 'name', { configurable: true, get() { throw new Error(`in get_name: The node (instance sublayer or table cell) with id "${id}" does not exist`); }, set() { throw new Error(`in set_name: The node with id "${id}" does not exist`); } }); } }
       if (this.defaults) this.componentProperties = copy(this.defaults);
+      // (a layer's name the editor gave it on a swap, unlisted, back to the component's own (`baseName`) on a reset above
+      // it, as Figma's did to swapped icons on the copy, figma-fact:editor-swap-name-unlisted)
+      for (const x of this.findAll((y) => y.baseName !== undefined)) x.name = x.baseName;
       for (const x of [this, ...this.findAll((y) => y.type === 'INSTANCE')]) { if (x.baseComp && x.comp !== x.baseComp) x.swapComponent(x.baseComp, true); if (x.baseProps) x.componentProperties = copy(x.baseProps); }
       this.overrides = [];
     };
@@ -106,7 +117,7 @@ export function figmaWith(pages, extra = {}) {
   const shared = {};
   // Figma's own rule, met live 2026-12-13: a shared plugin data namespace takes only letters, digits, _ and . (a hyphen throws).
   const nsOk = (ns, f) => { if (!/^[A-Za-z0-9_.]+$/.test(ns)) throw new Error(`in ${f}: The namespace can only consist of alphanumeric characters, _ or .`); };
-  const root = { type: 'DOCUMENT', children: pages, getSharedPluginData: (ns, k) => { nsOk(ns, 'getSharedPluginData'); return shared[ns + '/' + k] || ''; }, setSharedPluginData: (ns, k, v) => { nsOk(ns, 'setSharedPluginData'); shared[ns + '/' + k] = v; } };
+  const root = { type: 'DOCUMENT', children: pages, getSharedPluginData: (ns, k) => { nsOk(ns, 'getSharedPluginData'); return shared[ns + '/' + k] || ''; }, setSharedPluginData: (ns, k, v) => { if (Buffer.byteLength(String(v || ''), 'utf8') > 100000) throw new Error('in setSharedPluginData: This pluginData entry exceeds 100 kB per entry limit.'); nsOk(ns, 'setSharedPluginData'); shared[ns + '/' + k] = v; } };
   const onRoot = (p) => { p.remove = function () { this.removed = true; root.children = root.children.filter((x) => x !== this); }; return p; };
   for (const p of pages) onRoot(tree(p, null));
   const fig = {
@@ -127,5 +138,6 @@ export function figmaWith(pages, extra = {}) {
     ...extra,
   };
   globalThis.__fakeFigma = fig;
+  fig.versions = []; fig.saveVersionHistoryAsync = async (title) => { fig.versions.push(title); return { id: 'v' + fig.versions.length }; };
   return fig;
 }

@@ -1,16 +1,18 @@
-# Eval cases — figma-screens-repair (v1.7.1)
+# Eval cases — figma-screens-repair (v1.11.2)
 
-**Walked: 2026-12-13 for 1.7.1** — P7 added for the review of d7574e73, failing first on its scripts: `node tests/test-repair.mjs` passes 18 of 18. Before, for 1.7.0: the repair rebuilt on the judge's own reset (the fifth review): every case rewritten as P1 to P6, each failing first on 1.6.1's repair.js (no repairScreen): `node tests/test-repair.mjs` passes 10 of 10. Before, for 1.6.1: P13 added for --to-library, failing first on 1.5.1's repair.js: `node tests/test-repair.mjs` passes 34 of 34. Before, for 1.5.1: P12 added, failing first on 1fa73654's repair.js: `node tests/test-repair.mjs` passes 31 of 31. Before, for 1.5.0: revert and report (the user's ruling): P2, P4, P6 to P9 rewritten, P11 added, each new case failing first on the previous repair.js: `node tests/test-repair.mjs` passes 28 of 28. Before, for 1.4.1: P10 added and run, failing first on 1.4.0: `node tests/test-repair.mjs` passes 24 of 24. Before, for 1.4.0: P9 added and run: `node tests/test-repair.mjs` passes 23 of 23. Before, for 1.3.0: P3 rerun after the slot probe held: `node tests/test-repair.mjs` passes 22 of 22. Before, for 1.2.0: P8 added and run, each case failing first on 1.1.0's run: `node tests/test-repair.mjs` passes 20 of 20. Before, for 1.1.0: the run redesigned (snapshot, reset, set back what moved); P2, P3, P6 rewritten and P7 added, run: `node tests/test-repair.mjs` passes 13 of 13, each failing on 1.0.1's run. Before, for 1.0.1: P6 added and run, each case failing first on 1.0.0: `node tests/test-repair.mjs` passes 13 of 13; P5 rerun with the live recheck. Before, for 1.0.0: P1 to P5 run: `node tests/test-repair.mjs` passes 9 of 9; P1 traced to SKILL.md *The run*.
+**Walked: 2026-12-14 for 1.11.12** — P16 split in two (another component left; one key carried across), each new assertion failing first on the previous repair; the suite 91 of 91.
+
+**Walked: 2026-12-13 for 1.11.2** — the review of d754d692 and c0b852ba: P23 added and P9's not judged counted, each new assertion failing first on 1.11.1's scripts (6 of 78), the probe's case failing with its line removed; P22's template also holds a nested Icon's swap: `node tests/test-repair.mjs` passes 78 of 78. Before, for 1.11.1: nested instances back in the reset set: P20's Chip cleared and P13's nested swap reverted by its own reset, both rewritten and failing first on 1.11.0's scripts (4 of 71); P22's template swap still kept: `node tests/test-repair.mjs` passes 71 of 71. Before, for 1.11.0: the review of 0175b528..558b71e9: P22 added and P21 given the live drop, each new assertion failing first on 1.10.2's scripts (23 of 71, with today's stand-in); rewritten as encoding the old reset: P9's size beside dropped content (now judged on the write's own clone), P13's group (its invalid fill reverted) and nested swap (set alone), P20's nested Chip (kept listed), P7's M6 (left by hand, never a stop); fields renamed keptListed and alonePredicted: `node tests/test-repair.mjs` passes 71 of 71. Before, for 1.10.2: P21 rewritten, both its assertions failing first on 1.10.1's repair.js: `node tests/test-repair.mjs` passes 68 of 68. Before, for 1.10.1: P21 added, both its assertions failing first on 1.10.0's repair.js: `node tests/test-repair.mjs` passes 68 of 68. Before, for 1.10.0: the one rule: P20 added and P1 run both ways, each new assertion failing first on 1.9.13's repair.js (18 of 66); the assertions that encoded the two writes rewritten in P9, P11, P13, P17, P18 and P19: `node tests/test-repair.mjs` passes 66 of 66. Before, for 1.7.1: P7 added for the review of d7574e73, failing first on its scripts: `node tests/test-repair.mjs` passes 18 of 18. Before, for 1.7.0: the repair rebuilt on the judge's own reset (the fifth review): every case rewritten as P1 to P6, each failing first on 1.6.1's repair.js (no repairScreen): `node tests/test-repair.mjs` passes 10 of 10. Before, for 1.6.1: P13 added for --to-library, failing first on 1.5.1's repair.js: `node tests/test-repair.mjs` passes 34 of 34. Before, for 1.5.1: P12 added, failing first on 1fa73654's repair.js: `node tests/test-repair.mjs` passes 31 of 31. Before, for 1.5.0: revert and report (the user's ruling): P2, P4, P6 to P9 rewritten, P11 added, each new case failing first on the previous repair.js: `node tests/test-repair.mjs` passes 28 of 28. Before, for 1.4.1: P10 added and run, failing first on 1.4.0: `node tests/test-repair.mjs` passes 24 of 24. Before, for 1.4.0: P9 added and run: `node tests/test-repair.mjs` passes 23 of 23. Before, for 1.3.0: P3 rerun after the slot probe held: `node tests/test-repair.mjs` passes 22 of 22. Before, for 1.2.0: P8 added and run, each case failing first on 1.1.0's run: `node tests/test-repair.mjs` passes 20 of 20. Before, for 1.1.0: the run redesigned (snapshot, reset, set back what moved); P2, P3, P6 rewritten and P7 added, run: `node tests/test-repair.mjs` passes 13 of 13, each failing on 1.0.1's run. Before, for 1.0.1: P6 added and run, each case failing first on 1.0.0: `node tests/test-repair.mjs` passes 13 of 13; P5 rerun with the live recheck. Before, for 1.0.0: P1 to P5 run: `node tests/test-repair.mjs` passes 9 of 9; P1 traced to SKILL.md *The run*.
 
 ## P1 · A dry run first, a write only on the go
 
 Fixture: a screen holding a Card whose title is recoloured by hand, its panel listed but equal, its label prop set, its own width set, a text in a font to load, and content in its slot.
 Assert:
 - The dry run lists the visible revert (the title, the screen's value → the component's) and counts the stale one; nothing is written.
-- The write reverts exactly what the dry run listed: the screen ends as the judge's clone, the label prop, the own width and the slot content kept.
+- The write reverts exactly what the dry run listed: the screen ends as the judge's clone, the label prop and the own width kept. With no slot content every instance is reset, nothing is set alone, the stale touch is cleared and none kept.
 - The fonts are loaded before setProperties, and the snapshot is cleared once read back.
 
-Runs: node tests/test-repair.mjs — "dry: the visible revert listed…", "write: the same reverts as the dry run…", "…its fonts loaded before setProperties…"; the go traced to SKILL.md *The run*, steps 2 and 3.
+Runs: node tests/test-repair.mjs — "dry: the visible revert listed…", "write: the same reverts as the dry run…", "…its fonts loaded before setProperties…", "no slot content: the full write's behaviour…"; the go traced to SKILL.md *The run*, steps 2 and 3.
 
 ## P2 · A template's listing kept (the fifth review's H1)
 
@@ -64,9 +66,9 @@ Assert:
 - A write with no approved plan, or another one, writes nothing and says so.
 - The root's width binding is put back as a binding, never a revert.
 - The clone takes the page's dark mode; a clone that resolves a listed field otherwise stops the run.
-- A swap is read back by its component's id: another of the same name fails it, and the screen is restored.
+- A swap is held to its component's id: another of the same name is set alone, and its failure leaves the screen restored, by hand, the run going on.
 
-Runs: node tests/test-repair.mjs — "H1: a prototype link, plugin data and a lock…", "H1: …a listed field the write cannot set back…", "M1: a resume whose restore does not bring everything back…", "M3: a write with no approved dry run…", "M4: the root's width binding…", "M5: the clone is put in the screen's mode context…", "M5: …a clone that resolves a listed field otherwise…", "M6: a swap is read back by its component's id…".
+Runs: node tests/test-repair.mjs — "H1: a prototype link, plugin data and a lock…", "H1: …a listed field the write cannot set back…", "M1: a resume whose restore does not bring everything back…", "M3: a write with no approved dry run…", "M4: the root's width binding…", "M5: the clone is put in the screen's mode context…", "M5: …a clone that resolves a listed field otherwise…", "M6: a swap is held to its component's id…".
 
 ## P8 · A text styled in parts
 
@@ -82,7 +84,7 @@ Runs: node tests/test-repair.mjs — "a text styled in parts: written…", "…a
 Fixture: a Sidebar whose reset drops a menu item the screen put in the slot of a Context menu nested in it; Figma still lists the item, dead. Its title is recoloured by hand and the menu's width set. Source: the copy's dry run (2026-12-13), 46 of its first 61 screens.
 Assert:
 - The dry run reverts the title alone, names the item it keeps, and leaves the menu's width unjudged: dropped content can move it.
-- The write makes no reset: the title is reverted, the width and the item are kept, and the snapshot is cleared.
+- The write never resets the Sidebar, which holds the item: the title is set alone, the width and the item are kept, and the snapshot is cleared.
 
 Runs: node tests/test-repair.mjs — "a reset that drops what the screen put in a nested slot…".
 
@@ -98,12 +100,12 @@ Runs: node tests/test-repair.mjs — "a screen past its call's deadline…".
 
 Fixture: a Sidebar whose reset drops a plain frame the screen put in a nested slot, beside a Badge whose inner height is set; the same with a title's item spacing changed by hand; a text split otherwise on the canvas than in its snapshot, with a range binding the snapshot lacks.
 Assert:
-- A plain frame in a nested slot is checked as an instance is: the one-by-one path, the frame kept.
-- With content dropped, a size anywhere on the screen is not judged.
+- A plain frame in a nested slot is checked as an instance is: its holder never reset, the frame kept.
+- A size inside another placed component is judged on the clone that resets what the write resets, which drops nothing, and reverted.
 - A bound number reverted alone is left by hand.
 - Ranges split otherwise are set back as read, never a throw; a stray range binding is cleared, read by `getRangeBoundVariable`.
 
-Runs: node tests/test-repair.mjs — "H1: a plain frame…", "H1: …written without a reset…", "M3: with content dropped…", "M4: a bound number…", "M1: ranges split otherwise…", "M2: a range binding…".
+Runs: node tests/test-repair.mjs — "H1: a plain frame…", "H1: …written without a reset…", "M3: a size inside another component the write resets…", "M4: a bound number…", "M1: ranges split otherwise…", "M2: a range binding…".
 
 ## P12 · A nested swap by hand
 
@@ -115,14 +117,14 @@ Assert:
 
 Runs: node tests/test-repair.mjs — "a nested swap by hand…", "…the dry run reverts the swap…", "…the write: the swap reverted…", "styledTextSegments reads…".
 
-## P13 · One by one, the rest of what the copy left
+## P13 · Beside slot content, the rest of what the copy left
 
 Fixture: a Modal whose reset empties its Content slot, a Selection group gone; beside dropped content, a nested Avatar swapped by hand, a binding added by hand, and an unbound item spacing. Source: the copy's rerun on 1.8.6 (2026-12-13), 71 screens left.
 Assert:
-- Content gone from its slot after the reset is dropped, its layers never unread; the one-by-one path keeps it.
-- One by one reverts the nested swap (swapped back to the clone's component), clears the binding, and sets a number neither side binds; a bound one is left by hand.
+- Content gone from its slot after the reset is dropped, its layers never unread; its holder is never reset, so it stays. The group placed in it is reset, its invalid fill reverted.
+- The nested swap comes back by its own reset, the binding a holder lists is set alone and stays listed, and a number neither side binds is set alone; a bound one is left by hand.
 
-Runs: node tests/test-repair.mjs — "content the reset removes from its slot…", "one by one: a nested swap and a binding…", "…written: the Avatar swapped back…", "…one neither side binds…".
+Runs: node tests/test-repair.mjs — "content the reset removes from its slot…", "beside dropped content, a nested swap and a binding…", "…written: the Avatar swapped back…", "…one neither side binds…".
 
 ## P14 · Every writable field
 
@@ -142,29 +144,30 @@ Runs: node tests/test-repair.mjs — "a binding Figma refuses on the node…".
 
 ## P16 · A swap that holds the content
 
-Fixture: a Modal swapped by hand inside a Page, holding confetti the screen put in its slot, which the reset drops. Source: the copy's run on 1.9.0 (2026-12-13), nine screens left on a Modal or an Avatar, each probed: the dropped content lay inside the swap.
+Fixture: a Modal swapped by hand inside a Page, holding confetti the screen put in its slot, which the reset drops; once to another component, once between two imports of one component (one key). Source: the copy's run on 1.9.0 (2026-12-13), nine screens left on a Modal or an Avatar; on 1.11.11 (2026-12-14) five Modals left, probed live: both imports of one key, the content copied, swapped and put back whole.
 Assert:
-- The screen is left with the reason (swapping it back would drop the content) and the step; nothing is written.
+- To another component: the screen is left with the reason (swapping it back would drop the content) and the step (copy, swap, paste); nothing is written.
+- Between two imports of one key: left too, said as another import of the same component; nothing written (a copy carried across changed a screen live, 2026-12-14).
 
-Runs: node tests/test-repair.mjs — "a swap by hand holding content…".
+Runs: node tests/test-repair.mjs — "a swap by hand to another component holding content…", "a Modal swapped between two imports of one component…".
 
 ## P17 · The review of 7dce7cd8..HEAD
 
 Fixture: a slot whose content the reset replaces with the slot's default at the same place; an Avatar swapped by hand whose own Badge the reset replaces with the icon's Dot; beside dropped content, an Avatar swapped by hand alone; a panel whose layout mode and wrap are listed, its write failing. The stand-in replaces children on a swap and gives them back on the swap back, as Figma did live; a reset may put a slot's default content back. Source: the review, each fact probed live first (2026-12-13).
 Assert:
-- Content replaced at its place is known by id: the one-by-one path keeps it.
+- Content replaced at its place is known by id: its holder never reset, it stays.
 - The swap's own Badge is under the swap, never dropped and never a swap of its own; the full write reverts the swap, no prop set on the Dot.
-- A swap reverted alone keeps the instance's own name, size and props, as the judge does: swapComponent alone, never removeOverrides, which resets props and whose swap back returned other layers on one screen live.
+- A swap set alone keeps the instance's own name, size and props, as the judge does: swapComponent keeps them, and props a reset of the instance cleared are set back after it.
 - The restore puts the layout mode back before the wrap, in full.
 
-Runs: node tests/test-repair.mjs — "H1: content the reset replaces…", "H1: …written without a reset…", "M1: the swap's own Badge…", "M2: …the full write reverts the swap…", "M3: a swap reverted alone keeps…", "M4: a failed write's restore…".
+Runs: node tests/test-repair.mjs — "H1: content the reset replaces…", "H1: …written without a reset…", "M1: the swap's own Badge…", "M2: …the full write reverts the swap…", "M3: a swap set alone keeps…", "M4: a failed write's restore…".
 
 ## P18 · The third review
 
 Fixture: beside dropped content, an Avatar renamed "Owner photo" and swapped by hand; its swap back carrying a change by name onto the icon's layer, or dropping the instance's own name; an Avatar swapped by hand holding a Badge swapped by hand. Source: the third review of e49a2d80 (2026-12-13).
 Assert:
 - A carried change leaves the screen with the step by hand, restored, and the run goes on.
-- A field the screen keeps that the swap drops is said and restored with the swap, a binding too, taken by the full write's one rule.
+- A field the screen keeps that the swap drops is put back after the swap; a stale binding the swap drops fails the read back and is restored with the swap.
 - A carried change listed on the component around it, or on an instance beneath it, is found as one listed on the instance is.
 - A swap inside another swap is under the outer one.
 
@@ -172,10 +175,80 @@ Runs: node tests/test-repair.mjs — "a change carried by name…", "…a field 
 
 ## P19 · The final review
 
-Fixture: a Card recoloured after its dry run, its stale panel made visible; a Sidebar whose own reset removes the screen's frame from a slot while its clone keeps it; a dry run with that write's snapshot pending. Source: the final review of the branch (2026-12-13).
+Fixture: a Card recoloured after its dry run, its stale panel made visible; a Sidebar whose own reset removes the screen's frame from a slot while its clone keeps it; a Badge whose reset takes a slotted frame away all the same; a dry run with that write's snapshot pending. Source: the final review of the branch (2026-12-13).
 Assert:
 - An edit after the dry run refuses the write; nothing is reverted.
-- A restore that finds a slotted layer missing says not restored, keeps its snapshot, and stops the run.
+- The Sidebar holding the frame is never reset, so the frame stays and the title is set alone.
+- A write whose reset takes a slotted layer away stops; its restore, missing the layer, says not restored and keeps its snapshot.
 - A dry run with a snapshot pending writes nothing and says so.
 
-Runs: node tests/test-repair.mjs — "H1: an edit after the dry run…", "H2: a screen whose own reset drops slot content…", "M1: a dry run with a snapshot pending…".
+Runs: node tests/test-repair.mjs — "H1: an edit after the dry run…", "H2: a component whose own reset would drop slot content…", "H2: a write whose reset takes a slotted layer away…", "M1: a dry run with a snapshot pending…".
+
+## P20 · One rule for every screen
+
+Fixture: the P1 Card with content in its own slot; a Sidebar holding the screen's item in a nested Context menu's slot, its panel's fill listed but equal, beside a Chip nested in it and a placed Badge, each with a stale touch on its own list and the Badge a real one. Source: the live probe on a copy of a production file (2026-12-13): a value written back stayed listed on 32 of 32 fields; resetting only the instances that hold no slot content lost none on 4 screens and cut the listed fields 430→63, 578→106, 1606→347 and 1944→345.
+Assert:
+- A component that holds slot content is never reset: its real change is set alone to the component's value, its slot content stays, and its stale touch and that change stay listed, counted kept with the step by hand, never cleared.
+- Every instance that holds none is reset, the placed Badge and the Chip nested in the Sidebar: their stale touches are cleared and counted, the Badge's real change reverted by the reset.
+
+Runs: node tests/test-repair.mjs — "one rule: a real change on a component holding slot content…", "…written: the Card never reset…", "…the stale touch and the title stay listed…", "one rule: the stale touches on the placed Badge and the nested Chip planned cleared…", "…written: the Badge and the Chip reset…", "…the Sidebar and its Context menu never reset…".
+
+## P21 · A slot is a layer
+
+Fixture: a Sidebar whose slot's own fill is bound by hand to another variable, listed by the Sidebar, its reset dropping the slot's content as it did live; a Button the screen put in the slot, its label recoloured by hand on its own list; a frame the screen drew in the slot. Source: the user's rulings (2026-12-13): slots and their contents may both carry invalid variables; resetting a slot's direct owner lost its content 9 times of 10 live.
+Assert:
+- The slot's fill is set alone, bound to the component's variable again; the Sidebar is never reset.
+- The Button, holding no slot content, is reset and its label reverted; the drawn frame is untouched.
+
+Runs: node tests/test-repair.mjs — "slot: the slot's own fill planned alone and the Button's label reverted…", "…written: the slot's fill bound to the component's variable again…".
+
+## P22 · The judge resets what the write resets
+
+Fixture: a template holding a designer's Button swapped to its ghost variant, whose reset would swap it back, beside a Card placed in it with its title recoloured; a Card whose Body slot the designer emptied, which its reset refills with a placeholder; a Card holding slot content whose panel's width is changed by hand while it fills its row. Source: the review of 0175b528..558b71e9 (H1, M2, M3).
+Assert:
+- The template is never reset: the swap is kept and read back by its component; the Card in it is reset and its title reverted.
+- The emptied slot's owner is never reset, found on a first throwaway clone: the slot stays empty, the title is set alone, every clone is removed.
+- A size set alone keeps its sizing mode: the panel at the component's width, still filling its row.
+
+Runs: node tests/test-repair.mjs — "a template holding a designer's swap…", "an emptied slot…", "a size set alone keeps its sizing mode…".
+
+## P23 · The review of d754d692 and c0b852ba
+
+Fixture: a placed Card's FILL child resized by hand, its sizing reset with its width; a Card whose own width is set and whose close button's x derives from it; a Card whose emptied slot refills once a prop is set back; one whose slot refills on the screen's reset alone; one whose reset drops a nested Badge; a Card above a Panel, both of whose resets refill the Panel's emptied slot. The stand-in runs a test's clone hook once the clone is wired, so a wrapped method is kept.
+Assert:
+- The FILL child writes: its width and sizing go back together, as on the clone.
+- Clone B puts back the Card's own width: the derived x is no revert, and the write holds.
+- The probe sets props back, so the refilling Card is never reset; a slot refilled on the screen alone fails the read back by its children, and the restore says not restored.
+- A drop in the write's own reset refuses the write from the dry run on, never a stop.
+- An instance above one the probe kept is kept too.
+- Not judged is counted in the row and the run's counts (P9).
+
+Runs: node tests/test-repair.mjs — "M1: a resized FILL child…", "M2: clone B puts back…", "L1: a slot refilled once a prop…", "L1: a slot refilled on the screen alone…", "L2: a drop in the write's own reset…", "the probe keeps the Card above…", "M3 of the review of c0b852ba…".
+
+## P24 · A swap holding slot content leaves only itself
+
+Fixture: a Page holding a Modal swapped by hand to another import of the same component, content in its slot, beside a Title recoloured by hand. Source: the copy, 2026-12-14, five Modal screens left whole kept icon colours no property gives.
+Assert:
+- The dry run is not left: the swap is said in `leftChanges`, never a revert; the Title's colour is a revert.
+- The write reverts the Title, keeps the Modal on its import, its slot content in place with its own fills.
+- A screen whose only change is such a swap, with nothing to reset, is left as before (P16).
+- A Button swapped by hand beneath the kept Modal keeps its component and its glyph after the write (the copy's full run stopped on "Button component", 2026-12-14).
+- A write there that fails is restored and left, never a stop.
+
+Runs: node tests/test-repair.mjs — "a Modal swap holding slot content beside a real change…", "…written: the change reverted…", "beneath a kept swap, a Button swapped by hand…", "…a write there that fails is restored and left…".
+
+## P25 · A swapped icon keeps the name the screen showed
+
+Fixture: a Button whose icon the editor swapped through its prop, named "settings" by the swap and listed nowhere; the Button reset for a glyph recoloured by hand. Source: the copy, 2026-12-14, icons named "Icon" after the write (figma-fact:editor-swap-name-unlisted).
+Assert:
+- After the write the icon is named "settings" again and the glyph is reverted.
+
+Runs: node tests/test-repair.mjs — "a name the editor gave a swapped icon…".
+
+## P26 · --go restores an interrupted write
+
+Fixture: a screen whose snapshot a write left on the file, beside a screen the dry run passed and one it left. Source: the copy, 2026-12-14, a write cut by Figma's connection left a screen half written.
+Assert:
+- --go writes the screen the dry run passed and sends the interrupted one to the write, which restores it first; the screen left for another reason is not written.
+
+Runs: node tests/test-repair.mjs — "--go writes the screens its dry run passed and restores…".

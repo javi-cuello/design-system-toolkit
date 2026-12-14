@@ -64,21 +64,48 @@ export function libraryToken(libraries, fail) {
    service within about 10 s: figma-audit REFERENCE.md). A service of another checkout is never used: services.mjs
    vouches for the checkout, so the code that answers is the code that runs. Said to `say`; on failure, why, naming a
    service of another checkout that holds the file. → { svc, stop } */
-// (`services` and `starter` are the tests')
-export async function serviceForScreens(fileKey, { wait = 60000, poll = 1000, say = (m) => console.error(m), log = null, services = null, starter = null } = {}) {
+// The plugin looks for services when it starts and again when one it holds restarts, so a run's own service is not
+// always found while the plugin stays open. After `nudgeAfter` ms without the file, the project dashboard that holds
+// it is restarted through the front door (dashboards.mjs /_restart, which refuses one with an audit or a build in
+// progress): the plugin's search then finds both, met live 2026-12-13. (`services`, `starter`, `nudge`, `labelFor` are the tests')
+export async function serviceForScreens(fileKey, { wait = 60000, poll = 1000, nudgeAfter = 15000, say = (m) => console.error(m), log = null, services = null, starter = null, nudge = null, labelFor = labelOf } = {}) {
   const S = services || await import('../figma-audit/services.mjs');
   const near = await S.connectedService([fileKey]);
   if (near) return { svc: near, stop: async () => { if (near.onDemand) S.letGo(near); } };
   const E = starter || await import('../component-contract/eval.mjs');
   const run = await E.startService({ claimed: E.claimedPorts(undefined, S.running), ...(log && { log }) });
   say(`a service of this checkout started on port ${run.port}: waiting up to ${wait / 1000} s for the Desktop Bridge in ${fileKey} to find it`);
+  const holder = async () => { for (const s of S.running().filter((x) => x.port && !x.test && x.port !== run.port)) { try { if (((await S.statusOf(s, { timeout: 3000 })).files || []).some((f) => f.fileKey === fileKey)) return s; } catch { /* not answering */ } } return null; };
+  let nudged = false;
   for (const t0 = Date.now(); Date.now() - t0 < wait; await new Promise((ok) => setTimeout(ok, poll))) {
     let st = null; try { st = await S.statusOf({ port: run.port }, { timeout: 3000 }); } catch { st = null; }
     if (st && (st.files || []).some((f) => f.fileKey === fileKey)) return { svc: { port: run.port, data: run.data, transient: true }, stop: run.stop };
+    if (!nudged && Date.now() - t0 >= nudgeAfter) {
+      nudged = true;
+      const h = await holder(), label = h && h.data ? labelFor(h.data) : null;
+      if (label) { const r = await (nudge || restartDashboard)(label); say(`${fileKey} is held by ${label}'s dashboard: ${r.ok ? 'restarted, for the plugin to find this run\'s service too' : `not restarted (${r.why})`}`); }
+    }
   }
   await run.stop();
   // (another checkout's service holding it is named: run from that checkout, or reopen the plugin so it finds this one)
   let other = null;
   for (const s of S.running().filter((x) => x.port && !x.test)) { try { if (((await S.statusOf(s, { timeout: 3000 })).files || []).some((f) => f.fileKey === fileKey)) { other = s; break; } } catch { /* not answering */ } }
   throw new Error(`${fileKey} did not reach this checkout's service in ${wait / 1000} s: open it in Figma and run the Desktop Bridge plugin in it${other ? ` (it is held by the service on port ${other.port}, which runs ${other.server}: run this from that checkout, or reopen the plugin)` : ''}`);
+}
+
+// a project's label from the folder its dashboard serves (snapshot/projects.cjs layout: its audit folder)
+function labelOf(auditDir) {
+  try { const P = createRequire(import.meta.url)('../snapshot/projects.cjs'); for (const h of P.homes()) { const w = P.layout(null, h.name); if (w && !w.error && w.audit && path.resolve(w.audit) === path.resolve(auditDir)) return h.name; } } catch { /* no projects */ }
+  return null;
+}
+// a project's dashboard restarted through the front door, refused while it has an audit or a build in progress
+// (a restart done answers 302 to the dashboard's page, dashboards.mjs restart; a refusal 409 or 502, met live 2026-12-13)
+export async function restartDashboard(label, { port = null } = {}) {
+  const FRONT = port || (await import('../figma-audit/dashboards.mjs')).FRONT;
+  const http = await import('node:http');
+  return new Promise((ok) => {
+    const q = http.request({ host: '127.0.0.1', port: FRONT, path: '/_restart', method: 'GET', headers: { Host: `${label}.localhost:${FRONT}`, Origin: `http://${label}.localhost:${FRONT}` }, timeout: 20000 }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => ok(res.statusCode < 400 ? { ok: true } : { ok: false, why: (t || String(res.statusCode)).slice(0, 120) })); });
+    q.on('timeout', () => { q.destroy(); ok({ ok: false, why: 'the front door did not answer' }); }); q.on('error', (e) => ok({ ok: false, why: e.message }));
+    q.end();
+  });
 }
