@@ -6,11 +6,11 @@
 - 0.9.13 (2026-12-14): a swap's verdict says whether both components share one key (two imports of one component).
 - 0.9.12 (2026-12-13): the judge's reset finds each place through one remembered walk, never from the screen down per instance (373 lookups took 15 s on one clone, measured live); verdicts unchanged on the screen measured.
 - 0.9.11 (2026-12-13): --file's nudge counts the front door's 302 as the restart done (it said "not restarted" over a restart that happened).
-- 0.9.10 (2026-12-13): main's 0.9.6 merged in: a reset can lose slot content on library instances: the line saying it keeps it, contradicted live, made true.
+- 0.9.10 (2026-12-13): the judge resets exactly what the repair resets: a placed instance holding no slot content and leaving its slots as they are on one clone, the rest on another; templates and nested instances never (first numbered 0.9.6 on its branch, a number main had taken).
 - 0.9.9 (2026-12-13): --file nudges the dashboard holding the file when the plugin has not found the run's service, never asking the person.
 - 0.9.8 (2026-12-13): the judge's reset-set clone puts back what the screen keeps and its probe sets props back; a drop there is said as lost too.
 - 0.9.7 (2026-12-13): the judge's reset set takes nested instances again, as the repair resets them; a template never.
-- 0.9.6 (2026-12-13): the judge resets exactly what the repair resets: a placed instance holding no slot content and leaving its slots as they are on one clone, the rest on another; templates and nested instances never.
+- 0.9.6 (2026-12-13): a reset can lose slot content on library instances: the line saying it keeps it, contradicted live, made true.
 - 0.9.5 (2026-12-13): --file reads screens.js once a run, so an edit mid-run never mixes versions across its calls.
 - 0.9.4 (2026-12-13): a swap inside another swap is the outer one's, never a swap of its own.
 - 0.9.3 (2026-12-13): --file keeps its parts until the libraries call is done and stops at a part that stops; the judge knows a dropped layer by id.

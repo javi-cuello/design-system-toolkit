@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.8.27] - 2026-12-14
 ### Fixed
-- A card sized by its own grid, its width's variable unbound, is no longer reported as a change.
+- Carries the composed walk as revised (bindingOwn: a card sized by its own grid, its width's variable unbound, is the screen's own); the widget's behaviour is unchanged, since it reads no verdicts.
 
 ## [0.8.26] - 2026-12-13
 ### Fixed

@@ -729,6 +729,12 @@ for (const refuse of [false, true]) {
   s2.card.children[0].fills = [{ type: 'SOLID', visible: true, opacity: 1, color: { r: 0.5, g: 0.5, b: 0.5 } }];
   const w2 = await L2.R.repairScreen(s2.screen, { write: true, hash: d2.hash, judged: JSON.parse(JSON.stringify(d2.judged)) });
   ok('…a screen changed since the dry run is left, nothing written', !w2.written && /changed since the dry run/.test(w2.left || ''), JSON.stringify(w2).slice(0, 300));
+  // (a change the dry run never listed: the card resized after it, its size listed now; the reset would take it unread)
+  const s3 = cardScreen('78'), fig3 = fileOf(s3.screen), L3 = load(fig3);
+  const d3 = await L3.R.repairScreen(s3.screen, {});
+  s3.card.overrides = [...s3.card.overrides, { id: s3.card.children[0].id, overriddenFields: ['opacity'] }]; s3.card.children[0].opacity = 0.5;
+  const w3 = await L3.R.repairScreen(s3.screen, { write: true, hash: d3.hash, judged: JSON.parse(JSON.stringify(d3.judged)) });
+  ok('…a change listed only after the dry run leaves the screen, never reset unread', !w3.written && /newly listed/.test(w3.left || '') && s3.card.children[0].opacity === 0.5, JSON.stringify(w3).slice(0, 300));
 }
 // a snapshot over Figma's 100 kB an entry (the copy, 2026-12-13: 72 screens refused): kept in parts, cleared after
 {

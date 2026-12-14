@@ -3,7 +3,7 @@
 // order, each box relative to the screen's own, so a moved screen is not a difference. Read-only.
 //
 //   node tools/shared/screens-diff.mjs --file <fileKey> --version <version id> --screen <id> [--screen <id> …]
-//   node tools/shared/screens-diff.mjs --file <fileKey> --versions        the file's newest versions, with titles
+//   node tools/shared/screens-diff.mjs --file <fileKey> --versions        every version of the file, newest first, with titles
 //
 // Prints one JSON line per screen: { screen, id, layers: [before, now], differences, rows: [{ at, field, was, now }] }.
 // Met live 2026-12-14: a screen a write changed was set back from these rows, then read 0 differences over 497 layers.
@@ -13,8 +13,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-// (what never compares: ids differ between a copy and its source, overrides and links name them)
-const SKIP = new Set(['id', 'children', 'componentId', 'overrides', 'transitionNodeID', 'absoluteRenderBounds']);
+// (what never compares: a layer's own id, which pairs nothing here, and its overrides list, which names ids; its
+// component's id does compare: one file at two versions keeps its ids, and a swap between two imports of one component
+// is a change no name shows)
+const SKIP = new Set(['id', 'children', 'overrides', 'absoluteRenderBounds']);
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 const box = (b, root) => (b && root ? [b.width, b.height, b.x - root.x, b.y - root.y].map(Math.round) : null);
 
@@ -61,7 +63,8 @@ async function main(argv) {
   const V = require('../snapshot/version.cjs'), { limited } = require('./figma-rest.cjs');
   const token = V.tokenFor(null, null); if (!token) throw new Error('no Figma token: set one with bin/set-key');
   const get = async (p) => { const r = await limited(() => fetch('https://api.figma.com/v1' + p, { headers: { 'X-Figma-Token': token } }), { what: p.split('?')[0] }); if (!r.ok) throw new Error(`Figma answered ${r.status} for ${p.split('?')[0]}`); return r.json(); };
-  if (list) { const v = await get(`/files/${file}/versions`); for (const x of v.versions.slice(0, 10)) console.log(JSON.stringify({ id: x.id, at: x.created_at, title: x.label || null })); return; }
+  // (every version, newest first, page by page: autosaves soon push the one saved before a write past the first page)
+  if (list) { for (let p = `/files/${file}/versions?page_size=50`; p;) { const v = await get(p); for (const x of v.versions) console.log(JSON.stringify({ id: x.id, at: x.created_at, title: x.label || null })); const next = v.pagination && v.pagination.next_page; p = next ? next.replace('https://api.figma.com/v1', '') : null; } return; }
   const ids = encodeURIComponent(screens.join(','));
   const [was, now] = await Promise.all([get(`/files/${file}/nodes?ids=${ids}&version=${version}`), get(`/files/${file}/nodes?ids=${ids}`)]);
   for (const id of screens) {

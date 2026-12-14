@@ -131,7 +131,10 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
         const out = await repairBatches({ svc, fileKey, screens: ids, state: writeState, write: true, exempt, findings, approved: plan });
         // (then the audit again, and what the write introduced, if anything: the run's own check)
         const A = await import('../../figma-screens-audit/scripts/session.mjs');
-        const after = await A.auditBatches({ svc, fileKey, state: state.replace(/-dry\.json$/, '-after.json'), ...(exempt && { exempt }), go: true, screens: [...new Set(screens)] });
+        // (a fresh audit each run: parts an earlier run left were judged before this write)
+        const afterState = state.replace(/-dry\.json$/, '-after.json');
+        for (const f of [afterState, afterState + '.parts.json']) fs.rmSync(f, { force: true });
+        const after = await A.auditBatches({ svc, fileKey, state: afterState, ...(exempt && { exempt }), go: true, screens: [...new Set(screens)] });
         const summary = summaryOf(out, compareAudits(findings, after));
         console.error(`written ${summary.written}, left ${summary.left} (and ${summary.leftChanges} swaps on written screens), errors ${summary.errors}, not restored ${summary.notRestored}; changes ${summary.before.changeInstances} → ${summary.after.changeInstances}, stale ${summary.before.staleInstances} → ${summary.after.staleInstances}; introduced by the write: ${summary.introduced}; not judged ${summary.notJudged[0]} → ${summary.notJudged[1]}`);
         process.stdout.write(JSON.stringify({ summary, dry, write: out, after }, null, 1) + '\n');

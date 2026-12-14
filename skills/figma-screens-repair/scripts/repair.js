@@ -287,8 +287,11 @@ async function repairScreen(screen, opts) {
   // each instance's component and props; any difference leaves the screen for a new dry run)
   let judgement;
   if (write && opts.judged) {
-    const j = opts.judged, map = new Map(j.verdicts), { byId: live } = (await W.instancesOf(screen)).tree;
+    const j = opts.judged, map = new Map(j.verdicts), inst = await W.instancesOf(screen), { byId: live } = inst.tree;
     const moved = (() => {
+      // (a change made after the dry run, listed anywhere it was not: the judgement never saw it, and a reset would take
+      // it away unread)
+      for (const k of listedOn(inst.all).keys()) { const f = k.slice(k.lastIndexOf("|") + 1); if (f !== "componentProperties" && f !== "mainComponent" && !map.has(k)) { const x = live.get(k.slice(0, k.lastIndexOf("|"))); return ((x && x.name) || k) + " " + f + " newly listed"; } }
       for (const [key, v] of map) {
         const cut = key.lastIndexOf("|"), id = key.slice(0, cut), f = key.slice(cut + 1), x = live.get(id);
         if (!x) return id + " is gone";

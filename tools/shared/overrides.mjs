@@ -206,9 +206,6 @@ export function valueOf(field, v, ref) {
   const out = norm(v);
   return unknown ? undefined : out;
 }
-/* Whether a placed layer's fills hold a picture its main's do not (none there, or another image): the screen's content,
-   a photo or an avatar, never a change to revert. A fill style beside such a picture is part of it: `fills`, the
-   layer's [screen's, component's] fills, decides it. */
 // A binding whose every key that moved is one the screen may set on this node (its own size, say: met live 2026-12-14,
 // a card sized by its grid, its width's variable unbound) is the screen's own, never a change. One rule for the
 // audit's rows and the repair's plan. → true when it is the screen's own.
@@ -216,6 +213,9 @@ export function bindingOwn(now, truth, placed, refs) {
   const a = now || {}, b = truth || {}, moved = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
   return moved.length > 0 && moved.every((k) => classOf(k, placed, refs) === 'own');
 }
+/* Whether a placed layer's fills hold a picture its main's do not (none there, or another image): the screen's content,
+   a photo or an avatar, never a change to revert. A fill style beside such a picture is part of it: `fills`, the
+   layer's [screen's, component's] fills, decides it. */
 export function screenContent(field, placed, main, fills) {
   if (field === 'fillStyleId') return !!fills && screenContent('fills', fills[0], fills[1]);
   if (field !== 'fills' || !Array.isArray(placed)) return false;
