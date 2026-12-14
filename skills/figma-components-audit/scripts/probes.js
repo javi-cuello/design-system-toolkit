@@ -466,6 +466,17 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         if (pt.boundVariables && pt.boundVariables.color && pt.boundVariables.color.id) boundIds.push({ vid: pt.boundVariables.color.id, path: at(t), id: n.id });
       });
     };
+    // (a shape drawn wholly in tokens, a divider whose stroke and weight are bound, follows the system as a frame does:
+    // every visible paint a solid bound to a variable or a style, at least one, and any stroke weight bound. A picture,
+    // a gradient or a raw colour keeps it drawn by hand)
+    const SHAPE = ["VECTOR", "LINE", "RECTANGLE", "ELLIPSE", "POLYGON", "STAR"];
+    const tokenised = (n) => {
+      if (!SHAPE.includes(n.type)) return false;
+      const shown = [["fills", "fillStyleId"], ["strokes", "strokeStyleId"]].flatMap(([k, st]) => (isArr(n[k]) ? n[k] : []).filter((p) => p && p.visible !== false && p.opacity !== 0).map((p) => ({ p, styled: typeof n[st] === "string" && !!n[st] })));
+      if (!shown.length || shown.some(({ p, styled }) => p.type !== "SOLID" || !(styled || (p.boundVariables && p.boundVariables.color)))) return false;
+      const stroked = shown.some(({ p }) => (n.strokes || []).includes(p));
+      return !stroked || typeof n.strokeWeight !== "number" || n.strokeWeight === 0 || !!(n.boundVariables || {}).strokeWeight;
+    };
     const authored = async (n, trail, isRoot) => {
       if (n.visible === false) return;
       const t = [...trail, n.name];
@@ -485,7 +496,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
         checked.texts++;
         findings.push({ kind: "raw", path: at(t), id: n.id, type: n.type, styled: typeof n.textStyleId !== "string" || !!n.textStyleId });
         if (typeof n.textStyleId === "string" && n.textStyleId) styleIds.push({ sid: n.textStyleId, path: at(t), id: n.id });
-      } else if (n.type !== "SECTION") findings.push({ kind: "raw", path: at(t), id: n.id, type: n.type });
+      } else if (n.type !== "SECTION" && !tokenised(n)) findings.push({ kind: "raw", path: at(t), id: n.id, type: n.type });
       for (const c of n.children || []) await authored(c, t, false);
     };
     // a placed instance: checked itself, then only what was put in its slots

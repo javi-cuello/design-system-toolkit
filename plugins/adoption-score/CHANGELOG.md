@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.28] - 2026-12-14
+### Fixed
+- Carries the composed walk as revised: a shape drawn wholly in tokens is not drawn by hand.
+
 ## [0.8.27] - 2026-12-14
 ### Fixed
 - Carries the composed walk as revised (bindingOwn: a card sized by its own grid, its width's variable unbound, is the screen's own); the widget's behaviour is unchanged, since it reads no verdicts.

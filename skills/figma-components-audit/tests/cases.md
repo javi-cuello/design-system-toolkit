@@ -1,5 +1,7 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
+**Walked: 2026-12-14 for 2.64.35** — a shape drawn wholly in tokens is not drawn by hand: the probes' new assertion failing first on the previous walk; `node tests/test-probes.mjs` passes 71 of 71.
+
 **Walked: 2026-12-08 for 2.64.1** — A153 added and executed: `node tests/test-audit.mjs` 200 of 200 (198 with the check planted out); A152 re-read and holds.
 
 **Walked: 2026-12-06 for 2.60.0** — A148 added and executed: `node tests/test-audit.mjs` 165 of 165 (163 of 164 on the scanner before the change), `test-from-snapshot.mjs` 28 of 28 (the store's `:spread` and `clips` now mapped), `test-probes.mjs` green; A146's `unseen` list unchanged by this family; no other case reads effects' spread.

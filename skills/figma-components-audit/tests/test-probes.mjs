@@ -289,6 +289,13 @@ delete globalThis.figma;
   expect("composed: placed instances are counted, never the library's own (the icon inside Button, the template's)", r.instances, 6);
   const bare = await FCA.composedFindings(frame("2:1", "Card", { fills: [solid(false)] }, [inst("2:2", "Card", main("Card"))]), async (x) => x.main);
   expect("composed: a plain root frame is read itself, and is never its own detached copy", bare.findings.map((f) => f.kind + " " + f.path + " " + f.prop), ["unbound Card fills[0]"]);
+  // (a divider drawn wholly in tokens, its stroke and weight bound, follows the system: never drawn by hand; one with a
+  // raw stroke, an unbound weight, or a picture is; the screens copy, 2026-12-14: three such dividers flagged)
+  const line = (id, name, extra) => n(id, "VECTOR", name, { fills: [], strokes: [solid(true)], strokeWeight: 1, boundVariables: { strokeWeight: alias }, ...extra });
+  const shapes = await FCA.composedFindings(frame("4:1", "Screen", {}, [line("4:2", "Divider"), line("4:3", "Raw divider", { strokes: [solid(false)] }), line("4:4", "Loose weight", { boundVariables: {} }),
+    n("4:5", "RECTANGLE", "Photo", { fills: [{ type: "IMAGE", visible: true }] }), n("4:6", "RECTANGLE", "Swatch", { fills: [solid(true)] })]), async (x) => x.main);
+  expect("composed: a shape drawn wholly in tokens is not drawn by hand; a raw stroke, a loose weight or a picture is",
+    shapes.findings.filter((f) => f.kind === "raw").map((f) => f.path).sort(), ["Screen / Loose weight", "Screen / Photo", "Screen / Raw divider"]);
   const sec = await FCA.composedFindings(n("3:1", "SECTION", "Flow", { children: [inst("3:2", "Lost", null)] }), async (x) => x.main);
   expect("composed: a section root is read through", sec.findings.map((f) => f.kind + " " + f.path), ["orphan Flow / Lost"]);
   const counted = await FCA.composedFindings(frame("5:1", "Screen", { itemSpacing: 8, paddingTop: 0, fills: [solid(true), solid(false), { type: "IMAGE", visible: true }], fillStyleId: "" }, [

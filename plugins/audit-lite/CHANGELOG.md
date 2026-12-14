@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.103] - 2026-12-14
+### Fixed
+- Its screens stage no longer reports a shape drawn wholly in tokens (a divider whose stroke and weight are bound) as drawn by hand.
+
 ## [0.25.102] - 2026-12-14
 ### Fixed
 - Its screens stage reads a binding's keys in one order and settles its reset set from every lister up.

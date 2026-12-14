@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.9.20** — history in CHANGELOG.md.
+**Version 0.9.21** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 
@@ -35,7 +35,7 @@ Each screen is read by figma-components-audit's composed-frame walk (`FCA.compos
 |---|---|---|---|
 | `screen-orphan` | An instance whose component is missing | error | 2 |
 | `screen-detached` | A frame Figma marks as detached from a component, inside the screen | warning | 2 |
-| `screen-raw` | A shape drawn on the screen: a rectangle, vector, ellipse, star, boolean or other non-frame layer | warning | 2 |
+| `screen-raw` | A shape drawn on the screen: a rectangle, vector, ellipse, star, boolean or other non-frame layer. One drawn wholly in tokens, every visible paint a bound solid and its stroke weight bound, is not | warning | 2 |
 | `screen-text` | A text with no text style | warning | 2 |
 | `screen-local` | A placed component, a bound variable or a text style that is the file's own, not a library's | warning | 2 |
 | `screen-foreign` | One from a library that is not the source (given its file key, `--library`) | warning | 2 |
