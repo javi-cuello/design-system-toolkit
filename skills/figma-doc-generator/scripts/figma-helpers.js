@@ -674,7 +674,7 @@ async function discoverDocKeys(CONTRACT) {
 
   // Route 2 — cached keys from a previous run. Validate ONE import before trusting the map.
   var cached = null;
-  try { cached = JSON.parse(figma.root.getPluginData("docComponentKeys") || "null"); } catch (e) {}
+  try { cached = JSON.parse(figma.root.getPluginData("docComponentKeys") || "null"); } catch { /* an unreadable cache: route 3 scans instead */ }
   if (cached && cached["Cell - Default"]) {
     try { await figma.importComponentByKeyAsync(cached["Cell - Default"].key); /* map is live */ }
     catch (e) { cached = null; /* unpublished or revoked — fall through to route 3 */ }

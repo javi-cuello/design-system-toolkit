@@ -86,7 +86,7 @@ async function discardPage(page, old) {
   try {
     if (figma.currentPage.id === page.id) await figma.setCurrentPageAsync(old || figma.root.children[0]);
     page.remove();
-  } catch (e) {}
+  } catch { /* the build's own error is the one thrown; a page left here carries no dg.expect */ }
 }
 
 async function generate(collName, pageName, fmt, shSet, tblSet, firstColLabel, libraryName, opts) {
@@ -267,7 +267,7 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
           var ip = item.componentProperties;
           for (var k in ip) if (ip[k].type === "TEXT") { var o = {}; o[k] = entries[pi].table; item.setProperties(o); break; }
           var sw = item.findOne(function (n) { return n.name === "Swatch"; });
-          if (sw && entries[pi].style.id) { try { await sw.setEffectStyleIdAsync(entries[pi].style.id); } catch (e) {} }
+          if (sw && entries[pi].style.id) { try { await sw.setEffectStyleIdAsync(entries[pi].style.id); } catch { sw.effects = liveEffects(entries[pi].style.effects); /* the style would not link: its values, as for a style with no id */ } }
           else if (sw) sw.effects = liveEffects(entries[pi].style.effects);
         }
       }
@@ -447,8 +447,8 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
             // plugin restart, so a cached one comes back "Cannot find style"
             if (body && rows[si].s.key) {
               try { var st = await figma.importStyleByKeyAsync(rows[si].s.key); await body.setTextStyleIdAsync(st.id); }
-              catch (e) {}
-            } else if (body && rows[si].s.id) { try { await body.setTextStyleIdAsync(rows[si].s.id); } catch (e) {} }
+              catch { /* key unpublished or revoked: the sample keeps the template's style */ }
+            } else if (body && rows[si].s.id) { try { await body.setTextStyleIdAsync(rows[si].s.id); } catch { /* a stale id (lost on a plugin restart): the sample keeps the template's style */ } }
           }
         }
       }

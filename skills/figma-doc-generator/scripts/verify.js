@@ -74,7 +74,7 @@ async function readDocTable(t, varName) {
 async function readDocPage(page) {
   var names = {};
   var varName = async function (id) {
-    if (!(id in names)) { var v = null; try { v = await figma.variables.getVariableByIdAsync(id); } catch (e) {} names[id] = v ? v.name : "(unresolved " + id + ")"; }
+    if (!(id in names)) { var v = null; try { v = await figma.variables.getVariableByIdAsync(id); } catch { /* not found: named "(unresolved <id>)" below */ } names[id] = v ? v.name : "(unresolved " + id + ")"; }
     return names[id];
   };
   var snap = { page: page.name, children: [] };
