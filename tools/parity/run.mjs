@@ -268,11 +268,13 @@ const shootOne = async (tab, name, win, t, tier) => {
   // a screen beside its frame's own picture, in the tier the frames are drawn in
   const ref = t && t.kind === 'screen' && t.frame && t.frame.reference;
   if (!ref || tier !== TIERS[0]) return;
+  // (a picture taken with another figma.json shows another frame: said, never compared or shown as the design, 689ed294)
+  if (ref.stale) { framed.push({ name: t.name, stale: true }); return; }
   try {
     const r = shots.frameCells({ reference: ref.file, scale: ref.scale, shot, cell: project.limits.frameCell, threshold: project.limits.frameCellThreshold });
     fs.mkdirSync(path.join(SHOTS, 'frames'), { recursive: true });
     fs.writeFileSync(path.join(SHOTS, 'frames', `${t.name}.png`), r.sheet);
-    framed.push({ name: t.name, pct: Math.round((r.differ / (r.cols * r.rows)) * 100), differ: r.differ, total: r.cols * r.rows });
+    framed.push({ name: t.name, pct: Math.round((r.differ / (r.cols * r.rows)) * 100), differ: r.differ, total: r.cols * r.rows, unknown: ref.stale === null });
   } catch (e) { framed.push({ name: t.name, error: e.message }); }
 };
 
@@ -707,8 +709,10 @@ if (SHOTS) {
     for (const [f, note] of k.rows) say(`  ${f.padEnd(40)} ${note}`);
     say(k.rows.length ? `  ${k.rows.length} of ${k.total} pictures changed since the kept set — look before you accept` : `  ${k.total} pictures unchanged since the kept set`);
   }
-  for (const f of framed.sort((a, b) => a.name.localeCompare(b.name))) say(f.error ? `  ${f.name}: the frame comparison failed: ${f.error}` : `  ${String(f.pct).padStart(3)}%  ${f.name.padEnd(40)} ${f.differ} of ${f.total} regions differ from the frame`);
-  if (framed.length) say(`  contact sheets (design | page | heat): ${path.relative(REPO, path.join(SHOTS, 'frames'))}`);
+  for (const f of framed.sort((a, b) => a.name.localeCompare(b.name))) say(f.error ? `  ${f.name}: the frame comparison failed: ${f.error}` : f.stale ? `     ${f.name.padEnd(40)} design picture stale: older than its figma.json, not compared (snapshot the screens again to bring it)` : `  ${String(f.pct).padStart(3)}%  ${f.name.padEnd(40)} ${f.differ} of ${f.total} regions differ from the frame`);
+  const unknown = framed.filter((f) => f.unknown).length;
+  if (unknown) say(`  ${unknown} design picture(s) record no figma.json (taken before pictures did): compared, though none can be shown current until the screens are snapshot again`);
+  if (framed.some((f) => !f.stale && !f.error)) say(`  contact sheets (design | page | heat): ${path.relative(REPO, path.join(SHOTS, 'frames'))}`);
   if (ACCEPT && fullRun) say(`  ${shots.keep(SHOTS)} pictures kept`);
 }
 

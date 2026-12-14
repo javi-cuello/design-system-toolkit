@@ -174,7 +174,7 @@ re-exports it. `store.cjs` owns the canonical layout (`tokens.json`,
 `snapshot.config.json` `paths`, and is the one reader of what it writes: a
 component spec through `readSpec(dir, folder)` / `readSpecs(dir)` (resolved,
 or as stored with `{ compact: true }`; a file that does not parse throws,
-naming it), a screen through `readScreen` / `readScreens`. Every reader finds a project with
+naming it), a screen through `readScreen` / `readScreens`, its picture (`reference@<scale>x.png`, one a frame) recording the hash of the `figma.json` it was taken with, so `reference.stale` says one older than its frame (a retake that brought none warns at the snapshot). Every reader finds a project with
 `contract.layout(projectsDir, label)` and nothing else, and reads the
 project's name and phase from the `project` block in its context document.
 

@@ -1143,6 +1143,35 @@ test('screens: what 0.135.0 began recording beside the names is no edit on a fra
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('screens: a frame\'s picture records the figma.json it shows; one older than its figma.json is said stale, never shown as the design (report 689ed294)', async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs');
+  const { encodePng, png } = await import('../parity/shots.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picture-'));
+  const P = { screens: path.join(dir, 'screens'), index: path.join(dir, 'index.json'), logs: null };
+  const picture = (w) => ({ scale: w / 100, data: encodePng(w, w, Buffer.alloc(w * w * 3, 0x80)).toString('base64') });
+  const post = (h, image) => store.writeScreens({ _meta: { fileId: 'A' }, screens: [{ section: 'S', page: 'P', frame: '<S> 1-1 - List', id: '1:1', devStatus: { type: 'READY_FOR_DEV' }, tree: { name: 'List', type: 'FRAME', w: 100, h }, ...(image && { image }) }] }, P);
+  const folder = path.join(P.screens, 's--p--list');
+  const pictures = () => fs.readdirSync(folder).filter((f) => f.startsWith('reference@')).sort();
+  post(100, picture(4));
+  assert.equal(store.readScreen(P.screens, 's--p--list').reference.stale, false, 'taken with its frame: current');
+  assert.equal(png(fs.readFileSync(path.join(folder, pictures()[0]))).width, 4, 'the recorded picture still decodes');
+  // a retake that brings no picture (an export the run did not make; a figma.json from another checkout is the same at read)
+  const r = post(120, null);
+  const warned = r.lines.find((l) => l.label === 'warning' && /picture/.test(l.text));
+  assert.ok(warned && warned.detail.includes('s--p--list'), `the retake names the frame whose picture is now older than it: ${JSON.stringify(r.lines)}`);
+  assert.equal(store.readScreen(P.screens, 's--p--list').reference.stale, true, 'a picture older than its figma.json is stale');
+  // a retake at another scale: the new picture, current, and the old one gone, never read in its place
+  post(120, picture(2));
+  const small = `reference@${0.02}x.png`;
+  assert.deepEqual(pictures(), [small], 'one picture a frame, the one taken with it');
+  assert.equal(store.readScreen(P.screens, 's--p--list').reference.stale, false);
+  // a picture from before pictures recorded their figma.json: not known, never called current
+  fs.writeFileSync(path.join(folder, small), encodePng(2, 2, Buffer.alloc(12)));
+  assert.equal(store.readScreen(P.screens, 's--p--list').reference.stale, null, 'no record: not known');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('screens: a bound name the library no longer has is warned of; a raw colour with an alpha is not a name', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');

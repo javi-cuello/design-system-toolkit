@@ -19,6 +19,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { compact, resolve, slug, layerPaths, versionLess } = require('./spec.cjs');
 const { isColourFunction } = require('../shared/colour.js');
 const payload = require('./payload.cjs');
@@ -1788,6 +1789,7 @@ function writeScreens(p, P, { now = new Date(), version, states = [], ids: route
     return m;
   };
   const notes = { total: 0, screens: 0, fresh: [] };
+  const unpictured = [];
   for (const [s, id] of ids) {
     const dir = path.join(P.screens, id);
     const spec = { name: s.frame, section: s.section, page: s.page, id: s.id, devStatus: s.devStatus, tree: s.tree };
@@ -1803,9 +1805,18 @@ function writeScreens(p, P, { now = new Date(), version, states = [], ids: route
     const now = notesIn(s.tree), before = notesIn(was && was.tree);
     if (now.size) { notes.total += now.size; notes.screens++; }
     for (const [at, t] of now) if (before.get(at) !== t) notes.fresh.push(`${id} · ${at}: ${t.replace(/\s+/g, ' ')}`);
-    writeIfChanged(path.join(dir, 'figma.json'), text(spec));
-    if (s.image && s.image.data) { writeIfChanged(path.join(dir, `reference@${s.image.scale}x.png`), Buffer.from(s.image.data, 'base64')); images++; }
+    const json = text(spec);
+    writeIfChanged(path.join(dir, 'figma.json'), json);
+    // (one picture a frame, recording the figma.json it was taken with: one at another scale is an older one)
+    const others = fs.readdirSync(dir).filter((f) => PICTURE.test(f));
+    if (s.image && s.image.data) {
+      const file = `reference@${s.image.scale}x.png`;
+      writeIfChanged(path.join(dir, file), stampPicture(Buffer.from(s.image.data, 'base64'), hashOf(json)));
+      for (const f of others) if (f !== file) fs.rmSync(path.join(dir, f));
+      images++;
+    } else if (others.some((f) => pictureStamp(path.join(dir, f)) !== hashOf(json))) unpictured.push(id);
   }
+  if (unpictured.length) say('warning', `${unpictured.length} frame(s) came with no picture, and the picture kept for each is older than its frame: the shots call it stale until a snapshot brings the frame's picture`, unpictured);
   for (const { from } of renamed) fs.rmSync(path.join(P.screens, from), { recursive: true, force: true });
   const gone = (owned[fileId] || []).filter((d) => !written.has(d) && fs.existsSync(path.join(P.screens, d)));
   owned[fileId] = [...new Set([...written, ...gone])].sort();
@@ -1879,12 +1890,47 @@ function readSpecs(dir, opts) {
   return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()
     .map((folder) => ({ folder, spec: readSpec(dir, folder, opts) })).filter((x) => x.spec);
 }
+/* A frame's picture records the figma.json it was taken with (report 689ed294): the hash of that file's text, in a
+   tEXt chunk after the PNG's header, which every decoder passes over. Pictures are ignored by git, so a figma.json
+   from a retake that brought none (an export not made, a retake in another checkout pulled in) sat beside an older
+   picture, and the contact sheet showed the old frame as the design with no word. */
+const PICTURE = /^reference@\d+(\.\d+)?x\.png$/;
+const STAMP = 'figma.json';
+function stampPicture(png, hash) {
+  const head = 8 + 8 + 13 + 4; // signature, then IHDR: length, type, 13 bytes, crc
+  if (png.length < head || png.toString('latin1', 12, 16) !== 'IHDR') return png;
+  const body = Buffer.concat([Buffer.from('tEXt', 'latin1'), Buffer.from(`${STAMP}\0${hash}`, 'latin1')]);
+  const len = Buffer.alloc(4), crc = Buffer.alloc(4);
+  len.writeUInt32BE(body.length - 4); crc.writeUInt32BE(zlib.crc32(body));
+  return Buffer.concat([png.subarray(0, head), len, body, crc, png.subarray(head)]);
+}
+/* The hash a picture records, read from its first chunks alone; null where it records none (taken before 689ed294). */
+function pictureStamp(file) {
+  const buf = Buffer.alloc(256), fd = fs.openSync(file, 'r');
+  let n; try { n = fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
+  for (let at = 8; at + 8 <= n;) {
+    const len = buf.readUInt32BE(at), type = buf.toString('latin1', at + 4, at + 8);
+    if (type === 'IDAT' || type === 'IEND') return null;
+    if (type === 'tEXt' && at + 8 + len <= n) {
+      const [key, value] = buf.toString('latin1', at + 8, at + 8 + len).split('\0');
+      if (key === STAMP) return value;
+    }
+    at += 12 + len;
+  }
+  return null;
+}
+/* `reference.stale`: false where the picture was taken with this figma.json, true where with another, null where it
+   records none; of two pictures (two scales, before 689ed294 removed the older), the one taken with it. */
 function readScreen(dir, id) {
-  const spec = dir && readJson(path.join(dir, id, 'figma.json'), null);
+  const json = dir && (() => { try { return fs.readFileSync(path.join(dir, id, 'figma.json'), 'utf8'); } catch { return null; } })();
+  let spec = null;
+  try { spec = json && JSON.parse(json); } catch { /* a figma.json that does not parse is no screen (REFERENCE.md) */ }
   if (!spec) return null;
-  const ref = fs.readdirSync(path.join(dir, id)).find((f) => /^reference@\d+(\.\d+)?x\.png$/.test(f));
+  const refs = fs.readdirSync(path.join(dir, id)).filter((f) => PICTURE.test(f))
+    .map((f) => { const stamp = pictureStamp(path.join(dir, id, f)); return { f, stale: stamp === null ? null : stamp !== hashOf(json) }; });
+  const ref = refs.find((r) => r.stale === false) || refs[0];
   return { id, name: spec.name, page: spec.page, figmaId: spec.id, devStatus: spec.devStatus, tree: spec.tree,
-    reference: ref ? { file: path.join(dir, id, ref), scale: +ref.match(/@([\d.]+)x/)[1] } : null };
+    reference: ref ? { file: path.join(dir, id, ref.f), scale: +ref.f.match(/@([\d.]+)x/)[1], stale: ref.stale } : null };
 }
 function readScreens(dir) {
   if (!dir || !fs.existsSync(dir)) return [];
