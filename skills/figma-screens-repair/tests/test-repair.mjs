@@ -548,7 +548,7 @@ for (const refuse of [false, true]) {
   const screen = F('FRAME', 'Account menu', '92:0', { fills: [], strokes: [], children: [side] });
   const fig = fileOf(screen), { R } = load(fig);
   const d = await R.repairScreen(screen, {});
-  ok('a change two lists hold, one never reset: predicted set alone, never counted reached by the other\'s reset', d.dry && d.alonePredicted === 1, JSON.stringify({ ...d, reverts: undefined, judged: undefined }).slice(0, 300));
+  ok('a change two lists hold, one never reset: predicted set alone, never counted reached by the other\'s reset', d.dry && d.alonePredicted === 1 && d.keptListed === 1, JSON.stringify({ ...d, reverts: undefined, judged: undefined }).slice(0, 300));
 }
 // a card whose width's variable the screen unbound (its own) and whose padding's was rebound by hand (a change): the
 // write reverts the padding alone and keeps the width unbound (whole-branch review, walk #6)
