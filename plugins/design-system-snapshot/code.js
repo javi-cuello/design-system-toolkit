@@ -1,4 +1,4 @@
-// Design system snapshot — v0.135.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.135.2 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -904,7 +904,7 @@ const boundOn = (/** @type {readonly PageNode[]} */ pages) => {
   const ids = /** @type {Set<string> & { effectStyles: Set<string> }} */ (Object.assign(new Set(), { effectStyles: new Set() }));
   // (and each collection a layer sets a mode on, by its id: a collection whose variables nothing here binds, an icon's colour helper
   // or a tile's, is otherwise missing from the tokens, so no axis names it and a drawing cannot set its mode)
-  const under = (/** @type {any} */ n) => { aliasesOn(n, ids); try { for (const c of Object.keys(n.explicitVariableModes || {})) ids.add(c); } catch {} try { const s = n.effectStyleId; if (typeof s === 'string' && s) ids.effectStyles.add(s); } catch {} if ('children' in n) for (const c of n.children.length ? n.children : kidsOf(n)) under(c); };
+  const under = (/** @type {any} */ n) => { aliasesOn(n, ids); try { for (const c of Object.keys(n.explicitVariableModes || {})) ids.add(c); } catch { /* a node that cannot be read here adds no collection */ } try { const s = n.effectStyleId; if (typeof s === 'string' && s) ids.effectStyles.add(s); } catch { /* a node that cannot be read here adds no effect style */ } if ('children' in n) for (const c of n.children.length ? n.children : kidsOf(n)) under(c); };
   for (const p of pages) for (const c of p.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] })) if (c.type === 'COMPONENT_SET' || !c.parent || c.parent.type !== 'COMPONENT_SET') under(c);
   return ids;
 };
@@ -1312,7 +1312,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.135.1';
+const VERSION = '0.135.2';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

@@ -1,6 +1,11 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.135.2] - 2026-12-14
+
+### Changed
+- The two catches in the bound-variable walk say why: a node that cannot be read adds no collection or effect style. Behaviour unchanged.
+
 ## [0.135.1] - 2026-12-14
 
 ### Fixed
