@@ -1,4 +1,8 @@
 # Changelog — theme-switcher
+## [3.12.3] - 2026-12-14
+### Fixed
+- **A failed refresh on selection change is said.** It was dropped, leaving the panel stale with nothing on screen; it now shows once through `figma.notify`, as the library calls do.
+
 ## [3.12.2] - 2026-11-22
 ### Fixed
 - **A checkbox's or switch's own name reads in text colour.** FigUI3 greys every label, so a control's name read as disabled; the shared frame (ui-base v5) corrects it for every plugin. Nothing in this plugin shows it today: none of its checkboxes or switches carries its own label.

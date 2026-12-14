@@ -1,4 +1,4 @@
-// Theme Switcher — v3.12.2 · plugin-standard v1.8.0
+// Theme Switcher — v3.12.3 · plugin-standard v1.8.0
 // @ts-check
 
 /*
@@ -607,7 +607,11 @@ async function post() {
 }
 
 figma.on("selectionchange", function () {
-  model().then(function (m) { figma.ui.postMessage(m); }).catch(function () {});
+  model().then(function (m) { figma.ui.postMessage(m); }).catch(function (e) {
+    // said once, as within() does: unsaid, the panel stays stale with nothing on screen
+    var m = (e && e.message) || String(e);
+    if (!reported[m]) { reported[m] = true; figma.notify(m, { error: true }); }
+  });
 });
 
 (async function () {
