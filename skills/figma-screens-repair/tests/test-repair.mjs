@@ -537,6 +537,19 @@ for (const refuse of [false, true]) {
   const w = await writeOf(R, screen);
   ok('a layer Figma refuses by id is still written and read back: found by the walk of its screen', w.written && !w.error && JSON.stringify(toast.children[0].fills) === JSON.stringify(solid(0)), JSON.stringify(w).slice(0, 300));
 }
+// a change listed twice, by a Chip in the reset set and by the Sidebar around it, left out for its slot content: the
+// Chip's reset clears only its own list, so the change is set alone, predicted so in the dry run (review of f3c11b2d)
+{
+  const item = F('FRAME', 'Plain item', 'I92:1;m;s;i', { fills: [] });
+  const menu = F('INSTANCE', 'Context menu', 'I92:1;m', { comp: comp('cx92', 'Context menu'), componentProperties: {}, children: [F('SLOT', 'Actions slot', 'I92:1;m;s', { children: [item] })] });
+  const glyph = F('FRAME', 'Glyph', 'I92:1;c;g', { fills: solid(1), base: { fills: solid(0) } });
+  const chip = F('INSTANCE', 'Chip', 'I92:1;c', { comp: comp('ch92', 'Chip'), componentProperties: {}, children: [glyph], overrides: [{ id: 'I92:1;c;g', overriddenFields: ['fills'] }] });
+  const side = F('INSTANCE', 'Sidebar', '92:1', { comp: comp('sb92', 'Sidebar'), componentProperties: {}, children: [chip, menu], overrides: [{ id: 'I92:1;c;g', overriddenFields: ['fills'] }], dropsOnReset: ['I92:1;m;s;i'] });
+  const screen = F('FRAME', 'Account menu', '92:0', { fills: [], strokes: [], children: [side] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const d = await R.repairScreen(screen, {});
+  ok('a change two lists hold, one never reset: predicted set alone, never counted reached by the other\'s reset', d.dry && d.alonePredicted === 1, JSON.stringify({ ...d, reverts: undefined, judged: undefined }).slice(0, 300));
+}
 // a card whose width's variable the screen unbound (its own) and whose padding's was rebound by hand (a change): the
 // write reverts the padding alone and keeps the width unbound (whole-branch review, walk #6)
 {

@@ -340,9 +340,12 @@ async function repairScreen(screen, opts) {
   const pre = (a, b) => a.length <= b.length && a.every((k, i) => b[i] === k);
   const Rp = [...R].map(pathOf);
   // (a change no list holds, a swap by hand, is reached by its owner's reset, as before)
-  const reached = (e) => { const ls = listers.get(e.id + "|" + e.field) || []; if (!ls.length) return R.has(e.owner); return ls.some((L) => { const lp = pathOf(L), ep = pathOf(e.id); return R.has(L) || Rp.some((rp) => pre(rp, lp) || (templates.has(L) && pre(lp, rp) && pre(rp, ep))); }); };
+  // (every list holding it reset, each by an instance in the set at or above its lister, never across a slot, as the
+  // judge's lister rule climbs)
+  const noSlot = (fromId, toPath) => { for (let x = byId.get(fromId); x && pathOf(x.id).length > toPath.length; x = x.parent) if (x.type === "SLOT") return false; return true; };
+  const reached = (e) => { const ls = listers.get(e.id + "|" + e.field) || []; if (!ls.length) return R.has(e.owner); return ls.every((L) => { const lp = pathOf(L), ep = pathOf(e.id); return R.has(L) || Rp.some((rp) => (pre(rp, lp) && noSlot(L, rp)) || (templates.has(L) && pre(lp, rp) && pre(rp, ep) && noSlot(e.id, rp))); }); };
   const outside = (e) => !!e.owner && !reached(e);
-  const listedOutside = (e) => (listers.get(e.id + "|" + e.field) || []).some((id) => !R.has(id));
+  const listedOutside = (e) => (listers.get(e.id + "|" + e.field) || []).length > 0 && !reached(e);
   const holders = new Set(want.filter((w) => w.placed && !R.has(w.id)).map((w) => w.id));
   const judged = plan.entries.filter((e) => e.cls === "judged" && e.field !== "componentProperties");
   const listed = judged.filter((e) => e.field !== "mainComponent");

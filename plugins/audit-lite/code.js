@@ -5560,12 +5560,11 @@ async function judgeScreen(screen, opts) {
             if (f === "mainComponent" || f === "componentProperties" || f === "boundVariables" || OVERRIDES.classOf(f, ownerNode === node, refs) !== "judged") continue;
             if (droppedAt(A, p, f) || droppedAt(B, p, f)) continue;
             const va = read(ta, f), vb = read(tb, f);
-            if (va !== undefined && vb !== undefined && JSON.stringify(va) !== JSON.stringify(vb)) { for (let x = inR; x; x = up(x)) { if (x !== inR && x.type === "SLOT") break; if (x.type === "INSTANCE" && R.has(x.id)) off.add(x.id); } break; }
+            if (va !== undefined && vb !== undefined && JSON.stringify(va) !== JSON.stringify(vb)) { /* every instance in the set from the lister up: any of them resets the lister's list */ for (let x = inR; x; x = up(x)) { if (x !== inR && x.type === "SLOT") break; if (x.type === "INSTANCE" && R.has(x.id)) off.add(x.id); } break; }
           }
         }
       }
       if (!off.size) break;
-      // (every instance in the set from the lister up: any of them resets the lister's list)
       if (round === 4) throw new Error("the reset set did not settle in four rebuilds: the screen is not judged");
       for (const id of off) R.delete(id);
       B = R.size ? await judged((w) => R.has(w.id)) : null;
