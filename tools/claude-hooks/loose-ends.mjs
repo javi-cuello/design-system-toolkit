@@ -310,7 +310,8 @@ const SCRATCH = re(VOCAB.state.scratchpad);
    tasks or agents runs. Each by its own key, so it blocks once a session: → [{ key, say }] */
 export function stateFindings(state, open, wrote) {
   const out = [];
-  const named = (names) => open.items.some((it) => names.some((n) => n && it.text.includes(n)));
+  const word = (n) => new RegExp(`(^|[^\\w-])${n.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\w-])`);
+  const named = (names) => open.items.some((it) => names.some((n) => n && word(n).test(it.text)));
   if (wrote) {
     for (const m of state.made || []) if (!named(m.names)) out.push({ key: `made|${m.kind}|${m.id}`, say: `a ${m.kind} this session made still exists and no Open: item names it: ${m.id}. Remove it, or name it under Open: with what blocks it` });
     for (const u of state.unlanded || []) if (!u.landing && !open.items.some((it) => LAND.test(it.text))) out.push({ key: `unlanded|${u.repo}|${u.sha}`, say: `this session's commits on ${u.branch || 'a detached HEAD'} in ${u.repo} (to ${u.sha.slice(0, 8)}) are not on origin/main and no land is queued or running: land them (bin/land), or name the land under Open: with what blocks it` });
@@ -324,7 +325,8 @@ export function stateFindings(state, open, wrote) {
    says `git branch x` makes no branch), split at && || ; | and newlines, a `cd <dir>` part moving the folder for those
    after it. */
 export function shellParts(command, cwd) {
-  const cmd = String(command || '').replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\1\b/g, '').replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const cmd = String(command || '').replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\1\b/g, '')
+    .replace(/'([^'\s$`]+)'|"([^"\s$`\\]+)"/g, (_, a, b) => a ?? b).replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
   let dir = cwd;
   const out = [];
   for (const p of cmd.split(/&&|\|\||[;|\n]/)) {
@@ -340,7 +342,8 @@ export function shellParts(command, cwd) {
 /* What one shell part makes that outlives it: { kind, dir, ... } or null. A worktree (git worktree add, its path and
    -b branch; bin/worktree, its path read from the result), a branch (checkout -b, switch -c, branch <name>), a stash
    (its description read from the result), a commit (its branch and sha read from the result). */
-export function makes({ dir, text }) {
+export function makes({ dir, text: raw }) {
+  const text = raw.replace(/\s+\d*>>?&?\s*\S+/g, '').trim();
   const wt = text.match(/(?:^|\/)(?:bin\/worktree|worktree\.mjs)\s+([^-\s]\S*)\s*$/);
   if (wt) return { kind: 'worktree-tool', dir };
   const g = text.match(/^(?:\w+=\S*\s+)*git\s+((?:-[Cc]\s+\S+\s+)*)(.*)$/);
@@ -374,7 +377,7 @@ const inside = (f, dirs) => dirs.some((d) => f === d || f.startsWith(d.endsWith(
    sha, landing }], temps: [path] }. Only the session's own calls are read; a worktree a harness made for it (a
    subagent's) is never its own. `repos`: the folders a commit, branch or worktree counts in (the toolkit and the
    registered projects, their worktrees inside them). No transcript: nothing. */
-export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir() } = {}) {
+export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(), session = path.basename(String(transcript || '')).replace(/\.jsonl$/, '') } = {}) {
   const none = { made: [], running: [], unlanded: [], temps: [] };
   if (!transcript || !fs.existsSync(transcript)) return none;
   const { transcriptLines, written } = await import('./stop-items.mjs');
@@ -395,13 +398,14 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
     }
     let rec;
     try { rec = JSON.parse(line); } catch { continue; /* a cut line: its record is lost to every reader */ }
+    if (rec.sessionId && session && rec.sessionId !== session) continue;
     for (const c of rec.message?.content || []) {
       if (c.type === 'tool_result' && pending.has(c.tool_use_id)) {
         const what = pending.get(c.tool_use_id), text = resultText(c);
         pending.delete(c.tool_use_id);
         for (const w of what) {
           // (an agent that ran in the foreground names its agentId too, with its report: only one launched async runs on)
-          if (w.kind === 'background') { const id = (text.match(/running in background with ID: ([\w-]+)/) || (/Async agent launched/.test(text) && text.match(/agentId: ([\w-]+)/)) || [])[1]; if (id) running.set(id, w); }
+          if (w.kind === 'background') { const id = ((w.type === 'task' ? text.match(/^Command running in background with ID: ([\w-]+)/) : /^Async agent launched/.test(text) && text.match(/agentId: ([\w-]+)/)) || [])[1]; if (id) running.set(id, w); }
           if (w.kind === 'worktree-tool') { const p = (text.match(/^\/\S+$/m) || [])[0]; if (p) worktrees.set(p, { path: p, branch: `worktree-${path.basename(p)}` }); }
           if (w.kind === 'stash') { const d = (text.match(/Saved working directory and index state (.+)/) || [])[1]; if (d) stashes.push({ dir: w.dir, desc: d.trim() }); }
           if (w.kind === 'commit') { const m = text.match(/^\[(.+?) ([0-9a-f]{7,40})\]/m); if (m) commits.push({ dir: w.dir, branch: m[1].replace(/^detached HEAD$/, '').replace(/ \(root-commit\)$/, ''), sha: m[2] }); }
@@ -428,7 +432,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       if (wait.length && c.id) pending.set(c.id, wait);
     }
   }
-  const git = (dir, args) => { try { return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
+  const git = (dir, args) => { try { return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
   const made = [];
   const held = new Set();
   for (const w of worktrees.values()) {
@@ -457,11 +461,18 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
   // the last commit on each branch this session committed to: the ones before it are its ancestors, or were amended away
   const unlanded = [];
   const tips = new Map();
-  for (const c of commits) { const repo = repoOf(c.dir); if (repo) tips.set(`${repo}|${c.branch}`, { ...c, repo }); }
+  for (const c of commits) {
+    const dir = fs.existsSync(c.dir) ? c.dir : repos.find((r) => inside(c.dir, [r]));
+    const repo = dir && repoOf(dir);
+    if (repo) tips.set(`${repo}|${c.branch}`, { ...c, dir, repo });
+  }
   if (tips.size) {
     const { merged } = await import('../toolkit-check/leftovers.mjs');
     const { queued } = await import('../shared/land.mjs');
     for (const t of tips.values()) {
+      // (the branch as it stands, rebased or added to since; a commit on no branch by its own sha)
+      const ref = t.branch && git(t.dir, ['rev-parse', '--verify', '-q', `refs/heads/${t.branch}`]);
+      if (ref) t.sha = ref;
       if (git(t.dir, ['rev-parse', '--verify', '-q', 'origin/main']) === null || git(t.dir, ['cat-file', '-e', `${t.sha}^{commit}`]) === null) continue;
       if (merged(t.dir, t.sha, 'origin/main')) continue;
       // (a commit no local branch holds any more was dropped on purpose, not left)

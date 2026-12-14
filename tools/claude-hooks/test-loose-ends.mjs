@@ -474,3 +474,56 @@ test('sessionState reads what this session made from its own calls, and checks i
     assert.equal(none.made.length + none.running.length + none.temps.length + none.unlanded.length, 0, 'no transcript: nothing');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+/* ── the LE3 state review's points ──────────────────────────────────────────────────────────────────────────────── */
+
+test('bin/worktree as it is called (2>&1 | tail -1), and a quoted cd or -C, are read', () => {
+  assert.equal(makes({ dir: '/r', text: 'bin/worktree le3b 2>&1' }).kind, 'worktree-tool');
+  assert.deepEqual(shellParts('cd "/x" && git -C \'wt\' branch feat', '/'), [{ dir: '/x', text: 'git -C wt branch feat' }]);
+  assert.deepEqual(makes(shellParts('cd "/x" && git -C \'wt\' branch feat', '/')[0]), { kind: 'branch', dir: '/x/wt', name: 'feat' });
+});
+
+test('an Open: item names a thing as a word, and "landing page" is no land', () => {
+  const short = { kind: 'worktree', id: '/r/.claude/worktrees/ui', names: ['ui', 'worktree-ui'] };
+  assert.deepEqual(skeys('Done.\nOpen: the build, waits on your decision', { made: [short] }), ['made|worktree'], '"build" holds "ui", not as a word');
+  assert.deepEqual(skeys('Done.\nOpen: worktree ui, waits on your decision', { made: [short] }), []);
+  const u = { repo: '/r', branch: 'b', sha: 'abcdef1234', landing: false };
+  assert.deepEqual(skeys('Done.\nOpen: the landing page copy, waits on your decision', { unlanded: [u] }), ['unlanded|/r']);
+});
+
+test('a foreground agent quoting a launch line, and another session\'s records, start nothing running', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'loose-fg-')));
+  try {
+    const t = path.join(dir, 'me.jsonl');
+    const rec = (r) => JSON.stringify(r);
+    fs.writeFileSync(t, [
+      rec({ type: 'assistant', sessionId: 'me', message: { content: [{ type: 'tool_use', id: 'f1', name: 'Agent', input: { description: 'review' } }] } }),
+      rec({ type: 'user', sessionId: 'me', message: { content: [{ type: 'tool_result', tool_use_id: 'f1', content: 'The report quotes: Command running in background with ID: bquoted.\nagentId: afg' }] } }),
+      rec({ type: 'assistant', sessionId: 'other', message: { content: [{ type: 'tool_use', id: 'o1', name: 'Bash', input: { command: 'sleep 9', run_in_background: true } }] } }),
+      rec({ type: 'user', sessionId: 'other', message: { content: [{ type: 'tool_result', tool_use_id: 'o1', content: 'Command running in background with ID: bother.' }] } }),
+    ].join('\n') + '\n');
+    assert.deepEqual((await sessionState(t, { repos: [] })).running, []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a branch committed to, then rebased, is read as it stands', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'loose-rebase-')));
+  try {
+    const g = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const origin = path.join(dir, 'origin.git'), repo = path.join(dir, 'repo');
+    g(dir, 'init', '-q', '--bare', '-b', 'main', origin);
+    g(dir, 'init', '-q', '-b', 'main', repo);
+    fs.writeFileSync(path.join(repo, 'a'), 'a\n'); g(repo, 'add', 'a'); g(repo, 'commit', '-qm', 'one');
+    g(repo, 'remote', 'add', 'origin', origin); g(repo, 'push', '-q', '-u', 'origin', 'main');
+    fs.writeFileSync(path.join(repo, 'b'), 'b\n'); g(repo, 'add', 'b');
+    const out = g(repo, 'commit', '-m', 'two');
+    g(repo, 'commit', '-q', '--amend', '-m', 'two, amended');
+    const t = path.join(dir, 't.jsonl');
+    fs.writeFileSync(t, [
+      { type: 'assistant', cwd: repo, message: { content: [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'git commit -m two' } }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'c1', content: out }] } },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const st = await sessionState(t, { repos: [repo] });
+    assert.deepEqual(st.unlanded.map((u) => u.sha), [g(repo, 'rev-parse', 'main').trim()], 'the amended commit, the recorded one on no branch');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

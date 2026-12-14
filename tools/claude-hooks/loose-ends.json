@@ -104,7 +104,7 @@
     "tmp": ["/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/"],
     "scratchpad": "/claude-\\d+/[^/]+/[^/]+/scratchpad(/|$)",
     "keep": "~/Projects/temp/",
-    "land": "\\b(land(?:s|ed|ing)?|bin/land|push(?:es|ed|ing)?)\\b"
+    "land": "\\b(land(?:s|ed)?|bin/land|push(?:es|ed)?)\\b(?!\\s+page)"
   },
   "waiver": {
     "kind": "waiver",
