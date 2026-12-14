@@ -1,5 +1,7 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
+**Walked: 2026-12-14 for 2.65.0** — A157 added and executed: `node tests/test-audit.mjs` 208 of 208; 207 of 208 on 2.64.36, which returned no scoped measures.
+
 **Walked: 2026-12-14 for 2.64.36** — A156 added and executed: `node tests/test-audit.mjs` 206 of 206; 204 of 206 on 2.64.35, whose scan never returned.
 
 **Walked: 2026-12-14 for 2.64.35** — a shape drawn wholly in tokens is not drawn by hand: the probes' new assertion failing first on the previous walk; `node tests/test-probes.mjs` passes 71 of 71.
@@ -2160,3 +2162,9 @@ Fixture: the library slice run through its live body with a stand-in `figma` who
 Assert: the scan returns, and `settings` names "library Foundations, collection Semantic: 2 of 2 colour variables did not import within 4 s".
 Negative: without the 4 s hold the scan never returns (report bc4aa1cc: five imports past 120 s, the scan timed out at 60 s and 280 s).
 Runs: node tests/test-audit.mjs — "a library import that never settles is skipped, and the scan returns"; control: on 2.64.35 it times out and both assertions fail.
+
+## A157 · A scoped run measures the sets it walked, labelled, and leaves the library's measures alone — WALKED 2026-12-14
+Fixture: the library slice scanned with TARGETS `Chip` and `Progress bar`.
+Assert: `measures` is null and `scopeMeasures` holds the counts over the two sets, `scope` "2 of 8 component sets: Chip, Progress bar", coverage 100, no file-level counts; a full run returns no `scopeMeasures`.
+Negative: a scoped run that returned nothing left a one-component audit with no Coverage line (report d2f987af); one that filled `measures` would be taken for the library's by every reader that tests it.
+Runs: node tests/test-audit.mjs — "a scoped run measures its own sets apart, labelled with its scope"; control: on 2.64.36 it fails.

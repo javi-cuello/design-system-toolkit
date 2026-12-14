@@ -161,7 +161,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // dashboard audits everything by naming all 64 sets explicitly, which the
   // empty-list test read as a partial scan, so a completed full audit wrote no
   // measures at all and the page stayed on "Nothing measured yet" forever.
-  let skipped=0;
+  let skipped=0; const walked=[];
   const def=(v,d)=>v===undefined||v===null?d:v;
   // Slot parts (figma-standard rule 25): a public component every use of which
   // sits inside other components on its own page, in a slot or directly, like
@@ -1407,7 +1407,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           if(hs.length){ const h=hs.sort((a,b)=>a-b)[Math.floor(hs.length/2)]; (sizeSeen[o]=sizeSeen[o]||[]).push({set:set.name,h}); } }
       }
       const seen={}; const uniq=F.filter(f=>seen[f.text]?false:(seen[f.text]=1));
-      M.sets++; M.variants+=vs.length;
+      M.sets++; M.variants+=vs.length; walked.push(set.name);
       if((set.description||"").trim()) M.described++;
       // The token checks for a value that could have carried a variable and
       // did not — the same events coverage counts. Matched by key, not by the
@@ -1458,15 +1458,20 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         z.candidates.push({sev:"review",rule:"annotations",key:"annotations|copied|"+h.toString(36),
           text:'The Dev Mode note "'+quote+'" on '+on+(paths.length>1?" and "+(paths.length-1)+" other layer"+(paths.length===2?"":"s"):"")+" is also on "+others.join(", ")+", so a developer reading one component is handed another's spec",
           advice:"Keep the note on the component it describes and rewrite or remove it here, or record why "+(others.length===1?"both components share":"these components share")+" it."}); } } }
-  let measures=null;
+  const counted={
+    sets:M.sets, variants:M.variants, described:M.described, nodes:M.nodes,
+    groups:M.groups, hidden:M.hidden, bound:M.bound, unbound:M.unbound,
+    autoNamed:M.autoNamed, layers:M.layers, named:M.layers-M.autoNamed, frames:M.frames, staticFrames:M.staticFrames, framesAuto:M.frames-M.staticFrames,
+    guidable:M.guidable, guided:M.guided, contrastTotal:M.contrastTotal, contrastPass:M.contrastPass,
+    coverage: (M.bound+M.unbound) ? Math.round(M.bound/(M.bound+M.unbound)*1000)/10 : null };
+  let measures=null, scopeMeasures=null;
+  // A scoped run still owes the report its Coverage line (report d2f987af): the same counts over the sets it walked,
+  // apart from `measures` and labelled with the scope, so nothing takes them for the library's.
+  if(skipped>0) scopeMeasures={scope:walked.length+" of "+(walked.length+skipped)+" component sets: "+walked.join(", "), ...counted};
   if(skipped===0){
     const colls=file.collections;
     measures={
-      sets:M.sets, variants:M.variants, described:M.described, nodes:M.nodes,
-      groups:M.groups, hidden:M.hidden, bound:M.bound, unbound:M.unbound,
-      autoNamed:M.autoNamed, layers:M.layers, named:M.layers-M.autoNamed, frames:M.frames, staticFrames:M.staticFrames, framesAuto:M.frames-M.staticFrames,
-      guidable:M.guidable, guided:M.guided, contrastTotal:M.contrastTotal, contrastPass:M.contrastPass,
-      coverage: (M.bound+M.unbound) ? Math.round(M.bound/(M.bound+M.unbound)*1000)/10 : null,
+      ...counted,
       collections:colls.length, variables:file.variables,
       modes:colls.map(c=>c.modes.map(m=>m.name).join("/")).join(" \u00b7 "),
       pages:file.pages,
@@ -1481,7 +1486,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   for(const x of unfound) settingsNotes.push("pageSurfaces: "+x+" is no colour variable this file can read, so nothing is measured over it");
   if(!Object.keys(KB).length) settingsNotes.push("KBLOCKS not given: the knowledge base's component pages did not reach the scan, so form-control borders and the Accessibility section were not checked");
   if(A11Y_UNDETERMINED.length) settingsNotes.push((named.length?"pageSurfaces not found":"pageSurfaces unset")+": "+A11Y_UNDETERMINED.reduce((a,x)=>a+x.layers,0)+" layers in "+A11Y_UNDETERMINED.length+" component"+(A11Y_UNDETERMINED.length===1?"":"s")+" draw on no surface of their own, so their contrast over the page is undetermined (e.g. "+A11Y_UNDETERMINED.slice(0,3).map(x=>x.set).join(", ")+")");
-  return {audited:out, measures:measures, ran:ran, ...(settingsNotes.length?{settings:settingsNotes}:{}), at:new Date().toISOString()};
+  return {audited:out, measures:measures, ...(scopeMeasures?{scopeMeasures}:{}), ran:ran, ...(settingsNotes.length?{settings:settingsNotes}:{}), at:new Date().toISOString()};
 }
 if (typeof figma === "undefined") return checkFacts;
 

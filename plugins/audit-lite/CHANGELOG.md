@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.108] - 2026-12-14
+### Changed
+- Carries figma-components-audit 2.65.0: a scoped scan also returns `scopeMeasures`; the plugin's report reads `measures` as before, so what it shows is unchanged.
+
 ## [0.25.107] - 2026-12-14
 ### Fixed
 - Carries figma-components-audit 2.64.36: a linked library whose colours do not import within 4 s is skipped and named, and the scan returns.

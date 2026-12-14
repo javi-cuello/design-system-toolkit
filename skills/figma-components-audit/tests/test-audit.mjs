@@ -62,6 +62,11 @@ expect("without a state axis or a recorded scale, the state and order checks are
 r = await run(fresh(), { targets: ["Chip", "Progress bar"] });
 expect("a scoped run audits the named sets only", r.audited.map((e) => e.set), ["Chip", "Progress bar"]);
 expect("and returns no measures, because a partial count is not a library measure", r.measures, null);
+// report d2f987af: a one-component audit still owes its Coverage line, so the scoped sets are measured apart, labelled
+expect("a scoped run measures its own sets apart, labelled with its scope",
+  r.scopeMeasures && [r.scopeMeasures.scope, r.scopeMeasures.sets, r.scopeMeasures.coverage, "collections" in r.scopeMeasures],
+  ["2 of 8 component sets: Chip, Progress bar", 2, 100, false]);
+expect("a full run carries no scoped measures", (await run(fresh())).scopeMeasures, undefined);
 r = await run(fresh(), { targets: ["No such set"] });
 expect("a scope naming nothing that exists audits nothing", r.audited, []);
 
