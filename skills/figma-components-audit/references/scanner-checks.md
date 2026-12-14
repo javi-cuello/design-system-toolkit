@@ -543,6 +543,8 @@ A paint toggled off in the panel stays in the array with its own `visible: false
 
 **Walked, three directions**. It is silent across 55 real components, whose type census holds no `GROUP`. It fires on a probe holding one. It ignores a probe whose only container is a `BOOLEAN_OPERATION`.
 
+**The set frame has auto layout too** (`structure|no-autolayout|set`, a review). The variant walk reads each variant's frames, never the component set that holds them. A set of two or more variants with `layoutMode` `NONE` keeps them where they were dropped. One library had a single such set among 137, which no row named (report 92643de8). The advice is a grid, one variant axis per dimension, or wrap. A grid placement can reorder the variant options, so they are compared before and after. A stored snapshot keeps no set layout, so the stored run neither raises nor closes it.
+
 ## 3.10c Unused component properties
 
 A property no layer references. Walked against a real 54-variant set, it correctly returned `[]`.

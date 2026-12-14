@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.109] - 2026-12-14
+### Added
+- Carries figma-components-audit 2.66.0: a component set frame with no auto layout is raised as a review.
+
 ## [0.25.108] - 2026-12-14
 ### Changed
 - Carries figma-components-audit 2.65.0: a scoped scan also returns `scopeMeasures`; the plugin's report reads `measures` as before, so what it shows is unchanged.

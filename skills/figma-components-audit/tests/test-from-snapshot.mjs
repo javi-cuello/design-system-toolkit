@@ -95,7 +95,8 @@ expect("a page with no stored component is still listed, in order", F.facts.page
   expect("emphasis marks go, a word's own underscores and a bare asterisk stay", [plainNote("_em_ and *em*"), plainNote("snake_case_name"), plainNote("2 * 3 * 4")], ["em and em", "snake_case_name", "2 * 3 * 4"]); }
 
 // Set-level notes are not stored: the two checks that read them are unseen, so neither is raised from the store
-expect("the families that read a set's own notes are unseen", ["accessibility|name", "annotations|copied"].every((k) => UNSEEN.includes(k)), true);
+expect("the set frame's own layout is unseen, so the store never closes its no-autolayout row", UNSEEN.includes("structure|no-autolayout|set"), true);
+expect("the families that read a set's own notes are unseen",["accessibility|name", "annotations|copied"].every((k) => UNSEEN.includes(k)), true);
 { const fx = fresh(); fx.specs = fx.specs.filter((s) => s.name !== "_Label");
   expect("an icon button named only on its set reads as unnamed from the store, so the stored run raises no accessibility|name", keys(await stored(fx)).filter((k) => k.includes("accessibility|name")), []); }
 

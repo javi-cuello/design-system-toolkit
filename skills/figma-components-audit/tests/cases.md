@@ -1,5 +1,7 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
+**Walked: 2026-12-14 for 2.66.0** — A158 added and executed: `node tests/test-audit.mjs` 209 of 209 (208 of 209 on 2.65.0), `test-from-snapshot.mjs` 32 of 32.
+
 **Walked: 2026-12-14 for 2.65.0** — A157 added and executed: `node tests/test-audit.mjs` 208 of 208; 207 of 208 on 2.64.36, which returned no scoped measures.
 
 **Walked: 2026-12-14 for 2.64.36** — A156 added and executed: `node tests/test-audit.mjs` 206 of 206; 204 of 206 on 2.64.35, whose scan never returned.
@@ -2168,3 +2170,9 @@ Fixture: the library slice scanned with TARGETS `Chip` and `Progress bar`.
 Assert: `measures` is null and `scopeMeasures` holds the counts over the two sets, `scope` "2 of 8 component sets: Chip, Progress bar", coverage 100, no file-level counts; a full run returns no `scopeMeasures`.
 Negative: a scoped run that returned nothing left a one-component audit with no Coverage line (report d2f987af); one that filled `measures` would be taken for the library's by every reader that tests it.
 Runs: node tests/test-audit.mjs — "a scoped run measures its own sets apart, labelled with its scope"; control: on 2.64.36 it fails.
+
+## A158 · A component set frame with no auto layout is raised — WALKED 2026-12-14
+Fixture: the library slice with `Button - CTA`'s set frame at layoutMode NONE, `Menu button`'s at GRID, and `Chip` at NONE cut to one variant.
+Assert: only `Button - CTA` gets `structure|no-autolayout|set`, a review whose advice is a grid (an axis per dimension) or wrap; the stored run lists the key as unseen.
+Negative: before, the variant walk never read the set frame, so the one such set of 137 in a library was named by no row (report 92643de8).
+Runs: node tests/test-audit.mjs — "a component set frame with no auto layout is raised, suggesting a grid or wrap; a grid set and a one-variant set are not"; control: on 2.65.0 it fails.

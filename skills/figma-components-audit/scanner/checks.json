@@ -215,7 +215,7 @@
      "who": "scanner",
      "text": "A frame holding layers uses auto layout: without it an agent gets absolute positions it can only copy",
      "status": "scanner",
-     "note": "audit.js structure|no-autolayout (figma-standard rule 33); an overlay or illustration may be absolute by design, so it is a question."
+     "note": "audit.js structure|no-autolayout (figma-standard rule 33), on each variant's frames and on the component set frame itself; an overlay or illustration may be absolute by design, so it is a question."
     },
     {
      "tier": "warning",

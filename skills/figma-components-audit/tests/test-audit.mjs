@@ -1161,6 +1161,18 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("and does not claim the family, so it closes no row", r.ran.includes("annotations"), false);
 }
 
+// ---- A component set frame without auto layout (report 92643de8) -----------------
+{
+  fx = fresh();
+  find(fx, "Button - CTA").layoutMode = "NONE";
+  find(fx, "Menu button").layoutMode = "GRID";
+  find(fx, "Chip").layoutMode = "NONE"; find(fx, "Chip").children.splice(1); // one variant: nothing to arrange
+  r = await run(fx);
+  expect("a component set frame with no auto layout is raised, suggesting a grid or wrap; a grid set and a one-variant set are not",
+    keyed(r, null, /^structure\|no-autolayout\|set$/),
+    ["Button - CTA | review structure | The component set has no auto layout, so its variants sit where they were placed by hand and a new variant lands wherever it is dropped"]);
+}
+
 // ---- The live body, through a stand-in `figma` (report bc4aa1cc) -------------
 // An import that never settles (figma-fact:import-variable-hangs-without-library) is held to a time: the scan
 // returns, and the library it skipped is named in `settings`. The body's setTimeout is handed in firing at once,

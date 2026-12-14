@@ -55,6 +55,7 @@ export const UNSEEN = [
   // (a spec's own `notes`) lifts both; until then neither is raised or closed from it.
   'accessibility|name',
   'annotations|copied',
+  'structure|no-autolayout|set', // the set frame's own layout is not stored, so a live row on it is never closed from the store
 ];
 
 const SEP = '\u0000';
