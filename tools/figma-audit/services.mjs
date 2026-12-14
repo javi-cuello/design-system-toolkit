@@ -21,7 +21,7 @@ const SERVER = fileURLToPath(new URL('./server.mjs', import.meta.url));
 /* A process's working folder, for a path it was given relative to it: /proc on Linux, lsof elsewhere; null when
    neither can say. */
 export function cwdOf(pid) {
-  try { return fs.readlinkSync(`/proc/${pid}/cwd`); } catch {}
+  try { return fs.readlinkSync(`/proc/${pid}/cwd`); } catch { /* no /proc (macOS): lsof below */ }
   try { const m = execFileSync('lsof', ['-a', '-b', '-w', '-p', String(pid), '-d', 'cwd', '-Fn'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).match(/^n(.+)$/m); return m ? m[1] : null; } catch { return null; }
 }
 

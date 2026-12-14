@@ -850,7 +850,7 @@ async function writeData(obj, lib) {
     await rename(tmp, file);
   } catch (e) {
     // Never leave the scratch file behind to be served or globbed as a record.
-    try { await rm(tmp, { force: true }); } catch {}
+    try { await rm(tmp, { force: true }); } catch { /* the write's own error, rethrown below, is the one to report */ }
     throw e;
   }
 }
@@ -950,7 +950,7 @@ async function writeContext(next, file = CONTEXT) {
     await writeFile(tmp, next, "utf8");
     await rename(tmp, file);
   } catch (e) {
-    try { await rm(tmp, { force: true }); } catch {}
+    try { await rm(tmp, { force: true }); } catch { /* the write's own error, rethrown below, is the one to report */ }
     throw e;
   }
 }

@@ -159,7 +159,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const common = execFileSync('git', ['-C', HERE, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     const main = join(dirname(common), 'tools', 'figma-audit');
     if (basename(common) === '.git' && existsSync(join(main, 'server.mjs'))) SERVED = main;
-  } catch {}
+  } catch { /* no git here: this folder's own files are the served ones */ }
   // the same files the dashboards restart on (bound.mjs): what server.mjs loads by a built path is bound too
   const { importClosure } = await import('../shared/import-closure.mjs');
   const { boundBy } = await import('./bound.mjs');

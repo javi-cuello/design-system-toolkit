@@ -93,7 +93,7 @@ const forksOf = (label) => forks.filter((f) => f[0] === label);
 
 const ask = (method, p, { host = `127.0.0.1:${front}`, origin, site, mode } = {}) => new Promise((ok2, fail) => {
   const req = http.request({ host: '127.0.0.1', port: front, method, path: p, headers: { host, ...(origin && { origin }), ...(site && { 'sec-fetch-site': site }), ...(mode && { 'sec-fetch-mode': mode }) } }, (res) => {
-    let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(t); } catch {} ok2({ code: res.statusCode, j, t, headers: res.headers }); });
+    let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(t); } catch { /* not JSON: j stays null, the body is in t */ } ok2({ code: res.statusCode, j, t, headers: res.headers }); });
   });
   req.on('error', fail); req.end();
 });
