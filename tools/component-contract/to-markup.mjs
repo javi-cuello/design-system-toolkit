@@ -121,7 +121,9 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     // (one that sets no layer, a prop the design declares and binds to nothing, is carried on the element as an attribute,
     // `carried`, so what it is given is in the code though it draws nothing, as in the design: S2 F45, a slider's value
     // indicator given its Label text)
-    else if (p.type === 'string') { const t = (c.anatomy[(p.sets || [])[0]] || {}).content; out.push({ ...base, type: 'string', default: p.default ?? (typeof t === 'string' && !/^\{.+\}$/.test(t) ? t : ''), ...(!(p.sets || []).length && { carried: true }) }); }
+    // (with no default of its own stated, it has none in code either: undefined, the caller's alone)
+    else if (p.type === 'string' && !(p.sets || []).length) out.push({ ...base, type: 'string', default: p.default, carried: true });
+    else if (p.type === 'string') { const t = (c.anatomy[(p.sets || [])[0]] || {}).content; out.push({ ...base, type: 'string', default: p.default ?? (typeof t === 'string' && !/^\{.+\}$/.test(t) ? t : '') }); }
     else if (p.type === 'number') out.push({ ...base, type: 'number', default: Number.isFinite(Number(p.default)) ? Number(p.default) : 0 });
     else if (p.type === 'instance') out.push({ ...base, ...swapOf(c, p, library, lang, key) });
     // (`sample`: the design holds something in it, which the markup draws while the caller passes nothing)
@@ -1162,13 +1164,13 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   };
   // the root's hooks: each prop value an attribute (a boolean "true" or "false", as the sheet reads both defaults),
   // Disabled the control's own, a busy state the control's aria-disabled
-  // (and a string prop carried as an attribute, `carried`, only where it is given otherwise than its default (one at its
-  // default is unstated, as a reading holds it), and only on a custom element, whose attributes are its own (HTML, any
+  // (and a string prop carried as an attribute, `carried`, wherever it is given otherwise than its stated default (one at
+  // its default is unstated, as a reading holds it; with none stated, whenever a value is passed), and only on a custom element, whose attributes are its own (HTML, any
   // attribute of no namespace: https://html.spec.whatwg.org/multipage/custom-elements.html#autonomous-custom-element);
   // never as a data- attribute (a class-named element's, or a name HTML takes), which a reading takes for an axis's value)
-  const given = (x) => `${ref(x.name)} !== ${lang.str(x.default ?? '')}`;
+  const given = (x) => (x.default === undefined ? `${ref(x.name)} != null` : `${ref(x.name)} !== ${lang.str(x.default)}`);
   const hooks = [...props.filter((x) => x.attr).map((x) => [n.attr(x.key), x.type === 'boolean' ? { code: lang.php ? `${ref(x.name)} ? 'true' : 'false'` : `String(${x.name})` } : { code: ref(x.name) }]),
-    ...(n.element ? props.filter((x) => x.carried && !n.attr(x.key).startsWith('data-')).map((x) => [n.attr(x.key), lang.php ? { code: `(${given(x)} ? ${ref(x.name)} : '')`, filled: true } : { code: `${given(x)} ? ${ref(x.name)} : undefined` }]) : []), ...modeAttrs('root')];
+    ...(n.element ? props.filter((x) => x.carried && !n.attr(x.key).startsWith('data-')).map((x) => [n.attr(x.key), lang.php ? { code: ref(x.name), when: given(x) } : { code: `${given(x)} ? ${ref(x.name)} : undefined` }]) : []), ...modeAttrs('root')];
   const own = [];
   // busy, a submit button is a plain one, so the form it is in is not sent either
   if (control) own.push(['type', { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
@@ -1201,7 +1203,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
 /* ── React ───────────────────────────────────────────────────────────── */
 
 const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.type === 'boolean' ? 'boolean' : x.type === 'number' ? 'number' : x.type === 'node' ? 'ReactNode' : x.type === 'event' ? '() => void' : 'string');
-const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'value' ? null : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number.isFinite(Number(x.default)) ? Number(x.default) : 0) : str(x.default));
+const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'value' || (x.carried && x.default === undefined) ? null : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number.isFinite(Number(x.default)) ? Number(x.default) : 0) : str(x.default));
 
 /* A text's words one block per paragraph (rules.mjs PARAGRAPH_BREAK, the one splitter), as each language spells it:
    the words' expression split, each paragraph a span the sheet lays out as a block (data-paragraph). */
@@ -1481,7 +1483,7 @@ function merge(a = {}, b = {}) {
 const PHPVAR = /^[A-Za-z_]\w*$/;
 const snippetBase = (naming) => String(naming.prefix || '').replace(/-$/, '');
 const phpLit = (v) => (typeof v === 'boolean' || typeof v === 'number' ? String(v) : phpStr(v));
-const phpDefault = (x) => (x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number.isFinite(Number(x.default)) ? Number(x.default) : 0) : x.type === 'value' ? "''" : phpStr(x.default ?? ''));
+const phpDefault = (x) => (x.carried && x.default === undefined ? 'null' : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number.isFinite(Number(x.default)) ? Number(x.default) : 0) : x.type === 'value' ? "''" : phpStr(x.default ?? ''));
 // an attribute's literal as it stands where nothing in it can be read as markup or code, else through esc()
 const attrLit = (v) => (/^[A-Za-z0-9 _.:/-]*$/.test(v) ? v : `<?= esc(${phpStr(v)}, 'attr') ?>`);
 
@@ -1502,6 +1504,7 @@ function phpOf(item, depth, base) {
   const attr = ([k, v]) => (v.bool === true ? `<?= ${v.code} ? ' ${k}' : '' ?>`
     : v.bool ? `<?= ${v.code} ? ' ${k}="${v.bool}"' : '' ?>`
     : v.filled ? `<?= ${v.code} !== '' ? ' ${k}="' . esc(${v.code}, 'attr') . '"' : '' ?>`
+    : v.when ? `<?= ${v.when} ? ' ${k}="' . esc(${v.code}, 'attr') . '"' : '' ?>`
     : v.lit !== undefined ? ` ${k}="${attrLit(String(v.lit))}"` : ` ${k}="<?= esc(${v.code}, 'attr') ?>"`);
   const open = `<${item.tag}${item.attrs.map(attr).join('')}${item.spread ? `<?= ${item.spread} ?>` : ''}>`;
   if (item.tag === 'input') return `${pad}${open}`;

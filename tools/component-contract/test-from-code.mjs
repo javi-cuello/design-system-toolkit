@@ -1326,10 +1326,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
         && held.rings.join() === 'focusRing' && other.rings.join() === 'focusRing'; })());
   // (S2 F45, 2026-12-12: a tag whose focus ring is a placed component at `focusRing`: ringOf finds no instance, so the
   // outline the button draws was keyed `focusRing` and written over the instance the walk had read there, its radius lost)
-  ok('a ring read from an outline never overwrites a part the reading holds at its key: the placed ring instance stays, the outline keyed apart',
-    (() => { const d = { props, anatomy, variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'instance', parent: 'root', component: 'Focus ring', radius: 3 } } }] };
-      const got = placeRings({ root: {}, focusRing: { kind: 'instance', parent: 'root', component: 'Focus ring', radius: 3, order: 0 } }, [['root', { ...ring, parent: 'root' }]], d, { state: 'focus' });
-      return got.focusRing.kind === 'instance' && got.focusRing.radius === 3 && got.rings.join() === 'focusRingOutline' && got.focusRingOutline.kind === 'graphic'; })());
+  { const { UNKEYED_RING } = await import('./from-code.mjs');
+    ok('a ring read from an outline never overwrites a part the reading holds at its key: the placed ring instance stays, the outline keyed by nothing and said',
+      (() => { const d = { props, anatomy, variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'instance', parent: 'root', component: 'Focus ring', radius: 3 } } }] };
+        const got = placeRings({ root: {}, focusRing: { kind: 'instance', parent: 'root', component: 'Focus ring', radius: 3, order: 0 } }, [['root', { ...ring, parent: 'root' }]], d, { state: 'focus' });
+        return got.focusRing.kind === 'instance' && got.focusRing.radius === 3 && got.focusRing.order === 0 && !got.rings.length && Object.keys(got).length === 2
+          && got.unkeyed.length === 1 && got.unkeyed[0] === `root: ${UNKEYED_RING} (focusRing)`; })()); }
   // (S2 F10, 2026-12-10: Chrome paints a box's outline over its children in the flow and under those it positions or
   // stacks by z-index; the review's probe)
   ok('…placed where Chrome paints the outline: before the first part out of the flow, and in a box the code restacks (read first on top) under all, last',

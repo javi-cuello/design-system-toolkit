@@ -1029,14 +1029,15 @@ export function keepsRing(c, id, settings = undefined) {
    paints). Known limit: a box restacked by z-index but not first on top is read as plain. Tested by test-from-code.mjs. */
 export function placeRings(anatomy, ring, design, combo, settings = undefined, said = {}) {
   // (the render's props, each it leaves unset at its default: an unset prop never matches another value's variant)
-  const when = combo && design && design.props ? { ...variantDefaults(design), ...combo } : combo, rings = [];
+  const when = combo && design && design.props ? { ...variantDefaults(design), ...combo } : combo, rings = [], unkeyed = [];
   for (const [id, e, how = {}] of ring) {
     const own = said && Object.hasOwn(said, id) && said[id] && typeof said[id].key === 'string' && !(said[id].key in anatomy) ? said[id] : null;
     // (never over a part the reading already holds: ringKeyOf's own `focusRing` where the design's ring at that key is a
-    // placed component (ringOf finds no instance), which the walk read as one; the outline is a box's of its own, keyed
-    // apart, so neither is lost (S2 F45: a tag's focus ring instance read as the button's outline, its radius gone))
-    const picked = own || ringKeyOf(design, id, anatomy, when, settings), name = picked.name;
-    let key = picked.key; while (Object.hasOwn(anatomy, key)) key = `${key}Outline`;
+    // placed component (ringOf finds no instance), which the walk read as one. No part of the design keys the outline
+    // then, so it is not given one: said on the reading (`unkeyed`, UNKEYED_RING), which eval counts as a field not
+    // compared, never a key made up. S2 F45: a tag's focus ring instance read as the button's outline, its radius gone)
+    const { key, name } = own || ringKeyOf(design, id, anatomy, when, settings);
+    if (!own && Object.hasOwn(anatomy, key)) { unkeyed.push(`${id}: ${UNKEYED_RING} (${key})`); continue; }
     rings.push(key);
     const sibs = Object.values(anatomy).filter((y) => y.parent === id).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
     // (Chrome paints a box's outline over its children in the flow and under those it positions or stacks by z-index; a
@@ -1050,8 +1051,13 @@ export function placeRings(anatomy, ring, design, combo, settings = undefined, s
     anatomy[key] = { ...e, ...(name && { name }), order: place };
   }
   Object.defineProperty(anatomy, 'rings', { value: rings, configurable: true });
+  Object.defineProperty(anatomy, 'unkeyed', { value: unkeyed, configurable: true });
   return anatomy;
 }
+/* What a reading says of an outline the code draws where the design's ring part is one the reading already holds (a
+   placed ring component, which ringOf never takes for a ring): no key of the design's names it, so it is not compared,
+   and eval counts it among a reading's fields not compared (its notes, by this words). */
+export const UNKEYED_RING = 'an outline the code draws where the design keys its ring as a part the reading holds (a placed ring): no part of the design names it, not compared';
 
 /* Whether an outline a box draws is its own stroke (else, in a focused render, a focus ring layer): not one drawn by an
    ::after, nor on a box with a border of its own, nor clear (a placeholder drawing nothing); and at rest, or inside a
@@ -5288,14 +5294,13 @@ async function main() {
           // which of them name the glyph it draws: content, which the swap test below sets aside
           if (glyphOf.length) Object.defineProperty(x, 'glyphOf', { value: glyphOf });
         }
-        delete x.slug; delete x.attrs; delete x.innerDisabled; delete x.glyphs; delete x.layerGlyphs; delete x.texts; delete x.shown;
         // (a box computing no clip with nothing drawn past it, `openBox`, looks as a clip would; whether its clip is stopped
         // is said by the rule that wins its overflow: this component's own, written on the instance (css.mjs writes UNCLIPPED
         // as `visible`), stops its component's clip, `clipless` as one drawn past it is; a rule of the placed component's
         // own says nothing. Asked only where that component's root clips at the instance's props, readCleared's own test.
         // S2 F45: a list item whose clip a swipe row stops, read back as its component's clip)
         if (x.kind === 'instance' && x.openBox && !x.clipless && (((m) => (m ? atProps(m, x.with || {}).root || {} : {}))(mainOf(x.component, x.key))).overflow === 'hidden') { const sel = await authoredSelector(L.tab, styledAt(id), 'overflow', styles); if (instanceWrites('overflow', sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), styledAt(id), '[data-contract-id="root"]'))) x.clipless = true; }
-        delete x.openBox;
+        delete x.slug; delete x.attrs; delete x.innerDisabled; delete x.glyphs; delete x.layerGlyphs; delete x.texts; delete x.shown; delete x.openBox;
         // an instance's own styling is what this component writes on it: a field whose CSS wins from a rule of the placed
         // component's own (its sheet, a theme) is that component's drawing, whatever the design's root says, never an override
         if (x.kind === 'instance') for (const [f, css] of Object.entries(INSTANCE_CSS)) {
@@ -5555,6 +5560,7 @@ async function main() {
       { const saidRings = L.self && L.figmaOf ? (L.figmaOf(name) || {}).rings || {} : {};
         const alone = ring.length && (L.drawnFrom || figmaContract) ? placeRings(JSON.parse(JSON.stringify(anatomy)), ring, null, null, settings, saidRings) : null;
         placeRings(anatomy, ring, L.drawnFrom || figmaContract, figmaContract ? comboOf(asked, L.drawnFrom || figmaContract) : null, settings, saidRings);
+        for (const x of anatomy.unkeyed) if (!notes.includes(x)) notes.push(x);
         if (alone) A.add('design-ring-layer', ...changedPaths(alone, JSON.parse(JSON.stringify(anatomy))).map((p) => `anatomy.${p}`));
         if (ring.some(([id]) => Object.hasOwn(saidRings, id) && anatomy.rings.includes((saidRings[id] || {}).key))) declared.add('ring-keys'); }
       // a placed component not opened (its insides its own audit's) that draws one graphic, coloured by the colour the

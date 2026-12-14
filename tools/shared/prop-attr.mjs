@@ -18,6 +18,12 @@
 export const TAKEN = new Set(['role', 'align', 'valign', 'hidden', 'disabled', 'title', 'lang', 'width', 'height', 'border', 'bgcolor', 'size',
   'style', 'class', 'id', 'slot', 'dir', 'name', 'is', 'part', 'tabindex', 'inert', 'popover', 'draggable', 'translate', 'autofocus', 'nonce', 'accesskey', 'spellcheck', 'contenteditable', 'enterkeyhint', 'inputmode', 'autocapitalize', 'exportparts', 'itemprop']);
 
+// and every ARIA attribute (aria-*: https://w3c.github.io/aria/#state_prop_def), which a prop spelt so would set or
+// collide with (a component's own aria-label beside a prop Aria label). An event handler content attribute is `on` and
+// an event's name in one word (https://html.spec.whatwg.org/multipage/webappapis.html#event-handler-content-attributes):
+// a prop's words are hyphenated wherever its name has two (onClick is on-click), so only a one-word name could be one,
+// and `on` begins words that are none (one, online, only): such a name is said by no rule here, only by the list HTML keeps
+const OWNED = /^aria-./;
 // a name's words, hyphenated: camelCase split, then anything not a letter or digit one hyphen
 export const attrWords = (name) => String(name).replace(/([a-z0-9])([A-Z])/g, '$1-$2').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -27,5 +33,5 @@ export const attrWords = (name) => String(name).replace(/([a-z0-9])([A-Z])/g, '$
 export function propAttr(name, naming) {
   const w = attrWords(name);
   if (!naming) return w;
-  return naming.kind === 'element' && !TAKEN.has(w) ? w : `data-${w}`;
+  return naming.kind === 'element' && !TAKEN.has(w) && !OWNED.test(w) ? w : `data-${w}`;
 }

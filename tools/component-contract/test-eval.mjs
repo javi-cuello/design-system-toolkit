@@ -1412,6 +1412,13 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && isSame({ rows: [], combinations: 3, notCompared: [] }) && isSame({ rows: [], combinations: 3 }));
   ok('…and each is a mechanism entry, so finishes stays exact',
     mechanismEntries(nc).some((r) => r.mechanism === 'fields not compared') && mechanismEntries(none).some((r) => r.mechanism === 'no combination compared')); }
+// (S2 F45) an outline a code reading says no part of the design keys (from-code UNKEYED_RING, among its notes) is a field
+// not compared, beside roundTrip's: counted, so its component is never the same by leaving it out; other notes are not
+{ const { notComparedOf } = await import('./eval.mjs'), { UNKEYED_RING } = await import('./from-code.mjs');
+  const said = `root: ${UNKEYED_RING} (focusRing)`;
+  ok('a code reading\'s unkeyed outline is a field not compared, beside roundTrip\'s; another note is none',
+    JSON.stringify(notComparedOf({ notCompared: ['a'] }, { notes: [said, 'other'] })) === JSON.stringify({ notCompared: ['a', said] })
+    && JSON.stringify(notComparedOf({}, { notes: ['other'] })) === '{}' && JSON.stringify(notComparedOf({}, null)) === '{}' && !isSame({ rows: [], combinations: 1, ...notComparedOf({}, { notes: [said] }) })); }
 
 // combinations of five props or more left unread are predicted, never measured: the reading says how many (`unread`;
 // one taken before it said so, its self-check's words), and the leg holds them apart and counts them

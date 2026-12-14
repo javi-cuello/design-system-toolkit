@@ -14,6 +14,8 @@ ok('a Figma name and the contract key camelCased from it give the same words',
 ok('class naming: every prop a data- attribute', propAttr('Size', { kind: 'class' }) === 'data-size' && propAttr('tone', { kind: 'class', prefix: 'ds-' }) === 'data-tone');
 ok('element naming: the prop\'s own attribute, unless an HTML or ARIA attribute already has the name',
   propAttr('tone', { kind: 'element' }) === 'tone' && propAttr('Size', { kind: 'element' }) === 'data-size' && propAttr('role', { kind: 'element' }) === 'data-role' && TAKEN.has('disabled'));
+ok('element naming: an ARIA attribute\'s name, any of them, is a data- attribute, never the element\'s own ARIA (S2 F45)',
+  propAttr('Aria label', { kind: 'element' }) === 'data-aria-label' && propAttr('ariaCurrent', { kind: 'element' }) === 'data-aria-current' && propAttr('Area', { kind: 'element' }) === 'area');
 ok('no naming, markup written by hand: the words alone', propAttr('Show icon', null) === 'show-icon' && propAttr('Size') === 'size');
 // one owner: neither side spells the rule itself
 const toCode = read('../component-contract/to-code.mjs'), adapt = read('../parity/adapt.mjs');

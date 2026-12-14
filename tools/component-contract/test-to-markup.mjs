@@ -2017,13 +2017,15 @@ else {
 }
 
 // (S2 F45) a text prop the design declares and binds to no layer (a value indicator's Label text, its words a literal)
-// is carried on a custom element as its own attribute, only where it is given otherwise than its default, so what a
+// is carried on a custom element as its own attribute wherever it is given otherwise than its stated default (with none
+// stated, it has none in code: any value passed, the empty one too, is carried), so what a
 // holder gives it is in the code though it draws nothing, as in the design; a bound one stays its layer's words; never
 // as a data- attribute (class naming, or a name HTML takes), which a reading takes for an axis's value
 { const ind = { contract: 1, component: 'Ind', props: { labelText: { type: 'string', figma: 'Label text' }, note: { type: 'string', figma: 'Note', default: '50' }, title: { type: 'string', figma: 'Title', sets: ['words'] }, hidden: { type: 'string', figma: 'Hidden' } },
     anatomy: { root: { kind: 'container' }, words: { kind: 'text', parent: 'root', content: '{title}' } }, variants: [] };
   const w = toElement(ind, 'ind', { naming: ELEMENT, library: {} }), r = toReact(ind, 'ind', { naming: CLASS, library: {} }), k = toSnippet(ind, 'ind', { naming: KIRBY, library: {} });
   ok('a text prop bound to no layer is carried on a custom element as its own attribute where given otherwise than its default; none bound, none in class naming, none as data-',
-    /"label-text": labelText !== "" \? labelText : undefined/.test(w) && /[ "]note"?: note !== "50" \? note : undefined/.test(w) && /\$labelText !== '' \? \$labelText : ''/.test(k)
+    /"label-text": labelText != null \? labelText : undefined/.test(w) && /[ "]note"?: note !== "50" \? note : undefined/.test(w) && /<\?= \$labelText != null \? ' label-text="' \. esc\(\$labelText, 'attr'\)/.test(k)
+    && /\{ labelText, note = "50",/.test(w) && /\$labelText = \$labelText \?\? null;/.test(k)
     && !/"title":|"data-title"|"data-hidden"|"hidden": hidden/.test(w) && !/label-text|data-note/.test(r), [w, r, k].join('\n----\n')); }
 console.log(`${n} passed`);
