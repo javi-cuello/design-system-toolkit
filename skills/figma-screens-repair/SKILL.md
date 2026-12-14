@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.13.8** — history in CHANGELOG.md.
+**Version 1.13.9** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -36,6 +36,7 @@ Match the file's `fileKey` against its registry. Read its exempt pages and wheth
 3. **Write, only on that go.** Never write to a file without the go given for it. A write is held to the dry run the go was given on: `--approved <dry run result.json>`, whose plan each screen must still have. A restore that does not bring everything back stops the run.
    - **Dry run and write together**, only after the person's go for the file: `--go`, beside `--findings` and `--file`.
    - `--go` then audits the file again. It names any change the write introduced, and fails if there is one.
+   - Then compare every written screen with the version saved before the first write. This check stands outside the repair's own read back. `node tools/shared/screens-diff.mjs --file <fileKey> --versions` names that version, and `--version <id> --screen <id>…` lists each difference. Every row is a change the audit asked for, or a defect to report.
    - **One screen a call.** `--write --screen <id>` prints one screen's script. `--write --findings <json> --file <fileKey>` runs every screen through the file's service, its rows kept as they land. With no service of this checkout holding the file, `--file` starts one, as the draws do, and waits for the Desktop Bridge to find it.
 4. **Report.** Distinct reverts first, from the run's `distinct`. The same change on copied screens is one: its component, layer, field, the screen's value → the component's. Then how many instances each covers, then a table: screen · changes reverted · set alone · stale cleared · kept listed · not judged. Kept listed is what stays listed, stale or set alone, with its step by hand (`keptStep`); a dry run's `alonePredicted` is a prediction. Report each restore and why.
 
@@ -94,7 +95,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 ## Limits
 
 - Only overrides are repaired. A hand value with an exactly matching token is not rebound yet.
-- Live, the one rule's reset was probed on four screens of a copy; the whole write has run only on stand-in nodes.
+- Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.
 
 ## Files

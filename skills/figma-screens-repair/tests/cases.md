@@ -1,4 +1,6 @@
-# Eval cases — figma-screens-repair (v1.11.2)
+# Eval cases — figma-screens-repair (v1.13.9)
+
+**Walked: 2026-12-14 for 1.13.9** — the cases since 1.11.12 live in `tests/test-repair.mjs` beside each fix, each failing first on the code before it: names kept, a swap kept with what lies beneath it, an interrupted write restored, an absolute place held, layers found by a walk of the screen and the walk made again after a swap, a dropped layer passed over, a change listed after the dry run refusing the write; the suite 105 of 105.
 
 **Walked: 2026-12-14 for 1.11.12** — P16 split in two (another component left; one key carried across), each new assertion failing first on the previous repair; the suite 91 of 91.
 

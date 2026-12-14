@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.13.9 (2026-12-14): each listing judged by the reset of the instance that lists it; a place held for any absolute layer listed; a slot gone is a difference; the dead carry path removed; the write step names screens-diff.
 - 1.13.8 (2026-12-14): a write given the dry run's judgement leaves a screen where a change is listed that the dry run never saw; --go audits after with a fresh state; screens-diff compares component ids and lists every version.
 - 1.13.7 (2026-12-14): second review: the walk is made again after each swap and props write, so a restore that swaps back finds the layers it brings back; a place is also kept where the listing sits under a swap.
 - 1.13.6 (2026-12-14): review of 1.13.4–5: a layer a reset drops never blinds the walk; a place is kept only where a list holds layoutPositioning, set and read only while absolute, and set again last in a restore; a missing layer walks the screen once per step.

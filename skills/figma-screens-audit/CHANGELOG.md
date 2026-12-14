@@ -1,5 +1,6 @@
 # Changelog — figma-screens-audit
 
+- 0.9.17 (2026-12-14): each listing judged by the reset of the instance that lists it, or one above it in the reset set, never by its layer's outermost owner.
 - 0.9.16 (2026-12-14): the judge never puts back onto a clone whose reset dropped content (110 screens not judged live).
 - 0.9.15 (2026-12-14): a binding whose only moved keys are ones the screen may set on that node (a card's own width, its variable unbound) is the screen's, never a change: one rule (bindingOwn) for the audit and the repair.
 - 0.9.14 (2026-12-14): the judge takes out of its reset set any instance whose reset alone leaves a field otherwise than the full reset; both clones put back what the screen keeps.

@@ -460,6 +460,10 @@ async function judgeScreen(screen, opts) {
     // its own leaves a field otherwise than A does is taken out of R and set alone instead: met live on the copy
     // 2026-12-14, a menu item placed in a slot, reset without its menu, took an icon colour its component never gives)
     // (A puts back what the screen keeps, as B and the write do, so the two differ only in what is reset)
+    // (a listing is cleared by the reset of the instance whose list holds it, or of one above that in the set
+    // (figma-fact:remove-overrides-nested), never by its layer's outermost owner: a Button in the set inside a Card left
+    // out of it, for slot content, is reset alone, and what the Button lists is judged by that reset; up to a slot)
+    const rOwner = (n) => { for (let x = n; x; x = up(x)) { if (x !== n && x.type === "SLOT") return null; if (x.type === "INSTANCE" && R.has(x.id)) return x; } return null; };
     const A = await judged((w) => w.placed);
     let B = R.size ? await judged((w) => R.has(w.id)) : null;
     for (let round = 0; B && round < 3; round++) {
@@ -468,7 +472,7 @@ async function judgeScreen(screen, opts) {
         let ovs = []; try { ovs = o.overrides || []; } catch (e) { ovs = []; }
         for (const ov of ovs) {
           const node = ov.id === o.id ? o : sMap.get(ov.id); if (!node) continue;
-          const ownerNode = OVERRIDES.ownerOf(node, up, (x) => templates.has(x.id)), owner = ownerNode ? ownerNode.id : null; if (!owner || !R.has(owner)) continue;
+          const ownerNode = OVERRIDES.ownerOf(node, up, (x) => templates.has(x.id)), inR = rOwner(o), owner = inR ? inR.id : null; if (!ownerNode || !owner) continue;
           const p = S.path.get(node.id) || [], ta = A.C.at(p), tb = B.C.at(p); if (!ta || !tb) continue;
           let refs = null; try { refs = node.componentPropertyReferences || null; } catch (e) { refs = null; }
           for (const f of ov.overriddenFields || []) {
@@ -484,8 +488,9 @@ async function judgeScreen(screen, opts) {
       for (const id of off) R.delete(id);
       B = R.size ? await judged((w) => R.has(w.id)) : null;
     }
-    // (a field's judge: clone B where a placed instance in the reset set owns it, else clone A)
-    const judgeOf = (n) => { const o = ownerId(n); return o && R.has(o) && B ? B : A || B; };
+    // (a listing's judge, by the instance whose list holds it: clone B where that one or one above it is in the reset
+    // set, else clone A)
+    const judgeOf = (n) => (n && rOwner(n) && B ? B : A || B);
     // (first, each nested instance's component: none lists it; after the reset, with the props set back, another one is
     // a swap by hand, read all in one await. What the screen lists under such a swap has no twin to judge it by: the
     // swap is the change, and reverting it replaces all beneath, so those fields are `underSwap`, never unread)
@@ -506,7 +511,7 @@ async function judgeScreen(screen, opts) {
       for (const ov of ovs) {
         const node = ov.id === o.id ? o : sMap.get(ov.id);
         if (!node) continue;
-        const p = S.path.get(node.id) || pathOf(screen, node), J = judgeOf(node);
+        const p = S.path.get(node.id) || pathOf(screen, node), J = judgeOf(o);
         const twin = J.C.at(p);
         for (const f of ov.overriddenFields || []) {
           const key = node.id + "|" + f;

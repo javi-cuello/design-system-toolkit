@@ -130,10 +130,17 @@ async function snapshotOf(want, plan, byId, keptSwap = () => false, leftIds = ne
     const x = byId.get(w.id); if (!x || fields.some((q) => q.id === x.id && q.f === "name")) continue;
     const gone = swaps.some((sp) => sp.length < (w.p || []).length && sp.every((k, i) => w.p[i] === k)) || swaps.some((sp) => sp === w.p);
     fields.push({ id: x.id, name: x.name, f: "name", v: x.name, of: x.id + "|name", ...(gone && { swapOnly: true }) });
-    // (a layer placed absolute keeps its place: a reset takes its layoutPositioning back and its x and y with it, and
-    // setting ABSOLUTE back never returns them, figma-fact:reset-absolute-loses-place. After layoutPositioning, by order)
-    // (only where some list holds its layoutPositioning, the one a reset takes back: elsewhere a judged move is the clone's)
-    if (x.layoutPositioning === "ABSOLUTE" && [...plan.entries, ...(plan.underSwap || [])].some((e) => e.id === x.id && e.field === "layoutPositioning")) for (const f of ["x", "y"]) if (!fields.some((q) => q.id === x.id && q.f === f)) fields.push({ id: x.id, name: x.name, f, v: x[f], of: x.id + "|" + f, ...(gone && { swapOnly: true }) });
+  }
+  // (a layer placed absolute keeps its place, an instance or any other: a reset takes its layoutPositioning back and its
+  // x and y with it, and setting ABSOLUTE back never returns them, figma-fact:reset-absolute-loses-place. Only where some
+  // list holds its layoutPositioning, the one a reset takes back, judged, dropped or under a swap; after it, by order.
+  // Under a swap the write reverts, kept for a restore only; one the write takes back to the flow is never set, placeOff)
+  const positioned = [...plan.entries.map((e) => e.id), ...(plan.underSwap || []).map((u) => u.id), ...(plan.dropped || []).map((k) => k.slice(0, k.lastIndexOf("|")))];
+  const listedAt = new Set([...plan.entries, ...(plan.underSwap || [])].filter((e) => e.field === "layoutPositioning").map((e) => e.id).concat((plan.dropped || []).filter((k) => k.endsWith("|layoutPositioning")).map((k) => k.slice(0, k.lastIndexOf("|")))));
+  for (const id of new Set(positioned)) {
+    const x = byId.get(id); if (!x || !listedAt.has(id) || x.layoutPositioning !== "ABSOLUTE") continue;
+    const only = (plan.underSwap || []).some((u) => u.id === id) && !keptSwap(id);
+    for (const f of ["x", "y"]) if (!fields.some((q) => q.id === x.id && q.f === f)) fields.push({ id: x.id, name: x.name, f, v: x[f], of: x.id + "|" + f, ...(only && { swapOnly: true }) });
   }
   return { instances: [...want.map((w) => ({ id: w.id, main: w.main ? w.main.id : null, props: w.props })), ...under], fields, slotted: (want.slotted || []).map((w) => w.id) };
 }
@@ -209,11 +216,6 @@ const under = (a, b) => a.length < b.length && a.every((k, i) => b[i] === k);
 // with setBoundVariable; a nested swap by hand, swapped back to the clone's component unless the screen's slot content
 // lies inside it. `now` is the layer's value as it stands (the screen's in a dry run, after the resets in a write).
 // → { ops } or { why, step } where it cannot be set alone.
-// a layer and everything in it, as far as a copy must keep it: each layer's type, name, size, words and look
-function sigOf(n) {
-  const one = (x) => { const r = [x.type, x.name, Math.round(x.width || 0), Math.round(x.height || 0)]; for (const f of ["characters", "fills", "strokes", "effects", "opacity", "visible"]) { try { if (f in x) r.push(JSON.stringify(x[f])); } catch (e) { r.push("?"); } } return r.join("|"); };
-  return [n, ...(n.findAll ? n.findAll(() => true) : [])].map(one).join("\n");
-}
 function aloneOf(e, x, now, slotted, pathOf) {
   const name = (x && x.name) || e.id;
   const byHand = (what) => ({ why: name + "'s " + what + " cannot be set back alone, without a reset", step: HAND });
@@ -228,7 +230,7 @@ function aloneOf(e, x, now, slotted, pathOf) {
     // (carrying it across by a copy changes the screen, figma-fact:slot-content-clone-loses-instance-size, and a restore
     // cannot bring the original layers back: left)
     if (holds) return { why: name + (e.sameKey ? ", another import of the same component," : " is swapped by hand to another component and") + " holds content in a slot: swapping it back would drop that content", step: "copy the content, swap " + name + " back by hand, then paste the content into its slot", keepSwap: true };
-    return { ops: [{ id: x.id, swapTo: e.expectedId, ...(holds && { carrySlots: true }) }] };
+    return { ops: [{ id: x.id, swapTo: e.expectedId }] };
   }
   if (e.field === "boundVariables") {
     const a = now || {}, b = e.expected || {}, ops = [];
@@ -379,7 +381,7 @@ async function repairScreen(screen, opts) {
   const swapped = plan.entries.filter((e) => e.field === "mainComponent" && e.cls === "judged" && !leftSwaps.some((l) => l.e === e)).map((e) => e.id);
   const swapPaths = swapped.map((id) => paths.get(id)).filter(Boolean);
   const underSwap = (id) => { const p = paths.get(id); return !!p && swapPaths.some((sp) => under(sp, p)); };
-  const setAlone = [], swappedAlone = [], pasted = new Set(), carriedOn = new Set();
+  const setAlone = [], swappedAlone = [];
   const sized = new Set(), realAt = new Map(reals.map((e) => [e.id + "|" + e.field, e]));
   let error = null;
   // (a change set alone that fails is tagged: the screen is restored and left by hand, and the run goes on)
@@ -392,20 +394,7 @@ async function repairScreen(screen, opts) {
       if (o.swapTo) {
         // (figma-fact:swap-replaces-children; its props are set back as the judge sets them, and any that do not fit the component are left)
         const m = await figma.getNodeByIdAsync(o.swapTo); if (!m) throw new Error((x.name || e.id) + " mainComponent: the component to swap back to is not in the file");
-        // (the screen's slot content copied first, onto the screen's page, then put in the slot of the same name)
-        const slotted = new Set((want.slotted || []).map((w) => w.id));
-        const carry = o.carrySlots ? x.findAll((n) => n.type === "SLOT" && (n.children || []).some((c) => slotted.has(c.id))).map((sl) => ({ name: sl.name, kids: sl.children.map((c) => ({ copy: c.clone(), sig: sigOf(c) })) })) : [];
-        let pg = screen; while (pg && pg.type !== "PAGE") pg = pg.parent;
-        for (const c of carry) for (const k of c.kids) pg.appendChild(k.copy);
         x.swapComponent(m); fresh();
-        for (const c of carry) {
-          const sl = x.findOne((n) => n.type === "SLOT" && n.name === c.name);
-          if (!sl) { for (const k of c.kids) k.copy.remove(); throw new Error((x.name || e.id) + ": its slot " + c.name + " is not on the component swapped back to"); }
-          for (const d of [...sl.children]) d.remove();
-          for (const k of c.kids) { sl.appendChild(k.copy); if (sigOf(k.copy) !== k.sig) throw new Error((x.name || e.id) + ": the content put back in " + c.name + " differs from the screen's"); for (const n of [k.copy, ...(k.copy.findAll ? k.copy.findAll(() => true) : [])]) pasted.add(n.id); }
-          pasted.add(sl.id);
-        }
-        if (carry.length) carriedOn.add(x.id);
         const w = want.find((q) => q.id === x.id);
         try { await W.setPropsBack(x, w ? w.props : {}); } catch (err) { if (!/Unable to find a variant/.test(String(err && err.message))) throw err; } finally { fresh(); }
         swappedAlone.push(x);
@@ -465,12 +454,10 @@ async function repairScreen(screen, opts) {
       const x = await nodeOf(e.id);
       if (!x) { if (!underSwap(e.id)) differs.push(e.id + " is gone"); continue; }
       if (e.field === "mainComponent") { let m = null; try { m = await x.getMainComponentAsync(); } catch (err) { m = null; } if (!m || m.id !== e.expectedId) differs.push((x.name || e.id) + " mainComponent"); continue; }
-      // (an instance that carried the screen's slot content across its swap is sized by that content: as the screen held it)
-      const want2 = carriedOn.has(e.id) && (e.field === "width" || e.field === "height") ? e.now : e.expected;
-      if (JSON.stringify(W.read(x, e.field)) !== JSON.stringify(want2)) differs.push((x.name || e.id) + " " + e.field);
+      if (JSON.stringify(W.read(x, e.field)) !== JSON.stringify(e.expected)) differs.push((x.name || e.id) + " " + e.field);
     }
     // (every slot's children the same ids in the same order: a slot refilled with its defaults is a loss no field shows)
-    for (const q of slotKids) { if (underSwap(q.id)) continue; const n = await nodeOf(q.id); if (!n) continue; if ((n.children || []).map((c) => c.id).join(",") !== q.kids) differs.push((q.name || q.id) + ": its children changed"); }
+    for (const q of slotKids) { if (underSwap(q.id)) continue; const n = await nodeOf(q.id); if (!n) { differs.push((q.name || q.id) + ", a slot, is gone"); continue; } if ((n.children || []).map((c) => c.id).join(",") !== q.kids) differs.push((q.name || q.id) + ": its children changed"); }
     // (a size set alone: its sizing modes as they must be)
     for (const q of snap.fields.filter((q) => SIZING.includes(q.f) && sized.has(q.id))) { const r = realAt.get(q.id + "|" + q.f), x = await nodeOf(q.id); if (x && JSON.stringify(W.read(x, q.f)) !== JSON.stringify(rounded(r ? r.raw : q.v))) differs.push((x.name || q.id) + " " + q.f); }
     for (const e of back) { const x = await nodeOf(e.id); if (!x) { if (!underSwap(e.id)) differs.push(e.id + " is gone"); continue; } if (placeOff(x, e.f)) continue; if (JSON.stringify(W.read(x, e.f)) !== JSON.stringify(rounded(e.v))) differs.push((x.name || e.id) + " " + e.f); }
@@ -488,8 +475,7 @@ async function repairScreen(screen, opts) {
     // name; the clone's held none. Looked for on the lists of the instances beneath it, its own, and those of the
     // components around it: Figma lists a nested instance's changes on its own list)
     for (const x of swappedAlone) {
-      // (the screen's slot content carried across is the screen's own, listed as Figma lists any slot content: never a carry)
-      const beneath = new Set(x.findAll(() => true).map((n) => n.id).filter((id) => !pasted.has(id)));
+      const beneath = new Set(x.findAll(() => true).map((n) => n.id));
       const around = [...x.findAll((n) => n.type === "INSTANCE"), x, ...(function* up(n) { for (let q = n.parent; q; q = q.parent) yield q; })(x)];
       if (around.some((a) => { if (a.type !== "INSTANCE") return false; let ovs = []; try { ovs = a.overrides || []; } catch (err) { ovs = []; } return ovs.some((o) => beneath.has(o.id)); })) carried.push(x.name || x.id);
     }

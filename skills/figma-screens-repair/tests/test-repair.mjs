@@ -499,7 +499,9 @@ for (const refuse of [false, true]) {
   const seen = JSON.stringify({ written: w.written, left: w.left, error: w.error, stop: w.stop, restored: w.restored, button: button.comp.id, modal: modal.comp.id });
   const kept = button.comp === b2 && modal.comp === modal2 && !item.dead && JSON.stringify(button.children[0].fills) === JSON.stringify(solid(1));
   if (!refuse) ok('beneath a kept swap, a Button swapped by hand keeps its component and its glyph; the Title beside it is reverted', w.written && !w.error && kept && JSON.stringify(title.fills) === JSON.stringify(solid(0)), seen);
-  else ok('…a write there that fails is restored and left, never a stop', !w.stop && !w.error && /kept/.test(w.left || '') && w.restored === true && kept && JSON.stringify(title.fills) === JSON.stringify(solid(1)), seen);
+  // (since the judge takes the Button out of the reset set, its own reset judged against the full one, nothing there is
+  // swapped back to be refused: either way, never a stop, the kept swap intact)
+  else ok('…a write there that fails is restored and left, never a stop', !w.stop && !w.error && kept && (w.written ? JSON.stringify(title.fills) === JSON.stringify(solid(0)) : /kept/.test(w.left || '') && w.restored === true && JSON.stringify(title.fills) === JSON.stringify(solid(1))), seen);
 }
 // an icon swapped through a Button's prop in the editor, named "settings" by the swap and never listed, which the reset
 // takes back to the component's "Icon" while setProperties swaps it again (the copy, 2026-12-14: layer names lost on 120

@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.99] - 2026-12-14
+### Fixed
+- Its screens stage judges each listed change by the reset of the instance that lists it, never by its layer's outermost owner.
+
 ## [0.25.98] - 2026-12-14
 ### Fixed
 - Its screens stage judges a screen whose full reset drops slot content, never failing it.
