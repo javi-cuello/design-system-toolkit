@@ -123,7 +123,7 @@
     "turns": 60
   },
   "allowed": {
-    "_": "A line that carries a kind on purpose, each with why: matched by its file, its kind and a piece of its text, so it holds when lines move.",
+    "_": "A line that carries a kind on purpose, each with why: matched by its file, its kind and a piece of its text, so it holds when lines move. One owed to someone names its `owner` as a waiver does (report <id>, stage <id>, person <date>); --all says it once that owner no longer resolves, as it says a line gone.",
     "lines": [
       {
         "file": "bin/relay",
@@ -147,43 +147,50 @@
         "file": "tools/component-contract/test-reading-gate.mjs",
         "kind": "empty-catch",
         "text": "was = JSON.parse(fs.readFileSync(file(where), 'utf8')); } catch {}",
-        "why": "owed to round-trip, whose files these are: report b0599896 (the reason written in, or the failure handled); --all says this entry once its line is gone"
+        "why": "owed to round-trip, whose files these are (the reason written in, or the failure handled); --all says this entry once its line is gone or its report is settled",
+        "owner": "report b0599896"
       },
       {
         "file": "tools/parity/ax.mjs",
         "kind": "empty-catch",
         "text": "e = document.querySelector(t); } catch {}",
-        "why": "owed to round-trip, whose files these are: report b0599896 (the reason written in, or the failure handled); --all says this entry once its line is gone"
+        "why": "owed to round-trip, whose files these are (the reason written in, or the failure handled); --all says this entry once its line is gone or its report is settled",
+        "owner": "report b0599896"
       },
       {
         "file": "tools/parity/external.mjs",
         "kind": "empty-catch",
         "text": "try { walk(r.cssRules); } catch {}",
-        "why": "owed to round-trip, whose files these are: report b0599896 (the reason written in, or the failure handled); --all says this entry once its line is gone"
+        "why": "owed to round-trip, whose files these are (the reason written in, or the failure handled); --all says this entry once its line is gone or its report is settled",
+        "owner": "report b0599896"
       },
       {
         "file": "tools/parity/external.mjs",
         "kind": "empty-catch",
         "text": "try { walk(sh.cssRules); } catch {}",
-        "why": "owed to round-trip, whose files these are: report b0599896 (the reason written in, or the failure handled); --all says this entry once its line is gone"
+        "why": "owed to round-trip, whose files these are (the reason written in, or the failure handled); --all says this entry once its line is gone or its report is settled",
+        "owner": "report b0599896"
       },
       {
         "file": "tools/parity/propose.mjs",
         "kind": "empty-catch",
         "text": "if (at.has(e)) taken.push(at.get(e)); } catch {}",
-        "why": "owed to round-trip, whose files these are: report b0599896 (the reason written in, or the failure handled); --all says this entry once its line is gone"
+        "why": "owed to round-trip, whose files these are (the reason written in, or the failure handled); --all says this entry once its line is gone or its report is settled",
+        "owner": "report b0599896"
       },
       {
         "file": "tools/parity/session.mjs",
         "kind": "empty-catch",
         "text": "if (!alive(pid)) fs.rmSync(oldLock, { recursive: true, force: true }); } catch {}",
-        "why": "owed to round-trip, whose files these are: report b0599896 (the reason written in, or the failure handled); --all says this entry once its line is gone"
+        "why": "owed to round-trip, whose files these are (the reason written in, or the failure handled); --all says this entry once its line is gone or its report is settled",
+        "owner": "report b0599896"
       },
       {
         "file": "tools/parity/session.mjs",
         "kind": "empty-catch",
         "text": "age = Date.now() - fs.statSync(gone).mtimeMs; } catch {}",
-        "why": "owed to round-trip, whose files these are: report b0599896 (the reason written in, or the failure handled); --all says this entry once its line is gone"
+        "why": "owed to round-trip, whose files these are (the reason written in, or the failure handled); --all says this entry once its line is gone or its report is settled",
+        "owner": "report b0599896"
       }
     ]
   }

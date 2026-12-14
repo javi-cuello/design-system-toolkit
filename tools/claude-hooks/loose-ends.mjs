@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import * as STAGES from './stages.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -42,22 +43,53 @@ export const KINDS = [...MARKERS.map((m) => m.kind), VOCAB.commented.kind, VOCAB
 /* ── owners ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 /* Whether a waiver's owner is a handle that resolves: a report bin/report holds open or routed (stages.mjs
-   reportState, the one reader of that), a stage some plan's table names and no logged exit 0 has passed, a real date. */
-export function ownerResolves(owner, ctx = defaultCtx()) {
+   reportState, the one reader of that), a stage some plan's table names and no logged exit 0 has passed, or a person's
+   ruling that can be found. `waiver` is what the owner waives ({ kind, reason }), which the ruling must name. */
+export function ownerResolves(owner, ctx = defaultCtx(), waiver = {}) {
   const [kind, id] = String(owner).trim().split(/\s+/);
-  // (a person's ruling, dated when it was made: a real date, never one still to come; it waives for good, as the ruling does)
-  if (kind === 'person') { const d = new Date(`${id}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === id && d.getTime() <= Date.now(); }
+  // (a person's ruling, dated when it was made: a real date, never one still to come, and written where rulings live
+  // (ctx.rulings: a CLAUDE.md, a standard, a project's decisions.md, a plan) on a line naming that date and the waiver's
+  // kind or its reason; a date alone, any past day, waived anything)
+  if (kind === 'person') {
+    const d = new Date(`${id}T00:00:00Z`);
+    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== id || d.getTime() > Date.now()) return false;
+    const dates = [id, `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`];
+    const names = [waiver.kind, waiver.reason].map((x) => String(x || '').trim().toLowerCase()).filter((x) => x.length >= 3);
+    return names.length > 0 && (ctx.rulings ? ctx.rulings() : []).some((l) => dates.some((x) => l.includes(x)) && names.some((n) => l.toLowerCase().includes(n)));
+  }
   if (kind === 'report') return ['open', 'routed', 'unread'].includes(ctx.report(id.toLowerCase()));
   if (kind === 'stage') return ctx.stage(id);
   return false;
 }
-let ctxMemo = null;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/* The lines a person's ruling may be written on: the CLAUDE.md files (the person's own and each repo's), the standards,
+   each registered project's decisions.md and the plans, read once. A file that cannot be read adds nothing. */
+export function rulingLines() {
+  const toolkit = path.resolve(HERE, '../..');
+  const files = [path.join(os.homedir(), '.claude', 'CLAUDE.md'), path.join(toolkit, 'CLAUDE.md')];
+  const md = (dir) => { try { return fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => path.join(dir, f)); } catch { return []; /* no such folder */ } };
+  files.push(...md(path.join(toolkit, 'standards')), ...md(home(process.env.TOOLKIT_PLANS_DIR || VOCAB.owners.plans)));
+  try {
+    const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
+    for (const p of contract.projects().list) {
+      if (p.repo) files.push(path.join(p.repo, 'CLAUDE.md'));
+      try { const l = contract.layout(null, p.name); if (l.doc) files.push(contract.decisionsOf(l.doc)); } catch { /* a project with no layout: its repo's CLAUDE.md alone */ }
+    }
+  } catch { /* no registry: the toolkit's own files alone */ }
+  const out = [];
+  for (const f of new Set(files)) { try { out.push(...fs.readFileSync(f, 'utf8').split('\n')); } catch { /* not there */ } }
+  return out;
+}
+
+let ctxMemo = null, rulingsMemo = null;
 export function defaultCtx() {
   if (ctxMemo) return ctxMemo;
   const stages = STAGES;
   ctxMemo = {
     ready: Promise.resolve(),
     report: (id) => stages.reportState(id),
+    rulings: () => (rulingsMemo ??= rulingLines()),
     stage: (id) => {
       const dir = home(process.env.TOOLKIT_PLANS_DIR || VOCAB.owners.plans);
       let named = false;
@@ -73,7 +105,7 @@ export function waivers(line, ctx) {
   const ok = new Set(), bare = [];
   const good = new Set();
   for (const m of String(line).matchAll(WAIVER)) {
-    if (/\w/.test(m[2]) && ownerResolves(m[3], ctx)) { ok.add(m[1]); good.add(m.index); }
+    if (/\w/.test(m[2]) && ownerResolves(m[3], ctx, { kind: m[1], reason: m[2] })) { ok.add(m[1]); good.add(m.index); }
   }
   // only a waiver of a kind defined here: `keep(f)` in code is a call, never a waiver
   for (const m of String(line).matchAll(ANY_WAIVER)) if (KINDS.includes(m[1]) && !good.has(m.index)) bare.push(m[0]);
@@ -596,7 +628,8 @@ export function checkBranch(repo, { base, ctx = defaultCtx(), now = Date.now() }
 export const said = (h) => `${h.kind}: ${h.commit}${h.where === 'message' ? ` message line ${h.line}` : ` ${h.file}:${h.line}`}: ${h.text.slice(0, 120)}${h.phrase ? ` ("${h.phrase}")` : ''}${h.note ? ` (${h.note})` : ''}`;
 
 /* The whole tree: every tracked file's lines read as added (LE4, bin/check's full run), and each allowed line (loose-ends.json
-   allowed.lines) whose line is gone, said so the list holds only what is still there. → { hits, stale } */
+   allowed.lines) whose line is gone or whose owner no longer resolves, said so the list holds only what is still owed.
+   → { hits, stale: [entry with gone: 'line' | 'owner'] } */
 export function checkAll(repo, { ctx = defaultCtx() } = {}) {
   const lines = [];
   for (const f of git(repo, ['ls-files', '-z']).split('\0').filter(Boolean)) {
@@ -605,7 +638,9 @@ export function checkAll(repo, { ctx = defaultCtx() } = {}) {
     text.split('\n').forEach((t, i) => lines.push({ file: f, line: i + 1, text: t }));
   }
   const hits = scanAdded(lines, ctx, atDisk(repo));
-  const stale = ALLOWED.filter((x) => !lines.some((l) => l.file === x.file && l.text.includes(x.text)));
+  // (an entry owed to someone, its `owner` a handle as a waiver's is, holds only while that owner resolves)
+  const stale = ALLOWED.filter((x) => !lines.some((l) => l.file === x.file && l.text.includes(x.text))).map((x) => ({ ...x, gone: 'line' }));
+  for (const x of ALLOWED) if (x.owner && !stale.some((y) => y.file === x.file && y.text === x.text) && !ownerResolves(x.owner, ctx, { kind: x.kind, reason: x.why })) stale.push({ ...x, gone: 'owner' });
   return { hits, stale };
 }
 
@@ -643,7 +678,7 @@ async function main(argv) {
   if (argv.includes('--all')) {
     const r = checkAll(repo, { ctx });
     for (const h of r.hits) console.log(`${h.kind}: ${h.file}:${h.line}: ${h.text.slice(0, 120)}`);
-    for (const x of r.stale) console.log(`allowed, its line gone: ${x.file} (${x.kind}): take the entry out of loose-ends.json`);
+    for (const x of r.stale) console.log(x.gone === 'owner' ? `allowed, its owner gone: ${x.file} (${x.kind}): ${x.owner} no longer resolves; fix the line, or give the entry an owner that does` : `allowed, its line gone: ${x.file} (${x.kind}): take the entry out of loose-ends.json`);
     console.log(r.hits.length || r.stale.length ? `${r.hits.length} loose end(s) in the tree, ${r.stale.length} allowed entr(ies) gone stale` : 'no loose end in the tree');
     return r.hits.length || r.stale.length ? 1 : 0;
   }

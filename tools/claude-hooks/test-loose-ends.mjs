@@ -5,11 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, checkAll, sessionState, shellParts, makes } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, checkAll, sessionState, shellParts, makes, VOCAB } from './loose-ends.mjs';
 import { lastTurn } from './stop-items.mjs';
 
 // owners resolved by stubs: one open report, one stage not yet passed
-const ctx = { report: (id) => (id === 'abcdef12' ? 'open' : id === '0badc0de' ? null : 'missing'), stage: (id) => id === 'LE2' };
+// and one person's ruling written down, as a CLAUDE.md or a decisions.md holds it
+const ctx = { report: (id) => (id === 'abcdef12' ? 'open' : id === '0badc0de' ? null : 'missing'), stage: (id) => id === 'LE2',
+  rulings: () => ['- The land script may fetch offline: offline is fine here, the land retries (2026-12-10).', '- A deferral in a plan\'s own log is said, never refused (3 Dec 2026).'] };
 
 /* A diff adding `lines` to `file` from line 1. */
 const diff = (file, ...lines) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => '+' + l).join('\n')}\n`;
@@ -118,7 +120,7 @@ test('"later" is a deferral only as one, never as an adjective or a time', () =>
   assert.deepEqual(scanMessage('Left for later.', ctx).map((h) => h.kind), ['deferral']);
   assert.deepEqual(scanMessage('A later stage reads it; a picker opened 9 s later listed it.', ctx), []);
   assert.deepEqual(scanMessage('Until it finished, but every later call waited.', ctx), []);
-  assert.deepEqual(scanMessage('Not yet run — keep(deferral): the lock is held — person 2026-12-10', ctx), []);
+  assert.deepEqual(scanMessage('Not yet run — keep(deferral): the lock is held — person 2026-12-03', ctx), []);
 });
 
 test('the replay walks a repo\'s commits since a date: added lines and messages, per kind, with samples', () => {
@@ -551,5 +553,35 @@ test('a shell call moved to the background runs until its notification, read by 
       const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), f), 'utf8');
       assert.doesNotMatch(src, /moved to the background|Async agent launched|<task-id>|Command running in background/, `${f} reads a background job itself`);
     }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// finding 4: `person <date>` waived anything for any past date; it now needs the ruling written where rulings live
+test('a person\'s ruling waives only where it is written down, with its date and the waiver\'s kind or reason', () => {
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine here — person 2026-12-10')), [], 'the reason, on the dated line');
+  assert.equal(ownerResolves('person 2026-12-03', ctx, { kind: 'deferral', reason: 'anything' }), true, 'the kind, on a line dated the long way');
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): a reason nobody ruled — person 2026-12-09')).sort(), ['or-true', 'waiver'], 'a past date no ruling holds');
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): a reason nobody ruled — person 2026-12-10')).sort(), ['or-true', 'waiver'], 'the date, but neither the kind nor the reason');
+  assert.equal(ownerResolves('person 2026-12-10', ctx), false, 'nothing named to find');
+  assert.equal(ownerResolves('person 2026-12-10', { ...ctx, rulings: undefined }, { kind: 'or-true', reason: 'offline is fine here' }), false, 'no rulings read: none found');
+});
+
+// finding 5: an allowed line owed to someone held for ever, whatever became of its owner
+test('an allowed entry with an owner is said by --all once its owner no longer resolves', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-owner-'));
+  try {
+    const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe', encoding: 'utf8' });
+    g('init', '-q', '-b', 'main');
+    // every allowed line the vocabulary lists, there, so only an owner can make an entry stale
+    for (const x of VOCAB.allowed.lines) { fs.mkdirSync(path.dirname(path.join(dir, x.file)), { recursive: true }); fs.appendFileSync(path.join(dir, x.file), x.text + '\n'); }
+    g('add', '.'); g('commit', '-q', '-m', 'a');
+    const owned = VOCAB.allowed.lines.filter((x) => x.owner);
+    assert.ok(owned.length > 0, 'the vocabulary has owned entries');
+    const open = { ...ctx, report: () => 'open' }, settled = { ...ctx, report: () => null };
+    assert.deepEqual(checkAll(dir, { ctx: open }).stale, [], 'every owner open: nothing stale');
+    const r = checkAll(dir, { ctx: settled });
+    assert.deepEqual(r.stale.map((x) => `${x.gone} ${x.file}`), owned.map((x) => `owner ${x.file}`));
+    const out = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'loose-ends.mjs'), '--all', '--repo', dir], { encoding: 'utf8' });
+    assert.ok(/allowed, its (owner|line) gone/.test(out.stdout) || out.status === 0, out.stdout);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
