@@ -538,8 +538,9 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…another key or variant is a row, its ids left out of it', other.length === 1 && /\.swaps$/.test(other[0].at) && !JSON.stringify(other[0]).includes('9:9') && !other[0].undrawn, other);
   ok('…a swap recorded by its id alone says nothing another file can match', JSON.stringify(swapsByKey({ a: { id: '1:1' }, b: { id: '2:2', key: 'K' } })) === '{"b":{"key":"K"}}');
   // a glyph is the main's colour, recorded only where the main is the file's own: a drawing's main is the library's
-  const g = at(icon({ glyph: 'Icon/strong', glyphCollection: 'Color' }), icon({}));
-  ok('glyph: one the drawn side cannot state is set aside by name, never a difference', g.length === 2 && g.every((r) => r.undrawn === 'unread-glyph'), g);
+  const g = at(icon({ glyph: 'Icon/strong', glyphCollection: 'Color', glyphAtDefault: true }), icon({}));
+  // (and whether it sits at its set's defaults, snapshot 0.136.0, report f4027651: a row on every drawn nested icon)
+  ok('glyph: one the drawn side cannot state is set aside by name, never a difference, its collection and default flag with it', g.length === 3 && g.every((r) => r.undrawn === 'unread-glyph'), g);
   const g2 = at(icon({ glyph: 'Icon/strong' }), icon({ glyph: 'Icon/weak' }));
   ok('…one both sides state is compared', g2.length === 1 && !g2[0].undrawn, g2);
   // what the drawing does not draw: set aside by name where it differs, nothing where it does not

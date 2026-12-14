@@ -44,7 +44,7 @@ export const UNDRAWN = {
   'undrawn-scale': 'an instance\'s scale-tool factor (snapshot 0.135.0): the drawing places the instance at the recorded size, at factor 1',
   'undrawn-exports': 'a layer\'s export settings (snapshot 0.135.0): what an export of it makes, which the drawing sets none of',
   'undrawn-notes': 'a designer\'s Dev Mode annotations on a layer: behaviour to build, which the drawing writes none of',
-  'unread-glyph': 'the one colour an instance\'s main paints (snapshot 0.134.0), which the walk records only where the main is the file\'s own: in a drawing in another file the main is the library\'s, imported by its key, so the drawn side cannot state it',
+  'unread-glyph': 'the one colour an instance\'s main paints (snapshot 0.134.0), with its collection and whether it sits at its set\'s defaults (0.136.0), which the walk records only where the main is the file\'s own: in a drawing in another file the main is the library\'s, imported by its key, so the drawn side cannot state it',
 };
 const UNDRAWN_FIELD = { scaleFactor: 'undrawn-scale', exports: 'undrawn-exports', notes: 'undrawn-notes' };
 /* How the comparison holds a layer's field the drawing does not draw: `never compared` (how the store finds a layer, or
@@ -422,7 +422,8 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
       // (a field the drawing does not draw: its difference set aside by name, UNDRAWN)
       if (k in UNDRAWN_FIELD) { if (!same(x[k], y[k], tolerance)) row(`${at}.${k}`, x[k], y[k], undefined, UNDRAWN_FIELD[k]); continue; }
       // (a glyph the drawn side cannot state, its main another file's: set aside; one it states is compared)
-      if ((k === 'glyph' || k === 'glyphCollection') && y.glyph === undefined && x.glyph !== undefined) { row(`${at}.${k}`, x[k], y[k], undefined, 'unread-glyph'); continue; }
+      // (with it, its collection and whether it sits at its set's defaults, glyphAtDefault, snapshot 0.136.0: report f4027651)
+      if ((k === 'glyph' || k === 'glyphCollection' || k === 'glyphAtDefault') && y.glyph === undefined && x.glyph !== undefined) { row(`${at}.${k}`, x[k], y[k], undefined, 'unread-glyph'); continue; }
       if (k === 'swaps') { const a = swapsByKey(x[k]), b = swapsByKey(y[k]); if (!same(a, b, tolerance)) row(`${at}.${k}`, a, b); continue; }
       if (k === 'bindings') {
         const bx = x.bindings || {}, by = y.bindings || {};
