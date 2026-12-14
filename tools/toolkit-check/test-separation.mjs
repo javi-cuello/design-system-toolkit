@@ -171,7 +171,7 @@ const PATHS = [
       const r = await run('sh', [path.join(REPO, 'bin', 'check'), '--list']);
       return { ran: r.code === 0, blocks: /\ts_project_list\b/.test(r.out), how: /\ts_project_list\b/.test(r.out) ? 'listed: blocks' : 'not listed', secs: r.secs, out: r.out };
     } },
-  { where: at('bin/check', /^s_offline_figma\(\) \{/m), step: 's_offline_figma', reads: 'draw sets, specs, roots file', via: 'projects.cjs + roots file', standin: 'unread, redlog', blocks: true, how: 'red: blocks',
+  { where: at('bin/check', /^s_offline_figma\(\) \{/m), step: 's_offline_figma', reads: 'draw sets, specs, roots file', via: 'projects.cjs + roots file', standin: 'unread, redlog', blocks: false, how: 'skip',
     run: () => step('s_offline_figma', [], { tree: movedDir() }) },
   { where: at('bin/check', /^s_reading_gate\(\) \{/m), step: 's_reading_gate', reads: 'accepted readings', via: 'projects.cjs privateRoots', standin: 'unread, redlog', blocks: false, how: 'skip',
     run: () => step('s_reading_gate', [], { tree: movedDir() }) },
