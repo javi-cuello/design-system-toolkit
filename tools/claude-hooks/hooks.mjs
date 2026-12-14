@@ -96,18 +96,21 @@ function ecosystemDirs() {
    tools/skill-evals can measure the hook (the gates are off there);
    TOOLKIT_RULES=off turns the rule list off. */
 
-// whether a tool call in the session's transcript names the page (a Read, a cat, a grep over it); a write that only
-// cites it, or a subagent's prompt that names it, has not opened it. A transcript too big to read counts as unopened: the refusal is once, so it costs one retry.
-const WRITERS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Agent', 'Task'];
-function openedIn(transcript, page) {
-  let text = '';
-  try { text = fs.readFileSync(transcript, 'utf8'); } catch { return false; }
-  for (const line of text.split('\n')) {
-    if (!line.includes(page) || !line.includes('"tool_use"')) continue;
-    let row; try { row = JSON.parse(line); } catch { continue; }
-    for (const c of (row.message && row.message.content) || []) if (c.type === 'tool_use' && !WRITERS.includes(c.name) && JSON.stringify(c.input || {}).includes(page)) return true;
-  }
-  return false;
+/* The transcript a caller's own reads are in: a subagent's call carries agent_id, and its tool calls are kept in
+   <session>/subagents/agent-<id>.jsonl, never in the session's transcript, which the payload names; where that file
+   is not there, the session's. */
+function transcriptOf(who) {
+  const main = payload.transcript_path;
+  if (who === 'main' || !main) return main;
+  if (payload.agent_transcript_path && fs.existsSync(payload.agent_transcript_path)) return payload.agent_transcript_path;
+  const sub = path.join(main.replace(/\.jsonl$/, ''), 'subagents', `agent-${who}.jsonl`);
+  return fs.existsSync(sub) ? sub : main;
+}
+/* Each read refusal, one JSON line in the state folder (toolkit-read-refusals.jsonl), so how often the gate fires is
+   counted, never guessed: `wc -l` of it, or a tally by kind. */
+function refusedRecord(needs, who) {
+  const at = new Date().toISOString();
+  try { fs.appendFileSync(path.join(stateDir(), 'toolkit-read-refusals.jsonl'), needs.map((n) => JSON.stringify({ at, session: payload.session_id || '', agent: who, kind: n.kind, need: n.key, tool: payload.tool_name })).join('\n') + '\n'); } catch { /* the refusal stands unrecorded */ }
 }
 
 /* The token rules (economy.mjs, toolkit-standard §D 28): a report over the cap, and a mechanical follow-up sent to
@@ -147,9 +150,20 @@ if (mode === 'edit') {
   if (!refused && !gatesOff && payload.tool_name === 'Bash') {
     try {
       const { unread } = await import('./knowledge-read.mjs');
-      const missing = unread(payload.tool_input?.command, payload.transcript_path, TOOLKIT);
+      const own = transcriptOf(payload.agent_id || 'main');
+      const missing = unread(payload.tool_input?.command, own, TOOLKIT);
       if (missing.length) refused = `This commit's Knowledge: trailer names pages this session has not read whole (toolkit-standard §D 21). Read each whole with the Read tool, walk it against the work, then retry: a page longer than one Read holds is read on by offset, in parts small enough to be shown, until the parts reach its last line; or name only the pages you did read:\n${missing.map((p) => `  ${SHOWN}/${p}`).join('\n')}`;
     } catch (e) { note = `The Knowledge: read check (${SHOWN}/tools/claude-hooks/knowledge-read.mjs) failed and did not judge this commit: ${String(e?.message ?? e)}.`; }
+    // a toolkit commit names the rules it applied, each one whose section this session opened (§D 0); its own module,
+    // so a failure loading rules.mjs never takes the Knowledge: check with it
+    if (!refused) try {
+      const { rulesUnread } = await import('./rules-read.mjs');
+      const bad = rulesUnread(payload.tool_input?.command, transcriptOf(payload.agent_id || 'main'), TOOLKIT, payload.cwd || process.cwd());
+      const fix = bad && bad.length && `This toolkit commit's Rules: trailer is not one the check can accept (toolkit-standard §D 0): ${bad.join('; ')}. Name each rule this change applied, as a citation (Rules: toolkit-standard §D 13, skill-standard §A clause E), each one whose section this session opened (a Read of its lines, sed -n by range or pattern, cat, head, tail, or grep -A/-B/-C reaching it: opened.mjs), or "Rules: none — <why>" naming the rule judged not to apply; put it in the trailer block, then retry.`;
+      // a branch begun before the gate landed is warned, never refused (gate-base.mjs)
+      if (bad && bad.length && bad.warnOnly) note = [note, `This branch began before the Rules: gate landed (its base on origin/main has no tools/claude-hooks/rules-read.mjs), so this commit goes through with a warning. ${fix.replace(/, then retry\.$/, '.')} From now on every toolkit commit carries that line; commits after this branch lands are refused without it.`].filter(Boolean).join('\n');
+      else if (bad && bad.length) refused = fix;
+    } catch (e) { note = [note, `The Rules: check (${SHOWN}/tools/claude-hooks/rules-read.mjs) failed and did not judge this commit: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
   }
   if (refused) {
     console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refused } }));
@@ -175,14 +189,21 @@ if (mode === 'edit') {
     } catch { /* said nothing: the check itself says whom it waits for */ }
   }
   if (process.env.TOOLKIT_RULES === 'off') say('');
-  const { areas, areaKey, targets, ruleIndex, knowledge } = await import('./standards-read.mjs');
+  const { areas, areaKey, areaTitle, targets, ruleIndex, knowledge, unworktree } = await import('./standards-read.mjs');
+  const { calls, opened: shown } = await import('./opened.mjs');
   let repos = process.env.TOOLKIT_EVAL_COPY ? [path.resolve(process.env.TOOLKIT_EVAL_COPY)] : [];
   try {
     const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
     repos = repos.concat(contract.repos().map((r) => r.dir));
   } catch { /* the toolkit alone */ }
   const found = new Map(), pages = new Set();
-  for (const f of targets(payload.tool_name, payload.tool_input || {}, payload.cwd || process.cwd())) {
+  // a shell call changes the files it writes by name (gates.mjs shellWrites, the strict reading): a probe (node -e, a
+  // heredoc fed to python), a scratch file in /tmp or a git restore writes no file of an area, so a read-only reviewer
+  // is never held for a read (review, 2026-12-13)
+  let changed;
+  if (payload.tool_name === 'Bash') { const { shellWrites } = await import('./gates.mjs'); changed = shellWrites(payload.tool_input?.command, payload.cwd || process.cwd()); }
+  else changed = targets(payload.tool_name, payload.tool_input || {}, payload.cwd || process.cwd());
+  for (const f of changed) {
     for (const a of areas(f, TOOLKIT, repos)) found.set(areaKey(a), a);
     for (const p of knowledge(f, TOOLKIT, repos)) pages.add(p);
   }
@@ -190,28 +211,51 @@ if (mode === 'edit') {
   const fresh = [...found].filter(([k]) => !seen.has(k));
   // a page is named once a session, so a later dialog still names dialogs.md
   const read = [...pages].filter((p) => !seen.has(`knowledge:${p}`));
-  // A component's own page is the one an agent most needs and, named among a dozen, the one it skipped (3 of 41
-  // eval runs opened any named page, 2026-11-16): the first write to that component is refused once until the page
-  // has been opened in this session. Once, so a page that cannot be read never blocks the work.
-  // per agent: a subagent's refusal does not spend the main session's, nor one subagent's another's. Whether a
-  // subagent's own reads reach this transcript is not checked; if not, it is refused once more than it needs.
+  // What the first change in an area needs opened first, each refused once (so a page that cannot be read never
+  // blocks the work), per agent: a subagent's refusal does not spend the main session's, nor one subagent's another's,
+  // and a subagent's reads are looked for in its own transcript (transcriptOf).
+  //  - a component's own page: the one an agent most needs and, named among a dozen, the one it skipped (3 of 41 eval
+  //    runs opened any named page, 2026-11-16);
+  //  - a section of the standard each area answers to, its rule list handed over with the refusal (toolkit-standard
+  //    §D 0, 2026-12-13): the list beside the change was read past;
+  //  - for a toolkit interface file, a design fundamentals page (knowledge/ui/design/, §D 21).
   const who = payload.agent_id || 'main';
-  const asked = [...pages].filter((p) => p.startsWith('knowledge/ui/components/') && !seen.has(`kb-refused:${who}:${p}`) && !seen.has(`kb-opened:${who}:${p}`));
-  const opened = asked.filter((p) => openedIn(payload.transcript_path, p));
-  for (const p of opened) seen.add(`kb-opened:${who}:${p}`);
-  const unopened = asked.filter((p) => !opened.includes(p));
+  const own = transcriptOf(who);
+  const home = unworktree(TOOLKIT);
+  const toolkitUiTouched = changed
+    .some((f) => unworktree(f).startsWith(home + path.sep) && areas(f, TOOLKIT, repos).some((a) => a.standard === 'design-standard.md'));
+  const needs = [
+    ...[...pages].filter((p) => p.startsWith('knowledge/ui/components/')).map((p) => ({ kind: 'component', key: p, look: p, show: `${SHOWN}/${p}` })),
+    ...[...new Set([...found.values()].map((a) => a.standard))].map((s) => ({ kind: 'standard', key: s, look: `standards/${s}`, show: `${SHOWN}/standards/${s}` })),
+    ...(toolkitUiTouched ? [{ kind: 'design', key: 'knowledge/ui/design/', look: 'knowledge/ui/design/', show: `${SHOWN}/knowledge/ui/design/ (visual.md, ux.md, interaction.md, content.md, accessibility.md: one at least)` }] : []),
+  ].filter((n) => !seen.has(`kb-refused:${who}:${n.key}`) && !seen.has(`kb-opened:${who}:${n.key}`));
+  // the transcript read once for every need (opened.mjs, the one notion of opened the Rules: check shares)
+  const seenCalls = needs.length ? calls(own, needs.map((n) => n.look)) : null;
+  const opened = needs.filter((n) => shown(seenCalls, n.look, TOOLKIT));
+  for (const n of opened) seen.add(`kb-opened:${who}:${n.key}`);
+  const unopened = needs.filter((n) => !opened.includes(n));
   if (opened.length) fs.writeFileSync(seenFile, [...seen].join('\n'));
   if (unopened.length) {
-    for (const p of unopened) seen.add(`kb-refused:${who}:${p}`);
+    for (const n of unopened) seen.add(`kb-refused:${who}:${n.key}`);
+    const comp = unopened.filter((n) => n.kind === 'component'), std = unopened.filter((n) => n.kind === 'standard'), des = unopened.filter((n) => n.kind === 'design');
+    // the areas whose list this refusal shows are handed over; any other keeps its list for the retry (review, 2026-12-13)
+    const listed = [...found].filter(([, a]) => std.some((n) => n.key === a.standard));
+    for (const [k] of listed) seen.add(k);
     fs.writeFileSync(seenFile, [...seen].join('\n'));
-    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Read this component's knowledge page first, then retry: it holds how the component is designed, built in Figma, aligned with code and coded (toolkit-standard §D 21).\n${unopened.map((p) => `  ${SHOWN}/${p}`).join('\n')}` } }));
+    refusedRecord(unopened, who);
+    const lines = [
+      comp.length ? `Read this component's knowledge page first, then retry: it holds how the component is designed, built in Figma, aligned with code and coded (toolkit-standard §D 21).\n${comp.map((n) => `  ${n.show}`).join('\n')}` : '',
+      std.length ? `Open the section of the standard that governs this change before its first edit in this area, then retry (toolkit-standard §D 0): every change of any size starts from its rules, and the change's commit names the ones it applied in a Rules: trailer.\n${listed.map(([, a]) => `${SHOWN}/${areaTitle(a)}:\n${ruleIndex(TOOLKIT, a).map((t) => `  ${t}`).join('\n')}`).join('\n\n') || std.map((n) => `  ${n.show}`).join('\n')}` : '',
+      des.length ? `Open a design fundamentals page before the first edit of a toolkit interface file, then retry (toolkit-standard §D 21): ${des[0].show}.` : '',
+    ].filter(Boolean);
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: lines.join('\n\n') } }));
     process.exit(0);
   }
   if (!fresh.length && !read.length) say('');
   for (const [k] of fresh) seen.add(k);
   for (const p of read) seen.add(`knowledge:${p}`);
   fs.writeFileSync(seenFile, [...seen].join('\n'));
-  const lists = fresh.map(([, a]) => `standards/${a.standard} — ${[].concat(a.part).join(', ')}:\n${ruleIndex(TOOLKIT, a).map((t) => `  ${t}`).join('\n')}`).join('\n\n');
+  const lists = fresh.map(([, a]) => `${areaTitle(a)}:\n${ruleIndex(TOOLKIT, a).map((t) => `  ${t}`).join('\n')}`).join('\n\n');
   const kb = read.length ? `Interface work (toolkit-standard §D 21): read these knowledge pages before the first line, and name the ones you followed in the commit's "Knowledge:" trailer (checked at push):\n${read.map((p) => `  ${SHOWN}/${p}`).join('\n')}` : '';
   const rules = fresh.length ? `First change in this area this session. These are the rules that govern it (${SHOWN}; open a rule's section when it bears on the change, and revisit the change if one does).\n\n${lists}` : '';
   say([rules, kb].filter(Boolean).join('\n\n'));

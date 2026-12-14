@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
-import { area, areas, areaKey, targets, ruleIndex, stale } from './standards-read.mjs';
+import { area, areas, areaKey, targets, ruleIndex, stale, toolkitUi } from './standards-read.mjs';
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 let n = 0;
@@ -84,4 +84,17 @@ ok('the docs site\'s dashboard script and a plugin\'s panel answer to design-sta
 ok('…from an isolated worktree too', std(`${TK}/.claude/worktrees/w/tools/docs-site/src/components/Modal.astro`, []).includes('design-standard.md'));
 ok('a project\'s parity fixture is not an interface', !std(`${P}/tests/parity/frame.html`, [P]).includes('design-standard.md'));
 ok('…and design-standard hands over every rule', ruleIndex(TK, { standard: 'design-standard.md', part: '*' }).length >= 12);
+// 2026-12-13: every toolkit file that draws answers to design-standard; a fixture does not
+ok('a toolkit interface file answers to design-standard: a plugin\'s shared sheet, the contract editor; a fixture does not',
+  std(`${TK}/plugins/_shared/ui-base.css`, []) === 'skill-standard.md design-standard.md'
+  && std(`${TK}/tools/contract-editor/index.html`, []).includes('design-standard.md')
+  && !std(`${TK}/tools/system-mcp/fixtures/site/index.html`, []).includes('design-standard.md'));
+ok('a project file that changes how the toolkit\'s loop runs there answers to toolkit-standard §D 13 alone',
+  ['snapshot.config.json', '.githooks/pre-push', '.githooks/commit-msg'].every((f) => k(`${P}/${f}`) === 'toolkit-standard.md:Part D:13')
+  && ruleIndex(TK, area(`${P}/snapshot.config.json`, TK, [P])).length === 1 && /^13 · /.test(ruleIndex(TK, area(`${P}/.githooks/pre-push`, TK, [P]))[0])
+  && k(`${P}/config/other.json`) === 'code-standard.md:Cleanliness and simplicity');
+// review of 2026-12-13: one notion of a toolkit interface file, for the edit hook and the land's scan alike
+ok('toolkitUi is the one notion the edit hook and the land scan share: the docs site\'s scripts draw, the research index does not',
+  ['tools/docs-site/src/dashboard/views.js', 'tools/docs-site/src/styles/site.scss', 'plugins/x/ui.html', 'tools/contract-editor/index.html'].every((r) => toolkitUi(r) && std(`${TK}/${r}`, []).includes('design-standard.md'))
+  && ['research/index.html', 'tools/system-mcp/fixtures/site/index.html', 'tools/docs-site/src/data/x.json', 'tools/parity/run.mjs'].every((r) => !toolkitUi(r) && !std(`${TK}/${r}`, []).includes('design-standard.md')));
 console.log(`${n}/${n} passed`);

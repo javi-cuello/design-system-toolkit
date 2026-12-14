@@ -39,7 +39,7 @@ if [ -z "$INNER" ] && [ -z "${TOOLKIT_LOCK_HELD:-}" ] && [ -z "${A_BAD:-}" ]; th
   fi
   MSGS=$(tools/toolkit-check/messages-check.sh origin/main..HEAD 2>&1)
   case $? in
-    0) ;;
+    0) [ -z "$MSGS" ] || printf 'bin/check: the commit messages a land would push: %s\n' "$MSGS" ;; # a warning
     1) printf 'bin/check: the commit messages a land would push: %s\n' "$MSGS"; exit 1 ;;
     *) echo "bin/check: the commit messages a land would push could not be read: $MSGS"; exit 1 ;;
   esac
@@ -721,8 +721,10 @@ tools/claude-hooks/test-gates.mjs                                -
 tools/claude-hooks/test-hooks.mjs                                -
 tools/claude-hooks/test-knowledge-read.mjs                       -
 tools/claude-hooks/test-loose-ends.mjs                           -
+tools/claude-hooks/test-opened.mjs                               -
 tools/claude-hooks/test-owners.mjs                               -
 tools/claude-hooks/test-reports.mjs                              tree
+tools/claude-hooks/test-rules-read.mjs                           tree
 tools/claude-hooks/test-standards-read.mjs                       -
 tools/claude-hooks/test-state.mjs                                tree
 tools/claude-hooks/test-stop-items.mjs                           -
@@ -833,6 +835,7 @@ tools/shared/test-busy.mjs                                       -
 tools/shared/test-screens-diff.mjs                               -
 tools/shared/test-cdp.mjs                                        chrome
 tools/shared/test-check-cache.mjs                                -
+tools/shared/test-gate-base.mjs                                  -
 tools/shared/test-fs-events.mjs                                  -
 tools/shared/test-code-inventory.mjs                             -
 tools/shared/test-colour.mjs                                     -

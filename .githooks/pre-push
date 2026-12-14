@@ -30,7 +30,7 @@ while read -r _ lsha _ rsha; do
   # a remote commit this clone never fetched (a force push) cannot bound the range: read all no remote has
   if case "$rsha" in *[!0]*) git rev-parse -q --verify "$rsha^{commit}" >/dev/null ;; *) false ;; esac
   then HITS=$("$REPO/tools/toolkit-check/messages-check.sh" "$rsha..$lsha" 2>&1); RC=$? ; else HITS=$("$REPO/tools/toolkit-check/messages-check.sh" "$lsha" --not --remotes 2>&1); RC=$?; fi
-  [ "$RC" = 0 ] && continue
+  [ "$RC" = 0 ] && { [ -z "$HITS" ] || printf 'pre-push: %s\n' "$HITS" >&2; continue; } # a warning
   [ "$RC" = 1 ] && { printf 'pre-push: push refused, %s\n' "$HITS"; exit 1; }
   echo "pre-push: push refused, the commits being pushed could not be read: $HITS"; exit 1
 done <<REFS_END

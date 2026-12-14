@@ -32,7 +32,15 @@ export function real(p) {
    every path is compared without it: the file's, and the toolkit's and the
    repos' too. Stripped from the file alone, a hook running in a worktree read
    its own files as outside itself, and its tests failed there (2026-10-31). */
-const unworktree = (p) => real(p).replace(/\/\.claude\/worktrees\/[^/]+(?=\/|$)/g, '');
+export const unworktree = (p) => real(p).replace(/\/\.claude\/worktrees\/[^/]+(?=\/|$)/g, '');
+
+const PROJECT_LOOP = /^(snapshot\.config\.json|\.githooks\/(pre-push|commit-msg))$/;
+/* A toolkit file that draws an interface (rel to the toolkit): the docs site's markup, sheets and scripts (its .js all
+   draw the site), a plugin's panel and sheets, the contract editor, a scaffold a skill ships. Not one: a fixture or a test
+   page, and research/, the articles' index, which publishes text rather than an interface the toolkit designs. The one
+   notion areas() (so the edit hook) and the land's Knowledge: scan (tools/toolkit-check/knowledge-unread.mjs) read. */
+export const toolkitUi = (rel) => (/^tools\/docs-site\/src\//.test(rel) ? UI.test(rel) || /\.m?js$/.test(rel) : uiFile(rel))
+  && !/(^|\/)(fixtures|tests?)\//.test(rel) && !/^research\//.test(rel);
 
 export function area(file, toolkit, projectRepos) {
   const f = unworktree(file);
@@ -56,6 +64,9 @@ export function area(file, toolkit, projectRepos) {
     if (f !== repo && !f.startsWith(repo + path.sep)) continue;
     const rel = path.relative(repo, f);
     if (/^(content|node_modules|\.claude)(\/|$)/.test(rel)) return null;
+    // a project file that changes how the toolkit's loop runs there: its check's facts (check.exempt, check.without in
+    // snapshot.config.json) and the push and commit shims (added 2026-12-13)
+    if (PROJECT_LOOP.test(rel)) return { standard: 'toolkit-standard.md', part: 'Part D', rule: '13' };
     if (/(^|\/)(parity\.mjs|[^/]+\.stories\.\w+)$|^tests\/parity\//.test(rel)) return { standard: 'code-standard.md', part: ['Design-to-code'] };
     if (/\.(s[ac]ss|css)$/.test(rel)) return { standard: 'code-standard.md', part: ['Components', 'Tokens and literals'] };
     if (/\.(php|html|[jt]sx?|mjs|vue|svelte|astro)$/.test(rel)) return { standard: 'code-standard.md', part: ['Structure', 'Accessibility', 'Progressive enhancement'] };
@@ -73,9 +84,9 @@ export function areas(file, toolkit, projectRepos) {
   const a = area(file, toolkit, projectRepos);
   if (!a) return [];
   const rel = path.relative(unworktree(toolkit), unworktree(file));
-  const docs = /^tools\/docs-site\/src\//.test(rel) && (UI.test(rel) || /\.m?js$/.test(rel));
-  const plugin = /^plugins\/[^/]+\/ui\.html$/.test(rel);
-  const ui = docs || plugin || (a.standard === 'code-standard.md' && uiFile(file));
+  const inToolkit = !rel.startsWith('..') && !path.isAbsolute(rel);
+  const docs = inToolkit && /^tools\/docs-site\/src\//.test(rel) && toolkitUi(rel);
+  const ui = (inToolkit && toolkitUi(rel)) || (a.standard === 'code-standard.md' && uiFile(file));
   const out = [a];
   if (docs) out.push({ standard: 'code-standard.md', part: /\.(s[ac]ss|css)$/.test(rel) ? ['Components', 'Tokens and literals'] : ['Structure', 'Accessibility', 'Progressive enhancement'] });
   if (ui) out.push({ standard: 'design-standard.md', part: '*' });
@@ -89,7 +100,9 @@ export function knowledge(file, toolkit, projectRepos) {
   const root = [toolkit, ...projectRepos].map(unworktree).find((r) => f.startsWith(r + path.sep));
   return root ? pagesFor(path.relative(root, f)) : [];
 }
-export const areaKey = (a) => `${a.standard}:${[].concat(a.part).join('+')}`;
+/* An area's heading over its rule list, the one form the edit hook's list, its refusal and the push's review use. */
+export const areaTitle = (a) => `standards/${a.standard} — ${[].concat(a.part).join(', ')}${a.rule ? ` §${a.part.slice(-1)} ${a.rule}` : ''}`;
+export const areaKey = (a) => `${a.standard}:${[].concat(a.part).join('+')}${a.rule ? `:${a.rule}` : ''}`;
 
 /* The files a tool call would change: an edit's own file, or, for a shell
    command that writes, every path it names — absolute, or relative to its
@@ -133,7 +146,8 @@ export function ruleIndex(toolkit, a) {
   const rules = rulesOf(name, fs.readFileSync(path.join(toolkit, 'standards', a.standard), 'utf8')) || [];
   const parts = [].concat(a.part);
   // a part is `*` (all), a `## ` heading, or `Part X` for a standard with parts
-  return rules.filter((r) => parts.includes('*') || parts.some((p) => r.part === p || r.part.startsWith(p + ' ')))
+  // and, where the area is one rule's (a project's loop files: §D 13), that rule alone
+  return rules.filter((r) => (parts.includes('*') || parts.some((p) => r.part === p || r.part.startsWith(p + ' '))) && (!a.rule || r.handle === a.rule))
     .map((r) => { const h = r.title.match(/^(?:### |\*\*)?([A-Z]|\d+)(?:\.| [—·])\s*/); const bold = r.title.match(/\*\*(.+?)\*\*/); return `${r.handle} · ${(bold ? bold[1] : r.title.slice(h ? h[0].length : 0)).replace(/`/g, '').replace(/^\d+ · /, '')}`; });
 }
 

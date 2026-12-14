@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { predates } from '../shared/gate-base.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
 
@@ -26,16 +27,131 @@ test('prompt hands over what stop kept, once, as context the user does not see',
   assert.equal(run('prompt', { session_id }).stdout, '');
 });
 
-test('the first change in an area goes through with its rules beside it, once', () => {
+test('the first change in an area is refused once, its rules handed over, until a section of the area\'s standard was opened', () => {
   const session_id = `test-${process.pid}-${Date.now()}`;
-  const payload = { session_id, cwd: TOOLKIT, tool_name: 'Edit', tool_input: { file_path: path.join(TOOLKIT, 'standards/code-standard.md') } };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-read-'));
+  const transcript_path = path.join(dir, 't.jsonl');
+  const payload = { session_id, cwd: TOOLKIT, transcript_path, tool_name: 'Edit', tool_input: { file_path: path.join(TOOLKIT, 'standards/code-standard.md') } };
   // the plan gate measures size; this test is about the rule list, so it is off here (test-gates.mjs has it)
   const quiet = (m, pl) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), m], { input: JSON.stringify(pl), encoding: 'utf8', env: { ...process.env, TOOLKIT_GATES: 'off' } });
+  const reads = (...files) => fs.writeFileSync(transcript_path, files.map((f) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: f, name: 'Read', input: { file_path: path.join(TOOLKIT, f), offset: 20, limit: 40 } }] } })).join('\n') + '\n');
+  const refusals = path.join(process.env.TOOLKIT_STATE_DIR, 'toolkit-read-refusals.jsonl');
+  const before = fs.existsSync(refusals) ? fs.readFileSync(refusals, 'utf8').split('\n').filter(Boolean).length : 0;
+  // a read of the wrong file (another standard, the standard's history) does not count
+  reads('standards/code-standard.md', 'standards/changelog/toolkit-standard.md');
+  const refused = JSON.parse(quiet('edit', payload).stdout).hookSpecificOutput;
+  assert.equal(refused.permissionDecision, 'deny');
+  assert.match(refused.permissionDecisionReason, /^Open the section of the standard[\s\S]*standards\/toolkit-standard\.md — Part C:\n  [A-F] · /);
+  // recorded where its count is read
+  const rows = fs.readFileSync(refusals, 'utf8').split('\n').filter(Boolean).slice(before).map((l) => JSON.parse(l));
+  assert.deepEqual(rows.map((r) => [r.session, r.agent, r.kind, r.need]), [[session_id, 'main', 'standard', 'toolkit-standard.md']]);
+  // refused once: the retry goes through, the list already handed over
+  assert.equal(quiet('edit', payload).stdout, '');
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+  // a section opened (a Read of part of it): the first change goes through with its rules beside it, once
+  reads('standards/toolkit-standard.md');
   const first = JSON.parse(quiet('edit', payload).stdout).hookSpecificOutput;
   assert.equal(first.permissionDecision, undefined);
   assert.match(first.additionalContext, /^First change in this area/);
   assert.equal(quiet('edit', payload).stdout, '');
   fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a subagent's first change in an area is judged by its own transcript, never the session's", () => {
+  const session_id = `test-${process.pid}-${Date.now()}-sub`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-sub-'));
+  const transcript_path = path.join(dir, `${session_id}.jsonl`);
+  const subs = path.join(dir, session_id, 'subagents');
+  fs.mkdirSync(subs, { recursive: true });
+  const read = (f) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: path.join(TOOLKIT, f) } }] } }) + '\n';
+  const go = (agent_id) => JSON.parse(spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id, ...(agent_id && { agent_id }), cwd: TOOLKIT, transcript_path, tool_name: 'Edit', tool_input: { file_path: path.join(TOOLKIT, 'skills/humanizer/SKILL.md') } }), encoding: 'utf8', env: { ...process.env, TOOLKIT_GATES: 'off' } }).stdout || '{}').hookSpecificOutput || {};
+  // the session read both standards; its subagent, whose own transcript holds no read, is still refused
+  fs.writeFileSync(transcript_path, read('standards/toolkit-standard.md') + read('standards/skill-standard.md'));
+  fs.writeFileSync(path.join(subs, 'agent-a1.jsonl'), '');
+  assert.equal(go('').permissionDecision, undefined, 'the session read them');
+  const sub = go('a1');
+  assert.equal(sub.permissionDecision, 'deny');
+  assert.match(sub.permissionDecisionReason, /skill-standard\.md — Part A/);
+  // another subagent that read them in its own transcript goes through
+  fs.writeFileSync(path.join(subs, 'agent-a2.jsonl'), read('standards/skill-standard.md'));
+  assert.notEqual(go('a2').permissionDecision, 'deny');
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a toolkit interface file is refused once until a design fundamentals page was opened', () => {
+  const session_id = `test-${process.pid}-${Date.now()}-ui`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-ui-'));
+  const transcript_path = path.join(dir, 't.jsonl');
+  const read = (f) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: f, name: 'Read', input: { file_path: path.join(TOOLKIT, f) } }] } }) + '\n';
+  const go = () => JSON.parse(spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id, cwd: TOOLKIT, transcript_path, tool_name: 'Edit', tool_input: { file_path: path.join(TOOLKIT, 'plugins/_shared/ui-base.css') } }), encoding: 'utf8', env: { ...process.env, TOOLKIT_GATES: 'off' } }).stdout || '{}').hookSpecificOutput || {};
+  const stds = read('standards/toolkit-standard.md') + read('standards/skill-standard.md') + read('standards/design-standard.md');
+  fs.writeFileSync(transcript_path, stds + read('knowledge/code/tokens.md'));
+  const refused = go();
+  assert.equal(refused.permissionDecision, 'deny');
+  assert.match(refused.permissionDecisionReason, /^Open a design fundamentals page[\s\S]*knowledge\/ui\/design\//);
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+  fs.writeFileSync(transcript_path, stds + read('knowledge/ui/design/visual.md'));
+  assert.notEqual(go().permissionDecision, 'deny');
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('an area whose list a refusal did not show still gets it on the retry (review, 2026-12-13)', () => {
+  const session_id = `test-${process.pid}-${Date.now()}-lost`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-lost-'));
+  const transcript_path = path.join(dir, 't.jsonl');
+  const read = (f) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: f, name: 'Read', input: { file_path: path.join(TOOLKIT, f) } }] } }) + '\n';
+  const go = () => JSON.parse(spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id, cwd: TOOLKIT, transcript_path, tool_name: 'Edit', tool_input: { file_path: path.join(TOOLKIT, 'plugins/_shared/ui-base.css') } }), encoding: 'utf8', env: { ...process.env, TOOLKIT_GATES: 'off' } }).stdout || '{}').hookSpecificOutput || {};
+  // the standards opened, the design page not: refused for the page alone, no rule list shown
+  fs.writeFileSync(transcript_path, read('standards/skill-standard.md') + read('standards/design-standard.md'));
+  const refused = go();
+  assert.equal(refused.permissionDecision, 'deny');
+  assert.doesNotMatch(refused.permissionDecisionReason, /skill-standard\.md — Part B/);
+  const retry = go();
+  assert.notEqual(retry.permissionDecision, 'deny');
+  assert.match(retry.additionalContext || '', /^First change in this area[\s\S]*skill-standard\.md — Part B/);
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a shell call that writes nothing in the toolkit is never refused for a read: probes, scratch files, git restores (review, 2026-12-13)', () => {
+  const session_id = `test-${process.pid}-${Date.now()}-probe`;
+  const go = (command) => JSON.parse(spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id, agent_id: 'explore-1', cwd: TOOLKIT, transcript_path: '/nonexistent.jsonl', tool_name: 'Bash', tool_input: { command } }), encoding: 'utf8', env: { ...process.env, TOOLKIT_GATES: 'off' } }).stdout || '{}').hookSpecificOutput || {};
+  for (const c of ['node -e "console.log(1)"', 'git diff > /tmp/x.diff', 'git log | tee /tmp/log.txt', "cat > /tmp/p.mjs <<'EOF'\nconsole.log(1)\nEOF", "python3 - <<'EOF'\nprint(1)\nEOF", 'git checkout -- standards/code-standard.md', 'git reset -q HEAD~0'])
+    assert.notEqual(go(c).permissionDecision, 'deny', c);
+  // control: a shell write into the toolkit is still held
+  assert.equal(go("sed -i '' 's/a/b/' standards/code-standard.md").permissionDecision, 'deny');
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+});
+
+test('a toolkit commit names the rules it applied, each one whose section the session opened', () => {
+  const session_id = `test-${process.pid}-${Date.now()}-rules`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-commit-'));
+  const transcript_path = path.join(dir, 't.jsonl');
+  const go = (command, cwd = TOOLKIT) => JSON.parse(spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id, cwd, transcript_path, tool_name: 'Bash', tool_input: { command } }), encoding: 'utf8', env: { ...process.env, TOOLKIT_RULES: 'off' } }).stdout || '{}').hookSpecificOutput || {};
+  const commit = (rules) => `git commit -q -F - -- a.md <<'EOF'\nA change\n\n${rules}Co-Authored-By: x\nEOF`;
+  const shown = (from, n) => [JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'rd', name: 'Read', input: { file_path: path.join(TOOLKIT, 'standards/toolkit-standard.md'), offset: from, limit: n } }] } }),
+    JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'rd', content: '…' }] }, toolUseResult: { type: 'text', file: { filePath: path.join(TOOLKIT, 'standards/toolkit-standard.md'), startLine: from, numLines: n, totalLines: 900 } } })].join('\n') + '\n';
+  const d13 = fs.readFileSync(path.join(TOOLKIT, 'standards/toolkit-standard.md'), 'utf8').split('\n').findIndex((l) => l.startsWith('### 13 · ')) + 1;
+  fs.writeFileSync(transcript_path, shown(1, 30));
+  // a branch begun before the gate landed is warned, not refused (gate-base.mjs); every later one is refused
+  const early = predates(TOOLKIT, 'tools/claude-hooks/rules-read.mjs');
+  const said = (out) => (early ? (assert.notEqual(out.permissionDecision, 'deny'), assert.match(out.additionalContext, /began before the Rules: gate landed[\s\S]*From now on/), out.additionalContext) : (assert.equal(out.permissionDecision, 'deny'), out.permissionDecisionReason));
+  assert.match(said(go(commit(''))), /no Rules: trailer/);
+  assert.match(said(go(commit('Rules: none — nothing here\n'))), /names no rule handle: a none names the rule/);
+  assert.match(said(go(commit('Rules: toolkit-standard §D 99\n'))), /toolkit-standard has no rule 99/);
+  assert.match(said(go(commit('Rules: toolkit-standard §D 13\n'))), /toolkit-standard 13 was never opened/);
+  // the section opened, in part: accepted
+  fs.writeFileSync(transcript_path, shown(d13 + 5, 10));
+  const fine = go(commit('Rules: toolkit-standard §D 13\n'));
+  assert.equal(fine.permissionDecision, undefined);
+  assert.doesNotMatch(fine.additionalContext || '', /Rules: gate/);
+  // a project's commit, and a commit whose message is typed in an editor, are not judged
+  assert.equal(go(commit(''), dir).permissionDecision, undefined);
+  assert.equal(go('git commit -- a.md').permissionDecision, undefined);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('an interface file names the knowledge pages to read before the first line, each once a session', () => {
@@ -45,9 +161,10 @@ test('an interface file names the knowledge pages to read before the first line,
   // the component's own page is read first: the first write is refused once, naming it
   const refused = JSON.parse(edit('src/people/delete-dialog.tsx').stdout).hookSpecificOutput;
   assert.equal(refused.permissionDecision, 'deny');
-  assert.match(refused.permissionDecisionReason, /^Read this component's knowledge page first[\s\S]*knowledge\/ui\/components\/modal-dialog\.md/);
+  assert.match(refused.permissionDecisionReason, /^Read this component's knowledge page first[\s\S]*knowledge\/ui\/components\/modal-dialog\.md[\s\S]*Open the section of the standard[\s\S]*code-standard\.md/);
+  // the refusal handed the rule lists over; the retry names the pages
   const first = JSON.parse(edit('src/people/delete-dialog.tsx').stdout).hookSpecificOutput.additionalContext;
-  assert.match(first, /^First change in this area/);
+  assert.doesNotMatch(first, /^First change in this area/);
   assert.match(first, /read these knowledge pages before the first line[\s\S]*knowledge\/ui\/patterns\/dialogs\.md[\s\S]*knowledge\/ui\/design\/visual\.md/);
   assert.match(first, /"Knowledge:" trailer/);
   // a second interface file: the areas are seen, only its new pattern is named
@@ -67,7 +184,7 @@ test('a component page already opened in the session is not asked for again', ()
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-'));
   const transcript_path = path.join(repo, 't.jsonl');
   const write = (t) => { fs.writeFileSync(transcript_path, t); return spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id, cwd: repo, transcript_path, tool_name: 'Write', tool_input: { file_path: path.join(repo, 'src/ds/tooltip/tooltip.tsx') } }), encoding: 'utf8', env: { ...process.env, TOOLKIT_EVAL_COPY: repo, TOOLKIT_GATES: 'off' } }); };
-  const read = JSON.stringify({ message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: `${TOOLKIT}/knowledge/ui/components/tooltip.md` } }] } });
+  const read = ['knowledge/ui/components/tooltip.md', 'standards/code-standard.md', 'standards/design-standard.md'].map((f) => JSON.stringify({ message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: `${TOOLKIT}/${f}` } }] } })).join('\n');
   const out = JSON.parse(write(read + '\n').stdout).hookSpecificOutput;
   assert.equal(out.permissionDecision, undefined);
   assert.match(out.additionalContext, /tooltip\.md/);
@@ -184,7 +301,7 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   // the gate ran and closed the work (a gate that threw would also print nothing): the plan is put aside
   assert.ok(fs.readdirSync(tmp).some((f) => f.startsWith(`toolkit-plan-${session_id}-`) && f.endsWith('.done.md')), 'a plan marked done is put aside');
   out = hook('edit', push);
-  assert.ok(!denied(out) && !/failed/.test(out.stdout), 'reviewed work is pushed');
+  assert.ok(!denied(out) && !/failed/.test(out.stdout), 'reviewed work is pushed: ' + out.stdout);
 });
 
 test('a stop after writing a memory file that breaks toolkit-standard §D 25 is blocked once', () => {

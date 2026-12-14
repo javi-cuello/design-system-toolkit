@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { rulesOf, citations } from '../toolkit-check/rules.mjs';
 import { holder, describe, sessionName } from '../shared/lock.mjs';
+import { areas, areaKey, areaTitle, ruleIndex } from './standards-read.mjs';
 // the toolkit as a message names it: this checkout, ~ for the home folder
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHOWN = HERE.startsWith(os.homedir() + path.sep) ? '~' + HERE.slice(os.homedir().length) : HERE;
@@ -1116,6 +1117,27 @@ function strayWorktree(call, cwd, repos, sub) {
 // branch left main
 const reviewDiff = (d, repos) => (IN_WORKTREE.test(path.relative(repos.map(realPath).find((r) => d.startsWith(r + path.sep)) || d, d)) ? `git -C ${d} diff $(git -C ${d} merge-base origin/main HEAD)` : `git -C ${d} diff`);
 
+/* What the review of a push is handed beside the diff (toolkit-standard §D 0, §D 13): the rule index of each area the
+   pushed files sit in, and the Rules: lines of the commits it sends, so each reviewer names a rule that applies and no
+   Rules: line lists. Commits with no Rules: line are named too. */
+export function rulesBrief(repo, files, repos) {
+  const found = new Map();
+  const projects = repos.filter((r) => realPath(r) !== realPath(HERE));
+  for (const f of files) for (const a of areas(f, HERE, projects)) found.set(areaKey(a), a);
+  if (!found.size) return '';
+  const index = [...found.values()].map((a) => `  ${areaTitle(a)}: ${ruleIndex(HERE, a).join('; ')}`).join('\n');
+  // a project's commits carry no Rules: line (only the toolkit's do): its review gets the rules alone
+  const toolkit = realPath(repo).replace(/\/\.claude\/worktrees\/[^/]+$/, '') === realPath(HERE).replace(/\/\.claude\/worktrees\/[^/]+$/, '');
+  if (!toolkit) return `\nThe reviewers also get the rules of the areas this push touches, and each names every rule below that applies to the diff and the change did not keep (toolkit-standard §D 0):\n${index}`;
+  const g = (...a) => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+  const base = (g('merge-base', 'origin/main', 'HEAD').stdout || g('merge-base', '@{upstream}', 'HEAD').stdout || '').trim();
+  const log = base ? (g('log', '--no-merges', '--format=%h%x01%(trailers:key=Rules,valueonly,separator=%x02)%x01', `${base}..HEAD`).stdout || '') : '';
+  const commits = log.split('\x01\n').filter((r) => r.trim()).map((r) => r.replace(/^\n/, '').split('\x01'));
+  const said = commits.flatMap(([, v]) => (v || '').split('\x02').map((x) => x.trim()).filter(Boolean));
+  const none = commits.filter(([, v]) => !(v || '').trim()).map(([h]) => h);
+  return `\nThe reviewers also get the rules of the areas this push touches and the Rules: lines of its commits, and each names every rule below that applies to the diff and no Rules: line lists (toolkit-standard §D 0):\n${index}\n  Rules: ${said.length ? [...new Set(said)].join(' | ') : '(none given)'}${none.length ? `\n  commits with no Rules: line: ${none.join(' ')}` : ''}`;
+}
+
 export function planGate(session, transcript, repos, call, cwd, sub = false) {
   if (off()) return null;
   let h;
@@ -1160,7 +1182,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
       // what the next review must cover: the edits since the last one credited (a review is credited when launched)
       const since = Object.entries(files).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${path.relative(repo, f)} (${n})`);
       const list = s.full ? ` Changed since the last review${st.reviewedAt ? ` (launched ${st.reviewedAt.slice(0, 16).replace('T', ' ')})` : ''}, lines: ${since.slice(0, 10).join(', ')}${since.length > 10 ? ` and ${since.length - 10} more` : ''}.` : '';
-      return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each, each also asked for the exit sweep's hacks and loose ends (toolkit-standard §D 28), which a diff alone hides. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${theirs(st, session)}${compound(call)}`;
+      return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each, each also asked for the exit sweep's hacks and loose ends (toolkit-standard §D 28), which a diff alone hides. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.${rulesBrief(repo, Object.keys(files), repos)}` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${theirs(st, session)}${compound(call)}`;
     }
   }
   if (planned) {

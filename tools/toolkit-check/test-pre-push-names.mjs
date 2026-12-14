@@ -48,6 +48,23 @@ try {
   r = push(gluedPush, clean);
   ok('the hook refuses a commit whose trailer git does not read, with its advice', r.status === 1 && r.stdout.includes(`${gluedPush.slice(0, 7)} Toolkit: a trailer git does not read`), r.stdout + r.stderr);
   git('reset', '-q', '--hard', clean);
+  // …and a toolkit interface file's commit names the knowledge pages it followed (knowledge-unread.mjs, 2026-12-13)
+  mkdirSync(join(repo, 'plugins', 'x'), { recursive: true });
+  writeFileSync(join(repo, 'plugins', 'x', 'ui.html'), '<p>x</p>\n');
+  git('add', 'plugins/x/ui.html'); git('commit', '-q', '-m', 'a panel\n\nToolkit: none — a test fixture only');
+  const panel = git('rev-parse', 'HEAD');
+  r = push(panel, clean);
+  ok('the hook refuses a toolkit interface commit with no Knowledge: trailer', r.status === 1 && /do not name the knowledge pages/.test(r.stdout) && r.stdout.includes(panel.slice(0, 10)), r.stdout + r.stderr);
+  git('commit', '-q', '--amend', '-m', 'a panel\n\nToolkit: none — a test fixture only\nKnowledge: knowledge/ui/design/visual.md');
+  r = push(git('rev-parse', 'HEAD'), clean);
+  ok('…and passes one that names its page', r.status === 0, r.stdout + r.stderr);
+  // a branch begun before the scan landed (its base on origin/main lacks knowledge-unread.mjs) is warned, not refused
+  git('commit', '-q', '--amend', '-m', 'a panel\n\nToolkit: none — a test fixture only');
+  git('update-ref', 'refs/remotes/origin/main', clean);
+  r = push(git('rev-parse', 'HEAD'), clean);
+  ok('…a branch begun before the scan landed is warned, with how to name pages from now on', r.status === 0 && /began before the toolkit's Knowledge: scan landed[\s\S]*from now on/.test(r.stderr), r.stdout + r.stderr);
+  git('update-ref', '-d', 'refs/remotes/origin/main');
+  git('reset', '-q', '--hard', clean);
   { // trailers-unread.mjs compares by key and value: the forms git reads pass, a body line starting with a key is refused
     const tr = join(tmp, 'tr'); mkdirSync(tr);
     const tg = (...a) => execFileSync('git', ['-C', tr, ...a], { encoding: 'utf8' }).trim();

@@ -31,7 +31,8 @@ const PAGE = /knowledge\/[\w./-]+?\.md/g;
 export function trailerPages(command) {
   if (!/\bgit\b[^|;&]*\bcommit\b/.test(command || '')) return [];
   const pages = new Set();
-  for (const m of command.matchAll(/^\s*Knowledge:(.*)$/gm)) for (const p of m[1].match(PAGE) || []) pages.add(p);
+  // a none names the page it judged not to apply: that page is not one the work followed, so it asks no read
+  for (const m of command.matchAll(/^\s*Knowledge:(.*)$/gm)) if (!/^\s*none\b/i.test(m[1])) for (const p of m[1].match(PAGE) || []) pages.add(p);
   return [...pages];
 }
 
@@ -83,3 +84,4 @@ export function unread(command, transcript, toolkit) {
   const done = new Set(pages.filter((p) => covers(ranges.get(p), total.get(p) ?? lines(path.join(toolkit, p)))));
   return pages.filter((p) => !done.has(p));
 }
+

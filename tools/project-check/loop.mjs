@@ -7,7 +7,9 @@
  *   undeclared(repo, range, exempt, toolkit) → [{ sha, subject, why }]
  *   trailerReport(bad, range)               → the gate's message, or null
  *   pages(text, toolkit)                    → null, or why a Knowledge: value is not one
- *   unread(repo, range, exempt, toolkit)     → [{ sha, subject, why }]: interface commits naming no pages
+ *   unread(repo, range, exempt, toolkit, opts) → [{ sha, subject, why }]: interface commits naming no pages
+ *                                           (opts.ui: which files draw, uiFile by default; opts.namedNone: a
+ *                                           none names the page it judged not to apply — the toolkit's own scan)
  *   knowledgeReport(bad, range)             → that gate's message, or null
  *   renderChanged(repo, base, renders)       → the first changed path a render follows, or null
  *
@@ -111,12 +113,14 @@ export function trailerReport(bad, range) {
    the toolkit's knowledge/, separated by commas or spaces. A section named
    after a page in brackets — "forms.md (Keeping input)" — is a note, not a
    page (a push refused for it, 2026-10-20). */
-export function pages(text, toolkit) {
+export function pages(text, toolkit, { namedNone = false } = {}) {
   const t = String(text || '').trim();
   if (!t) return 'empty: name the knowledge pages the work followed, or "none — <why no page bears on it>"';
-  const none = thinNone(t);
-  if (none !== undefined) return none;
   const kb = path.join(toolkit, 'knowledge');
+  const none = thinNone(t);
+  // the toolkit's own scan: a none names the page it weighed and judged not to apply (2026-12-13)
+  if (none === null && namedNone && ![...t.matchAll(/knowledge\/[\w./-]+?\.md/g)].some((m) => fs.existsSync(path.join(toolkit, m[0])))) return `"${t}": a none names the knowledge page it judged not to apply`;
+  if (none !== undefined) return none;
   for (const p of t.replace(/\([^)]*\)/g, ' ').split(/[\s,;]+/).filter(Boolean)) {
     const at = path.resolve(toolkit, p.replace(/^~\/Projects\/toolkit\//, '').replace(/#.*$/, ''));
     const isFile = (() => { try { return fs.statSync(at).isFile(); } catch { return false; } })();
@@ -127,17 +131,17 @@ export function pages(text, toolkit) {
 
 /* Every commit in the range that touches an interface file outside `exempt`
    and does not name the knowledge pages it followed. */
-export function unread(repo, range, exempt = [], toolkit) {
+export function unread(repo, range, exempt = [], toolkit, { ui = uiFile, namedNone = false } = {}) {
   const out = [];
   let log;
-  try { log = git(repo, ['log', '--no-merges', `--format=%H${SEP}%s${SEP}%(trailers:key=Knowledge,valueonly,separator=%x02)${SEP}`, range]); } catch { return [{ sha: '', subject: '', why: `cannot read ${range}` }]; }
+  try { log = git(repo, ['log', '--no-merges', `--format=%H${SEP}%s${SEP}%(trailers:key=Knowledge,valueonly,separator=%x02)${SEP}`, ...[].concat(range)]); } catch { return [{ sha: '', subject: '', why: `cannot read ${[].concat(range).join(' ')}` }]; }
   for (const rec of log.split(`${SEP}\n`).filter((r) => r.trim())) {
     const [sha, subject, trailers] = rec.replace(/^\n/, '').split(SEP);
     const files = git(repo, ['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', sha]).split('\n').filter(Boolean);
-    if (!files.some((f) => uiFile(f) && !exempt.some((e) => f.startsWith(e)))) continue;
+    if (!files.some((f) => ui(f) && !exempt.some((e) => f.startsWith(e)))) continue;
     const values = (trailers || '').split('\u0002').map((v) => v.trim()).filter(Boolean);
     if (!values.length) { out.push({ sha: sha.slice(0, 10), subject, why: missing(repo, sha, 'Knowledge') || 'touches interface files and has no Knowledge: trailer' }); continue; }
-    for (const v of values) { const bad = pages(v, toolkit); if (bad) out.push({ sha: sha.slice(0, 10), subject, why: bad }); }
+    for (const v of values) { const bad = pages(v, toolkit, { namedNone }); if (bad) out.push({ sha: sha.slice(0, 10), subject, why: bad }); }
   }
   return out;
 }

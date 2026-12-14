@@ -40,6 +40,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `push-hook.mjs` | whether a repo's pushes run its check |
 | `dep-links.mjs` | whether the main checkout's installed packages are its own, none linked into a removed worktree |
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |
+| `gate-base.mjs` | whether a branch began before a gate landed, so the gate warns on it |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | a worktree per piece of work |

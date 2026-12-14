@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { toolkitUi } from '../claude-hooks/standards-read.mjs';
 import { where, undeclared, renderChanged, pipedVerdicts, trailerReport, pages, unread, knowledgeReport } from './loop.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -81,6 +82,17 @@ ok('an interface commit with no Knowledge: trailer (one written above the last p
   && /last paragraph/.test(kb[0].why)
   && /4 commit\(s\)[\s\S]*add a trailer: "Knowledge: <knowledge page>/.test(knowledgeReport(kb, 'a..b'))
   && knowledgeReport([], 'a..b') === null);
+
+// the toolkit's own scan (2026-12-13): its interface files by toolkitUi, a range given as rev-list arguments, and a none
+// that names the page it judged not to apply
+const tkBase = g('rev-parse', 'HEAD');
+commit('plugins/x/ui.html', `a panel with a bare none${T}\nKnowledge: none — only a label renamed here`);
+commit('plugins/y/ui.html', `a panel whose none names its page${T}\nKnowledge: none — knowledge/ui/design/content.md does not apply, a label renamed`);
+commit('tools/z/fixtures/a.html', `a fixture${T}`);
+const tk = unread(repo, [`${tkBase}..HEAD`], [], TOOLKIT, { ui: toolkitUi, namedNone: true });
+ok('the toolkit\'s scan: a none naming no knowledge page is named; one naming its page, and a fixture, are not',
+  JSON.stringify(tk.map((b) => b.subject)) === JSON.stringify(['a panel with a bare none']) && /names the knowledge page/.test(tk[0].why)
+  && pages('none — only a label renamed here', TOOLKIT) === null);
 
 fs.rmSync(repo, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

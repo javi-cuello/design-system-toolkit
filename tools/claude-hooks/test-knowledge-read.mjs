@@ -53,5 +53,8 @@ ok('the last page of a long read, to the exact last line, completes it; a Read w
 ok('a cat piped into head or grep is not a whole read',
   unread(commit, transcript(call('Bash', { command: `cat ${FORMS} | head -40` }), call('Read', { file_path: path.join(TK, TABLES) })), TK).join() === FORMS);
 ok('a transcript that cannot be read leaves every page unread', unread(commit, path.join(dir, 'missing.jsonl'), TK).length === 2);
+ok('a none naming the page it judged not to apply asks no read of that page (review, 2026-12-13)',
+  trailerPages('git commit -m "x\n\nKnowledge: none — knowledge/ui/design/content.md does not apply, a label renamed"').length === 0
+  && trailerPages(`git commit -m "x\n\nKnowledge: ${FORMS}"`).join() === FORMS);
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

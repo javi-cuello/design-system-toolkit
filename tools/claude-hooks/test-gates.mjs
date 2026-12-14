@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
+import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, exitCommand } from './stages.mjs';
 import { fold } from './reports.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
@@ -675,6 +675,29 @@ test('a repo that lands through bin/land is edited in a worktree; a session alre
     assert.equal(planGate(old.id, old.file, REPOS, W('r5', 'tools/x.mjs'), TOOLKIT), null, 'a session that already edited the main checkout finishes there');
     old.clean();
   } finally { process.env.TOOLKIT_WORKTREES = 'off'; }
+});
+
+test('push gate: the review is handed the rules of the areas the push touches and the Rules: lines, to name what applies and is missing', () => {
+  const s = session([user('build it'), edit('skills/humanizer/x.mjs', 200)]);
+  fs.writeFileSync(planPath(s.id), PLAN_TEXT);
+  const said = planGate(s.id, s.file, REPOS, { id: 'pr1', name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
+  assert.match(said, /^Not pushed/);
+  assert.match(said, /each names every rule below that applies to the diff and no Rules: line lists/);
+  assert.match(said, /standards\/skill-standard\.md — Part A: A · /);
+  assert.match(said, /\n  Rules: /);
+  s.clean();
+});
+
+test("push gate: a project's push is handed its rules, never a list of its commits as having no Rules: line (review, 2026-12-13)", () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'brief-')));
+  const g = (...a) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  g('init', '-q'); fs.writeFileSync(path.join(dir, 'a.scss'), 'a{}'); g('add', '.'); g('commit', '-q', '-m', 'base');
+  g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  fs.writeFileSync(path.join(dir, 'a.scss'), 'a{b:c}'); g('commit', '-q', '-am', 'project work');
+  const said = rulesBrief(dir, [path.join(dir, 'a.scss')], [TOOLKIT, dir]);
+  assert.match(said, /code-standard\.md/);
+  assert.doesNotMatch(said, /no Rules: line|Rules: \(none given\)/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('push gate: unreviewed full-size work is not pushed; reviewed or small work is', () => {

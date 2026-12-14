@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The commits whose trailers git does not read: node trailers-unread.mjs <git rev-list arguments…>
 // Prints one "<short sha> <Key>: <advice>" line per line of a commit's message that starts with a trailer's key
-// (Toolkit, Figma-shape, Reading, Report, Knowledge, Co-Authored-By, Claude-Session; case aside) whose value git's
+// (Toolkit, Figma-shape, Reading, Report, Knowledge, Rules, Co-Authored-By, Claude-Session; case aside) whose value git's
 // %(trailers) does not return for that key: a block glued to the body, or split by a blank line, is read as body, and
 // every gate that reads trailers then reads none (twice on one branch, 2026-12-03). Compared by key and value, its
 // spaces and folds aside, so a trailer git reads in another spacing is never refused. Nothing where every one is read.
@@ -9,7 +9,7 @@
 // messages-check.sh, the one entry bin/check, bin/land and the pre-push hook call.
 import { execFileSync } from 'node:child_process';
 
-const KEYS = ['Toolkit', 'Figma-shape', 'Reading', 'Report', 'Knowledge', 'Co-Authored-By', 'Claude-Session'];
+const KEYS = ['Toolkit', 'Figma-shape', 'Reading', 'Report', 'Knowledge', 'Rules', 'Co-Authored-By', 'Claude-Session'];
 const KEY = new RegExp(`^(${KEYS.join('|')})\\s*:(.*)$`, 'i');
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const flat = (s) => s.replace(/\s+/g, ' ').trim();

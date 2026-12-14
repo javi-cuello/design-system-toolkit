@@ -1,6 +1,6 @@
 # Claude Code hooks
 
-These hooks make Claude Code follow the toolkit's working loop, so nobody has to remember it. The loop is [toolkit-standard](../../standards/toolkit-standard.md) §D 13. At a session's start the hooks say what is left open. Before the first change in an area, they hand over that area's rules and the knowledge pages to read. Most hooks only speak to the session; the gates refuse.
+These hooks make Claude Code follow the toolkit's working loop ([toolkit-standard](../../standards/toolkit-standard.md) §D 13). At a session's start they say what is left open. Before an area's first change, they hand over its rules and wait for its standard to be opened. Most only speak to the session; the gates refuse.
 
 ## Status
 
@@ -83,7 +83,9 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `gates.mjs` | the plan, review, push and feedback gates |
 | `economy.mjs` | the token rules: a report's length, a long agent resumed |
 | `standards-read.mjs` | which rules govern a file |
+| `opened.mjs` | what a session has read |
 | `knowledge-read.mjs` | the commit gate for unread knowledge pages |
+| `rules-read.mjs` | the `Rules:` commit gate |
 | `stop-items.mjs` | hands each open item over once |
 | `owners.mjs` | which session owns a path or commit |
 | `validate-turn.mjs` | the system's checker at a stop |
@@ -121,6 +123,8 @@ node tools/claude-hooks/test-validate-turn.mjs
 node tools/claude-hooks/test-gates.mjs
 node tools/claude-hooks/test-economy.mjs
 node tools/claude-hooks/test-knowledge-read.mjs
+node tools/claude-hooks/test-opened.mjs
+node tools/claude-hooks/test-rules-read.mjs
 node tools/claude-hooks/test-reports.mjs
 node tools/claude-hooks/test-state.mjs
 node tools/claude-hooks/test-loose-ends.mjs
