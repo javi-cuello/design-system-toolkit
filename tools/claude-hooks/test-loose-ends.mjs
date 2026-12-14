@@ -120,7 +120,7 @@ test('"later" is a deferral only as one, never as an adjective or a time', () =>
   assert.deepEqual(scanMessage('Left for later.', ctx).map((h) => h.kind), ['deferral']);
   assert.deepEqual(scanMessage('A later stage reads it; a picker opened 9 s later listed it.', ctx), []);
   assert.deepEqual(scanMessage('Until it finished, but every later call waited.', ctx), []);
-  assert.deepEqual(scanMessage('Not yet run — keep(deferral): the lock is held — person 2026-12-03', ctx), []);
+  assert.deepEqual(scanMessage('Not yet run — keep(deferral): a deferral in a plan\'s own log — person 2026-12-03', ctx), []);
 });
 
 test('the replay walks a repo\'s commits since a date: added lines and messages, per kind, with samples', () => {
@@ -557,9 +557,11 @@ test('a shell call moved to the background runs until its notification, read by 
 });
 
 // finding 4: `person <date>` waived anything for any past date; it now needs the ruling written where rulings live
-test('a person\'s ruling waives only where it is written down, with its date and the waiver\'s kind or reason', () => {
+test('a person\'s ruling waives only where it is written down, with its date and the waiver\'s reason', () => {
   assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine here — person 2026-12-10')), [], 'the reason, on the dated line');
-  assert.equal(ownerResolves('person 2026-12-03', ctx, { kind: 'deferral', reason: 'anything' }), true, 'the kind, on a line dated the long way');
+  assert.equal(ownerResolves('person 2026-12-03', ctx, { kind: 'deferral', reason: 'in a plan\'s own log' }), true, 'the reason, on a line dated the long way');
+  // (the review: changelogs and plans name a kind beside a date on every day they were written, so the kind alone finds none)
+  assert.equal(ownerResolves('person 2026-12-03', ctx, { kind: 'deferral', reason: 'anything' }), false, 'the kind alone');
   assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): a reason nobody ruled — person 2026-12-09')).sort(), ['or-true', 'waiver'], 'a past date no ruling holds');
   assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): a reason nobody ruled — person 2026-12-10')).sort(), ['or-true', 'waiver'], 'the date, but neither the kind nor the reason');
   assert.equal(ownerResolves('person 2026-12-10', ctx), false, 'nothing named to find');
@@ -590,8 +592,11 @@ test('an allowed entry with an owner is said by --all once its owner no longer r
 test('a phrase that describes rather than defers is no deferral; one that defers still is', () => {
   for (const m of ['The guard reads a commit not yet on main.', 'Fixed the follow-up test.', 'An agent follow-up\'s tokens are counted.', 'Was it untested? No: the case ran.',
     'none is restacked on a sibling not yet decided.', 'the check imports one component not yet in the file.', 'Nine reports wait for later stages of the plan.',
-    'Review: the fixpoint untested, the name path dropping a condition; all built with cases.', '| Round-trip says | not yet: S2 is next |'])
+    '| Round-trip says | not yet: S2 is next |', 'Review: the fixpoint untested, the name path dropping a condition; all built with cases.', 'After review (an untested live guard: fixed and tested).'])
     assert.deepEqual(scanMessage(m, ctx), [], m);
+  // (and the review's misses: a conditional across a comma, a clause after "and", a thing left untested, a follow-up to come)
+  for (const m of ['Deploy when ready, but the docs are not yet updated.', 'I pushed it, and the docs not yet updated.', 'Left the code untested.', 'Shipped with the fallback untested.', 'The follow-up PR will handle it.'])
+    assert.equal(scanMessage(m, ctx).length, 1, m);
   for (const m of ['The change is not yet landed.', 'Not yet: review.', 'The docs follow-up comes next.', 'The panel order is left untested.', 'Left for later.', 'It stays for now.', 'the suite not yet rerun'])
     assert.equal(scanMessage(m, ctx).length, 1, m);
 });
@@ -600,6 +605,7 @@ test('a mid-line "Open:", a blocker that needs credentials, and a closing label 
   assert.equal(said('Done. Open: nothing.'), null, 'an Open: after a sentence\'s end');
   assert.deepEqual(keys('Wired it for now. Open: nothing.'), ['deferral'], 'the text before it is still read');
   assert.equal(said('Done.\nOpen:\n- deploy, needs credentials'), null);
+  assert.equal(said('Done.\nOpen:\n- the copy run resumes at 3:10pm'), null);
   assert.equal(said('Done.\nOpen:\n- the land (queued)\n- the batch, in progress'), null);
   // (seen live, 2026-12-14: a Docs: line straight after the Open: bullets was read as an item)
   assert.equal(said('Done.\nOpen:\n- LE4, waits on the land\nDocs: the hooks README is updated\n- tools/shared/README.md still right\nNeeded from you: nothing'), null);
@@ -624,15 +630,19 @@ test('at Stop, the lines this session added are scanned: uncommitted, in its com
     const lines = [];
     const call = (id, name, input) => lines.push({ type: 'assistant', cwd: repo, message: { content: [{ type: 'tool_use', id, name, input }] } });
     const result = (id, content) => lines.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
-    call('e1', 'Edit', { file_path: path.join(repo, 'a.mjs') });
+    call('e1', 'Edit', { file_path: path.join(repo, 'a.mjs'), new_string: '// TO' + 'DO tidy' });
+    // (a file it edited that already held someone's uncommitted TODO: only what its own Edit put in is its own)
+    fs.writeFileSync(path.join(repo, 'c.mjs'), '// TO' + 'DO left by the person\nexport const c = 1;\n'); call('e2', 'Edit', { file_path: path.join(repo, 'c.mjs'), old_string: 'c = 1', new_string: 'c = 2' });
     call('c1', 'Bash', { command: 'git add b.mjs && git commit -m "b, the docs for now"' }); result('c1', out);
     call('c2', 'Bash', { command: 'git push --no-verify' }); result('c2', '');
     call('c3', 'Bash', { command: 'git commit -m "say --no-verify is refused"' }); result('c3', 'nothing to commit');
+    call('c4', 'Bash', { command: 'grep -rn -- --no-verify tools/' }); result('c4', '');
     const t = path.join(dir, 't.jsonl');
     fs.writeFileSync(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
     const st = await sessionState(t, { repos: [repo] });
     assert.deepEqual(st.added.map((h) => `${h.kind} ${h.file}${h.commit ? ' ' + h.commit.length : ''}`).sort(), ['deferral message 8', 'empty-catch b.mjs 8', 'todo a.mjs']);
-    assert.deepEqual(st.bypass, ['git push --no-verify'], 'a quoted mention is no bypass');
+    assert.deepEqual(st.bypass, ['git push --no-verify'], 'a quoted mention, or a search for the flag, is no bypass');
+    assert.deepEqual((await sessionState(t, { repos: [repo], added: false })).added, [], 'a turn that wrote nothing runs no scan');
     const found = stopCheck('Done.\nOpen: the land, waits on the queue', { wrote: true, turn: 't1', ctx, state: st });
     assert.deepEqual(found.keys.map((k) => k.split('|').slice(0, 2).join('|')).sort(), ['added|deferral', 'added|empty-catch', 'added|todo', 'bypass|git push --no-verify']);
     assert.equal(stopCheck('Done.\nOpen: the land, waits on the queue', { wrote: true, turn: 't2', ctx, state: st, seen: new Set(found.keys) }), null, 'each once a session');
@@ -643,5 +653,17 @@ test('at Stop, the lines this session added are scanned: uncommitted, in its com
     // a waiver whose owner resolves passes, as at bin/check
     fs.appendFileSync(path.join(repo, 'a.mjs'), '// TO' + 'DO tidy keep(todo): the API lands first — report abcdef12\n');
     assert.deepEqual(turnAdded(new Set([path.join(repo, 'a.mjs')]), [], [repo], ctx), []);
+    // (the review: a path git would read as a glob is read as written; a spent budget reads nothing rather than run on)
+    fs.writeFileSync(path.join(repo, 'a[1].mjs'), '// TO' + 'DO glob\n');
+    assert.deepEqual(turnAdded(new Set([path.join(repo, 'a[1].mjs')]), [], [repo], ctx).map((h) => h.file), ['a[1].mjs']);
+    assert.deepEqual(turnAdded(new Set([path.join(repo, 'a[1].mjs')]), [], [repo], ctx, 0), [], 'no time left: no git call');
+    // (a push sends commits only: the project's gate reads no uncommitted line for it)
+    assert.equal(checkBranch(repo, { base: 'origin/main', ctx }).refused.some((h) => h.file === 'a[1].mjs'), true);
+    assert.equal(checkBranch(repo, { base: 'origin/main', ctx, committed: true }).refused.length, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a mid-line Open: with its text is one item: the lines after it are not its list', () => {
+  assert.deepEqual(openItems('Done. Open: the PR, waits on review.\nThis paragraph continues here.').items.map((i) => i.text), ['the PR, waits on review.']);
+  assert.equal(said('Done. Open: the PR, waits on review.\nThis paragraph continues here.'), null);
 });

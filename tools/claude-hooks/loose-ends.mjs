@@ -49,12 +49,13 @@ export function ownerResolves(owner, ctx = defaultCtx(), waiver = {}) {
   const [kind, id] = String(owner).trim().split(/\s+/);
   // (a person's ruling, dated when it was made: a real date, never one still to come, and written where rulings live
   // (ctx.rulings: a CLAUDE.md, a standard, a project's decisions.md, a plan) on a line naming that date and the waiver's
-  // kind or its reason; a date alone, any past day, waived anything)
+  // reason; a date alone, any past day, waived anything)
   if (kind === 'person') {
     const d = new Date(`${id}T00:00:00Z`);
     if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== id || d.getTime() > Date.now()) return false;
     const dates = [id, `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`];
-    const names = [waiver.kind, waiver.reason].map((x) => String(x || '').trim().toLowerCase()).filter((x) => x.length >= 3);
+    // (the reason, never the kind alone: changelogs and plans name a kind beside a date for every day they were written)
+    const names = [waiver.reason].map((x) => String(x || '').trim().toLowerCase()).filter((x) => x.length >= 8);
     return names.length > 0 && (ctx.rulings ? ctx.rulings() : []).some((l) => dates.some((x) => l.includes(x)) && names.some((n) => l.toLowerCase().includes(n)));
   }
   if (kind === 'report') return ['open', 'routed', 'unread'].includes(ctx.report(id.toLowerCase()));
@@ -288,6 +289,8 @@ export function walkOpen(text) {
       const r = raw[i].match(OPEN) || m, on = raw[i].match(OPEN) ? raw[i] : l;
       const rest = on.slice(r.index + r[0].length).replace(/^[*_\s]+/, '').trim();
       inOpen = !NOTHING.test(rest); bare = inOpen && !rest; item = inOpen && !!rest;
+      // (a mid-line Open: with its text is one item, said in passing: the lines after it are not its list)
+      if (/^[.!?]/.test(m[0]) && rest) inOpen = item = false;
       return { state: 'head', rest, before: l.slice(0, m.index + (m[0].match(/^[.!?]/) ? 1 : 0)) };
     }
     if (!l.trim()) { if (!bare) inOpen = false; bare = false; return { state: 'out' }; }
@@ -347,6 +350,8 @@ export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = d
 
 const LAND = re(VOCAB.state.land, 'i');
 const NO_VERIFY = MARKERS.find((m) => m.kind === 'no-verify').re;
+// (only a git command whose hooks the flag skips: a search for the flag, or a script taking one of its own, is none)
+const GIT_HOOKED = /^(?:\w+=\S*\s+)*git\s+(?:-[Cc]\s+\S+\s+)*(?:commit|push|merge|rebase|am|cherry-pick|revert)\b/;
 const SCRATCH = re(VOCAB.state.scratchpad);
 
 /* The state checks (LE3's second piece), over sessionState's findings and the last message's Open: section (openItems).
@@ -425,21 +430,21 @@ const inside = (f, dirs) => dirs.some((d) => f === d || f.startsWith(d.endsWith(
    sha, landing }], temps: [path] }. Only the session's own calls are read; a worktree a harness made for it (a
    subagent's) is never its own. `repos`: the folders a commit, branch or worktree counts in (the toolkit and the
    registered projects, their worktrees inside them). No transcript: nothing. */
-export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(), session = path.basename(String(transcript || '')).replace(/\.jsonl$/, '') } = {}) {
+export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(), session = path.basename(String(transcript || '')).replace(/\.jsonl$/, ''), added = true } = {}) {
   const none = { made: [], running: [], unlanded: [], temps: [], added: [], bypass: [] };
   if (!transcript || !fs.existsSync(transcript)) return none;
-  const { transcriptLines, written, backgroundId, backgroundEnds, mayEnd } = await import('./stop-items.mjs');
+  const { transcriptLines, written, backgroundId, backgroundEnds, mayEnd, mayLaunch } = await import('./stop-items.mjs');
   const pending = new Map(); // tool_use id → what its result says
-  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Set(), bypass = new Set();
+  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Map(), bypass = new Set();
   const tmpRoots = [...new Set([tmpdir, ...VOCAB.state.tmp])].map((d) => (d.endsWith('/') ? d : d + '/'));
   const isTemp = (f) => tmpRoots.some((d) => f.startsWith(d)) && !SCRATCH.test(f) && !inside(f, repos);
   for (const line of transcriptLines(fs, transcript)) {
     // (only a line that may be a call, a pending result or a task's end is parsed: the rest is skipped unread)
     const call = line.includes('"tool_use"');
     let result = !call && pending.size && line.includes('"tool_result"') && [...line.matchAll(/"tool_use_id":"([^"]+)"/g)].map((m) => m[1]).filter((id) => pending.has(id));
-    // (a shell call's result is read for a background id only where it says "background": every shell call may be
-    // moved there, and parsing each result whole would cost the budget)
-    if (result && !line.includes('background')) {
+    // (a shell call's result is read for a background id only where it may say one (mayLaunch): every shell call may be
+    // sent there, and parsing each result whole would cost the budget)
+    if (result && !mayLaunch(line)) {
       for (const id of result) { const w = pending.get(id).filter((x) => !x.lazy); if (w.length) pending.set(id, w); else pending.delete(id); }
       result = result.some((id) => pending.has(id));
     } else result = !!(result && result.length);
@@ -464,7 +469,15 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       if (c.type !== 'tool_use') continue;
       const input = c.input || {};
       const cwd = rec.cwd || process.cwd();
-      for (const f of written(c, cwd)) { if (isTemp(f)) temps.add(f); else if (inside(f, repos)) edited.add(f); }
+      for (const f of written(c, cwd)) {
+        if (isTemp(f)) { temps.add(f); continue; }
+        if (!inside(f, repos)) continue;
+        // (what an Edit or Write put in, so an uncommitted line someone else left in the file is not this session's;
+        // a shell write's text is unknown, and every uncommitted line of its file counts)
+        const put = c.name === 'Bash' ? null : [input.new_string, input.content, ...(input.edits || []).map((e) => e.new_string)].filter((x) => typeof x === 'string').join('\n');
+        const had = edited.get(f);
+        edited.set(f, had === null || put === null ? null : (had ? had + '\n' : '') + put);
+      }
       const wait = [];
       if (c.name === 'Agent' || c.name === 'Task') wait.push({ kind: 'background', type: 'agent', what: input.description || '', command: '' });
       if (c.name === 'Bash') wait.push({ kind: 'background', type: 'task', what: input.description || input.command || '', command: input.command || '', lazy: true });
@@ -472,7 +485,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       if (c.name === 'Bash') {
         for (const part of shellParts(input.command, cwd)) {
           // (a hook bypassed by the session's own command, its quoted text taken out: a message that names the flag is none)
-          if (NO_VERIFY.test(part.text)) bypass.add(String(input.command).trim().split('\n')[0].slice(0, 160));
+          if (GIT_HOOKED.test(part.text) && NO_VERIFY.test(part.text)) bypass.add(String(input.command).trim().split('\n')[0].slice(0, 160));
           const m = makes(part);
           if (!m || !inside(m.dir, repos)) continue;
           if (m.kind === 'worktree') worktrees.set(m.path, { path: m.path, branch: m.branch, dir: m.dir });
@@ -532,7 +545,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       unlanded.push({ repo: t.repo.replace(/\/\.git$/, ''), branch: t.branch, sha: t.sha, landing });
     }
   }
-  return { made, running: run, unlanded, temps: [...temps].filter((f) => fs.existsSync(f)), added: turnAdded(edited, commits, repos), bypass: [...bypass] };
+  return { made, running: run, unlanded, temps: [...temps].filter((f) => fs.existsSync(f)), added: added ? turnAdded(edited, commits, repos) : [], bypass: [...bypass] };
 }
 
 /* The loose ends in the lines this session added (finding 1 of the whole-work review): in each repo it touched (the
@@ -540,14 +553,18 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
    commits still on a local branch and not on origin/main, their messages and their added lines, through the same
    detectors as bin/check (scanAdded, scanMessage). Each git call is bounded at 3 s; one that fails reads nothing.
    → [{ kind, file, line, text, commit }] */
-export function turnAdded(edited, commits, repos, ctx = defaultCtx()) {
-  const git = (dir, args) => { try { return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', timeout: 3000, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
+export function turnAdded(edited, commits, repos, ctx = defaultCtx(), budget = VOCAB.state.addedBudgetMs) {
+  // (every git call shares one deadline, so the scan holds the Stop hook's 2 s whatever the number of repos; a call past
+  // it reads nothing, and its repo's lines are not said this stop)
+  const end = Date.now() + budget;
+  const git = (dir, args) => { const left = end - Date.now(); if (left < 20) return null; try { return execFileSync('git', ['-C', dir, '--literal-pathspecs', ...args], { encoding: 'utf8', timeout: left, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
   const tops = new Map();
   const top = (dir) => { if (!tops.has(dir)) tops.set(dir, (git(dir, ['rev-parse', '--show-toplevel']) || '').trim() || null); return tops.get(dir); };
   const near = (f) => { let d = path.dirname(f); while (d !== path.dirname(d) && !fs.existsSync(d)) d = path.dirname(d); return d; };
-  const byRepo = new Map();
+  const byRepo = new Map(), put = new Map();
   const at = (r) => { if (!byRepo.has(r)) byRepo.set(r, { files: new Set(), shas: new Set() }); return byRepo.get(r); };
-  for (const f of edited) { const r = top(near(f)); if (r && inside(f, [r])) at(r).files.add(path.relative(r, f)); }
+  const files = edited instanceof Map ? edited : new Map([...edited].map((f) => [f, null]));
+  for (const [f, text] of files) { const r = top(near(f)); if (r && inside(f, [r])) { at(r).files.add(path.relative(r, f)); put.set(path.join(r, path.relative(r, f)), text); } }
   for (const c of commits) { const r = fs.existsSync(c.dir) && top(c.dir); if (r) at(r).shas.add(c.sha); }
   const out = [];
   for (const [repo, { files, shas }] of byRepo) {
@@ -558,7 +575,9 @@ export function turnAdded(edited, commits, repos, ctx = defaultCtx()) {
         let text = ''; try { text = fs.readFileSync(path.join(repo, f), 'utf8'); } catch { continue; /* gone since listed */ }
         if (!text.includes('\0')) text.split('\n').forEach((t, i) => lines.push({ file: f, line: i + 1, text: t }));
       }
-      for (const h of scanAdded(lines, ctx, atDisk(repo))) out.push({ ...h, commit: '' });
+      // (an uncommitted line counts where the session's own Edit or Write put it in: one left there before is another's)
+      const own = (h) => { const t = put.get(path.join(repo, h.file)); return t == null || t.includes(h.text); };
+      for (const h of scanAdded(lines, ctx, atDisk(repo))) if (own(h)) out.push({ ...h, commit: '' });
     }
     if (!shas.size || git(repo, ['rev-parse', '--verify', '-q', 'origin/main']) === null) continue;
     // (its commits a local branch still holds and origin/main lacks: one amended away, rebased or landed is not read)
@@ -662,7 +681,7 @@ export function checkMessages(repo, range, ctx = defaultCtx(), now = Date.now())
    committed. A hit in a commit authored before VOCAB.enforced.since is warned, never refused: a branch begun before the
    gate landed is held to what it was told, as the standards gate holds one (LE2; the person's ruling, 2026-12-11: "even
    for small work"). Lines not committed yet are always held. → { refused: [hit], warned: [hit], commits } */
-export function checkBranch(repo, { base, ctx = defaultCtx(), now = Date.now() } = {}) {
+export function checkBranch(repo, { base, ctx = defaultCtx(), now = Date.now(), committed = false } = {}) {
   let from; try { from = git(repo, ['merge-base', base, 'HEAD']).trim(); } catch { throw Object.assign(new Error(`no base to check from: ${base} and HEAD share no commit here`), { code: 'NOBASE' }); }
   const put = sorter(now);
   const m = checkMessages(repo, [`${from}..HEAD`], ctx, now);
@@ -672,6 +691,8 @@ export function checkBranch(repo, { base, ctx = defaultCtx(), now = Date.now() }
     const [sha, when] = rec.slice(0, nl).split('\x1f');
     for (const h of scanAdded(addedLines(rec.slice(nl + 1)), ctx, atCommit(repo, sha))) put({ ...h, commit: sha.slice(0, 8), where: 'code' }, Date.parse(when));
   }
+  // (a push sends only commits: what is not committed is not read for it)
+  if (committed) return { refused: put.refused, warned: put.warned, commits: m.commits };
   // (the lines not committed yet, a new file's included: git diff leaves untracked files out; a binary one has no lines)
   const lines = addedLines(git(repo, ['diff', 'HEAD', '-U0', '--no-color', '--no-ext-diff']));
   for (const f of git(repo, ['ls-files', '-o', '--exclude-standard', '-z']).split('\0').filter(Boolean)) {

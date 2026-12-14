@@ -202,6 +202,10 @@ export function backgroundId(name, text) {
   return null;
 }
 
+/* Whether a raw transcript line may say a shell job went to the background (backgroundId reads it): a cheap test
+   before parsing, so a long session's every shell result is not parsed whole. */
+export const mayLaunch = (line) => line.includes('in background with ID') || line.includes('to the background (ID') || line.includes('backgrounded by user with ID');
+
 /* Whether a raw transcript line may say a background job ended (backgroundEnds reads it): a cheap test before parsing. */
 export const mayEnd = (line) => line.includes('<task-notification>') || line.includes('Subagent hand-back');
 

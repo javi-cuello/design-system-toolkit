@@ -75,12 +75,12 @@
   },
   "deferral": {
     "kind": "deferral",
-    "_": "Each phrase a pattern, matched whole-word and any case. \"later\" counts only as a deferral (left, fixed, done or revisited later; for or until later), never as an adjective or a time (a later stage, 9 s later). A phrase that describes a thing rather than defers work is none: \"not yet\" inside a noun phrase mid-clause (on a sibling not yet decided; \"Unfinished: the suite not yet rerun\" still defers) or before a place (not yet on main), \"the follow-up test\", an agent's follow-up, \"the fixpoint untested\", a question (untested?). A markdown table row is data, never read.",
+    "_": "Each phrase a pattern, matched whole-word and any case. \"later\" counts only as a deferral (left, fixed, done or revisited later; for or until later), never as an adjective or a time (a later stage, 9 s later). A phrase that describes a thing rather than defers work is none: \"not yet\" inside a noun phrase mid-clause (on a sibling not yet decided; \"Unfinished: the suite not yet rerun\" still defers) or before a place (not yet on main), \"the follow-up test\", an agent's follow-up, a question (untested?). A markdown table row is data, never read.",
     "phrases": [
-      "(?<!\\b(?:where|when|while|if|until|once|whether|unless|whose)\\b[^.;:!?\\n]{0,40})(?<!\\b[\\w'-]+\\s+(?:a|an|the|every|any|each|one|no|some|its|their|this|that)\\s+(?:(?!(?:is|are|was|were|be|been|being|has|have|had|stays|stay|remains|remain|still|and|but)\\b)[\\w'-]+\\s+){0,2})not yet(?!\\s+(?:on|in|at|inside|part of)\\b)(?!\\s+[\\w-]+\\s+(?:was|were|is|are)\\b)",
+      "(?<!\\b(?:where|when|while|if|until|once|whether|unless|whose)\\b[^.,;:!?\\n]{0,40})(?<!\\b(?!(?:and|but|or|so|then|yet)\\b)[\\w'-]+\\s+(?:a|an|the|every|any|each|one|no|some|its|their|this|that)\\s+(?:(?!(?:is|are|was|were|be|been|being|has|have|had|stays|stay|remains|remain|still|and|but)\\b)[\\w'-]+\\s+){0,2})not yet(?!\\s+(?:on|in|at|inside|part of)\\b)(?!\\s+[\\w-]+\\s+(?:was|were|is|are)\\b)",
       "for now",
-      "(?<!\\b(?:the|this|that|its|their|agent)\\s)follow[- ]up(?!'s)",
-      "(?<!\\b(?:as|named|marked|called)\\s)(?<!\\b(?:the|a|an|its|their)\\s+[\\w'-]+\\s)untested(?!\\s*\\?)",
+      "(?<!\\b(?:the|this|that|its|their|agent)\\s)follow[- ]up(?!'s)|follow[- ]up(?=[\\w\\s-]{0,24}\\b(?:will|comes?|next|later)\\b)",
+      "(?<!\\b(?:as|named|marked|called|a|an|the)\\s)(?<![,:]\\s+(?:the|a|an|its|their)\\s+[\\w'-]+\\s)untested(?!\\s*\\?)",
       "(?<!\\basked\\s)(?:for|until|till|left|leave|leaving|fix|fixed|do|done|handle|handled|address|addressed|revisit|revisited|come back|came back|deal with|dealt with|wire|wired)\\b[^.,;:\\n]{0,24}?(?<!\\b(?:the|a|an|every|any|no|each|its|their)\\s)\\blater(?![ \\t]+(?:stage|stages|step|steps|piece|pieces|run|runs|commit|commits|version|versions|line|lines|turn|turns|session|sessions|one|ones|call|calls|check|checks|pass|passes|change|changes)\\b)"
     ],
     "open": "(?:^\\s*(?:[-+]\\s+)?[*_>#-]*\\s*|[.!?]\\s+[*_]*)(?:Left |Still )?Open(?: items)?\\s*[*_]*\\s*:"
@@ -104,7 +104,8 @@
       "(?:isn't|is not|not) logged in",
       "(?:is|are|both|all|each) held\\b|held until|on hold until|paused|until (?:you|the person|it|they|its|the)\\b|your go",
       "needs (?:a|the) (?:Desktop )?Bridge",
-      "(?:no|nothing)\\b[^.;]{0,40}\\bcan(?:not)?\\b"
+      "(?:no|nothing)\\b[^.;]{0,40}\\bcan(?:not)?\\b",
+      "resumes (?:at|then|once|when|after)"
     ],
     "closers": "^\\s*[*_]*(?:Measure|Toolkit|Knowledge|Docs|Needed from you|Course|Outcome|After|Review|Next|Done|Landed)[*_]*\\s*:"
   },
@@ -113,7 +114,8 @@
     "tmp": ["/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/"],
     "scratchpad": "/claude-\\d+/[^/]+/[^/]+/scratchpad(/|$)",
     "keep": "~/Projects/temp/",
-    "land": "\\b(land(?:s|ed)?|bin/land|push(?:es|ed)?)\\b(?!\\s+page)"
+    "land": "\\b(land(?:s|ed)?|bin/land|push(?:es|ed)?)\\b(?!\\s+page)",
+    "addedBudgetMs": 700
   },
   "waiver": {
     "kind": "waiver",

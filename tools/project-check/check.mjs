@@ -174,7 +174,7 @@ const GATES = [
       // (what the push lands on, or the branch's upstream: commits authored before the gate are warned in its window)
       const base = range.split('..')[0];
       let r;
-      try { r = checkBranch(REPO, { base }); } catch (e) { return `the loose-ends check could not read ${base}: ${String(e.message || e).split('\n')[0]}`; }
+      try { r = checkBranch(REPO, { base, committed: !!BASE }); } catch (e) { return `the loose-ends check could not read ${base}: ${String(e.message || e).split('\n')[0]}`; }
       for (const h of r.warned) console.log(`  warn (authored before the gate) ${said(h)}`);
       return r.refused.length ? `${r.refused.length} loose end(s) added since ${base.slice(0, 12)}\n${r.refused.map((h) => `  ${said(h)}`).join('\n')}\n  Close each, or waive it on its line with keep(<kind>): <reason> — <owner> (an open report, a stage, or person <date>)` : null;
     } },

@@ -286,8 +286,10 @@ async function looseEnds() {
     const { lastTurn } = await import('./stop-items.mjs');
     const { stopCheck, sessionState } = await import('./loose-ends.mjs');
     const seen = new Set(fs.existsSync(seenFile) ? fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean) : []);
-    const state = await sessionState(payload.transcript_path, { repos: ecosystemDirs() });
-    found = stopCheck(payload.last_assistant_message || '', { ...(await lastTurn(payload.transcript_path)), seen, state });
+    const turn = await lastTurn(payload.transcript_path);
+    // (the lines a turn added are read only for a turn that wrote: a question answered costs no git call)
+    const state = await sessionState(payload.transcript_path, { repos: ecosystemDirs(), added: turn.wrote });
+    found = stopCheck(payload.last_assistant_message || '', { ...turn, seen, state });
     // the kept keys are what end the loop: a block whose keys could not be kept is not made
     if (found) fs.appendFileSync(seenFile, found.keys.join('\n') + '\n');
   } catch (e) {
