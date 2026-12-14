@@ -186,6 +186,39 @@ export function written(c, cwd) {
   return out.filter((f) => !/^\/dev\//.test(f)).map((f) => path.resolve(base, expandHome(f)));
 }
 
+/* ── background jobs: the one reader of their life in a transcript (gates.mjs and loose-ends.mjs call these) ────────── */
+
+/* Whether a call asks to run in the background as it is made: a shell call with run_in_background. */
+export const asksBackground = (c) => c.type === 'tool_use' && c.name === 'Bash' && !!c.input?.run_in_background;
+
+/* The id a call's result says it runs on in the background ('' for an agent launched with no id given), or null: a shell command started there, moved there by its
+   timeout, a message or the person (each worded differently, after any output so far), or an agent launched async (an
+   agent run in the foreground names its agentId too, with its report: only one launched async runs on). */
+const SHELL_BG = /^\s*Command running in background with ID: ([\w-]+)|moved to the background \(ID: ([\w-]+)\)|manually backgrounded by user with ID: ([\w-]+)/im;
+export function backgroundId(name, text) {
+  const t = String(text || '');
+  if (name === 'Bash') { const m = t.match(SHELL_BG); return m ? m[1] || m[2] || m[3] : null; }
+  if (name === 'Agent' || name === 'Task') return /^\s*Async agent launched/.test(t) ? (t.match(/agentId: ([\w-]+)/) || [])[1] || '' : null;
+  return null;
+}
+
+/* Whether a raw transcript line may say a background job ended (backgroundEnds reads it): a cheap test before parsing. */
+export const mayEnd = (line) => line.includes('<task-notification>') || line.includes('Subagent hand-back');
+
+/* The background jobs a text says have ended: [{ task, use }], from each task notification whose status is not
+   `running` (its task id and its call's tool-use id) and each subagent's hand-back (its agent id). The text may be a
+   record's raw JSON line, its newlines escaped. */
+export function backgroundEnds(text) {
+  const t = String(text || ''), out = [];
+  for (const m of t.matchAll(/<task-notification>([\s\S]*?)(?:<\/task-notification>|$)/g)) {
+    const b = m[1], status = (b.match(/<status>(\w+)<\/status>/) || [])[1];
+    if (status === 'running') continue;
+    out.push({ task: (b.match(/<task-id>([\w-]+)<\/task-id>/) || [])[1] || null, use: (b.match(/<tool-use-id>([^<]+)<\/tool-use-id>/) || [])[1] || null });
+  }
+  for (const m of t.matchAll(/agent-message from=\\?"([\w-]+)\\?">(?:\\n|\s)*\[Subagent hand-back\]/g)) out.push({ task: m[1], use: null });
+  return out;
+}
+
 /* Whether an item is this session's: a file item only when the session wrote
    the file (matched by its repo-relative path), every other line always. */
 export function isOwn(key, own, repoDirs = {}) {

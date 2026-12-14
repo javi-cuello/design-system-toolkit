@@ -26,7 +26,7 @@ import { stateDir, planPath } from './state-dir.mjs';
 import { phaseGaps, currentStages } from './stages.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { written } from './stop-items.mjs';
+import { written, asksBackground, backgroundId, backgroundEnds } from './stop-items.mjs';
 import { realPath, expandHome } from '../shared/real-path.mjs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -757,19 +757,20 @@ function record(st, line, repos, sub) {
     const text = note;
     for (const m of text.matchAll(/<tool-use-id>([^<]+)<\/tool-use-id>/g)) {
       st.reviewing = st.reviewing.filter((r) => r.id !== m[1]);
-      if (st.bg) st.bg = st.bg.filter((id) => id !== m[1]);
       if (m[1] in st.checks && /<status>completed<\/status>|exit code (?:\d|[1-9]\d|1[01]\d|12[0-7])\b/.test(text)) checked(st, m[1], rec); // over 127 a signal ended it: no run
     }
+    // (a background job ends with its notification: stop-items.mjs backgroundEnds, the one reader)
+    if (st.bg) { const ended = backgroundEnds(text).map((e) => e.use); st.bg = st.bg.filter((id) => !ended.includes(id)); }
   }
   if (rec.type === 'user' && Array.isArray(content)) {
     for (const r of content) {
       if (r.type !== 'tool_result') continue;
       // a call that failed or was refused changed nothing: take back what it added
       if (r.is_error && st.counted[r.tool_use_id]) uncount(st, r.tool_use_id);
-      // (a job refused never runs; one the tool moved to the background runs on, as if asked to)
+      // (a job refused never runs; one the tool sent to the background later runs on, as if asked to)
       if (r.is_error && st.bg) st.bg = st.bg.filter((id) => id !== r.tool_use_id);
       // (only a shell call's own reply: a read whose output quotes these words is no background job)
-      if (!r.is_error && st.shell[r.tool_use_id] && /^Command running in background with ID|moved to the background \(ID|manually backgrounded by user with ID/im.test(typeof r.content === 'string' ? r.content : JSON.stringify(r.content || '')) && !(st.bg ||= []).includes(r.tool_use_id)) st.bg.push(r.tool_use_id);
+      if (!r.is_error && st.shell[r.tool_use_id] && backgroundId('Bash', typeof r.content === 'string' ? r.content : (r.content || []).map((x) => x.text || '').join('\n')) && !(st.bg ||= []).includes(r.tool_use_id)) st.bg.push(r.tool_use_id);
       const sh = st.shell[r.tool_use_id];
       // a subagent's call that ended before the session's last review is that review's
       // (a call that only reads wrote nothing: files changed in its window are another writer's)
@@ -789,15 +790,15 @@ function record(st, line, repos, sub) {
       // a foreground review is done when its result comes back; a background one only says it was launched
       const out = typeof r.content === 'string' ? r.content : (r.content || []).map((x) => x.text || '').join('\n');
       // the repo's check, run and its closing line come back (a background run's comes with its notification, and so
-      // does a foreground run moved to the background, by a timeout, its length, a message or the person, each worded differently, after any output so far)
-      if (r.tool_use_id in st.checks) { if (CHECK_END.test(out)) checked(st, r.tool_use_id, rec); else if (!/^\s*Command (?:running in background|was manually backgrounded by user|(?:did not complete within its \d+s timeout and )?was moved to the background)/m.test(out)) delete st.checks[r.tool_use_id]; }
-      if (!/^\s*Async agent launched/.test(out)) st.reviewing = st.reviewing.filter((x) => x.id !== r.tool_use_id);
+      // does a foreground run sent to the background, by a timeout, its length, a message or the person, each worded differently, after any output so far)
+      if (r.tool_use_id in st.checks) { if (CHECK_END.test(out)) checked(st, r.tool_use_id, rec); else if (backgroundId('Bash', out) === null) delete st.checks[r.tool_use_id]; }
+      if (backgroundId('Agent', out) === null) st.reviewing = st.reviewing.filter((x) => x.id !== r.tool_use_id);
     }
     return;
   }
   if (rec.type !== 'assistant' || !Array.isArray(content)) return;
   // (this message's background shell jobs first: a read beside one in the same message is not read-only)
-  if (rec.type === 'assistant' && Array.isArray(content)) for (const c of content) if (c.type === 'tool_use' && c.name === 'Bash' && c.id && c.input?.run_in_background) (st.bg ||= []).push(c.id);
+  if (rec.type === 'assistant' && Array.isArray(content)) for (const c of content) if (asksBackground(c) && c.id) (st.bg ||= []).push(c.id);
   for (const c of content) {
     if (c.type !== 'tool_use' || st.denied.includes(c.id)) continue;
     // a subagent's own reviews are not the session's; its edits are

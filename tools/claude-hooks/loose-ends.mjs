@@ -380,7 +380,7 @@ const inside = (f, dirs) => dirs.some((d) => f === d || f.startsWith(d.endsWith(
 export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(), session = path.basename(String(transcript || '')).replace(/\.jsonl$/, '') } = {}) {
   const none = { made: [], running: [], unlanded: [], temps: [] };
   if (!transcript || !fs.existsSync(transcript)) return none;
-  const { transcriptLines, written } = await import('./stop-items.mjs');
+  const { transcriptLines, written, backgroundId, backgroundEnds, mayEnd } = await import('./stop-items.mjs');
   const pending = new Map(); // tool_use id → what its result says
   const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map();
   const tmpRoots = [...new Set([tmpdir, ...VOCAB.state.tmp])].map((d) => (d.endsWith('/') ? d : d + '/'));
@@ -388,14 +388,16 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
   for (const line of transcriptLines(fs, transcript)) {
     // (only a line that may be a call, a pending result or a task's end is parsed: the rest is skipped unread)
     const call = line.includes('"tool_use"');
-    const result = !call && pending.size && line.includes('"tool_result"') && [...line.matchAll(/"tool_use_id":"([^"]+)"/g)].some((m) => pending.has(m[1]));
-    const ended = !call && !result && (line.includes('<task-id>') || line.includes('Subagent hand-back'));
+    let result = !call && pending.size && line.includes('"tool_result"') && [...line.matchAll(/"tool_use_id":"([^"]+)"/g)].map((m) => m[1]).filter((id) => pending.has(id));
+    // (a shell call's result is read for a background id only where it says "background": every shell call may be
+    // moved there, and parsing each result whole would cost the budget)
+    if (result && !line.includes('background')) {
+      for (const id of result) { const w = pending.get(id).filter((x) => !x.lazy); if (w.length) pending.set(id, w); else pending.delete(id); }
+      result = result.some((id) => pending.has(id));
+    } else result = !!(result && result.length);
+    const ended = !call && !result && mayEnd(line);
     if (!call && !result && !ended) continue;
-    if (ended) {
-      for (const m of line.matchAll(/<task-id>([\w-]+)<\/task-id>[\s\S]{0,600}?<status>(\w+)<\/status>/g)) if (m[2] !== 'running') running.delete(m[1]);
-      for (const m of line.matchAll(/agent-message from=\\?"([\w-]+)\\?">(?:\\n|\s)*\[Subagent hand-back\]/g)) running.delete(m[1]);
-      continue;
-    }
+    if (ended) { for (const e of backgroundEnds(line)) running.delete(e.task); continue; }
     let rec;
     try { rec = JSON.parse(line); } catch { continue; /* a cut line: its record is lost to every reader */ }
     if (rec.sessionId && session && rec.sessionId !== session) continue;
@@ -404,8 +406,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
         const what = pending.get(c.tool_use_id), text = resultText(c);
         pending.delete(c.tool_use_id);
         for (const w of what) {
-          // (an agent that ran in the foreground names its agentId too, with its report: only one launched async runs on)
-          if (w.kind === 'background') { const id = ((w.type === 'task' ? text.match(/^Command running in background with ID: ([\w-]+)/) : /^Async agent launched/.test(text) && text.match(/agentId: ([\w-]+)/)) || [])[1]; if (id) running.set(id, w); }
+          if (w.kind === 'background') { const id = backgroundId(w.type === 'task' ? 'Bash' : 'Agent', text); if (id) running.set(id, w); }
           if (w.kind === 'worktree-tool') { const p = (text.match(/^\/\S+$/m) || [])[0]; if (p) worktrees.set(p, { path: p, branch: `worktree-${path.basename(p)}` }); }
           if (w.kind === 'stash') { const d = (text.match(/Saved working directory and index state (.+)/) || [])[1]; if (d) stashes.push({ dir: w.dir, desc: d.trim() }); }
           if (w.kind === 'commit') { const m = text.match(/^\[(.+?) ([0-9a-f]{7,40})\]/m); if (m) commits.push({ dir: w.dir, branch: m[1].replace(/^detached HEAD$/, '').replace(/ \(root-commit\)$/, ''), sha: m[2] }); }
@@ -418,7 +419,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       for (const f of written(c, cwd)) if (isTemp(f)) temps.add(f);
       const wait = [];
       if (c.name === 'Agent' || c.name === 'Task') wait.push({ kind: 'background', type: 'agent', what: input.description || '', command: '' });
-      if (c.name === 'Bash' && input.run_in_background) wait.push({ kind: 'background', type: 'task', what: input.description || input.command || '', command: input.command || '' });
+      if (c.name === 'Bash') wait.push({ kind: 'background', type: 'task', what: input.description || input.command || '', command: input.command || '', lazy: true });
       if (['TaskStop', 'KillShell'].includes(c.name)) running.delete(input.task_id || input.shell_id);
       if (c.name === 'Bash') {
         for (const part of shellParts(input.command, cwd)) {

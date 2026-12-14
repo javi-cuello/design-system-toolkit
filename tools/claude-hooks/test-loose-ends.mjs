@@ -527,3 +527,29 @@ test('a branch committed to, then rebased, is read as it stands', async () => {
     assert.deepEqual(st.unlanded.map((u) => u.sha), [g(repo, 'rev-parse', 'main').trim()], 'the amended commit, the recorded one on no branch');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+/* ── the whole-work review's points (2026-12-14) ─────────────────────────────────────────────────────────────────── */
+
+// finding 6: a background job's life is read in one place (stop-items.mjs), so the gates and this check agree
+test('a shell call moved to the background runs until its notification, read by the one owner both checks call', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'loose-moved-')));
+  try {
+    const t = path.join(dir, 't.jsonl');
+    const rec = (r) => JSON.stringify(r);
+    const lines = [
+      rec({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'm1', name: 'Bash', input: { command: 'bin/check', description: 'the full check' } }] } }),
+      rec({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'm1', content: 'Command did not complete within its 600s timeout and was moved to the background (ID: bmoved). Output is being written to: /x.' }] } }),
+      rec({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'm2', name: 'Bash', input: { command: 'ls' } }] } }),
+      rec({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'm2', content: 'a b' }] } }),
+    ];
+    fs.writeFileSync(t, lines.join('\n') + '\n');
+    assert.deepEqual((await sessionState(t, { repos: [] })).running.map((r) => r.id), ['bmoved']);
+    fs.appendFileSync(t, rec({ type: 'user', message: { content: '<task-notification>\n<task-id>bmoved</task-id>\n<tool-use-id>m1</tool-use-id>\n<status>completed</status>\n</task-notification>' } }) + '\n');
+    assert.deepEqual((await sessionState(t, { repos: [] })).running, []);
+    // one owner: neither the gates nor this check spells a background launch or end itself
+    for (const f of ['gates.mjs', 'loose-ends.mjs']) {
+      const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), f), 'utf8');
+      assert.doesNotMatch(src, /moved to the background|Async agent launched|<task-id>|Command running in background/, `${f} reads a background job itself`);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
