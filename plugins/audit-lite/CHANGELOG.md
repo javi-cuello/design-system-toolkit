@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.101] - 2026-12-14
+### Fixed
+- Its screens stage stops at the screen it runs out of time on, and says so, instead of failing it.
+
 ## [0.25.100] - 2026-12-14
 ### Fixed
 - Its screens stage compares every rebuilt reset set, probes slots with live lookups, and judges a binding half the screen's own key by key.

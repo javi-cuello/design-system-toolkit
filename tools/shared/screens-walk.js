@@ -90,7 +90,7 @@ async function walk(exempt, only, sources, go) {
           try { const j = await judgeScreen(s, { check: first }); verdicts = j.verdicts; const gone = [...(j.dropped || []), ...(j.droppedB || [])]; if (gone.length) lost = "the reset drops " + gone.join(", ") + ", which the screen placed in a slot of a component nested in another"; }
           // (a reset that would drop what the screen placed is a finding on the screen, as the repair leaves it, not a
           // failure: the rest of the screen is still audited)
-          catch (e) { if (e && e.stop) return { walked, failed, swept, stopped: e.message }; verdicts = undefined; failed.push({ screen, id, why: "not judged: " + String((e && e.message) || e).slice(0, 120) }); }
+          catch (e) { if (e && e.stop) return { walked, failed, swept, stopped: e.message }; if (e && e.overTime) return { walked, failed, swept, stopped: "over its call's time: the walk stopped at " + screen + "; run the rest in another call" }; verdicts = undefined; failed.push({ screen, id, why: "not judged: " + String((e && e.message) || e).slice(0, 120) }); }
           first = false;
         }
         try { walked.push({ screen, id, page: page.name, pageId: page.id, ...(lost && { lost }), result: await FCA.composedFrame(s, undefined, { ownOf, mainCache, lookups, sources: sets, overrides: OVERRIDES, ...(verdicts && { verdicts }) }) }); }

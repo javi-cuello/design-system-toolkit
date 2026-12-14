@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { inlined } from './overrides.mjs';
+import { samePath } from './real-path.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -95,7 +96,7 @@ export async function serviceForScreens(fileKey, { wait = 60000, poll = 1000, nu
 
 // a project's label from the folder its dashboard serves (snapshot/projects.cjs layout: its audit folder)
 function labelOf(auditDir) {
-  try { const P = createRequire(import.meta.url)('../snapshot/projects.cjs'); for (const h of P.homes()) { const w = P.layout(null, h.name); if (w && !w.error && w.audit && path.resolve(w.audit) === path.resolve(auditDir)) return h.name; } } catch { /* no projects */ }
+  try { const P = createRequire(import.meta.url)('../snapshot/projects.cjs'); for (const h of P.homes()) { const w = P.layout(null, h.name); if (w && !w.error && w.audit && samePath(w.audit, auditDir)) return h.name; } } catch { /* no projects */ }
   return null;
 }
 // a project's dashboard restarted through the front door, refused while it has an audit or a build in progress

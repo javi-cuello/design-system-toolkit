@@ -1,5 +1,6 @@
 # Changelog — figma-screens-audit
 
+- 0.9.19 (2026-12-14): a judge over its call's time stops the walk there, said; the dashboard nudge finds its project by real path.
 - 0.9.18 (2026-12-14): every rebuilt reset set compared again (four rounds, then not judged); the slot probe looks places up live; a mixed binding judged key by key.
 - 0.9.17 (2026-12-14): each listing judged by the reset of the instance that lists it, or one above it in the reset set, never by its layer's outermost owner.
 - 0.9.16 (2026-12-14): the judge never puts back onto a clone whose reset dropped content (110 screens not judged live).
