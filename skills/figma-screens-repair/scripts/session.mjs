@@ -69,9 +69,10 @@ export async function repairBatches({ svc, fileKey, screens, state, write = fals
 export function variablesOf(tokens) {
   const out = [];
   for (const [collection, c] of Object.entries((tokens && tokens.collections) || {})) {
-    const values = (c.values || {})[c.defaultMode] || {};
+    // (an older snapshot names no default mode: its first, as the token reader takes it)
+    const values = (c.values || {})[c.defaultMode || (c.modes || [])[0]] || {};
     for (const [name, value] of Object.entries(values)) {
-      const type = typeof value === 'number' ? 'FLOAT' : typeof value === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value) ? 'COLOR' : null;
+      const type = typeof value === 'number' ? 'FLOAT' : typeof value === 'string' && /^(#[0-9a-f]{6}([0-9a-f]{2})?|rgba?\(.*\))$/i.test(value.trim()) ? 'COLOR' : null;
       const key = (c.keys || {})[name];
       if (type && key) out.push({ name, key, collection, type, value, scopes: (c.scopes || {})[name] || [] });
     }

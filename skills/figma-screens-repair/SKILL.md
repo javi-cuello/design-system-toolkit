@@ -62,8 +62,9 @@ Each screen is judged first (`judgeScreen`), and its plan (`planOf`) gives the v
 node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> --findings <audit result.json> --file <fileKey> [--write]
 ```
 
-- **Exact or offered.** A value no variable matches, or one several match, is never bound. It is offered with its candidates, for step 3.
-- **Dry first.** Without `--write` it lists each binding and each offer. With it, the run saves a version, binds each value and reads it back. A screen that misses is unbound again, so it ends as it began.
+- **Exact or offered.** A value no variable matches, or one several match, is never bound. It is offered with its candidates, for step 3. So is one on a layer showing another mode of the variable's collection: the match is made in the default mode.
+- **Not yet told apart:** a variable the library hides from publishing, which its stored tokens do not mark (report 486f8ca3). A tie with one is offered; a match on one alone leaves its screen when the import times out.
+- **Dry first.** Without `--write` it lists each binding and each offer. With it, the run saves a version, binds each value and reads it back. A screen that misses is put back, values and all, so it ends as it began.
 - **The variable.** A variable the file already binds anywhere is taken by its id, read once from the file over REST. Any other is imported by key. An import can hang when the file has not enabled the library (figma-fact:import-variable-hangs-without-library). It is held to 15 s, and past that the screen is left with its step: enable the library in the file, then run again.
 
 ## What it leaves

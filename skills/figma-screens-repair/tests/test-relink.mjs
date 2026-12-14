@@ -69,5 +69,29 @@ const load = (fig, { hangs = false } = {}) => {
   const w = await L.relinkScreen(screen, one, { write: true, importMs: 50, ids });
   ok('…a variable the file binds elsewhere is taken by that id while an import would hang: bound, read back', w.written && box.boundVariables.paddingTop.id === held.id, JSON.stringify(w));
 }
+{
+  // (the review of 47a1815b, High: a bind that moves the value fails the read back, and the screen ends as it began,
+  // its value put back too, never only unbound)
+  const { box, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L = load(fig);
+  const set = box.setBoundVariable.bind(box); box.setBoundVariable = (k, v) => { set(k, v); if (v) box[k] = 41; };
+  const w = await L.relinkScreen(screen, candidates, { write: true });
+  ok('a bind that moves the value: the screen put back, padding 40 and unbound, the stroke as it was', w.restored && !w.written && box.paddingTop === 40 && !(box.boundVariables || {}).paddingTop && !box.strokes[0].boundVariables, JSON.stringify(w) + ' ' + box.paddingTop);
+}
+{
+  // (Mediums and Lows: a see-through colour as the snapshot writes one; a layer showing another mode; a grid gap; a
+  // snapshot with no default mode named)
+  const see = variablesOf({ collections: { S: { modes: ['L'], values: { L: { 'Colour/Scrim': 'rgb(22 22 22 / 0.5)', 'Gap/8': 8 } }, keys: { 'Colour/Scrim': 'ks', 'Gap/8': 'kg8' }, scopes: { 'Colour/Scrim': ['ALL_FILLS'], 'Gap/8': ['GAP'] } } } });
+  ok('a snapshot with no default mode named gives its first mode\'s values', see.length === 2, JSON.stringify(see));
+  const scrim = { type: 'SOLID', visible: true, opacity: 0.5, color: { r: 22 / 255, g: 22 / 255, b: 22 / 255 } };
+  const box = F('FRAME', 'Overlay', '2:2', { fills: [scrim], gridRowGap: 8 }), L = load(FAKE.figmaWith([F('PAGE', 'P', 'P2', { children: [F('FRAME', 'S', '2:1', { children: [box] })] })]));
+  ok('…a see-through fill matches its rgb(… / a) variable', L.matchesOf(box, 'fills[0]', see).matches.map((c) => c.name).join() === 'Colour/Scrim');
+  ok('…a grid gap needs the gap scope', L.scopeOf(box, 'gridRowGap') === 'GAP' && L.matchesOf(box, 'gridRowGap', see).matches.length === 1);
+  const { box: b2, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L2 = load(fig);
+  b2.resolvedVariableModes = { C1: 'dark' };
+  const get = fig.variables.importVariableByKeyAsync; fig.variables.importVariableByKeyAsync = async (k) => ({ ...(await get(k)), variableCollectionId: 'C1' });
+  fig.variables.getVariableCollectionByIdAsync = async (id) => ({ id, name: 'Semantic', defaultModeId: 'light' });
+  const w = await L2.relinkScreen(screen, candidates, { write: true });
+  ok('…a layer showing another mode of the collection is offered, never bound', w.written && w.bound.length === 0 && w.offered.some((o) => /another mode/.test(o.why)) && !(b2.boundVariables || {}).paddingTop, JSON.stringify(w));
+}
 ok('the session prints one script for the screens, holding the candidates', /L\.relinkScreen/.test(relinkScript({ only: ['1:1'], candidates })) && /"Spacing\/40"/.test(relinkScript({ only: ['1:1'], candidates })));
 console.log(`pass — ${n} of ${n} assertions`);

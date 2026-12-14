@@ -11,7 +11,7 @@
 // (the scope a field needs, as Figma's own pickers offer a variable: ALL_SCOPES fits every field)
 const SHAPES = ["RECTANGLE", "ELLIPSE", "POLYGON", "STAR", "VECTOR", "LINE", "BOOLEAN_OPERATION"];
 function scopeOf(node, prop) {
-  if (/^padding|Spacing$/.test(prop)) return "GAP";
+  if (/^padding|Spacing$|^grid(Row|Column)Gap$/.test(prop)) return "GAP";
   if (/Radius$/.test(prop)) return "CORNER_RADIUS";
   if (/^stroke\w*Weight$/.test(prop)) return "STROKE_FLOAT";
   if (prop === "width" || prop === "height" || /^(min|max)(Width|Height)$/.test(prop)) return "WIDTH_HEIGHT";
@@ -21,9 +21,18 @@ function scopeOf(node, prop) {
   return null;
 }
 const fits = (c, scope) => (c.scopes || []).some((s) => s === "ALL_SCOPES" || s === scope || (s === "ALL_FILLS" && /_FILL$/.test(scope)));
-const hex = (x) => Math.round(x * 255).toString(16).padStart(2, "0");
-const colourOf = (p) => "#" + hex(p.color.r) + hex(p.color.g) + hex(p.color.b) + ((p.opacity === undefined ? 1 : p.opacity) < 1 ? hex(p.opacity) : "");
-const sameColour = (a, b) => String(a).toLowerCase().replace(/^(#[0-9a-f]{6})ff$/, "$1") === String(b).toLowerCase().replace(/^(#[0-9a-f]{6})ff$/, "$1");
+// (a colour as r, g, b and alpha in bytes: a paint's colour and opacity, or the snapshot's #rrggbb, #rrggbbaa or, as the
+// snapshot plugin writes a see-through one, rgb(r g b / a))
+const byte = (x) => Math.round(x * 255);
+const colourOf = (p) => [byte(p.color.r), byte(p.color.g), byte(p.color.b), byte(p.opacity === undefined ? 1 : p.opacity)].join(",");
+function bytesOf(c) {
+  const s = String(c).trim().toLowerCase();
+  let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/.exec(s);
+  if (m) return [m[1], m[2], m[3], m[4] || "ff"].map((h) => parseInt(h, 16)).join(",");
+  m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:\s*[/,]\s*([\d.]+))?\s*\)$/.exec(s);
+  return m ? [+m[1], +m[2], +m[3], byte(m[4] === undefined ? 1 : +m[4])].join(",") : null;
+}
+const sameColour = (a, b) => { const x = bytesOf(a) || a, y = bytesOf(b) || b; return x !== null && x === y; };
 
 // (each unbound value: its field, its value as the snapshot writes one, and the scope it needs)
 function valueOf(node, prop) {
@@ -86,22 +95,28 @@ async function relinkScreen(screen, candidates, opts) {
     else offered.push({ ...row, why: !v || !scope ? "no variable kind fits this field" : matches.length ? matches.length + " variables fit" : "no variable has this value and scope", candidates: matches.map((c) => c.name) });
   }
   if (!write || !plan.length) return { id: screen.id, screen: screen.name, bound: plan.map((p) => p.row), offered, dry: !write };
-  // (the write: each bound, then read back: bound to that variable, its value as it was. Any miss unbinds every one
-  // this screen bound, so the screen ends as it began)
+  // (the write: each bound, then read back: bound to that variable, its value as it was. Any miss puts every one this
+  // screen bound back as it was, value and all, so the screen ends as it began)
   // (the variables the screen's page already binds: an import is needed only for one the page never uses)
   let page = screen; while (page.parent && page.type !== "PAGE") page = page.parent;
   const known = await knownOn(page.type === "PAGE" ? page : screen), done = [];
   try {
     for (const p of plan) {
       const variable = await variableByKey(p.key, known, (opts && opts.importMs) || 15000, (opts && opts.ids) || {});
+      // (matched in the collection's default mode: a layer that shows another mode of it is offered, never bound)
+      const coll = await figma.variables.getVariableCollectionByIdAsync(variable.variableCollectionId).catch(() => null);
+      const shown = coll && p.node.resolvedVariableModes ? p.node.resolvedVariableModes[coll.id] : undefined;
+      if (coll && shown && shown !== coll.defaultModeId) { offered.push({ ...p.row, why: "the layer shows another mode of " + coll.name, candidates: [p.row.to] }); continue; }
+      p.was = p.v.paints ? p.node[p.v.paints].slice() : p.node[p.prop];
       await bind(p.node, p.v, p.prop, variable); done.push(p);
       const now = valueOf(p.node, p.prop);
       if (boundTo(p.node, p.v, p.prop) !== variable.id || !now || String(now.value) !== String(p.v.value)) throw new Error(p.row.layer + " " + p.prop + ": not bound as planned");
       bound.push(p.row);
     }
   } catch (e) {
-    for (const p of done) { try { if (p.v.paints) { const ps = p.node[p.v.paints].slice(); ps[p.v.at] = figma.variables.setBoundVariableForPaint(ps[p.v.at], "color", null); p.node[p.v.paints] = ps; } else p.node.setBoundVariable(p.prop, null); } catch (err) { /* read below */ } }
-    const back = done.every((p) => !boundTo(p.node, p.v, p.prop));
+    // (each put back as it was: the paints array whole, or the number unbound and set to its old value)
+    for (const p of done.reverse()) { try { if (p.v.paints) p.node[p.v.paints] = p.was; else { p.node.setBoundVariable(p.prop, null); p.node[p.prop] = p.was; } } catch (err) { /* read below */ } }
+    const back = done.every((p) => { const now = valueOf(p.node, p.prop); return !boundTo(p.node, p.v, p.prop) && now && String(now.value) === String(p.v.value); });
     const why = /timed out/.test(String(e.message)) ? "the library's variable could not be imported: enable the library in this file (Assets → Libraries), then run again" : String(e.message || e);
     return { id: screen.id, screen: screen.name, bound: [], offered, left: why, restored: back, ...(back ? {} : { stop: true }) };
   }
