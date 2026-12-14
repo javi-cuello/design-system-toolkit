@@ -66,12 +66,15 @@ export const LEGS = ['self', 'second', 'browser'];
 /* The browser read's own code: from-code.mjs's closure (parity, shared/cdp and what they import) and the house settings, but
    not eval.mjs, which READER holds for the self legs. A browser reading is read only where this moved. */
 export const BROWSER_READER = { entries: ['from-code.mjs'], skip: [...READER.skip, 'eval.mjs'], also: READER.also };
-/* What can move this gate's verdict, by path: the self legs' code (READER, BROWSER_READER within it), the gate's own
+/* The toolkit code this gate runs, by path: the self legs' code (READER, BROWSER_READER within it), the gate's own
    (this file's closure: the runner, offline-figma's helpers, eval.mjs's worseRows) and the head copy's re-derive
-   (check-specs.cjs --against, write.cjs), with the house settings. A change that touches none of these files moves no
-   reading, so land.mjs blames a red s_reading_gate only on a branch that touches one (`--reads`), never on its folder's
-   neighbours, and never halves a batch for a culprit outside tools/component-contract/ (report cc0e6ef0). */
-export const GATE = { entries: ['reading-gate.mjs', 'eval.mjs', 'from-code.mjs', '../snapshot/check-specs.cjs', 'write.cjs'], skip: [], also: READER.also };
+   (check-specs.cjs --against, write.cjs), by import, with the house settings and the files that code reads by path
+   (ax.mjs's aria exceptions, axe.mjs's vendored axe, eval.mjs's walk version from the plugin's code.js). A branch that
+   touches none of these moves no reading; the rest of what moves one is no branch's file (a project's data, a
+   `Reading:` trailer, which excuses, never reddens). land.mjs blames a red s_reading_gate only on a branch that touches
+   one (`--reads`), never on its folder's neighbours, and never halves a batch for a culprit outside
+   tools/component-contract/ (report cc0e6ef0). */
+export const GATE = { entries: ['reading-gate.mjs', 'eval.mjs', 'from-code.mjs', '../snapshot/check-specs.cjs', 'write.cjs'], skip: [], also: [...READER.also, '../parity/aria-exceptions.json', '../ui-check/vendor/axe.min.js', '../../plugins/design-system-snapshot/code.js'] };
 /* GATE's files at each rev, as paths from the repo's top, the union sorted; null where a rev holds no gate. */
 export function readsAt(repo, revs) {
   const all = new Set();

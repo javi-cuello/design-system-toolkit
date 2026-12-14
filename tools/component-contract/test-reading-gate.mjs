@@ -27,7 +27,7 @@ const { aliasOf } = await import('./offline-figma.mjs');
 { // what the gate reads, for land.mjs's blame (--reads; report cc0e6ef0): the reader's code, the gate's own and the re-derive's
   const g = spawnSync(process.execPath, [path.join(HERE, 'reading-gate.mjs'), '--reads', 'HEAD'], { encoding: 'utf8' });
   const reads = g.stdout.split('\n').filter(Boolean);
-  const want = ['tools/component-contract/from-code.mjs', 'tools/component-contract/eval.mjs', 'tools/component-contract/reading-gate.mjs', 'tools/component-contract/write.cjs', 'tools/snapshot/check-specs.cjs', 'tools/parity/hosts.mjs', 'tools/shared/cdp.mjs', 'standards/audit-settings.json'];
+  const want = ['tools/component-contract/from-code.mjs', 'tools/component-contract/eval.mjs', 'tools/component-contract/reading-gate.mjs', 'tools/component-contract/write.cjs', 'tools/snapshot/check-specs.cjs', 'tools/parity/hosts.mjs', 'tools/shared/cdp.mjs', 'standards/audit-settings.json', 'tools/parity/aria-exceptions.json', 'tools/ui-check/vendor/axe.min.js', 'plugins/design-system-snapshot/code.js'];
   ok('--reads: the files that can move a reading, paths from the repo\'s top', g.status === 0 && want.every((f) => reads.includes(f)), { status: g.status, stderr: g.stderr, missing: want.filter((f) => !reads.includes(f)) });
   ok('…never a file beside them it does not read (its README, its tests)', !reads.some((f) => /README|\/test-/.test(f)), reads.filter((f) => /README|\/test-/.test(f)));
   ok('…and a rev that is no commit is refused (1), never an empty list', spawnSync(process.execPath, [path.join(HERE, 'reading-gate.mjs'), '--reads', 'no-such-rev'], { encoding: 'utf8' }).status === 1);

@@ -555,7 +555,19 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(r3.code, 1, r3.out); assert.match(r.out + r3.out, /worktree-rg3 is red on main/, r3.out);
   assert.deepEqual({ checks, read, cold }, { checks: 4, read: 3, cold: 2 }, r.out);
   assert.equal(queued(main).length, 0, 'the queue is empty');
-  // with no --reads to ask (an older tree), the step's folder blames as before: never a lost red
+  // a gate that cannot say what it reads (an older tree, one a branch broke): said, and its folder blames as before
+  fs.writeFileSync(path.join(main, 'tools', 'component-contract', 'reading-gate.mjs'), 'process.exit(1);\n');
+  git(main, 'commit', '-qam', 'a gate with no --reads'); git(main, 'push', '-q', 'origin', 'HEAD:main');
+  const fb = ['rg5', 'rg6'].map((x) => wt(x));
+  put(fb[0], 'tools/component-contract/notes.md', 'rg5\n');
+  put(fb[1], 'tools/parity/hosts.mjs', 'BAD STEP=s_reading_gate STEPRED=s_reading_gate:\n');
+  fs.writeFileSync(path.join(main, '.git', 'land-queue', 'worktree-rg6'), JSON.stringify({ branch: 'worktree-rg6', sha: git(fb[1], 'rev-parse', 'HEAD'), at: Date.now() }));
+  r = await quiet(() => land(fb[0]));
+  assert.match(r.out, /the reading gate could not say which files it reads \(reading-gate\.mjs --reads\): its red is blamed by its folder/, r.out);
+  assert.match(r.out, /which only worktree-rg5 touches: it alone, the other 1 together/, r.out);
+  assert.match(r.out, /worktree-rg6 is red on main/, r.out);
+  assert.equal(remoteHas('tools/component-contract/notes.md'), 'rg5'); assert.throws(() => remoteHas('tools/parity/hosts.mjs'), 'the culprit never lands');
+  assert.equal(queued(main).length, 0, 'the queue is empty');
   const { covers } = await import('./land.mjs');
   assert.ok(covers('s_reading_gate', 'tools/parity/hosts.mjs', { homes: { s_reading_gate: new Set(READS.split(' ')) } }));
   assert.ok(!covers('s_reading_gate', 'tools/component-contract/README.md', { homes: { s_reading_gate: new Set(READS.split(' ')) } }), 'a file beside the reader that it does not read');

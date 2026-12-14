@@ -926,7 +926,7 @@ function prune(dir) {
    HEAD's (codeFiles, `of` the same), keyed by path and blob id; null where the base has no offline drawing. */
 export function closureAt(repo, rev, of = DRAWING) {
   let names;
-  try { names = new Set(git(repo, 'ls-tree', '-r', '--name-only', '--full-name', rev, '--', 'tools', 'standards').split('\n').filter(Boolean)); } catch { return null; }
+  try { names = new Set(git(repo, 'ls-tree', '-r', '--name-only', '--full-name', rev, '--', 'tools', 'standards', 'plugins').split('\n').filter(Boolean)); } catch { return null; }
   const rel = (f) => path.relative(repo, f);
   const io = { exists: (f) => names.has(rel(f)), isFile: (f) => names.has(rel(f)), read: (f) => git(repo, 'show', `${rev}:${rel(f)}`) };
   const here = path.join(repo, 'tools', 'component-contract');
