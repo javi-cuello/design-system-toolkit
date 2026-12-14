@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.105] - 2026-12-14
+### Changed
+- The foundations code it shares is regenerated for figma-foundations-audit 1.34.1 (a catch says why); what the audit raises is unchanged.
+
 ## [0.25.104] - 2026-12-14
 ### Changed
 - The snapshot code it shares is regenerated for snapshot 0.135.1 (a run sends when it began); what the audit raises is unchanged.

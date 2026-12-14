@@ -569,7 +569,7 @@ const colCache = new Map();
 const colOf = async (id) => {
   if (!colCache.has(id)) {
     let c = null;
-    try { c = await figma.variables.getVariableCollectionByIdAsync(id); } catch (e) {}
+    try { c = await figma.variables.getVariableCollectionByIdAsync(id); } catch { /* not found: the pin reads "(unresolved)" below */ }
     colCache.set(id, c);
   }
   return colCache.get(id);

@@ -1,4 +1,6 @@
-# Eval cases — figma-foundations-audit (v1.33.2)
+# Eval cases — figma-foundations-audit (v1.34.1)
+
+**Walked: 2026-12-14 for 1.34.1** — the scan's one catch only, behaviour unchanged: node tests/test-foundations.mjs 110 of 110.
 
 **Walked: 2026-12-04 for 1.33.2** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
 
