@@ -494,7 +494,7 @@ export function replay(repo, { since, ref = 'main', ctx = defaultCtx() } = {}) {
   const range = ['--no-merges', `--since=${since}`, ref];
   const hits = [];
   let commits = 0;
-for (const rec of git(repo, ['log', '--format=%x1e%H%x1f%B', ...range]).split('\x1e').slice(1)) {
+  for (const rec of git(repo, ['log', '--format=%x1e%H%x1f%B', ...range]).split('\x1e').slice(1)) {
     const [sha, body] = rec.split('\x1f');
     commits++;
     for (const h of scanMessage(body, ctx)) hits.push({ ...h, commit: sha.slice(0, 8), where: 'message' });
@@ -546,10 +546,6 @@ function atDisk(repo) {
   };
 }
 
-/* A branch's own loose ends: each commit since its base (its messages and its added lines) and the lines not yet
-   committed. A hit in a commit authored before VOCAB.enforced.since is warned, never refused: a branch begun before the
-   gate landed is held to what it was told, as the standards gate holds one (LE2; the person's ruling, 2026-12-11: "even
-   for small work"). Lines not committed yet are always held. → { refused: [hit], warned: [hit], commits } */
 /* Where a hit goes: warned where its commit was authored before VOCAB.enforced.since and the warning window is still
    open (VOCAB.enforced.warnUntil), else refused. */
 function sorter(now = Date.now()) {
@@ -572,6 +568,10 @@ export function checkMessages(repo, range, ctx = defaultCtx(), now = Date.now())
   return { refused: put.refused, warned: put.warned, commits };
 }
 
+/* A branch's own loose ends: each commit since its base (its messages and its added lines) and the lines not yet
+   committed. A hit in a commit authored before VOCAB.enforced.since is warned, never refused: a branch begun before the
+   gate landed is held to what it was told, as the standards gate holds one (LE2; the person's ruling, 2026-12-11: "even
+   for small work"). Lines not committed yet are always held. → { refused: [hit], warned: [hit], commits } */
 export function checkBranch(repo, { base, ctx = defaultCtx(), now = Date.now() } = {}) {
   let from; try { from = git(repo, ['merge-base', base, 'HEAD']).trim(); } catch { throw Object.assign(new Error(`no base to check from: ${base} and HEAD share no commit here`), { code: 'NOBASE' }); }
   const put = sorter(now);
@@ -592,7 +592,8 @@ export function checkBranch(repo, { base, ctx = defaultCtx(), now = Date.now() }
   for (const h of scanAdded(lines, ctx, atDisk(repo))) put.refused.push({ ...h, commit: 'uncommitted', where: 'code' });
   return { refused: put.refused, warned: put.warned, commits: m.commits };
 }
-const said = (h) => `${h.kind}: ${h.commit}${h.where === 'message' ? ` message line ${h.line}` : ` ${h.file}:${h.line}`}: ${h.text.slice(0, 120)}${h.phrase ? ` ("${h.phrase}")` : ''}${h.note ? ` (${h.note})` : ''}`;
+/* One hit as the checks say it: its kind, where (a commit's message line, or file:line) and its text. */
+export const said = (h) => `${h.kind}: ${h.commit}${h.where === 'message' ? ` message line ${h.line}` : ` ${h.file}:${h.line}`}: ${h.text.slice(0, 120)}${h.phrase ? ` ("${h.phrase}")` : ''}${h.note ? ` (${h.note})` : ''}`;
 
 /* The whole tree: every tracked file's lines read as added (LE4, bin/check's full run), and each allowed line (loose-ends.json
    allowed.lines) whose line is gone, said so the list holds only what is still there. → { hits, stale } */

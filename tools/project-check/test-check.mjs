@@ -147,4 +147,32 @@ console.log('ok the validate gate asks where the system\'s own code is');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   console.log('ok a worktree of a project runs its gates, measured in the worktree');
 }
-console.log('5/5 passed');
+// a project's own check reads the loose ends its branch adds (toolkit-standard §D 10), as the toolkit's bin/check does:
+// a silent catch a commit adds is RED, a clean branch is ok (the whole-work review of 2026-12-14: only the toolkit read them)
+{
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'loose-')));
+  const code = path.join(dir, 'code'), remote = path.join(dir, 'origin.git');
+  const git = (cwd, ...a) => spawnSync('git', ['-C', cwd, ...a], { encoding: 'utf8' });
+  fs.mkdirSync(code);
+  git(dir, 'init', '-q', '--bare', '-b', 'main', remote);
+  git(code, 'init', '-q', '-b', 'main'); git(code, 'config', 'user.email', 'check@localhost'); git(code, 'config', 'user.name', 'check');
+  fs.writeFileSync(path.join(code, 'snapshot.config.json'), '{}');
+  git(code, 'add', '.'); git(code, 'commit', '-qm', 'base'); git(code, 'remote', 'add', 'origin', remote); git(code, 'push', '-q', '-u', 'origin', 'main');
+  const gate = () => { const out = spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', code, '--plan'], { encoding: 'utf8' }).stdout; return [out.split('\n').find((l) => l.startsWith('no loose end added')) || '', out]; };
+  try {
+    assert.match(gate()[0], /\bok\b/, gate()[1]);
+    // (the catch written in two pieces, so this file itself adds no silent catch to the toolkit's own scan)
+    fs.writeFileSync(path.join(code, 'a.mjs'), 'try { f(); } catch {' + '}\n');
+    git(code, 'add', 'a.mjs'); git(code, 'commit', '-qm', 'a silent catch');
+    const [l, out] = gate();
+    assert.match(l, /RED .*1 loose end/, out);
+    assert.match(out, /empty-catch: [0-9a-f]{8} a\.mjs:1/, out);
+    fs.writeFileSync(path.join(code, 'a.mjs'), 'try { f(); } catch { /* gone already */ }\n');
+    git(code, 'commit', '-qam', 'the catch says why');
+    assert.match(gate()[0], /RED/, 'the commit that added it is still on the branch');
+    git(code, 'push', '-q', 'origin', 'main');
+    assert.match(gate()[0], /\bok\b/, 'pushed, nothing is added since the upstream');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log('ok a project\'s own check refuses the loose ends its branch adds');
+}
+console.log('6/6 passed');

@@ -45,6 +45,8 @@ import { freePort } from '../shared/free-port.mjs';
 import { fileURLToPath } from 'node:url';
 import { undeclared, renderChanged, pipedVerdicts, trailerReport, unread, knowledgeReport } from './loop.mjs';
 import { realPath } from '../shared/real-path.mjs';
+// the loose ends a branch adds (toolkit-standard §D 10): the one owner, as the toolkit's own bin/check reads it
+import { checkBranch, said } from '../claude-hooks/loose-ends.mjs';
 // code the validate gate reads: what an agent writes a screen in
 import { inScope, unwaived } from '../system-mcp/validate.mjs';
 
@@ -167,6 +169,15 @@ const GATES = [
     } },
   { id: 'knowledge', name: 'every interface commit names the knowledge it followed', rule: '§D 21',
     needs: () => (range ? null : 'no upstream branch to count commits from'), fn: () => knowledgeReport(unread(REPO, range, C.exempt || [], TOOLKIT), range) },
+  { id: 'looseEnds', name: 'no loose end added on this branch', rule: '§D 10',
+    needs: () => (range ? null : 'no upstream branch to count commits from'), fn: () => {
+      // (what the push lands on, or the branch's upstream: commits authored before the gate are warned in its window)
+      const base = range.split('..')[0];
+      let r;
+      try { r = checkBranch(REPO, { base }); } catch (e) { return `the loose-ends check could not read ${base}: ${String(e.message || e).split('\n')[0]}`; }
+      for (const h of r.warned) console.log(`  warn (authored before the gate) ${said(h)}`);
+      return r.refused.length ? `${r.refused.length} loose end(s) added since ${base.slice(0, 12)}\n${r.refused.map((h) => `  ${said(h)}`).join('\n')}\n  Close each, or waive it on its line with keep(<kind>): <reason> — <owner> (an open report, a stage, or person <date>)` : null;
+    } },
   { id: 'hook', name: 'a push runs this check', rule: '§D 13',
     needs: () => null, fn: () => pushHookProblem(REPO, /tools\/project-check\/pre-push\.mjs/, 'run tools/project-check/init.mjs --repo <dir>, which writes the shim and sets core.hooksPath (two projects\' own hooks had drifted apart: one skipped content-only pushes and cached a green tree, the other did neither)') },
   { id: 'validate', na: noDesign, name: 'changed code uses the system\'s components and tokens', rule: '§D 15, knowledge/code/agent-prototyping.md',

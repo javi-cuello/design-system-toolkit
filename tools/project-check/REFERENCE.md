@@ -20,7 +20,7 @@ Detail moved from [README.md](README.md).
 
 ## The gates
 
-The gates are `styles`, `tokens`, `componentStyles` (each component's generated stylesheet matches its contract: `to-code.mjs --check`), `specs`, `owned`, `pinned`, `lessons`, `knowledge`, `hook`, `validate` (the code a push adds or changes, run through `tools/system-mcp/validate.mjs` against the built docs site; what it needs in `check.validate`, and how a §6 ruling waives a finding, is in `check.mjs`'s header), `verdicts`, `parity`, `structure`, `axe` and `overflow`.
+The gates are `styles`, `tokens`, `componentStyles` (each component's generated stylesheet matches its contract: `to-code.mjs --check`), `specs`, `owned`, `pinned`, `lessons`, `knowledge`, `looseEnds` (the loose ends the branch adds since what the push lands on, or its upstream: `tools/claude-hooks/loose-ends.mjs` `checkBranch`, as the toolkit's `bin/check` reads them, commits authored before the gate warned in its window; toolkit-standard §D 10), `hook`, `validate` (the code a push adds or changes, run through `tools/system-mcp/validate.mjs` against the built docs site; what it needs in `check.validate`, and how a §6 ruling waives a finding, is in `check.mjs`'s header), `verdicts`, `parity`, `structure`, `axe` and `overflow`.
 
 ## What init.mjs writes
 
