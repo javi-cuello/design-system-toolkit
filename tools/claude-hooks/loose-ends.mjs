@@ -7,7 +7,8 @@
  * `keep(<kind>): <reason> — <owner>`, the owner an open report (`report <id>`), a stage not yet passed (`stage <id>`)
  * or `person <date>`; one whose owner does not resolve is a hit of its own.
  *
- * Read-only: it blocks nothing (the plan's later stages wire it into --quick, bin/land and the Stop hook).
+ * --check is bin/check's step (LE2): a branch's own loose ends refuse it; --replay and --bench only read.
+ *   --check [--base origin/main]           the commits since the base and the lines not yet committed: exit 1 on any
  *   --replay --since <date> [--ref main]   walk the ref's commits since the date: added lines and messages, per kind
  *   --bench                                time the scan of a turn's diff (the last commits on the ref), p50 and p95
  */
@@ -253,6 +254,40 @@ function writeLog(repo, since, ref, result) {
   return file;
 }
 
+/* The tree as it stands on disk: a file's text and a folder's names, for the lines a change has not committed yet. */
+function atDisk(repo) {
+  return {
+    content: (file) => { try { return fs.readFileSync(path.join(repo, file), 'utf8'); } catch { return ''; /* gone or never there: no block */ } },
+    list: (dir) => { try { return fs.readdirSync(path.join(repo, dir)); } catch { return []; /* no folder there */ } },
+  };
+}
+
+/* A branch's own loose ends: each commit since its base (its messages and its added lines) and the lines not yet
+   committed. A hit in a commit authored before VOCAB.enforced.since is warned, never refused: a branch begun before the
+   gate landed is held to what it was told, as the standards gate holds one (LE2; the person's ruling, 2026-12-11: "even
+   for small work"). Lines not committed yet are always held. → { refused: [hit], warned: [hit], commits } */
+export function checkBranch(repo, { base, ctx = defaultCtx() } = {}) {
+  const from = git(repo, ['merge-base', base, 'HEAD']).trim();
+  const since = Date.parse(VOCAB.enforced.since);
+  const refused = [], warned = [];
+  const put = (h, at) => (Number.isFinite(at) && at < since ? warned : refused).push(h);
+  let commits = 0;
+  for (const rec of git(repo, ['log', '--no-merges', '--format=%x1e%H%x1f%aI%x1f%B', `${from}..HEAD`]).split('\x1e').slice(1)) {
+    const [sha, when, body] = rec.split('\x1f');
+    commits++;
+    for (const h of scanMessage(body, ctx)) put({ ...h, commit: sha.slice(0, 8), where: 'message' }, Date.parse(when));
+  }
+  for (const rec of git(repo, ['log', '--no-merges', '-p', '-U0', '--no-color', '--no-ext-diff', '--format=%x1e%H%x1f%aI', `${from}..HEAD`]).split('\x1e').slice(1)) {
+    const nl = rec.indexOf('\n');
+    const [sha, when] = rec.slice(0, nl).split('\x1f');
+    for (const h of scanAdded(addedLines(rec.slice(nl + 1)), ctx, atCommit(repo, sha))) put({ ...h, commit: sha.slice(0, 8), where: 'code' }, Date.parse(when));
+  }
+  const open = git(repo, ['diff', 'HEAD', '-U0', '--no-color', '--no-ext-diff']);
+  for (const h of scanAdded(addedLines(open), ctx, atDisk(repo))) refused.push({ ...h, commit: 'uncommitted', where: 'code' });
+  return { refused, warned, commits };
+}
+const said = (h) => `${h.kind}: ${h.commit}${h.where === 'message' ? ` message line ${h.line}` : ` ${h.file}:${h.line}`}: ${h.text.slice(0, 120)}${h.phrase ? ` ("${h.phrase}")` : ''}${h.note ? ` (${h.note})` : ''}`;
+
 /* ── bench ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)]; };
@@ -284,8 +319,18 @@ async function main(argv) {
   if (ref.startsWith('-')) { console.error('loose-ends: --ref takes a ref, never an option'); return 2; }
   const ctx = defaultCtx();
   await ctx.ready;
+  if (argv.includes('--check')) {
+    const base = arg('--base') || 'origin/main';
+    if (base.startsWith('-')) { console.error('loose-ends: --base takes a ref, never an option'); return 2; }
+    let r; try { r = checkBranch(repo, { base, ctx }); } catch (e) { console.error(`loose-ends: no base to check from (${String(e.message || e).split('\n')[0]})`); return 2; }
+    for (const h of r.warned) console.log(`warn (authored before ${VOCAB.enforced.since}) ${said(h)}`);
+    for (const h of r.refused) console.log(said(h));
+    if (r.refused.length) console.log(`${r.refused.length} loose end(s) added: close each, or waive it on its line with keep(<kind>): <reason> — <owner> (an open report, a stage, or person <date>)`);
+    else console.log(`no loose end added (${r.commits} commit(s) since ${base}${r.warned.length ? `; ${r.warned.length} in older commits, warned` : ''})`);
+    return r.refused.length ? 1 : 0;
+  }
   if (!argv.includes('--replay') && !argv.includes('--bench')) {
-    console.error('usage: loose-ends.mjs --replay --since <YYYY-MM-DD> [--ref main] [--repo <dir>] | --bench [--ref main]');
+    console.error('usage: loose-ends.mjs --check [--base origin/main] | --replay --since <YYYY-MM-DD> [--ref main] [--repo <dir>] | --bench [--ref main]');
     return 2;
   }
   if (argv.includes('--replay')) {

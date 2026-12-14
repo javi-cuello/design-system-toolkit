@@ -222,6 +222,16 @@ OUT=$(node tools/toolkit-check/restated.mjs 2>&1)
 [ $? -eq 0 ] && ok || bad "$OUT"
 }
 
+# toolkit-standard §D 10: a change adds no loose end, hack or unsaid gap (tools/claude-hooks/loose-ends.mjs, LE2), each
+# kind named in loose-ends.json, in its lines or its commit messages. Its replay found 79 on main between 2026-11-11 and
+# 2026-12-14.
+s_loose_ends() {
+step "no loose end added on this branch"
+OUT=$(node tools/claude-hooks/loose-ends.mjs --check 2>&1)
+RC=$?
+[ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$OUT"
+}
+
 # A script's main guard compared argv[1] as typed: run through ~/.claude/skills
 # (a symlink) it did nothing and exited 0, and a --check passed every
 # description that way. Twelve scripts did it on 2026-10-30.
@@ -950,6 +960,7 @@ steps_list() {
     l -        s_restated
     l -        s_main_guards
     l -        s_no_project_named
+    l tree     s_loose_ends
     l -        s_research_index
     l -        s_twins
     l -        s_services

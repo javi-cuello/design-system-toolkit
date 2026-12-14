@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch } from './loose-ends.mjs';
 
 // owners resolved by stubs: one open report, one stage not yet passed
 const ctx = { report: (id) => (id === 'abcdef12' ? 'open' : id === '0badc0de' ? null : 'missing'), stage: (id) => id === 'LE2' };
@@ -158,4 +158,27 @@ test('-n is no-verify only among commit\'s own flags, never inside its message',
 test('a skipped test is found in nested test folders and Python test files too', () => {
   assert.deepEqual(kinds(diff('tests/unit/a.mjs', 'it.only("x", () => {});')), ['only-skip']);
   assert.deepEqual(kinds(diff('pkg/test_foo.py', '@pytest.mark.skip')), ['only-skip']);
+});
+
+// LE2: a branch's own loose ends, refused from the gate's date on, warned in older commits, refused while uncommitted
+test('the branch check refuses what a branch adds after the gate, warns what it added before, and holds the tree', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-ends-'));
+  try {
+    const g = (env, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe', encoding: 'utf8', env: { ...process.env, ...env } });
+    g({}, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(dir, 'a.mjs'), 'f();\n'); g({}, 'add', 'a.mjs'); g({}, 'commit', '-q', '-m', 'base');
+    g({}, 'checkout', '-q', '-b', 'work');
+    const old = { GIT_AUTHOR_DATE: '2026-12-01T10:00:00Z', GIT_COMMITTER_DATE: '2026-12-01T10:00:00Z' };
+    fs.writeFileSync(path.join(dir, 'a.mjs'), 'f();\ntry { g(); } catch {}\n'); g(old, 'commit', '-q', '-am', 'older: a silent catch');
+    const clean = checkBranch(dir, { base: 'main', ctx });
+    assert.equal(clean.refused.length, 0, 'a commit authored before the gate is warned only');
+    assert.deepEqual(clean.warned.map((h) => h.kind), ['empty-catch']);
+    fs.writeFileSync(path.join(dir, 'a.mjs'), 'f();\ntry { g(); } catch {}\n// TODO wire it\n'); g({ GIT_AUTHOR_DATE: '2026-12-20T10:00:00Z', GIT_COMMITTER_DATE: '2026-12-20T10:00:00Z' }, 'commit', '-q', '-am', 'newer: wired, the rest for now');
+    const now = checkBranch(dir, { base: 'main', ctx });
+    assert.deepEqual(now.refused.map((h) => h.kind).sort(), ['deferral', 'todo'], 'a newer commit is held, its message too');
+    fs.writeFileSync(path.join(dir, 'a.mjs'), 'f();\ntry { g(); } catch {}\n// TODO wire it\ntry { h(); } catch {}\n');
+    const tree = checkBranch(dir, { base: 'main', ctx });
+    assert.ok(tree.refused.some((h) => h.commit === 'uncommitted' && h.kind === 'empty-catch'), 'a line not yet committed is held');
+    assert.equal(tree.commits, 2);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
