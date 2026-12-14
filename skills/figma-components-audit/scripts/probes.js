@@ -927,7 +927,61 @@ globalThis.__FCA_PROBES_FACTORY = function () {
     if (!v) throw new Error("no variable for " + JSON.stringify(source) + " on " + field);
     return v;
   };
+  // §4f — the plan for a set's grid layout, pure: each variant's cell from its options' places in the recorded order
+  // (rows by rowAxis, columns by colAxis). Figma reads a set's option order back from where its variants sit, and the
+  // API cannot set it (§4b; report da8c7a09: Colour and Size came back sorted after a grid placement), so a plan that
+  // could not keep it is refused: a variant off both axes' options, two in one cell (a third axis), a first row or
+  // column missing an option, or a default (the top-left variant) that would leave the top-left cell.
+  FCA.gridPlan = (set, rowAxis, colAxis) => {
+    const defs = (set && set.componentPropertyDefinitions) || {};
+    if (!set || set.type !== "COMPONENT_SET") return { refused: "not a component set" };
+    for (const a of [rowAxis, colAxis]) if (!defs[a] || defs[a].type !== "VARIANT") return { refused: a + " is not a variant axis of " + set.name };
+    if (rowAxis === colAxis) return { refused: "the row and column axes are the same" };
+    const rows = defs[rowAxis].variantOptions || [], cols = defs[colAxis].variantOptions || [];
+    const cells = [], taken = new Map();
+    for (const ch of set.children || []) {
+      const val = variantValues(ch.name), row = rows.indexOf(val[rowAxis]), col = cols.indexOf(val[colAxis]);
+      if (row < 0 || col < 0) return { refused: ch.name + " has no " + (row < 0 ? rowAxis : colAxis) + " option the set lists" };
+      const k = row + "," + col;
+      if (taken.has(k)) return { refused: [taken.get(k), ch.name].sort().join(" and ") + " share one cell, so a grid of " + rowAxis + " by " + colAxis + " cannot hold them" };
+      taken.set(k, ch.name); cells.push({ id: ch.id, name: ch.name, row, col });
+    }
+    const missing = cols.find((_, c) => !taken.has("0," + c)), missingRow = rows.find((_, r) => !taken.has(r + ",0"));
+    if (missing !== undefined) return { refused: "the first row has no " + colAxis + "=" + missing + ", so the grid cannot keep the option order: drag the options into place in the Variants panel instead" };
+    if (missingRow !== undefined) return { refused: "the first column has no " + rowAxis + "=" + missingRow + ", so the grid cannot keep the option order: drag the options into place in the Variants panel instead" };
+    const def = set.defaultVariant || (set.children || [])[0], at = def && cells.find((x) => x.id === def.id);
+    if (!at || at.row !== 0 || at.col !== 0) return { refused: "the default variant " + (def ? def.name : "(none)") + " would leave the top-left cell, so the grid cannot keep it" };
+    cells.sort((a, b) => a.row - b.row || a.col - b.col);
+    return { rows: rows.length, cols: cols.length, cells, defaultId: def.id };
+  };
+
   FCA.fix = {
+    // §4f — lay a component set out as a grid, one axis per dimension, keeping its option order and its default.
+    // Every variant goes straight to its cell, once, in rows below the ones Figma's own flow filled when the set became
+    // a grid (never onto an occupied cell); then those emptied rows move to the end and are dropped. Reads the options
+    // and the default before and after, and says whether Figma kept them: what Figma derives the order from is unprobed.
+    gridLayout: async (setId, rowAxis, colAxis) => {
+      const set = await figma.getNodeByIdAsync(setId);
+      const plan = FCA.gridPlan(set, rowAxis, colAxis);
+      if (plan.refused) return { set: set ? set.name : setId, refused: plan.refused };
+      const options = () => ({ [rowAxis]: set.componentPropertyDefinitions[rowAxis].variantOptions.slice(), [colAxis]: set.componentPropertyDefinitions[colAxis].variantOptions.slice() });
+      const before = options();
+      if (set.layoutMode !== "GRID") set.layoutMode = "GRID";
+      if ("gridAutoTracks" in set && set.gridAutoTracks !== "NONE") set.gridAutoTracks = "NONE";
+      if (set.gridItemsPositioning !== "MANUAL") set.gridItemsPositioning = "MANUAL";
+      const spare = set.gridRowCount;
+      set.gridColumnCount = Math.max(set.gridColumnCount, plan.cols);
+      set.gridRowCount = spare + plan.rows;
+      const byId = new Map(set.children.map((ch) => [ch.id, ch]));
+      for (const x of plan.cells) byId.get(x.id).setGridChildPosition(spare + x.row, x.col);
+      set.reorderRows({ fromIndices: [...Array(spare).keys()], insertionIndex: spare + plan.rows });
+      set.gridRowCount = plan.rows;
+      set.gridColumnCount = plan.cols;
+      const after = options(), kept = JSON.stringify(after) === JSON.stringify(before);
+      const defaultKept = !!set.defaultVariant && set.defaultVariant.id === plan.defaultId;
+      return { set: set.name, before, after, kept, defaultKept,
+        ...(kept ? {} : { step: "Figma re-read the options in another order: drag them back into place in the Variants panel (§4b)" }) };
+    },
     // §4a — a float field: itemSpacing, padding*, *Radius, stroke*Weight.
     // A uniform stroke binds on all four sides: binding one side of a 1px border
     // made Figma read it as per-side and drop the other three to 0, so the

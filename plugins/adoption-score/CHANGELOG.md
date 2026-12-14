@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.29] - 2026-12-14
+### Changed
+- Carries the probes as revised: a set's grid-layout recipe (FCA.gridPlan, FCA.fix.gridLayout); what the score reads is unchanged.
+
 ## [0.8.28] - 2026-12-14
 ### Fixed
 - Carries the composed walk as revised: a shape drawn wholly in tokens is not drawn by hand.

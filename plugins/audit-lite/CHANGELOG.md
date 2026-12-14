@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.111] - 2026-12-14
+### Added
+- Carries figma-components-audit 2.68.0: the set grid-layout recipe, and the set's no-autolayout advice names it.
+
 ## [0.25.110] - 2026-12-14
 ### Added
 - Carries figma-components-audit 2.67.0: an unbound zero gap is raised where the library tokenises zero.

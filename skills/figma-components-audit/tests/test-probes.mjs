@@ -6,7 +6,8 @@
 // `figma`. The other live calls (FCA.locate, FCA.nameSpaces, FCA.detachedScan, FCA.sweepSchema, FCA.fix.*)
 // need `figma` and are syntax-checked only — `node --check` below, and loading
 // the file at all parses every one of them.
-// FCA.composedFrame is FCA.composedFindings, tested here, given getMainComponentAsync.
+// FCA.composedFrame is FCA.composedFindings, tested here, given getMainComponentAsync. FCA.fix.bindVariable and
+// FCA.fix.gridLayout also run here, against stand-in nodes.
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -406,6 +407,66 @@ expect("live calls are defined", ["locate", "discover", "nameSpaces", "detachedS
   await FCA.fix.bindVariable("b", "strokeTopWeight", "V:1");
   expect("binding one side of a uniform stroke binds all four; a top-only border binds its top alone",
     [SIDES.filter((f) => nodes.a.boundVariables[f]).length, SIDES.filter((f) => nodes.b.boundVariables[f]).length], [4, 1]);
+  delete globalThis.figma;
+}
+
+// ---- §4f a set's grid layout keeps its option order (report da8c7a09) ----------
+// The plan is pure; the write runs against a stand-in grid that throws on an occupied or out-of-bounds cell, flows
+// children row-major when the set becomes a grid, and derives each axis's options from the first occurrence in
+// row-major order. That derivation is this stand-in's model, unprobed live: the recipe reads the options after
+// the write and says when Figma's differ.
+{
+  const v = (name) => node("COMPONENT", name);
+  const mkSet = (names, size, colour) => set("Tile", { Size: axis(size), Colour: axis(colour) }, names.map(v));
+  const all = (size, colour) => size.flatMap((s) => colour.map((c) => "Size=" + s + ", Colour=" + c));
+  const S = ["sm", "md", "lg"], C = ["Black", "Yellow", "Amber"];
+  const plan = FCA.gridPlan(mkSet(all(S, C), S, C), "Size", "Colour");
+  expect("the plan puts each variant at its options' places, rows by the row axis, columns by the column axis",
+    plan.cells && plan.cells.map((x) => x.row + "," + x.col + " " + x.name).slice(0, 4), ["0,0 Size=sm, Colour=Black", "0,1 Size=sm, Colour=Yellow", "0,2 Size=sm, Colour=Amber", "1,0 Size=md, Colour=Black"]);
+  const gap = FCA.gridPlan(mkSet(all(S, C).filter((n) => n !== "Size=sm, Colour=Yellow"), S, C), "Size", "Colour");
+  expect("a first row or column missing an option is refused, since Figma would read the options in another order",
+    gap.refused, "the first row has no Colour=Yellow, so the grid cannot keep the option order: drag the options into place in the Variants panel instead");
+  const third = FCA.gridPlan(set("Tile", { Size: axis(S), Colour: axis(C), State: axis(["Rest", "Hover"]) },
+    ["Size=sm, Colour=Black, State=Rest", "Size=sm, Colour=Black, State=Hover"].map(v)), "Size", "Colour");
+  expect("two variants in one cell (a third axis) are refused", /^Size=sm, Colour=Black, State=Hover and Size=sm, Colour=Black, State=Rest share one cell/.test(third.refused || ""), true);
+  const def = mkSet(all(S, C), S, C); def.defaultVariant = def.children[4];
+  expect("a default that is not the first option on both axes is refused: the default is the top-left variant",
+    FCA.gridPlan(def, "Size", "Colour").refused, "the default variant Size=md, Colour=Yellow would leave the top-left cell, so the grid cannot keep it");
+
+  // the write, on a stand-in grid
+  const gridOf = (s) => {
+    const cell = new Map(); const at = (r, c) => r + "," + c;
+    const derive = () => { for (const [k, d] of Object.entries(s.componentPropertyDefinitions)) {
+      const placed = s.children.slice().sort((a, b) => a.gridRowAnchorIndex - b.gridRowAnchorIndex || a.gridColumnAnchorIndex - b.gridColumnAnchorIndex);
+      d.variantOptions = [...new Set(placed.map((x) => FCA.parseVariant(x.name)[k]))]; } };
+    const place = (ch, r, c) => { if (r >= s.gridRowCount || c >= s.gridColumnCount) throw new Error("out of bounds");
+      const o = cell.get(at(r, c)); if (o && o !== ch) throw new Error("occupied " + at(r, c));
+      cell.delete(at(ch.gridRowAnchorIndex, ch.gridColumnAnchorIndex)); cell.set(at(r, c), ch); ch.gridRowAnchorIndex = r; ch.gridColumnAnchorIndex = c; derive(); };
+    s.writes = 0; let mode = "NONE";
+    Object.defineProperty(s, "layoutMode", { get: () => mode, set: (m) => { mode = m; s.writes++;
+      if (m === "GRID") { s.gridRowCount = 1; s.gridColumnCount = s.children.length; s.children.forEach((ch, i) => { ch.gridRowAnchorIndex = -1; place(ch, 0, i); }); } } });
+    s.gridAutoTracks = "NONE"; s.gridItemsPositioning = "MANUAL";
+    s.reorderRows = ({ fromIndices, insertionIndex }) => { const order = [...Array(s.gridRowCount).keys()];
+      const moved = order.filter((i) => fromIndices.includes(i)), rest = order.filter((i) => !fromIndices.includes(i));
+      const before = rest.filter((i) => i < insertionIndex), after = rest.filter((i) => i >= insertionIndex), next = [...before, ...moved, ...after];
+      const old = new Map(cell); cell.clear(); for (const ch of s.children) { const r = next.indexOf(ch.gridRowAnchorIndex); ch.gridRowAnchorIndex = r; cell.set(at(r, ch.gridColumnAnchorIndex), ch); } derive(); return []; };
+    for (const ch of s.children) ch.setGridChildPosition = (r, c) => place(ch, r, c);
+    // the top-left variant: before the grid, the one drawn top-left by hand (here the first option on both axes)
+    const drawn = s.children.find((x) => x.name === "Size=sm, Colour=Black");
+    Object.defineProperty(s, "defaultVariant", { get: () => mode === "GRID" ? s.children.find((x) => x.gridRowAnchorIndex === 0 && x.gridColumnAnchorIndex === 0) : drawn });
+    return s;
+  };
+  // the order Figma had re-derived in the report: options sorted, not as recorded
+  const s = gridOf(mkSet(all(S, C).reverse(), S, C));
+  s.componentPropertyDefinitions.Size.variantOptions = S.slice(); s.componentPropertyDefinitions.Colour.variantOptions = C.slice();
+  globalThis.figma = { getNodeByIdAsync: async () => s };
+  const out = await FCA.fix.gridLayout(s.id, "Size", "Colour");
+  expect("the grid fix keeps the recorded option order and the default, and places nothing on an occupied cell",
+    [out.kept, out.after, out.defaultKept, s.gridRowCount, s.gridColumnCount], [true, { Size: S, Colour: C }, true, 3, 3]);
+  const r = gridOf(mkSet(all(S, C).filter((n) => n !== "Size=sm, Colour=Yellow"), S, C));
+  globalThis.figma = { getNodeByIdAsync: async () => r };
+  const no = await FCA.fix.gridLayout(r.id, "Size", "Colour");
+  expect("a refused plan writes nothing", [!!no.refused, r.writes], [true, 0]);
   delete globalThis.figma;
 }
 

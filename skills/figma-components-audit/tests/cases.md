@@ -1,5 +1,7 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
+**Walked: 2026-12-14 for 2.68.0** — A160 added and executed: `node tests/test-probes.mjs` 77 of 77; on 2.67.0 it stops at the missing `FCA.gridPlan`. `test-audit.mjs` 214 of 214 (A158's advice now names the recipe; its assertion reads the text, not the advice).
+
 **Walked: 2026-12-14 for 2.67.0** — A159 added and executed: `node tests/test-audit.mjs` 214 of 214; on 2.66.0 the new assertions fail. The token-notes case's expectation gains its probe's zero gap, raw now that its scale has a 0 step.
 
 **Walked: 2026-12-14 for 2.66.0** — A158 added and executed: `node tests/test-audit.mjs` 209 of 209 (208 of 209 on 2.65.0), `test-from-snapshot.mjs` 32 of 32.
@@ -2184,3 +2186,9 @@ Fixture: the library slice, which binds all 286 of its zero gaps, with one Chip 
 Assert: with spacing [0, 4, 8] it is an error "raw gap of 0 (on the spacing scale)", advised to bind the 0 step; with no spacing scale it is raised too (286 of 287 bound), advised to bind the variable the other zero gaps use.
 Negative: with spacing [4, 8] and the library's zero gaps all unbound, nothing is raised. Before, every zero gap was skipped (report ce9e24cb: 45 unbound in a library binding 3217 of 3265).
 Runs: node tests/test-audit.mjs — "an unbound zero gap is raised where the spacing scale has a 0 step"; control: on 2.66.0 it fails.
+
+## A160 · A set's grid layout keeps its option order and default, or refuses — WALKED 2026-12-14
+Fixture: a `Tile` set of Size (sm, md, lg) by Colour (Black, Yellow, Amber), its children in reverse, on a stand-in grid that flows children row-major on becoming a grid, throws on an occupied cell and derives options from the first occurrence in row-major order.
+Assert: `FCA.fix.gridLayout` ends with options as recorded, the default top-left, a 3 by 3 grid, and no throw; `FCA.gridPlan` refuses a first row missing Colour=Yellow, two variants in one cell, and a default off the first options, and a refused plan writes nothing.
+Negative: a grid placed by hand came back with Colour and Size sorted, which the API cannot undo (report da8c7a09). Unprobed live: how Figma derives the order; the result's `kept` is the live check.
+Runs: node tests/test-probes.mjs — "the grid fix keeps the recorded option order and the default, and places nothing on an occupied cell"; control: on 2.67.0 it throws (no `FCA.gridPlan`).

@@ -616,7 +616,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       // set without auto layout keeps its variants where they were dropped. Not read where the facts carry no layoutMode.
       if(set.type==="COMPONENT_SET"&&set.layoutMode==="NONE"&&vs.filter(v=>v.visible!==false).length>1)
         F.push({sev:"review",rule:"structure",key:"structure|no-autolayout|set",text:"The component set has no auto layout, so its variants sit where they were placed by hand and a new variant lands wherever it is dropped",
-          advice:"Give the set a grid layout, one variant axis per dimension, or auto layout with wrap. A grid placement can reorder the variant options, so compare them before and after."});
+          advice:"Give the set a grid layout, one variant axis per dimension, or auto layout with wrap. A grid placed by hand can reorder the variant options; FCA.fix.gridLayout keeps their order and the default."});
       for(const v of vs){ curV=v.name;
         // Its disabled axis True, in any case ("true" happens), from the settings.
         curDisabled=!!(TOK.disabledAxis&&(v.name||"").split(",").some(x=>x.trim().toLowerCase()===(TOK.disabledAxis+"=true").toLowerCase()));

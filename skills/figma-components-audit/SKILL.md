@@ -5,7 +5,7 @@ description: Audit and fix components in a Figma component-library file, reporti
 
 # Figma Components Audit
 
-**Version 2.67.0** — history in CHANGELOG.md.
+**Version 2.68.0** — history in CHANGELOG.md.
 
 This skill audits the components in a Figma library file and reports only what needs attention. A script scans every variant, and the agent verifies each candidate before it reaches the maintainer. The output is a fix queue, grouped by the action each finding needs. Use it to check, lint, review or fix how components are built, or to update the audit a previous run left. On request only, it also scores components from 0 to 100.
 
@@ -79,6 +79,7 @@ Read the scoped components against each, and raise what breaks one as a candidat
 **7. Fix on approval**. Apply safe fixes programmatically, and list manual-only fixes (axis and option reorders) as Figma UI steps. Call out breaking changes ([judgment-protocol.md](references/judgment-protocol.md) §5) and schedule them, never batched with safe fixes.
 
 - Safe fixes are rebinding and adding a property, through `FCA.fix.*` and never a hand-written write. Layer renames applied identically across every variant, and descriptions, are safe too.
+- A set's grid layout goes through `FCA.fix.gridLayout`, which keeps the option order and the default or refuses ([scanner-checks.md](references/scanner-checks.md) §4f).
 - Apply fixes one at a time. Each writes and then re-scans its own component, so two in parallel verify against each other's writes.
 
 **8. Record rulings**. Record the maintainer's decision on an open question in the rulings log that session: `decisions.md`, or the context document's §6 where there is none. Update it in place where it is a writable file; otherwise emit the sections for the maintainer to paste back. An accepted exception gets an entry with its reason, and a rejected one joins the fix queue.
