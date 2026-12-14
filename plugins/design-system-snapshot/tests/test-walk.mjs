@@ -1761,6 +1761,11 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…a mask's paint is none it draws", masked.glyph === "#000000", JSON.stringify(masked));
   const mixedText = await walk(placed(main("20:8", "\u2756 Icon", [vec("A", [solid(0, 0, 0)]), { ...box("T", "TEXT"), fills: Symbol("mixed") }])), 1);
   ok("…none where a layer's fills are mixed", !("glyph" in mixedText), JSON.stringify(mixedText));
+  // (0.136.0: whether it is at its set's own defaults, Figma's defaultValue on every variant prop: what a mark stating no
+  // props draws; said only where it holds)
+  const atSet = (dflt) => { const m = main("20:15" + dflt, "\u2756 Icon", [vec("A", [solid(0, 0, 0)])]); m.parent.componentPropertyDefinitions = { Size: { type: "VARIANT", defaultValue: dflt, variantOptions: ["16", "20"] } }; return m; };
+  const atDefault = await walk(placed(atSet("20")), 1), offDefault = await walk(placed(atSet("16")), 1);
+  ok("…and says it is at its set's defaults only where every variant prop is Figma's defaultValue", atDefault.glyphAtDefault === true && !("glyphAtDefault" in offDefault) && !("glyphAtDefault" in bare), JSON.stringify([atDefault, offDefault]));
   // (no guesses: a colour drawn thinned or blended is not the colour its paint names)
   const thinPaint = await walk(placed(main("20:11", "\u2756 Icon", [vec("A", [{ ...solid(0, 0, 0), opacity: 0.5 }])])), 1);
   const thinLayer = await walk(placed(main("20:12", "\u2756 Icon", [{ ...vec("A", [solid(0, 0, 0)]), opacity: 0.5 }])), 1);

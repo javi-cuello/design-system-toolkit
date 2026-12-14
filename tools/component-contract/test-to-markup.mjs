@@ -2060,4 +2060,15 @@ else {
     /"label-text": labelText != null \? labelText : undefined/.test(w) && /[ "]note"?: note !== "50" \? note : undefined/.test(w) && /<\?= \$labelText != null \? ' label-text="' \. esc\(\$labelText, 'attr'\)/.test(k)
     && /\{ labelText, note = "50",/.test(w) && /\$labelText = \$labelText \?\? null;/.test(k)
     && !/"title":|"data-title"|"data-hidden"|"hidden": hidden/.test(w) && !/label-text|data-note/.test(r), [w, r, k].join('\n----\n')); }
+// report 222df2f3: an icon's glyph colour the contract records beside its parts (derive's glyphs) changes no markup: no
+// wrapper, no span, the icon drawn as before, its colour the sheet's `color` on the icon's own element (test-to-code)
+{
+  const sel = { contract: 1, component: 'Select', props: {}, variants: [],
+    anatomy: { root: { kind: 'container' }, chevron: { kind: 'instance', parent: 'root', component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' } } } };
+  const withGlyphs = { ...sel, glyphs: [{ component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, glyph: 'Icon/strong' }] };
+  ok('a contract\'s glyph colour records draw the same markup, element and React, no span added',
+    toElement(withGlyphs, 'select', { naming: ELEMENT, library: { Select: withGlyphs } }) === toElement(sel, 'select', { naming: ELEMENT, library: { Select: sel } })
+    && toReact(withGlyphs, 'select', { naming: CLASS, library: { Select: withGlyphs } }) === toReact(sel, 'select', { naming: CLASS, library: { Select: sel } }));
+}
+
 console.log(`${n} passed`);

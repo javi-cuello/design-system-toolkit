@@ -1,4 +1,4 @@
-// Design system snapshot — v0.135.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.136.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1312,7 +1312,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.135.2';
+const VERSION = '0.136.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2049,6 +2049,13 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     if (iconPage && isIconPage(iconPage)) {
       const g = await mainGlyph(mc);
       if (g) { o.glyph = g.name; if (g.collection) o.glyphCollection = g.collection; }
+      // and whether the instance is at its set's own defaults (every variant prop at Figma's defaultValue): the props a
+      // mark that states none draws it at, so a reading can hold such a mark to this colour alone (0.136.0)
+      try {
+        const defs = (owner && owner.componentPropertyDefinitions) || {};
+        const axes = Object.keys(cps).filter((k) => cps[k].type === 'VARIANT');
+        if (g && axes.length && axes.every((k) => defs[k] && defs[k].defaultValue === cps[k].value)) o.glyphAtDefault = true;
+      } catch (e) { /* a set held in error records no default: no reading is held to one */ }
     }
     return o;
   }

@@ -38,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
-import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf, placedGlyphIn } from './layers.mjs';
+import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional, outlineOf } from './css.mjs';
 import { vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
@@ -2526,7 +2526,7 @@ export const selectorOf = (c, n, id, mains = null, library = {}) => (id === 'roo
 // (the library kept on it, `library`, for what a placed component draws open: layers.mjs foreignOpened)
 // (`settingsOf`, by folder: each placed component's own settings, its pointer states' pseudo-classes among them, where the
 // caller has them; the holder's otherwise, placedSettings)
-export const heldOf = (library, settingsOf = null) => Object.assign((name, key = null) => heldBy(library, { component: name, key }), { library, glyphOf: (name, key = null, w = null) => placedGlyphIn(library, name, key, w), ...(settingsOf && { settingsOf }) });
+export const heldOf = (library, settingsOf = null) => Object.assign((name, key = null) => heldBy(library, { component: name, key }), { library, glyphOf: (name, key = null, w = null) => placedGlyphIn(library, name, key, w), glyphDefault: (name, key = null) => defaultGlyphIn(library, name, key), ...(settingsOf && { settingsOf }) });
 const findAdded = (c, id) => (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
 // a part's name in a selector: its id's last part, the whole id where two parts would share it
 export function partSeg(c, id) {

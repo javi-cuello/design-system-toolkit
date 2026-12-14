@@ -27,7 +27,7 @@ const { resolve, layerPaths, boxOnly, smoothingEffect, strokeEffect, drawsStroke
 const SHAPE = 1; // the contract format's version, written as `contract`: raised when a contract's shape changes
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
-const { variantDefaults, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches, placedGlyphIn } = require('./layers.mjs');
+const { variantDefaults, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches, placedGlyphIn, defaultGlyphIn } = require('./layers.mjs');
 
 /* A variant's name as prop values: "Size=Large, Left icon=True". */
 const { variantValues: valuesOf } = require('../shared/names.js');
@@ -1221,14 +1221,15 @@ function glyphColour(m, withProps) {
   return glyphs.length === 1 ? glyphs[0] : null;
 }
 /* Each instance a stored spec's trees hold with the colour its main draws its glyph in (the walk's `glyph`, beside it
-   `glyphCollection`, snapshot 0.134.0): { component, key, with, glyph, collection }, one per distinct record, in a fixed
+   `glyphCollection`, snapshot 0.134.0, and `glyphAtDefault`, 0.136.0): { component, key, with, glyph, collection, atDefault },
+   one per distinct record, in a fixed
    order. derive's `glyphs`. */
 function placedGlyphs(stored, known = []) {
   const out = new Map();
   const visit = (n) => {
     if (!n || typeof n !== 'object') return;
     if (n.type === 'INSTANCE' && n.instanceOf && typeof n.glyph === 'string') {
-      const g = { component: nameOf(n.instanceOf, known), ...(n.instanceOfKey && { key: n.instanceOfKey }), ...(n.props && Object.keys(n.props).length && { with: n.props }), glyph: n.glyph, ...(n.glyphCollection && { collection: n.glyphCollection }) };
+      const g = { component: nameOf(n.instanceOf, known), ...(n.instanceOfKey && { key: n.instanceOfKey }), ...(n.props && Object.keys(n.props).length && { with: n.props }), glyph: n.glyph, ...(n.glyphCollection && { collection: n.glyphCollection }), ...(n.glyphAtDefault === true && { atDefault: true }) };
       out.set(JSON.stringify(g), g);
     }
     for (const c of n.children || []) visit(c);
@@ -1778,6 +1779,8 @@ function byComponentName(contracts, { written } = {}) {
   if (recorded) found.written = recorded;
   // (and the colour each icon it holds no contract for draws its glyph in, as the contracts placing it record: ownGlyphOf)
   found.glyphOf = (name, key = null, w = null) => placedGlyphIn(contracts, name, key, w);
+  // (and at its set's own defaults, for a mark that states no props: defaultGlyphIn)
+  found.glyphDefault = (name, key = null) => defaultGlyphIn(contracts, name, key);
   return found;
 }
 function mainsFrom(specs, known = [], optionsOf = () => ({}), shared = []) {

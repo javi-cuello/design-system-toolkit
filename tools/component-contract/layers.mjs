@@ -138,6 +138,17 @@ export function placedGlyphIn(library, component, key = null, withProps = null) 
   const [token, col] = JSON.parse(said[0]);
   return { token, cols: col ? { [token]: col } : null };
 }
+/* The colour such an icon draws its glyph in at its set's own defaults (the walk's `glyphAtDefault`, Figma's defaultValue
+   on every variant prop, snapshot 0.136.0): what a mark that states no props draws, by its published key alone, where
+   the records at the defaults agree; else null, never another props' colour. Shaped as placedGlyphIn's. */
+export function defaultGlyphIn(library, component, key = null) {
+  if (!library || typeof library !== 'object' || !component || !key) return null;
+  const all = (Array.isArray(library) ? library : Object.values(library)).flatMap((c) => (c && Array.isArray(c.glyphs) ? c.glyphs : []));
+  const said = [...new Set(all.filter((g) => g && typeof g.glyph === 'string' && g.key === key && g.atDefault === true).map((g) => JSON.stringify([g.glyph, g.collection ?? null])))];
+  if (said.length !== 1) return null;
+  const [token, col] = JSON.parse(said[0]);
+  return { token, cols: col ? { [token]: col } : null };
+}
 // whether a component's name hides it from publishing: tools/shared/overrides.mjs owns the rule
 export { hiddenFromPublishing } from '../shared/overrides.mjs';
 /* The component an instance's `instanceOf` names, its variant cut off: the walk writes a set's variant after its name

@@ -1,6 +1,11 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+
+## [0.25.114] - 2026-12-14
+### Changed
+- The code it shares with the snapshot plugin (0.136.0) is regenerated: a bare icon's glyph record says whether it sits at its set's defaults.
+
 ## [0.25.113] - 2026-12-14
 ### Changed
 - Carries figma-components-audit 2.68.2, the scanner's measures written out key by key; what it raises and measures is unchanged.

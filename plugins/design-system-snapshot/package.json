@@ -1,6 +1,6 @@
 {
   "name": "design-system-snapshot",
-  "version": "0.135.2",
+  "version": "0.136.0",
   "private": true,
   "devDependencies": {
     "@figma/plugin-typings": "1.142.0"

@@ -1,6 +1,11 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+
+## [0.136.0] - 2026-12-14
+### Added
+- A bare instance of the library's own icon that records its glyph's colour also says whether it sits at its set's own defaults (`glyphAtDefault`: every variant prop at Figma's defaultValue). A mark in code that states no props draws the icon at those defaults, so a reading holds such a mark to the colour recorded there alone, never to the props a design places it with. Report 222df2f3.
+
 ## [0.135.2] - 2026-12-14
 
 ### Changed

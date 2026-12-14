@@ -2122,20 +2122,38 @@ export function markOwn(parts, elSel) {
    instance's styling equal to its component's root is (ownStyling). A library's Slot, placed in a banner's and a top
    nav's slots: its magenta placeholder fill, drawn by Slot itself, read back as the instance's background. At each
    variant's props too. `e` the reading's instance at `id`, `variants` the reading's; `mains` resolves a component. */
+/* The props a read instance is placed with, as markWithRead will say them: its `with`, over what its mark says
+   (`markWith`, to-markup's data-with on a component the library does not hold, still unread where the icon's colour is
+   decided); in a variant's set, its own `with` over its mark's, else the base's. Read only, nothing moved. Tested by
+   test-from-code.mjs. */
+export function placedWith(id, e, s = null) {
+  const base = e && (e.markWith || e.with) ? { ...(e.markWith || {}), ...(e.with || {}) } : undefined;
+  if (!s) return base;
+  const mk = `${id}.markWith`, wk = `${id}.with`;
+  if (!(mk in s) && !(wk in s)) return base;
+  const w = { ...((mk in s && s[mk]) || {}), ...((wk in s && s[wk]) || {}) };
+  return Object.keys(w).length ? w : undefined;
+}
 export function dropOwnGlyph(id, e, variants, mains) {
   if (!e || e.kind !== 'instance' || !e.component) return;
   const { ownGlyphOf } = req('./derive.cjs');
   // what the component placed draws its glyph in, under the props it is given (`with`, replaced whole by a variant as
   // applyTo does, null for none): its main's own, else, for an icon the library holds no contract for, the colour the
   // contracts placing it record (derive's ownGlyphOf)
-  const own = (component, key, w) => { const g = ownGlyphOf(mains, component, key, w || undefined); return g ? g.token : undefined; };
-  if (e.background != null && e.background === own(e.component, e.key, e.with)) delete e.background;
+  // (a mark that states no props draws the icon at its set's own defaults, a fact of the code: held to the colour there,
+  // mains.glyphDefault, never to the props the design places it with; a design placing it elsewhere is then a row)
+  const own = (component, key, w) => {
+    const g = w ? ownGlyphOf(mains, component, key, w) : mains && mains(component, key) ? ownGlyphOf(mains, component, key, undefined) : mains && typeof mains.glyphDefault === 'function' ? mains.glyphDefault(component, key) : null;
+    return g ? g.token : undefined;
+  };
+  // (its props as its mark says them too, read before markWithRead moves them: placedWith)
+  if (e.background != null && e.background === own(e.component, e.key, placedWith(id, e))) delete e.background;
   for (const v of variants || []) {
     const s = v.set || {}, b = s[`${id}.background`];
     if (b == null) continue;
     // against the component this variant places there (a swap), with the props it gives it
     const at = (f) => (`${id}.${f}` in s ? s[`${id}.${f}`] : e[f]);
-    if (b !== own(at('component'), at('key'), at('with'))) continue;
+    if (b !== own(at('component'), at('key'), placedWith(id, e, s))) continue;
     // back to the component's own: none where the base says none, else said as null, so it does not keep the base's
     if (e.background == null) delete s[`${id}.background`]; else s[`${id}.background`] = null;
   }
@@ -2515,12 +2533,12 @@ export function unstatedHere(here, id, mainOf = () => null) {
    reads them) is one whose glyph colour the library knows (glyphKnown): there it is kept and held to that colour. Decided
    at each, never the base's answer taken for a variant's. Tested by test-from-code.mjs. */
 export function dropAround(id, e, variants, mainOf) {
-  if (!glyphKnown(e, mainOf)) delete e.background;
+  if (!glyphKnown({ ...e, with: placedWith(id, e) }, mainOf)) delete e.background;
   for (const v of variants || []) {
     const s = v.set;
     if (!s || !(`${id}.background` in s)) continue;
     const at = (f) => (`${id}.${f}` in s ? s[`${id}.${f}`] : e[f]);
-    if (!glyphKnown({ kind: 'instance', component: at('component'), key: at('key'), with: at('with') }, mainOf)) delete s[`${id}.background`];
+    if (!glyphKnown({ kind: 'instance', component: at('component'), key: at('key'), with: placedWith(id, e, s) }, mainOf)) delete s[`${id}.background`];
   }
 }
 /* Whether a placed instance is one the library holds no contract for whose glyph colour its placing contracts record (an
