@@ -65,13 +65,15 @@ export async function repairBatches({ svc, fileKey, screens, state, write = fals
 }
 
 /* Step 2, exact relinks (relink.js): the library's variables as its stored snapshot holds them (tokens.json, the
-   collections' resolved values in each default mode, keys and scopes), every number and colour. → [candidate] */
+   collections' resolved values in each default mode, keys and scopes), every number and colour, save those the library
+   hides from publishing (a collection's `hidden` list): no consumer may bind one, nor import it by key. → [candidate] */
 export function variablesOf(tokens) {
   const out = [];
   for (const [collection, c] of Object.entries((tokens && tokens.collections) || {})) {
     // (an older snapshot names no default mode: its first, as the token reader takes it)
-    const values = (c.values || {})[c.defaultMode || (c.modes || [])[0]] || {};
+    const values = (c.values || {})[c.defaultMode || (c.modes || [])[0]] || {}, hidden = new Set(c.hidden || []);
     for (const [name, value] of Object.entries(values)) {
+      if (hidden.has(name)) continue;
       const type = typeof value === 'number' ? 'FLOAT' : typeof value === 'string' && /^(#[0-9a-f]{6}([0-9a-f]{2})?|rgba?\(.*\))$/i.test(value.trim()) ? 'COLOR' : null;
       const key = (c.keys || {})[name];
       if (type && key) out.push({ name, key, collection, type, value, scopes: (c.scopes || {})[name] || [] });

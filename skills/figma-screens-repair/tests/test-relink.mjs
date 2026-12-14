@@ -93,5 +93,14 @@ const load = (fig, { hangs = false } = {}) => {
   const w = await L2.relinkScreen(screen, candidates, { write: true });
   ok('…a layer showing another mode of the collection is offered, never bound', w.written && w.bound.length === 0 && w.offered.some((o) => /another mode/.test(o.why)) && !(b2.boundVariables || {}).paddingTop, JSON.stringify(w));
 }
+{
+  // (report 486f8ca3: a variable the library hides from publishing, in its collection's `hidden` list, is no candidate:
+  // a tie with one offered instead of binding, and a unique hidden match's import timed out)
+  const tie = variablesOf({ collections: { G: { defaultMode: 'M', values: { M: { 'Spacing/40': 40, 'Space040': 40 } }, keys: { 'Spacing/40': 'k40', 'Space040': 'kh40' }, scopes: { 'Spacing/40': ['GAP'], 'Space040': ['GAP'] }, hidden: ['Space040'] } } });
+  ok('a variable hidden from publishing is no candidate', tie.length === 1 && tie[0].name === 'Spacing/40', JSON.stringify(tie));
+  const { box, screen } = screenOf(), L = load(FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]));
+  const w = await L.relinkScreen(screen, tie, { write: true });
+  ok('…so a tie with a hidden one binds the published one, never offered', w.written && box.boundVariables.paddingTop.id === 'V:k40' && !w.offered.some((o) => o.field === 'paddingTop'), JSON.stringify(w));
+}
 ok('the session prints one script for the screens, holding the candidates', /L\.relinkScreen/.test(relinkScript({ only: ['1:1'], candidates })) && /"Spacing\/40"/.test(relinkScript({ only: ['1:1'], candidates })));
 console.log(`pass — ${n} of ${n} assertions`);

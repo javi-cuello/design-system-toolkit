@@ -269,7 +269,8 @@ Assert:
 - The write binds each value, its value unchanged, and reads it back.
 - An import that hangs leaves the screen as it was, with its step, within its time.
 - A variable the file binds elsewhere is taken by its id, with no import.
+- A variable the library hides from publishing (its collection's `hidden` list) is no candidate: a tie with one binds the published one (report 486f8ca3, failing first).
 
 - A bind that moves the value puts the screen back, its value too. A see-through colour matches its rgb(… / a) variable; a grid gap needs the gap scope; a layer showing another mode is offered (the review of 47a1815b, each failing first on it).
 
-Runs: node tests/test-relink.mjs — 13 of 13; live on the copy: 39 exact, 4 offered; written 38, 1 left for the library, 0 errors; the audit after it: 43 unbound values to 5 (the 4 offered and the 1 left), no change introduced.
+Runs: node tests/test-relink.mjs — 15 of 15; live on the copy: 39 exact, 4 offered; written 38, 1 left for the library, 0 errors; the audit after it: 43 unbound values to 5 (the 4 offered and the 1 left), no change introduced.

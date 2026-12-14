@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.14.1 (2026-12-14): a variable the library hides from publishing (its collection's `hidden` list in the stored tokens) is no relink candidate: a tie with one binds the published one, and none is imported by key (report 486f8ca3).
 - 1.14.0 (2026-12-14): step 2 begins: `--relink` binds each unbound value to its one library variable by value, scope and default mode; others offered; a failed screen put back as it was.
 - 1.13.15 (2026-12-14): a place held where the write resizes the parent moves by the layer's constraint, as Figma's resize does (a rotated one at SCALE put back as it was); a restore whose swap back is refused is tested.
 - 1.13.14 (2026-12-14): the reached rule written plainly; an id the read tree lacks is never counted as reached; the slot check no reset could meet removed.

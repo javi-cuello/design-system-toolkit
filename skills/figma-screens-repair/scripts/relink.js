@@ -5,7 +5,7 @@
 // guessed: the value is offered with its candidates, for step 3. A dry run unless `write`.
 //   relinkScreen(screen, candidates, { write, ids }) → { id, screen, bound: [row], offered: [row], left? }
 // `candidates`: the library's variables, from its stored snapshot (session.mjs variablesOf): { name, key, collection,
-// type: "FLOAT" | "COLOR", value (a number, or a colour as #rrggbb or #rrggbbaa), scopes }. `ids`: each variable key
+// type: "FLOAT" | "COLOR", value (a number, or a colour as #rrggbb or #rrggbbaa), scopes }, none hidden from publishing. `ids`: each variable key
 // the file already binds anywhere → its id there (session.mjs variableIdsOf), so no import is needed for it.
 
 // (the scope a field needs, as Figma's own pickers offer a variable: ALL_SCOPES fits every field)
