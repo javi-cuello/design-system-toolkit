@@ -8,7 +8,7 @@
   for (const b of choices) b.addEventListener('click', () => {
     const t = b.dataset.themeChoice;
     if (t === 'system') delete root.dataset.theme; else root.dataset.theme = t;
-    try { t === 'system' ? localStorage.removeItem('theme') : localStorage.setItem('theme', t); } catch {}
+    try { t === 'system' ? localStorage.removeItem('theme') : localStorage.setItem('theme', t); } catch { /* storage blocked: the choice lasts this page only */ }
     paint();
   });
   paint();
