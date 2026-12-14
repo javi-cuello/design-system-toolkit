@@ -1,0 +1,266 @@
+#!/usr/bin/env node
+/*
+ * The separation map (project-separation plan, PS1): every gate path in bin/check and bin/land that reads a project's
+ * data, each run by its own command against a stand-in projects root holding projects broken in the way that path reads,
+ * and what each does today: whether the broken project blocks a land (the toolkit's own red), is judged against main
+ * (project_bad: warned when main is red the same way), is only warned, or is skipped, and how long it took.
+ *
+ *   node tools/toolkit-check/test-separation.mjs          the assertions: each path does today what the map says
+ *   node tools/toolkit-check/test-separation.mjs --map    the map as a table; exit 0 only when every path's stand-in ran
+ *
+ * Nothing here reads or writes a live project: TOOLKIT_PROJECTS_ROOT and TOOLKIT_ROUND_TRIP_ROOTS name the stand-in
+ * root and roots file, every cache a step keeps under ~/.toolkit is moved into the temp folder, and the stand-in root
+ * sits in the temp folder, so projects.cjs privateRoots leaves the default root out. The dashboards step's process
+ * table is stood in for (check-services.mjs claims and judge, fed a stand-in service): the real one names live folders.
+ * The offline Figma and reading gates read a project only where a land moves their code, so they run in a temporary
+ * worktree of this commit with one comment added to each gate's code (worktree.mjs temp, removed after).
+ *
+ * The plan's belief "every path reaches its data through projects.cjs, so a copy root covers it" is tested at the end:
+ * the reaches a copy root alone does not cover are each probed and listed.
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { temp } from '../shared/worktree.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const req = createRequire(import.meta.url);
+const MAP = process.argv.includes('--map');
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'separation-')));
+const ROOT = path.join(tmp, 'projects'), ROOTS = path.join(tmp, 'round-trip-roots');
+const moved = [];
+process.on('exit', () => { for (const t of moved) t.remove(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+// every place a step reads or writes outside the stand-in root, moved into the temp folder
+const ENV = {
+  ...process.env,
+  TOOLKIT_PROJECTS_ROOT: ROOT, TOOLKIT_ROUND_TRIP_ROOTS: ROOTS,
+  TOOLKIT_OFFLINE_FIGMA_CACHE: path.join(tmp, 'cache', 'offline-figma'), TOOLKIT_READING_GATE_CACHE: path.join(tmp, 'cache', 'reading-gate'),
+  TOOLKIT_ALIAS_KEY_FILE: path.join(tmp, 'cache', 'alias-key'), TOOLKIT_CHECK_SPECS_CACHE: path.join(tmp, 'cache', 'check-specs'),
+  TOOLKIT_UNCLAIMED: path.join(tmp, 'cache', 'unclaimed'), TOOLKIT_CHECK_RERUN_FILE: '',
+};
+// (CI out: a land runs on a machine, where a skip is a skip; in CI every skip is a failure)
+delete ENV.TOOLKIT_CHECK_ON_BASE; delete ENV.TOOLKIT_WORKTREE; delete ENV.CI;
+
+/* The stand-in projects, each a git repo as a real one is. */
+const write = (f, body) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };
+const routing = (r) => '```json snapshot-routing\n' + (typeof r === 'string' ? r : JSON.stringify(r)) + '\n```\n';
+const LIB = { library: { key: 'ZqZqZqZqZq12', id: 'ZqZqZqZqZq12', roles: ['components'] } };
+const STANDINS = {
+  // its routing block does not parse, so its layout does not read; a built site and accepted readings on every leg
+  unread: {
+    'design-system-context.md': '# unread\n\n' + routing('{ not json'),
+    'site/index.html': '<!doctype html><title>unread</title>\n',
+    'round-trip/accepted.json': JSON.stringify({ figma: { Button: { rows: 1 } }, self: { Button: { rows: 1 } }, browser: { Button: { rows: 1 } } }),
+  },
+  // its layout reads, and its data is red: a contract that does not parse, a stamped note with no graded change, an
+  // audit folder with no record, a Parity table with an rgb() colour, accepted readings on the Figma and self legs
+  redlog: {
+    'design-system-context.md': '# redlog\n\n' + routing({ files: LIB }),
+    'snapshot/changes.json': JSON.stringify([{ at: '2026-12-01', components: { detail: { button: [{ rule: 'R1', what: 'a stamped note' }] } }, grade: { changes: [] } }]),
+    'snapshot/components/button/figma.json': JSON.stringify({ name: 'Button', type: 'COMPONENT_SET', variants: [{ name: 'Size=md', type: 'COMPONENT' }] }),
+    'snapshot/components/button/contract.json': '{ not json\n',
+    'audit/.keep': '',
+    'site/parity/visual/index.html': '<table class="table diffs"><tr><th>x</th><td>rgb(1, 2, 3)</td></tr></table>\n',
+    'round-trip/accepted.json': JSON.stringify({ figma: { Button: { rows: 1 } }, self: { Button: { rows: 1 } } }),
+  },
+  // its routing names a code repo that is not there
+  gonerepo: { 'design-system-context.md': '# gonerepo\n\n' + routing({ repo: path.join(ROOT, 'gonerepo-code'), files: LIB }) },
+};
+const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+for (const [label, files] of Object.entries(STANDINS)) {
+  const repo = path.join(ROOT, label);
+  for (const [f, body] of Object.entries(files)) write(path.join(repo, 'figma-design-system', f), body);
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '-A');
+  git(repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'stand-in');
+}
+fs.writeFileSync(ROOTS, '');
+const home = (label) => path.join(ROOT, label, 'figma-design-system');
+
+/* A command, its output, exit code and time. */
+function run(cmd, argv, { cwd = REPO, env = ENV, timeout = 1800000 } = {}) {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    let out = '';
+    const c = spawn(cmd, argv, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const timer = setTimeout(() => c.kill('SIGKILL'), timeout);
+    c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+    c.on('close', (code) => { clearTimeout(timer); resolve({ code, out, secs: (Date.now() - t0) / 1000 }); });
+  });
+}
+const read = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } };
+/* One bin/check step alone (bin/check --step, as the scheduler runs it): its verdict read from its state files.
+   blocks: the step failed (the land's red); judged: a project_bad red judged against main; how: what it did. */
+let n = 0;
+async function step(fn, args = [], { tree = REPO } = {}) {
+  const st = path.join(tmp, 'state', String(n++));
+  fs.mkdirSync(path.dirname(st), { recursive: true });
+  const r = await run('sh', [path.join(tree, 'bin', 'check'), '--step', fn, ...args], { cwd: tree, env: { ...ENV, TOOLKIT_CHECK_STATE: st } });
+  const failed = read(`${st}.failed`), warned = read(`${st}.warned`), skipped = read(`${st}.skipped`);
+  // (project_bad's verdict lines, project-red.mjs judge: the project's own red, or this change's, or not judged)
+  const judged = /'s own red, |this change's red|^\s*not judged: /m.test(r.out);
+  const how = failed ? (judged ? 'red, judged on main: blocks' : 'red: blocks') : warned ? (judged ? 'project_bad: warned, same red on main' : 'warned') : skipped ? 'skip' : /warn \(\d+s\)/.test(r.out) ? 'warned' : 'ok';
+  return { ran: r.code === 0 || r.code === 1, blocks: Boolean(failed), how, secs: r.secs, out: r.out };
+}
+/* A node snippet under the stand-in environment, its last line JSON. */
+async function snippet(code, { cwd = REPO } = {}) {
+  const r = await run(process.execPath, ['--input-type=module', '-e', code], { cwd });
+  let v = null; try { v = JSON.parse(r.out.trim().split('\n').pop()); } catch { /* none */ }
+  return { ran: r.code === 0 && v !== null, v, secs: r.secs, out: r.out };
+}
+const url = (rel) => JSON.stringify(new URL(rel, `file://${REPO}/`).href);
+
+/* A temporary worktree of this commit whose gate code differs from its base by one comment, so the gate reads the
+   projects: the offline Figma gate reads them only where the drawing code moved, the reading gate where its readers did. */
+let movedTree = null;
+function movedDir() {
+  if (movedTree) return movedTree;
+  const sha = git(REPO, 'rev-parse', 'HEAD');
+  const quiet = console.error; console.error = () => {};
+  let t; try { t = temp(REPO, sha); } finally { console.error = quiet; }
+  moved.push(t);
+  for (const f of ['tools/component-contract/offline-figma.mjs', 'tools/component-contract/eval.mjs']) fs.appendFileSync(path.join(t.dir, f), '\n// the separation map: a stand-in change to this gate\'s code\n');
+  return (movedTree = t.dir);
+}
+
+/* Where a path is: its file and the line a pattern first matches, read now, so the map never names a moved line. */
+function at(rel, re) {
+  const src = fs.readFileSync(path.join(REPO, rel), 'utf8'), m = re.exec(src);
+  return `${rel.startsWith('bin/') ? rel : path.basename(rel)}:${m ? src.slice(0, m.index).split('\n').length : '?'}`;
+}
+/* The map: one row per path. `blocks` is what each does today, asserted without --map. */
+const PATHS = [
+  { where: at('bin/check', /^s_services\(\) \{/m), step: 's_services', reads: 'audit folders; process table', via: 'projects.cjs + ps', standin: 'unread',
+    blocks: false, how: 'warned',
+    run: async () => {
+      // (the process table stood in: a service serving the stand-in's audit folder, judged as the step judges it)
+      const s = await snippet(`import { claims, judge } from ${url('tools/figma-audit/check-services.mjs')};
+        const { wanted, broken } = claims(); const r = judge([{ data: ${JSON.stringify(path.join(home('unread'), 'audit'))}, port: 1 }], wanted, null, broken);
+        console.log(JSON.stringify({ bad: r.bad.length, warned: r.warned.length }));`);
+      return { ran: s.ran, blocks: Boolean(s.v && s.v.bad), how: s.v && s.v.warned ? 'warned' : 'not judged', secs: s.secs, out: s.out };
+    } },
+  { where: at('bin/check', /^s_breaking_rows\(\) \{/m), step: 's_breaking_rows', reads: 'change log, audit records', via: 'projects.cjs', standin: 'redlog', blocks: false, how: 'warned',
+    run: () => step('s_breaking_rows') },
+  { where: at('bin/check', /^s_parity_pages\(\) \{/m), step: 's_parity_pages', reads: 'built Parity pages', via: 'projects.cjs', standin: 'redlog', blocks: false, how: 'warned',
+    run: () => step('s_parity_pages') },
+  { where: at('bin/check', /^s_stamps\(\) \{/m), step: 's_stamps', reads: 'change log', via: 'projects.cjs', standin: 'redlog', blocks: false, how: 'warned',
+    run: () => step('s_stamps') },
+  { where: at('bin/check', /^s_twins\(\) \{/m), step: 's_twins', reads: 'project repos\' code', via: 'projects.cjs', standin: 'gonerepo', blocks: false,
+    run: () => step('s_twins') },
+  // (a label that is a common word: the names scan finds it in the toolkit's own files)
+  { where: at('bin/check', /^s_no_project_named\(\) \{/m), step: 's_no_project_named', reads: 'labels, keys, origins', via: 'projects.cjs names', standin: 'unread', blocks: true, how: 'red: blocks',
+    run: () => step('s_no_project_named') },
+  { where: at('bin/check', /^s_structure\(\) \{/m), step: 's_structure', reads: 'layout, built site', via: 'projects.cjs', standin: 'unread', blocks: false, project: true,
+    run: () => step('s_structure', ['unread', home('unread')]) },
+  { where: at('bin/check', /^s_mcp\(\) \{/m), step: 's_mcp', reads: 'layout, built site', via: 'projects.cjs', standin: 'unread', blocks: false, project: true,
+    run: () => step('s_mcp', ['unread', home('unread')]) },
+  { where: at('bin/check', /^s_specs\(\) \{/m), step: 's_specs', reads: 'stored specs', via: 'projects.cjs stores', standin: 'redlog', blocks: false, project: true,
+    run: () => step('s_specs', ['redlog', path.join(home('redlog'), 'snapshot', 'components')]) },
+  { where: at('bin/check', /^s_rebuild\(\) \{/m), step: 's_rebuild', reads: 'stored contracts', via: 'projects.cjs stores', standin: 'redlog', blocks: false, project: true,
+    run: () => step('s_rebuild', ['redlog', path.join(home('redlog'), 'snapshot', 'components')]) },
+  { where: at('bin/check', /^s_editor\(\) \{/m), step: 's_editor', reads: 'layout, library', via: 'projects.cjs', standin: 'unread', blocks: false, project: true,
+    run: () => step('s_editor', ['unread']) },
+  // (the lists exit 0 on any project data: an unreadable project is a line, never a failed list, so the step is not listed)
+  { where: at('bin/check', /^s_project_list\(\) \{/m), step: 's_project_list', reads: 'homes and stores lists', via: 'projects.cjs', standin: 'all three', blocks: false, how: 'not listed',
+    run: async () => {
+      const r = await run('sh', [path.join(REPO, 'bin', 'check'), '--list']);
+      return { ran: r.code === 0, blocks: /\ts_project_list\b/.test(r.out), how: /\ts_project_list\b/.test(r.out) ? 'listed: blocks' : 'not listed', secs: r.secs, out: r.out };
+    } },
+  { where: at('bin/check', /^s_offline_figma\(\) \{/m), step: 's_offline_figma', reads: 'draw sets, specs, roots file', via: 'projects.cjs + roots file', standin: 'unread, redlog', blocks: true, how: 'red: blocks',
+    run: () => step('s_offline_figma', [], { tree: movedDir() }) },
+  { where: at('bin/check', /^s_reading_gate\(\) \{/m), step: 's_reading_gate', reads: 'accepted readings', via: 'projects.cjs privateRoots', standin: 'unread, redlog', blocks: false, how: 'skip',
+    run: () => step('s_reading_gate', [], { tree: movedDir() }) },
+  { where: at('bin/check', /^s_stale_accepted\(\) \{/m), step: 's_stale_accepted', reads: 'accepted browser readings', via: 'projects.cjs privateRoots', standin: 'unread', blocks: false,
+    run: () => step('s_stale_accepted') },
+  { where: at('bin/check', /^tools\/toolkit-check\/test-review-run\.mjs /m), step: 'test-review-run', reads: 'project names', via: 'projects.cjs names', standin: 'all three', blocks: false,
+    run: async () => { const r = await run(process.execPath, [path.join(REPO, 'tools', 'toolkit-check', 'test-review-run.mjs')]); return { ran: r.code !== null, blocks: r.code !== 0, how: r.code === 0 ? 'ok' : 'red: blocks', secs: r.secs, out: r.out }; } },
+  // bin/land: what a kept red is matched by, the re-derive after the push, and the dashboards healed before queuing
+  { where: at('tools/shared/land.mjs', /^export function outsidePrint\(/m), step: 'outsidePrint', reads: 'projects\' commits, status', via: 'projects.cjs + roots file', standin: 'all three', blocks: false, how: 'printed',
+    run: async () => { const s = await snippet(`import { outsidePrint } from ${url('tools/shared/land.mjs')}; console.log(JSON.stringify(outsidePrint()));`);
+      return { ran: s.ran, blocks: false, how: typeof s.v === 'string' ? 'printed' : 'no print', secs: s.secs, out: s.out }; } },
+  { where: at('tools/shared/land.mjs', /^function rederive\(/m), step: 'rederive', reads: 'stores; writes, pushes', via: 'projects.cjs stores', standin: 'redlog', blocks: false, how: 'none re-derived: no answer',
+    run: async () => {
+      // (its two reads, as it makes them: the store list, then check-specs over every store against the base)
+      const base = ['origin/main', 'main'].map((m) => { try { return git(REPO, 'merge-base', 'HEAD', m); } catch { return ''; } }).find(Boolean) || 'HEAD';
+      const l = await run(process.execPath, [path.join(REPO, 'tools', 'snapshot', 'projects.cjs'), 'stores']);
+      const stores = l.out.split('\n').filter(Boolean).map((x) => x.split('\t')[1]).filter((x) => path.isAbsolute(x) && fs.existsSync(x));
+      const c = await run(process.execPath, [path.join(REPO, 'tools', 'snapshot', 'check-specs.cjs'), ...stores, '--against', base, '--contracts', '--json']);
+      // (one store's contract that does not parse crashes the check, and rederive says "the check gave no answer" and
+      // re-derives no project's)
+      let parsed = false; try { JSON.parse(c.out); parsed = true; } catch { /* said as "the check gave no answer" */ }
+      return { ran: l.code === 0 && c.code !== null, blocks: false, how: parsed ? 'said' : 'none re-derived: no answer', secs: l.secs + c.secs, out: l.out + c.out };
+    } },
+  { where: at('tools/shared/land.mjs', /^function healServices\(/m), step: 'healServices', reads: 'audit folders; process table', via: 'projects.cjs + ps', standin: 'unread', blocks: false, how: 'not healed',
+    run: async () => {
+      const s = await snippet(`import { claims } from ${url('tools/figma-audit/check-services.mjs')}; const { wanted, broken } = claims();
+        console.log(JSON.stringify({ wanted: [...wanted.values()], broken: [...broken.values()].map((b) => b.label) }));`);
+      return { ran: s.ran, blocks: false, how: s.v && s.v.broken.includes('unread') && !s.v.wanted.includes('unread') ? 'not healed' : 'healed', secs: s.secs, out: s.out };
+    } },
+];
+
+const rows = [];
+for (const p of PATHS) {
+  let r;
+  try { r = await p.run(); } catch (e) { r = { ran: false, blocks: null, how: `crashed: ${e.message.split('\n')[0]}`, secs: 0, out: String(e.stack) }; }
+  rows.push({ ...p, got: r });
+}
+
+/* The belief tested: the reaches a copy root (TOOLKIT_PROJECTS_ROOT alone) does not cover, each probed. */
+const P = req('../snapshot/projects.cjs');
+const live = [];
+{ // the process table: each dashboard's --data, a live folder whatever the root (services.mjs running)
+  const s = await snippet(`import { running } from ${url('tools/figma-audit/services.mjs')}; console.log(JSON.stringify(running().filter((r) => !r.test && !r.transient && r.data && !r.data.startsWith(${JSON.stringify(ROOT)})).length));`);
+  live.push({ reach: 'the process table', paths: 's_services, healServices', probe: s.ran ? `${s.v} service(s) here serve a folder outside the root` : 'did not run', ok: s.ran });
+}
+{ // privateRoots: the default root stays in for any root outside the temp folder (a copy root beside the projects)
+  const s = await run(process.execPath, ['-e', `const P = require(${JSON.stringify(path.join(REPO, 'tools', 'snapshot', 'projects.cjs'))}); console.log(JSON.stringify(P.privateRoots().includes(P.defaultRoot())))`],
+    { env: { ...ENV, TOOLKIT_PROJECTS_ROOT: path.join(path.dirname(P.defaultRoot()), 'separation-copy-root-not-there') } });
+  const kept = s.out.trim() === 'true';
+  live.push({ reach: 'privateRoots() keeps the default root', paths: 's_no_project_named, s_reading_gate, s_stale_accepted', probe: kept ? 'yes, under a root outside the temp folder' : 'no', ok: s.code === 0, kept });
+}
+{ // the roots file: ~/.toolkit/round-trip-roots unless TOOLKIT_ROUND_TRIP_ROOTS names another
+  const s = await run(process.execPath, ['-e', `console.log(require(${JSON.stringify(path.join(REPO, 'tools', 'snapshot', 'projects.cjs'))}).rootsFile())`], { env: { ...ENV, TOOLKIT_ROUND_TRIP_ROOTS: '' } });
+  live.push({ reach: 'the round-trip roots file', paths: 's_offline_figma, s_reading_gate, outsidePrint', probe: s.out.trim().startsWith(os.homedir()) ? 'the home folder\'s, unless moved' : s.out.trim(), ok: s.code === 0 });
+}
+{ // trial.cjs roots(): the default root always, for judgedAt, offDefault and copy (judged-run, offline Figma, reading gate)
+  const src = fs.readFileSync(path.join(REPO, 'tools', 'shared', 'trial.cjs'), 'utf8');
+  const always = /const all = \[DEFAULT_ROOT, \.\.\.env, \.\.\.listed\]/.test(src);
+  live.push({ reach: 'trial.cjs roots() keeps the default root', paths: 's_structure, s_mcp, s_editor (judged-run), s_offline_figma, s_reading_gate', probe: always ? 'yes, in its code' : 'no', ok: true, kept: always });
+}
+{ // the re-derive pushes to each store repo's own remote: a copy's remote is its original's unless the copy drops it
+  live.push({ reach: 'rederive pushes to the store\'s remote', paths: 'rederive', probe: `writes and pushes, as ${at('tools/shared/land.mjs', /const push = \(cwd, t\)/)} does`, ok: true });
+}
+
+if (MAP) {
+  const cols = ['path', 'step', 'reads', 'resolved via', 'stand-in', 'blocks today', 'seconds'];
+  const data = rows.map((r) => [r.where, r.step, r.reads, r.via, r.standin, r.got.ran ? (r.got.blocks ? `yes (${r.got.how})` : `no (${r.got.how})`) : `did not run (${r.got.how})`, r.got.secs.toFixed(1)]);
+  const w = cols.map((c, i) => Math.max(c.length, ...data.map((d) => d[i].length)));
+  const line = (cells) => `| ${cells.map((c, i) => c.padEnd(w[i])).join(' | ')} |`;
+  console.log(line(cols)); console.log(`|${w.map((x) => '-'.repeat(x + 2)).join('|')}|`);
+  for (const d of data) console.log(line(d));
+  const ran = rows.filter((r) => r.got.ran).length;
+  console.log(`\n${ran} of ${rows.length} paths ran against a stand-in; ${rows.filter((r) => r.got.ran && r.got.blocks).length} block today: ${rows.filter((r) => r.got.blocks).map((r) => r.step).join(', ') || 'none'}`);
+  console.log('\nReaches a copy root alone does not cover:');
+  for (const l of live) console.log(`- ${l.reach} (${l.paths}): ${l.probe}`);
+  for (const r of rows.filter((x) => !x.got.ran)) console.log(`\n${r.step} did not run:\n${r.got.out.split('\n').slice(-12).join('\n')}`);
+  process.exit(ran === rows.length ? 0 : 1);
+}
+
+let k = 0;
+const ok = (name, cond, why = '') => { k++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
+for (const r of rows) {
+  const tail = r.got.out.split('\n').slice(-15).join('\n');
+  ok(`${r.step}: its stand-in ran (${r.got.secs.toFixed(1)} s)`, r.got.ran, tail);
+  ok(`${r.step}: a broken stand-in ${r.blocks ? 'blocks' : 'does not block'} a land today`, r.got.blocks === r.blocks, `${r.got.how}\n${tail}`);
+  if (r.how) ok(`${r.step}: ${r.how}`, r.got.how === r.how, `${r.got.how}\n${tail}`);
+  // a per-project step's red goes through project_bad: judged against main, never a plain red
+  if (r.project) ok(`${r.step}: its red is judged against main (project_bad)`, /project_bad|warned|judged/.test(r.got.how), `${r.got.how}\n${tail}`);
+}
+for (const l of live) ok(`a reach outside a copy root probed: ${l.reach}`, l.ok, l.probe);
+ok('privateRoots keeps the default root under a copy root outside the temp folder', live[1].kept === true, live[1].probe);
+console.log(`${k} passed`);

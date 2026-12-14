@@ -38,6 +38,7 @@ bin/closing                                            # what is open across the
 | `multigrep.mjs` | Which tracked files name which fixed strings, all needles in one pass. It says what `git grep -l -F` says for each; `closing.mjs` asks it which deleted files are still named. |
 | `review-run.mjs` | The periodic review run without the maintainer (§D 11), behind `bin/review`. |
 | `route-probe.mjs` | Which skill a request reaches (`review.md` point 22). |
+| `test-separation.mjs` | Runs every gate path that reads a project's data on broken stand-in projects. With `--map` it prints what each path does today. |
 | `test-*.mjs` | Each script's tests, and a few checks of their own, such as `test-missing-input.mjs`, `test-sandbox-paste.mjs`, `test-content-is-data.mjs`, `test-dependabot.mjs` and `test-paste-hash.mjs`. |
 
 [REFERENCE.md](REFERENCE.md) says what each file does in full, with its test seams and exceptions.
