@@ -7,11 +7,13 @@
  *   node tools/claude-hooks/hooks.mjs start   SessionStart: what the session inherits
  *   node tools/claude-hooks/hooks.mjs stop    Stop: what it leaves open, kept for the next prompt
  *   node tools/claude-hooks/hooks.mjs prompt  UserPromptSubmit: hands over what stop kept
+ *   node tools/claude-hooks/hooks.mjs subagent-stop  SubagentStop: a report over the cap is sent back once (economy.mjs)
  *   (start and prompt also move the session a /clear left to the Trash, and a same-named stub: clear-prune.mjs)
  *   node tools/claude-hooks/hooks.mjs edit    PreToolUse: an area's rules, once, beside its first change,
  *                                             and the knowledge pages an interface file is built from;
  *                                             the plan gate (gates.mjs) before full-size work, and the
- *                                             root cause before a tree's third review round
+ *                                             root cause before a tree's third review round; on
+ *                                             SubagentHandback and SendMessage, the token rules (economy.mjs)
  *
  * All act only inside the toolkit or a registered project repo. `start` hands
  * the open items (bin/closing --brief, about 3 s, a fetch of each origin every ten minutes included) to the session as context, with
@@ -106,6 +108,23 @@ function openedIn(transcript, page) {
     for (const c of (row.message && row.message.content) || []) if (c.type === 'tool_use' && !WRITERS.includes(c.name) && JSON.stringify(c.input || {}).includes(page)) return true;
   }
   return false;
+}
+
+/* The token rules (economy.mjs, toolkit-standard §D 28): a report over the cap, and a mechanical follow-up sent to
+   a long-context agent, are refused where the gates act; neither call is an edit, so nothing below judges it. */
+if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.tool_name)) || mode === 'subagent-stop') {
+  const off = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd());
+  let reason = '';
+  try {
+    const e = await import('./economy.mjs');
+    const i = payload.tool_input || {};
+    if (off) reason = '';
+    else if (mode === 'subagent-stop') reason = e.stopRefusal({ last: payload.last_assistant_message, active: !!payload.stop_hook_active });
+    else if (payload.tool_name === 'SubagentHandback') reason = e.reportRefusal(i.message);
+    else reason = e.resumeRefusal({ transcript: payload.transcript_path, sessionId: payload.session_id, to: i.to, message: i.message });
+  } catch { reason = ''; /* a check that fails never blocks a hand-back */ }
+  if (reason) console.log(JSON.stringify(mode === 'subagent-stop' ? { decision: 'block', reason } : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+  process.exit(0);
 }
 
 if (mode === 'edit') {
@@ -318,7 +337,10 @@ if (mode === 'start') {
     // the review-round gate refuses only where the edit hook sees Agent calls
     const cwd = payload.cwd || process.cwd();
     const root = (spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout || '').trim() || cwd;
-    hookGap = g.reviewHookGap([path.join(os.homedir(), '.claude', 'settings.json'), path.join(root, '.claude', 'settings.json'), path.join(root, '.claude', 'settings.local.json')]);
+    const settings = [path.join(os.homedir(), '.claude', 'settings.json'), path.join(root, '.claude', 'settings.json'), path.join(root, '.claude', 'settings.local.json')];
+    hookGap = g.reviewHookGap(settings);
+    // the token rules' wiring, apart: a failure here never costs the plans list
+    try { hookGap = [hookGap, (await import('./economy.mjs')).economyHookGap(settings)].filter(Boolean).join('\n'); } catch { /* said at the next start */ }
   } catch (e) { plans = []; console.log(`The gates did not load (${e.message}): plans left open are not listed.`); }
   plans = plans.map((p) => `  - "${p.title}", last changed ${p.at.toISOString().slice(0, 16).replace('T', ' ')}: ${p.path}${p.live ? ' (its session acted within the hour and may still hold it: ask before moving it)' : ''}`);
   // reports from projects (reports.mjs, §D 8): in the toolkit, the open ones, this session's first; in a project, what waits on it, and the readings a land moved there on purpose

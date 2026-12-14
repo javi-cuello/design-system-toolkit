@@ -716,6 +716,7 @@ skills/frontend-build/tests/test-scaffold.mjs                    -
 skills/humanizer/tests/test-scan-tells.py                        -
 skills/oklch-color-scale-system/tests/test-oklch.js              -
 skills/type-scale/tests/test-generate.mjs                        -
+tools/claude-hooks/test-economy.mjs                              -
 tools/claude-hooks/test-gates.mjs                                -
 tools/claude-hooks/test-hooks.mjs                                -
 tools/claude-hooks/test-knowledge-read.mjs                       -

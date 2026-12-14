@@ -436,3 +436,8 @@ Fixture: a temp knowledge folder with `[required]` lines carrying no owner, and 
 Assert: `--check` exits 1 naming `file:line` for each ownerless `[required]` line; each owner form passes and an unresolvable number does not; a line without `[required]` never fails; the listing without `--check` exits 0.
 Walked 2026-12-05 for toolkit-standard 2.64.1: test-kb-restated 6 passed, seen failing against the ledger module (no `ownerless` export).
 Runs: node tools/shared/test-kb-restated.mjs — "a [required] line with no owner fails, naming file:line".
+
+## S34 · An agent's report and a resumed long-context agent are held to §D 28's token rules — WALKED 2026-12-14
+Fixture: a session folder whose agent's last request carried 250k tokens and another's 40k; reports of 15, 16 and 13 lines plus one 600-character line; settings files with and without the matcher and the SubagentStop entry.
+Assert: 15 lines pass and 16 are refused at SubagentHandback (deny) and at SubagentStop (block once, a transcript that lists SubagentHandback among its tools included, never on a stop after a block); "rebase", "run the suites" and "the land log" sent to the 250k agent are denied, substantive work, a rebase only mentioned, a re-run of an analysis and the 40k agent pass, a peer session's name reads nothing; the start names a missing matcher or SubagentStop entry (`node tools/claude-hooks/test-economy.mjs`) (toolkit-standard §D 28).
+Walked: test-economy 6 passed (review round 1: the stop check had skipped every live agent, whose transcript names SubagentHandback among its tools); `agentContext` on a live agent transcript read its last request (100565 tokens).

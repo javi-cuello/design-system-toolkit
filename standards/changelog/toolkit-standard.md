@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.81.0 (2026-12-15): §D 28 Tokens: an agent's report is at most 15 lines; a mechanical follow-up never resumes a long-context agent; enforced by economy.mjs at SubagentHandback, SubagentStop and SendMessage.
 - 2.80.0 (2026-12-14): §D 10 nothing loose, hacked or unsaid at every size, a reply owed included; loose-ends.mjs owns its kinds, read at Stop, bin/check and a project's check; cited from §D 13 Close and §D 28 done.
 - 2.79.0 (2026-12-13): §D 14: a probe's result goes to `figma-facts.json` the moment it is found, by whatever tool probed it, and code cites it as `figma-fact:<id>`, never restating it in a comment.
 - 2.78.0 (2026-12-13): §D 28: stages ordered by what they unblock, then Impact ÷ Size (Needs, Unblocks, Impact, Size; Backlog stages may be needed); the current stage is the top-ranked unblocked one or an `order` Deviation says why.

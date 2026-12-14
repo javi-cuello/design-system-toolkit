@@ -1,27 +1,28 @@
 # Claude Code hooks
 
-These hooks make Claude Code follow the toolkit's working loop, so nobody has to remember it. The loop is [toolkit-standard](../../standards/toolkit-standard.md) §D 13. At a session's start the hooks say what is left open. Before the first change in an area, they hand over that area's rules and the knowledge pages to read. Most hooks only speak to the session, but the gates in `gates.mjs` refuse.
+These hooks make Claude Code follow the toolkit's working loop, so nobody has to remember it. The loop is [toolkit-standard](../../standards/toolkit-standard.md) §D 13. At a session's start the hooks say what is left open. Before the first change in an area, they hand over that area's rules and the knowledge pages to read. Most hooks only speak to the session; the gates refuse.
 
 ## Status
 
-In use since 2026-10-28 in the toolkit and every registered project. A gate that throws an error says so and does not block the fix. The known limits are under [Status and known limits](REFERENCE.md#status-and-known-limits).
+In use since 2026-10-28 in the toolkit and every registered project. A gate that throws says so and never blocks the fix. The known limits are under [Status and known limits](REFERENCE.md#status-and-known-limits).
 
 ## Install
 
-Register the four hooks once per machine in `~/.claude/settings.json`, under `hooks`:
+Register the five hooks once per machine in `~/.claude/settings.json`, under `hooks`:
 
 ```json
 "SessionStart": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs start", "timeout": 30 }] }],
 "Stop": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs stop", "timeout": 30 }] }],
 "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs prompt", "timeout": 10 }] }],
-"PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow", "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit", "timeout": 15 }] }]
+"PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow|SubagentHandback|SendMessage", "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit", "timeout": 15 }] }],
+"SubagentStop": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs subagent-stop", "timeout": 10 }] }]
 ```
 
-They act only inside the toolkit or a project repo. See [Where they act](REFERENCE.md#where-they-act).
+They act only inside the toolkit or a project repo ([Where they act](REFERENCE.md#where-they-act)).
 
 ## The gates, for full-size work
 
-Small work that is committed as it goes never meets a gate. Full-size work is measured by the files and lines written since the work began whose change is still open. Planned or reviewed work that landed or was pushed leaves the count. The limits are `FILES`, `LINES`, `WIDE` and `WIDE_LINES` in [`gates.mjs`](gates.mjs).
+Small work committed as it goes meets no gate. Full-size work is measured by the files and lines written since the work began whose change is still open. Planned or reviewed work that landed or was pushed leaves the count. The limits are `FILES`, `LINES`, `WIDE` and `WIDE_LINES` in [`gates.mjs`](gates.mjs).
 
 | When | What clears it |
 |---|---|
@@ -32,7 +33,7 @@ Small work that is committed as it goes never meets a gate. Full-size work is me
 | A third review round of one worktree | a `Root cause:` line in its prompt |
 | The end of reviewed work | the plan updated with its end lines |
 
-Each gate in full is under [Full-size work](REFERENCE.md#full-size-work).
+Each gate in full: [Full-size work](REFERENCE.md#full-size-work).
 
 At every stop the hooks check four more things, each blocking the turn once. First, a memory file the session wrote that breaks toolkit-standard §D 25 (`tools/memory-check`).
 
@@ -78,8 +79,9 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 
 | File | Job |
 |---|---|
-| `hooks.mjs` | the entry point: `start`, `stop`, `prompt` and `edit` |
+| `hooks.mjs` | the entry point: `start`, `stop`, `prompt`, `edit` and `subagent-stop` |
 | `gates.mjs` | the plan, review, push and feedback gates |
+| `economy.mjs` | the token rules: a report's length, a long agent resumed |
 | `standards-read.mjs` | which rules govern a file |
 | `knowledge-read.mjs` | the commit gate for unread knowledge pages |
 | `stop-items.mjs` | hands each open item over once |
@@ -117,6 +119,7 @@ node tools/claude-hooks/test-standards-read.mjs
 node tools/claude-hooks/test-stop-items.mjs
 node tools/claude-hooks/test-validate-turn.mjs
 node tools/claude-hooks/test-gates.mjs
+node tools/claude-hooks/test-economy.mjs
 node tools/claude-hooks/test-knowledge-read.mjs
 node tools/claude-hooks/test-reports.mjs
 node tools/claude-hooks/test-state.mjs
