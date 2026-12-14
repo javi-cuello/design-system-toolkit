@@ -32,7 +32,7 @@ if [ "$1" = - ]; then text=$(cat); else text="$*"; fi
 [ -n "$text" ] || { echo "bin/relay: no text" >&2; exit 2; }
 # this machine as the other reaches it: its Tailscale name (the app variant's CLI too), else its own name
 ts=$(command -v tailscale || true)
-for c in /opt/homebrew/bin/tailscale /Applications/Tailscale.app/Contents/MacOS/Tailscale; do [ -n "$ts" ] || { [ -x "$c" ] && ts=$c; } || true; done
+for c in /opt/homebrew/bin/tailscale /Applications/Tailscale.app/Contents/MacOS/Tailscale; do if [ -z "$ts" ] && [ -x "$c" ]; then ts=$c; fi; done
 host=${TOOLKIT_RELAY_HOST:-}
 if [ -z "$host" ] && [ -n "$ts" ]; then host=$("$ts" status --self --peers=false 2>/dev/null | awk 'NR==1 && $1 ~ /^100\./ { print $2 }') || host=""; fi
 [ -n "$host" ] || host=$(hostname -s)
@@ -50,7 +50,7 @@ fi
 case "$from" in *@*) back="$MAIN/bin/relay --on ${from##*@} --from $to ${from%@*} -" ;; *) back="$MAIN/bin/relay --from $to $from -" ;; esac
 # claude where an ssh login's PATH lacks it
 claude=$(command -v claude || true)
-for c in "$HOME/.local/bin/claude" /opt/homebrew/bin/claude /usr/local/bin/claude; do [ -n "$claude" ] || { [ -x "$c" ] && claude=$c; } || true; done
+for c in "$HOME/.local/bin/claude" /opt/homebrew/bin/claude /usr/local/bin/claude; do if [ -z "$claude" ] && [ -x "$c" ]; then claude=$c; fi; done
 [ -n "$claude" ] || { echo "bin/relay: no claude on $host" >&2; exit 1; }
 # over ssh, claude cannot read its login from the macOS Keychain ("Not logged in", 2026-12-09, both machines): a
 # long-lived token from `claude setup-token`, saved by bin/set-key claude-relay, signs the headless session in

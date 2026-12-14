@@ -13,7 +13,11 @@
   },
   "exempt": {
     "_": "The owner's own files name every marker on purpose.",
-    "paths": ["tools/claude-hooks/loose-ends.json", "tools/claude-hooks/loose-ends.mjs", "tools/claude-hooks/test-loose-ends.mjs"]
+    "paths": [
+      "tools/claude-hooks/loose-ends.json",
+      "tools/claude-hooks/loose-ends.mjs",
+      "tools/claude-hooks/test-loose-ends.mjs"
+    ]
   },
   "vendored": {
     "_": "A folder below the repo's root that carries its own licence holds someone else's code, kept as they wrote it.",
@@ -25,12 +29,40 @@
     "end": "generated end\\b"
   },
   "markers": [
-    { "kind": "todo", "files": "code", "pattern": "\\b(TODO|FIXME|XXX|HACK)\\b" },
-    { "kind": "only-skip", "files": "test", "pattern": "\\b(it|test|describe|suite)\\.(only|skip)\\s*\\(|[{,]\\s*(only|skip)\\s*:\\s*true\\b|@pytest\\.mark\\.skip\\b|\\bunittest\\.skip\\b" },
-    { "kind": "bare-ignore", "files": "code", "pattern": "eslint-disable(-next-line|-line)?(?![^\\n]*\\s--\\s+\\S)|@ts-(ignore|expect-error|nocheck)\\s*(\\*/)?\\s*$|#\\s*noqa(:\\s*[A-Z]+\\d+(,\\s*[A-Z]+\\d+)*)?\\s*$|#\\s*type:\\s*ignore(\\[[^\\]]*\\])?\\s*$|#\\s*pylint:\\s*disable=\\S+\\s*$|shellcheck disable=\\S+\\s*$" },
-    { "kind": "or-true", "files": "checkShell", "pattern": "\\|\\|\\s*(true|:)\\s*($|[;)&|#'\"`}])" },
-    { "kind": "empty-catch", "files": "code", "pattern": "\\bcatch\\s*(\\([^)]*\\))?\\s*\\{\\s*\\}|\\bexcept\\b[^:\\n]*:\\s*pass\\s*$", "unlessAfter": "//|/\\*|#" },
-    { "kind": "no-verify", "files": "code", "pattern": "--no-verify\\b|\\bgit\\s+commit(\\s+-[a-zA-Z]+)*\\s+-[a-zA-Z]*n\\b" }
+    {
+      "kind": "todo",
+      "files": "code",
+      "pattern": "(?<![\"'`])(//|#|/\\*|^\\s*\\*|<!--)[^\"'`]*\\b(TODO|FIXME|XXX|HACK)\\b",
+      "_": "in a comment only: in a string it is data (a test of the audit's own TODO rule)"
+    },
+    {
+      "kind": "only-skip",
+      "files": "test",
+      "pattern": "\\b(it|test|describe|suite)\\.(only|skip)\\s*\\(|[{,]\\s*(only|skip)\\s*:\\s*true\\b|@pytest\\.mark\\.skip\\b|\\bunittest\\.skip\\b"
+    },
+    {
+      "kind": "bare-ignore",
+      "files": "code",
+      "pattern": "eslint-disable(-next-line|-line)?(?![^\\n]*\\s--\\s+\\S)|@ts-(ignore|expect-error|nocheck)\\s*(\\*/)?\\s*$|#\\s*noqa(:\\s*[A-Z]+\\d+(,\\s*[A-Z]+\\d+)*)?\\s*$|#\\s*type:\\s*ignore(\\[[^\\]]*\\])?\\s*$|#\\s*pylint:\\s*disable=\\S+\\s*$|shellcheck disable=\\S+\\s*$"
+    },
+    {
+      "kind": "or-true",
+      "files": "checkShell",
+      "inside": "\\$\\([^()]*\\|\\|\\s*(true|:)\\s*\\)|\\bgrep\\b[^|;&]*\\|\\|\\s*(true|:)\\b",
+      "_": "a whole statement only: `x=$(cmd || true)` asks for an answer that may be empty, and checks it after; `grep … || true` is a search that may find nothing",
+      "pattern": "\\|\\|\\s*(true|:)\\s*($|[;)&|#'\"`}])"
+    },
+    {
+      "kind": "empty-catch",
+      "files": "code",
+      "pattern": "\\bcatch\\s*(\\([^)]*\\))?\\s*\\{\\s*\\}|\\bexcept\\b[^:\\n]*:\\s*pass\\s*$",
+      "unlessAfter": "//|/\\*|#"
+    },
+    {
+      "kind": "no-verify",
+      "files": "code",
+      "pattern": "--no-verify\\b|\\bgit\\s+commit(\\s+-[a-zA-Z]+)*\\s+-[a-zA-Z]*n\\b"
+    }
   ],
   "emptyCatchOpen": "\\bcatch\\s*(\\([^)]*\\))?\\s*\\{\\s*$",
   "emptyCatchClose": "^\\s*\\}",
@@ -44,7 +76,13 @@
   "deferral": {
     "kind": "deferral",
     "_": "Each phrase a pattern, matched whole-word and any case. \"later\" counts only as a deferral (left, fixed, done or revisited later; for or until later), never as an adjective or a time (a later stage, 9 s later).",
-    "phrases": ["not yet", "for now", "follow[- ]up", "untested", "(?:for|until|till|left|leave|leaving|fix|fixed|do|done|handle|handled|address|addressed|revisit|revisited|come back|came back|deal with|dealt with|wire|wired)\\b[^.,;:\\n]{0,24}?(?<!\\b(?:the|a|an|every|any|no|each|its|their)\\s)\\blater"],
+    "phrases": [
+      "not yet",
+      "for now",
+      "follow[- ]up",
+      "untested",
+      "(?:for|until|till|left|leave|leaving|fix|fixed|do|done|handle|handled|address|addressed|revisit|revisited|come back|came back|deal with|dealt with|wire|wired)\\b[^.,;:\\n]{0,24}?(?<!\\b(?:the|a|an|every|any|no|each|its|their)\\s)\\blater"
+    ],
     "open": "^\\s*[*_>#-]*\\s*Open\\s*[*_]*\\s*:"
   },
   "waiver": {
@@ -62,5 +100,28 @@
   },
   "bench": {
     "turns": 60
+  },
+  "allowed": {
+    "_": "A line that carries a kind on purpose, each with why: matched by its file, its kind and a piece of its text, so it holds when lines move.",
+    "lines": [
+      {
+        "file": "bin/relay",
+        "kind": "or-true",
+        "text": "2>&1) || true",
+        "why": "the delivery's outcome is read from its output (DELIVERED or FAILED) on the next lines; under set -e a failed run would end the script before it is said"
+      },
+      {
+        "file": "tools/toolkit-check/leftovers.mjs",
+        "kind": "no-verify",
+        "text": "'--no-verify'",
+        "why": "parking another session's uncommitted work as a commit on its own branch: that session's hooks are not this sweep's to run"
+      },
+      {
+        "file": "tools/toolkit-check/test-pre-push-names.mjs",
+        "kind": "no-verify",
+        "text": "'--no-verify'",
+        "why": "the test pushes past the hook to set up the remote state the hook is then tested against"
+      }
+    ]
   }
 }

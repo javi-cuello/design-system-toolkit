@@ -25,10 +25,13 @@ export const VOCAB = JSON.parse(fs.readFileSync(path.join(HERE, 'loose-ends.json
 const home = (p) => p.replace(/^~(?=\/|$)/, os.homedir());
 const re = (s, f = '') => new RegExp(s, f);
 const FILES = Object.fromEntries(Object.entries(VOCAB.files).map(([k, v]) => [k, re(v)]));
-const MARKERS = VOCAB.markers.map((m) => ({ ...m, re: re(m.pattern), unless: m.unlessAfter ? re(m.unlessAfter) : null }));
+const MARKERS = VOCAB.markers.map((m) => ({ ...m, re: re(m.pattern), unless: m.unlessAfter ? re(m.unlessAfter) : null, inside: m.inside ? re(m.inside) : null }));
 const LICENCE = re(VOCAB.vendored.licence, 'i');
 const CATCH_OPEN = re(VOCAB.emptyCatchOpen), CATCH_CLOSE = re(VOCAB.emptyCatchClose);
-const COMMENT = re(VOCAB.commented.comment), CODE = re(VOCAB.commented.code);
+/* A line the vocabulary allows a kind on, with its reason (loose-ends.json allowed.lines). */
+const ALLOWED = (VOCAB.allowed && VOCAB.allowed.lines) || [];
+const allowed = (file, kind, text) => ALLOWED.some((x) => x.file === file && x.kind === kind && String(text).includes(x.text));
+const COMMENT = re(VOCAB.commented.comment), CODE = re(VOCAB.commented.code), JS_FAMILY = /\.(m?js|cjs|ts|tsx|jsx|css|scss|astro|vue|svelte)$/;
 const OPEN = re(VOCAB.deferral.open, 'i');
 const PHRASES = re(`\\b(${VOCAB.deferral.phrases.join('|')})\\b`, 'gi');
 const GEN_START = re(VOCAB.generated.start), GEN_END = re(VOCAB.generated.end);
@@ -129,23 +132,30 @@ export function scanAdded(lines, ctx = defaultCtx(), at = null) {
     const is = Object.fromEntries(Object.entries(FILES).map(([k, r]) => [k, r.test(file)]));
     const hit = (kind, a, w) => { if (!w.ok.has(kind)) hits.push({ kind, file, line: a.line, text: a.text.trim() }); };
     let run = [];
-    const flush = () => { if (run.length >= VOCAB.commented.run) for (const a of run) hit(VOCAB.commented.kind, a, waivers(a.text, ctx)); run = []; };
+    const flush = () => { if (run.length >= VOCAB.commented.run && run.some((a) => !a.indented)) for (const a of run) hit(VOCAB.commented.kind, a, waivers(a.text, ctx)); run = []; };
     for (let i = 0; i < ls.length; i++) {
       const a = ls[i], w = waivers(a.text, ctx);
       for (const b of w.bare) hits.push({ kind: VOCAB.waiver.kind, file, line: a.line, text: a.text.trim(), note: b });
       for (const m of MARKERS) {
         const found = is[m.files] && a.text.match(m.re);
         // a marker a comment after it explains (`catch {} // why`) is said, not silent
-        if (found && !(m.unless && m.unless.test(a.text.slice(found.index + found[0].length)))) hit(m.kind, a, w);
+        // (or one the line holds in a form the vocabulary allows, its `inside`: `x=$(cmd || true)`)
+        if (found && !(m.unless && m.unless.test(a.text.slice(found.index + found[0].length))) && !(m.inside && m.inside.test(a.text.replace(/'[^']*'|"[^"]*"/g, "''"))) && !allowed(file, m.kind, a.text)) hit(m.kind, a, w);
       }
       // an empty catch over two added lines: `catch (e) {` then `}`
       const next = ls[i + 1];
       if (is.code && CATCH_OPEN.test(a.text) && next && next.line === a.line + 1 && CATCH_CLOSE.test(next.text) && !/\S/.test(next.text.replace(CATCH_CLOSE, '').replace(/[;)]/g, ''))) hit('empty-catch', a, w);
       // commented-out code: a run of consecutive added comment lines, each shaped like code
-      const c = is[VOCAB.commented.files] && a.text.match(COMMENT);
+      // (a line opening `*` is a block comment's only in a JS-family file: in a shell script `*)` is a case)
+      const c0 = is[VOCAB.commented.files] && a.text.match(COMMENT);
+      const c = c0 && !(c0[1] === '*' && !JS_FAMILY.test(file)) ? c0 : null;
       const prev = run[run.length - 1];
-      if (c && c[2].trim() && CODE.test(c[2].trim()) && (!prev || prev.line === a.line - 1)) run.push(a);
-      else { flush(); if (c && c[2].trim() && CODE.test(c[2].trim())) run.push(a); }
+      // (a run whose every line is indented past its marker is an example set off from prose, a formula or a usage, never
+      // code left behind: flush counts a run only where one of its lines is not)
+      const shaped = c && c[2].trim() && CODE.test(c[2].trim());
+      const item = shaped ? { ...a, indented: /^\s{2,}/.test(c[2]) } : null;
+      if (shaped && (!prev || prev.line === a.line - 1)) run.push(item);
+      else { flush(); if (shaped) run.push(item); }
     }
     flush();
   }
@@ -157,7 +167,24 @@ export function scanAdded(lines, ctx = defaultCtx(), at = null) {
     if (!ranges.has(h.file)) ranges.set(h.file, generatedRanges(at.content(h.file)));
     return ranges.get(h.file).some(([a, b]) => h.line >= a && h.line <= b);
   };
-  return hits.filter((h) => !inBlock(h));
+  const heads = new Map();
+  const inHead = (h) => { if (h.kind !== VOCAB.commented.kind) return false; if (!heads.has(h.file)) heads.set(h.file, headerEnd(at.content(h.file))); return h.line <= heads.get(h.file); };
+  return hits.filter((h) => !inBlock(h) && !inHead(h));
+}
+
+/* The last line of a file's leading comment block (a shebang, blank lines and comment lines from the top): its usage,
+   written as code on purpose, is never commented-out code. 0 where the file opens with code. */
+export function headerEnd(text) {
+  const ls = String(text).split('\n');
+  let i = 0, inBlock = false;
+  for (; i < ls.length; i++) {
+    const l = ls[i].trim();
+    if (inBlock) { if (l.includes('*/')) inBlock = false; continue; }
+    if (!l || l.startsWith('#') || l.startsWith('//')) continue;
+    if (l.startsWith('/*')) { inBlock = !l.includes('*/'); continue; }
+    break;
+  }
+  return i;
 }
 
 /* The tree at a commit: a file's text ('' where the commit has none) and a folder's names, each read once. */

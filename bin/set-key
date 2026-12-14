@@ -193,8 +193,11 @@ while [ $# -gt 0 ]; do
         }
         console.log(done.length ? `figma-console\x27s copy updated in ${done.join(" and ")}: reconnect it in /mcp` : "figma-console is not registered here: claude mcp add figma-console --scope user -e FIGMA_ACCESS_TOKEN=\"$(cat ~/.config/keys/figma)\" -e FIGMA_WS_HOST=::1 -- npx -y figma-console-mcp@latest");' ;;
     audit-service)
-      launchctl list com.toolkit >/dev/null 2>&1 \
-        && launchctl kickstart -k "gui/$(id -u)/com.toolkit" && echo "audit service restarted (with the snapshot router)" || true ;;
+      # (not loaded here: nothing to restart; loaded and the restart fails: said, never swallowed)
+      if launchctl list com.toolkit >/dev/null 2>&1; then
+        launchctl kickstart -k "gui/$(id -u)/com.toolkit" && echo "audit service restarted (with the snapshot router)" \
+          || echo "the audit service did not restart: launchctl kickstart -k gui/$(id -u)/com.toolkit" >&2
+      fi ;;
     run)
       # the line after its first `run`, as written: word splitting would lose the command's quoting
       cmd=$(printf '%s\n' "$line" | awk '{ for (i = 3; i <= NF; i++) if ($i == "run") { s = $0

@@ -197,3 +197,16 @@ test('the branch check refuses what a branch adds after the gate, warns what it 
     assert.equal(cli('--output=/tmp/x', 'main..HEAD'), 2, 'an option that writes is refused');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// LE4's first part: the false forms a whole-tree scan found, each held
+test('the detectors\' precision: data, idioms and examples are not loose ends', () => {
+  assert.deepEqual(kinds(diff('tests/test-a.mjs', 'd = tree({ rule: "// TODO key" });')), [], 'a TODO inside a string is data');
+  assert.deepEqual(kinds(diff('a.mjs', 'f(); // TODO wire it')), ['todo'], 'a TODO in a comment is one');
+  assert.deepEqual(kinds(diff('bin/x', 'ts=$(command -v tailscale || true)')), [], 'an answer that may be empty');
+  assert.deepEqual(kinds(diff('bin/x', "printf '%s' \"$OUT\" | grep -E 'x' || true")), [], 'a search that may find nothing');
+  assert.deepEqual(kinds(diff('bin/x', "grep -E 'a: |b' f || true")), [], 'a search whose pattern holds a bar');
+  assert.deepEqual(kinds(diff('bin/x', 'make all || true')), ['or-true'], 'a swallowed failure still is one');
+  assert.deepEqual(kinds(diff('bin/deploy', '  *" --public "*) MODE=public ;;', '  *" --password "*) MODE=password ;;', '  *) echo refused; exit 2 ;;')), [], 'a shell case is no comment');
+  assert.deepEqual(kinds(diff('a.mjs', '//   FLOOR = 3', '//   alpha = 1 - max(x, FLOOR) / 255', '//   base = round(t / alpha)')), [], 'an indented formula is an example');
+  assert.deepEqual(kinds(diff('bin/relay', 'out=$(cmd 2>&1) || true')), [], 'a line the vocabulary allows, with its reason');
+});
