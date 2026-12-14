@@ -344,8 +344,9 @@ async function main(argv) {
   await ctx.ready;
   if (argv.includes('--messages')) {
     const range = argv.slice(argv.indexOf('--messages') + 1).filter((a) => a !== '--repo' && a !== arg('--repo'));
-    // (rev-list's range options only, as messages-check.sh's callers pass them: never one that writes, such as --output)
-    const RANGE_OPT = /^--(not|all|no-merges|remotes(=.+)?|branches(=.+)?|tags(=.+)?|exclude=.+)$/;
+    // (rev-list's range options only, as messages-check.sh's callers pass them (bin/land: --no-walk and its commits; the
+    // pre-push hook: --not --remotes): never one that writes, such as --output)
+    const RANGE_OPT = /^--(not|all|no-merges|no-walk(=(sorted|unsorted))?|remotes(=.+)?|branches(=.+)?|tags(=.+)?|exclude=.+)$/;
     if (!range.length || range.some((a) => a.startsWith('-') && !RANGE_OPT.test(a))) { console.error('loose-ends: --messages takes a git range'); return 2; }
     const r = checkMessages(repo, range, ctx);
     for (const h of r.refused) console.log(said(h));

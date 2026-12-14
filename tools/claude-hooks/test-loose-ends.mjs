@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages } from './loose-ends.mjs';
 
 // owners resolved by stubs: one open report, one stage not yet passed
@@ -187,5 +188,12 @@ test('the branch check refuses what a branch adds after the gate, warns what it 
     assert.ok(checkBranch(dir, { base: 'main', ctx }).refused.some((h) => h.file === 'new.mjs'), 'a new file not yet added is read');
     assert.deepEqual(checkMessages(dir, ['main..HEAD'], ctx).refused.map((h) => h.kind), ['deferral']);
     assert.throws(() => checkBranch(dir, { base: 'nowhere', ctx }), (e) => e.code === 'NOBASE');
+    // (each way messages-check.sh is called: bin/check's range, bin/land's --no-walk and its commits, pre-push's --not --remotes)
+    const cli = (...a) => spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'loose-ends.mjs'), '--repo', dir, '--messages', ...a], { encoding: 'utf8' }).status;
+    const head = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    assert.equal(cli('main..HEAD'), 1);
+    assert.equal(cli('--no-walk', head), 1, 'bin/land\'s form is read');
+    assert.equal(cli(head, '--not', '--remotes'), 1, 'the pre-push hook\'s form is read');
+    assert.equal(cli('--output=/tmp/x', 'main..HEAD'), 2, 'an option that writes is refused');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
