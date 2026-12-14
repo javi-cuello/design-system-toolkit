@@ -106,7 +106,7 @@ import frameScript from '../../../../stock-ui/frame.js?raw';
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" />
     <script is:inline>
-      try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+      try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch { /* storage blocked: the system theme stands */ }
     </script>
     {projectCss && <style is:global set:html={projectCss} />}
   </head>
@@ -237,11 +237,11 @@ import frameScript from '../../../../stock-ui/frame.js?raw';
         try {
           const s = localStorage.getItem('view:' + key);
           if (s && buttons.some((b) => b.dataset.view === s)) saved = s;
-        } catch {}
+        } catch { /* storage blocked: the first view stands */ }
         set(saved);
         for (const b of buttons) b.addEventListener('click', () => {
           set(b.dataset.view);
-          try { localStorage.setItem('view:' + key, b.dataset.view); } catch {}
+          try { localStorage.setItem('view:' + key, b.dataset.view); } catch { /* storage blocked: the choice lasts this page only */ }
         });
       }
 

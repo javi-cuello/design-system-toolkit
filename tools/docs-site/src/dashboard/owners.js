@@ -5,6 +5,7 @@ import { ownerLabel as labelFor, FRAMEWORK_NAME } from './labels.js';
 import { api } from './api.js';
 import { judgeConventions, judgeRulings } from '../../../figma-audit/judge-rules.mjs';
 import { paintOwnerFilter } from './queue.js';
+import { step } from './record.js';
 
 // Owner labels live in labels.js, shared with the site's overview; here they
 // take the code target from the rules this page loaded.
@@ -80,5 +81,5 @@ export async function contextRules(given) {
 let contextOnce = null;
 export function loadContext() {
   contextOnce = contextOnce || api.context().catch((e) => { contextOnce = null; throw e; });
-  contextOnce.then(contextRules).then(() => { try { paintOwnerFilter(); } catch (e) {} }).catch(() => { ctx.lastRules = null; });
+  contextOnce.then(contextRules).then(() => { step("The owner filter", paintOwnerFilter); }).catch(() => { ctx.lastRules = null; });
 }

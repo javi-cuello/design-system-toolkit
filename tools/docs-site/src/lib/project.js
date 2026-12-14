@@ -135,7 +135,7 @@ export const status = (page) => contract.status(page, project.markers);
 export const storybookBuild = (() => {
   if (!project.storybook) return null;
   let at = NaN;
-  try { at = new Date(JSON.parse(readFileSync(join(project.storybook.dir, 'project.json'), 'utf8')).generatedAt).getTime(); } catch {}
+  try { at = new Date(JSON.parse(readFileSync(join(project.storybook.dir, 'project.json'), 'utf8')).generatedAt).getTime(); } catch { /* no readable build record: no date, so nothing is said */ }
   if (!Number.isFinite(at)) return null;
   const repo = project.root;
   const read = repo ? require(join(TOOLKIT, 'tools/shared/repo-config.cjs')).readRepoConfig(repo) : null;
@@ -149,7 +149,7 @@ export const storybookBuild = (() => {
     if (last > at) return;
     let st; try { st = lstatSync(f); } catch { return; }
     if (st.isSymbolicLink()) return;
-    if (st.isDirectory()) { let es = []; try { es = readdirSync(f); } catch {} for (const e of es) if (e !== 'node_modules' && e !== '.git' && !e.startsWith('.DS_')) walk(join(f, e)); return; }
+    if (st.isDirectory()) { let es = []; try { es = readdirSync(f); } catch { /* an unreadable folder adds no time */ } for (const e of es) if (e !== 'node_modules' && e !== '.git' && !e.startsWith('.DS_')) walk(join(f, e)); return; }
     last = Math.max(last, st.mtimeMs);
   };
   // inside the repo: git's last commit, and each file git calls changed (a

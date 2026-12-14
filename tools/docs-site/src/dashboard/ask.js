@@ -181,7 +181,7 @@ askClear.addEventListener("click", async () => {
   thread = [];
   renderThread();
   askInput.focus();
-  try { await store.doc("asks/thread").delete(); } catch (e) {}
+  try { await store.doc("asks/thread").delete(); } catch (e) { queueStatus("History cleared here but not deleted — " + (e && e.code ? e.code : "unknown"), "warn"); }
   toast("Ask history deleted", "ok", { linkText: "Undo", onLink: async () => { thread = kept; renderThread(); await saveThread(); } });
 });
 askSend.addEventListener("click", ask);
@@ -211,7 +211,7 @@ export function setAsk(collapsed) {
   // width with a padding on .wrap rather than inside a layout element.
   DASH.dataset.ask = collapsed ? "collapsed" : "open";
   askToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
-  try { localStorage.setItem("askCollapsed", collapsed ? "1" : "0"); } catch (e) {}
+  try { localStorage.setItem("askCollapsed", collapsed ? "1" : "0"); } catch { /* storage blocked: the drawer opens collapsed next visit */ }
   inertBehind(!collapsed && window.getComputedStyle(DASH).getPropertyValue("--ask-mode").trim() === "sheet");
   if (!collapsed) { askThread.scrollTop = askThread.scrollHeight; resizeVisibleNotes(); }
 }

@@ -60,7 +60,7 @@ const recordDir = project.audit ? relative(project.repo || dirname(project.root)
       available = localStorage.getItem("askAvailable");
       const stored = localStorage.getItem("askCollapsed");
       if (stored !== null) collapsed = stored === "1";
-    } catch (e) {}
+    } catch { /* storage blocked: the defaults above stand */ }
     dash.dataset.ask = available === "0" ? "off" : collapsed ? "collapsed" : "open";
   }
 </script>

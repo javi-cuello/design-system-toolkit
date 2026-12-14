@@ -53,7 +53,7 @@ import './audit.js';
   ctx.switchLib = async (key) => {
     if (!key || key === ctx.libKey || !libs.some((l) => l.key === key)) return;
     ctx.libKey = key;
-    try { localStorage.setItem("dashLib", ctx.libKey); } catch (e) {}
+    try { localStorage.setItem("dashLib", ctx.libKey); } catch { /* storage blocked: the next visit opens on the default library */ }
     ctx.sevFilter = "all";                       // the severities are the other file's
     markLib();
     // The queue is the other library's until the record arrives: emptied
@@ -174,7 +174,7 @@ import './audit.js';
 
   const st = await api.status().catch(() => ({}));
   // Remembered for the next load's first paint (Dashboard.astro).
-  try { localStorage.setItem("askAvailable", st && st.claude ? "1" : "0"); } catch (e) {}
+  try { localStorage.setItem("askAvailable", st && st.claude ? "1" : "0"); } catch { /* storage blocked: the next first paint guesses Ask is available */ }
   if (st && st.claude) {
     ctx.askSample = askClaude;
     document.getElementById("askPanel").hidden = false;
