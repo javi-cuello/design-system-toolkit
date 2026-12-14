@@ -444,23 +444,26 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   const UNKNOWN = Symbol('unknown');
   // (at the combinations the row was found in, as roundTrip's `whens` gives them, each a real one: the placed main's own
   // there is the one at that combination's props, a list's items Small where the list is, never at another; a row with
-  // no `whens` is held at the default combination alone)
+  // no `whens` is held at none: no excuse, as the combinations it was found in are not said, no-guess audit row 88)
   const OWN = new Set(req('./derive.cjs').OWN);
   const anatomyAt = (() => { const seen = new Map(); return (w) => { const k = JSON.stringify(w); if (!seen.has(k)) seen.set(k, expand(contract, { ...variantDefaults(contract), ...w })); return seen.get(k); }; })();
-  // (a combination in another side's words, the second leg's reading: each prop by its key or Figma name, its value by
-  // its word in any case; a value none of ours matches is no combination of ours, null: no excuse there)
+  // (a combination in another side's words, the second leg's reading: each prop by its key or its Figma name exactly, its
+  // value by its Figma word or its own value exactly; a prop or a value none of ours is, as spelt, is no combination of
+  // ours, null: no excuse there (no-guess audit row 87: names and words were matched in any case))
   const NONE = {};
   const inOurs = (w) => { const out = {}; for (const [k, v] of Object.entries(w || {})) {
-    const [mk, q] = Object.entries(contract.props || {}).find(([x, y]) => x === k || low(y.figma || x) === low(k)) || [];
-    if (!q) continue;
+    // (one prop's key another's Figma name: which is meant is not said, so none)
+    const hits = Object.entries(contract.props || {}).filter(([x, y]) => x === k || y.figma === k);
+    if (hits.length !== 1) return null;
+    const [mk, q] = hits[0];
     if (q.type !== 'enum') { out[mk] = v; continue; }
-    const i = (q.figmaValues || []).map(low).indexOf(low(v)), x = i >= 0 ? q.values[i] : q.values.find((y) => low(y) === low(v));
+    const i = (q.figmaValues || []).indexOf(v), x = i >= 0 ? q.values[i] : q.values.find((y) => y === v);
     if (x === undefined) return null;
     out[mk] = x;
   } return out; };
   // (the anatomies a row is held at: its own combinations; with none given, the default one; a combination not ours, an
   // empty anatomy, where nothing is excused)
-  const rowAnatomies = (row) => (row && Array.isArray(row.whens) && row.whens.length ? row.whens.map((w) => { const c = inOurs(w); return c ? anatomyAt(c) : NONE; }) : [anatomyAt({})]);
+  const rowAnatomies = (row) => (row && Array.isArray(row.whens) && row.whens.length ? row.whens.map((w) => { const c = inOurs(w); return c ? anatomyAt(c) : NONE; }) : [NONE]);
   const ownsSeen = new Map();
   const ownsIn = (A, el) => {
     const s = el.split('/'), hosts = s.map((_, i) => s.slice(0, i).join('/')).filter((h) => h && (A[h] || {}).kind === 'instance');
@@ -490,13 +493,19 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
     const k = Object.keys(M).find((x) => (x.includes('/') ? x.slice(0, x.lastIndexOf('/')) : '') === up && M[x] && typeof M[x].component === 'string' && same(M[x]));
     return k ? M[k] : undefined;
   };
-  // (a placed instance's prop at its component's default is unstated: a reading leaves it out)
+  // (a placed instance's prop at its component's default is unstated: a reading leaves it out. By the prop's Figma name
+  // and its default's Figma word, each exactly (no-guess audit row 87); the default itself where the prop keeps no word
+  // of its own, its values being its words)
+  // (a flag's, derive's boolean axis, by its False/True word: its figmaValues, else Figma's own False and True, which the
+  // walk states by omission (derive's figmaValues))
+  const restWord = (q) => { if (q.type === 'boolean') { const i = (q.values || [false, true]).indexOf(q.default); return (q.figmaValues || ['False', 'True'])[i]; } const i = (q.values || []).indexOf(q.default); return q.figmaValues ? q.figmaValues[i] : q.default; };
+  const isRest = (q, v) => v === restWord(q) || (q.type === 'boolean' && v === q.default);
+  const placedProp = (m, k) => m && Object.values(m.props || {}).find((y) => y.figma === k);
   const unstated = (el, k, v) => {
     const e = all[el] || {}, m = e.kind === 'instance' && mainOf(e.component, e.key);
-    const q = m && Object.values(m.props || {}).find((y) => low(y.figma || '') === low(k));
+    const q = placedProp(m, k);
     if (!q) return v == null;
-    const i = (q.values || []).indexOf(q.default);
-    return v == null || low(v) === low((q.figmaValues || [])[i] ?? q.default);
+    return v == null || isRest(q, v);
   };
   const props = (el, w) => restKey(w && typeof w === 'object' ? Object.fromEntries(Object.entries(w).filter(([k, v]) => !unstated(el, k, v))) : w);
   const colour = (v) => typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()) && JSON.stringify(parseColour(v));
@@ -596,10 +605,9 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   // a placed instance's props only a pointer state gives: one of its own (a definition drawn hovered, its State Hover), or
   // the props this component's pointer state alone sets on it (a slider's item Active at hover): no markup holds either,
   // to-markup's gap. Only where every prop the design's side names there is such a one
-  const low = (v) => String(v).toLowerCase();
   const ownPointer = (el, k, v) => {
     const m = mainOf && (all[el] || {}).kind === 'instance' && mainOf(all[el].component, all[el].key);
-    const q = m && Object.values(m.props || {}).find((y) => y.role === 'interaction' && low(y.figma || '') === low(k)), o = q && ownPointerOf(m, { [q.figma]: v });
+    const q = m && Object.values(m.props || {}).find((y) => y.role === 'interaction' && y.figma === k), o = q && ownPointerOf(m, { [q.figma]: v });
     // (one with a pseudo-class is drawn by this component's sheet where nothing forwards it, to-code's drawnAsOf, and read
     // back so where the page shows it so, from-code's drawnAsSeen: no gap; one it does not stays a difference)
     return !!o && !placedPseudo(m, o.v, settingsOf, settings);
@@ -619,8 +627,7 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
     // (an instance's own pointer state: code places it at its rest, so the reading draws those props at their default or
     // leaves them out; anything else it draws there is a difference)
     const m = mainOf && (all[el] || {}).kind === 'instance' && mainOf(all[el].component, all[el].key);
-    const restOf = (k) => { const q = m && Object.values(m.props || {}).find((y) => low(y.figma || '') === low(k)); if (!q) return undefined; const i = (q.values || []).indexOf(q.default); return (q.figmaValues || [])[i] ?? q.default; };
-    const drawnRest = (k, v) => v == null || low(v) === low(restOf(k));
+    const drawnRest = (k, v) => { const q = placedProp(m, k); return v == null || (!!q && restWord(q) !== undefined && isRest(q, v)); };
     const drawn = field === 'with' ? row.drawn : row.drawn == null ? null : { [field.slice(5)]: row.drawn };
     const ownAtRest = drawn == null || (typeof drawn === 'object' && Object.entries(drawn).every(([k, v]) => k in lib && drawnRest(k, v)));
     // (its own pointer state is the browser's where this one is at one of its own: the reader forces it there, from-code
@@ -628,7 +635,8 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
     return byMine || (ownAtRest && Object.entries(lib).every(([k, v]) => ownPointer(el, k, v)) && rowWhens(row).some((w) => !pointerWords(contract, w)));
   };
   const copied = pointerWithOf(contract, settings, mainOf || undefined);
-  const rowWhens = (row) => (Array.isArray(row.whens) && row.whens.length ? row.whens : [{}]);
+  // (none where the row says none: no-guess audit row 88)
+  const rowWhens = (row) => (Array.isArray(row.whens) ? row.whens : []);
   // modes a pointer state's variant sets on that layer at the design's value, or drops by adding the layer again, at every
   // combination the row was found in (roundTrip's `pointer`, read per combination from the variants that apply there): one
   // no pointer state sets there stays a difference, and so does one where the reading drew other modes than the rest's
@@ -658,7 +666,7 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   const unbound = (el, field, row) => {
     const e = all[el] || {}, m = !!row && specOf && mainOf && e.kind === 'instance' && mainOf(e.component, e.key);
     if (!m || !/^with(\.|$)/.test(field)) return false;
-    const off = unboundOf(m), named = (k) => [...off].some((p) => low(p) === low(k));
+    const off = unboundOf(m), named = (k) => off.has(k);
     if (field !== 'with') return named(field.slice(5));
     const lib = row.library && typeof row.library === 'object' ? row.library : {}, drawn = row.drawn && typeof row.drawn === 'object' ? row.drawn : {};
     const moved = [...new Set([...Object.keys(lib), ...Object.keys(drawn)])].filter((k) => restKey(lib[k] ?? null) !== restKey(drawn[k] ?? null));
@@ -796,7 +804,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure and figmaStale, which hold them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94', 20: '192345092e5c5060e150d2055050a07ae6bc084f', 21: 'b3e968c37895a20022bcf17c9bee6d65afa7fad7', 22: 'af449e34e68f261588f5265b860213ca6e64b331', 23: 'ab243eba7c215ccf505620a8696826c4e7c8130b', 24: 'ff040ca08ee6651fd343b4888d0fd6518c080c27', 25: '34bd21d83000fad9ae92ac7e2b7e65d032905148', 26: 'd5e2022e30eb041a379562890ecf21ecd0375db2', 27: '2bf73577499e6b672f771817939d177c7d5d3782', 28: '16ef80fac23c3653775907fd6dba2a31312cc6f1', 29: 'ac9f101aed67d7f5cf6fa7f15cf956248ba5a413', 30: 'f9a86f0dbd8b8e68f19d04ff35ac6cb3151375ae', 31: '2c6a1eba591581be4713d33024981669dacb5faf', 32: 'bbc6678ad55f027b6c982d62ce7ca137ed17a705', 33: 'f0920494b790b676feeecfd784d706d4f5dd6b00', 34: 'b3b1ace418fb1ae576bd69296763a0accd47fff5', 35: '53e93df6eb4c5d1b19759e49c400c6a79805b8a0', 36: '3c6bf085bac431546d23a6d8e21a1fcc0266d87a', 37: '8783d224785ce060002959173e632639fe21ec23', 38: '0a60af36d9e79007242eec2c2a2cc0f093bd7c85', 39: 'a32ac81264c6d838ec223234cbc6c0727bad1b79', 40: '73dd16c9dcdc8ad146a17f7d1845a486edc01690', 41: '2ae0e0ac23e07b06e239acaf11c0eeb4793cc61b', 42: '33dc7d98b1a362466d68a56af5024a9937bd20dc', 43: 'fd4c595b66795db961733726bc66e8b771b468e0', 44: '2f6cbe641326e21eb083bce2f65e64ed87d89a02', 45: '342d8d64bb316606979bc0eae60d3209761b0432', 46: 'd3016573035e7a7547251a219fb5ecd644080522', 47: 'cb57b290546e15206475c92687df49d9905c3005' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, figmaStale, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, figmaGap, ownedRows].map(String), stored: STORED_SOURCE });

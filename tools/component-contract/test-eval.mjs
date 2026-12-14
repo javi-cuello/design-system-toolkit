@@ -7,7 +7,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { holdsLock, routeTaken, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine } from './eval.mjs';
+import { holdsLock, routeTaken, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine } from './eval.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
@@ -20,7 +20,11 @@ let n = 0;
 // every excuse the fixtures below meet, by its gap id: each must be met once (checked at the end)
 const HERE_W = path.dirname(new URL(import.meta.url).pathname);
 const seenGaps = new Set();
-const leftToCode = (...a) => { const g = gapOf(...a), yes = leftToCode0(...a); return (at, row) => { const r = g(at, row); if (r) seenGaps.add(r); if (!!r !== yes(at, row)) throw new Error(`gapOf and leftToCode disagree at ${at}`); return !!r; }; };
+// (a row these fixtures give with no `whens` is one found at the default combination alone, said here as roundTrip says
+// it, `whens: [{}]`: gapOf excuses nothing for a row that names no combination, no-guess audit row 88, held below on gapOf0)
+const atDefault = (row) => (row && typeof row === 'object' && !Array.isArray(row.whens) ? { ...row, whens: [{}] } : row);
+const gapOf = (...a) => { const g = gapOf0(...a); return (at, row) => g(at, atDefault(row)); };
+const leftToCode = (...a) => { const g = gapOf(...a), yes = leftToCode0(...a); return (at, row) => { const r = g(at, row); if (r) seenGaps.add(r); if (!!r !== yes(at, atDefault(row))) throw new Error(`gapOf and leftToCode disagree at ${at}`); return !!r; }; };
 const ok = (name, cond, why) => { n++; if (!cond && why) console.error(why); assert.ok(cond, name); console.log('ok', name); };
 // a fixture's self and second readings fingerprinted as current (taken.json), so a reading is not stale for want of one:
 // a stale reading is never the same (isSame)
@@ -512,7 +516,16 @@ ok('a component measured since the accept is held until accepted; one that came 
     const g = gapOf(atFocus, mainOf, undefined, { read }), whens = [{ state: 'focus' }];
     ok('words only a pointer state gives a text inside a placed component, read as its main\'s own, are left to code; other words differ',
       g('box/chip/value.content', { library: '2 selected', drawn: 'Value', whens }) === 'pointer-only-part' && g('box/chip/value.content', { library: '2 selected', drawn: 'Other', whens }) === null,
-      [g('box/chip/value.content', { library: '2 selected', drawn: 'Value', whens }), g('box/chip/value.content', { library: '2 selected', drawn: 'Other', whens })]); }
+      [g('box/chip/value.content', { library: '2 selected', drawn: 'Value', whens }), g('box/chip/value.content', { library: '2 selected', drawn: 'Other', whens })]);
+    // (2026-12-11, no-guess audit rows 87 and 88) the combinations a row was found in, in the second leg's words, are
+    // matched exactly: a prop by its key or Figma name, a value by its word or its own value, as spelt; one spelt in
+    // another case is no combination of ours, and a row that names no combination excuses nothing
+    const g0 = gapOf0(atFocus, mainOf, undefined, { read }), at = 'box/chip/value.content', row = (w) => ({ library: '2 selected', drawn: 'Value', ...(w && { whens: w }) });
+    ok('gapOf: a combination is matched by its prop\'s Figma name and its value exactly; another case is no combination of ours, no excuse',
+      g0(at, row([{ State: 'focus' }])) === 'pointer-only-part' && g0(at, row([{ state: 'focus' }])) === 'pointer-only-part' && g0(at, row([{ STATE: 'focus' }])) === null && g0(at, row([{ state: 'Focus' }])) === null,
+      [g0(at, row([{ State: 'focus' }])), g0(at, row([{ STATE: 'focus' }])), g0(at, row([{ state: 'Focus' }]))]);
+    ok('gapOf: a row that names no combination it was found in excuses nothing (never held at the default one)', g0(at, row(null)) === null && g0(at, row([])) === null, [g0(at, row(null)), g0(at, row([]))]);
+  }
   const placed = { ...c, anatomy: { ...c.anatomy, picker: { kind: 'instance', parent: 'root', component: 'Menu' }, 'picker/items': { kind: 'slot', parent: 'picker' }, 'picker/items/one': { kind: 'text', parent: 'picker/items', content: 'One' } } };
   ok('what this component puts in a placed component\'s slot is drawn, so stays a difference', !leftToCode(placed)('picker/items/one.content'));
   const sw = { component: 'Switcher', props: { label: { type: 'string', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Org' }, dot: { kind: 'graphic', parent: 'root', background: 'Icon/strong' } }, variants: [] };
@@ -525,6 +538,9 @@ ok('a component measured since the accept is held until accepted; one that came 
   const overW = leftToCode(holderW, (n) => (n === 'Switcher' ? swW : null));
   ok('a swap no prop passes is left, its insides with it, even where a deeper prop sets them; words no prop passes are left, the insides\' styles stay differences',
     overW('org/icon.component', { library: 'Icon/case', drawn: 'Icon/dot' }) && overW('org/icon/glyph.background') && overW('org/box/t.content', { library: 'b', drawn: 'a' }) && !overW('org/box/t/x.background') && !overW('org/box/t.width'));
+  { const raw = gapOf0(holderW, (n) => (n === 'Switcher' ? swW : null)), row = { library: 'Icon/case', drawn: 'Icon/dot' };
+    ok('gapOf: the same swap is excused only at a combination the row names; with none named, never held at the default one (no-guess audit row 88)',
+      !!raw('org/icon.component', { ...row, whens: [{}] }) && raw('org/icon.component', row) === null, [raw('org/icon.component', { ...row, whens: [{}] }), raw('org/icon.component', row)]); }
   // (review of 2026-11-27: only where the reading drew the placed main's own there, the component's own words or glyph;
   // any other drawn there is code's, a difference)
   ok('an override no prop passes is left to code only where the reading drew the placed main\'s own; another value drawn there is a difference',
@@ -2347,7 +2363,14 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     leftToCode(c, M(true))('item/sw.with.Toggled', { library: 'True', drawn: 'False' }) && gapOf(c, M(true))('item/sw.with.Toggled', { library: 'True', drawn: 'False' }) === 'exposed-unforwarded'
     && gapOf(c, M(false))('item/sw.with.Toggled', { library: 'True', drawn: 'False' }) === 'unexposed-override'
     // (review of 2026-11-27: only where the reading drew the item's own prop there; another drawn is code's, a difference)
-    && gapOf(c, M(true))('item/sw.with.Toggled', { library: 'True', drawn: 'Maybe' }) === null && gapOf(c, M(false))('item/sw.with', { library: { Toggled: 'True' }, drawn: { Toggled: 'Maybe' } }) === null); }
+    && gapOf(c, M(true))('item/sw.with.Toggled', { library: 'True', drawn: 'Maybe' }) === null && gapOf(c, M(false))('item/sw.with', { library: { Toggled: 'True' }, drawn: { Toggled: 'Maybe' } }) === null);
+  // (2026-12-11, review of the no-guess change: a flag, derive's boolean axis with no figmaValues, is at its rest by Figma's
+  // own False, which the walk states by omission; matched exactly, never by case, and one prop's key another's Figma name
+  // is no combination of ours)
+  const flagSw = { ...sw, props: { toggled: { type: 'boolean', default: false, axis: true, figma: 'Toggled' } } }, F = (n) => ({ Item: { ...main(false), anatomy: { ...main(false).anatomy, sw: { kind: 'instance', parent: 'root', component: 'Switch' } } }, Switch: flagSw })[n] || null;
+  ok('gapOf: a placed flag drawn at its rest, False, is unstated as its default false; true or another case is not',
+    gapOf(c, F)('item/sw.with', { library: { Toggled: 'True' }, drawn: { Toggled: 'False' } }) === 'unexposed-override' && gapOf(c, F)('item/sw.with', { library: { Toggled: 'True' }, drawn: { Toggled: 'false' } }) === null,
+    [gapOf(c, F)('item/sw.with', { library: { Toggled: 'True' }, drawn: { Toggled: 'False' } }), gapOf(c, F)('item/sw.with', { library: { Toggled: 'True' }, drawn: { Toggled: 'false' } })]); }
 // (and a component swapped into an exposed instance: its insides left to code, as on an unexposed one; review of 2026-11-26)
 { const main = (exposed) => ({ component: 'Item', props: {}, anatomy: { root: { kind: 'container' }, sw: { kind: 'instance', parent: 'root', component: 'Switch', ...(exposed && { exposed: true }) } }, variants: [] });
   const c = { contract: 1, component: 'Toggle', props: {}, anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Item' }, 'item/sw': { kind: 'instance', parent: 'item', component: 'Checkbox', key: 'K' }, 'item/sw/box': { kind: 'container', parent: 'item/sw', width: 16 } }, variants: [] };
