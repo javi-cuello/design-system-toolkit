@@ -105,7 +105,11 @@ export function buildStories(repo, build, out, say = () => {}, label = path.base
   const own = [out, next, old, lock, ...new Set([...leftIn(stage, key), ...leftIn(stage, `${key}.lock`), ...leftIn(path.dirname(out), base)])];
   // (a lock left beside the build by a run before the stage moved, its holder dead: removed, so git never lists it)
   const oldLock = `${out}.lock`;
-  if (oldLock !== lock) { try { const pid = +fs.readFileSync(path.join(oldLock, 'pid'), 'utf8'); if (!alive(pid)) fs.rmSync(oldLock, { recursive: true, force: true }); } catch { /* no old lock, or one whose pid file is gone: nothing to clear */ } }
+  if (oldLock !== lock && fs.existsSync(oldLock)) {
+    let pid = 0;
+    try { pid = +fs.readFileSync(path.join(oldLock, 'pid'), 'utf8') || 0; } catch (e) { if (e.code !== 'ENOENT') throw e; /* no pid file: an older run's lock, its holder gone */ }
+    if (!pid || !alive(pid)) fs.rmSync(oldLock, { recursive: true, force: true });
+  }
   const hash = inputsHash(repo, build.inputs || [build.dir || '.'], build.run, own);
   const stamp = path.join(out, '.parity-hash');
   // one build of a folder at a time, the others waiting for it and then reusing it: eval.mjs's --jobs workers, each a
@@ -156,7 +160,8 @@ export function dropLock(lock, ok) {
   fs.rmSync(gone, { recursive: true, force: true });
   try { fs.renameSync(lock, gone); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
   let pid = 0, age = 0;
-  try { pid = +fs.readFileSync(path.join(gone, 'pid'), 'utf8') || 0; age = Date.now() - fs.statSync(gone).mtimeMs; } catch { /* a lock whose holder died before writing its pid: pid 0 and age 0, ok() below judges it with pid 0 and age 0 */ }
+  age = Date.now() - fs.statSync(gone).mtimeMs;
+  try { pid = +fs.readFileSync(path.join(gone, 'pid'), 'utf8') || 0; } catch (e) { if (e.code !== 'ENOENT') throw e; /* a lock with no pid file (an older format, or made by hand): pid 0, judged by its age alone */ }
   const yes = ok(pid, age);
   if (!yes) { try { fs.renameSync(gone, lock); return false; } catch (e) { if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(e.code)) throw e; } }
   fs.rmSync(gone, { recursive: true, force: true });
@@ -188,9 +193,10 @@ export function holdBuild(lock, say = () => {}, { wait = BUILD_MS + 5 * 60000, s
       if (held) {
         try {
           // (read again under the takeover: still the dead holder's, or still past the bound, before it goes)
-          dropLock(lock, (now, nowAge) => (now === pid && pid && !alive(pid)) || nowAge > stale);
+          held = dropLock(lock, (now, nowAge) => (now === pid && pid && !alive(pid)) || nowAge > stale);
         } finally { fs.rmSync(take, { recursive: true, force: true }); }
-        continue;
+        // (taken over: try again at once; not taken, the holder is live or younger: wait below, never a busy loop)
+        if (held) continue;
       }
     }
     if (Date.now() - t0 > wait) throw new Error(`waited ${Math.round((Date.now() - t0) / 1000)} s for ${pid ? `pid ${pid}` : 'a run that named no pid'} building into ${lock.replace(/\.lock$/, '')}: stop it, or remove ${lock} if nothing is building`);

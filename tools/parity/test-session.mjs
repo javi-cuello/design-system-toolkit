@@ -166,6 +166,10 @@ console.log('sharedPages: ok');
   const old = new Date(Date.now() - 120000); fs.utimesSync(lock, old, old);
   holdBuild(lock, () => {}, { wait: 300, stale: 60000 })();
   assert.ok(!fs.existsSync(lock), 'a lock older than the bound is stale though its holder lives: taken over, then let go');
+  // (a lock with no pid file, older than the bound: taken over by its age, never a busy loop on the missing pid)
+  fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'note'), 'an older format'); const older = new Date(Date.now() - 120000); fs.utimesSync(lock, older, older);
+  holdBuild(lock, () => {}, { wait: 2000, stale: 60000 })();
+  assert.ok(!fs.existsSync(lock), 'a stale lock with no pid file is taken over by its age, then let go');
   // two takers of one dead lock at once: one holds it at a time
   fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'pid'), String(deadPid));
   const spans = path.join(d, 'spans');

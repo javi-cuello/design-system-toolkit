@@ -1096,8 +1096,8 @@ export async function fetchLevels(tab, selector) {
     const walk = (rules) => { for (const r of rules) {
       if (r.selectorText && /::(-webkit-input-)?placeholder/.test(r.selectorText) && tops(r.selectorText).some((b) => { if (!PH.test(b)) return false; try { return n.matches(b.replace(PH, '') || '*'); } catch { return false; } }))
         out.push({ selector: r.selectorText, cssProperties: [...r.style].map((name) => ({ name, value: r.style.getPropertyValue(name).trim(), ...(r.style.getPropertyPriority(name) && { important: true }) })) });
-      if (r.cssRules) { try { walk(r.cssRules); } catch { /* a nested rule list the browser will not expose (SecurityError): its rules are not this page's to read */ } } } };
-    for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch { /* a cross-origin sheet's rules throw SecurityError on read: only the page's own sheets are read */ } }
+      if (r.cssRules) { walk(r.cssRules); } } };
+    for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch (e) { if (e.name !== 'SecurityError') throw e; /* a cross-origin sheet served without CORS: its rules cannot be read here */ } }
     if (!out.length) return null;
     // (each rule's colour resolved on a throwaway span beside the field, transitions off, so nothing on the field changes;
     // a rule that draws it stands last and, where one does, the !important of those that do not is dropped: the
