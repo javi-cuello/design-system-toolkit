@@ -1,6 +1,6 @@
 # Changelog — figma-screens-repair
 
-- 1.13.15 (2026-12-14): a place held where the write resizes the parent moves by the layer's constraint, as Figma's resize does; a restore whose swap back is refused is tested.
+- 1.13.15 (2026-12-14): a place held where the write resizes the parent moves by the layer's constraint, as Figma's resize does (a rotated one at SCALE put back as it was); a restore whose swap back is refused is tested.
 - 1.13.14 (2026-12-14): the reached rule written plainly; an id the read tree lacks is never counted as reached; the slot check no reset could meet removed.
 - 1.13.13 (2026-12-14): the reached rule climbs the read tree as the judge does, from above the layer, a template's listing checked from the layer.
 - 1.13.12 (2026-12-14): a change counts as reached only when every list holding it is reset, never across a slot; the dry run's kept count uses the same rule.

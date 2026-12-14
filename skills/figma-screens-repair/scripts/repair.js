@@ -179,7 +179,8 @@ const placeAt = (x, e) => {
   if ((e.f !== "x" && e.f !== "y") || e.ps == null || !x.parent) return e.v;
   const now = e.f === "x" ? x.parent.width : x.parent.height, d = now - e.ps;
   if (!d) return e.v;
-  return e.con === "MAX" ? e.v + d : e.con === "CENTER" ? e.v + d / 2 : e.con === "SCALE" && e.ps ? e.v * now / e.ps : e.v;
+  // (a rotated layer's x is its origin, not its box's left, so a scaled one is never guessed: put back where it was)
+  return e.con === "MAX" ? e.v + d : e.con === "CENTER" ? e.v + d / 2 : e.con === "SCALE" && e.ps && !x.rotation ? e.v * now / e.ps : e.v;
 };
 
 async function putBack(entries) {
