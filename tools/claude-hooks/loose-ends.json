@@ -1,0 +1,60 @@
+{
+  "_": "The vocabulary of loose-ends.mjs (toolkit-standard §D 10): what an added line or a message may not carry, and where each kind is looked for. Logic in loose-ends.mjs, values here (§C clause F).",
+  "files": {
+    "code": "\\.(m?js|cjs|ts|tsx|jsx|py|sh|bash|zsh|rb|swift|kt|scss|css|astro|vue|svelte)$|(^|/)bin/[^/.]+$|(^|/)hooks/[^/.]+$",
+    "test": "(^|/)(test-[^/]+|[^/]+\\.(test|spec)\\.[^/]+|tests/[^/]+\\.(m?js|cjs|py|sh))$",
+    "check": "(^|/)bin/|(^|/)(test-[^/]+|[^/]+\\.(test|spec)\\.[^/]+)$|(^|/)tests/[^/]+\\.(sh|m?js)$|(^|/)toolkit-check/|(^|/)[^/]*check[^/]*\\.(sh|m?js)$"
+  },
+  "exempt": {
+    "_": "The owner's own files name every marker on purpose.",
+    "paths": ["tools/claude-hooks/loose-ends.json", "tools/claude-hooks/loose-ends.mjs", "tools/claude-hooks/test-loose-ends.mjs"]
+  },
+  "vendored": {
+    "_": "A folder below the repo's root that carries its own licence holds someone else's code, kept as they wrote it.",
+    "licence": "^(LICEN[CS]E|NOTICE|COPYING)(\\.\\w+)?$"
+  },
+  "generated": {
+    "_": "A block a generator writes (§D 23) is its source's, read there: \"<name> generated start\" to \"<name> generated end\".",
+    "start": "generated start\\b",
+    "end": "generated end\\b"
+  },
+  "markers": [
+    { "kind": "todo", "files": "code", "pattern": "\\b(TODO|FIXME|XXX|HACK)\\b" },
+    { "kind": "only-skip", "files": "test", "pattern": "\\b(it|test|describe|suite)\\.(only|skip)\\s*\\(|[{,]\\s*(only|skip)\\s*:\\s*true\\b|@pytest\\.mark\\.skip\\b|\\bunittest\\.skip\\b" },
+    { "kind": "bare-ignore", "files": "code", "pattern": "eslint-disable(-next-line|-line)?(?![^\\n]*\\s--\\s+\\S)|@ts-(ignore|expect-error|nocheck)\\s*(\\*/)?\\s*$|#\\s*noqa(:\\s*[A-Z]+\\d+(,\\s*[A-Z]+\\d+)*)?\\s*$|#\\s*type:\\s*ignore(\\[[^\\]]*\\])?\\s*$|#\\s*pylint:\\s*disable=\\S+\\s*$|shellcheck disable=\\S+\\s*$" },
+    { "kind": "or-true", "files": "check", "pattern": "\\|\\|\\s*(true|:)\\s*($|[;)&|#'\"`}])" },
+    { "kind": "empty-catch", "files": "code", "pattern": "\\bcatch\\s*(\\([^)]*\\))?\\s*\\{\\s*\\}|\\bexcept\\b[^:\\n]*:\\s*pass\\s*$", "unlessAfter": "//|/\\*|#" },
+    { "kind": "no-verify", "files": "code", "pattern": "--no-verify\\b|\\bgit\\s+commit\\b[^;&|\\n]*\\s-[a-zA-Z]*n\\b" }
+  ],
+  "emptyCatchOpen": "\\bcatch\\s*(\\([^)]*\\))?\\s*\\{\\s*$",
+  "emptyCatchClose": "^\\s*\\}",
+  "commented": {
+    "kind": "commented-code",
+    "files": "code",
+    "run": 3,
+    "comment": "^\\s*(//|#(?!!)|\\*(?!/)|/\\*)\\s?((?:(?!\\*/).)*)$",
+    "code": "^((const|let|var|return|function|import|export|await|async|def|class)\\b|(if|for|while)\\s*\\(|print\\(|console\\.|[})\\]]).*|.*[;{]\\s*$|^[\\w$.]+\\s*\\([^)]*\\)\\s*;?\\s*$|^[\\w$.\\[\\]'\"]+\\s*[+\\-*/]?=\\s*[^=\\s].*$"
+  },
+  "deferral": {
+    "kind": "deferral",
+    "_": "Each phrase a pattern, matched whole-word and any case. \"later\" counts only as a deferral (left, fixed, done or revisited later; for or until later), never as an adjective or a time (a later stage, 9 s later).",
+    "phrases": ["not yet", "for now", "follow[- ]up", "untested", "(?:for|until|till|left|leave|leaving|fix|fixed|do|done|handle|handled|address|addressed|revisit|revisited|come back|came back|deal with|dealt with|wire|wired)\\b[^.,;:\\n]{0,24}?(?<!\\b(?:the|a|an|every|any|no|each|its|their)\\s)\\blater"],
+    "open": "^\\s*[*_>#-]*\\s*Open\\s*[*_]*\\s*:"
+  },
+  "waiver": {
+    "kind": "waiver",
+    "pattern": "keep\\(([a-z-]+)\\)\\s*:\\s*(.*?)\\s+[—-]{1,2}\\s+(report\\s+[0-9a-f]{8}|stage\\s+[A-Za-z]+\\d+[a-z]?|person\\s+\\d{4}-\\d{2}-\\d{2})\\b",
+    "any": "\\bkeep\\(([a-z-]+)\\)\\s*:"
+  },
+  "owners": {
+    "_": "Where a `stage <id>` owner is looked for: the staged plans, one markdown file each.",
+    "plans": "~/Projects/temp/plans"
+  },
+  "replay": {
+    "samples": 20,
+    "dir": "~/Projects/temp/loose-ends"
+  },
+  "bench": {
+    "turns": 60
+  }
+}

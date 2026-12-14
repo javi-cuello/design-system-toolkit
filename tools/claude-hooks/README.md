@@ -88,11 +88,13 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
+| `loose-ends.mjs` | the loose ends a change adds |
 
 Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Claims weigh who reads the touched files; this command lists them:
 
 ```sh
 node tools/claude-hooks/impact.mjs <file>...
+node tools/claude-hooks/loose-ends.mjs --replay --since <date> [--ref main] [--repo <dir>] --bench
 ```
 
 ## How it fits
@@ -112,6 +114,7 @@ node tools/claude-hooks/test-gates.mjs
 node tools/claude-hooks/test-knowledge-read.mjs
 node tools/claude-hooks/test-reports.mjs
 node tools/claude-hooks/test-state.mjs
+node tools/claude-hooks/test-loose-ends.mjs
 ```
 
 `test-hooks.mjs` runs the whole loop end to end. See [The end-to-end test](REFERENCE.md#the-end-to-end-test).

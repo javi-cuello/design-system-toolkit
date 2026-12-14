@@ -1,0 +1,302 @@
+#!/usr/bin/env node
+/*
+ * tools/claude-hooks/loose-ends.mjs — the one owner of what a loose end, a hack or an unsaid gap looks like in an added
+ * line or a message (toolkit-standard §D 10): a marker (TODO, a skipped test, a bare ignore, `|| true` in a check, a
+ * silent catch, commented-out code, --no-verify) in a line a change adds, and a deferral phrase ("not yet", "for now")
+ * in a message outside its `Open:` section. Its vocabulary is loose-ends.json. An exception is a same-line
+ * `keep(<kind>): <reason> — <owner>`, the owner an open report (`report <id>`), a stage not yet passed (`stage <id>`)
+ * or `person <date>`; one whose owner does not resolve is a hit of its own.
+ *
+ * Read-only: it blocks nothing (the plan's later stages wire it into --quick, bin/land and the Stop hook).
+ *   --replay --since <date> [--ref main]   walk the ref's commits since the date: added lines and messages, per kind
+ *   --bench                                time the scan of a turn's diff (the last commits on the ref), p50 and p95
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const VOCAB = JSON.parse(fs.readFileSync(path.join(HERE, 'loose-ends.json'), 'utf8'));
+const home = (p) => p.replace(/^~(?=\/|$)/, os.homedir());
+const re = (s, f = '') => new RegExp(s, f);
+const FILES = Object.fromEntries(Object.entries(VOCAB.files).map(([k, v]) => [k, re(v)]));
+const MARKERS = VOCAB.markers.map((m) => ({ ...m, re: re(m.pattern), unless: m.unlessAfter ? re(m.unlessAfter) : null }));
+const LICENCE = re(VOCAB.vendored.licence, 'i');
+const CATCH_OPEN = re(VOCAB.emptyCatchOpen), CATCH_CLOSE = re(VOCAB.emptyCatchClose);
+const COMMENT = re(VOCAB.commented.comment), CODE = re(VOCAB.commented.code);
+const OPEN = re(VOCAB.deferral.open, 'i');
+const PHRASES = re(`\\b(${VOCAB.deferral.phrases.join('|')})\\b`, 'gi');
+const GEN_START = re(VOCAB.generated.start), GEN_END = re(VOCAB.generated.end);
+const WAIVER = re(VOCAB.waiver.pattern, 'g'), ANY_WAIVER = re(VOCAB.waiver.any, 'g');
+export const KINDS = [...MARKERS.map((m) => m.kind), VOCAB.commented.kind, VOCAB.deferral.kind, VOCAB.waiver.kind];
+
+/* ── owners ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* Whether a waiver's owner is a handle that resolves: a report bin/report holds open or routed (stages.mjs
+   reportState, the one reader of that), a stage some plan's table names and no logged exit 0 has passed, a real date. */
+export function ownerResolves(owner, ctx = defaultCtx()) {
+  const [kind, id] = String(owner).trim().split(/\s+/);
+  if (kind === 'person') { const d = new Date(`${id}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === id; }
+  if (kind === 'report') return ['open', 'routed', 'unread'].includes(ctx.report(id.toLowerCase()));
+  if (kind === 'stage') return ctx.stage(id);
+  return false;
+}
+let ctxMemo = null;
+export function defaultCtx() {
+  if (ctxMemo) return ctxMemo;
+  let stages = null;
+  const load = async () => { stages = await import('./stages.mjs'); };
+  ctxMemo = {
+    ready: load(),
+    report: (id) => (stages ? stages.reportState(id) : 'missing'),
+    stage: (id) => {
+      const dir = home(process.env.TOOLKIT_PLANS_DIR || VOCAB.owners.plans);
+      let named = false;
+      try { for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.md'))) if (re(`^\\|\\s*${id}\\s*\\|`, 'm').test(fs.readFileSync(path.join(dir, f), 'utf8'))) named = true; } catch { /* no plans folder: no stage resolves */ }
+      return named && !(stages ? stages.loggedExits() : []).some((e) => e.stage === id && e.code === 0);
+    },
+  };
+  return ctxMemo;
+}
+
+/* The waivers on a line: { ok: Set<kind>, bare: [text] }. A waiver needs a reason (a word) and an owner that resolves. */
+export function waivers(line, ctx) {
+  const ok = new Set(), bare = [];
+  const good = new Set();
+  for (const m of String(line).matchAll(WAIVER)) {
+    if (/\w/.test(m[2]) && ownerResolves(m[3], ctx)) { ok.add(m[1]); good.add(m.index); }
+  }
+  // only a waiver of a kind defined here: `keep(f)` in code is a call, never a waiver
+  for (const m of String(line).matchAll(ANY_WAIVER)) if (KINDS.includes(m[1]) && !good.has(m.index)) bare.push(m[0]);
+  return { ok, bare };
+}
+
+/* ── added lines ───────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* A unified diff's added lines: [{ file, line, text }]. `-U0` or any context; a deleted file adds nothing. */
+export function addedLines(diff) {
+  const out = [];
+  let file = null, n = 0;
+  for (const l of String(diff).split('\n')) {
+    if (l.startsWith('+++ ')) { file = l === '+++ /dev/null' ? null : l.slice(4).replace(/^b\//, ''); continue; }
+    if (l.startsWith('--- ') || l.startsWith('diff --git')) continue;
+    const h = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (h) { n = Number(h[1]); continue; }
+    if (!file) continue;
+    if (l.startsWith('+')) out.push({ file, line: n++, text: l.slice(1) });
+    else if (l.startsWith(' ')) n++;
+  }
+  return out;
+}
+
+const exempt = (file) => VOCAB.exempt.paths.some((p) => file === p || file.endsWith('/' + p));
+
+/* The line ranges [from, to] a generator wrote in a file's text (its "generated start" to "generated end"). */
+export function generatedRanges(text) {
+  const out = [];
+  let from = null;
+  String(text || '').split('\n').forEach((l, i) => {
+    if (from === null && GEN_START.test(l)) from = i + 1;
+    else if (from !== null && GEN_END.test(l)) { out.push([from, i + 1]); from = null; }
+  });
+  if (from !== null) out.push([from, Infinity]);
+  return out;
+}
+
+/* Whether a file sits in a folder below the root that carries its own licence, given `list(dir)`, that folder's names. */
+export function vendored(file, list) {
+  const parts = file.split('/').slice(0, -1);
+  for (let i = parts.length; i > 0; i--) if (list(parts.slice(0, i).join('/')).some((n) => LICENCE.test(n))) return true;
+  return false;
+}
+
+/* The hits in a change's added lines: [{ kind, file, line, text }]. Only what the change adds is read. With `at`
+   ({ content(file), list(dir) }: the tree as changed), a hit inside a generated block is dropped (its source is read
+   instead), and so is one in vendored code. */
+export function scanAdded(lines, ctx = defaultCtx(), at = null) {
+  const hits = [];
+  const byFile = new Map();
+  for (const a of lines) { if (exempt(a.file)) continue; if (!byFile.has(a.file)) byFile.set(a.file, []); byFile.get(a.file).push(a); }
+  for (const [file, ls] of byFile) {
+    const is = Object.fromEntries(Object.entries(FILES).map(([k, r]) => [k, r.test(file)]));
+    const hit = (kind, a, w) => { if (!w.ok.has(kind)) hits.push({ kind, file, line: a.line, text: a.text.trim() }); };
+    let run = [];
+    const flush = () => { if (run.length >= VOCAB.commented.run) for (const a of run) hit(VOCAB.commented.kind, a, waivers(a.text, ctx)); run = []; };
+    for (let i = 0; i < ls.length; i++) {
+      const a = ls[i], w = waivers(a.text, ctx);
+      for (const b of w.bare) hits.push({ kind: VOCAB.waiver.kind, file, line: a.line, text: a.text.trim(), note: b });
+      for (const m of MARKERS) {
+        const found = is[m.files] && a.text.match(m.re);
+        // a marker a comment after it explains (`catch {} // why`) is said, not silent
+        if (found && !(m.unless && m.unless.test(a.text.slice(found.index + found[0].length)))) hit(m.kind, a, w);
+      }
+      // an empty catch over two added lines: `catch (e) {` then `}`
+      const next = ls[i + 1];
+      if (is.code && CATCH_OPEN.test(a.text) && next && next.line === a.line + 1 && CATCH_CLOSE.test(next.text) && !/\S/.test(next.text.replace(CATCH_CLOSE, '').replace(/[;)]/g, ''))) hit('empty-catch', a, w);
+      // commented-out code: a run of consecutive added comment lines, each shaped like code
+      const c = is[VOCAB.commented.files] && a.text.match(COMMENT);
+      const prev = run[run.length - 1];
+      if (c && c[2].trim() && CODE.test(c[2].trim()) && (!prev || prev.line === a.line - 1)) run.push(a);
+      else { flush(); if (c && c[2].trim() && CODE.test(c[2].trim())) run.push(a); }
+    }
+    flush();
+  }
+  if (!at) return hits;
+  const ranges = new Map(), theirs = new Map();
+  const inBlock = (h) => {
+    if (!theirs.has(h.file)) theirs.set(h.file, vendored(h.file, at.list));
+    if (theirs.get(h.file)) return true;
+    if (!ranges.has(h.file)) ranges.set(h.file, generatedRanges(at.content(h.file)));
+    return ranges.get(h.file).some(([a, b]) => h.line >= a && h.line <= b);
+  };
+  return hits.filter((h) => !inBlock(h));
+}
+
+/* The tree at a commit: a file's text ('' where the commit has none) and a folder's names, each read once. */
+function atCommit(repo, sha) {
+  const dirs = new Map();
+  return {
+    content: (file) => { try { return git(repo, ['show', `${sha}:${file}`]); } catch { return ''; /* no file there: no block */ } },
+    list: (dir) => {
+      if (!dirs.has(dir)) { try { dirs.set(dir, git(repo, ['ls-tree', '--name-only', sha, `${dir}/`]).split('\n').map((n) => n.slice(dir.length + 1))); } catch { dirs.set(dir, []); /* no folder there */ } }
+      return dirs.get(dir);
+    },
+  };
+}
+
+/* ── messages ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* A message with what it quotes taken out: fenced blocks, code spans, double and curly quotes, single-quoted spans. */
+export function strip(text) {
+  return String(text)
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/`[^`\n]*`/g, '')
+    .replace(/"[^"\n]*"/g, '')
+    .replace(/“[^”\n]*”/g, '')
+    .replace(/‘[^’\n]*’/g, '')
+    .replace(/(^|[^\w])'[^'\n]*'(?!\w)/g, '$1');
+}
+
+/* The deferral phrases a message says outside its `Open:` section (from an `Open:` line to the next blank line or
+   heading): [{ kind, line, text, phrase }]. */
+export function scanMessage(text, ctx = defaultCtx()) {
+  const hits = [];
+  let inOpen = false;
+  String(strip(text)).split('\n').forEach((l, i) => {
+    if (OPEN.test(l)) inOpen = true;
+    else if (!l.trim() || /^\s*#/.test(l)) inOpen = false;
+    if (inOpen) return;
+    const w = waivers(l, ctx);
+    for (const b of w.bare) hits.push({ kind: VOCAB.waiver.kind, line: i + 1, text: l.trim(), note: b });
+    if (w.ok.has(VOCAB.deferral.kind)) return;
+    for (const m of l.matchAll(PHRASES)) hits.push({ kind: VOCAB.deferral.kind, line: i + 1, text: l.trim(), phrase: m[1].toLowerCase() });
+  });
+  return hits;
+}
+
+/* ── replay ────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+const git = (repo, args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
+
+/* Every commit on `ref` since `since` (no merges), its message's hits and its added lines' hits, each with the commit. */
+export function replay(repo, { since, ref = 'main', ctx = defaultCtx() } = {}) {
+  const range = ['--no-merges', `--since=${since}`, ref];
+  const hits = [];
+  let commits = 0;
+  for (const rec of git(repo, ['log', '--format=%x1e%H%x1f%B', ...range]).split('\x1e').slice(1)) {
+    const [sha, body] = rec.split('\x1f');
+    commits++;
+    for (const h of scanMessage(body, ctx)) hits.push({ ...h, commit: sha.slice(0, 8), where: 'message' });
+  }
+  for (const rec of git(repo, ['log', '-p', '-U0', '--no-color', '--no-ext-diff', '--format=%x1e%H', ...range]).split('\x1e').slice(1)) {
+    const nl = rec.indexOf('\n');
+    const sha = rec.slice(0, nl);
+    for (const h of scanAdded(addedLines(rec.slice(nl + 1)), ctx, atCommit(repo, sha))) hits.push({ ...h, commit: sha.slice(0, 8), where: 'code' });
+  }
+  return { commits, hits };
+}
+
+export function counts(hits) {
+  const c = Object.fromEntries(KINDS.map((k) => [k, 0]));
+  for (const h of hits) c[h.kind]++;
+  return c;
+}
+
+/* `n` hits of each kind, evenly spaced over its list (repeatable: the same history samples the same hits). */
+export function samples(hits, n = VOCAB.replay.samples) {
+  const out = {};
+  for (const k of KINDS) {
+    const all = hits.filter((h) => h.kind === k);
+    out[k] = all.length <= n ? all : Array.from({ length: n }, (_, i) => all[Math.floor((i * all.length) / n)]);
+  }
+  return out;
+}
+
+function writeLog(repo, since, ref, result) {
+  const dir = home(VOCAB.replay.dir);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `replay-since-${since}.log`);
+  const c = counts(result.hits), s = samples(result.hits);
+  const lines = [`loose-ends replay of ${path.basename(repo)} ${ref} since ${since}: ${result.commits} commits, written ${new Date().toISOString()}`, ''];
+  for (const k of KINDS) {
+    lines.push(`## ${k}: ${c[k]} hit(s), ${s[k].length} sampled`, '');
+    for (const h of s[k]) lines.push(`${h.commit} ${h.where === 'message' ? 'message' : h.file}:${h.line}${h.phrase ? ` [${h.phrase}]` : ''}  ${h.text.slice(0, 200)}`);
+    lines.push('');
+  }
+  fs.writeFileSync(file, lines.join('\n'));
+  return file;
+}
+
+/* ── bench ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)]; };
+
+/* A turn's diff stood for by one commit: the last `turns` commits on `ref`, each fetched (git show -U0) and scanned. */
+export function bench(repo, { ref = 'main', turns = VOCAB.bench.turns, ctx = defaultCtx() } = {}) {
+  const shas = git(repo, ['rev-list', '--no-merges', `--max-count=${turns}`, ref]).trim().split('\n').filter(Boolean);
+  const scan = [], total = [];
+  for (const sha of shas) {
+    const t0 = performance.now();
+    const diff = git(repo, ['show', '-U0', '--no-color', '--no-ext-diff', '--format=%B', sha]);
+    const t1 = performance.now();
+    scanAdded(addedLines(diff), ctx, atCommit(repo, sha));
+    scanMessage(git(repo, ['log', '-1', '--format=%B', sha]), ctx);
+    const t2 = performance.now();
+    scan.push(t2 - t1); total.push(t2 - t0);
+  }
+  const r = (x) => Math.round(x * 10) / 10;
+  return { turns: shas.length, scanP50: r(pct(scan, 50)), scanP95: r(pct(scan, 95)), p50: r(pct(total, 50)), p95: r(pct(total, 95)) };
+}
+
+/* ── command line ──────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+async function main(argv) {
+  const arg = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
+  const repo = arg('--repo') || path.resolve(HERE, '../..');
+  const ref = arg('--ref') || 'main';
+  const ctx = defaultCtx();
+  await ctx.ready;
+  if (!argv.includes('--replay') && !argv.includes('--bench')) {
+    console.error('usage: loose-ends.mjs --replay --since <YYYY-MM-DD> [--ref main] [--repo <dir>] | --bench [--ref main]');
+    return 2;
+  }
+  if (argv.includes('--replay')) {
+    const since = arg('--since');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(since || '')) { console.error('loose-ends: --replay needs --since <YYYY-MM-DD>'); return 2; }
+    const result = replay(repo, { since, ref, ctx });
+    const c = counts(result.hits);
+    console.log(`loose-ends replay: ${ref} since ${since}, ${result.commits} commits`);
+    for (const k of KINDS) console.log(`  ${k.padEnd(15)} ${String(c[k]).padStart(5)}`);
+    console.log(`samples: ${writeLog(repo, since, ref, result)}`);
+  }
+  if (argv.includes('--bench')) {
+    const b = bench(repo, { ref, ctx });
+    console.log(`loose-ends bench: ${b.turns} turns (the last commits on ${ref}): scan p50 ${b.scanP50} ms, p95 ${b.scanP95} ms; with git show p50 ${b.p50} ms, p95 ${b.p95} ms`);
+  }
+  return 0;
+}
+
+const run = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; /* no script path: imported */ } })();
+if (run) process.exitCode = await main(process.argv.slice(2));

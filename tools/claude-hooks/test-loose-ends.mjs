@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS } from './loose-ends.mjs';
+
+// owners resolved by stubs: one open report, one stage not yet passed
+const ctx = { report: (id) => (id === 'abcdef12' ? 'open' : id === '0badc0de' ? null : 'missing'), stage: (id) => id === 'LE2' };
+
+/* A diff adding `lines` to `file` from line 1. */
+const diff = (file, ...lines) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => '+' + l).join('\n')}\n`;
+const kinds = (d, at) => scanAdded(addedLines(d), ctx, at).map((h) => h.kind);
+
+test('added lines carry their file and new line number; context and removed lines are not added', () => {
+  const d = 'diff --git a/x.js b/x.js\n--- a/x.js\n+++ b/x.js\n@@ -3,2 +3,3 @@\n a\n-b\n+c\n+d\n';
+  assert.deepEqual(addedLines(d), [{ file: 'x.js', line: 4, text: 'c' }, { file: 'x.js', line: 5, text: 'd' }]);
+  assert.deepEqual(addedLines('diff --git a/x.js b/x.js\n--- a/x.js\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n'), []);
+});
+
+test('a TODO, FIXME, XXX or HACK in code is a hit; in prose it is not', () => {
+  for (const m of ['TODO', 'FIXME', 'XXX', 'HACK']) assert.deepEqual(kinds(diff('a.mjs', `const a = 1; // ${m} tidy`)), ['todo'], m);
+  assert.deepEqual(kinds(diff('notes.md', 'TODO tidy')), []);
+});
+
+test('.only and .skip in a test file are hits; elsewhere they are not', () => {
+  assert.deepEqual(kinds(diff('test-a.mjs', "test.only('x', () => {});")), ['only-skip']);
+  assert.deepEqual(kinds(diff('a.test.js', "it.skip('x', () => {});")), ['only-skip']);
+  assert.deepEqual(kinds(diff('test-a.mjs', "test('x', { skip: true }, () => {});")), ['only-skip']);
+  assert.deepEqual(kinds(diff('src/list.js', 'const x = list.skip(2);')), []);
+});
+
+test('a bare ignore is a hit; one that says why is not', () => {
+  assert.deepEqual(kinds(diff('a.js', '// eslint-disable-next-line no-console')), ['bare-ignore']);
+  assert.deepEqual(kinds(diff('a.js', '// eslint-disable-next-line no-console -- the CLI prints')), []);
+  assert.deepEqual(kinds(diff('a.ts', '// @ts-ignore')), ['bare-ignore']);
+  assert.deepEqual(kinds(diff('a.ts', '// @ts-expect-error the typings lag the API')), []);
+  assert.deepEqual(kinds(diff('a.py', 'import os  # noqa')), ['bare-ignore']);
+  assert.deepEqual(kinds(diff('a.py', 'import os  # noqa: F401 re-exported')), []);
+});
+
+test('|| true in a check, bin/ or a test is a hit; in other code it is not', () => {
+  assert.deepEqual(kinds(diff('bin/land', 'git fetch || true')), ['or-true']);
+  assert.deepEqual(kinds(diff('tools/toolkit-check/check.sh', 'rm x || true')), ['or-true']);
+  assert.deepEqual(kinds(diff('test-a.mjs', "sh('x || true');")), ['or-true']);
+  assert.deepEqual(kinds(diff('src/a.js', 'const on = a || true;')), []);
+});
+
+test('an empty catch with no comment is a hit; the house form and a trailing comment are not', () => {
+  assert.deepEqual(kinds(diff('a.mjs', 'try { f(); } catch {}')), ['empty-catch']);
+  assert.deepEqual(kinds(diff('a.mjs', 'try { f(); } catch (e) { }')), ['empty-catch']);
+  assert.deepEqual(kinds(diff('a.mjs', 'try {', '  f();', '} catch (e) {', '}')), ['empty-catch']);
+  assert.deepEqual(kinds(diff('a.py', 'except Exception: pass')), ['empty-catch']);
+  assert.deepEqual(kinds(diff('a.mjs', 'try { f(); } catch { /* gone already */ }')), []);
+  assert.deepEqual(kinds(diff('a.mjs', 'try { f(); } catch {} // gone already')), []);
+  assert.deepEqual(kinds(diff('a.mjs', '} catch (e) {', '  log(e);', '}')), []);
+});
+
+test('three added comment lines shaped like code are commented-out code; two, or prose, are not', () => {
+  assert.deepEqual(kinds(diff('a.mjs', '// const a = f();', '// if (a) {', '//   g(a);')), ['commented-code', 'commented-code', 'commented-code']);
+  assert.deepEqual(kinds(diff('a.mjs', '// const a = f();', '// g(a);')), []);
+  assert.deepEqual(kinds(diff('a.mjs', '// The variant names are sent beside', '// the components, so the store says them', '// rather than the walk stopping')), []);
+  assert.deepEqual(kinds(diff('a.mjs', '/** @type {string[]} */ const a = [];', '/** @type {number} */ let b = 0;', '/** @type {number} */ let c = 0;')), []);
+});
+
+test('--no-verify and commit -n are hits', () => {
+  assert.deepEqual(kinds(diff('a.mjs', "git(['commit', '--no-verify', '-m', 'x']);")), ['no-verify']);
+  assert.deepEqual(kinds(diff('bin/x', 'git commit -qn -m x')), ['no-verify']);
+  assert.deepEqual(kinds(diff('bin/x', 'git commit -q -m x')), []);
+});
+
+test('a waiver with a reason and an owner that resolves is accepted', () => {
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine here — person 2026-12-20')), []);
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine — report abcdef12')), []);
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine — stage LE2')), []);
+  assert.equal(ownerResolves('person 2026-02-30', ctx), false, 'a date that is no date');
+});
+
+test('a bare waiver is refused: no owner, no reason, or an owner that does not resolve', () => {
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine')).sort(), ['or-true', 'waiver']);
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): — person 2026-12-20')).sort(), ['or-true', 'waiver']);
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline — report 0badc0de')).sort(), ['or-true', 'waiver'], 'a settled report');
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline — stage LE9')).sort(), ['or-true', 'waiver'], 'a stage no plan holds');
+  assert.deepEqual(waivers('const kept = list.filter((x) => keep(x));', ctx), { ok: new Set(), bare: [] }, 'a call named keep is no waiver');
+});
+
+test('a hit in a generated block or in vendored code is dropped', () => {
+  const text = 'a\n/* x generated start */\ntry { f(); } catch {}\n/* x generated end */\ntry { g(); } catch {}\n';
+  assert.deepEqual(generatedRanges(text), [[2, 4]]);
+  const d = 'diff --git a/p/code.js b/p/code.js\n--- a/p/code.js\n+++ b/p/code.js\n@@ -0,0 +3,1 @@\n+try { f(); } catch {}\n@@ -0,0 +5,1 @@\n+try { g(); } catch {}\n';
+  const at = { content: () => text, list: () => [] };
+  assert.deepEqual(scanAdded(addedLines(d), ctx, at).map((h) => h.line), [5]);
+  const lic = { content: () => '', list: (dir) => (dir === 'lib/vendor' ? ['LICENSE', 'x.js'] : []) };
+  assert.equal(vendored('lib/vendor/x.js', lic.list), true);
+  assert.deepEqual(kinds(diff('lib/vendor/x.js', 'try{a()}catch(e){}'), lic), []);
+});
+
+test('quotes and code spans are stripped before the phrases are read', () => {
+  assert.equal(strip('say "not yet" and `for now` then ‘later’'), 'say  and  then ');
+  assert.deepEqual(scanMessage('A check refuses "not yet" and `for now` in a message.', ctx), []);
+  assert.deepEqual(scanMessage("It's the sessions' work, not yet landed.", ctx).map((h) => h.phrase), ['not yet']);
+});
+
+test('a deferral phrase outside Open: is a hit; inside Open: it is not', () => {
+  const msg = 'x: a fix\n\nThe suite is not yet rerun; the docs follow-up comes next.\n\nOpen: the land, not yet run (waits on the lock).\n- the review, for now pending\n\nDone.';
+  assert.deepEqual(scanMessage(msg, ctx).map((h) => [h.line, h.phrase]), [[3, 'not yet'], [3, 'follow-up']]);
+});
+
+test('"later" is a deferral only as one, never as an adjective or a time', () => {
+  assert.deepEqual(scanMessage('Fix the rest later.', ctx).map((h) => h.kind), ['deferral']);
+  assert.deepEqual(scanMessage('Left for later.', ctx).map((h) => h.kind), ['deferral']);
+  assert.deepEqual(scanMessage('A later stage reads it; a picker opened 9 s later listed it.', ctx), []);
+  assert.deepEqual(scanMessage('Until it finished, but every later call waited.', ctx), []);
+  assert.deepEqual(scanMessage('Not yet run — keep(deferral): the lock is held — person 2026-12-20', ctx), []);
+});
+
+test('the replay walks a repo\'s commits since a date: added lines and messages, per kind, with samples', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-ends-'));
+  try {
+    const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe', encoding: 'utf8' });
+    g('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(dir, 'a.mjs'), 'try { f(); } catch {}\n');
+    g('add', 'a.mjs'); g('commit', '-q', '-m', 'a: first\n\nThe review is not yet run.');
+    fs.writeFileSync(path.join(dir, 'a.mjs'), 'try { f(); } catch {}\ntry { g(); } catch { /* gone */ }\n');
+    fs.mkdirSync(path.join(dir, 'bin'));
+    fs.writeFileSync(path.join(dir, 'bin', 'go'), 'git fetch || true\n');
+    g('add', 'a.mjs', 'bin/go'); g('commit', '-q', '-m', 'a: second\n\nOpen: the land, for now (waits on the lock).');
+    const r = replay(dir, { since: '2000-01-01', ref: 'main', ctx });
+    assert.equal(r.commits, 2);
+    const c = counts(r.hits);
+    assert.deepEqual(Object.keys(c), KINDS);
+    assert.equal(c['empty-catch'], 1, 'the second commit adds only the house form');
+    assert.equal(c['or-true'], 1);
+    assert.equal(c.deferral, 1, 'the second message says it under Open:');
+    assert.ok(r.hits.every((h) => /^[0-9a-f]{8}$/.test(h.commit)));
+    assert.equal(samples(r.hits, 1)['empty-catch'].length, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
