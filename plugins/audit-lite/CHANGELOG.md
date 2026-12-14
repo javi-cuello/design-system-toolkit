@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.102] - 2026-12-14
+### Fixed
+- Its screens stage reads a binding's keys in one order and settles its reset set from every lister up.
+
 ## [0.25.101] - 2026-12-14
 ### Fixed
 - Its screens stage stops at the screen it runs out of time on, and says so, instead of failing it.

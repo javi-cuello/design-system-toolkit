@@ -178,7 +178,9 @@ function readValue(x, f) {
   return JSON.parse(JSON.stringify(v));
 }
 // a listed field's value as compared: rounded (OVERRIDES.rounded), or undefined where it cannot be read
-const read = (n, f) => { try { return OVERRIDES.rounded(readValue(n, f)); } catch (e) { return undefined; } };
+// (a binding's keys in one order, whatever order Figma returns them in: two reads compare as text)
+const sortedKeys = (v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
+const read = (n, f) => { try { const v = OVERRIDES.rounded(readValue(n, f)); return f === "boundVariables" ? sortedKeys(v) : v; } catch (e) { return undefined; } };
 // a field set back: a binding with setBoundVariable, a text field after the layer's fonts and the value's own, a style
 // or prototype links with their async setters, a size by resize, plugin data key by key
 async function setValue(x, f, v) {
@@ -204,7 +206,7 @@ async function setValue(x, f, v) {
   // (each collection's mode set or cleared through the setters Figma documents for it, never by assigning the map)
   if (f === "explicitVariableModes") {
     const want = v || {};
-    for (const c of Object.keys(x.explicitVariableModes || {})) if (!(c in want)) { const col = await figma.variables.getVariableCollectionByIdAsync(c); if (col) x.clearExplicitVariableModeForCollection(col); }
+    for (const c of Object.keys(x.explicitVariableModes || {})) if (!(c in want)) { const col = await figma.variables.getVariableCollectionByIdAsync(c); if (!col) throw new Error("the variable collection " + c + " is not in the file"); x.clearExplicitVariableModeForCollection(col); }
     for (const [c, m] of Object.entries(want)) if ((x.explicitVariableModes || {})[c] !== m) { const col = await figma.variables.getVariableCollectionByIdAsync(c); if (!col) throw new Error("the variable collection " + c + " is not in the file"); x.setExplicitVariableModeForCollection(col, m); }
     return;
   }
@@ -473,17 +475,18 @@ async function judgeScreen(screen, opts) {
     // (figma-fact:remove-overrides-nested), never by its layer's outermost owner: a Button in the set inside a Card left
     // out of it, for slot content, is reset alone, and what the Button lists is judged by that reset; up to a slot)
     const rOwner = (n) => { for (let x = n; x; x = up(x)) { if (x !== n && x.type === "SLOT") return null; if (x.type === "INSTANCE" && R.has(x.id)) return x; } return null; };
+    // (a template's listing is cleared by the reset of the instance in the set that holds the layer, never the template's)
+    const lister = (o, node) => (templates.has(o.id) ? rOwner(node) : rOwner(o));
     const A = await judged((w) => w.placed);
     let B = R.size ? await judged((w) => R.has(w.id)) : null;
     for (let round = 0; B; round++) {
-      // (each B rebuilt is compared again; a set that never settles leaves the screen unjudged, said)
-      if (round === 4) throw new Error("the reset set did not settle in four rounds: the screen is not judged");
+      // (each B rebuilt is compared again; a set that has not settled after four rebuilds leaves the screen unjudged, said)
       const off = new Set();
       for (const o of all) {
         let ovs = []; try { ovs = o.overrides || []; } catch (e) { ovs = []; }
         for (const ov of ovs) {
           const node = ov.id === o.id ? o : sMap.get(ov.id); if (!node) continue;
-          const ownerNode = OVERRIDES.ownerOf(node, up, (x) => templates.has(x.id)), inR = rOwner(o), owner = inR ? inR.id : null; if (!ownerNode || !owner) continue;
+          const ownerNode = OVERRIDES.ownerOf(node, up, (x) => templates.has(x.id)), inR = lister(o, node), owner = inR ? inR.id : null; if (!ownerNode || !owner) continue;
           const p = S.path.get(node.id) || [], ta = A.C.at(p), tb = B.C.at(p); if (!ta || !tb) continue;
           let refs = null; try { refs = node.componentPropertyReferences || null; } catch (e) { refs = null; }
           for (const f of ov.overriddenFields || []) {
@@ -491,17 +494,19 @@ async function judgeScreen(screen, opts) {
             if (f === "mainComponent" || f === "componentProperties" || f === "boundVariables" || OVERRIDES.classOf(f, ownerNode === node, refs) !== "judged") continue;
             if (droppedAt(A, p, f) || droppedAt(B, p, f)) continue;
             const va = read(ta, f), vb = read(tb, f);
-            if (va !== undefined && vb !== undefined && JSON.stringify(va) !== JSON.stringify(vb)) { off.add(owner); break; }
+            if (va !== undefined && vb !== undefined && JSON.stringify(va) !== JSON.stringify(vb)) { for (let x = inR; x; x = up(x)) { if (x !== inR && x.type === "SLOT") break; if (x.type === "INSTANCE" && R.has(x.id)) off.add(x.id); } break; }
           }
         }
       }
       if (!off.size) break;
+      // (every instance in the set from the lister up: any of them resets the lister's list)
+      if (round === 4) throw new Error("the reset set did not settle in four rebuilds: the screen is not judged");
       for (const id of off) R.delete(id);
       B = R.size ? await judged((w) => R.has(w.id)) : null;
     }
     // (a listing's judge, by the instance whose list holds it: clone B where that one or one above it is in the reset
     // set, else clone A)
-    const judgeOf = (n) => (n && rOwner(n) && B ? B : A || B);
+    const judgeOf = (n, node) => (n && lister(n, node || n) && B ? B : A || B);
     // (first, each nested instance's component: none lists it; after the reset, with the props set back, another one is
     // a swap by hand, read all in one await. What the screen lists under such a swap has no twin to judge it by: the
     // swap is the change, and reverting it replaces all beneath, so those fields are `underSwap`, never unread)
@@ -522,7 +527,7 @@ async function judgeScreen(screen, opts) {
       for (const ov of ovs) {
         const node = ov.id === o.id ? o : sMap.get(ov.id);
         if (!node) continue;
-        const p = S.path.get(node.id) || pathOf(screen, node), J = judgeOf(o);
+        const p = S.path.get(node.id) || pathOf(screen, node), J = judgeOf(o, node);
         const twin = J.C.at(p);
         for (const f of ov.overriddenFields || []) {
           const key = node.id + "|" + f;
@@ -569,7 +574,8 @@ async function planOf(screen, verdicts) {
     // (a binding whose moved keys are mixed: each key the screen may set kept as the screen has it, the rest the clone's)
     let expectedB;
     if (field === "boundVariables" && cls === "judged" && owner && v.now && v.truth && typeof v.now === "object" && typeof v.truth === "object") {
-      const keys = [...new Set([...Object.keys(v.now), ...Object.keys(v.truth)])], mix = {};
+      // (keys in the one order every read of a binding gives)
+      const keys = [...new Set([...Object.keys(v.truth), ...Object.keys(v.now)])].sort(), mix = {};
       for (const k of keys) { const src = OVERRIDES.classOf(k, owner === node, refs) === "own" ? v.now : v.truth; if (src[k] !== undefined) mix[k] = src[k]; }
       if (JSON.stringify(mix) !== JSON.stringify(v.truth)) expectedB = mix;
     }

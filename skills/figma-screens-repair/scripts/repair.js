@@ -58,9 +58,11 @@ function snapshotEntry(x, e, plan, fields) {
   try {
     if (e.field === "boundVariables") {
       // (and every key the clone's reset binds, so a key the screen unbound, its own, is held unbound after a reset)
-      const keys = new Set([...Object.keys(x.boundVariables || {}), ...Object.keys((e.expected && typeof e.expected === "object" && e.expected) || {}), ...(e.truthKeys || [])]);
-      // (a key Figma's setBoundVariable refuses on this node is never set: the read back holds the whole binding)
-      for (const k of keys) if (!PAINT_BINDINGS.includes(k)) { if (NEVER_BOUND.includes(k)) return { why: x.name + "'s " + k + " binding cannot be set back" }; if (OVERRIDES.bindableOn(x, k)) take(x, BOUND + k, of); }
+      const mine = new Set([...Object.keys(x.boundVariables || {}), ...Object.keys((e.expected && typeof e.expected === "object" && e.expected) || {})]);
+      const keys = new Set([...mine, ...(e.truthKeys || [])]);
+      // (a key Figma's setBoundVariable refuses on this node is never set: the read back holds the whole binding; one only
+      // the clone binds, refused, is no key the screen set)
+      for (const k of keys) if (!PAINT_BINDINGS.includes(k)) { if (NEVER_BOUND.includes(k) && !mine.has(k)) continue; if (NEVER_BOUND.includes(k)) return { why: x.name + "'s " + k + " binding cannot be set back" }; if (OVERRIDES.bindableOn(x, k)) take(x, BOUND + k, of); }
       return null;
     }
     // (a field no setter takes, a text's openTypeFeatures, whose value the write leaves as it is: nothing to set back,
@@ -294,7 +296,7 @@ async function repairScreen(screen, opts) {
     const moved = (() => {
       // (a change made after the dry run, listed anywhere it was not: the judgement never saw it, and a reset would take
       // it away unread)
-      for (const k of listedOn(inst.all).keys()) { const f = k.slice(k.lastIndexOf("|") + 1); if (f !== "componentProperties" && f !== "mainComponent" && !map.has(k)) { const x = live.get(k.slice(0, k.lastIndexOf("|"))); return ((x && x.name) || k) + " " + f + " newly listed"; } }
+      for (const k of listedOn(inst.all).keys()) { const f = k.slice(k.lastIndexOf("|") + 1); if (f !== "componentProperties" && f !== "mainComponent" && !map.has(k)) { const x = live.get(k.slice(0, k.lastIndexOf("|"))); if (x) return (x.name || k) + " " + f + " newly listed"; } }
       for (const [key, v] of map) {
         const cut = key.lastIndexOf("|"), id = key.slice(0, cut), f = key.slice(cut + 1), x = live.get(id);
         if (!x) return id + " is gone";
@@ -313,7 +315,7 @@ async function repairScreen(screen, opts) {
   }
   const { verdicts, dropped } = judgement;
   const plan = await W.planOf(screen, verdicts), hash = hashOf(plan);
-  const { byId, path: paths } = (await W.instancesOf(screen)).tree;
+  const inst = await W.instancesOf(screen), { byId, path: paths } = inst.tree, templates = inst.templates || new Set();
   const pathOf = (id) => paths.get(id) || [];
   // (a slot is a layer: its own listed fields are judged as any layer's, and set alone when real, since its owner
   // holds the content. An instance the screen put in a slot is a placed component like any other, judged, reset or set
@@ -331,9 +333,15 @@ async function repairScreen(screen, opts) {
   // screen's slot content and leaving its slots as they are. The other placed instances are never reset: what they own
   // is set alone, what they list stays)
   const R = new Set(judgement.reset || []);
-  const outside = (e) => !!e.owner && !R.has(e.owner);
   // (a field stays listed where an instance never reset lists it: each removeOverrides clears only its own list)
   const listers = listedOn(plan.all);
+  // (a change the write's reset reaches: an instance in the set at or above one that lists it, or, for a listing held
+  // above the layer (a template's), one in the set between that lister and the layer; anything else is set alone)
+  const pre = (a, b) => a.length <= b.length && a.every((k, i) => b[i] === k);
+  const Rp = [...R].map(pathOf);
+  // (a change no list holds, a swap by hand, is reached by its owner's reset, as before)
+  const reached = (e) => { const ls = listers.get(e.id + "|" + e.field) || []; if (!ls.length) return R.has(e.owner); return ls.some((L) => { const lp = pathOf(L), ep = pathOf(e.id); return R.has(L) || Rp.some((rp) => pre(rp, lp) || (templates.has(L) && pre(lp, rp) && pre(rp, ep))); }); };
+  const outside = (e) => !!e.owner && !reached(e);
   const listedOutside = (e) => (listers.get(e.id + "|" + e.field) || []).some((id) => !R.has(id));
   const holders = new Set(want.filter((w) => w.placed && !R.has(w.id)).map((w) => w.id));
   const judged = plan.entries.filter((e) => e.cls === "judged" && e.field !== "componentProperties");

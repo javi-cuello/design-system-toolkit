@@ -64,7 +64,8 @@ async function main(argv) {
   const token = V.tokenFor(null, null); if (!token) throw new Error('no Figma token: set one with bin/set-key');
   const get = async (p) => { const r = await limited(() => fetch('https://api.figma.com/v1' + p, { headers: { 'X-Figma-Token': token } }), { what: p.split('?')[0] }); if (!r.ok) throw new Error(`Figma answered ${r.status} for ${p.split('?')[0]}`); return r.json(); };
   // (every version, newest first, page by page: autosaves soon push the one saved before a write past the first page)
-  if (list) { for (let p = `/files/${file}/versions?page_size=50`; p;) { const v = await get(p); for (const x of v.versions) console.log(JSON.stringify({ id: x.id, at: x.created_at, title: x.label || null })); const next = v.pagination && v.pagination.next_page; p = next ? next.replace('https://api.figma.com/v1', '') : null; } return; }
+  // (a page that brings no version not yet seen ends it)
+  if (list) { const seen = new Set(); for (let p = `/files/${file}/versions?page_size=50`; p;) { const v = await get(p); const fresh = v.versions.filter((x) => !seen.has(x.id)); if (!fresh.length) break; for (const x of fresh) { seen.add(x.id); console.log(JSON.stringify({ id: x.id, at: x.created_at, title: x.label || null })); } const next = v.pagination && v.pagination.next_page; p = next ? next.replace('https://api.figma.com/v1', '') : null; } return; }
   const ids = encodeURIComponent(screens.join(','));
   const [was, now] = await Promise.all([get(`/files/${file}/nodes?ids=${ids}&version=${version}`), get(`/files/${file}/nodes?ids=${ids}`)]);
   for (const id of screens) {

@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.13.11 (2026-12-14): a change set alone only where no reset in the set reaches its listing; a guard refusal only for a layer it can read; a clone-only refused binding key passed over.
 - 1.13.10 (2026-12-14): a binding half the screen's own reverted key by key; every key the reset binds snapshotted; variable modes set through their setters.
 - 1.13.9 (2026-12-14): each listing judged by the reset of the instance that lists it; a place held for any absolute layer listed; a slot gone is a difference; the dead carry path removed; the write step names screens-diff.
 - 1.13.8 (2026-12-14): a write given the dry run's judgement leaves a screen where a change is listed that the dry run never saw; --go audits after with a fresh state; screens-diff compares component ids and lists every version.
