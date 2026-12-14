@@ -1,5 +1,6 @@
 # Changelog — design-system-research
 
+- 3.16.0 (2026-12-14): Step 3 reads a domain pattern's leading products (help, release notes, developer docs) as primary sources beside the design systems; system-sources.md gains *Domain products*.
 - 3.15.2 (2026-12-02): where the host has no research feature, deep mode runs after the light answer, or asks once (review of 3.15.1).
 - 3.15.1 (2026-12-02): deep mode offers the chat app's research feature (such as Claude's Research or ChatGPT's Deep Research), and the humanizer's scan runs from any skills folder (skill-standard §A clause L).
 - 3.15.0 (2026-11-26): deep-mode-voice.md names the chapter essay as a third rejected shape, and correcting toward the register never overshoots into another (moved from memory).

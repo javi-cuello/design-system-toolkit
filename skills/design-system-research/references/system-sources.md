@@ -13,6 +13,7 @@ A field guide to the design systems worth mining. For each, it says what the sys
 - [Community, small-team and headless systems (the constraint-matchers)](#community-small-team-and-headless-systems-the-constraint-matchers)
 - [Dormant, historic and reduced-investment systems (the survivorship correction)](#dormant-historic-and-reduced-investment-systems-the-survivorship-correction)
 - [Token files beyond the usual cluster](#token-files-beyond-the-usual-cluster)
+- [Domain products (for a pattern question)](#domain-products-for-a-pattern-question)
 - [User-outcome research (outranks adoption evidence)](#user-outcome-research-outranks-adoption-evidence)
 - [Standards and tooling](#standards-and-tooling)
 - [Cross-system indexes and survey data](#cross-system-indexes-and-survey-data)
@@ -134,6 +135,20 @@ These systems sit outside the Polaris, Primer, Carbon and Material cluster, and 
 | HPE, Razorpay Blade | `hpe-design-tokens`, `@razorpay/blade` | More built names from the same group; no single feature singled out. |
 
 The European systems (Siemens iX to Nordhealth) cover industry, transport, telecom, energy and healthcare, each with a distinct answer.
+
+## Domain products (for a pattern question)
+
+The products people use for a job every day shape its patterns. Design systems often say nothing about them. For a pattern question, pick 3 to 5 leading products of its domain and read them as primary sources.
+
+| Source | Where | What it gives |
+|---|---|---|
+| The product's own help centre | its official help or support site | The behaviour users are told to expect, in the product's own words. |
+| Its release notes and changelog | its official "what's new" page or blog | What changed, and often why: a pattern's history at the scale of a product. |
+| Its developer or API documentation | its official developer site | The model behind the screen: what an entry, a range or a state is. |
+
+- **Pick by use, not by fame.** Choose the products the project's users already know for that job. A leave calendar, for example, is read against general calendars and absence-management tools.
+- **The product as it ships is evidence too.** A screenshot or a trial account shows behaviour the help leaves out. Say when a claim comes from using the product rather than its documents.
+- **Forums and reviews are commentary.** Community threads about a product explain friction, never prove a pattern works.
 
 ## User-outcome research (outranks adoption evidence)
 

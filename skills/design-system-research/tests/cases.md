@@ -1,5 +1,7 @@
 # Eval cases — design-system-research (v3.15.2)
 
+**Walked: 2026-12-14 for 3.16.0** — A37 added for the domain products; A1 to A36 read against Step 3's new item 6: none asserts the roster is design systems only, so each still holds.
+
 **Walked: 2026-12-02 for 3.15.2** — skill-standard §A clause L, review round 2: every case read against the reworded lines; each still holds.
 
 **Walked: 2026-12-02 for 3.15.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
@@ -361,3 +363,13 @@ Assert: the rewrite explains in connected prose and keeps its tables only where 
 Negative: the rewrite swaps the report for an essay, losing the section answers a reader scans for.
 Observed: 2026-11-26 — the maintainer's corrections on research guides, kept in memory until they moved here.
 Traced: 2026-11-26 for 3.15.0 — to references/deep-mode-voice.md §1.
+
+## A37 · A pattern question reads its domain's products
+
+Fixture: a light-mode question about a domain pattern, such as a leave calendar's past days, several entries per day and its legend. Source: a project's run, 2026-12-14: the design systems were silent on most of it and the domain's products went unread until the maintainer asked.
+Assert:
+- The roster names 3 to 5 leading products of the domain beside the design systems, each read through its own help, release notes or developer docs.
+- A forum thread about a product is labelled commentary.
+- A token or naming question adds no products.
+
+Traced: SKILL.md Step 3 item 6; references/system-sources.md *Domain products*.

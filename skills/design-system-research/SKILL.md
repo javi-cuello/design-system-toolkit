@@ -19,7 +19,7 @@ description: |
 
 # Design Systems Research
 
-**Version 3.15.2** — history in CHANGELOG.md.
+**Version 3.16.0** — history in CHANGELOG.md.
 
 This skill researches how real design systems handle a topic, from what they actually ship, and turns that into practical guidance. The best evidence is in the shipping systems: their docs, token repos, migration guides and public arguments in issues, PRs and RFC threads. A blog post tells you what one person believes. A v10 to v11 migration guide tells you what a team with millions of users learned the hard way. Use it whenever someone asks how design systems do something, wants approaches compared, or asks for research or best practice on a design system topic.
 
@@ -108,6 +108,7 @@ Rank evidence in this order, and keep the ranking visible in the output:
    - one system from outside that cluster, such as Ant Design or TDesign. CJK type, other weight and italic conventions and other density norms break shared Western assumptions.
    - one small-team, community or headless system. Their constraints look more like most readers' than Google's do.
 5. **Remember survivorship.** The roster records patterns that survived at well-funded organisations. Hunt deprecated features, abandoned systems and rejected RFCs as negative evidence, on equal terms.
+6. **For a pattern, read its domain's products too.** Design systems are often silent on one, such as a calendar's past days. Add 3 to 5 leading products of that domain as primary sources, read through their own help, documentation and changelogs. A forum thread about a product is commentary. A token or naming question needs no products. See *Domain products* in system-sources.md.
 
 ## Step 4 — Mine for the five kinds of gold
 
