@@ -66,6 +66,18 @@ export const LEGS = ['self', 'second', 'browser'];
 /* The browser read's own code: from-code.mjs's closure (parity, shared/cdp and what they import) and the house settings, but
    not eval.mjs, which READER holds for the self legs. A browser reading is read only where this moved. */
 export const BROWSER_READER = { entries: ['from-code.mjs'], skip: [...READER.skip, 'eval.mjs'], also: READER.also };
+/* What can move this gate's verdict, by path: the self legs' code (READER, BROWSER_READER within it), the gate's own
+   (this file's closure: the runner, offline-figma's helpers, eval.mjs's worseRows) and the head copy's re-derive
+   (check-specs.cjs --against, write.cjs), with the house settings. A change that touches none of these files moves no
+   reading, so land.mjs blames a red s_reading_gate only on a branch that touches one (`--reads`), never on its folder's
+   neighbours, and never halves a batch for a culprit outside tools/component-contract/ (report cc0e6ef0). */
+export const GATE = { entries: ['reading-gate.mjs', 'eval.mjs', 'from-code.mjs', '../snapshot/check-specs.cjs', 'write.cjs'], skip: [], also: READER.also };
+/* GATE's files at each rev, as paths from the repo's top, the union sorted; null where a rev holds no gate. */
+export function readsAt(repo, revs) {
+  const all = new Set();
+  for (const rev of revs) { const k = closureAt(repo, rev, GATE); if (!k) return null; for (const f of Object.keys(k)) all.add(f); }
+  return [...all].sort();
+}
 // (the legs said as a sentence: self and second, self, second and browser)
 const said = (legs) => (legs.length > 1 ? `${legs.slice(0, -1).join(', ')} and ${legs[legs.length - 1]}` : legs[0]);
 // (a leg's counts, its base and each derived one: `self`, `self left`, `self predicted`, `self strict`)
@@ -492,7 +504,9 @@ export function staleAccepted({ say = console.log } = {}) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
-  if (!['--check-registered', '--stale-registered'].includes(process.argv[2]) || process.argv.length > 3) { console.error('usage: reading-gate.mjs --check-registered | --stale-registered'); process.exit(2); }
+  // (--reads <rev>…: GATE's files at those revs, one a line, for land.mjs's blame; 1 where a rev holds no gate)
+  if (process.argv[2] === '--reads' && process.argv.length > 3) { const r = readsAt(TOOLKIT, process.argv.slice(3)); if (!r) process.exit(1); console.log(r.join('\n')); process.exit(0); }
+  if (!['--check-registered', '--stale-registered'].includes(process.argv[2]) || process.argv.length > 3) { console.error('usage: reading-gate.mjs --check-registered | --stale-registered | --reads <rev>…'); process.exit(2); }
   if (process.argv[2] === '--stale-registered') { staleAccepted(); process.exit(0); }
   process.exit(await checkRegistered());
 }

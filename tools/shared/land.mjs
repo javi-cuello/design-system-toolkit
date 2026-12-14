@@ -240,7 +240,20 @@ export function covers(stepLine, file, { itself = true, homes = {} } = {}) {
   }
   if (fn === 's_skills_install' || fn === 's_every_skill') return SKILLS.test(file);
   if (fn === 's_editor' || fn === 's_editor_sample') return file.startsWith('tools/contract-editor/');
+  // (a step that says the files it reads, by path: s_reading_gate's, readsOf)
+  if (homes[fn] instanceof Set) return homes[fn].has(file);
   return (homes[fn] || []).some((h) => file.startsWith(h));
+}
+/* The files the reading gate reads, at the base and at the batch's head, from the tree being checked
+   (reading-gate.mjs --reads: the reader's code, the gate's own and the re-derive's), as a Set; null where that tree's
+   gate cannot say (an older one), and its folder blames as before. A branch that touches none of them moves no reading,
+   so it is never a suspect for a red s_reading_gate (report cc0e6ef0: a culprit in tools/parity/ was "accounted for by
+   no one branch", and the batch halved, each half read again, about 1.5 h). */
+function readsOf(dir, base) {
+  const gate = path.join(dir, 'tools', 'component-contract', 'reading-gate.mjs');
+  if (!fs.existsSync(gate)) return null;
+  const r = spawnSync(process.execPath, [gate, '--reads', base, 'HEAD'], { cwd: dir, encoding: 'utf8', timeout: 120000 });
+  return r.status === 0 ? new Set(r.stdout.split('\n').filter(Boolean)) : null;
 }
 /* The branches to suspect for these failed steps: null when some step covers no branch's files (unexplained: halve). */
 export function blame(failed, applied, homes = {}) {
@@ -351,6 +364,10 @@ async function step(main, me, state) {
   // only a step no branch in the batch touches can be a flake: one a branch touches (its new test, now timing-bound)
   // stays red and goes to blame, however it runs alone
   let homes = {}; try { homes = stepHomes(fs.readFileSync(path.join(dir, 'bin', 'check'), 'utf8')); } catch { /* none: suites and the named steps only */ }
+  if (failed.some((l) => l.split('\t')[0] === 's_reading_gate')) {
+    const reads = readsOf(dir, base);
+    if (reads) homes.s_reading_gate = reads; else say('the reading gate could not say which files it reads (reading-gate.mjs --reads): its red is blamed by its folder');
+  }
   const reach = (l) => blame([l], applied, homes) !== null;
   const recorded = failed.length === count;
   if (code !== 0 && failed.length && recorded && !failed.some(reach)) {

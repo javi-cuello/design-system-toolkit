@@ -33,7 +33,12 @@ fs.mkdirSync(path.join(main, 'bin'));
 // --list prints the file at ${tmp}/list; --step <fn> <arg> is counted apart, and red when a tracked file says
 // STEPRED=<fn>:<arg>; a red full run records each STEP=<fn>:<arg> a tracked file names where land asks
 // (TOOLKIT_CHECK_RERUN_FILE), its summary counting them
-fs.writeFileSync(path.join(main, 'bin', 'check'), `#!/bin/sh\ncd "$(dirname "$0")/.."\ncase "$1" in --list) cat "${tmp}/list" 2>/dev/null; exit 0;; --step) shift; printf '%s\\n' "$*" >> "${count}.step"; if git grep -q "STEPRED=$1:$2" -- ':!bin'; then echo "  $2 FAIL"; exit 1; fi; exit 0;; esac\ncase " $* " in *" --quick "*) echo quick >> "${count}.quick"; if git grep -q QUICKBAD -- ':!bin'; then echo "every README and skill reads plainly   FAIL (0s)"; echo "  t.md: too long"; echo "== 1 FAILED (detail above each):"; echo "  - every README and skill reads plainly"; exit 1; fi; echo "green (quick)"; exit 0;; esac\necho "run $(sed 's/.*"at":\\([0-9]*\\).*/\\1/' "$TOOLKIT_LOCK_DIR/toolkit-measure.holder.json" 2>/dev/null)" >> "${count}"\nif [ -n "$LAND_MOVE" ] && [ -f "$LAND_MOVE" ]; then rm "$LAND_MOVE"; echo moved > moved.txt; git add moved.txt; git commit -qm moved; fi\nif [ -n "$LAND_KILL" ] && [ -f "$LAND_KILL" ]; then rm "$LAND_KILL"; pkill -f "$TOOLKIT_LOCK_DIR/toolkit-measure.flock"; sleep 0.3; fi\nif git grep -q BAD -- ':!bin'; then N=0; for s in $(git grep -h -o 'STEP=[^ ]*' -- ':!bin' | sort -u); do N=$((N+1)); [ -n "$TOOLKIT_CHECK_RERUN_FILE" ] && printf '%s\\n' "\${s#STEP=}" | tr ':' '\\t' >> "$TOOLKIT_CHECK_RERUN_FILE"; done; [ $N -eq 0 ] && N=1; git grep -q EXTRA -- ':!bin' && N=$((N+1)); echo "== $N FAILED (BAD)"; exit 1; fi\necho "green"\n`, { mode: 0o755 });
+// a stand-in reading gate: where the tree holds tools/component-contract/reading-gate.mjs, a full run whose reader
+// files (READS) differ from origin/main's counts a reading in ${count}.read, and each reader state not seen before (the
+// counts' cache: a state read once, as a base or a change, is free after) in ${count}.cold; s_reading_gate's function is
+// declared so land.mjs reads its home from the check, as it does the real one's
+const READS = 'tools/component-contract/reader.mjs tools/parity/hosts.mjs';
+fs.writeFileSync(path.join(main, 'bin', 'check'), `#!/bin/sh\ncd "$(dirname "$0")/.."\ns_reading_gate() {\n    node tools/component-contract/reading-gate.mjs --check-registered\n}\ncase "$1" in --list) cat "${tmp}/list" 2>/dev/null; exit 0;; --step) shift; printf '%s\\n' "$*" >> "${count}.step"; if git grep -q "STEPRED=$1:$2" -- ':!bin'; then echo "  $2 FAIL"; exit 1; fi; exit 0;; esac\ncase " $* " in *" --quick "*) echo quick >> "${count}.quick"; if git grep -q QUICKBAD -- ':!bin'; then echo "every README and skill reads plainly   FAIL (0s)"; echo "  t.md: too long"; echo "== 1 FAILED (detail above each):"; echo "  - every README and skill reads plainly"; exit 1; fi; echo "green (quick)"; exit 0;; esac\necho "run $(sed 's/.*"at":\\([0-9]*\\).*/\\1/' "$TOOLKIT_LOCK_DIR/toolkit-measure.holder.json" 2>/dev/null)" >> "${count}"\nif [ -n "$LAND_MOVE" ] && [ -f "$LAND_MOVE" ]; then rm "$LAND_MOVE"; echo moved > moved.txt; git add moved.txt; git commit -qm moved; fi\nif [ -n "$LAND_KILL" ] && [ -f "$LAND_KILL" ]; then rm "$LAND_KILL"; pkill -f "$TOOLKIT_LOCK_DIR/toolkit-measure.flock"; sleep 0.3; fi\nif [ -f tools/component-contract/reading-gate.mjs ]; then S=$(git ls-tree HEAD ${READS} | git hash-object --stdin); B=$(git ls-tree origin/main ${READS} | git hash-object --stdin); if [ "$S" != "$B" ]; then echo read >> "${count}.read"; for X in "$B" "$S"; do grep -qx "$X" "${count}.seen" 2>/dev/null || { echo "$X" >> "${count}.seen"; echo "$X" >> "${count}.cold"; }; done; fi; fi\nif git grep -q BAD -- ':!bin'; then N=0; for s in $(git grep -h -o 'STEP=[^ ]*' -- ':!bin' | sort -u); do N=$((N+1)); [ -n "$TOOLKIT_CHECK_RERUN_FILE" ] && printf '%s\\n' "\${s#STEP=}" | tr ':' '\\t' >> "$TOOLKIT_CHECK_RERUN_FILE"; done; [ $N -eq 0 ] && N=1; git grep -q EXTRA -- ':!bin' && N=$((N+1)); echo "== $N FAILED (BAD)"; exit 1; fi\necho "green"\n`, { mode: 0o755 });
 fs.writeFileSync(path.join(main, '.gitignore'), '.claude/\n');
 for (const f of ['a', 'b', 'c', 'd', 'e']) fs.writeFileSync(path.join(main, `${f}.txt`), `${f}\n`);
 git(main, 'add', '.'); git(main, 'commit', '-qm', 'base'); git(main, 'push', '-q', 'origin', 'main');
@@ -518,6 +523,43 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(queued(main).length, 0, 'the queue is empty');
   // a step a branch in the batch touches is never taken for a flake: not run again, blamed
   assert.doesNotMatch(fs.existsSync(`${count}.step`) ? fs.readFileSync(`${count}.step`, 'utf8') : '', /test-dependabot/); }
+
+// (rg) a batch red at the reading gate suspects only the branches that touch what the gate reads (reading-gate.mjs
+// --reads: its reader's, its own and the re-derive's code), never a folder's neighbours, and never halves for a
+// culprit outside tools/component-contract/ (report cc0e6ef0: "red on s_reading_gate, which no one branch accounts
+// for", halved, each half read again). Four branches, one culprit: rg1 a README beside the reader, rg2 the reader
+// (innocent), rg3 tools/parity/hosts.mjs (the culprit, red), rg4 a file of its own. Before: 6 full checks, 3 cold
+// readings; now 4 checks, the red batch's own reading and one more.
+{ fs.mkdirSync(path.join(main, 'tools', 'component-contract'), { recursive: true });
+  fs.writeFileSync(path.join(main, 'tools', 'component-contract', 'reading-gate.mjs'), `if (process.argv[2] === '--reads') console.log(${JSON.stringify(READS.split(' ').join('\n'))});\n`);
+  fs.writeFileSync(path.join(main, 'tools', 'component-contract', 'reader.mjs'), 'reader\n');
+  git(main, 'add', 'tools'); git(main, 'commit', '-qm', 'the stand-in reading gate'); git(main, 'push', '-q', 'origin', 'HEAD:main');
+  fs.writeFileSync(`${count}.seen`, `${execFileSync('sh', ['-c', `git ls-tree HEAD ${READS} | git hash-object --stdin`], { cwd: main, encoding: 'utf8' }).trim()}\n`);
+  const lines = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).length : 0);
+  const dirs = ['rg1', 'rg2', 'rg3', 'rg4'].map((x) => wt(x));
+  const put = (d, f, text) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), text); git(d, 'add', '.'); git(d, 'commit', '-qm', path.basename(d)); };
+  put(dirs[0], 'tools/component-contract/README.md', 'rg1\n');
+  put(dirs[1], 'tools/component-contract/reader.mjs', 'reader, rg2\n');
+  put(dirs[2], 'tools/parity/hosts.mjs', 'BAD STEP=s_reading_gate STEPRED=s_reading_gate:\n');
+  put(dirs[3], 'rg4.txt', 'rg4\n');
+  const t0 = Date.now(), n0 = runs(), r0 = lines(`${count}.read`), c0 = lines(`${count}.cold`);
+  dirs.slice(1).forEach((d, i) => fs.writeFileSync(path.join(main, '.git', 'land-queue', `worktree-rg${i + 2}`), JSON.stringify({ branch: `worktree-rg${i + 2}`, sha: git(d, 'rev-parse', 'HEAD'), at: t0 + i + 1 })));
+  r = await quiet(() => land(dirs[0]));
+  const r3 = await quiet(() => land(dirs[2]));
+  const checks = runs() - n0, read = lines(`${count}.read`) - r0, cold = lines(`${count}.cold`) - c0;
+  console.log(`test-land: reading gate, a batch of 4 with one culprit: ${checks} full checks, ${read} readings, ${cold} cold`);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /the batch of 4 is red on s_reading_gate, which only worktree-rg2, worktree-rg3 touch: each alone, the other 2 together/, r.out);
+  assert.doesNotMatch(r.out, /halves/, r.out);
+  for (const f of ['tools/component-contract/README.md', 'tools/component-contract/reader.mjs', 'rg4.txt']) assert.ok(remoteHas(f), `${f} landed`);
+  assert.equal(r3.code, 1, r3.out); assert.match(r.out + r3.out, /worktree-rg3 is red on main/, r3.out);
+  assert.deepEqual({ checks, read, cold }, { checks: 4, read: 3, cold: 2 }, r.out);
+  assert.equal(queued(main).length, 0, 'the queue is empty');
+  // with no --reads to ask (an older tree), the step's folder blames as before: never a lost red
+  const { covers } = await import('./land.mjs');
+  assert.ok(covers('s_reading_gate', 'tools/parity/hosts.mjs', { homes: { s_reading_gate: new Set(READS.split(' ')) } }));
+  assert.ok(!covers('s_reading_gate', 'tools/component-contract/README.md', { homes: { s_reading_gate: new Set(READS.split(' ')) } }), 'a file beside the reader that it does not read');
+  assert.ok(covers('s_reading_gate', 'bin/check', { homes: { s_reading_gate: new Set() } }), 'the check itself covers every step'); }
 
 // (x) a .split group follows its branch to the commit it is queued at now, and a branch queued since the split rides
 // with an open first group: both land in one check (2026-12-03: a branch queued again with its fix sat in no group)
