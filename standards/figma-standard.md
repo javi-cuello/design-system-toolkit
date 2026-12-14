@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.37.2** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.38.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -527,3 +527,13 @@ Cite a rule as `figma-standard rule N`.
    *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — whenever a semantic token is added or renamed: whether its words come from the house's lists or the project's is read in the session.
 
 17. *Retired 2026-11-19: moved to figma-components-audit as its tracked metric (its SKILL.md section "Reporting: the fix queue"), since only that skill reports it.*
+
+## Reaching Figma
+
+63. **A tool reaches Figma by the route its one owner chooses, never one of its own.** Every tool and skill asks `tools/shared/figma-route.mjs` how a job gets to Figma: the REST API for what a file has saved, the Desktop Bridge alone for what only the running app can answer (a publish state, change events), and the bridge with Figma's cloud as its backup to read live, write, import and draw. A tool never reads the route setting itself. The choice is said in one line, and a refusal says why.
+
+    *Why:* each tool picking its own route meant the bridge was reopened by hand many times a day for jobs another route could do, and a drawing's freshness was judged by whichever route the reader happened to set.
+
+    *Evidence:* 2026-12-11: every tool touching Figma chose its own route; only the draws had a rule (to-figma's chooseRoute). 2026-12-14: the rule moved to its own module, with a grep of the callers that still read the setting themselves.
+
+   *Checked:* `tools/shared/test-figma-route.mjs` "reading what is saved goes by REST, with no probe"; `tools/toolkit-check/test-route-callers.mjs` "a read outside the owner is the one hit".
