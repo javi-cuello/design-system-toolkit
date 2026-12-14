@@ -7,7 +7,10 @@
 HERE=$(cd "$(dirname "$0")" && pwd)
 NAMED=$(sh "$HERE/messages-named.sh" "$@") || { echo "the commit messages could not be read for project names" >&2; exit 2; }
 UNREAD=$(node "$HERE/trailers-unread.mjs" "$@") || { echo "the commit messages could not be read for their trailers" >&2; exit 2; }
-[ -z "$NAMED$UNREAD" ] && exit 0
+# (and a deferral said outside Open:, the loose ends a message may not carry: tools/claude-hooks/loose-ends.mjs, LE2)
+LOOSE=$(node "$HERE/../claude-hooks/loose-ends.mjs" --messages "$@"); [ $? -le 1 ] || { echo "the commit messages could not be read for loose ends" >&2; exit 2; }
+[ -z "$NAMED$UNREAD$LOOSE" ] && exit 0
 [ -z "$NAMED" ] || printf 'these commit messages name a project (reword them):\n%s\n' "$(printf '%s\n' "$NAMED" | sed 's/^/  /')"
 [ -z "$UNREAD" ] || printf 'these commits hold trailer lines git does not read (reword them):\n%s\n' "$(printf '%s\n' "$UNREAD" | sed 's/^/  /')"
+[ -z "$LOOSE" ] || printf 'these commit messages defer outside Open: (reword them, or move it under Open: with what blocks it):\n%s\n' "$(printf '%s\n' "$LOOSE" | sed 's/^/  /')"
 exit 1

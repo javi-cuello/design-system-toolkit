@@ -229,7 +229,7 @@ s_loose_ends() {
 step "no loose end added on this branch"
 OUT=$(node tools/claude-hooks/loose-ends.mjs --check 2>&1)
 RC=$?
-[ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$OUT"
+[ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | sed 's/^/  /'; } || bad "$OUT"
 }
 
 # A script's main guard compared argv[1] as typed: run through ~/.claude/skills

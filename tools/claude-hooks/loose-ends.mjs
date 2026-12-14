@@ -9,6 +9,7 @@
  *
  * --check is bin/check's step (LE2): a branch's own loose ends refuse it; --replay and --bench only read.
  *   --check [--base origin/main]           the commits since the base and the lines not yet committed: exit 1 on any
+ *   --messages <git range>                 the deferrals the range's messages say (messages-check.sh, before the cache)
  *   --replay --since <date> [--ref main]   walk the ref's commits since the date: added lines and messages, per kind
  *   --bench                                time the scan of a turn's diff (the last commits on the ref), p50 and p95
  */
@@ -210,7 +211,7 @@ export function replay(repo, { since, ref = 'main', ctx = defaultCtx() } = {}) {
   const range = ['--no-merges', `--since=${since}`, ref];
   const hits = [];
   let commits = 0;
-  for (const rec of git(repo, ['log', '--format=%x1e%H%x1f%B', ...range]).split('\x1e').slice(1)) {
+for (const rec of git(repo, ['log', '--format=%x1e%H%x1f%B', ...range]).split('\x1e').slice(1)) {
     const [sha, body] = rec.split('\x1f');
     commits++;
     for (const h of scanMessage(body, ctx)) hits.push({ ...h, commit: sha.slice(0, 8), where: 'message' });
@@ -266,25 +267,47 @@ function atDisk(repo) {
    committed. A hit in a commit authored before VOCAB.enforced.since is warned, never refused: a branch begun before the
    gate landed is held to what it was told, as the standards gate holds one (LE2; the person's ruling, 2026-12-11: "even
    for small work"). Lines not committed yet are always held. → { refused: [hit], warned: [hit], commits } */
-export function checkBranch(repo, { base, ctx = defaultCtx() } = {}) {
-  const from = git(repo, ['merge-base', base, 'HEAD']).trim();
-  const since = Date.parse(VOCAB.enforced.since);
+/* Where a hit goes: warned where its commit was authored before VOCAB.enforced.since and the warning window is still
+   open (VOCAB.enforced.warnUntil), else refused. */
+function sorter(now = Date.now()) {
+  const since = Date.parse(VOCAB.enforced.since), until = Date.parse(VOCAB.enforced.warnUntil);
   const refused = [], warned = [];
-  const put = (h, at) => (Number.isFinite(at) && at < since ? warned : refused).push(h);
+  const put = (h, at) => (now < until && Number.isFinite(at) && at < since ? warned : refused).push(h);
+  return Object.assign(put, { refused, warned });
+}
+
+/* The deferrals the messages of a range say (git rev-list arguments), sorted as checkBranch sorts. bin/check reads them
+   before its cache, as messages-check.sh reads project names: a message is not in the tree a cached green is keyed by. */
+export function checkMessages(repo, range, ctx = defaultCtx(), now = Date.now()) {
+  const put = sorter(now);
   let commits = 0;
-  for (const rec of git(repo, ['log', '--no-merges', '--format=%x1e%H%x1f%aI%x1f%B', `${from}..HEAD`]).split('\x1e').slice(1)) {
+  for (const rec of git(repo, ['log', '--no-merges', '--format=%x1e%H%x1f%aI%x1f%B', ...range]).split('\x1e').slice(1)) {
     const [sha, when, body] = rec.split('\x1f');
     commits++;
     for (const h of scanMessage(body, ctx)) put({ ...h, commit: sha.slice(0, 8), where: 'message' }, Date.parse(when));
   }
+  return { refused: put.refused, warned: put.warned, commits };
+}
+
+export function checkBranch(repo, { base, ctx = defaultCtx(), now = Date.now() } = {}) {
+  let from; try { from = git(repo, ['merge-base', base, 'HEAD']).trim(); } catch { throw Object.assign(new Error(`no base to check from: ${base} and HEAD share no commit here`), { code: 'NOBASE' }); }
+  const put = sorter(now);
+  const m = checkMessages(repo, [`${from}..HEAD`], ctx, now);
+  put.refused.push(...m.refused); put.warned.push(...m.warned);
   for (const rec of git(repo, ['log', '--no-merges', '-p', '-U0', '--no-color', '--no-ext-diff', '--format=%x1e%H%x1f%aI', `${from}..HEAD`]).split('\x1e').slice(1)) {
     const nl = rec.indexOf('\n');
     const [sha, when] = rec.slice(0, nl).split('\x1f');
     for (const h of scanAdded(addedLines(rec.slice(nl + 1)), ctx, atCommit(repo, sha))) put({ ...h, commit: sha.slice(0, 8), where: 'code' }, Date.parse(when));
   }
-  const open = git(repo, ['diff', 'HEAD', '-U0', '--no-color', '--no-ext-diff']);
-  for (const h of scanAdded(addedLines(open), ctx, atDisk(repo))) refused.push({ ...h, commit: 'uncommitted', where: 'code' });
-  return { refused, warned, commits };
+  // (the lines not committed yet, a new file's included: git diff leaves untracked files out; a binary one has no lines)
+  const lines = addedLines(git(repo, ['diff', 'HEAD', '-U0', '--no-color', '--no-ext-diff']));
+  for (const f of git(repo, ['ls-files', '-o', '--exclude-standard', '-z']).split('\0').filter(Boolean)) {
+    let text = ''; try { text = fs.readFileSync(path.join(repo, f), 'utf8'); } catch { continue; /* gone since listed */ }
+    if (text.includes('\0')) continue;
+    text.split('\n').forEach((t, i) => lines.push({ file: f, line: i + 1, text: t }));
+  }
+  for (const h of scanAdded(lines, ctx, atDisk(repo))) put.refused.push({ ...h, commit: 'uncommitted', where: 'code' });
+  return { refused: put.refused, warned: put.warned, commits: m.commits };
 }
 const said = (h) => `${h.kind}: ${h.commit}${h.where === 'message' ? ` message line ${h.line}` : ` ${h.file}:${h.line}`}: ${h.text.slice(0, 120)}${h.phrase ? ` ("${h.phrase}")` : ''}${h.note ? ` (${h.note})` : ''}`;
 
@@ -319,10 +342,19 @@ async function main(argv) {
   if (ref.startsWith('-')) { console.error('loose-ends: --ref takes a ref, never an option'); return 2; }
   const ctx = defaultCtx();
   await ctx.ready;
+  if (argv.includes('--messages')) {
+    const range = argv.slice(argv.indexOf('--messages') + 1).filter((a) => a !== '--repo' && a !== arg('--repo'));
+    // (rev-list's range options only, as messages-check.sh's callers pass them: never one that writes, such as --output)
+    const RANGE_OPT = /^--(not|all|no-merges|remotes(=.+)?|branches(=.+)?|tags(=.+)?|exclude=.+)$/;
+    if (!range.length || range.some((a) => a.startsWith('-') && !RANGE_OPT.test(a))) { console.error('loose-ends: --messages takes a git range'); return 2; }
+    const r = checkMessages(repo, range, ctx);
+    for (const h of r.refused) console.log(said(h));
+    return r.refused.length ? 1 : 0;
+  }
   if (argv.includes('--check')) {
     const base = arg('--base') || 'origin/main';
     if (base.startsWith('-')) { console.error('loose-ends: --base takes a ref, never an option'); return 2; }
-    let r; try { r = checkBranch(repo, { base, ctx }); } catch (e) { console.error(`loose-ends: no base to check from (${String(e.message || e).split('\n')[0]})`); return 2; }
+    let r; try { r = checkBranch(repo, { base, ctx }); } catch (e) { console.error(e.code === 'NOBASE' ? `loose-ends: ${e.message}` : `loose-ends: the check failed: ${String(e.stack || e.message || e).split('\n').slice(0, 3).join(' | ')}`); return 2; }
     for (const h of r.warned) console.log(`warn (authored before ${VOCAB.enforced.since}) ${said(h)}`);
     for (const h of r.refused) console.log(said(h));
     if (r.refused.length) console.log(`${r.refused.length} loose end(s) added: close each, or waive it on its line with keep(<kind>): <reason> — <owner> (an open report, a stage, or person <date>)`);
@@ -330,7 +362,7 @@ async function main(argv) {
     return r.refused.length ? 1 : 0;
   }
   if (!argv.includes('--replay') && !argv.includes('--bench')) {
-    console.error('usage: loose-ends.mjs --check [--base origin/main] | --replay --since <YYYY-MM-DD> [--ref main] [--repo <dir>] | --bench [--ref main]');
+    console.error('usage: loose-ends.mjs --check [--base origin/main] | --messages <git range> | --replay --since <YYYY-MM-DD> [--ref main] [--repo <dir>] | --bench [--ref main]');
     return 2;
   }
   if (argv.includes('--replay')) {

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages } from './loose-ends.mjs';
 
 // owners resolved by stubs: one open report, one stage not yet passed
 const ctx = { report: (id) => (id === 'abcdef12' ? 'open' : id === '0badc0de' ? null : 'missing'), stage: (id) => id === 'LE2' };
@@ -180,5 +180,12 @@ test('the branch check refuses what a branch adds after the gate, warns what it 
     const tree = checkBranch(dir, { base: 'main', ctx });
     assert.ok(tree.refused.some((h) => h.commit === 'uncommitted' && h.kind === 'empty-catch'), 'a line not yet committed is held');
     assert.equal(tree.commits, 2);
+    // (the review of LE2: the warning window closes, an untracked file is read, and the messages alone are checked)
+    const late = checkBranch(dir, { base: 'main', ctx, now: Date.parse('2026-12-22T00:00:00Z') });
+    assert.ok(late.refused.some((h) => h.kind === 'empty-catch' && h.commit !== 'uncommitted') && !late.warned.length, 'after the window an older commit is refused too');
+    fs.writeFileSync(path.join(dir, 'new.mjs'), 'try { k(); } catch {}\n');
+    assert.ok(checkBranch(dir, { base: 'main', ctx }).refused.some((h) => h.file === 'new.mjs'), 'a new file not yet added is read');
+    assert.deepEqual(checkMessages(dir, ['main..HEAD'], ctx).refused.map((h) => h.kind), ['deferral']);
+    assert.throws(() => checkBranch(dir, { base: 'nowhere', ctx }), (e) => e.code === 'NOBASE');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

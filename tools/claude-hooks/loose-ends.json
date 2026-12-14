@@ -1,8 +1,9 @@
 {
   "_": "The vocabulary of loose-ends.mjs (toolkit-standard §D 10): what an added line or a message may not carry, and where each kind is looked for. Logic in loose-ends.mjs, values here (§C clause F).",
   "enforced": {
-    "_": "A hit in a commit authored before this is warned, never refused: a branch begun before the gate landed (LE2).",
-    "since": "2026-12-14T12:00:00Z"
+    "_": "A hit in a commit authored before `since` is warned, never refused, until `warnUntil`: a branch begun before the gate landed (LE2); after it every hit is refused, so an amend into an old commit cannot keep a hit warned.",
+    "since": "2026-12-14T12:00:00Z",
+    "warnUntil": "2026-12-21T00:00:00Z"
   },
   "files": {
     "code": "\\.(m?js|cjs|ts|tsx|jsx|py|sh|bash|zsh|rb|swift|kt|scss|css|astro|vue|svelte)$|(^|/)bin/[^/.]+$|(^|/)hooks/[^/.]+$",
