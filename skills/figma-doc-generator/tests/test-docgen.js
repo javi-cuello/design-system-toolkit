@@ -431,6 +431,11 @@ eq(D.num(undefined), '-', 'num: absent renders as a dash, not "undefined"');
 
   var s = snap(); s.children[0].tables[0].rows[0].cells[1].pill = 'Label';
   ok(checks(D.verifyDoc(s, expect)).indexOf('alias integrity') !== -1, 'verifyDoc: a pill that disagrees with its cell (defect 2)');
+  // recipes.js labels a text sample whose style would not link "(style not linked)": verify reads it against the row
+  var sampled = function (label) { return { page: 'Text styles', children: [frame('Samples', [{ heading: 'Body', titleVisible: true, badge: '', width: 720, samples: [label] }])] }; };
+  var exSamples = { fmt: null, frames: [{ name: 'Samples', group: 'Samples', tables: [{ heading: 'Body', samples: ['Body/Md'] }] }] };
+  ok(checks(D.verifyDoc(sampled('Body/Md'), exSamples)).indexOf('coverage') === -1, 'verifyDoc: a linked text sample is clean');
+  ok(checks(D.verifyDoc(sampled('Body/Md (style not linked)'), exSamples)).indexOf('coverage') !== -1, 'verifyDoc: a text sample whose style would not link is said');
   s = snap(); s.children[1].tables[0].rows[1].cells[1].swatchVar = 'Blue/1';
   ok(checks(D.verifyDoc(s, expect)).indexOf('swatch bindings') !== -1, 'verifyDoc: every swatch in a table bound to one variable (defect 1)');
   s = snap(); s.children[1].tables[0].rows.reverse();

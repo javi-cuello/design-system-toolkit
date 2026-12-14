@@ -181,7 +181,7 @@ askClear.addEventListener("click", async () => {
   thread = [];
   renderThread();
   askInput.focus();
-  try { await store.doc("asks/thread").delete(); } catch (e) { queueStatus("History cleared here but not deleted — " + (e && e.code ? e.code : "unknown"), "warn"); }
+  try { await store.doc("asks/thread").delete(); } catch (e) { queueStatus("History cleared here but not deleted — " + (e && e.code ? e.code : "unknown"), "warn"); return; }
   toast("Ask history deleted", "ok", { linkText: "Undo", onLink: async () => { thread = kept; renderThread(); await saveThread(); } });
 });
 askSend.addEventListener("click", ask);

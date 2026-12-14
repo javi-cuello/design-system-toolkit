@@ -54,7 +54,7 @@ export function take(dir, staleMs = 120000, alive = running) {
 // keeps the lock fresh while the build runs; returns its release. Both act only while the lock is this holder's.
 export function hold(dir, token, beatMs = 30000) {
   const mine = () => holderOf(dir) === token;
-  const beat = setInterval(() => { try { if (mine()) { const now = new Date(); utimesSync(dir, now, now); } } catch { /* a missed beat: the next one renews it, and a live holder is never taken over */ } }, beatMs);
+  const beat = setInterval(() => { try { if (mine()) { const now = new Date(); utimesSync(dir, now, now); } } catch { /* a missed beat: the next one renews it */ } }, beatMs);
   beat.unref();
   return () => {
     clearInterval(beat);

@@ -542,6 +542,7 @@ async function runUpdateIcon() {
     try {
       masterIcon = buildMasterIcon(svgSource, settings.strokeWeight);
     } catch (e) {
+      console.error('Lucide Icon Importer: could not rebuild "' + iconName + '" —', e);
       skipped++;
       continue;
     }
@@ -550,6 +551,7 @@ async function runUpdateIcon() {
     try {
       newNode = buildIconNode(iconName, masterIcon, fillPaint, bgPaint, settings, tags, parent, rtl);
     } catch (e) {
+      console.error('Lucide Icon Importer: could not rebuild "' + iconName + '" —', e);
       try { masterIcon.remove(); } catch { /* already gone: the icon is counted as skipped */ }
       skipped++;
       continue;

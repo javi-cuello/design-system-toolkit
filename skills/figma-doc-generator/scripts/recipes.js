@@ -447,8 +447,8 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
             // plugin restart, so a cached one comes back "Cannot find style"
             if (body && rows[si].s.key) {
               try { var st = await figma.importStyleByKeyAsync(rows[si].s.key); await body.setTextStyleIdAsync(st.id); }
-              catch { /* key unpublished or revoked: the sample keeps the template's style */ }
-            } else if (body && rows[si].s.id) { try { await body.setTextStyleIdAsync(rows[si].s.id); } catch { /* a stale id (lost on a plugin restart): the sample keeps the template's style */ } }
+              catch { if (lab) lab.characters = rows[si].row + " (style not linked)"; /* key unpublished or revoked: said on the label, which verify reads against the row */ }
+            } else if (body && rows[si].s.id) { try { await body.setTextStyleIdAsync(rows[si].s.id); } catch { if (lab) lab.characters = rows[si].row + " (style not linked)"; /* a stale id (lost on a plugin restart): said on the label, which verify reads against the row */ } }
           }
         }
       }

@@ -2,7 +2,7 @@
 
 ## [1.15.4] - 2026-12-14
 ### Fixed
-- **A failed step says so in the console.** Tagging for Update icon, the variant set layout, the description, a filled path kept beside its stroke, the stroke weight, stored settings and tags, and the color-variable list each log a `console.error` when they fail, where the error was dropped. The cleanup catches on an error path and the optional documentation link carry their reason.
+- **A failed step says so in the console.** Tagging for Update icon, the variant set layout, the description, a filled path kept beside its stroke, the stroke weight, stored settings and tags, an icon Update icon could not rebuild, and the color-variable list each log a `console.error` when they fail, where the error was dropped. The cleanup catches on an error path and the optional documentation link carry their reason.
 
 ## [1.15.3] - 2026-11-22
 ### Fixed

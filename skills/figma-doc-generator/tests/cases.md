@@ -1,6 +1,6 @@
 # Eval cases — figma-doc-generator (v1.27.4)
 
-**Walked: 2026-12-14 for 1.27.4** — the scripts' catches only: `node tests/test-recipes.js` 144 passed, `tests/test-docgen.js` 168, `tests/test-load-protocol.js` 37; every case reads the same, since none asserts what a failed style link leaves.
+**Walked: 2026-12-14 for 1.27.4** — the scripts' catches only: `node tests/test-recipes.js` 146 passed (a sample whose style will not link is labelled so, failing on the old code), `tests/test-docgen.js` 170 (verify says that label), `tests/test-load-protocol.js` 37; every case reads the same, since none asserts what a failed style link leaves.
 
 **Walked: 2026-12-04 for 1.27.3** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
 

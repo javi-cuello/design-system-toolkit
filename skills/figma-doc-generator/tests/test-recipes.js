@@ -50,7 +50,8 @@ function node(type, name, extra) {
     setExplicitVariableModeForCollection(c, m) { this.explicitVariableModes = Object.assign({}, this.explicitVariableModes, { [c.id]: m }); },
     findOne(fn) { for (const d of descend(this)) if (fn(d)) return d; return null; },
     findAll(fn) { return descend(this).filter(fn); },
-    clone() { const c = deepClone(this); c.parent = null; return c; }
+    clone() { const c = deepClone(this); c.parent = null; return c; },
+    async setTextStyleIdAsync(id) { this.textStyleId = id; }
   }, extra || {});
   return n;
 }
@@ -144,6 +145,7 @@ function buildWorld(opts) {
       setBoundVariableForPaint: (paint, field, v) => Object.assign({}, paint, { boundVariables: { [field]: { id: v.id } } }),
       importVariableByKeyAsync: async k => opts.libVars.find(v => v.key === k)
     },
+    importStyleByKeyAsync: async k => ({ id: "S:" + k }),
     teamLibrary: {
       getAvailableLibraryVariableCollectionsAsync: async () => opts.libCollections || [],
       getVariablesInLibraryCollectionAsync: async () => (opts.libVars || []).map(v => ({ key: v.key, name: v.name }))
@@ -413,6 +415,13 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
       check("text: layers panel reads 1 then 2 (children array reversed)",
         pages[0].children[pages[0].children.length - 1].name === "1 - Values",
         pages[0].children.map(c => c.name).join());
+      check("text: the sample carries its style", items[0].findOne(n => n.name === "Text").textStyleId === "S:k1", items[0].findOne(n => n.name === "Text").textStyleId);
+      // a style that will not import is said on the sample label, which verifyDoc reads against the row
+      global.figma.importStyleByKeyAsync = async () => { throw new Error("not published"); };
+      return global.generateTextStyles(styles, { mode: "per-parent" }, shSet, tvComp, tsComp, { "Web app": true, "Mobile app": false }, vidx).then(again => {
+        const it = again[0].children.find(c => c.name === "2 - Samples").children.find(c => c.name === "Table - Text sample").findOne(n => n.name === "Content slot").children[0];
+        check("text: a sample whose style will not link says so on its label", it.findOne(n => n.name === "Label").characters === "lg (style not linked)", it.findOne(n => n.name === "Label").characters);
+      });
     }));
 })
 

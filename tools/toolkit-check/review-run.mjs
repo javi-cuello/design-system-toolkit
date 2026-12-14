@@ -206,7 +206,7 @@ export function takeLock(dir) {
     try { pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8')); } catch { /* no pid written: the lock is read by its age alone */ }
     try { age = Date.now() - fs.statSync(dir).mtimeMs; } catch { return null; }
     let alive = false;
-    try { if (pid) { process.kill(pid, 0); alive = true; } } catch { /* no such process (or not ours to signal): taken as dead */ }
+    try { if (pid) { process.kill(pid, 0); alive = true; } } catch (e) { alive = e.code === 'EPERM'; /* EPERM: it exists, only not ours to signal; anything else, dead */ }
     // past twelve hours the pid may be another process's by now; no run lasts that long
     if (age < 12 * 3600_000 && (alive || (!pid && age < 60_000))) return null;
     // a run that died left it: moved aside, so of two runners taking it over only one rename wins
