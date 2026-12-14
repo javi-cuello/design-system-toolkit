@@ -387,6 +387,12 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
       if (unfetched) flag(unfetched);
       if (s.dirty.length) flag(`${s.dirty.length} uncommitted: ${s.dirty.slice(0, 5).map((l) => l.slice(3)).join(', ')}${s.dirty.length > 5 ? ' …' : ''}`);
       for (const l of upstreamLines(s, { wip: name !== 'toolkit' })) flag(l);
+      // the loose ends this checkout's branch adds (toolkit-standard §D 10; tools/claude-hooks/loose-ends.mjs, the one owner), as
+      // bin/check refuses them: said here too, so a session ending sees them before a land does
+      if (name === 'toolkit') {
+        try { const { checkBranch } = await import('../claude-hooks/loose-ends.mjs'); for (const h of checkBranch(repo, { base: 'origin/main' }).refused) flag(`a loose end this branch adds: ${h.kind} at ${h.where === 'message' ? `commit ${h.commit}'s message` : `${h.file}:${h.line}`}`); }
+        catch (e) { flag(`its loose ends could not be read: ${String((e && e.message) || e).split('\n')[0]}`); }
+      }
       // another machine's parked work, and this one's park that failed (tools/shared/wip.mjs)
       if (name !== 'toolkit') {
         for (const w of otherWip(repo)) flag(`${w.ref} holds ${Number.isFinite(w.count) ? w.count : 'an unknown number of'} commit(s) origin's main lacks: work parked off main, another machine's or a branch pushed as storage. Merge it (git merge ${w.ref}) before changing the same files, or ask whoever pushed it`);

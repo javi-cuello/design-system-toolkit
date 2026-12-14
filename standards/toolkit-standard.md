@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.79.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.80.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -495,6 +495,8 @@ gaps named.** No hack, no workaround, no number that only fits today's content.
 A change is finished when it has run against real data, its check has been seen
 to fail, and what it does not cover has been said out loud.
 
+**Nothing loose, nothing hacked, no gap unsaid, at every size.** A turn that changed anything ends with every loose end closed (uncommitted work; a worktree, branch, stash or temp file it made; a background task; a claimed report) or named under `Open:` with what blocks it. A change adds no TODO, skipped test, bare ignore, `|| true` swallowing a failure, silent catch, commented-out code or `--no-verify`, and says no deferral outside `Open:`. An exception is a same-line `keep(<kind>): <reason> — <owner>` whose owner resolves (an open report, a stage not passed, a person and a date), or a line `tools/claude-hooks/loose-ends.json` allows with its reason. The one owner of what each kind looks like is `tools/claude-hooks/loose-ends.mjs`.
+
 **A tool's coverage comes from a general source, never from the projects it
 has met.** What a tool, a test suite, a battery or a measure covers is derived
 by a script from the source that defines the whole space (the platform's API
@@ -516,7 +518,7 @@ paths and every written file diffed; a component generator tested by the
 text of its own source, over the kinds two projects used, shipped checkboxes
 with no accessible name and error links to ids nothing carried (2026-12-04).
 
-*Checked:* `standards/tests/check.sh` "say how they were walked", which counts every case not yet walked; walking them before a commit is `CLAUDE.md`'s step 2. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — the session rule to
+*Checked:* `tools/claude-hooks/test-loose-ends.mjs` "the branch check refuses what a branch adds after the gate" (bin/check, every run); `tools/claude-hooks/test-loose-ends.mjs` "the whole-tree check finds a tracked file's loose end" (bin/check's full run); `tools/claude-hooks/test-loose-ends.mjs` "a writing turn that ends with no Open: line blocks" and "a worktree, branch or stash this session made that still exists blocks" (the Stop hook); `standards/tests/check.sh` "say how they were walked", which counts every case not yet walked; walking them before a commit is `CLAUDE.md`'s step 2. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — the session rule to
 name the gaps before saying done (`CLAUDE.md`) — what has
 never run against real input, and which claims are sourced only as far as the
 *Not found* list admits.
