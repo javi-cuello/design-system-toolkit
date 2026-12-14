@@ -58,7 +58,8 @@ export function ownerResolves(owner, ctx = defaultCtx(), waiver = {}) {
     const names = [waiver.reason].map((x) => String(x || '').trim().toLowerCase()).filter((x) => x.length >= 8);
     return names.length > 0 && (ctx.rulings ? ctx.rulings() : []).some((l) => dates.some((x) => l.includes(x)) && names.some((n) => l.toLowerCase().includes(n)));
   }
-  if (kind === 'report') return ['open', 'routed', 'unread'].includes(ctx.report(id.toLowerCase()));
+  // (a machine that holds no report, a fresh clone or CI, cannot judge one: the owner stands where it cannot be read)
+  if (kind === 'report') return ['open', 'routed', 'unread', 'unknown'].includes(ctx.report(id.toLowerCase()));
   if (kind === 'stage') return ctx.stage(id);
   return false;
 }
@@ -89,7 +90,7 @@ export function defaultCtx() {
   const stages = STAGES;
   ctxMemo = {
     ready: Promise.resolve(),
-    report: (id) => stages.reportState(id),
+    report: (id) => (stages.reportsHeld() ? stages.reportState(id) : 'unknown'),
     rulings: () => (rulingsMemo ??= rulingLines()),
     stage: (id) => {
       const dir = home(process.env.TOOLKIT_PLANS_DIR || VOCAB.owners.plans);

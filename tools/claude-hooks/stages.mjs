@@ -103,6 +103,8 @@ const readReports = () => { if (!reportsRead) { const main = readMain(); reports
 /* A report a stage needs: 'open' or 'routed' (awaiting a ruling) while it blocks; 'missing' where the store has no such
    id (a gap, never a silent block); 'unread' where it looks open but main could not be read, so a settled one cannot be
    told from it (warned, never blocking); null once settled or closed. A duplicate follows the report it duplicates. */
+/* Whether this machine holds any report at all: a fresh clone and CI hold none, so a report can be judged nowhere there. */
+export const reportsHeld = (read = readReports) => (read().all.size || 0) > 0;
 export function reportState(id, read = readReports) {
   const { all, unread } = read();
   let at = id, r = null;

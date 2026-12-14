@@ -667,3 +667,13 @@ test('a mid-line Open: with its text is one item: the lines after it are not its
   assert.deepEqual(openItems('Done. Open: the PR, waits on review.\nThis paragraph continues here.').items.map((i) => i.text), ['the PR, waits on review.']);
   assert.equal(said('Done. Open: the PR, waits on review.\nThis paragraph continues here.'), null);
 });
+
+// CI holds no report (a fresh clone, the store local to a machine): a report owner cannot be judged there, so it
+// stands; where reports are held, it is judged (main's CI red on 7572a3cd, round-trip's note)
+test('a report owner stands where no report is held, and is judged where they are', async () => {
+  const { reportsHeld } = await import('./stages.mjs');
+  assert.equal(reportsHeld(() => ({ all: new Map() })), false, 'an empty store holds none');
+  assert.equal(reportsHeld(() => ({ all: new Map([['abcdef12', { status: 'open' }]]) })), true);
+  assert.equal(ownerResolves('report 1234abcd', { ...ctx, report: () => 'unknown' }), true, 'unknown: it stands');
+  assert.equal(ownerResolves('report 0badc0de', ctx), false, 'held and settled: it does not');
+});
