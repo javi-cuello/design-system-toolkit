@@ -67,11 +67,11 @@ const configOf = (project, contract) => {
 const pathsOf = (project, store, config) => (project.repo ? store.paths(project.repo, config.paths) : store.paths(project.store));
 
 /** The release of file `key` to pin to: an object, null when none was found, undefined without a token. */
-async function pin(project, kind, config, { version }, say, key) {
+async function pin(project, kind, config, { version }, say, key, before = null) {
   const token = version.tokenFor(project.repo, config);
   if (!token) return undefined;
   if (!key) return null;
-  try { return await version.released(key, kind === 'library' ? 'published' : 'named', token); } catch (e) { say('pinned', `unavailable: ${e.message}`); return null; }
+  try { return await version.released(key, kind === 'library' ? 'published' : 'named', token, { ...(before && { before }) }); } catch (e) { say('pinned', `unavailable: ${e.message}`); return null; }
 }
 
 /** The newest version of file `key` ({ id, at }), or undefined: without a token or a key, or when Figma will not say. */
@@ -122,7 +122,9 @@ async function deliver(project, kind, payload, { say, under, audit = true } = {}
   const meta = ((kind === 'library' ? (payload || {}).tokens : payload) || {})._meta || {};
   // what the plugin read from names where the context document says nothing (its `_meta.guessed`), said
   for (const g of meta.guessed || []) say('guessed', g);
-  const version = await pin(project, kind, config, mods, say, entry.key || meta.fileKey || null);
+  // (edits the run itself made are not edits after the release: only saves from before the run began count)
+  const began = meta.timing && typeof meta.timing.began === 'string' ? meta.timing.began : null;
+  const version = await pin(project, kind, config, mods, say, entry.key || meta.fileKey || null, began);
   // the newest version the file has as its snapshot arrives: the snapshot is at or after it
   const atOrAfter = kind === 'library' ? await newestOf(project, config, mods, say, entry.key || meta.fileKey || null) : undefined;
   // (`files` are the library files only: a Screens file never reports into the library's sources, so counting it kept

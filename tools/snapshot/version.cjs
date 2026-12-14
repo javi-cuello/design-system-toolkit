@@ -42,7 +42,7 @@ function late(e, timeout) {
    page alone (30 versions) called a file with a named version 31 saves back
    unreleased. Pages are followed until one is found, to a bound. */
 const PAGES = 20;
-async function released(fileKey, mode, token, { timeout = TIMEOUT } = {}) {
+async function released(fileKey, mode, token, { timeout = TIMEOUT, before = null } = {}) {
   let versions = await get(`/v1/files/${fileKey}/versions?page_size=50`, token, timeout);
   // Figma reports an error as `err`, not `message`: a rate limit, before the
   // shared rule took 429s, was read as "no versions" and sent a reader looking
@@ -51,7 +51,10 @@ async function released(fileKey, mode, token, { timeout = TIMEOUT } = {}) {
   // a project's libraries read "Not found" while they plainly existed (2026-10-30).
   if (versions.status === 404) throw new Error("Not found — a wrong key, or the token's Figma account cannot open the file (bin/set-key figma, or `figmaToken` in snapshot.config.json)");
   if (!versions.versions) throw new Error(versions.err || versions.message || 'no versions');
-  const latest = versions.versions[0] ? versions.versions[0].created_at : null;
+  // (the newest save before the run that asks began, where it says: a snapshot writes a temporary page, and Figma
+  // saves that as a version of its own, which no person made and no publish is owed; report 811703aa)
+  const saved = before ? versions.versions.find((x) => x.created_at < before) : versions.versions[0];
+  const latest = saved ? saved.created_at : null;
   const editedSince = (at) => (latest && at && latest > at ? latest : null);
   if (mode === 'named') {
     for (let page = 1; ; page++) {

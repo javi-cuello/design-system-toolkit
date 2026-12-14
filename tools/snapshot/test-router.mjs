@@ -780,6 +780,25 @@ test('a store written before per-file stamps reads the top one for its first rou
   }
 });
 
+// report 811703aa: a snapshot writes a temporary page and Figma saves it as a version; a save made during the run is no
+// edit after the release, so only saves from before the run began count
+test('the edit after a release is read from saves before the run began, never the run\'s own', async () => {
+  const { createRequire } = await import('node:module');
+  const { released } = createRequire(import.meta.url)('./version.cjs');
+  const saved = globalThis.fetch;
+  const json = (body) => ({ json: async () => body });
+  const history = (versions) => async (url) => { const what = new URL(url).pathname.split('/')[4]; return what === 'components' ? json({ meta: { components: [{ updated_at: '2026-12-11T22:00:00Z' }] } }) : what === 'styles' ? json({ meta: { styles: [] } }) : json({ versions, pagination: {} }); };
+  try {
+    // (the publish at 22:00, the run begins 22:02:56, Figma saves its page at 22:03:13)
+    globalThis.fetch = history([{ id: 'v2', created_at: '2026-12-11T22:03:13Z' }, { id: 'v1', created_at: '2026-11-30T10:00:00Z' }]);
+    assert.equal((await released('KEYV', 'published', 't')).editedSince, '2026-12-11T22:03:13Z', 'with no start, the newest save counts, as before');
+    assert.equal((await released('KEYV', 'published', 't', { before: '2026-12-11T22:02:56Z' })).editedSince, null, 'the run\'s own save is no edit after the release');
+    // (a person's edit saved before the run is still said)
+    globalThis.fetch = history([{ id: 'v3', created_at: '2026-12-11T22:03:13Z' }, { id: 'v2', created_at: '2026-12-11T22:01:00Z' }]);
+    assert.equal((await released('KEYV', 'published', 't', { before: '2026-12-11T22:02:56Z' })).editedSince, '2026-12-11T22:01:00Z');
+  } finally { globalThis.fetch = saved; }
+});
+
 test('a named version behind a full page of autosaves is found, and a Figma that never answers times out', async () => {
   const { createRequire } = await import('node:module');
   const { released } = createRequire(import.meta.url)('./version.cjs');

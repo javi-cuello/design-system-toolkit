@@ -1054,6 +1054,9 @@ async function bridge(name, flag) {
   const off = onInterrupt(cleanup);
   let holders;
   // a part that may still be writing (e.kept) is not released at once: the unbeaten claim lapses LAPSE after exit
+  // (when the run began, sent as the plugin sends it: delivery counts only the file's saves from before it, so the
+  // save Figma makes of the run's own temporary page is no edit after the release; report 811703aa)
+  const began = new Date().toISOString();
   try { holders = await bridged(exec, contract.fileSettings([project], [fileKey]), { guard: HOLDS(release.token), after: STAMP(release.token) }); } catch (e) { if (!e.kept) await release(); await stopStarted(); throw e; }
   let payload;
   const got = new Map();
@@ -1067,6 +1070,7 @@ async function bridge(name, flag) {
   await cleanup();
   off();
   await stopStarted();
+  if (payload.tokens && payload.tokens._meta) payload.tokens._meta.timing = { ...(payload.tokens._meta.timing || {}), began };
   if (flag('--save')) fs.writeFileSync(flag('--save'), JSON.stringify(payload));
   const r = await deliver(target, 'library', payload);
   console.log(`${name}: ${r.result}${r.why ? ` — ${r.why}` : ''}`);
@@ -1097,6 +1101,8 @@ async function screensBridge(project, flag, fileKey, cloud = false) {
   const route = (p) => { const { list } = contract.projects(); const r = contract.route(list, 'screens', contract.identify(p), (p._meta || {}).fileId); return !r.project ? r.error : r.project.name !== project.name ? `the file routes to ${r.project.name}, not ${project.name}` : null; };
   // (--cloud: through Figma's cloud with no Figma app, the file's one cloud runner, as the screens leg draws and reads
   // back; its kept code is the screens file's own, cleared as cloud-draw clears it: report 519a5f59)
+  // (when the run began, as the plugin sends it: delivery counts only the file's saves from before it, report 811703aa)
+  const began = new Date().toISOString();
   if (cloud) {
     const { cloudRunner } = await import('../component-contract/lend.mjs');
     let runner;
@@ -1105,7 +1111,7 @@ async function screensBridge(project, flag, fileKey, cloud = false) {
     const exec = async (code, what) => { const t = Date.now(); const r = await runner(code, 600000); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
     let payload;
     try { payload = await screensCloudRun(exec, { settings, check, route }); } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(1); }
-    return delivered(project, target, flag, payload);
+    return delivered(project, target, flag, payload, began);
   }
   const { serviceFor, figmaExec, statusOf, running, connectedService, ours } = await import('../figma-audit/services.mjs');
   const log = path.join((await import('node:os')).tmpdir(), `bridge-service-${process.pid}.log`);
@@ -1125,12 +1131,13 @@ async function screensBridge(project, flag, fileKey, cloud = false) {
     payload = await screensRun(exec, { settings, check, route });
   } catch (e) { await stopStarted(); console.error(`${project.name}: ${e.message}`); process.exit(1); }
   await stopStarted();
-  return delivered(project, target, flag, payload);
+  return delivered(project, target, flag, payload, began);
 }
 /* A screens payload, taken through the bridge or the cloud, delivered as the router delivers the plugin's post. */
-async function delivered(project, target, flag, payload) {
+async function delivered(project, target, flag, payload, began = null) {
   const { deliver } = require('./deliver.cjs');
   if (flag('--save')) fs.writeFileSync(flag('--save'), JSON.stringify(payload));
+  if (began && payload && payload._meta) payload._meta.timing = { ...(payload._meta.timing || {}), began };
   const r = await deliver(target, 'screens', payload);
   console.log(`${project.name}: ${r.result}${r.why ? ` — ${r.why}` : ''} (${payload.screens.filter((x) => x.tree).length} of ${payload.screens.length} frames ready for dev, ${payload.screens.filter((x) => x.image).length} with a PNG)`);
   process.exit(r.result === 'written' ? 0 : 1);

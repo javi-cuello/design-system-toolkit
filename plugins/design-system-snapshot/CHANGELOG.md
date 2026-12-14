@@ -1,6 +1,11 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.135.1] - 2026-12-14
+
+### Fixed
+- A run sends when it began (`_meta.timing.began`, the bridge's runs too), and the "edited after its last publish" line counts only the file's saves from before it: the save Figma makes of the run's own temporary page is no edit (report 811703aa).
+
 ## [0.135.0] - 2026-12-12
 
 ### Added

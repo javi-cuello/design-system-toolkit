@@ -697,7 +697,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const fb = file();
   const code = screensCode(settings);
   const viaBridge = await vm.runInContext(`(async function() {\n${code}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout }));
-  const same = (p) => { const q = JSON.parse(JSON.stringify(p)); q._meta.timing.ms = 0; for (const c of Object.values(q._meta.timing.calls)) c[1] = 0; return JSON.stringify(q); };
+  const same = (p) => { const q = JSON.parse(JSON.stringify(p)); q._meta.timing.ms = 0; delete q._meta.timing.began; for (const c of Object.values(q._meta.timing.calls)) c[1] = 0; return JSON.stringify(q); };
   const window = JSON.parse(posted[0]);
   ok('…and the bridge\'s code returns the same payload, frames, sections, drafts, PNGs and the file\'s settings alike', same(viaBridge) === same(window), `${same(viaBridge).slice(0, 600)}\n${same(window).slice(0, 600)}`);
   ok('…with the ready frames\' PNGs, a draft named alone, a member page in its header\'s section, and a divider page passed over', viaBridge.screens.filter((x) => x.image && x.image.data === 'iVBORw==').length === 2 && viaBridge.screens.find((x) => x.frame === 'Draft').tree === undefined && !viaBridge.screens.some((x) => x.frame === 'Old') && viaBridge.screens.find((x) => x.frame === 'Home').section === 'Onboarding', JSON.stringify(viaBridge.screens.map((x) => [x.frame, x.section, x.image && x.image.data, !!x.tree])));

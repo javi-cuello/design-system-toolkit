@@ -1,4 +1,4 @@
-// Design system snapshot — v0.135.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.135.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1312,7 +1312,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.135.0';
+const VERSION = '0.135.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -3055,7 +3055,7 @@ if (!HEADLESS) {
           throw new Error(`the snapshot stopped while reading the file, so nothing was sent (${message(e)}). Snapshot again; if it stops at the same place, reload the plugin (Plugins › Development › Reload).`);
         } finally { if (scratchPage) { scratchPage.remove(); scratchPage = null; } }
         const report = finishedLine(payload, msg.icons !== false, Date.now() - began);
-        ('tokens' in payload ? payload.tokens : payload)._meta.timing = { ms: Date.now() - began, calls: timing };
+        ('tokens' in payload ? payload.tokens : payload)._meta.timing = { ms: Date.now() - began, began: new Date(began).toISOString(), calls: timing };
         // Nothing listening: the snapshot is handed to the UI as a file to
         // save, so the plugin works for someone with no router and no repo.
         if (!(await reachable())) {
