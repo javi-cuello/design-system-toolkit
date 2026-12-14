@@ -710,7 +710,7 @@ export const said = (h) => `${h.kind}: ${h.commit}${h.where === 'message' ? ` me
 /* The whole tree: every tracked file's lines read as added (LE4, bin/check's full run), and each allowed line (loose-ends.json
    allowed.lines) whose line is gone or whose owner no longer resolves, said so the list holds only what is still owed.
    → { hits, stale: [entry with gone: 'line' | 'owner'] } */
-export function checkAll(repo, { ctx = defaultCtx() } = {}) {
+export function checkAll(repo, { ctx = defaultCtx(), allowedLines = ALLOWED } = {}) {
   const lines = [];
   for (const f of git(repo, ['ls-files', '-z']).split('\0').filter(Boolean)) {
     let text = ''; try { text = fs.readFileSync(path.join(repo, f), 'utf8'); } catch { continue; /* listed, gone from the disk: nothing to read */ }
@@ -719,8 +719,8 @@ export function checkAll(repo, { ctx = defaultCtx() } = {}) {
   }
   const hits = scanAdded(lines, ctx, atDisk(repo));
   // (an entry owed to someone, its `owner` a handle as a waiver's is, holds only while that owner resolves)
-  const stale = ALLOWED.filter((x) => !lines.some((l) => l.file === x.file && l.text.includes(x.text))).map((x) => ({ ...x, gone: 'line' }));
-  for (const x of ALLOWED) if (x.owner && !stale.some((y) => y.file === x.file && y.text === x.text) && !ownerResolves(x.owner, ctx, { kind: x.kind, reason: x.why })) stale.push({ ...x, gone: 'owner' });
+  const stale = allowedLines.filter((x) => !lines.some((l) => l.file === x.file && l.text.includes(x.text))).map((x) => ({ ...x, gone: 'line' }));
+  for (const x of allowedLines) if (x.owner && !stale.some((y) => y.file === x.file && y.text === x.text) && !ownerResolves(x.owner, ctx, { kind: x.kind, reason: x.why })) stale.push({ ...x, gone: 'owner' });
   return { hits, stale };
 }
 

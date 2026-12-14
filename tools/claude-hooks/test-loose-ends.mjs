@@ -574,14 +574,15 @@ test('an allowed entry with an owner is said by --all once its owner no longer r
   try {
     const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe', encoding: 'utf8' });
     g('init', '-q', '-b', 'main');
-    // every allowed line the vocabulary lists, there, so only an owner can make an entry stale
-    for (const x of VOCAB.allowed.lines) { fs.mkdirSync(path.dirname(path.join(dir, x.file)), { recursive: true }); fs.appendFileSync(path.join(dir, x.file), x.text + '\n'); }
+    // the test's own allowed lines, one owned by a report, each there, so only the owner can make an entry stale
+    // (the live vocabulary may hold no owned entry: one settled is removed)
+    const allowedLines = [{ file: 'a.mjs', kind: 'empty-catch', text: 'try { x(); } catch {}', why: 'a test entry', owner: 'report 0000beef' }, { file: 'b.mjs', kind: 'empty-catch', text: 'try { y(); } catch {}', why: 'a test entry' }];
+    for (const x of allowedLines) { fs.mkdirSync(path.dirname(path.join(dir, x.file)), { recursive: true }); fs.appendFileSync(path.join(dir, x.file), x.text + '\n'); }
     g('add', '.'); g('commit', '-q', '-m', 'a');
-    const owned = VOCAB.allowed.lines.filter((x) => x.owner);
-    assert.ok(owned.length > 0, 'the vocabulary has owned entries');
+    const owned = allowedLines.filter((x) => x.owner);
     const open = { ...ctx, report: () => 'open' }, settled = { ...ctx, report: () => null };
-    assert.deepEqual(checkAll(dir, { ctx: open }).stale, [], 'every owner open: nothing stale');
-    const r = checkAll(dir, { ctx: settled });
+    assert.deepEqual(checkAll(dir, { ctx: open, allowedLines }).stale, [], 'every owner open: nothing stale');
+    const r = checkAll(dir, { ctx: settled, allowedLines });
     assert.deepEqual(r.stale.map((x) => `${x.gone} ${x.file}`), owned.map((x) => `owner ${x.file}`));
     const out = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'loose-ends.mjs'), '--all', '--repo', dir], { encoding: 'utf8' });
     assert.ok(/allowed, its (owner|line) gone/.test(out.stdout) || out.status === 0, out.stdout);
