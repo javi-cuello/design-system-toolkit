@@ -222,7 +222,7 @@ export async function axeAt(tab, scope) {
   return tab.evaluate(`(async (sel, tags, pathSrc) => {
     const pathIn = new Function('return ' + pathSrc)(), scope = document.querySelector(sel);
     const found = await (${axeScoped})(sel, tags, ['tabindex']);
-    const at = (t) => { let e = null; try { e = document.querySelector(t); } catch {} return e ? pathIn(e, scope) || t : t; };
+    const at = (t) => { let e = null; try { e = document.querySelector(t); } catch { /* a target axe writes that querySelector cannot parse (an iframe or shadow path): axe's own target string is kept */ } return e ? pathIn(e, scope) || t : t; };
     const roles = axe.utils.getStandards().ariaRoles;
     const paths = (list) => list.map((v) => ({ id: v.id, paths: v.targets.map(at) }));
     return { axe: paths(found.violations), incomplete: paths(found.incomplete),

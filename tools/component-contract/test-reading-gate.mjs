@@ -97,7 +97,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const old = (await import('./eval-real.mjs')).staleContracts(where.paths.components);
   if (old.length) { console.error(\`\${old.length} official contract(s) are not what their specs derive now (\${old.join(', ')})\`); process.exit(2); }
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
-  let was = {}; try { was = JSON.parse(fs.readFileSync(file(where), 'utf8')); } catch {}
+  let was = {}; try { was = JSON.parse(fs.readFileSync(file(where), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; /* no counts kept yet: this project's first read */ }
   // (every count of the leg accepted, the rows and the derived ones; MISS: a component neither side counts)
   // (REFUSE: \`component=kind\`s the base and this change both refuse, as from-code's exit 3, written to --outcomes as eval writes it;
   // REFUSE_HEAD: this change's own instead, '-' none; REFUSE_WORDS_HEAD: the words this change's refusal says)

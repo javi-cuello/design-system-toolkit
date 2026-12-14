@@ -82,7 +82,7 @@ export const collect = (selectors) => `JSON.stringify((() => {
       x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height),
       text: e.children.length ? '' : e.textContent.replace(/\\s+/g, ' ').trim().slice(0, 60) }; });
   const taken = [];
-  for (const s of ${JSON.stringify(selectors)}) { try { for (const e of document.querySelectorAll(s)) if (at.has(e)) taken.push(at.get(e)); } catch {} }
+  for (const s of ${JSON.stringify(selectors)}) { try { for (const e of document.querySelectorAll(s)) if (at.has(e)) taken.push(at.get(e)); } catch { /* a selector querySelectorAll cannot parse takes nothing; the others still count */ } }
   return { els, taken };
 })())`;
 

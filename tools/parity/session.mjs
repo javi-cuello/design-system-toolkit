@@ -105,7 +105,7 @@ export function buildStories(repo, build, out, say = () => {}, label = path.base
   const own = [out, next, old, lock, ...new Set([...leftIn(stage, key), ...leftIn(stage, `${key}.lock`), ...leftIn(path.dirname(out), base)])];
   // (a lock left beside the build by a run before the stage moved, its holder dead: removed, so git never lists it)
   const oldLock = `${out}.lock`;
-  if (oldLock !== lock) { try { const pid = +fs.readFileSync(path.join(oldLock, 'pid'), 'utf8'); if (!alive(pid)) fs.rmSync(oldLock, { recursive: true, force: true }); } catch {} }
+  if (oldLock !== lock) { try { const pid = +fs.readFileSync(path.join(oldLock, 'pid'), 'utf8'); if (!alive(pid)) fs.rmSync(oldLock, { recursive: true, force: true }); } catch { /* no old lock, or one whose pid file is gone: nothing to clear */ } }
   const hash = inputsHash(repo, build.inputs || [build.dir || '.'], build.run, own);
   const stamp = path.join(out, '.parity-hash');
   // one build of a folder at a time, the others waiting for it and then reusing it: eval.mjs's --jobs workers, each a
@@ -156,7 +156,7 @@ export function dropLock(lock, ok) {
   fs.rmSync(gone, { recursive: true, force: true });
   try { fs.renameSync(lock, gone); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
   let pid = 0, age = 0;
-  try { pid = +fs.readFileSync(path.join(gone, 'pid'), 'utf8') || 0; age = Date.now() - fs.statSync(gone).mtimeMs; } catch {}
+  try { pid = +fs.readFileSync(path.join(gone, 'pid'), 'utf8') || 0; age = Date.now() - fs.statSync(gone).mtimeMs; } catch { /* a lock whose holder died before writing its pid: pid 0 and age 0, ok() below judges it with pid 0 and age 0 */ }
   const yes = ok(pid, age);
   if (!yes) { try { fs.renameSync(gone, lock); return false; } catch (e) { if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(e.code)) throw e; } }
   fs.rmSync(gone, { recursive: true, force: true });
