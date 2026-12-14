@@ -16,6 +16,13 @@
       "on": "2026-12-14"
     },
     {
+      "id": "import-variable-hangs-without-library",
+      "fact": "figma.variables.importVariableByKeyAsync can neither resolve nor reject when the file has not enabled the variable's library, even for a variable the file already binds: a caller must hold it to a time. A remote variable the file binds has the id VariableID:<its key>/<its id in the library>, which the file's REST JSON shows and getVariableByIdAsync accepts.",
+      "status": "checked",
+      "source": "The screens copy through the bridge, 2026-12-14: with no library enabled (getAvailableLibraryVariableCollectionsAsync empty), an import of a spacing variable bound on the screen ran past 30 s and again past 120 s; the REST nodes read gave VariableID:8de10cc8…/4:556, and the relink's write took 34 values by such ids. No script kept",
+      "on": "2026-12-14"
+    },
+    {
       "id": "resize-moves-absolute-by-constraint",
       "fact": "resize() on a frame moves each child placed absolute by its constraint, as the editor does: a 320 frame resized to 200 took a 40-wide child at x 200 to 80 at MAX, 140 at CENTER, 125 (and 25 wide) at SCALE, and kept it at 200 at MIN and STRETCH (STRETCH 80 wide). A place put back after a parent changed size must move as its constraint does.",
       "status": "checked",

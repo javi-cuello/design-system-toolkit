@@ -64,6 +64,55 @@ export async function repairBatches({ svc, fileKey, screens, state, write = fals
   return figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, exec: stopping, ...(say && { say }), code: (batch) => repairScript({ ...(exempt && { exempt }), write, findings, approved, only: batch, source }) });
 }
 
+/* Step 2, exact relinks (relink.js): the library's variables as its stored snapshot holds them (tokens.json, the
+   collections' resolved values in each default mode, keys and scopes), every number and colour. → [candidate] */
+export function variablesOf(tokens) {
+  const out = [];
+  for (const [collection, c] of Object.entries((tokens && tokens.collections) || {})) {
+    const values = (c.values || {})[c.defaultMode] || {};
+    for (const [name, value] of Object.entries(values)) {
+      const type = typeof value === 'number' ? 'FLOAT' : typeof value === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value) ? 'COLOR' : null;
+      const key = (c.keys || {})[name];
+      if (type && key) out.push({ name, key, collection, type, value, scopes: (c.scopes || {})[name] || [] });
+    }
+  }
+  return out;
+}
+/* Each library variable the file binds anywhere → its id in the file, from the file's REST JSON: a remote variable's
+   id is VariableID:<its key>/<its id in the library> (read on the copy, 2026-12-14). An import by key can hang where
+   the file has not enabled the library, so a variable the file already holds is taken by its id. → { key: id } */
+export function variableIdsOf(doc) {
+  const ids = {};
+  const walk = (x) => { if (Array.isArray(x)) { for (const y of x) walk(y); return; } if (!x || typeof x !== 'object') return; for (const [k, v] of Object.entries(x)) { if (k === 'id' && typeof v === 'string') { const m = /^VariableID:([0-9a-f]{40})\//.exec(v); if (m) ids[m[1]] = v; } else walk(v); } };
+  walk(doc);
+  return ids;
+}
+export async function fileVariableIds(fileKey) {
+  const V = (await import('node:module')).createRequire(import.meta.url)('../../../tools/snapshot/version.cjs');
+  const token = V.tokenFor(null, null); if (!token) throw new Error('no Figma token: set one with bin/set-key');
+  const r = await fetch(`https://api.figma.com/v1/files/${fileKey}`, { headers: { 'X-Figma-Token': token } });
+  if (!r.ok) throw new Error(`Figma answered ${r.status} for the file`);
+  return variableIdsOf((await r.json()).document);
+}
+/* One script binding each unbound value of the given screens to its one variable (relink.js), a dry run unless
+   `write`. → { write, rows } */
+export function relinkScript({ only, candidates, ids = {}, write = false, source = repairSource() }) {
+  return [
+    ...source.prelude,
+    `const L = (function () {\n${fs.readFileSync(path.join(HERE, 'relink.js'), 'utf8')}\n})();`,
+    `const ids = ${JSON.stringify(only)}, candidates = ${JSON.stringify(candidates)}, known = ${JSON.stringify(ids)}, rows = [];`,
+    `for (const id of ids) { const s = await figma.getNodeByIdAsync(id); if (!s) { rows.push({ id, left: 'no longer in the file' }); continue; } let r; try { r = await L.relinkScreen(s, candidates, { write: ${write ? 'true' : 'false'}, ids: known }); } catch (e) { r = { id, screen: s.name, error: String((e && e.message) || e) }; } rows.push(r); if (r.stop) break; }`,
+    `return { write: ${write ? 'true' : 'false'}, rows, ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).left }) };`,
+  ].join('\n');
+}
+export async function relinkBatches({ svc, fileKey, screens, state, write = false, candidates, ids = {}, exec }) {
+  const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
+  const run = exec || figmaExec;
+  if (write && !fs.existsSync(state)) await run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens relink: before the write"); return true;', 30000);
+  const source = repairSource();
+  return figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, exec: run, code: (batch) => relinkScript({ only: batch, candidates, ids, write, source }) });
+}
+
 /* The audit before the run against the audit after it: what the run settled, and what it introduced, a change the
    audit after reports that the audit before did not (the same component, layer, field and values). A change
    introduced is a value the write moved away from the component's: met live 2026-12-14, icons taken to another
@@ -96,13 +145,15 @@ function summaryOf(write, check) {
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const args = process.argv.slice(2);
   const fail = (why) => { console.error(why); process.exit(2); };
-  let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null;
+  let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null, tokens = null;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--selection') selection = true;
     else if (a === '--file') { fileKey = args[++i]; if (!fileKey || fileKey.startsWith('--')) fail('--file needs the file key'); }
     else if (a === '--screen') { screen = args[++i]; if (!screen || screen.startsWith('--')) fail('--screen needs a screen id'); }
     else if (a === '--write') write = true;
+    // (step 2: each unbound value bound to its one variable, from the library's stored snapshot)
+    else if (a === '--relink') { const f = args[++i]; if (!f || f.startsWith('--')) fail('--relink needs the library\'s stored tokens (tokens.json)'); tokens = JSON.parse(fs.readFileSync(f, 'utf8')); }
     // (the dry run and the write in one run, for a file whose go the person has given: each screen written to the plan
     // the dry run made of it, a moment before)
     else if (a === '--go') go = true;
@@ -110,6 +161,16 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     else if (a === '--findings') { const f = args[++i]; if (!f) fail('--findings needs the audit\'s result, a JSON file'); findings = JSON.parse(fs.readFileSync(f, 'utf8')); }
     else if (a === '--exempt') { const v = args[++i]; if (v === undefined || v.startsWith('--')) fail('--exempt needs page names, comma-separated'); exempt = v.split(',').map((x) => x.trim()).filter(Boolean); }
     else fail(`unknown argument ${a}`);
+  }
+  if (tokens) {
+    const candidates = variablesOf(tokens), ids = screen ? [screen] : findings ? [...new Set((findings.audited || []).filter((x) => (x.candidates || []).some((c) => c.rule === 'screen-unbound')).map((x) => x.id))] : null;
+    if (!ids) fail('--relink runs from the audit\'s findings or one --screen');
+    if (!fileKey) { process.stdout.write(relinkScript({ only: ids, candidates, write }) + '\n'); process.exit(0); }
+    const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');
+    let got; try { got = await serviceForScreens(fileKey); } catch (e) { fail(e.message); }
+    const state = path.join((await import('node:os')).tmpdir(), `screens-relink-${fileKey}-${write ? 'write' : 'dry'}.json`);
+    try { process.stdout.write(JSON.stringify(await relinkBatches({ svc: got.svc, fileKey, screens: ids, state, write, candidates, ids: write ? await fileVariableIds(fileKey) : {} }), null, 1) + '\n'); } finally { await got.stop(); }
+    process.exit(0);
   }
   // (a write is one screen a call: a script for one screen (--screen), or every screen through the file's service (--file))
   if (go && (write || approved || !fileKey)) fail('--go runs the dry run and the write together through --file: give neither --write nor --approved');

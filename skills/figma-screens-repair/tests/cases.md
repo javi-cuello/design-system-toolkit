@@ -1,5 +1,7 @@
 # Eval cases — figma-screens-repair (v1.13.9)
 
+**Walked: 2026-12-14 for 1.14.0** — P27 added for `--relink`, run on its stand-in and on the copy: `node tests/test-relink.mjs` passes 8 of 8; test-repair 111 of 111.
+
 **Walked: 2026-12-14 for 1.13.15** — a place held in a parent the write resizes, moved by its constraint (probed live first), and a restore whose swap back Figma refuses, said not restored with its snapshot kept; each new assertion failing first on 1.13.14's scripts (2 of 111); the suite 111 of 111.
 
 **Walked: 2026-12-14 for 1.13.14** — the reached rule rewritten plainly, an id the read tree lacks never counted as reached, and the slot check dropped as no reset in the set can sit above a slot holding a layer (no stand-in reached it: the suite passed with it forced true); two new assertions cover a template's listing across a slot, reached by the nested reset, and a lister holding the slot's content, set alone; they cover paths 1.13.13 already handled, so they pass on it too; the suite 109 of 109.
@@ -258,3 +260,14 @@ Assert:
 - --go writes the screen the dry run passed and sends the interrupted one to the write, which restores it first; the screen left for another reason is not written.
 
 Runs: node tests/test-repair.mjs — "--go writes the screens its dry run passed and restores…".
+
+## P27 · Exact relinks: an unbound value bound to its one variable
+
+Fixture: a screen frame with a padding of 40 (a spacing and a font size hold 40; only the spacing has the gap scope), a padding of 24 (two spacings hold it), and a stroke whose colour a stroke-scoped semantic, a text-scoped semantic and a primitive hidden from pickers all hold; an import by key that hangs; a variable the file binds elsewhere, by its REST id. Source: the copy, 2026-12-14: 43 unbound values on 23 screens, an import by key hanging past 120 s with no library enabled.
+Assert:
+- The 40 goes to the spacing alone and the stroke to the stroke-scoped colour. The 24 is offered with both candidates, never bound.
+- The write binds each value, its value unchanged, and reads it back.
+- An import that hangs leaves the screen as it was, with its step, within its time.
+- A variable the file binds elsewhere is taken by its id, with no import.
+
+Runs: node tests/test-relink.mjs — every assertion; live on the copy: 39 exact, 4 offered; written 38, 1 left for the library, 0 errors.

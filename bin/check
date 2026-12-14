@@ -683,6 +683,7 @@ skills/figma-foundations-audit/tests/test-foundations.mjs        -
 skills/figma-prose-spacing/tests/test-prose-spacing.mjs          -
 skills/figma-screens-audit/tests/test-screens.mjs                -
 skills/figma-screens-repair/tests/test-repair.mjs                -
+skills/figma-screens-repair/tests/test-relink.mjs                -
 skills/figma-plugin-creator/tests/test-conformance.mjs           -
 skills/figma-plugin-creator/tests/test-fetch-queue.mjs           -
 skills/figma-plugin-creator/tests/test-scaffold.mjs              -
