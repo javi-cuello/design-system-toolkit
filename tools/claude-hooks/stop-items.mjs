@@ -148,16 +148,28 @@ export async function lastTurn(transcript) {
     // (only a line that may be the person's or a write is parsed: the rest of a long turn, a tool's output above all,
     // is skipped unread; a person's text that names `"type":"tool_result"` is escaped in the line, so never this)
     if (line.includes('"type":"tool_result"')) continue;
-    const person = line.includes('"user"');
-    if (!person && (wrote || !line.includes('"tool_use"'))) continue;
+    const userLine = line.includes('"user"');
+    if (!userLine && (wrote || !line.includes('"tool_use"'))) continue;
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
     const content = rec.message?.content;
-    if (rec.type === 'user' && !rec.isMeta && (typeof content === 'string' || (Array.isArray(content) && content.some((c) => c.type === 'text')))) return { wrote, turn: rec.uuid || rec.promptId || '' };
+    if (rec.type === 'user' && person(rec)) return { wrote, turn: rec.uuid || rec.promptId || '' };
     if (wrote || rec.type !== 'assistant' || !Array.isArray(content)) continue;
     for (const c of content) if (c.type === 'tool_use' && (written(c, rec.cwd || process.cwd()).length || /\bgit\s+(commit|push)\b|writeFileSync|open\([^)]*['"][wa]['"]/.test(c.input?.command || ''))) wrote = true;
   }
-  return { wrote, turn: '' };
+  // (no person's message in the whole file: the file is one turn)
+  return { wrote, turn: 'start' };
+}
+
+/* Whether a user record is the person speaking: text or an image they sent, never a hook's text (isMeta), a compact's
+   summary, or what the harness hands in on their side (a background task's notification, a local command's output). */
+const MACHINE = /^\s*<(task-notification|local-command-stdout|local-command-stderr|bash-stdout|bash-stderr)>/;
+function person(rec) {
+  if (rec.isMeta || rec.isCompactSummary) return false;
+  const content = rec.message?.content;
+  const text = typeof content === 'string' ? content : Array.isArray(content) ? content.filter((c) => c.type === 'text').map((c) => c.text || '').join('\n') : '';
+  if (Array.isArray(content) && !content.some((c) => c.type === 'text' || c.type === 'image')) return false;
+  return !MACHINE.test(text);
 }
 
 /* What one tool call wrote: an Edit or Write target, or in a shell command a

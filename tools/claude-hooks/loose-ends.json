@@ -83,11 +83,11 @@
       "untested",
       "(?:for|until|till|left|leave|leaving|fix|fixed|do|done|handle|handled|address|addressed|revisit|revisited|come back|came back|deal with|dealt with|wire|wired)\\b[^.,;:\\n]{0,24}?(?<!\\b(?:the|a|an|every|any|no|each|its|their)\\s)\\blater"
     ],
-    "open": "^\\s*[*_>#-]*\\s*Open\\s*[*_]*\\s*:"
+    "open": "^\\s*(?:[-+]\\s+)?[*_>#-]*\\s*Open(?: items)?\\s*[*_]*\\s*:"
   },
   "openSection": {
     "_": "What a writing turn's last message ends with (LE3, Decision 1): an `Open:` line, \"Open: nothing\" when clear, and each item under it naming what blocks it in one of these forms (the plan's blocker forms, with their inflections).",
-    "nothing": "^\\W*nothing\\b",
+    "nothing": "^[\\W_]*(?:nothing|none|n/?a)(?![a-z])|^[\\s*_—–-]+$",
     "blockers": ["blocked (?:by|on)", "wait(?:s|ing)? (?:on|for)", "your (?:decision|ruling|call)", "the person", "report [0-9a-f]{8}", "another session", "sessions? [a-z][a-z0-9]*-[a-z0-9-]+", "stage [A-Za-z]+\\d+[a-z]?"]
   },
   "waiver": {

@@ -342,6 +342,12 @@ test('the stop asks a writing turn for its Open: line once, through hooks.mjs', 
   assert.equal(blocked(stop('Fixed.\nOpen: nothing')), null);
   fs.appendFileSync(transcript_path, ask('a2') + edit);
   assert.match(blocked(stop('Fixed again.')) || '', /no "Open:" line/, 'the next turn is asked again');
+  fs.appendFileSync(transcript_path, ask('a3') + edit);
+  env.TOOLKIT_LOOSE = 'off';
+  assert.equal(blocked(stop('Fixed a third time.')), null, 'TOOLKIT_LOOSE=off turns it off');
+  delete env.TOOLKIT_LOOSE;
+  fs.rmSync(transcript_path);
+  assert.equal(blocked(stop('Fixed.')), null, 'no transcript: whether the turn wrote is unknown, so nothing is asked');
 });
 
 // a report this session claimed (reports.mjs), neither settled nor released: the stop refuses once, and a stop that

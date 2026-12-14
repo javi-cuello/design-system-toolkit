@@ -216,11 +216,9 @@ export function strip(text) {
    heading): [{ kind, line, text, phrase }]. */
 export function scanMessage(text, ctx = defaultCtx()) {
   const hits = [];
-  let inOpen = false;
+  const at = walkOpen(text);
   String(strip(text)).split('\n').forEach((l, i) => {
-    if (OPEN.test(l)) inOpen = true;
-    else if (!l.trim() || /^\s*#/.test(l)) inOpen = false;
-    if (inOpen) return;
+    if (at[i].state !== 'out') return;
     const w = waivers(l, ctx);
     for (const b of w.bare) hits.push({ kind: VOCAB.waiver.kind, line: i + 1, text: l.trim(), note: b });
     if (w.ok.has(VOCAB.deferral.kind)) return;
@@ -231,28 +229,44 @@ export function scanMessage(text, ctx = defaultCtx()) {
 
 const NOTHING = re(VOCAB.openSection.nothing, 'i');
 const BLOCKER = re(`\\b(${VOCAB.openSection.blockers.join('|')})\\b`, 'i');
+const BULLET = /^\s*([-*+]|\d+[.)])\s+/;
 
-/* A message's `Open:` sections, as scanMessage bounds them (an `Open:` line read outside quotes and code, to the next
-   blank line or heading): { present, items: [{ line, text }] }. An item is the rest of the `Open:` line, or each line
-   under it, with its bullet taken off; "Open: nothing" has none. */
+/* Where each line of a message stands to its `Open:` sections, read outside quotes and code: [{ state, rest }], state
+   'head' (an `Open:` line, `rest` what follows it on the raw line, so a blocker in a code span still names it), 'item'
+   (a line under it), 'cont' (an indented line wrapping the item above) or 'out'. A section runs to the next blank line
+   or heading; "Open: nothing" (or none, n/a, a dash) closes it at once; a bare "Open:" keeps it over one blank line. */
+export function walkOpen(text) {
+  const raw = String(text).split('\n');
+  let inOpen = false, bare = false, item = false;
+  return String(strip(text)).split('\n').map((l, i) => {
+    if (OPEN.test(l)) {
+      const rest = raw[i].replace(OPEN, '').replace(/^[*_\s]+/, '').trim();
+      inOpen = !NOTHING.test(rest); bare = inOpen && !rest; item = inOpen && !!rest;
+      return { state: 'head', rest };
+    }
+    if (!l.trim()) { if (!bare) inOpen = false; bare = false; return { state: 'out' }; }
+    if (/^\s*#/.test(l)) { inOpen = bare = false; return { state: 'out' }; }
+    if (!inOpen) return { state: 'out' };
+    bare = false;
+    if (item && /^\s/.test(raw[i]) && !BULLET.test(raw[i])) return { state: 'cont' };
+    item = true;
+    return { state: 'item' };
+  });
+}
+
+/* A message's `Open:` sections (walkOpen): { present, clear, items: [{ line, text }] }. An item is the rest of the
+   `Open:` line, or each line under it with its bullet taken off and its wrapped lines joined; `clear` when one says
+   "nothing". */
 export function openItems(text) {
   const raw = String(text).split('\n');
   const items = [];
-  let present = false, inOpen = false;
-  String(strip(text)).split('\n').forEach((l, i) => {
-    const m = l.match(OPEN);
-    if (m) {
-      present = inOpen = true;
-      // (the item read from the raw line: a blocker in a code span still names it)
-      const rest = raw[i].replace(OPEN, '').replace(/^[*_\s]+/, '').trim();
-      if (NOTHING.test(rest)) inOpen = false;
-      else if (rest) items.push({ line: i + 1, text: rest });
-      return;
-    }
-    if (!l.trim() || /^\s*#/.test(l)) { inOpen = false; return; }
-    if (inOpen) items.push({ line: i + 1, text: raw[i].trim().replace(/^([-*+]|\d+[.)])\s+/, '') });
+  let present = false, clear = false;
+  walkOpen(text).forEach((w, i) => {
+    if (w.state === 'head') { present = true; if (NOTHING.test(w.rest)) clear = true; else if (w.rest) items.push({ line: i + 1, text: w.rest }); }
+    else if (w.state === 'item') items.push({ line: i + 1, text: raw[i].trim().replace(BULLET, '') });
+    else if (w.state === 'cont' && items.length) items[items.length - 1].text += ' ' + raw[i].trim();
   });
-  return { present, items };
+  return { present, clear, items };
 }
 
 /* The Stop hook's message checks (LE3), over a turn's last message: a deferral said outside `Open:` (scanMessage), an
@@ -270,6 +284,7 @@ export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = d
   const open = openItems(message);
   for (const it of open.items) if (!BLOCKER.test(it.text)) found.push({ key: `open-item|${it.text}`, say: `an Open: item naming no blocker, line ${it.line}: ${it.text.slice(0, 120)}` });
   if (!open.present) found.push({ key: `open-missing|${turn}`, say: 'no "Open:" line: a turn that wrote anything ends with one, "Open: nothing" when clear' });
+  else if (!open.clear && !open.items.length) found.push({ key: `open-missing|${turn}`, say: 'an "Open:" line that lists nothing: name each item with its blocker, or say "Open: nothing"' });
   const fresh = found.filter((f) => !seen.has(f.key)).filter((f, i, a) => a.findIndex((g) => g.key === f.key) === i);
   if (!fresh.length) return null;
   return {

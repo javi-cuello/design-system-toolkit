@@ -249,6 +249,36 @@ test('each Open: item names what blocks it, in one of the plan\'s forms', () => 
   assert.equal(openItems('```\nOpen: nothing\n```').present, false, 'an Open: line inside a fence is not the message\'s');
 });
 
+// (the review of LE3: its inputs, each)
+test('Open: in its common shapes: a bare or blank-separated list, emphasis, "none", wrapped items, a deferral after "nothing"', () => {
+  assert.deepEqual(keys('Done.\nOpen:'), ['open-missing'], 'a bare Open: lists nothing');
+  assert.deepEqual(keys('Done.\nOpen:\n\n- the bench'), ['open-item'], 'a list after one blank line is the section\'s');
+  assert.equal(said('Done.\nOpen:\n\n- the bench, waits on the person'), null);
+  for (const n of ['**Open:** _nothing_', 'Open: none.', 'Open: N/A', 'Open: —', 'Open items: none', '- **Open:** nothing']) assert.equal(said(`Done.\n${n}`), null, n);
+  assert.equal(said('Done.\nOpen:\n- LE4, blocked by LE3\n  which lands next'), null, 'a wrapped line joins its item');
+  assert.deepEqual(keys('Done.\nOpen: nothing\nThe docs come later, for now.'), ['deferral'], 'a section that says nothing is closed at once');
+});
+
+test('the person is not a notification, a local command\'s output or a compact\'s summary; an image they sent is', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-person-'));
+  try {
+    const f = path.join(dir, 't.jsonl');
+    const w = (...recs) => fs.writeFileSync(f, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const ask = { type: 'user', uuid: 'ask', message: { content: 'build it' } };
+    const edit = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: '/x/a.mjs' } }] } };
+    for (const machine of [
+      { type: 'user', uuid: 'n', message: { content: '<task-notification>\n<task-id>x</task-id>' } },
+      { type: 'user', uuid: 'n', message: { content: [{ type: 'text', text: '<local-command-stdout>ok</local-command-stdout>' }] } },
+      { type: 'user', uuid: 'n', isCompactSummary: true, message: { content: 'This session is being continued' } },
+      { type: 'user', uuid: 'n', message: { content: [{ type: 'tool_result', tool_use_id: 'c', content: 'x' }, { type: 'text', text: 'a reminder' }] } },
+    ]) { w(ask, edit, machine); assert.deepEqual(await lastTurn(f), { wrote: true, turn: 'ask' }, JSON.stringify(machine).slice(0, 60)); }
+    w(ask, edit, { type: 'user', uuid: 'img', message: { content: [{ type: 'image', source: {} }] } });
+    assert.deepEqual(await lastTurn(f), { wrote: false, turn: 'img' });
+    w(edit);
+    assert.deepEqual(await lastTurn(f), { wrote: true, turn: 'start' }, 'no person\'s message: the file is one turn');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('each finding blocks once: a kept key is not said again; a new phrase, item or turn is', () => {
   const first = said('Wired; docs for now.\nOpen: the bench');
   assert.deepEqual(first.keys.map((k) => k.split('|')[0]).sort(), ['deferral', 'open-item']);

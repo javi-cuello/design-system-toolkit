@@ -268,27 +268,34 @@ if (mode === 'stop') {
       process.exit(0);
     }
   }
-  // the turn's last message (loose-ends.mjs stopCheck, LE3): a deferral outside Open:, an Open: item with no blocker, and
-  // a writing turn with no Open: line. Each finding once, by its key kept per session, so a stop after a block is read
-  // too and never looped; a turn that wrote nothing is never touched; a check that fails is said and blocks nothing.
-  if (process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
-    let found = null;
-    const seenFile = path.join(os.tmpdir(), `toolkit-loose-${payload.session_id || 'none'}`);
-    try {
-      const { lastTurn } = await import('./stop-items.mjs');
-      const { stopCheck } = await import('./loose-ends.mjs');
-      const seen = new Set(fs.existsSync(seenFile) ? fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean) : []);
-      found = stopCheck(payload.last_assistant_message || '', { ...(await lastTurn(payload.transcript_path)), seen });
-      // the kept keys are what end the loop: a block whose keys could not be kept is not made
-      if (found) fs.appendFileSync(seenFile, found.keys.join('\n') + '\n');
-    } catch (e) { found = null; process.stderr.write(`toolkit: the loose-ends stop check did not run: ${String(e?.message ?? e).split('\n')[0]}\n`); }
-    if (found) { console.log(JSON.stringify({ decision: 'block', reason: found.reason })); process.exit(0); }
+}
+
+/* The turn's last message (loose-ends.mjs stopCheck, LE3): a deferral outside Open:, an Open: item with no blocker, and
+   a writing turn with no Open: line. Run last, after the closing pass has handed its items over, and on a stop after a
+   block too, so a fix is read; each finding once, by its key kept per session, which is what ends the loop. A turn that
+   wrote nothing, or with no transcript to tell, is never touched; a check that throws is said once a turn.
+   TOOLKIT_LOOSE=off, or TOOLKIT_GATES=off with the gates, turns it off. */
+async function looseEnds() {
+  if (process.env.TOOLKIT_LOOSE === 'off' || process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) return;
+  let found = null;
+  const seenFile = path.join(os.tmpdir(), `toolkit-loose-${payload.session_id || 'none'}`);
+  try {
+    if (!payload.transcript_path || !fs.existsSync(payload.transcript_path)) return;
+    const { lastTurn } = await import('./stop-items.mjs');
+    const { stopCheck } = await import('./loose-ends.mjs');
+    const seen = new Set(fs.existsSync(seenFile) ? fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean) : []);
+    found = stopCheck(payload.last_assistant_message || '', { ...(await lastTurn(payload.transcript_path)), seen });
+    // the kept keys are what end the loop: a block whose keys could not be kept is not made
+    if (found) fs.appendFileSync(seenFile, found.keys.join('\n') + '\n');
+  } catch (e) {
+    found = payload.stop_hook_active ? null : { reason: `The loose-ends stop check (${SHOWN}/tools/claude-hooks/loose-ends.mjs) failed and did not read this turn's last message: ${String(e?.message ?? e).split('\n')[0]}. Fix it, then end again.` };
   }
+  if (found) console.log(JSON.stringify({ decision: 'block', reason: found.reason }));
 }
 
 if (!inEcosystem(payload.cwd || process.cwd())) process.exit(0);
 // a stop that follows a block keeps nothing the closing pass finds (below), so it is not run inside the hook's 30 s
-if (mode === 'stop' && payload.stop_hook_active) process.exit(0);
+if (mode === 'stop' && payload.stop_hook_active) { await looseEnds(); process.exit(0); }
 const r = spawnSync('node', [path.join(TOOLKIT, 'tools/toolkit-check/closing.mjs'), '--brief'], { encoding: 'utf8', timeout: Math.max(1000, Math.min(20000, 28000 - (Date.now() - STARTED))) });
 // a closing pass that failed or ran out of time has said nothing, which is not "nothing open"
 const items = r.status === 0 ? (r.stdout || '').trim() : `the closing pass did not finish (${r.error ? r.error.message : `exit ${r.status}`}): run bin/closing and read it`;
@@ -321,11 +328,11 @@ if (mode === 'start') {
   process.exit(0);
 }
 
-if (mode === 'stop') {
-  if (payload.stop_hook_active || !open) process.exit(0);
-  /* Item by item, not the list as one hash: see stop-items.mjs. */
+/* Item by item, not the list as one hash: see stop-items.mjs. Handed over first, then the last message is read. */
+async function handOver() {
+  if (!open) return;
   const { unseen, ownFiles, turnWrote } = await import('./stop-items.mjs');
-  if (!(await turnWrote(payload.transcript_path))) process.exit(0);
+  if (!(await turnWrote(payload.transcript_path))) return;
   const seenFile = path.join(os.tmpdir(), `toolkit-stop-${payload.session_id || 'none'}`);
   const seenKeys = fs.existsSync(seenFile) ? fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean) : [];
   const repoDirs = { toolkit: TOOLKIT };
@@ -334,8 +341,12 @@ if (mode === 'stop') {
     for (const r of contract.repos()) repoDirs[r.name] = r.dir;
   } catch { /* the toolkit alone */ }
   const fresh = unseen(items, seenKeys, await ownFiles(payload.transcript_path), repoDirs);
-  if (!fresh.lines.length) process.exit(0);
+  if (!fresh.lines.length) return;
   fs.writeFileSync(seenFile, [...seenKeys, ...fresh.keys].join('\n'));
   try { fs.appendFileSync(pendingFile(), fresh.lines.join('\n') + '\n'); } catch (e) { console.error(`open items not handed over: ${e.message}`); }
+}
+if (mode === 'stop') {
+  await handOver();
+  await looseEnds();
   process.exit(0);
 }

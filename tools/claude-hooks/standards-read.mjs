@@ -137,10 +137,10 @@ export function ruleIndex(toolkit, a) {
     .map((r) => { const h = r.title.match(/^(?:### |\*\*)?([A-Z]|\d+)(?:\.| [—·])\s*/); const bold = r.title.match(/\*\*(.+?)\*\*/); return `${r.handle} · ${(bold ? bold[1] : r.title.slice(h ? h[0].length : 0)).replace(/`/g, '').replace(/^\d+ · /, '')}`; });
 }
 
-/* The hooks' per-session files (toolkit-rules-*, toolkit-stop-*) older than
+/* The hooks' per-session files (toolkit-rules-*, -stop-*, -validate-*, -loose-*) older than
    a week, for the session start to sweep: nothing else ever removed them. */
 export function stale(dir = os.tmpdir(), days = 7) {
   const cut = Date.now() - days * 864e5;
-  return fs.readdirSync(dir).filter((n) => /^toolkit-(rules|stop)-/.test(n)).map((n) => path.join(dir, n))
+  return fs.readdirSync(dir).filter((n) => /^toolkit-(rules|stop|validate|loose)-/.test(n)).map((n) => path.join(dir, n))
     .filter((f) => { try { return fs.statSync(f).mtimeMs < cut; } catch { return false; } });
 }
