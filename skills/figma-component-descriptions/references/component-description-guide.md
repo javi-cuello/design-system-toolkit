@@ -82,6 +82,7 @@ The skill's generator writes Behaviour, Composition and Accessibility from the i
 - List every nested sub-component by its exact name, so code generation imports it rather than rebuilding it. This is the most useful signal for code generation.
 - Note open content slots: an empty slot takes any custom content, passed in rather than hard-coded.
 - Note swappable props (instance swap) by their exact prop name, and what they swap.
+- Name a part a swap prop is bound to by that prop, never by its default. The default is only where the prop starts.
 - **Never infer nesting from one variant**. A part a boolean or variant axis reveals is absent where that axis is off. Scan the whole set, and mark a part that appears only under one axis value as conditional ("revealed by the `<Boolean>` prop").
 - A component that pairs with another, without nesting it, belongs in Usage as a pairing. Composition is for what the component contains.
 - Omit this section for a flat component with no sub-components, no slots and no swaps.

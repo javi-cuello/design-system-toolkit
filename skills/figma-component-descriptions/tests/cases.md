@@ -1,4 +1,6 @@
-# Eval cases — figma-component-descriptions (v1.28.0)
+# Eval cases — figma-component-descriptions (v1.28.1)
+
+**Walked: 2026-12-14 for 1.28.1** — D31 added and walked: `node tests/test-sections.mjs` 35, `node tests/test-verify.mjs` 27/27, `node tests/test-engines.mjs` 107/107; on 1.28.0's sections.mjs the three D31 assertions and the two-props one fail. D18's golden file moved by its two swap lines only; D19's union and `--check` read the new lines unchanged. Other cases do not read the Composition wording.
 
 **Walked: 2026-12-14 for 1.28.0** — D30 added and walked: `node tests/test-engines.mjs` 107/107; on 1.27.1's script the five new D30 assertions and the reworded font assertion fail (the first three by hanging, cut at 1.5 s). D3 and D15 re-read against the walk that replaces `inComponent`: the planted control now removes the component guard and still fails. D1, D2, D4–D14, D16–D29 unchanged: no other script moved.
 
@@ -353,3 +355,10 @@ Assert: the run returns; the two silent-font pages are `font not loaded` (`no an
 Assert the negative: on 1.27.1's script each of these hangs or fails; planted without the component guard, the component's own layer is written.
 Recorded: 2026-12-14, from report e031d072: a 20-doc batch never returned (its run mark held the file for over 13 minutes) and a 6-doc batch timed out at 280 s, while one doc a call took about 1 s. Which wait stalled live is unprobed: the fix bounds every candidate (the lookup, the font load) and the walk.
 Runs: node tests/test-engines.mjs — the "sync-header:" assertions.
+
+## D31 · A swap-bound part is said by its prop, never by its default's name — *executed* 2026-12-14
+Fixture: `Empty state` whose `Illustration` instance-swap prop is bound to a nested `Search` (another library's component) that the `Show art` boolean reveals, beside a `Title` part; then the generated lines in a `Card`'s description, verified against a file that defines no `Search`.
+Assert: Composition reads "The `Illustration` prop swaps a nested instance, revealed by the `Show art` prop", and the boolean "shows or hides the `Illustration` prop's instance and `Title`"; the markdown never cites `Search`; `verify.js` lists no unknown name.
+Assert the negative: on 1.28.0's script the line read "Contains `Search`, swapped through the `Illustration` prop", and `verify.js` listed `Search` as unknown.
+Recorded: 2026-12-14, from report 142e3795 (a project's Empty state, whose swap default is the Search illustration).
+Runs: node tests/test-sections.mjs — "a swap-bound part is said as what its prop swaps…", "…and a boolean that shows it…", "a part swapped by two props…"; node tests/test-verify.mjs — "142e3795: …".

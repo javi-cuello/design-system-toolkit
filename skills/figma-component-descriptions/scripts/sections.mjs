@@ -55,6 +55,9 @@ const q = (s) => '`' + s + '`';
 // "`A`", "`A` or `B`", "`A`, `B` or `C`" — the joiner is the caller's
 const list = (xs, last = 'and') => xs.length < 2 ? xs.map(q).join('') : xs.slice(0, -1).map(q).join(', ') + ' ' + last + ' ' + q(xs[xs.length - 1]);
 const byName = (a, b) => a.name.localeCompare(b.name, 'en');
+// A part a swap prop is bound to is said by that prop: its name is only the default's, often another
+// library's component, which verify.js cannot know (report 142e3795).
+const partRef = (x) => (x.swappedBy || []).length ? 'the ' + list(x.swappedBy) + (x.swappedBy.length > 1 ? " props'" : " prop's") + ' instance' : q(x.name);
 
 // "Size=Small, State=Rest" -> { Size: "Small", State: "Rest" }
 // a variant's name as its values: the toolkit's one reader
@@ -306,8 +309,8 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
   }
   behaviour.push(...sizeLines(subject, props.filter((p) => p.type === 'VARIANT' && p.name !== stateAxis && p.name !== disabledAxis && p.options.length > 1)));
   for (const p of props.filter((p) => p.type === 'BOOLEAN' && p.name !== disabledAxis)) {
-    const shown = parts.filter((x) => (x.toggledBy || []).includes(p.name)).map((x) => x.name).sort((a, b) => a.localeCompare(b, 'en'));
-    if (shown.length) behaviour.push('The ' + q(p.name) + ' boolean shows or hides ' + list(shown));
+    const shown = parts.filter((x) => (x.toggledBy || []).includes(p.name)).sort(byName).map(partRef);
+    if (shown.length) behaviour.push('The ' + q(p.name) + ' boolean shows or hides ' + (shown.length < 2 ? shown[0] : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1]));
     else gaps.push('Behaviour: what the ' + q(p.name) + ' boolean shows or hides (no nested component carries it)');
   }
   const state = stateAxis && props.find((p) => p.type === 'VARIANT' && p.name === stateAxis);
@@ -328,7 +331,8 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
   const names = subject.variantNames || null;
   const ordered = parts.filter((x) => x.inEvery).sort(byName).concat(parts.filter((x) => !x.inEvery).sort(byName));
   for (const x of ordered) {
-    let line = 'Contains ' + q(x.name);
+    const by = x.swappedBy || [];
+    let line = by.length ? 'The ' + list(by) + (by.length > 1 ? ' props swap' : ' prop swaps') + ' a nested instance' : 'Contains ' + q(x.name);
     if (!x.inEvery) {
       const cond = names ? conditionOf(x, names) : null;
       if (cond) line += ' ' + cond;
@@ -338,7 +342,6 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
       }
     }
     if ((x.toggledBy || []).length) line += ', revealed by the ' + list(x.toggledBy) + ' prop';
-    if ((x.swappedBy || []).length) line += ', swapped through the ' + list(x.swappedBy) + (x.swappedBy.length > 1 ? ' props' : ' prop');
     composition.push(line);
   }
   for (const p of props.filter((p) => p.type === 'INSTANCE_SWAP'))

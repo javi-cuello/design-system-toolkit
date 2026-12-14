@@ -66,7 +66,16 @@ ok('check: (negative) a reworded generated line is named', JSON.stringify(check(
 
 // a live run (2026-10-30): one part swapped by two props read "the `Icon (20)` and `Icon (16)` prop"
 const two = sections({ id: '1:1', name: 'X', variantCount: 1, variantNames: ['V=a'], broken: false, properties: [], parts: [{ name: 'house', inEvery: true, swappedBy: ['Icon (20)', 'Icon (16)'] }] }, settings);
-ok('a part swapped by two props names them as props', two.composition.some((l) => /`Icon \(20\)` and `Icon \(16\)` props$/.test(l)));
+ok('a part swapped by two props names them as props', two.composition.some((l) => /^The `Icon \(20\)` and `Icon \(16\)` props swap a nested instance$/.test(l)));
+
+// report 142e3795: a swap prop's default is only its default (often another library's component, which verify.js
+// cannot know): 'Contains `Search`, swapped through the `Illustration` prop' cited it as a part
+const swapped = sections({ id: '1:1', name: 'Empty state', variantCount: 2, variantNames: ['Size=S', 'Size=L'], broken: false,
+  properties: [{ name: 'Size', type: 'VARIANT', options: ['S', 'L'] }, { name: 'Show art', type: 'BOOLEAN' }, { name: 'Illustration', type: 'INSTANCE_SWAP' }],
+  parts: [{ name: 'Search', inEvery: true, toggledBy: ['Show art'], swappedBy: ['Illustration'] }, { name: 'Title', inEvery: true, toggledBy: ['Show art'] }] }, settings);
+ok('a swap-bound part is said as what its prop swaps, never by its default\'s name',
+  JSON.stringify(swapped.composition) === JSON.stringify(['The `Illustration` prop swaps a nested instance, revealed by the `Show art` prop', 'Contains `Title`, revealed by the `Show art` prop']) && !/`Search`/.test(swapped.markdown));
+ok('…and a boolean that shows it names the swap prop\'s instance', swapped.behaviour.includes('The `Show art` boolean shows or hides the `Illustration` prop\'s instance and `Title`'));
 
 // Run through a symlink, as ~/.claude/skills runs it: the main-module check once printed nothing and --check exited 0 (2026-10-30).
 const tmp = mkdtempSync(join(tmpdir(), 'sections-'));
