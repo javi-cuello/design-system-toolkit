@@ -128,6 +128,20 @@ function movedDir() {
   return (movedTree = t.dir);
 }
 
+/* …and one whose drawing code is broken: drawLibrary throws for every library, so the offline step must still refuse the
+   land, its stand-ins' broken data aside (the review of PS2's first cut, High: a skip must never pass a broken change). */
+function brokenDir() {
+  const sha = git(REPO, 'rev-parse', 'HEAD');
+  const quiet = console.error; console.error = () => {};
+  let t; try { t = temp(REPO, sha); } finally { console.error = quiet; }
+  moved.push(t);
+  const f = path.join(t.dir, 'tools/component-contract/offline-figma.mjs'), src = fs.readFileSync(f, 'utf8');
+  const head = 'export async function drawLibrary(label, { only = null, toFigma = null } = {}) {';
+  if (!src.includes(head)) throw new Error('the separation map: drawLibrary\'s head moved; update brokenDir');
+  fs.writeFileSync(f, src.replace(head, head + " throw new Error('the separation map: a stand-in break in the drawing code');"));
+  return t.dir;
+}
+
 /* Where a path is: its file and the line a pattern first matches, read now, so the map never names a moved line. */
 function at(rel, re) {
   const src = fs.readFileSync(path.join(REPO, rel), 'utf8'), m = re.exec(src);
@@ -253,6 +267,10 @@ if (MAP) {
 
 let k = 0;
 const ok = (name, cond, why = '') => { k++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
+{
+  const got = await step('s_offline_figma', [], { tree: brokenDir() });
+  ok('s_offline_figma: a change that cannot draw is still refused, whatever the projects\' data', got.blocks && /this change cannot draw it/.test(got.out), got.out.split('\n').slice(-12).join('\n'));
+}
 for (const r of rows) {
   const tail = r.got.out.split('\n').slice(-15).join('\n');
   ok(`${r.step}: its stand-in ran (${r.got.secs.toFixed(1)} s)`, r.got.ran, tail);

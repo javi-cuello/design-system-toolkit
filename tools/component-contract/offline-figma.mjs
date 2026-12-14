@@ -977,7 +977,7 @@ export function baseDrawings(repo, base, inputs) {
     for (const l of want) {
       const x = all && all[l];
       if (why || !x) { out[l] = { skip: `the base (${base.slice(0, 9)}): ${why || 'it drew no such library'}` }; continue; }
-      if (x.__error) { out[l] = { skip: `the base (${base.slice(0, 9)}) could not draw ${l}: ${sentence(x.__error)}` }; continue; }
+      if (x.__error) { out[l] = { skip: `the base (${base.slice(0, 9)}) could not draw ${l}: ${sentence(x.__error)}`, error: String(x.__error).split('\n')[0] }; continue; }
       writeWhole(keyOf(l), JSON.stringify(x));
       out[l] = { shapes: x, cached: false };
       drawn.push(l);
@@ -1031,7 +1031,7 @@ export const sayRows = (rows, max = 12) => [...rows.slice(0, max).map((r) => `  
    nothing is drawn. A skip (77, every library) where there is no base or the base cannot draw. Returns the exit code. */
 export async function offlineRun(labels, { check = false, say = console.log, toFigma = null, repo = TOOLKIT, mains = undefined } = {}) {
   const projects = req('../snapshot/projects.cjs');
-  let code = 0, judged = 0;
+  let code = 0, judged = 0, trailerOwed = false;
   const t0 = Date.now();
   if (!check) {
     for (const label of labels) {
@@ -1075,29 +1075,28 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => !open && labels.includes(lib));
   for (const r of refused) say(`refused: ${r}`);
   const now = {}, inputs = {}, took = {};
-  // (one project's data that cannot be read stops only its own judging, never the run: a layout not read is that
-  // project's, said and skipped; a library this change cannot draw is held against its base below, project separation
-  // PS2. 2026-12-14: one project with no tokens file threw here and blocked every land)
-  const unread = {};
+  // (a library this change cannot draw is skipped only on proof the project's data is the cause: its base, drawing the
+  // same data with its own code, fails the same way. Anything else is this change's: a throw from the inputs (only
+  // code throws there: the file reads are caught), or a failure the base does not share. Project separation PS2,
+  // 2026-12-14: one project with no tokens file blocked every land; its review: a skip must never pass a broken change)
   for (const label of labels) {
     const where = projects.layout(null, label);
-    if (where.error) { unread[label] = where.error; continue; }
     const t = Date.now();
-    try { now[label] = await drawLibrary(label, { toFigma }); } catch (e) { now[label] = { __error: String((e && e.message) || e).split('\n')[0] }; }
+    if (where.error) now[label] = { __error: where.error };
+    else { try { now[label] = await drawLibrary(label, { toFigma }); } catch (e) { now[label] = { __error: String((e && e.message) || e).split('\n')[0] }; } }
     took[label] = `${((Date.now() - t) / 1000).toFixed(1)}s`;
-    try { inputs[label] = await drawInputs(label, readDrawSet(where.projectDir) || []); } catch (e) { unread[label] = String((e && e.message) || e).split('\n')[0]; }
+    try { inputs[label] = where.error ? null : await drawInputs(label, readDrawSet(where.projectDir) || []); }
+    catch (e) { code = 1; say(`${label}: this change cannot read its drawing's inputs: ${String((e && e.message) || e).split('\n')[0]}`); delete now[label]; }
   }
-  for (const [label, why] of Object.entries(unread)) say(`skip: ${label}: its data could not be read (${why}): not judged`);
   const tb = Date.now();
   const { out, drawn } = baseDrawings(repo, base, inputs);
   if (drawn.length) say(`the base (${base.slice(0, 9)}) drawn once for ${drawn.join(', ')} (${((Date.now() - tb) / 1000).toFixed(1)}s)`);
   for (const label of labels) {
-    if (unread[label]) continue;
+    if (!now[label]) continue;
     const at = out[label];
-    // (this change cannot draw it: the project's own data when its base cannot either, else the change's fault)
-    if (now[label] && now[label].__error) {
-      if (at.skip || !Object.keys(at.shapes || {}).length) { say(`skip: ${label}: neither this change nor its base can draw it (${now[label].__error}): not judged`); continue; }
-      code = 1; say(`${label}: this change cannot draw it, its base could: ${now[label].__error}`); continue;
+    if (now[label].__error) {
+      if (at.error && at.error === now[label].__error) { say(`skip: ${label}: its own data, which its base cannot draw either (${now[label].__error}): not judged`); continue; }
+      code = 1; say(`${label}: this change cannot draw it (${now[label].__error}); its base ${at.error ? `fails otherwise (${at.error})` : at.skip ? `was not drawn (${at.skip})` : 'draws it'}`); continue;
     }
     if (at.skip) { say(`skip: ${label}: ${at.skip}`); continue; }
     const frozenSaid = sayFrozen(label, frozenCounts(now[label]));
@@ -1113,9 +1112,9 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
     const unsaid = Object.keys(changed).filter((f) => !excused.has(`${label}/${f}`));
     say(`${label}: this change moves ${n} component(s)' drawing, ${unsaid.length} not named in a Figma-shape trailer (${drawnAt}):`);
     for (const [f, rows] of Object.entries(changed)) { const why = excused.get(`${label}/${f}`); say(`  ${f}: ${rows.length} change(s)${why ? `, as the change says: ${why}` : ''}`); for (const l of sayRows(rows)) say(l); }
-    if (unsaid.length) { code = 1; say(`  the trailer, where each is meant: Figma-shape: ${unsaid.map((f) => `${named(label)}/${f}`).join(', ')}: <why>`); }
+    if (unsaid.length) { code = 1; trailerOwed = true; say(`  the trailer, where each is meant: Figma-shape: ${unsaid.map((f) => `${named(label)}/${f}`).join(', ')}: <why>`); }
   }
-  if (code) say(`the drawing moved: for each change above that is meant, the commit that makes it says so in a trailer line "Figma-shape: <library>/<component>[, …]: <why>"${open ? '' : ', a library named by its alias (p-…), never its label'}`);
+  if (trailerOwed) say(`the drawing moved: for each change above that is meant, the commit that makes it says so in a trailer line "Figma-shape: <library>/<component>[, …]: <why>"${open ? '' : ', a library named by its alias (p-…), never its label'}`);
   if (labels.length > 1) say(`offline Figma leg: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${labels.length} libraries`);
   return code || (!judged ? 77 : 0);
 }
