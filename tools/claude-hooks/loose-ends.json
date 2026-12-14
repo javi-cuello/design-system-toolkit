@@ -2,8 +2,9 @@
   "_": "The vocabulary of loose-ends.mjs (toolkit-standard §D 10): what an added line or a message may not carry, and where each kind is looked for. Logic in loose-ends.mjs, values here (§C clause F).",
   "files": {
     "code": "\\.(m?js|cjs|ts|tsx|jsx|py|sh|bash|zsh|rb|swift|kt|scss|css|astro|vue|svelte)$|(^|/)bin/[^/.]+$|(^|/)hooks/[^/.]+$",
-    "test": "(^|/)(test-[^/]+|[^/]+\\.(test|spec)\\.[^/]+|tests/[^/]+\\.(m?js|cjs|py|sh))$",
-    "check": "(^|/)bin/|(^|/)(test-[^/]+|[^/]+\\.(test|spec)\\.[^/]+)$|(^|/)tests/[^/]+\\.(sh|m?js)$|(^|/)toolkit-check/|(^|/)[^/]*check[^/]*\\.(sh|m?js)$"
+    "test": "(^|/)(test-[^/]+|test_[^/]+\\.py|[^/]+_test\\.py|[^/]+\\.(test|spec)\\.[^/]+)$|(^|/)tests?/(.+/)?[^/]+\\.(m?js|cjs|ts|py|sh)$",
+    "check": "(^|/)bin/|(^|/)(test-[^/]+|[^/]+\\.(test|spec)\\.[^/]+)$|(^|/)tests?/(.+/)?[^/]+\\.(sh|m?js)$|(^|/)toolkit-check/|(^|/)[^/]*check[^/]*\\.(sh|m?js)$|(^|/)\\.github/workflows/[^/]+\\.ya?ml$",
+    "checkShell": "((^|/)bin/[^/.]+|(^|/)bin/.+\\.(sh|bash|zsh)|(^|/)tests?/(.+/)?[^/]+\\.sh|(^|/)toolkit-check/.+\\.sh|(^|/)[^/]*check[^/]*\\.sh|(^|/)test-[^/]+\\.sh|(^|/)\\.github/workflows/[^/]+\\.ya?ml)$"
   },
   "exempt": {
     "_": "The owner's own files name every marker on purpose.",
@@ -22,9 +23,9 @@
     { "kind": "todo", "files": "code", "pattern": "\\b(TODO|FIXME|XXX|HACK)\\b" },
     { "kind": "only-skip", "files": "test", "pattern": "\\b(it|test|describe|suite)\\.(only|skip)\\s*\\(|[{,]\\s*(only|skip)\\s*:\\s*true\\b|@pytest\\.mark\\.skip\\b|\\bunittest\\.skip\\b" },
     { "kind": "bare-ignore", "files": "code", "pattern": "eslint-disable(-next-line|-line)?(?![^\\n]*\\s--\\s+\\S)|@ts-(ignore|expect-error|nocheck)\\s*(\\*/)?\\s*$|#\\s*noqa(:\\s*[A-Z]+\\d+(,\\s*[A-Z]+\\d+)*)?\\s*$|#\\s*type:\\s*ignore(\\[[^\\]]*\\])?\\s*$|#\\s*pylint:\\s*disable=\\S+\\s*$|shellcheck disable=\\S+\\s*$" },
-    { "kind": "or-true", "files": "check", "pattern": "\\|\\|\\s*(true|:)\\s*($|[;)&|#'\"`}])" },
+    { "kind": "or-true", "files": "checkShell", "pattern": "\\|\\|\\s*(true|:)\\s*($|[;)&|#'\"`}])" },
     { "kind": "empty-catch", "files": "code", "pattern": "\\bcatch\\s*(\\([^)]*\\))?\\s*\\{\\s*\\}|\\bexcept\\b[^:\\n]*:\\s*pass\\s*$", "unlessAfter": "//|/\\*|#" },
-    { "kind": "no-verify", "files": "code", "pattern": "--no-verify\\b|\\bgit\\s+commit\\b[^;&|\\n]*\\s-[a-zA-Z]*n\\b" }
+    { "kind": "no-verify", "files": "code", "pattern": "--no-verify\\b|\\bgit\\s+commit(\\s+-[a-zA-Z]+)*\\s+-[a-zA-Z]*n\\b" }
   ],
   "emptyCatchOpen": "\\bcatch\\s*(\\([^)]*\\))?\\s*\\{\\s*$",
   "emptyCatchClose": "^\\s*\\}",

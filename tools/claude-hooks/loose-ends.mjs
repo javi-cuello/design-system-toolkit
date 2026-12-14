@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import * as STAGES from './stages.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VOCAB = JSON.parse(fs.readFileSync(path.join(HERE, 'loose-ends.json'), 'utf8'));
@@ -38,7 +39,8 @@ export const KINDS = [...MARKERS.map((m) => m.kind), VOCAB.commented.kind, VOCAB
    reportState, the one reader of that), a stage some plan's table names and no logged exit 0 has passed, a real date. */
 export function ownerResolves(owner, ctx = defaultCtx()) {
   const [kind, id] = String(owner).trim().split(/\s+/);
-  if (kind === 'person') { const d = new Date(`${id}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === id; }
+  // (a person's ruling, dated when it was made: a real date, never one still to come; it waives for good, as the ruling does)
+  if (kind === 'person') { const d = new Date(`${id}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === id && d.getTime() <= Date.now(); }
   if (kind === 'report') return ['open', 'routed', 'unread'].includes(ctx.report(id.toLowerCase()));
   if (kind === 'stage') return ctx.stage(id);
   return false;
@@ -46,16 +48,15 @@ export function ownerResolves(owner, ctx = defaultCtx()) {
 let ctxMemo = null;
 export function defaultCtx() {
   if (ctxMemo) return ctxMemo;
-  let stages = null;
-  const load = async () => { stages = await import('./stages.mjs'); };
+  const stages = STAGES;
   ctxMemo = {
-    ready: load(),
-    report: (id) => (stages ? stages.reportState(id) : 'missing'),
+    ready: Promise.resolve(),
+    report: (id) => stages.reportState(id),
     stage: (id) => {
       const dir = home(process.env.TOOLKIT_PLANS_DIR || VOCAB.owners.plans);
       let named = false;
       try { for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.md'))) if (re(`^\\|\\s*${id}\\s*\\|`, 'm').test(fs.readFileSync(path.join(dir, f), 'utf8'))) named = true; } catch { /* no plans folder: no stage resolves */ }
-      return named && !(stages ? stages.loggedExits() : []).some((e) => e.stage === id && e.code === 0);
+      return named && !stages.loggedExits().some((e) => e.stage === id && e.code === 0);
     },
   };
   return ctxMemo;
@@ -78,9 +79,12 @@ export function waivers(line, ctx) {
 /* A unified diff's added lines: [{ file, line, text }]. `-U0` or any context; a deleted file adds nothing. */
 export function addedLines(diff) {
   const out = [];
-  let file = null, n = 0;
+  let file = null, n = 0, prev = '';
   for (const l of String(diff).split('\n')) {
-    if (l.startsWith('+++ ')) { file = l === '+++ /dev/null' ? null : l.slice(4).replace(/^b\//, ''); continue; }
+    // (a file header is "+++ " right after its "--- " line: an added line whose text starts "++ " is an added line)
+    const header = l.startsWith('+++ ') && prev.startsWith('--- ');
+    prev = l;
+    if (header) { file = l === '+++ /dev/null' ? null : l.slice(4).replace(/^b\//, ''); continue; }
     if (l.startsWith('--- ') || l.startsWith('diff --git')) continue;
     const h = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
     if (h) { n = Number(h[1]); continue; }
@@ -171,7 +175,7 @@ function atCommit(repo, sha) {
 /* A message with what it quotes taken out: fenced blocks, code spans, double and curly quotes, single-quoted spans. */
 export function strip(text) {
   return String(text)
-    .replace(/```[\s\S]*?```/g, '')
+    .replace(/```[\s\S]*?```/g, (m) => m.split('\n').map(() => '·').join('\n'))
     .replace(/`[^`\n]*`/g, '')
     .replace(/"[^"\n]*"/g, '')
     .replace(/“[^”\n]*”/g, '')
@@ -260,9 +264,10 @@ export function bench(repo, { ref = 'main', turns = VOCAB.bench.turns, ctx = def
   for (const sha of shas) {
     const t0 = performance.now();
     const diff = git(repo, ['show', '-U0', '--no-color', '--no-ext-diff', '--format=%B', sha]);
+    const message = git(repo, ['log', '-1', '--format=%B', sha]);
     const t1 = performance.now();
     scanAdded(addedLines(diff), ctx, atCommit(repo, sha));
-    scanMessage(git(repo, ['log', '-1', '--format=%B', sha]), ctx);
+    scanMessage(message, ctx);
     const t2 = performance.now();
     scan.push(t2 - t1); total.push(t2 - t0);
   }
@@ -276,6 +281,7 @@ async function main(argv) {
   const arg = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
   const repo = arg('--repo') || path.resolve(HERE, '../..');
   const ref = arg('--ref') || 'main';
+  if (ref.startsWith('-')) { console.error('loose-ends: --ref takes a ref, never an option'); return 2; }
   const ctx = defaultCtx();
   await ctx.ready;
   if (!argv.includes('--replay') && !argv.includes('--bench')) {

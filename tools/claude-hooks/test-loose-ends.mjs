@@ -43,7 +43,10 @@ test('a bare ignore is a hit; one that says why is not', () => {
 test('|| true in a check, bin/ or a test is a hit; in other code it is not', () => {
   assert.deepEqual(kinds(diff('bin/land', 'git fetch || true')), ['or-true']);
   assert.deepEqual(kinds(diff('tools/toolkit-check/check.sh', 'rm x || true')), ['or-true']);
-  assert.deepEqual(kinds(diff('test-a.mjs', "sh('x || true');")), ['or-true']);
+  assert.deepEqual(kinds(diff('tests/unit/run.sh', 'make x || true')), ['or-true']);
+  assert.deepEqual(kinds(diff('.github/workflows/ci.yml', '      - run: npm test || true')), ['or-true']);
+  // (in JS it is logic, never a swallowed failure: the review of LE1)
+  assert.deepEqual(kinds(diff('test-a.mjs', 'const v = opts.flag || true;')), []);
   assert.deepEqual(kinds(diff('src/a.js', 'const on = a || true;')), []);
 });
 
@@ -71,15 +74,16 @@ test('--no-verify and commit -n are hits', () => {
 });
 
 test('a waiver with a reason and an owner that resolves is accepted', () => {
-  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine here — person 2026-12-20')), []);
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine here — person 2026-12-10')), []);
   assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine — report abcdef12')), []);
   assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine — stage LE2')), []);
   assert.equal(ownerResolves('person 2026-02-30', ctx), false, 'a date that is no date');
+  assert.equal(ownerResolves('person 2999-01-01', ctx), false, 'a ruling not yet made');
 });
 
 test('a bare waiver is refused: no owner, no reason, or an owner that does not resolve', () => {
   assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline is fine')).sort(), ['or-true', 'waiver']);
-  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): — person 2026-12-20')).sort(), ['or-true', 'waiver']);
+  assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): — person 2026-12-10')).sort(), ['or-true', 'waiver']);
   assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline — report 0badc0de')).sort(), ['or-true', 'waiver'], 'a settled report');
   assert.deepEqual(kinds(diff('bin/x', 'git fetch || true # keep(or-true): offline — stage LE9')).sort(), ['or-true', 'waiver'], 'a stage no plan holds');
   assert.deepEqual(waivers('const kept = list.filter((x) => keep(x));', ctx), { ok: new Set(), bare: [] }, 'a call named keep is no waiver');
@@ -112,7 +116,7 @@ test('"later" is a deferral only as one, never as an adjective or a time', () =>
   assert.deepEqual(scanMessage('Left for later.', ctx).map((h) => h.kind), ['deferral']);
   assert.deepEqual(scanMessage('A later stage reads it; a picker opened 9 s later listed it.', ctx), []);
   assert.deepEqual(scanMessage('Until it finished, but every later call waited.', ctx), []);
-  assert.deepEqual(scanMessage('Not yet run — keep(deferral): the lock is held — person 2026-12-20', ctx), []);
+  assert.deepEqual(scanMessage('Not yet run — keep(deferral): the lock is held — person 2026-12-10', ctx), []);
 });
 
 test('the replay walks a repo\'s commits since a date: added lines and messages, per kind, with samples', () => {
@@ -136,4 +140,22 @@ test('the replay walks a repo\'s commits since a date: added lines and messages,
     assert.ok(r.hits.every((h) => /^[0-9a-f]{8}$/.test(h.commit)));
     assert.equal(samples(r.hits, 1)['empty-catch'].length, 1);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// the review of LE1: each point it found, held
+test('a fenced block keeps its lines: an Open: section runs on past it, and line numbers hold', () => {
+  assert.deepEqual(scanMessage('Open:\n- a\n```\nx\n```\n- not yet wired, waits on report abcdef12', ctx), []);
+  assert.deepEqual(scanMessage('```\nx\n```\nFix the rest later.', ctx).map((h) => h.line), [4]);
+});
+test('an added line whose text starts "++ " is an added line, never a file header', () => {
+  const d = 'diff --git a/bin/x b/bin/x\n--- a/bin/x\n+++ b/bin/x\n@@ -0,0 +1,2 @@\n+++ counter\n+git fetch || true';
+  assert.deepEqual(scanAdded(addedLines(d), ctx).map((h) => `${h.kind} ${h.file}:${h.line}`), ['or-true bin/x:2']);
+});
+test('-n is no-verify only among commit\'s own flags, never inside its message', () => {
+  assert.deepEqual(kinds(diff('bin/x', 'git commit -n -m "x"')), ['no-verify']);
+  assert.deepEqual(kinds(diff('bin/x', 'git commit -m "add -n flag"')), []);
+});
+test('a skipped test is found in nested test folders and Python test files too', () => {
+  assert.deepEqual(kinds(diff('tests/unit/a.mjs', 'it.only("x", () => {});')), ['only-skip']);
+  assert.deepEqual(kinds(diff('pkg/test_foo.py', '@pytest.mark.skip')), ['only-skip']);
 });
