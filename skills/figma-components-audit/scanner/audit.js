@@ -152,6 +152,15 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // A note is compared across the library, so only a full run can say no component shares it.
   if(all) ran.push("annotations");
   const b=(n,k)=>n.boundVariables&&n.boundVariables[k];
+  // An unbound zero gap is raw where the library tokenises zero (report ce9e24cb: 45 unbound in a library that bound
+  // 3217 of its 3265): its spacing scale has a 0 step, or, without one, most of its zero gaps are bound. The count runs
+  // over every set in the file, whatever the run's scope, and only when the scale does not settle it.
+  const ZERO_GAP=SPACING&&SPACING.includes(0)?true:(()=>{ let bound=0, raw=0;
+    const count=n=>{ if(n.type==="INSTANCE"||n.type==="SLOT") return;
+      if(n.layoutMode&&n.layoutMode!=="NONE"&&n.layoutMode!=="GRID"&&n.itemSpacing===0&&n.primaryAxisAlignItems!=="SPACE_BETWEEN"){ if(b(n,"itemSpacing")) bound++; else raw++; }
+      for(const c of n.children||[]) count(c); };
+    for(const p of facts.pages) for(const s of p.sets) count(s);
+    return bound>raw; })();
   // Measures accumulate as the walk goes. They are only RETURNED on a full scan:
   // a targeted re-audit of three sets counts three sets, and writing that over a
   // library measure of sixty-four would report a collapse that never happened.
@@ -461,10 +470,11 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
             if(n.layoutMode==="GRID"){
               for(const [k,label] of [["gridRowGap","row gap"],["gridColumnGap","column gap"]])
                 if(!b(n,k)&&n[k]) F.push({sev:"error",rule:"tokens",key:"tokens|"+k+"|"+at,text:n.name+" has a raw "+label+" of "+n[k]+", "+RAW.spacing,advice:bindTo(label,n[k],SPACING,"spacing")});
-            } else if(!b(n,"itemSpacing")&&n.itemSpacing!==0&&n.primaryAxisAlignItems!=="SPACE_BETWEEN")
+            } else if(!b(n,"itemSpacing")&&(n.itemSpacing!==0||ZERO_GAP)&&n.primaryAxisAlignItems!=="SPACE_BETWEEN")
             { const live=(n.children||[]).filter(c=>c.visible!==false).length>=2;
-              F.push({sev:live?"error":"hygiene",rule:"tokens",key:"tokens|itemSpacing|"+at,text:n.name+" has a raw gap of "+n.itemSpacing+onScale(n.itemSpacing,SPACING,"spacing")+", "+RAW.spacing,
-                advice:bindTo("gap",n.itemSpacing,SPACING,"spacing")+(live?"":" With one child it spaces nothing yet; it does the moment a second child arrives.")}); }
+              const byLibrary=n.itemSpacing===0&&!(SPACING&&SPACING.includes(0));
+              F.push({sev:live?"error":"hygiene",rule:"tokens",key:"tokens|itemSpacing|"+at,text:n.name+" has a raw gap of "+n.itemSpacing+(byLibrary?"":onScale(n.itemSpacing,SPACING,"spacing"))+", "+RAW.spacing,
+                advice:(byLibrary?"Bind the gap to the variable the library's other zero gaps use.":bindTo("gap",n.itemSpacing,SPACING,"spacing"))+(live?"":" With one child it spaces nothing yet; it does the moment a second child arrives.")}); }
           }
           for(const k of ["topLeftRadius","topRightRadius","bottomLeftRadius","bottomRightRadius"])
             if(k in n&&typeof n[k]==="number"&&n[k]!==0&&!b(n,k)) F.push({sev:"error",rule:"tokens",key:"tokens|"+k+"|"+at,text:n.name+" has a raw "+SAY[k]+" of "+n[k]+onScale(n[k],RADIUS,"radius")+", "+RAW.radius,advice:bindTo(SAY[k],n[k],RADIUS,"radius")});

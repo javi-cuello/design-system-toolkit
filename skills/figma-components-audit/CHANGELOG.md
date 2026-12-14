@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.67.0 (2026-12-14): an unbound zero gap is raised where the spacing scale has a 0 step, or, without one, where most of the file's zero gaps are bound (report ce9e24cb).
 - 2.66.0 (2026-12-14): a component set frame of two or more variants with no auto layout is raised (`structure|no-autolayout|set`, a review), suggesting a grid or wrap; a stored run does not see it (report 92643de8).
 - 2.65.0 (2026-12-14): a scoped run returns `scopeMeasures`, the measures over the sets it walked with `scope` naming them, so a one-component audit has its Coverage line; `measures` stays the whole library's (report d2f987af).
 - 2.64.36 (2026-12-14): the live scan holds each linked library read and colour import to 4 s; a library that did not answer is skipped and named in `settings` (figma-fact:import-variable-hangs-without-library, report bc4aa1cc).

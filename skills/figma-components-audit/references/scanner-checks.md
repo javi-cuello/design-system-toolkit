@@ -203,13 +203,15 @@ It reads the `semantic` collection(s) when they hold any colours, else all of th
 
 > The check flags a value **only when it is unbound**. A bound value on this file's scale passes: the rule is binding, not arithmetic.
 
-**Every unbound non-zero gap is flagged**. An untokenised value is dead weight even when it does not show. It is a latent defect that activates the moment a second child is added. The tier depends on context:
+**Every unbound non-zero gap is flagged, and an unbound zero gap where the library tokenises zero**. An untokenised value is dead weight even when it does not show. It is a latent defect that activates the moment a second child is added. The tier depends on context:
 
 | Gap | Tier |
 |---|---|
 | Effective: not space-between, two or more visible children | **error** |
 | Inert: the frame has a single child | **hygiene** (lower priority, no visual impact yet) |
 | `SPACE_BETWEEN` ("Auto") | Not flagged |
+
+**A zero gap is raw where the library tokenises zero**. That is where `TOKENS.spacing` has a 0 step, or, with none, where most zero gaps across the file are bound. One library bound 3217 of its 3265 and left 45 variants of one set unbound, which no row named (report ce9e24cb). The count covers every set, whatever the run's scope. Without a 0 step, the advice is to bind the variable the other zero gaps use.
 
 `SPACE_BETWEEN` is the **only** exclusion. Figma ignores the stored number there and keeps a fallback that cannot be cleared, so flagging it is noise. Padding and radius always affect layout, so they are flagged whenever unbound.
 

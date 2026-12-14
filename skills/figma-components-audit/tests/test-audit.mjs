@@ -243,6 +243,8 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("the scale note names the nearest step, a big off-scale padding is a review, a shape on a text role and a shorthand-only stroke weight fire, and a foreign collection key fires", await tok(T), [
     "Probe | review tokens | Size=md has a raw top padding of 96 (off the spacing scale; nearest step 32), which may drive a fill (a progress bar or slider) rather than space anything",
     "Probe | error tokens | Size=md has a raw bottom padding of 12 (off the spacing scale; nearest step 8), so a change to the spacing tokens never reaches it",
+    // the scale has a 0 step, so the unbound zero gap is raw too (report ce9e24cb)
+    "Probe | error tokens | Size=md has a raw gap of 0 (on the spacing scale), so a change to the spacing tokens never reaches it",
     "Probe | error tokens | Size=md has a raw top-left radius of 6 (off the radius scale; nearest step 4), so a change to the radius tokens never reaches it",
     "Probe | warning tokens | Dot (rectangle) is coloured with Colour/Text/strong, a Text colour, so a change meant for text recolours this shape too",
     "Probe | error tokens | Check (vector) has an unbound stroke weight of 1.5, so a change to the stroke tokens never reaches it",
@@ -1171,6 +1173,30 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("a component set frame with no auto layout is raised, suggesting a grid or wrap; a grid set and a one-variant set are not",
     keyed(r, null, /^structure\|no-autolayout\|set$/),
     ["Button - CTA | review structure | The component set has no auto layout, so its variants sit where they were placed by hand and a new variant lands wherever it is dropped"]);
+}
+
+// ---- An unbound zero gap (report ce9e24cb) ------------------------------------
+// The slice binds all 286 of its zero gaps. One left unbound is raised where the spacing scale has a 0 step, or,
+// with no 0 step on the scale, where the library binds most of its zero gaps; neither, and it is not.
+{
+  const zeroGaps = (r) => keyed(r, "Chip", /^tokens\|itemSpacing\|/).filter((x) => / gap of 0\b/.test(x));
+  const plant = () => { const fx = fresh(), v = find(fx, "Chip").children[0];
+    v.layoutMode = "HORIZONTAL"; v.primaryAxisAlignItems = "MIN"; v.itemSpacing = 0; delete v.boundVariables.itemSpacing;
+    v.children = [leaf("TEXT", "Label", { textStyleId: "S:1" }), leaf("TEXT", "Count", { textStyleId: "S:1" })]; return fx; };
+  fx = plant();
+  r = await run(fx, { tokens: Object.assign({}, fx.settings.tokens, { spacing: [0, 4, 8] }) });
+  expect("an unbound zero gap is raised where the spacing scale has a 0 step",
+    zeroGaps(r), ["Chip | error tokens | " + find(fx, "Chip").children[0].name + " has a raw gap of 0 (on the spacing scale), so a change to the spacing tokens never reaches it"]);
+  expect("and its advice binds it to the 0 step", r.audited.find((e) => e.set === "Chip").candidates.find((c) => / gap of 0\b/.test(c.text))?.advice, "Bind the gap to the spacing variable for 0.");
+  fx = plant();
+  r = await run(fx);
+  expect("with no spacing scale, it is raised where the library binds most of its zero gaps (286 of 287)", zeroGaps(r).length, 1);
+  expect("and its advice names the binding the others use",
+    r.audited.find((e) => e.set === "Chip").candidates.find((c) => / gap of 0\b/.test(c.text))?.advice, "Bind the gap to the variable the library's other zero gaps use.");
+  fx = plant();
+  for (const p of fx.pages) for (const s of p.sets) descend(s, (n) => { if (n.itemSpacing === 0 && n.boundVariables) delete n.boundVariables.itemSpacing; });
+  r = await run(fx, { tokens: Object.assign({}, fx.settings.tokens, { spacing: [4, 8] }) });
+  expect("with no 0 step and zero gaps left unbound across the library, it is not", zeroGaps(r), []);
 }
 
 // ---- The live body, through a stand-in `figma` (report bc4aa1cc) -------------

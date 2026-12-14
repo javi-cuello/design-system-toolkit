@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.110] - 2026-12-14
+### Added
+- Carries figma-components-audit 2.67.0: an unbound zero gap is raised where the library tokenises zero.
+
 ## [0.25.109] - 2026-12-14
 ### Added
 - Carries figma-components-audit 2.66.0: a component set frame with no auto layout is raised as a review.

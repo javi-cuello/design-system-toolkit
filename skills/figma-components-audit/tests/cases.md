@@ -1,5 +1,7 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
+**Walked: 2026-12-14 for 2.67.0** — A159 added and executed: `node tests/test-audit.mjs` 214 of 214; on 2.66.0 the new assertions fail. The token-notes case's expectation gains its probe's zero gap, raw now that its scale has a 0 step.
+
 **Walked: 2026-12-14 for 2.66.0** — A158 added and executed: `node tests/test-audit.mjs` 209 of 209 (208 of 209 on 2.65.0), `test-from-snapshot.mjs` 32 of 32.
 
 **Walked: 2026-12-14 for 2.65.0** — A157 added and executed: `node tests/test-audit.mjs` 208 of 208; 207 of 208 on 2.64.36, which returned no scoped measures.
@@ -2176,3 +2178,9 @@ Fixture: the library slice with `Button - CTA`'s set frame at layoutMode NONE, `
 Assert: only `Button - CTA` gets `structure|no-autolayout|set`, a review whose advice is a grid (an axis per dimension) or wrap; the stored run lists the key as unseen.
 Negative: before, the variant walk never read the set frame, so the one such set of 137 in a library was named by no row (report 92643de8).
 Runs: node tests/test-audit.mjs — "a component set frame with no auto layout is raised, suggesting a grid or wrap; a grid set and a one-variant set are not"; control: on 2.65.0 it fails.
+
+## A159 · An unbound zero gap is raised where the library tokenises zero — WALKED 2026-12-14
+Fixture: the library slice, which binds all 286 of its zero gaps, with one Chip variant's two-child gap set to 0 and unbound.
+Assert: with spacing [0, 4, 8] it is an error "raw gap of 0 (on the spacing scale)", advised to bind the 0 step; with no spacing scale it is raised too (286 of 287 bound), advised to bind the variable the other zero gaps use.
+Negative: with spacing [4, 8] and the library's zero gaps all unbound, nothing is raised. Before, every zero gap was skipped (report ce9e24cb: 45 unbound in a library binding 3217 of 3265).
+Runs: node tests/test-audit.mjs — "an unbound zero gap is raised where the spacing scale has a 0 step"; control: on 2.66.0 it fails.

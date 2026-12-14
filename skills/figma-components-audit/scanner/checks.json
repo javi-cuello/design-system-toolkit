@@ -15,7 +15,7 @@
     {
      "tier": "error",
      "who": "scanner",
-     "text": "Every non-zero padding, gap and per-corner radius is bound to a variable",
+     "text": "Every non-zero padding, gap and per-corner radius is bound to a variable, and a zero gap where the library tokenises zero",
      "status": "scanner",
      "note": "audit.js notes each raw padding and gap as on or off the <code>spacing</code> scale, and each radius against <code>radius</code>, naming the nearest step when off; a raw fill or stroke colour's advice names the colour variable holding it, or the closest within OKLab 0.03. An off-scale padding of 80 or more is filed as review — usually a progress or slider fill, which is a question, not a defect."
     },
