@@ -400,7 +400,8 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
         const what = pending.get(c.tool_use_id), text = resultText(c);
         pending.delete(c.tool_use_id);
         for (const w of what) {
-          if (w.kind === 'background') { const id = (text.match(/running in background with ID: ([\w-]+)/) || text.match(/agentId: ([\w-]+)/) || [])[1]; if (id) running.set(id, w); }
+          // (an agent that ran in the foreground names its agentId too, with its report: only one launched async runs on)
+          if (w.kind === 'background') { const id = (text.match(/running in background with ID: ([\w-]+)/) || (/Async agent launched/.test(text) && text.match(/agentId: ([\w-]+)/)) || [])[1]; if (id) running.set(id, w); }
           if (w.kind === 'worktree-tool') { const p = (text.match(/^\/\S+$/m) || [])[0]; if (p) worktrees.set(p, { path: p, branch: `worktree-${path.basename(p)}` }); }
           if (w.kind === 'stash') { const d = (text.match(/Saved working directory and index state (.+)/) || [])[1]; if (d) stashes.push({ dir: w.dir, desc: d.trim() }); }
           if (w.kind === 'commit') { const m = text.match(/^\[(.+?) ([0-9a-f]{7,40})\]/m); if (m) commits.push({ dir: w.dir, branch: m[1].replace(/^detached HEAD$/, '').replace(/ \(root-commit\)$/, ''), sha: m[2] }); }

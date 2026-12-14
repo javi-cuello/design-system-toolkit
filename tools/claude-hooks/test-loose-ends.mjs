@@ -442,6 +442,7 @@ test('sessionState reads what this session made from its own calls, and checks i
     call('c10', 'Agent', { description: 'review the diff', prompt: 'p' }); result('c10', [{ type: 'text', text: 'Async agent launched successfully.\nagentId: arev (internal ID)' }]);
     call('c11', 'Agent', { description: 'done one', prompt: 'p' }); result('c11', 'Async agent launched successfully.\nagentId: adone');
     lines.push({ type: 'queue-operation', content: '<agent-message from="adone">\n[Subagent hand-back] the report' });
+    call('c16', 'Agent', { description: 'ran in the foreground', prompt: 'p' }); result('c16', 'The report.\nagentId: afore (use SendMessage with to: \'afore\')');
     call('c12', 'Bash', { command: 'sleep 5', run_in_background: true }); result('c12', 'Command running in background with ID: bstop.');
     call('c13', 'TaskStop', { task_id: 'bstop' });
     const t = path.join(dir, 't.jsonl');
