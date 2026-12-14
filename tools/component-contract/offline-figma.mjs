@@ -1075,19 +1075,30 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => !open && labels.includes(lib));
   for (const r of refused) say(`refused: ${r}`);
   const now = {}, inputs = {}, took = {};
+  // (one project's data that cannot be read stops only its own judging, never the run: a layout not read is that
+  // project's, said and skipped; a library this change cannot draw is held against its base below, project separation
+  // PS2. 2026-12-14: one project with no tokens file threw here and blocked every land)
+  const unread = {};
   for (const label of labels) {
     const where = projects.layout(null, label);
-    if (where.error) { say(where.error); return 2; }
+    if (where.error) { unread[label] = where.error; continue; }
     const t = Date.now();
-    now[label] = await drawLibrary(label, { toFigma });
+    try { now[label] = await drawLibrary(label, { toFigma }); } catch (e) { now[label] = { __error: String((e && e.message) || e).split('\n')[0] }; }
     took[label] = `${((Date.now() - t) / 1000).toFixed(1)}s`;
-    inputs[label] = await drawInputs(label, readDrawSet(where.projectDir) || []);
+    try { inputs[label] = await drawInputs(label, readDrawSet(where.projectDir) || []); } catch (e) { unread[label] = String((e && e.message) || e).split('\n')[0]; }
   }
+  for (const [label, why] of Object.entries(unread)) say(`skip: ${label}: its data could not be read (${why}): not judged`);
   const tb = Date.now();
   const { out, drawn } = baseDrawings(repo, base, inputs);
   if (drawn.length) say(`the base (${base.slice(0, 9)}) drawn once for ${drawn.join(', ')} (${((Date.now() - tb) / 1000).toFixed(1)}s)`);
   for (const label of labels) {
+    if (unread[label]) continue;
     const at = out[label];
+    // (this change cannot draw it: the project's own data when its base cannot either, else the change's fault)
+    if (now[label] && now[label].__error) {
+      if (at.skip || !Object.keys(at.shapes || {}).length) { say(`skip: ${label}: neither this change nor its base can draw it (${now[label].__error}): not judged`); continue; }
+      code = 1; say(`${label}: this change cannot draw it, its base could: ${now[label].__error}`); continue;
+    }
     if (at.skip) { say(`skip: ${label}: ${at.skip}`); continue; }
     const frozenSaid = sayFrozen(label, frozenCounts(now[label]));
     if (frozenSaid) say(frozenSaid);
