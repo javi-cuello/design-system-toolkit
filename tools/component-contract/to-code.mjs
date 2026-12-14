@@ -248,7 +248,7 @@ export const entrySample = (c, entry = entryOf(c)) => {
 /* The part a numbered copy repeats: `item_2` beside `item`, the same component in the same box, drawn alike (its
    values, words and place in the box aside) and changed by no variant, so one rule says both. One that differs (a
    day drawn disabled, a button of another hierarchy) stays a part of its own. */
-const SAME = (e) => JSON.stringify({ ...e, order: undefined, name: undefined, with: undefined, inner: undefined, content: undefined, text: undefined, swappedBy: undefined, figma: undefined });
+const SAME = (e) => JSON.stringify({ ...e, order: undefined, name: undefined, with: undefined, withKeys: undefined, inner: undefined, content: undefined, text: undefined, swappedBy: undefined, figma: undefined });
 /* A part as one variant layer draws it: its entry (`base`), what the layer adds for it, and the fields the layer sets on it. */
 function partAtVariant(v, id, base) {
   const e = { ...(base || {}), ...((v.add || {})[id] || {}) };
@@ -1933,9 +1933,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (restacked(c, t, mains).has(id)) kept.push(['isolation', 'isolate']);
     // (a box restacked says which child paints on top by its children's z-index: its firstOnTop written so)
     if (restacked(c, t, mains).has(id) && unread.includes('layout.firstOnTop')) unread.splice(unread.indexOf('layout.firstOnTop'), 1);
-    // (a share of the parent keeps the parent's length it is a share of, for sameDecl; only where the value is still that
-    // share, never another written over it for the same property)
-    out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }), ...(rooms.has(p) && rooms.get(p).v === v && { room: rooms.get(p).room }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread };
+    out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread };
     // the one glyph of another library's icon drawn open (layers.mjs openForeign), saying only its colour beside the box it
     // scales in (glyphOnly): its colour is the icon's own, color on the icon's element, and the glyph paints currentColor,
     // so a project that renders that icon as its own drawing in currentColor (an svg) draws it in the design's colour, and
@@ -2864,7 +2862,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
 /* The settings a sheet for a project's markup is written, and its code read, under. A ring code cannot paint as its box's
    outline (ringCovered) is drawn as an element of its own only where the markup holds that element: the toolkit's own
    (to-markup's banner in `<folder>.tsx|jsx|js|php`, or a draft where the repo names a framework, which to-markup then
-   writes), or a project's whose markup files or parity mapping carry the ring part's hook. Markup written by hand holds
+   writes), or a project's whose parity mapping names a selector for the ring part (its `layers`, by the part's layer path,
+   `paths`: to-markup toParity's), never its markup's text searched for a hook. Markup written by hand holds
    none, and a sheet that turned its box's outline off for an element that is not there shows no focus ring at all (S2
    F23, 2026-12-11: a project's icon button, 432 parity rows of a ring at 0px): there `ringElements: false`, and every
    ring stays the box's outline. So too a vector the toolkit's markup draws as an SVG of its paths (vectorSvgOf): markup
@@ -2872,8 +2871,9 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
    inside another library's icon drawn open, to-markup's stand-in (standIn): markup written by hand renders the icon as
    its own drawing, so where it carries none of their hooks `foreignLayers: false` and no rule is written for them (report
    35a3674b: nine sheets of a project gained rules for a glyph no element carries). One owner for
-   to-code's command and from-code's reading of a project's code. Tested by test-to-code.mjs. */
-export function ringSettings(settings, { dir, folder, contract, naming, library = {}, draft = false, framework = null }) {
+   to-code's command and from-code's reading of a project's code. `mapping`, the project's own parity mapping of the
+   component (null where it has none); `paths`, each part's layer path by its id. Tested by test-to-code.mjs. */
+export function ringSettings(settings, { dir, folder, contract, naming, library = {}, draft = false, framework = null, mapping, paths }) {
   const c = Object.keys(library || {}).length ? openForeign(contract, library) : contract;
   const covered = ringCovered(c, settings), vectors = Object.keys(c.anatomy || {}).some((id) => vectorSvgOf(c, id, settings));
   // (the layers of another library's icon drawn open, standIn: every one any combination records, opened in a variant too)
@@ -2886,25 +2886,40 @@ export function ringSettings(settings, { dir, folder, contract, naming, library 
   // (and the stand-in layers of an icon drawn open, standIn: markup written by hand renders the icon as its own drawing,
   // so where it carries no hook of any of them the sheet writes none of their rules, `foreignLayers: false` (report
   // 35a3674b); one that carries a hook draws the stand-in, and keeps them)
-  const handWritten = (ringOk, standInsOk) => ({ ...settings, ...(covered.size && !ringOk && { ringElements: false }), ...(vectors && { vectorSvg: false }), ...(standIns.length && !standInsOk && { foreignLayers: false }) }), own = dir && path.join(dir, folder);
-  const files = own && fs.existsSync(own) ? fs.readdirSync(own).filter((x) => /\.(tsx|jsx|js|php|mjs)$/.test(x) && !/\.(stories|test)\./.test(x)).map((x) => fs.readFileSync(path.join(own, x), 'utf8')) : [];
-  // (no markup yet where the repo names a framework: to-markup's, written next, as a draft's is; review, S2 F25)
-  if (files.some((x) => x.includes(MARKUP_BANNER)) || (!files.length && framework)) return settings;
-  // (no markup read, one in a form this does not read: the stand-ins kept, as a rule that matches nothing draws nothing,
-  // and one dropped that matches would lose the glyph; review, report 35a3674b)
-  if (!files.length) return handWritten(false, true);
-  // (read as text, never run, its comments out and its quotes one kind: a selector JSON wrote escaped is the same
-  // selector; the hook a whole word, a class name or a data-part value)
-  const text = files.map((x) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\\/g, '').replace(/'/g, '"')).join('\n');
+  const handWritten = (ringOk, standInsOk) => ({ ...settings, ...(covered.size && !ringOk && { ringElements: false }), ...(vectors && { vectorSvg: false }), ...(standIns.length && !standInsOk && { foreignLayers: false }) });
+  if (!markupByHand(dir, folder, framework)) return settings;
+  // (markup written by hand: what holds each part is what the project's parity mapping says, a selector for its layer
+  // path, null where it says the code draws none; never its text searched for a hook name, which a hook built at run time
+  // escapes and a word in a string matches. The caller hands the mapping it reads by: undefined is the caller's fault)
+  if (mapping === undefined || (mapping && (!paths || typeof paths !== 'object'))) throw new Error(`to-code: ringSettings for ${folder}'s markup written by hand needs the project's parity mapping and the parts' layer paths`);
+  // (none for this component: nothing says what the markup holds; the ring is left the box's outline, which draws, and
+  // the stand-ins' rules kept, which match nothing where nothing carries their hooks (review, report 35a3674b); said)
+  if (!mapping) { PROJECTS.saidOnce(`to-code: ${folder}'s markup is written by hand and has no parity mapping to say what it holds: its ring kept the box's outline, its stand-ins' rules kept; map it (tools/parity/REFERENCE.md)`); return handWritten(false, true); }
+  // (held where every selector the mapping gives the part's layer, in `layers` and in each `layersWhen`, a ruling's by its
+  // `selector`, ends at the part's own hook as the sheet names it: a ring layer the mapping reads off the root's box,
+  // `Focus ring: .ds-icon-button`, has no element of its own; entries that disagree hold nothing, said)
   const n = namer(folder, naming), esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const hook = (id) => (n.element ? new RegExp(`data-part"?\\s*[:=]\\s*"${esc(partSeg(c, id))}"`) : new RegExp(`(?<![\\w-])${esc(n.part(partSeg(c, id)).slice(1))}(?![\\w-])`));
-  return handWritten([...covered].every((id) => hook(id).test(text)), standIns.some((id) => hook(id).test(text)));
+  const hookOf = (id) => (n.element ? new RegExp(`\\[data-part=(["']?)${esc(partSeg(c, id))}\\1\\]`) : new RegExp(`${esc(n.part(partSeg(c, id)))}(?![\\w-])`));
+  const sels = (id) => [mapping.layers || {}, ...(mapping.layersWhen || []).map((w) => (w && w.layers) || {})].filter((L) => paths[id] in L).map((L) => L[paths[id]]).map((x) => (x && typeof x === 'object' ? x.selector : x));
+  const ends = (id, sel) => typeof sel === 'string' && hookOf(id).test(sel.trim().split(/\s*[>+~]\s*|\s+/).pop());
+  const mapped = (id) => { const all = sels(id), held = all.map((x) => ends(id, x)); if (new Set(held).size > 1) PROJECTS.saidOnce(`to-code: ${folder}'s parity mapping reads ${paths[id]} by its own element in some combinations and not in others: held by none`); return held.length > 0 && held.every(Boolean); };
+  return handWritten([...covered].every(mapped), standIns.some(mapped));
+}
+
+/* Whether a component's markup is written by hand: some markup in its folder (`<folder>/*.tsx|jsx|js|php|mjs`, its stories
+   and tests aside) and none of it to-markup's (its banner); none at all is to-markup's to write next where the repo names a
+   framework (review, S2 F25), else by hand. ringSettings', and the command's, to know which mappings it reads. */
+export function markupByHand(dir, folder, framework = null) {
+  const own = dir && path.join(dir, folder);
+  const files = own && fs.existsSync(own) ? fs.readdirSync(own).filter((x) => /\.(tsx|jsx|js|php|mjs)$/.test(x) && !/\.(stories|test)\./.test(x)).map((x) => fs.readFileSync(path.join(own, x), 'utf8')) : [];
+  return !(files.some((x) => x.includes(MARKUP_BANNER)) || (!files.length && framework));
 }
 
 /* ── the command ─────────────────────────────────────────────────────── */
 
 const isMain = (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url));
-if (isMain) {
+// (run once the module has loaded: the command reads to-markup's toParity, and to-markup imports this module)
+if (isMain) (async () => {
   const args = process.argv.slice(2);
   const flag = (k) => { const i = args.indexOf(`--${k}`); return i < 0 ? null : args.splice(i, 2)[1]; };
   const label = flag('project'), repoFlag = flag('repo'), outFlag = flag('out'), contractFlag = flag('contract'), platform = flag('platform');
@@ -2952,9 +2967,15 @@ if (isMain) {
     x.folder ||= d; library[x.component] = x;
   }
   const mains = heldOf(library, settingsOf);
+  // (each component's own parity mapping, as parity reads the project's (tools/parity/project.mjs): what its markup
+  // written by hand holds, ringSettings; read only where some component's markup is (markupByHand), none declared none;
+  // and each part's layer path the mapping keys, toParity's, which no framework moves)
+  const parityMaps = Object.keys(library).some((k) => markupByHand(dir, library[k].folder, config.framework)) ? await (await import('../parity/project.mjs')).componentMappings(where.repo) : new Map();
+  const { toParity } = await import('./to-markup.mjs');
+  const handMap = (x, s) => { const mapping = parityMaps.get(x.folder) || null; return { mapping, paths: mapping ? toParity(x, x.folder, { naming: styles.naming, library, settings: s }).paths : null }; };
   // the hooks each component reads, which its placers set (edgeHooks), each placer's under the settings its sheet is
   // written with; a placer written alone writes the components it sets hooks on too, so they read them (S2 F31)
-  const sheetSettings = (x) => ringSettings(settingsOf(x.folder), { dir, folder: x.folder, contract: x, naming: styles.naming, library, framework: config.framework });
+  const sheetSettings = (x) => ringSettings(settingsOf(x.folder), { dir, folder: x.folder, contract: x, naming: styles.naming, library, framework: config.framework, ...handMap(x, settingsOf(x.folder)) });
   const demands = new Map(), demandsOf = (x) => { if (!demands.has(x.folder)) demands.set(x.folder, edgeDemandsOf(x, library, settingsOf, sheetSettings(x))); return demands.get(x.folder); };
   const hooks = edgeHooks(library, settingsOf, demandsOf);
   if (only.length && !draft) for (const f of [...folders]) { const x = Object.values(library).find((y) => y.folder === f); for (const row of x ? demandsOf(x) : []) if (!folders.includes(row[1]) && !gone.has(row[1]) && fs.existsSync(path.join(dir, row[1], 'contract.json'))) folders.push(row[1]); }
@@ -2963,7 +2984,7 @@ if (isMain) {
   for (const f of folders) {
     // (a draft, read by no loader, under the settings of the folder the store would give it)
     const c = draft ? PROJECTS.recordSettings(draft, settingsOf(f)) : of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f);
-    const s = ringSettings(settingsOf(f), { dir, folder: f, contract: c, naming: styles.naming, library, draft: !!draft, framework: config.framework });
+    const s = ringSettings(settingsOf(f), { dir, folder: f, contract: c, naming: styles.naming, library, draft: !!draft, framework: config.framework, ...handMap({ ...c, folder: f }, settingsOf(f)) });
     const { rules } = rulesOf(c, mains, s);
     const off = selfCheck(c, rules, mains, s);
     if (off.length) { broken++; console.error(`to-code: ${f}: ${off.length} declaration(s) the stylesheet does not rebuild, first ${JSON.stringify(off[0])}`); }
@@ -2999,4 +3020,4 @@ if (isMain) {
     console.log(`to-code: ${files.size} stylesheet(s) in ${home.startsWith('..') ? out : `~/${home}`}`);
   }
   if (broken) process.exit(1);
-}
+})().catch((e) => { console.error(e); process.exit(1); });

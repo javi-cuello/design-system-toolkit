@@ -52,7 +52,7 @@ import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, splitTo
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
 import { ringOf, ringSettings, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY, visibilityName, figmaNameProperty } from './to-code.mjs';
-import { swapKeysOf, SLOT_SAID } from './to-markup.mjs';
+import { swapKeysOf, SLOT_SAID, toParity } from './to-markup.mjs';
 import { lengthPx, NUMBER, inWordsOf, noPaintEither, sameAsRead, layoutFromCss, gridFromSheet, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, namedStyles, linesFromCss, LINES_CSS, fillsFromCss, pathsOfBox, unroundPaths, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
@@ -3377,6 +3377,9 @@ async function comparedSource(label, name, rebuild) {
   let m0;
   try { m0 = L.entryOf(name); } catch (e) { L.close(); throw e; }
   const src = {
+    // (an outside library's own code, written by its authors, which the project maps by no component mapping: none,
+    // to-code ringSettings keeping its ring the box's outline and its stand-ins, and saying so)
+    mapping: null,
     label, tab: L.tab, lib: L.lib, repo: L.repo, out: L.dir, mode: L.map.mode, tokens: L.tokens, value: L.value, textStyle: L.textStyle,
     components: L.where.paths.components, story: m0.story, container: '#storybook-root', m: m0, pseudoOf: {}, root: null, built: L.built,
     // the framework's own root class for a component, where the library names its framework (audit-defaults frameworks)
@@ -3602,6 +3605,8 @@ export async function governedSource(project, name) {
   };
   const src = {
     governed: true, label: project.config.project, tab, lib, repo: project.repo, out: project.where.parity, mode: tier, tokens,
+    // (the component's own parity mapping: what its markup holds, to-code ringSettings)
+    mapping: t.mapping,
     value: (x) => (typeof x === 'string' ? valueOf(tokens, x, tier) ?? x : x),
     textStyle: (n) => (tokens.textStyles || []).find((x) => x.name === n),
     components: project.paths.components, story: t.mapping.storyId || t.name, container,
@@ -4354,7 +4359,11 @@ async function main() {
   if (!self && figmaContract) {
     const where = req('../snapshot/projects.cjs').layout(null, label), naming = ((where.repo && req('../shared/repo-config.cjs').repoConfig(where.repo, 'from-code').styles) || {}).naming;
     const library = Object.fromEntries([...official].map(([f, x]) => [x.component, { ...x, folder: x.folder || f }]));
-    settings = ringSettings(settings, { dir: where.paths.components, folder: name, contract: figmaContract, naming, library });
+    // (what its markup holds is what its own parity mapping says, by each part's layer path: to-markup toParity's)
+    // (a source that reads the project's own markup hands its mapping, null where it has none; one that reads none, an
+    // outside library's Storybook, hands none at all, and ringSettings refuses being asked of markup by hand without one)
+    const mapping = L.mapping, paths = mapping ? toParity(figmaContract, name, { naming, library, settings }).paths : null;
+    settings = ringSettings(settings, { dir: where.paths.components, folder: name, contract: figmaContract, naming, library, mapping, paths });
   }
   const t0 = Date.now();
   // which element is which Figma element: the mapping's, where it states them, else the pairing rule's

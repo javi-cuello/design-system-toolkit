@@ -115,6 +115,9 @@ export function unsaidOf(c, library = {}) {
     const id = k.slice(0, -'.component'.length), sw = swapIn(v, id);
     if (sw && sw.component && !placedOf(library, sw) && !out.some((u) => u.kind === 'unread-library' && u.at === id && u.component === sw.component)) out.push({ at: id, kind: 'unread-library', component: sw.component, why: `${partName(id)}: ${sw.component}, which a variant swaps in, a component no library the project reads holds: drawn as a mark of its name, never taken for an icon; frontend-build's to draw` });
   }
+  // (a swap of this one's whose holders give it a value recorded by name alone: whether it takes a component of the
+  // library's as content, or an icon, no key says: drawn as an icon, said; swappedIn)
+  if (held) for (const x of propsOf(c, library)) if ((x.unkeyed || []).length) out.push({ at: `props.${x.key}`, kind: 'unkeyed', why: `${x.p.figma || x.key}: given ${x.unkeyed.join(', ')}; drawn as an icon` });
   if (iconOnlyOf(c)) out.push({ at: 'root', kind: 'accessible-name', why: 'its accessible name (aria-label), what it does, which the design does not say: the caller\'s, required by its type; its stories give none' });
   for (const [k, p] of Object.entries(c.props || {})) {
     if (p.type === 'string' && p.default == null && wordsOfProp(c, p) === undefined) out.push({ at: `props.${k}`, kind: 'no-default', why: `${p.figma || k}: no default, and no words the design draws for it: none written` });
@@ -294,15 +297,25 @@ export function unexposed(c, id, mainOf) {
 }
 
 /* A placed instance's props by its own names in code, from the design's (Figma's names and words): each the placed
-   component takes as a value in code (a pointer state's, a field's value, a slot's, none). */
-export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE) {
+   component takes as a value in code (a pointer state's, a field's value, a slot's, none). `keys`, the keys the
+   instance records for its swaps (derive's withKeys); `refuse`, told why where a swap's value has none it needs (else
+   that is thrown: never matched by its name). */
+export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE, { keys = null, refuse = null } = {}) {
   const theirs = propsOf(placed, library, lang, settings), low = (v) => String(v).toLowerCase(), out = {};
   for (const [fig, v] of Object.entries(w || {})) {
     // (by its Figma name as the design spells it, the property id Figma appends aside; never in another case, no-guess row 81)
     const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => f && f === bareProp(fig)));
     // (a swap that takes content, given a drawing by name, not a component of the library's this holder passes as its
     // own instance (placedItem): that name, which the placed one draws as its mark, swapOf's `swapped`)
-    if (x && x.type === 'node' && x.swapped && typeof v === 'string' && !Object.values(library).some((m) => m && !isDrawing(m) && (m.component === v || String(m.component).split('/').pop() === v))) { out[x.name] = v; continue; }
+    // (by its key: one of the library's, not a drawing alone, is placedItem's; no key recorded, neither, said)
+    if (x && x.type === 'node' && x.swapped && typeof v === 'string') {
+      const key = keyOfSwap(keys, fig), m = heldByKey(library, key);
+      // (a key none holds where some contract of the library states no key of its own, one the project takes as its own
+      // source: that one may be it, so neither is taken)
+      const keyless = key && !m && Object.values(library).filter((y) => y && !(y.figma && y.figma.key)).map((y) => y.component);
+      if (!key || (keyless && keyless.length)) { const why = `${placed.component}'s ${x.p.figma}: ${v}, ${key ? `its key held by no component of the library, which holds ${keyless.join(', ')} with no key to tell` : unkeyedWhy(keys, fig)}: not passed`; if (refuse) refuse(why); else throw new Error(why); continue; }
+      if (!m || isDrawing(m)) { out[x.name] = v; continue; }
+    }
     if (!x || ['value', 'node', 'event'].includes(x.type)) continue;
     if (x.type === 'boolean') { out[x.name] = v === true || /^true$/i.test(String(v)); continue; }
     const i = (x.p.figmaValues || []).map(low).indexOf(low(v)), lit = i >= 0 ? x.p.values[i] : v;
@@ -319,8 +332,10 @@ export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE) {
    only where the design keeps the instance whole, so a part it does not list is not drawn). `a` is one combination's
    anatomy (expand), `hid` the instance there, `whole` the instances it keeps whole (derive's wholeIn); `seen` collects
    each layer so carried. Tested by test-to-markup.mjs. */
-export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), added = null, redrawn = null, library = {}, lang = JS, settings = HOUSE, sheet = true, opened = new Set(), modesTaken = new Set(), gaps = null, unsaid = null } = {}) {
+export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), added = null, redrawn = null, library = {}, lang = JS, settings = HOUSE, sheet = true, opened = new Set(), modesTaken = new Set(), gaps = null, unsaid = null, refuse = null } = {}) {
   const e = a[hid], m = e && e.kind === 'instance' && mainOf(e.component, e.key);
+  // (a swap's value with no key, givenOf's refusal: in the file's gap list and counted where they are kept, else thrown)
+  const unkeyed = refuse || (gaps && unsaid ? (why) => { if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: hid, kind: 'unkeyed', why }); } } : null);
   if (!m) return {};
   const { M, back } = placedAs(a, hid, m, mainOf);
   const inner = Object.fromEntries(Object.keys(a).filter((k) => k.startsWith(`${hid}/`)).map((k) => [k.slice(hid.length + 1), a[k]]));
@@ -337,12 +352,12 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     const L = inner[rel], X = M[mk], at = `${hid}/${rel}`, entry = {};
     const Lm = L.kind === 'instance' && mainOf(L.component, L.key), Xm = X.kind === 'instance' && mainOf(X.component, X.key);
     if (Lm) {
-      const nested = insideOf(a, at, mainOf, { whole, seen, added, redrawn, library, lang, settings, sheet: false, opened, modesTaken, gaps, unsaid });
+      const nested = insideOf(a, at, mainOf, { whole, seen, added, redrawn, library, lang, settings, sheet: false, opened, modesTaken, gaps, unsaid, refuse });
       // (another of the library's drawn in its place: given its props, and the modes the design sets on it, as placed gives a part's)
-      if (Lm !== Xm) Object.assign(entry, { render: Lm, props: givenOf(Lm, L.with, library, lang, settings), ...(L.modes && Object.keys(L.modes).length && { host: MODES.attributesOf(L.modes) }) });
+      if (Lm !== Xm) Object.assign(entry, { render: Lm, props: givenOf(Lm, L.with, library, lang, settings, { keys: L.withKeys, refuse: unkeyed }), ...(L.modes && Object.keys(L.modes).length && { host: MODES.attributesOf(L.modes) }) });
       else {
         const w = Object.fromEntries(Object.entries(L.with || {}).filter(([k, v]) => !same(v, (X.with || {})[k])));
-        const props = givenOf(Lm, w, library, lang, settings);
+        const props = givenOf(Lm, w, library, lang, settings, { keys: L.withKeys, refuse: unkeyed });
         if (Object.keys(props).length) entry.props = props;
       }
       if (Object.keys(nested).length) entry.parts = nested;
@@ -350,7 +365,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // (another library's component swapped in where no prop swaps it, whose layers the design records: drawn open in that
     // part's place, as this component draws one of its own; which ones, layers.mjs openForeign says: `opened`)
     else if (L.kind === 'instance' && opened.has(at)) {
-      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings }) };
+      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed }) };
       // (its layers read by their own hooks under the part's, as a layer added inside the instance is: toParity's `added`)
       for (const k of Object.keys(a)) if (k.startsWith(`${at}/`)) { seen.add(k); if (added) added.add(k); }
     }
@@ -359,7 +374,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // its data-icon, is no override of a part drawn open, which is read by its data-with: a split button's chevron in
     // an icon button's own icon)
     else if (L.kind === 'instance' && X.kind === 'instance' && !Lm && !Xm && L.component && L.component === X.component && !same(L.with, X.with) && foreignOpened(m, library).has(back[mk] || mk) && Object.keys(a).some((k) => k.startsWith(`${at}/`))) {
-      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings }) };
+      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed }) };
       // (its layers read under it by the hooks it is drawn with, over the placed component's own parts there: `redrawn`)
       for (const k of Object.keys(a)) if (k.startsWith(`${at}/`)) { seen.add(k); if (added) added.add(k); if (redrawn) redrawn.add(k); }
     } else if (L.kind === 'instance' && X.kind === 'instance' && !Xm && L.component && L.component !== X.component) entry.attrs = { 'data-icon': L.component, ...swappedLook(L, inner, rel, e) };
@@ -429,7 +444,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // (one directly under the instance goes into its root, the entry named '')
     const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root', mk = up === 'root' ? 'root' : match[up];
     if (!mk || (mk !== 'root' && !own(mk)) || ['instance', 'slot'].includes((M[mk] || {}).kind)) continue;
-    const node = addedOf(a, `${hid}/${rel}`, mainOf, { library, lang, settings });
+    const node = addedOf(a, `${hid}/${rel}`, mainOf, { library, lang, settings, refuse: unkeyed });
     if (!node) continue;
     for (const k of Object.keys(a)) if (k === `${hid}/${rel}` || k.startsWith(`${hid}/${rel}/`)) { seen.add(k); if (added) added.add(k); }
     const key = mk === 'root' ? '' : segOf(mk), was = out[key] || {};
@@ -460,7 +475,7 @@ function swappedLook(L, inner, rel, host) {
 /* A layer added inside a placed instance (insideOf), as a tree to draw: its element, its name, its look as an inline
    style (css.mjs declarations, as its sheet would say it), its words, its own layers; a component of the library's
    its render function at its props, one it does not hold an icon's mark. */
-function addedOf(a, id, mainOf, { library, lang, settings }) {
+function addedOf(a, id, mainOf, { library, lang, settings, refuse = null }) {
   const e = a[id], up = a[e.parent] || {};
   const name = camel(id.split('/').pop()).replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`);
   // (and the variable modes the design sets on it, as a part's are said (modeAttrs))
@@ -468,7 +483,7 @@ function addedOf(a, id, mainOf, { library, lang, settings }) {
   const open = e.kind === 'instance' && !mainOf(e.component, e.key) && Object.keys(a).some((k) => a[k].parent === id);
   if (e.kind === 'instance' && !open) {
     const m = mainOf(e.component, e.key);
-    return m ? { render: m, props: givenOf(m, e.with, library, lang, settings), attrs } : { tag: 'span', attrs: { ...attrs, 'data-icon': e.component } };
+    return m ? { render: m, props: givenOf(m, e.with, library, lang, settings, { keys: e.withKeys, refuse }), attrs } : { tag: 'span', attrs: { ...attrs, 'data-icon': e.component } };
   }
   // (another library's instance whose layers the design records: drawn open, as openForeign draws one of this
   // component's own, a frame of its layers, its component, key and props said for the reading, foreignAsInstance)
@@ -479,7 +494,7 @@ function addedOf(a, id, mainOf, { library, lang, settings }) {
   const anchors = Object.keys(a).some((k) => a[k].parent === id && (a[k].position === 'absolute' || !!a[k].absolute));
   const { decls } = declarations(open ? { ...e, kind: 'container' } : e, { holds: open || e.kind === 'container', row: !up.layout || up.layout.direction !== 'column', grid: !!(up.layout && up.layout.direction === 'grid'), box, anchors, words: e.kind === 'text' ? e.content : null }, namesFor(settings));
   const style = decls.map(([k, v]) => `${k}: ${v}`).join('; ');
-  const kids = Object.keys(a).filter((k) => a[k].parent === id).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).map((k) => addedOf(a, k, mainOf, { library, lang, settings })).filter(Boolean);
+  const kids = Object.keys(a).filter((k) => a[k].parent === id).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).map((k) => addedOf(a, k, mainOf, { library, lang, settings, refuse })).filter(Boolean);
   return { tag: e.kind === 'container' || open ? 'div' : 'span', attrs: { ...attrs, ...(style && { style }), ...(e.kind === 'graphic' && { 'aria-hidden': 'true' }) }, text: e.kind === 'text' && typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : undefined, kids };
 }
 
@@ -490,30 +505,51 @@ export { isDrawing };
 
 /* A swap: among icons (a component the library does not hold), the icon's name; of a part inside a placed component,
    that component's own prop, passed to it; among the library's components, what is placed. */
+/* A swap's component is told by its key alone (derive's withKeys, the walk's `swaps`, snapshot 0.135.0): a prop's value is
+   the component's name without the page it sits under ("search" for Icons/search), which two components may share, so
+   it is never matched by name. `keyOfSwap`, the key a layer of an instance records for its prop `fig` (a variant's own
+   over the base's), else undefined; `heldByKey`, the library's component of that key; UNKEYED, why one with no key is
+   refused. */
+export const keyOfSwap = (keys, fig) => (keys && typeof keys === 'object' && typeof keys[bareProp(fig)] === 'string' ? keys[bareProp(fig)] : undefined);
+// (why one has none: the walk recorded the swap with no published key, a local component (derive's withKeys null), or
+// recorded no key at all, a walk before 0.135.0)
+export const unkeyedWhy = (keys, fig) => (keys && typeof keys === 'object' && keys[bareProp(fig)] === null ? LOCAL : UNKEYED);
+// (the keys a part has at a variant: its own where the variant states them, a whole object or null, else the base's;
+// never one prop's taken from the base where the variant states its own)
+export const keysStated = (set, add, id, base) => (set && `${id}.withKeys` in set ? set[`${id}.withKeys`] : add && 'withKeys' in add ? add.withKeys : add ? undefined : base);
+export const heldByKey = (library, key) => (key ? Object.values(library || {}).find((m) => m && m.figma && m.figma.key === key) || null : null);
+export const LOCAL = "recorded as a local component, with no published key to tell it by: frontend-build's to say";
+export const UNKEYED = "recorded by its name alone, which names no one component (a walk records a swap's key from snapshot 0.135.0): retake the library at 0.135.0";
 /* The components of the library's (none a drawing alone) that some holder in `library` swaps into `c`'s instance swap
-   `p`: by the value the holder gives the prop on its instance of `c` (on the part, a variant that adds it or sets its
-   props), where the holder draws an instance of that component beside the swapped layer. Tested by test-to-markup.mjs. */
+   `p`: by the key of what the holder gives the prop on its instance of `c` (on the part, a variant that adds it or sets
+   its props), where the holder draws an instance of that key beside the swapped layer. A value given with no key matches
+   nothing and is listed on the result (`unkeyed`, each `<holder>: <value>`), never matched by its name. Tested by
+   test-to-markup.mjs. */
 const SWAPPED_IN = new WeakMap();
 export function swappedIn(library, c, p) {
-  if (!library || !c || !p || !p.figma) return [];
+  if (!library || !c || !p || !p.figma) return Object.assign([], { unkeyed: [] });
   const memo = SWAPPED_IN.get(library) || new Map(); SWAPPED_IN.set(library, memo);
   const k = `${c.component}\u0000${p.figma}`;
   if (memo.has(k)) return memo.get(k);
-  const out = new Set(), dirs = (p.swaps || []).map((sp) => (sp.includes('/') ? sp.slice(0, sp.lastIndexOf('/')) : ''));
+  const out = new Set(), unkeyed = new Set(), dirs = (p.swaps || []).map((sp) => (sp.includes('/') ? sp.slice(0, sp.lastIndexOf('/')) : ''));
   for (const h of Object.values(library)) {
     if (!h || h.component === c.component) continue;
     const all = { ...(h.anatomy || {}), ...Object.assign({}, ...(h.variants || []).map((v) => v.add || {})) };
     for (const [hid, he] of Object.entries(all)) {
       if (!he || he.kind !== 'instance' || (placedOf(library, he) || {}).component !== c.component) continue;
-      const given = [(he.with || {})[p.figma], ...(h.variants || []).flatMap((v) => [((v.set || {})[`${hid}.with`] || {})[p.figma], (v.set || {})[`${hid}.with.${p.figma}`], (((v.add || {})[hid] || {}).with || {})[p.figma]])].filter((x) => typeof x === 'string');
-      for (const [kid, ke] of Object.entries(all)) {
-        if (!ke || ke.kind !== 'instance' || !dirs.some((d) => (ke.parent || '') === (d ? `${hid}/${d}` : hid))) continue;
+      // (each value with the keys stated beside it: the base's, a variant's whole props or one of them over the keys it
+      // states, else the base's, or the props of a variant that adds the part with the keys it adds; keysStated)
+      const pair = (v, keys) => (typeof v === 'string' ? [[v, keyOfSwap(keys, p.figma), keys]] : []);
+      const given = [...pair((he.with || {})[p.figma], he.withKeys), ...(h.variants || []).flatMap((v) => { const s = v.set || {}, a = (v.add || {})[hid]; const ks = keysStated(s, null, hid, he.withKeys); return [...pair((s[`${hid}.with`] || {})[p.figma], ks), ...pair(s[`${hid}.with.${p.figma}`], `${hid}.withKeys.${p.figma}` in s ? { [p.figma]: s[`${hid}.withKeys.${p.figma}`] } : ks), ...(a ? pair((a.with || {})[p.figma], keysStated(null, a, hid)) : [])]; })];
+      for (const [v, key, keys] of given) if (!key) unkeyed.add(`${h.component}: ${v} (${unkeyedWhy(keys, p.figma)})`);
+      for (const [, ke] of Object.entries(all)) {
+        if (!ke || ke.kind !== 'instance' || !ke.key || !dirs.some((d) => (ke.parent || '') === (d ? `${hid}/${d}` : hid))) continue;
         const m = placedOf(library, ke);
-        if (m && !isDrawing(m) && given.some((g) => g === ke.component || g === String(ke.component).split('/').pop())) out.add(m.component);
+        if (m && !isDrawing(m) && given.some(([, key]) => key && key === ke.key)) out.add(m.component);
       }
     }
   }
-  const list = [...out];
+  const list = Object.assign([...out], { unkeyed: [...unkeyed] });
   memo.set(k, list);
   return list;
 }
@@ -540,7 +576,9 @@ function swapOf(c, p, library, lang, key) {
   // content the caller passes, drawn as the slot it is
   // (`placed`: drawn at its placeholder where nothing is passed, as a component's swap is drawn at its instance: the
   // story says so, and a reading takes it back as the design's swap, not as a slot)
-  if (e && e.kind === 'instance' && (!placedOf(library, e) || isDrawing(placedOf(library, e)))) return swappedIn(library, c, p).length ? { type: 'node', swapped: true, placed: { parts: (p.swaps || []).filter((x) => (at(c, x) || {}).kind === 'instance'), component: e.component } } : { type: 'icon', default: e.component || '' };
+  // (a holder's value with no key beside it says nothing either way: the swap is drawn as the icon it is otherwise, and
+  // `unkeyed` names each such value, unsaidOf's to say)
+  if (e && e.kind === 'instance' && (!placedOf(library, e) || isDrawing(placedOf(library, e)))) { const sw = swappedIn(library, c, p); return sw.length ? { type: 'node', swapped: true, placed: { parts: (p.swaps || []).filter((x) => (at(c, x) || {}).kind === 'instance'), component: e.component } } : { type: 'icon', default: e.component || '', ...(sw.unkeyed.length && { unkeyed: sw.unkeyed }) }; }
   // a component of the library's, swapped: content the caller passes, the design's own instance where it passes none
   // (`placed`: each part it swaps drawn so, and the first's component, which a reading of the code takes as its default)
   if (e && e.kind === 'instance' && placedOf(library, e)) {
@@ -1197,6 +1235,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       const figs = [...new Set([...Object.keys(e.with || {}), ...[...combos, ...varied].flatMap(({ sets }) => [...sets])])];
       // (a choice that always holds ends the chain: what follows it is never reached)
       const chain = (all, end) => { const k0 = all.findIndex(([t]) => t === 'true'), alts = k0 < 0 ? all : all.slice(0, k0), last = k0 < 0 ? end : (typeof all[k0][1] === 'string' ? all[k0][1] : litCode(all[k0][1][1].lit)); return alts.reduceRight((acc, [t, g], k) => `${/^[\w$!.]+$/.test(t) ? t : `(${t})`} ? ${typeof g === 'string' ? (/\?/.test(g) ? `(${g})` : g) : litCode(g[1].lit)} : ${k === alts.length - 1 && !/\?/.test(acc) ? acc : `(${acc})`}`, last); };
+      // (each by the Figma prop it is given for, figOf: a swap's key is recorded by that name)
+      const figOf = new Map();
       const given = figs.map((fig) => {
         const base = fig in (e.with || {}) ? valueOf(fig, e.with[fig]) : null, at0 = base ? base[1].lit : undefined;
         // (each as its value in code, so Figma's "False" and false are one value)
@@ -1214,19 +1254,26 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
         const below = chain(alts, litCode(at0));
         const code = gate.length ? chain(gate.map(([t, g]) => [t, g || below]), below) : below;
         return [name, { code }];
-      }).filter(Boolean);
+      }).map((g, i) => { if (g) figOf.set(g, figs[i]); return g; }).filter(Boolean);
       // one icon for a swap Figma keeps per size: the one the instance draws (its glyph's own name, where its insides are
       // stated), else the swap its component draws that part by at the instance's props (Size xs: Icon (16)), else the first
       for (const x of theirs.filter((y) => y.figmas)) {
         // (on any layer the swap drives that the instance states: a nav item swaps its icon and its icon_2, and a
         // selected one states only icon_2's)
-        const drawnAs = String((x.p.swaps.map((s) => at(c, `${id}/${s}`)).find((y) => y && y.component) || {}).component || '').split('/').pop();
+        // (the one it draws by the key of the instance drawn there, as the swap's own key records it: derive's withKeys;
+        // never by the drawn one's name, which names no one component)
+        // (every layer stated there: two drawing different keys say no one, none taken)
+        const drawns = x.p.swaps.map((s) => at(c, `${id}/${s}`)).filter((y) => y && y.component), drawnKeys = new Set(drawns.map((y) => y.key).filter(Boolean));
+        const drawnKey = drawnKeys.size === 1 ? [...drawnKeys][0] : null;
         const by = (atProps(placed, e.with)[x.p.swaps[0]] || {}).swappedBy, byFigma = by && (placed.props[by] || {}).figma;
-        const byValue = byFigma && (e.with || {})[byFigma];
         // (neither said, and more than one given: none kept, never the first; no-guess row 81)
-        const mine = given.filter(([k]) => k === x.name), keep = mine.find(([, v]) => String(v.lit) === drawnAs) || (byValue !== undefined && mine.find(([, v]) => String(v.lit) === String(byValue))) || (mine.length === 1 ? mine[0] : null);
+        const mine = given.filter(([k]) => k === x.name), keyOf = (g) => keyOfSwap(e.withKeys, figOf.get(g));
+        // (by the key drawn there, else the one given for the prop that drives the layer, by its Figma name)
+        const keep = (drawnKey && mine.find((g) => keyOf(g) === drawnKey)) || (byFigma && mine.find((g) => bareProp(figOf.get(g) || '') === bareProp(byFigma))) || (mine.length === 1 ? mine[0] : null);
         for (const g of mine) if (g !== keep) given.splice(given.indexOf(g), 1);
-        if (mine.length > 1 && !keep) refuse(id, 'ambiguous', `${partName(id)}: ${x.name}, which Figma keeps one swap of per size, given ${mine.map(([, v]) => String(v.lit)).join(' and ')}, the instance drawing none of them: frontend-build's to say which`);
+        // (one drawn there, and a value with no key to hold it to: why, as the walk says it)
+        const unkeyedG = drawns.length ? mine.find((g) => !keyOf(g)) : null;
+        if (mine.length > 1 && !keep) refuse(id, unkeyedG ? 'unkeyed' : 'ambiguous', unkeyedG ? `${partName(id)}: ${x.name}, which Figma keeps one swap of per size, given ${mine.map(([, v]) => String(v.lit)).join(' and ')}, ${unkeyedWhy(e.withKeys, figOf.get(unkeyedG))}: none passed` : `${partName(id)}: ${x.name}, which Figma keeps one swap of per size, given ${mine.map(([, v]) => String(v.lit)).join(' and ')}, the instance drawing none of them: frontend-build's to say which`);
       }
       // (a placed control with no words of its own takes no aria-label here: what it does no design says, so none is
       // written and its type, which requires one, fails the build until frontend-build gives it; unsaidOf says it)
@@ -1247,9 +1294,15 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // a component of the library's this one swaps into the placed one's swap that takes content (swapOf's `swapped`: a
       // select's options slot holding a calendar): that component, drawn as the swap's content, never its name
       for (const x of theirs.filter((y) => y.type === 'node' && y.swapped && !lang.php)) {
-        const names = new Set([(e.with || {})[x.p.figma], ...vs.map((v) => (stated(v).w || {})[x.p.figma])].filter((g) => typeof g === 'string'));
+        // (each value by its key, the variant's over the base's, as derive's withKeys records them: a value given with no
+        // key draws nothing, said; never by its name)
+        const keysAt = (v) => keysStated(v.set, (v.add || {})[id], id, e.withKeys);
+        const pairs = [[(e.with || {})[x.p.figma], keyOfSwap(e.withKeys, x.p.figma), e.withKeys], ...vs.map((v) => [(stated(v).w || {})[x.p.figma], keyOfSwap(keysAt(v), x.p.figma), keysAt(v)])].filter(([g]) => typeof g === 'string');
+        const unkeyedHere = [...new Set(pairs.filter(([, k]) => !k).map(([g, , ks]) => `${g} (${unkeyedWhy(ks, x.p.figma)})`))];
+        if (unkeyedHere.length) refuse(id, 'unkeyed', `${partName(id)}: ${x.name} given ${unkeyedHere.join(', ')}: not drawn there`);
+        const keys = new Set(pairs.map(([, k]) => k).filter(Boolean));
         const dirs = (x.p.swaps || []).map((sp) => (sp.includes('/') ? `${id}/${sp.slice(0, sp.lastIndexOf('/'))}` : id));
-        const under = [...parts.values()].filter((k) => dirs.includes(k.e.parent) && k.e.kind === 'instance' && placedOf(library, k.e) && (names.has(k.e.component) || names.has(String(k.e.component).split('/').pop())));
+        const under = [...parts.values()].filter((k) => dirs.includes(k.e.parent) && k.e.kind === 'instance' && placedOf(library, k.e) && !!k.e.key && keys.has(k.e.key));
         const items = under.flatMap((k) => node(k, known, 'swap')).filter(Boolean);
         if (!items.length) continue;
         for (let i = given.length - 1; i >= 0; i--) if (given[i][0] === x.name) given.splice(i, 1);
@@ -1710,9 +1763,15 @@ export function partSelector(c, n, id, part = partsOf(c).get(id), library = {}) 
 
 /* The parity mapping (tools/parity/REFERENCE.md, The mapping format), keyed by Figma's own names: every axis and its every
    option, so the run measures the whole set (code-standard rule 33), each by the args its story takes; every layer by
-   the selector the sheet styles it by (to-code's). */
+   the selector the sheet styles it by (to-code's). Beside it, not enumerated: `byId`, each part's selector by its id,
+   `refused`, the refusals walking placed instances met (each build's too), and
+   `paths`, each part's layer path as the mapping keys it, by its id (what a project's own mapping says of that part:
+   to-code ringSettings). */
 export function toParity(c, folder, { naming, library = {}, platform = null, framework = 'react', settings = HOUSE } = {}) {
   c = opened(c, library);
+  // (a refusal met walking a placed instance's insides for the parts they carry: kept beside the mapping, `refused`, each
+  // one build says over the same contract in the file's gap list, a test holds)
+  const refusedIn = [];
   const n = namer(folder, naming);
   // each variant's args by the names its markup takes: a snippet's variables, where those differ
   const props = propsOf(c, library, framework === 'kirby' ? PHP : JS, settings);
@@ -1920,7 +1979,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     const added = new Set(), redrawn = new Set(), mainOf = (name, key) => placedOf(library, { component: name, key });
     for (const when of [D, ...(c.variants || []).filter((v) => !pointerWords(c, v.when)).map((v) => ({ ...D, ...(v.when || {}) }))]) {
       const a = expand(c, when);
-      for (const id of Object.keys(a)) { if (a[id].kind !== 'instance') continue; let up = a[id].parent; while (up && a[up] && a[up].kind !== 'instance') up = a[up].parent; if (!up || !a[up]) insideOf(a, id, mainOf, { whole: wholeIn(a, mainOf), added, redrawn, library, settings, opened: foreignOpened(c, library) }); }
+      for (const id of Object.keys(a)) { if (a[id].kind !== 'instance') continue; let up = a[id].parent; while (up && a[up] && a[up].kind !== 'instance') up = a[up].parent; if (!up || !a[up]) insideOf(a, id, mainOf, { whole: wholeIn(a, mainOf), added, redrawn, library, settings, opened: foreignOpened(c, library), refuse: (why) => refusedIn.push(why) }); }
     }
     const selOf = (id) => byId[id] || (added.has(id) && (() => { const e = (parts.get(id) || {}).e || {}, up = e.parent && selOf(e.parent); return up ? `${up} > ${n.part(camel(id.split('/').pop()).replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`))}` : null; })());
     // (a layer under a part the holder draws open in another's place is its, never the placed component's part there)
@@ -1999,7 +2058,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     for (const id of under) { const p = pathWith(id, places), v = valueAt(id); if (v !== undefined && JSON.stringify(layers[p]) !== JSON.stringify(v)) over[p] = v; }
     if (Object.keys(over).length) layersWhen.push({ when: Object.fromEntries(keysAll.map((k) => { const x = w[k], o = wordOf[k]; return [o.fig, x === o.dflt ? [null, o.of(x)] : o.of(x)]; })), layers: over });
   }
-  return Object.defineProperty({ storyId: storyIdOf(titleOf(c, platform), 'Default'), root, state: root, axes, layers, ...(layersWhen.length && { layersWhen }), ...(unnumbered.length && { unnumbered: whyOne }), waivers: {} }, 'byId', { value: byId });
+  return Object.defineProperties({ storyId: storyIdOf(titleOf(c, platform), 'Default'), root, state: root, axes, layers, ...(layersWhen.length && { layersWhen }), ...(unnumbered.length && { unnumbered: whyOne }), waivers: {} }, { byId: { value: byId }, refused: { value: refusedIn }, paths: { value: Object.fromEntries([...parts.keys()].map((id) => [id, pathOf(id)])) } });
 }
 
 /* The stories: the component at its defaults, and one for each value and each yes-or-no the contract draws, the

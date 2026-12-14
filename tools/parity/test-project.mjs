@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveBases, expand, unrenderedOf, scopeTargets, checkFacts, loadParity, pinnedBuild, componentKindsOf } from './project.mjs';
+import { resolveBases, expand, unrenderedOf, scopeTargets, checkFacts, loadParity, pinnedBuild, componentKindsOf, componentMappings } from './project.mjs';
 import * as ax from './ax.mjs';
 
 let n = 0;
@@ -171,6 +171,23 @@ ok('a project whose every page is a route may name the app host, and then owes t
   ok('accessibility kind: a row naming a kind the knowledge base lacks is null, never the name\'s own page (tabs)', ax.kindOf('tabs', ax.blocks(), kinds) === null);
   ok('accessibility kind: no context document, no rows: the name alone', componentKindsOf({ where: { doc: path.join(dir, 'none.md') } }) === null && componentKindsOf({}) === null && ax.kindOf('checkbox', ax.blocks(), null) === 'checkbox');
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// componentMappings: each component's mapping by folder alone, no specs or tokens (to-code's sheet for markup written by
+// hand); none declared, none; two for one folder refused (review, S2 NG-e)
+{
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-mappings-'));
+  try {
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'c' } }));
+    const none = await componentMappings(repo);
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'c' }, parity: { mappings: { components: { json: 'm.json' } } } }));
+    fs.writeFileSync(path.join(repo, 'm.json'), JSON.stringify({ btn: { layers: { Label: '.b__label', $root: '.b' } } }));
+    const one = await componentMappings(repo);
+    fs.writeFileSync(path.join(repo, 'm.json'), JSON.stringify({ btn: { layers: {} }, 'btn--alt': { screen: 'btn', layers: {} } }));
+    ok('componentMappings: none declared, none; each by its folder, normalised ($root the root)', none.size === 0 && one.get('btn').root === '.b' && one.get('btn').layers.Label === '.b__label');
+    const two = await componentMappings(repo).then(() => '', (e) => e.message);
+    ok('componentMappings: two mappings for one folder are refused, never the last taken', /two component mappings claim the folder "btn"/.test(two));
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 }
 
 console.log(`${n}/${n} passed`);

@@ -844,6 +844,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       JSON.stringify(one.swapKeys) === JSON.stringify({ btn: { Icon: { settings: 'k2' } } })
       && JSON.stringify(two.swapKeys) === JSON.stringify({ btn: { Icon: { settings: null } } }) && JSON.stringify(none.swapKeys) === '{}' && JSON.stringify(stranger.swapKeys) === '{}'
       && JSON.stringify(one.c) === JSON.stringify(derive(bar([icon('k2')]), ['Button'], { mains: held })), JSON.stringify([one.swapKeys, two.swapKeys, none.swapKeys, stranger.swapKeys])); }
+  // (the walk's own record of each swap, snapshot 0.135.0 `swaps`: by the set's key where the swapped-in one is a variant,
+  // as an instance's own `key` is its set's; one Figma found by its id alone, a local component, keys nothing; no-guess row 81)
+  { const spec = { name: 'Bar', id: '9:12', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Btn', type: 'INSTANCE', instanceOf: 'Button', instanceOfKey: 'kb', props: { Icon: 'settings', Badge: 'dot', Local: 'mine' }, swaps: { Icon: { id: '1:2', key: 'kv', setKey: 'ks', variant: 'Size=20' }, Badge: { id: '1:3', key: 'kd' }, Local: { id: '1:4' } }, layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [] }] }] };
+    const e = derive(spec, ['Button']).anatomy.btn;
+    ok("derive keeps each swap's component by its key, the set's for a variant, as the walk records it (withKeys); a local one with no key, null",
+      JSON.stringify(e.withKeys) === JSON.stringify({ Icon: 'ks', Badge: 'kd', Local: null }), JSON.stringify(e)); }
   ok('a part walked as one key of a component is not cleared where a variant names the key the mains resolved',
     JSON.stringify(keyed.asWalked) === JSON.stringify({ box: ['Box#k1'] }) && atK('b').key === 'k2' && atK('b').fillStyle === undefined);
   // `open`: every instance mains did not resolve, whatever it states (asWalked leaves out one stating both a colour style

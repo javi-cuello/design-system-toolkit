@@ -98,6 +98,12 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     // icon named Checkbox beside the Checkbox set), the key says which it is (layers.mjs keyMatches); a local one has none
     if (n.instanceOfKey) e.key = n.instanceOfKey;
     if (n.props && Object.keys(n.props).length) e.with = n.props;
+    // each swap's component by its published key, as the walk records it (snapshot 0.135.0 `swaps`): its set's where it
+    // is a variant, as `key` is; a prop's value is the component's name alone, which two components may share, so the
+    // generators match by this (to-markup keyOfSwap). One Figma found by its id alone (a local component, no published
+    // key) is null: recorded, and with no key to tell it by, which no retake gives.
+    const wk = Object.entries(n.swaps || {}).filter(([, r]) => r && typeof r === 'object').map(([k, r]) => [k, typeof (r.setKey || r.key) === 'string' ? r.setKey || r.key : null]);
+    if (wk.length) e.withKeys = Object.fromEntries(wk);
     // exposed by the component it sits in (Figma's exposed instances): its props are that component's to pass on
     if (n.exposed) e.exposed = true;
   }

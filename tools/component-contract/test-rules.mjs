@@ -101,11 +101,12 @@ ok('Figma\'s rotation (counter-clockwise) is CSS\'s rotate the other way: 90 →
     ok('centred off the middle where neither size is a number: (x - end) / 2 from the middle, as its far edges say it', left === "calc(50% + 0.01875rem)" && top === "calc(50% - 0.015625rem)");
   }
   {
-    // an odd room on Figma's pixel grid (a 24 spinner in a button 61 wide: 19 and 18) is centred, by either way of saying it
+    // an odd room (a 24 spinner in a button 61 wide: 19 and 18) is half a pixel off the middle, as stated, by either way of
+    // saying it: no pixel grid rounds it to the middle (no-guess row 89)
     const at = (absolute, box) => Object.fromEntries(declarations({ kind: 'instance', position: 'absolute', constraints: { horizontal: 'center', vertical: 'center' }, absolute, width: box ? 24 : 'hug', height: box ? 24 : 'hug' }, { holds: false, row: true, box }, names).decls);
     // covers to-code: constraint-center
-    ok('centred in an odd room, the pixel Figma rounds up to is the middle; rounded the other way, said by sizes alone, a pixel off or no whole edge, it is kept',
-      at({ x: 19, y: -4, end: 18, bottom: -5 })['inset-inline-start'] === '50%' && at({ x: 19, y: -4, end: 18, bottom: -5 })['inset-block-start'] === '50%'
+    ok('centred in an odd room is written half a pixel off the middle as its edges say, either way round, said by sizes alone, or no whole edge',
+      at({ x: 19, y: -4, end: 18, bottom: -5 })['inset-inline-start'] === 'calc(50% + 0.03125rem)' && at({ x: 19, y: -4, end: 18, bottom: -5 })['inset-block-start'] === 'calc(50% + 0.03125rem)'
       && at({ x: 18, y: 8, end: 19, bottom: 8 })['inset-inline-start'] === 'calc(50% - 0.03125rem)'
       && at({ x: 19, y: 8 }, { width: 61, height: 41 })['inset-inline-start'] === 'calc(50% + 0.03125rem)'
       && at({ x: 20, y: 8, end: 18, bottom: 8 })['inset-inline-start'] === 'calc(50% + 0.0625rem)' && at({ x: 19.5, y: 8, end: 18.5, bottom: 8 })['inset-inline-start'] !== '50%');
@@ -277,14 +278,21 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
 }
 ok('a number read to two decimals is the same within half the last digit, at the edge too; a hundredth off is not, nor a word',
   sameAsRead(4.800000190734863, 4.8) && sameAsRead(7.815, 7.81) && !sameAsRead(7.816, 7.81) && !sameAsRead(4.81, 4.8) && !sameAsRead('4.8', 4.8));
-ok('sameDecl: two shares the same box at the room the later draws, within sameAsRead; no room, another unit or a moved box differs (report 35a3674b)',
-  sameDecl({ v: '8.333331%' }, { v: '8.333334%', room: 32 }) && sameDecl({ v: 'unset' }, { v: 'unset' }) && !sameDecl({ v: '8.333331%' }, { v: '8.333334%' })
-  && !sameDecl({ v: '8.333331%' }, { v: '8.4375%', room: 32 }) && !sameDecl({ v: '2px' }, { v: '2.0001px', room: 32 }) && !sameDecl(undefined, { v: '1%', room: 4 }));
+ok('sameDecl: two declarations are the same only as written: two shares of one box by float noise are two (no-guess row 89; report 35a3674b had dropped the later)',
+  !sameDecl({ v: '8.333331%' }, { v: '8.333334%', room: 32 }) && sameDecl({ v: 'unset' }, { v: 'unset' }) && sameDecl({ v: '8.333331%' }, { v: '8.333331%', room: 32 })
+  && !sameDecl({ v: '2px' }, { v: '2.0001px', room: 32 }) && !sameDecl(undefined, { v: '1%', room: 4 }) && sameDecl(undefined, undefined));
 // a radial gradient: Figma's ellipse taken back through the transform's inverse, as CSS's radii and centre in percentages;
 // read back from Chrome's computed form (the middle left out) to the same transform; a turned one, an angular and a
 // diamond are said, never guessed (2026-11-28)
 { const { gradientCss, fillsFromCss, radialOf } = await import('./rules.mjs');
   const stops = [{ position: 0, color: 'Brand/start' }, { position: 1, color: 'rgb(0 0 255 / 0.5)' }], col = (c) => (c.startsWith('rgb') ? c : `var(--${c.toLowerCase().replace('/', '-')})`);
+  // (no-guess row 89: a linear one along an axis or a corner diagonal exactly is the same on any box; one near either, a
+  // handle a thousandth off, is the angle its box gives, never snapped to the axis or the corner)
+  { const lin = (t) => gradientCss({ type: 'GRADIENT_LINEAR', transform: t, stops }, { w: 100, h: 20 }, col).value || '';
+    ok('a linear gradient exactly on an axis or a corner diagonal is said so; one near either takes its box\'s angle',
+      /^linear-gradient\(180deg,/.test(lin([[0, 1, 0], [-1, 0, 1]])) && /^linear-gradient\(to bottom right,/.test(lin([[1, 1, 0], [-1, 1, 0.5]]))
+      && /^linear-gradient\(179\.99deg,/.test(lin([[0.0005, 1, 0], [-1, 0.0005, 1]])) && /^linear-gradient\(168\.7deg,/.test(lin([[1, 1.0005, 0], [-1, 1, 0.5]])),
+      [lin([[0.0005, 1, 0], [-1, 0.0005, 1]]), lin([[1, 1.0005, 0], [-1, 1, 0.5]])]); }
   const centred = gradientCss({ type: 'GRADIENT_RADIAL', transform: [[1, 0, 0], [0, 1, 0]], stops }, null, col);
   const off = [[1 / 0.75, 0, -(0.3 - 0.375) / 0.75], [0, 1 / 0.4, -(0.7025 - 0.2) / 0.4]];
   const placed = gradientCss({ type: 'GRADIENT_RADIAL', transform: off, stops }, null, col);

@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, givenOf } from './to-markup.mjs';
+import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, givenOf, swappedIn, keysStated } from './to-markup.mjs';
 import { siteFiles } from './site.mjs';
 import { serveSite } from './served.mjs';
 import { plan } from './to-figma.mjs';
@@ -230,14 +230,39 @@ const added = { component: 'Added', props: { on: { type: 'boolean', default: fal
   anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon/plus', swappedBy: 'icon', order: 0 } },
   variants: [{ when: { on: true }, add: { b: { kind: 'instance', parent: 'root', component: 'Icon/minus', swappedBy: 'icon2', order: 1 } } }], folder: 'added' };
 ok('a base layer on one swap and a variant\'s added layer on another, drawn together, stay two props', icons(added) === '[["icon",null],["icon2",null]]', icons(added));
+// (NG-b's `ambiguous`, no-guess row 81: a layer two unmerged swaps both list, which says by neither which drives it, is
+// drawn as its own glyph, never given the first swap, said and counted)
+{ const three = { component: 'Three', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['a', 'b', 'c'] }, icon2: { type: 'instance', figma: 'Icon 2', swaps: ['a', 'b', 'c'] } },
+    anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon/plus', swappedBy: 'icon', order: 0 }, b: { kind: 'instance', parent: 'root', component: 'Icon/minus', swappedBy: 'icon2', order: 1 }, c: { kind: 'instance', parent: 'root', component: 'Icon/dot', order: 2 } }, variants: [], folder: 'three' };
+  const el = toElement(three, 'three', { naming: ELEMENT, library: {} });
+  ok('a layer two swaps drive, neither said by the layer, takes neither: its own glyph drawn, refused ambiguous',
+    /"data-part": "c", "data-icon": "Icon\/dot"/.test(el) && unsaidIn(three, { library: {} }).some((u) => u.kind === 'ambiguous' && u.at === 'c'), el); }
+// (and a mark the library does not hold inside a placed one, given two props that each name another glyph: none drawn)
+{ const wrap = { contract: 1, component: 'Wrap', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Glyph', with: { P: 'A', Q: 'A' } }, 'mark/a': { kind: 'instance', parent: 'mark', component: 'A' } }, variants: [] };
+  const hold = (w) => ({ contract: 1, component: 'Hold', props: {}, anatomy: { root: { kind: 'container' }, w: { kind: 'instance', parent: 'root', component: 'Wrap' }, 'w/mark': { kind: 'instance', parent: 'w', component: 'Glyph', with: w } }, variants: [] });
+  const two = hold({ P: 'B', Q: 'C' }), one = hold({ P: 'B', Q: 'A' }), L2 = (h) => ({ Wrap: wrap, Hold: h });
+  ok('a placed mark given two props that each name another glyph draws neither: refused ambiguous; given one, that one',
+    unsaidIn(two, { library: L2(two) }).some((u) => u.kind === 'ambiguous' && u.at === 'w/mark') && !/"data-icon": "[BC]"/.test(toElement(two, 'hold', { naming: ELEMENT, library: L2(two) }))
+    && !unsaidIn(one, { library: L2(one) }).some((u) => u.kind === 'ambiguous') && /"data-icon": "B"/.test(toElement(one, 'hold', { naming: ELEMENT, library: L2(one) }))); }
 const toggledEl = toElement(toggled, 'toggle', { naming: ELEMENT });
 ok('two swaps each driving its own layer stay two props, each defaulting to its own layer\'s component', JSON.stringify(propsOf(toggled).filter((x) => x.type === 'icon').map((x) => [x.name, x.default])) === '[["icon","Icons/outline"],["iconSelected","Icons/filled"]]', JSON.stringify(propsOf(toggled)));
 ok('each layer draws the swap that drives it, handed over where a variant says', /"data-part": "b", "data-icon": selected \? iconSelected : icon/.test(toggledEl) && /"data-part": "a", "data-icon": selected \? icon : iconSelected/.test(toggledEl), toggledEl);
 // two swaps over two glyph layers (a navigation item's: Icon and Icon (selected), each linked to icon and icon_2), the
 // instance stating only the second layer's glyph: it is given the swap whose value that glyph is
 { const item = { component: 'Item', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon', 'icon_2'] }, iconSelected: { type: 'instance', figma: 'Icon (selected)', swaps: ['icon', 'icon_2'] } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/stars_filled', order: 0 }, icon_2: { kind: 'instance', parent: 'root', component: 'Icons/stars', order: 1 } }, variants: [], folder: 'item' };
-  const rail = { component: 'Rail', props: {}, anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Item', with: { Icon: 'stars', 'Icon (selected)': 'stars_filled' } }, 'item/icon_2': { kind: 'instance', parent: 'item', component: 'Icons/stars_filled', order: 1 } }, variants: [], folder: 'rail' };
-  ok('of two swaps over the same glyph layers, the one whose value the instance draws on any of them', /placed\(parts\["[^"]*"\], renderItem, \{ icon\w*: "stars_filled"/.test(toElement(rail, 'rail', { naming: ELEMENT, library: { Item: item, Rail: rail } }))); }
+  // (by the key the instance records for each swap, derive's withKeys, held to the key of the one drawn there; never its name)
+  const rail = { component: 'Rail', props: {}, anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Item', with: { Icon: 'stars', 'Icon (selected)': 'stars_filled' }, withKeys: { Icon: 'k-stars', 'Icon (selected)': 'k-filled' } }, 'item/icon_2': { kind: 'instance', parent: 'item', component: 'Icons/stars_filled', key: 'k-filled', order: 1 } }, variants: [], folder: 'rail' };
+  ok('of two swaps over the same glyph layers, the one whose key the instance draws on any of them', /placed\(parts\["[^"]*"\], renderItem, \{ icon\w*: "stars_filled"/.test(toElement(rail, 'rail', { naming: ELEMENT, library: { Item: item, Rail: rail } })));
+  // (NG-b's `ambiguous`, no-guess row 81: no glyph drawn in the instance and nothing saying which swap drives it: none
+  // passed, never the first, said and counted)
+  const bare = { ...rail, anatomy: { root: rail.anatomy.root, item: rail.anatomy.item } }, bareLib = { Item: item, Rail: bare }, bareEl = toElement(bare, 'rail', { naming: ELEMENT, library: bareLib });
+  ok('a swap per size given two values, the instance drawing neither and no layer saying which drives it, passes none: refused ambiguous',
+    !/icon\w*: "stars/.test(bareEl) && unsaidIn(bare, { library: bareLib }).some((u) => u.kind === 'ambiguous' && u.at === 'item' && /given stars and stars_filled/.test(u.why)), bareEl);
+  // (a walk before snapshot 0.135.0 records no keys: neither is matched by its name, none passed, said and counted)
+  const old = { ...rail, anatomy: { ...rail.anatomy, item: { ...rail.anatomy.item, withKeys: undefined } } }, oldEl = toElement(old, 'rail', { naming: ELEMENT, library: { Item: item, Rail: old } });
+  const oldSaid = unsaidIn(old, { library: { Item: item, Rail: old } });
+  ok('a swap per size recorded by name alone is matched by no name: none passed, refused as unkeyed (retake at 0.135.0)',
+    !/icon\w*: "stars/.test(oldEl) && oldSaid.some((u) => u.kind === 'unkeyed' && /retake the library at 0\.135\.0/.test(u.why)), JSON.stringify([oldEl, oldSaid])); }
 // a swap of one of the library's components (a button group's first <Button>): what the caller passes, else
 // the design's own instance at its values, so the code draws what Figma draws at the swap's default; a snippet keeps its slot
 { const btn = { component: 'Btn', props: { label: { type: 'string', figma: 'Label', sets: ['label'], default: 'Go' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: '{label}' } }, variants: [], folder: 'btn' };
@@ -360,12 +385,18 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
     // nothing or that default is passed, the content passed or the glyph named elsewhere, the mark saying no component;
     // and a component whose one box is that fallback stays phrasing, a span, as its mark was)
     const one = { contract: 1, component: 'Pip', props: { a: { type: 'instance', figma: 'A', swaps: ['swapped'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, swapped: { kind: 'instance', parent: 'root', component: 'Other', width: 16, height: 16 }, 'swapped/vector': { kind: 'graphic', parent: 'swapped', background: 'Fill/info' } }, variants: [] };
-    const cal = { contract: 1, component: 'Cal', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', content: 'x' } }, variants: [] };
-    const sel = { contract: 1, component: 'Sel', props: {}, anatomy: { root: { kind: 'container' }, pip: { kind: 'instance', parent: 'root', component: 'Pip', with: { A: 'Cal' } }, cal: { kind: 'instance', parent: 'pip', component: 'Cal' } }, variants: [] };
-    const ne = toElement(one, 'pip', { naming: ELEMENT, library: { Pip: one, Cal: cal, Sel: sel } }), pe = toElement(one, 'pip', { naming: ELEMENT, library: { Pip: one } });
+    const cal = { contract: 1, component: 'Forms/Cal', figma: { key: 'k-cal' }, props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', content: 'x' } }, variants: [] };
+    const sel = { contract: 1, component: 'Sel', props: {}, anatomy: { root: { kind: 'container' }, pip: { kind: 'instance', parent: 'root', component: 'Pip', with: { A: 'Cal' }, withKeys: { A: 'k-cal' } }, cal: { kind: 'instance', parent: 'pip', component: 'Forms/Cal', key: 'k-cal' } }, variants: [] };
+    const ne = toElement(one, 'pip', { naming: ELEMENT, library: { Pip: one, 'Forms/Cal': cal, Sel: sel } }), pe = toElement(one, 'pip', { naming: ELEMENT, library: { Pip: one } });
     ok('…a swap that takes content draws its default open where nothing or that default is passed, the mark naming no component elsewhere; a component whose one box is that fallback stays phrasing, its frame a span',
       /\(a == null \|\| a === "Other"\) && h\("span", \{ "data-part": "swapped", "data-component": "Other" \},\s*h\("span", \{ "data-part": "vector"/.test(ne) && /\(typeof a === "string" && a !== "Other"\) && h\("span", \{ "data-part": "swapped", "data-icon"/.test(ne)
         && /h\("span", \{ "data-part": "swapped", "data-component": "Other" \}/.test(pe), `${ne}\n${pe}`);
+    // (the holder's value matched by the key it records, never by the name, the page left off, it shares with Forms/Cal; one
+    // with no key, a walk before snapshot 0.135.0, takes no one component: drawn as an icon, the swap said unkeyed)
+    const oldSel = { ...sel, anatomy: { ...sel.anatomy, pip: { ...sel.anatomy.pip, withKeys: undefined } } };
+    const oldLib = { Pip: one, 'Forms/Cal': cal, Sel: oldSel }, oe = toElement(one, 'pip', { naming: ELEMENT, library: oldLib });
+    ok('a holder\'s swap value with no key makes no content of the swap: an icon, said unkeyed with the retake',
+      !/typeof a === "string" && a !== "Other"/.test(oe) && /\(!\(a == null \|\| a === "Other"\)\) && h\("span", \{ "data-part": "swapped", "data-icon": a \}/.test(oe) && unsaidIn(one, { library: oldLib }).some((u) => u.kind === 'unkeyed' && u.at === 'props.a' && /Sel: Cal/.test(u.why)), oe);
   }
   { // (a variant that hands the layer back from the prop draws it open there whatever is passed, its props said there)
     const flag = { contract: 1, component: 'Flag', props: { tone: { type: 'enum', values: ['plain', 'ok'], default: 'plain', figma: 'Tone' }, glyph: { type: 'instance', figma: 'Glyph', swaps: ['icon'] } },
@@ -793,8 +824,8 @@ const shapes = {
     state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', figmaValues: ['Rest', 'Focus'], role: 'interaction', pointer: ['focus'], figma: 'State' },
   }, anatomy: {
     root: { kind: 'container' },
-    less: { kind: 'instance', component: 'Icon button', parent: 'root', order: 0, with: { 'Icon (20)': 'plus', 'Icon (16)': 'minus', Disabled: 'True' } },
-    'less/content/icon': { ...glyph('minus'), parent: 'less/content' },
+    less: { kind: 'instance', component: 'Icon button', parent: 'root', order: 0, with: { 'Icon (20)': 'plus', 'Icon (16)': 'minus', Disabled: 'True' }, withKeys: { 'Icon (20)': 'k-plus', 'Icon (16)': 'k-minus' } },
+    'less/content/icon': { ...glyph('minus'), key: 'k-minus', parent: 'less/content' },
     find: { kind: 'instance', component: 'Field', parent: 'root', order: 1, with: { Value: 'Ada', 'Has value': 'False' } },
     note: { kind: 'text', parent: 'root', order: 2, content: 'Note' },
     chevron: { ...glyph('chevron-down'), parent: 'root', order: 3 },
@@ -1921,12 +1952,12 @@ else {
 { // a placeholder swap a holder fills with a component of the library's (a picker's options slot holding a grid): the
   // placed one takes it as content, drawn where its placeholder was, the placeholder only where none is passed; the holder
   // passes its own instance there, and the mapping reads it, and what is inside it, under the holder's hook for it
-  const slot = { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
-  const grid = { component: 'Grid', props: {}, anatomy: { root: { kind: 'container' }, cell: { kind: 'text', parent: 'root', content: '1' } }, variants: [] };
-  const pick = { component: 'Pick', props: { slotOptions: { type: 'instance', figma: 'slot {Options}', swaps: ['menu/slot'] } },
+  const slot = { component: 'Slot', figma: { key: 'k-slot' }, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const grid = { component: 'Grid', figma: { key: 'k-grid' }, props: {}, anatomy: { root: { kind: 'container' }, cell: { kind: 'text', parent: 'root', content: '1' } }, variants: [] };
+  const pick = { component: 'Pick', figma: { key: 'k-pick' }, props: { slotOptions: { type: 'instance', figma: 'slot {Options}', swaps: ['menu/slot'] } },
     anatomy: { root: { kind: 'container' }, menu: { kind: 'container', parent: 'root' }, 'menu/slot': { kind: 'instance', parent: 'menu', component: 'Slot', swappedBy: 'slotOptions' } }, variants: [] };
-  const date = { component: 'Date', props: {}, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick', with: { 'slot {Options}': 'Grid' } },
-    'pick/menu': { kind: 'container', parent: 'pick' }, 'pick/menu/grid': { kind: 'instance', parent: 'pick/menu', component: 'Grid' }, 'pick/menu/grid/cell': { kind: 'text', parent: 'pick/menu/grid', content: '1' } }, variants: [] };
+  const date = { component: 'Date', figma: { key: 'k-date' }, props: {}, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick', with: { 'slot {Options}': 'Grid' }, withKeys: { 'slot {Options}': 'k-grid' } },
+    'pick/menu': { kind: 'container', parent: 'pick' }, 'pick/menu/grid': { kind: 'instance', parent: 'pick/menu', component: 'Grid', key: 'k-grid' }, 'pick/menu/grid/cell': { kind: 'text', parent: 'pick/menu/grid', content: '1' } }, variants: [] };
   const L = { Slot: { ...slot, folder: 'slot' }, Grid: { ...grid, folder: 'grid' }, Pick: { ...pick, folder: 'pick' }, Date: { ...date, folder: 'date' } };
   const po = toElement(pick, 'pick', { naming: ELEMENT, library: L }), dout = toElement(date, 'date', { naming: ELEMENT, library: L });
   const m = toParity(date, 'date', { naming: ELEMENT, library: L, framework: 'web-components' }).byId;
@@ -1934,13 +1965,18 @@ else {
     /typeof slotOptions !== "string"\) && slotOptions/.test(po) && /typeof slotOptions === "string"\) && h\("span", \{ "data-part": "slot"/.test(po)
     && /slotOptions: \[placed\(parts\["grid"\], renderGrid/.test(dout)
     && m['pick/menu/grid'] === 'ds-date > [data-part="pick"] > [data-part="menu"] > [data-part="grid"]'
-    && m['pick/menu/grid/cell'] === 'ds-date > [data-part="pick"] > [data-part="menu"] > [data-part="grid"] > [data-part="cell"]', po + dout + JSON.stringify(m)); }
+    && m['pick/menu/grid/cell'] === 'ds-date > [data-part="pick"] > [data-part="menu"] > [data-part="grid"] > [data-part="cell"]', po + dout + JSON.stringify(m));
+  // (a second holder whose walk records no key for the value: no component drawn there by its name, said and counted)
+  const old = { ...date, component: 'Old', anatomy: { ...date.anatomy, pick: { ...date.anatomy.pick, withKeys: undefined } } }, L2 = { ...L, Old: { ...old, folder: 'old' } };
+  const oout = toElement(old, 'old', { naming: ELEMENT, library: L2 }), osaid = unsaidIn(old, { library: L2 });
+  ok('a swap taking content, given a value with no key, draws no component of that name there: said unkeyed (retake at 0.135.0)',
+    !/slotOptions: \[placed\(parts\["grid"\], renderGrid/.test(oout) && osaid.some((u) => u.kind === 'unkeyed' && u.at === 'pick' && /retake/.test(u.why)), oout + JSON.stringify(osaid)); }
 
 { // a mark the placed component draws (a picker's chevron, a wrapper the library does not hold naming its glyph by a
   // prop) that the holder draws with another glyph there (a clear icon where a value is held): passed as that glyph
-  const pick = { component: 'Pick', props: {}, anatomy: { root: { kind: 'container' }, field: { kind: 'container', parent: 'root' },
+  const pick = { component: 'Pick', figma: { key: 'k-pick' }, props: {}, anatomy: { root: { kind: 'container' }, field: { kind: 'container', parent: 'root' },
     'field/chev': { kind: 'instance', parent: 'field', component: 'Mark', with: { '<icon>': 'Down' } }, 'field/chev/g': { kind: 'instance', parent: 'field/chev', component: 'Down' } }, variants: [] };
-  const date = { component: 'Date', props: {}, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick' }, 'pick/field': { kind: 'container', parent: 'pick' },
+  const date = { component: 'Date', figma: { key: 'k-date' }, props: {}, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick' }, 'pick/field': { kind: 'container', parent: 'pick' },
     'pick/field/clear': { kind: 'instance', parent: 'pick/field', component: 'Mark', with: { '<icon>': 'Cross' } }, 'pick/field/clear/g': { kind: 'instance', parent: 'pick/field/clear', component: 'Cross' } }, variants: [] };
   const L = { Pick: { ...pick, folder: 'pick' }, Date: { ...date, folder: 'date' } };
   const out = toElement(date, 'date', { naming: ELEMENT, library: L });
@@ -1969,7 +2005,7 @@ else {
 
 { // two layers of the holder in one part of the placed component, each at its own combination (a picker's chevron by
   // default, its clear icon where a value is held): each read where the placed component draws that part
-  const pick = { component: 'Pick', props: {}, anatomy: { root: { kind: 'container' }, field: { kind: 'container', parent: 'root' },
+  const pick = { component: 'Pick', figma: { key: 'k-pick' }, props: {}, anatomy: { root: { kind: 'container' }, field: { kind: 'container', parent: 'root' },
     'field/chev': { kind: 'instance', parent: 'field', component: 'Mark', with: { '<icon>': 'Down' } }, 'field/chev/g': { kind: 'instance', parent: 'field/chev', component: 'Down' } }, variants: [] };
   const date = { component: 'Date', props: { held: { type: 'boolean', default: false, axis: true, figma: 'held' } }, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick' }, 'pick/field': { kind: 'container', parent: 'pick' },
     'pick/field/down': { kind: 'instance', parent: 'pick/field', component: 'Mark', with: { '<icon>': 'Down' } }, 'pick/field/down/g': { kind: 'instance', parent: 'pick/field/down', component: 'Down' } },
@@ -1980,16 +2016,43 @@ else {
 
 { // a placeholder swap one holder fills with a library component and another with a drawing by name (a star): each
   // holder decides its own; the drawing is passed by name and drawn as a mark, never the placeholder in its place
-  const slot = { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
-  const grid = { component: 'Grid', props: {}, anatomy: { root: { kind: 'container' }, cell: { kind: 'text', parent: 'root', content: '1' } }, variants: [] };
-  const pick = { component: 'Pick', props: { slotOptions: { type: 'instance', figma: 'slot {Options}', swaps: ['menu/slot'] } },
+  const slot = { component: 'Slot', figma: { key: 'k-slot' }, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const grid = { component: 'Grid', figma: { key: 'k-grid' }, props: {}, anatomy: { root: { kind: 'container' }, cell: { kind: 'text', parent: 'root', content: '1' } }, variants: [] };
+  const pick = { component: 'Pick', figma: { key: 'k-pick' }, props: { slotOptions: { type: 'instance', figma: 'slot {Options}', swaps: ['menu/slot'] } },
     anatomy: { root: { kind: 'container' }, menu: { kind: 'container', parent: 'root' }, 'menu/slot': { kind: 'instance', parent: 'menu', component: 'Slot', swappedBy: 'slotOptions' } }, variants: [] };
-  const date = { component: 'Date', props: {}, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick', with: { 'slot {Options}': 'Grid' } },
-    'pick/menu': { kind: 'container', parent: 'pick' }, 'pick/menu/grid': { kind: 'instance', parent: 'pick/menu', component: 'Grid' } }, variants: [] };
-  const rate = { component: 'Rate', props: {}, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick', with: { 'slot {Options}': 'Star' } },
-    'pick/menu': { kind: 'container', parent: 'pick' }, 'pick/menu/star': { kind: 'instance', parent: 'pick/menu', component: 'Star' } }, variants: [] };
+  const date = { component: 'Date', figma: { key: 'k-date' }, props: {}, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick', with: { 'slot {Options}': 'Grid' }, withKeys: { 'slot {Options}': 'k-grid' } },
+    'pick/menu': { kind: 'container', parent: 'pick' }, 'pick/menu/grid': { kind: 'instance', parent: 'pick/menu', component: 'Grid', key: 'k-grid' } }, variants: [] };
+  const rate = { component: 'Rate', figma: { key: 'k-rate' }, props: {}, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick', with: { 'slot {Options}': 'Star' }, withKeys: { 'slot {Options}': 'k-star' } },
+    'pick/menu': { kind: 'container', parent: 'pick' }, 'pick/menu/star': { kind: 'instance', parent: 'pick/menu', component: 'Star', key: 'k-star' } }, variants: [] };
   const L = { Slot: { ...slot, folder: 'slot' }, Grid: { ...grid, folder: 'grid' }, Pick: { ...pick, folder: 'pick' }, Date: { ...date, folder: 'date' }, Rate: { ...rate, folder: 'rate' } };
   const po = toElement(pick, 'pick', { naming: ELEMENT, library: L }), ro = toElement(rate, 'rate', { naming: ELEMENT, library: L });
+  // (givenOf: the value a holder gives such a swap is told a component of the library's or a drawing by its key alone;
+  // one with no key is refused, to the caller's refusal or thrown, never matched by its name; no-guess row 81)
+  { const said = [], refuse = (why) => said.push(why), fig = { 'slot {Options}': 'Grid' };
+    const thrown = (() => { try { givenOf(L.Pick, fig, L); return null; } catch (e) { return e.message; } })();
+    ok('givenOf: a swap that takes content, given a value with no key, passes nothing and says why (retake at 0.135.0), thrown with no refusal to tell',
+      JSON.stringify(givenOf(L.Pick, { 'slot {Options}': 'Star' }, L, undefined, undefined, { keys: { 'slot {Options}': 'k-star' } })) === '{"slotOptions":"Star"}'
+      && JSON.stringify(givenOf(L.Pick, fig, L, undefined, undefined, { keys: { 'slot {Options}': 'k-grid' } })) === '{}'
+      && JSON.stringify(givenOf(L.Pick, fig, L, undefined, undefined, { refuse })) === '{}' && /retake the library at 0\.135\.0/.test(said[0] || '') && /retake/.test(thrown || ''), JSON.stringify([said, thrown])); }
+  // (review, NG-e: a key beats a name two pages share; a variant's keys are its own, never one prop's taken from the base)
+  { const root = { kind: 'container' }, comp = (name, key) => ({ component: name, figma: { key }, props: {}, anatomy: { root, t: { kind: 'text', parent: 'root', content: 'i' } }, variants: [] });
+    const icons = comp('Icons/search', 'k-icons'), forms = comp('Forms/search', 'k-forms'), slotS = { component: 'Slot', figma: { key: 'k-slot' }, props: {}, anatomy: { root }, variants: [] };
+    const pickS = { component: 'Pick', figma: { key: 'k-pick' }, props: { slotOptions: { type: 'instance', figma: 'slot {Options}', swaps: ['menu/slot'] } }, anatomy: { root, menu: { kind: 'container', parent: 'root' }, 'menu/slot': { kind: 'instance', parent: 'menu', component: 'Slot', swappedBy: 'slotOptions' } }, variants: [] };
+    const holder = (inner, variants = []) => ({ component: 'H', figma: { key: 'k-h' }, props: {}, anatomy: { root, p: { kind: 'instance', parent: 'root', component: 'Pick', key: 'k-pick', with: { 'slot {Options}': 'search' }, withKeys: { 'slot {Options}': 'k-forms' } }, 'p/menu': { kind: 'container', parent: 'p' }, 'p/menu/s': { kind: 'instance', parent: 'p/menu', component: inner.component, key: inner.figma.key } }, variants });
+    const sw = (h) => swappedIn({ Pick: pickS, Slot: slotS, 'Icons/search': icons, 'Forms/search': forms, H: h }, pickS, pickS.props.slotOptions);
+    const at = (keys) => sw(holder(forms, [{ when: { x: '1' }, set: { 'p.with': { 'slot {Options}': 'search' }, 'p.withKeys': keys } }])).unkeyed.join();
+    ok('swappedIn: the holder\'s key, not the name two pages share, says which component its swap puts in',
+      JSON.stringify(sw(holder(forms))) === '["Forms/search"]' && JSON.stringify(sw(holder(icons))) === '[]');
+    ok('…a variant\'s keys are its own: none recorded (null) or one lacking the prop is unkeyed (retake), a local one said as local, never the base\'s',
+      /retake/.test(at(null)) && /retake/.test(at({ Other: 'k-o' })) && /local component/.test(at({ 'slot {Options}': null })) && at({ 'slot {Options}': 'k-forms' }) === '');
+    ok('keysStated: a variant\'s set or add states the part\'s keys whole, null too; else the base\'s; an add with none has none',
+      keysStated({ 'p.withKeys': null }, null, 'p', { a: 'k' }) === null && keysStated({}, null, 'p', { a: 'k' }).a === 'k' && keysStated(null, { with: {} }, 'p', { a: 'k' }) === undefined && keysStated(null, { withKeys: { a: 'j' } }, 'p', { a: 'k' }).a === 'j');
+    // (a refusal walking a placed instance's insides for the parity mapping is one build says too)
+    const box = { component: 'Box', figma: { key: 'k-box' }, props: {}, anatomy: { root, pk: { kind: 'instance', parent: 'root', component: 'Pick', key: 'k-pick', with: { 'slot {Options}': 'Slot' } } }, variants: [] };
+    const outer = { component: 'Outer', figma: { key: 'k-outer' }, props: {}, anatomy: { root, b: { kind: 'instance', parent: 'root', component: 'Box', key: 'k-box' }, 'b/pk': { kind: 'instance', parent: 'b', component: 'Pick', key: 'k-pick', with: { 'slot {Options}': 'Star' } } }, variants: [] };
+    const LO = { Pick: pickS, Slot: slotS, 'Icons/search': icons, 'Forms/search': forms, H: holder(forms), Box: box, Outer: outer }, said = unsaidIn(outer, { library: LO });
+    ok('a swap inside a placed instance given a value with no key is said by build; the parity mapping\'s walk refuses only what build says',
+      said.some((u) => u.kind === 'unkeyed' && /Star/.test(u.why)) && toParity(outer, 'outer', { naming: ELEMENT, library: LO }).refused.every((w) => said.some((u) => u.why === w)), JSON.stringify(said)); }
   ok('a placeholder swap is decided per holder: a drawing passed by name is drawn as its mark, never the placeholder',
     /slotOptions: "Star"/.test(ro) && /"data-icon": typeof slotOptions === "string" \? slotOptions : "Slot"/.test(po) && /typeof slotOptions !== "string"\) && slotOptions/.test(po), po + ro);
   // and its story marks it drawn at its placeholder by default (from-code's selfSlotControl `placed`), so the reading

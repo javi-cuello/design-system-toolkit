@@ -152,6 +152,21 @@ function normalise(raw) {
   };
 }
 
+/* Each component's own mapping a project declares, by its folder, as loadProject reads them (none declared, none): what a
+   component's markup written by hand holds, for to-code's sheet (ringSettings), without the specs, the tokens or a host. */
+export async function componentMappings(repo) {
+  const read = require('../shared/repo-config.cjs').readRepoConfig(path.resolve(repo));
+  if (read.error) throw said(`parity: ${read.error}`);
+  const out = new Map();
+  for (const m of await rawMappings(path.resolve(repo), read.config.parity || {}, [])) {
+    if (m.kind !== 'component') continue;
+    // (two for one folder say no one thing its markup holds: refused, as two screen mappings of one frame are)
+    if (out.has(m.folder)) throw said(`parity: two component mappings claim the folder "${m.folder}" (${m.file})`);
+    out.set(m.folder, normalise(m.raw));
+  }
+  return out;
+}
+
 const pairs = (name) => Object.entries(variantValues(name));
 const withAxis = (name, axis, value) => name.split(', ').map((p) => (p.startsWith(`${axis}=`) ? `${axis}=${value}` : p)).join(', ');
 

@@ -122,10 +122,9 @@ function atRead(x) {
    far one, which derive writes so code can centre it, follows from the sizes). Where the sides pin an axis
    differently, the constraints row is the difference and that axis's offsets are not repeated. Tested by
    test-to-figma.mjs. */
-// (`design`: x is a design's, on Figma's pixel grid: centreOffset)
 // (`oneSided`, a set the far edges a scaled part states on one side only are added to, as `<part>.absolute.<edge>`: counted
 // in notCompared by the caller, never dropped in silence)
-function pinned(x, other, design, oneSided = null) {
+function pinned(x, other, oneSided = null) {
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) {
     if (!e || !e.absolute || !e.constraints) continue;
@@ -153,7 +152,7 @@ function pinned(x, other, design, oneSided = null) {
       else if (to === 'center') {
         const num = (a) => !!a && typeof a[near] === 'number' && typeof a[far] === 'number';
         if (num(at) && num((other[id] || {}).absolute)) {
-          at[`${near}FromCentre`] = design ? centreOffset(at[near], at[far]) : +((at[near] - at[far]) / 2).toFixed(2);
+          at[`${near}FromCentre`] = centreOffset(at[near], at[far]);
           // and the room about it, near + far (its parent's size less its own), where no other row says that difference:
           // neither its own size nor its parent's differs as written (a 24 icon centred alike in a state layer that fills,
           // 40 tall in Figma, 44 in code); a size that differs is that size's row alone
@@ -612,6 +611,8 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // a placed instance's key is which component it is, compared only where both sides hold one (a reading from code
     // may hold none): two that differ are two components of one name
     if (/^[^.]+\.key$/.test(at) && (a == null || b == null)) return;
+    // (and the keys of its swaps, derive's withKeys, alike: which component each swap puts in, by key, where both say)
+    if (/^[^.]+\.withKeys(\.[^.]+)?$/.test(at) && (a == null || b == null)) return;
     // whether a nested instance is exposed is the Figma component's API, which a reading from code does not hold:
     // never compared
     if (/^[^.]+\.exposed$/.test(at)) return;
@@ -875,10 +876,8 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (each side at the two decimals a reading keeps, atRead, before the centred offsets are worked out from the edges;
       // not against a browser's reading, whose own units the tolerances below hold the library's finer digits to)
       const ra = layoutUnit ? a : atRead(a), rb = layoutUnit ? b : atRead(b);
-      // (a centred offset on Figma's pixel grid is the design's on either side: a drawing is read back from Figma too, and
-      // an odd room put at 134 and 133 reads one pixel apart there as in the library, never half a pixel off the middle;
-      // only code's reading (`layoutUnit`, or marked code) lays out on no such grid)
-      return [unswapped(pinned(ranked(ra, rb), rb, design, farOnce), rb), unswapped(pinned(ranked(rb, ra), ra, !layoutUnit && drawn.code?.from !== 'code', farOnce), ra)];
+      // (a centred offset is half its edges' difference on every side, rules.mjs centreOffset: no pixel grid assumed)
+      return [unswapped(pinned(ranked(ra, rb), rb, farOnce), rb), unswapped(pinned(ranked(rb, ra), ra, farOnce), ra)];
     };
     diff(...sidesOf(A, listedWholeAt[i], { ...defaults, ...c }), '');
   }

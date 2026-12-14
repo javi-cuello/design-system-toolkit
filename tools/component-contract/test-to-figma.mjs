@@ -697,6 +697,10 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     const icon = (component, key) => ({ ...two, anatomy: { ...two.anatomy, i: { kind: 'instance', parent: 'root', component, key } } });
     const r = roundTrip(icon('Icons/stars', 'k1'), icon('Icons/stars_filled', 'k2')).rows;
     ok('where the components differ, the key is no second row', r.filter((x) => x.at === 'i.component').length === 1 && r.filter((x) => x.at === 'i.key').length === 0);
+    // (the keys of its swaps, derive's withKeys, alike: a reading from code holds none; two that differ are a row)
+    const swapped = (wk) => ({ ...two, anatomy: { ...two.anatomy, i: { kind: 'instance', parent: 'root', component: 'Button', with: { Icon: 'x' }, ...(wk && { withKeys: wk }) } } });
+    const wat = (a, b) => roundTrip(swapped(a), swapped(b)).rows.filter((x) => /^i\.withKeys/.test(x.at)).length;
+    ok("a swap's key one side lacks is no row; two that differ are one", wat({ Icon: 'k1' }, null) === 0 && wat(null, { Icon: 'k1' }) === 0 && wat({ Icon: 'k1' }, { Icon: 'k2' }) === 1 && wat({ Icon: 'k1' }, { Icon: 'k1' }) === 0, [wat({ Icon: 'k1' }, null), wat({ Icon: 'k1' }, { Icon: 'k2' })]);
   }
   { // a placed instance's boolean axis in the design's spelling (true) and a reading's (True) is one value; a text is its own words
     const placed = (w) => ({ ...two, anatomy: { ...two.anatomy, i: { kind: 'instance', parent: 'root', component: 'Box', with: w } } });
@@ -1959,19 +1963,13 @@ delete globalThis.figma;
         JSON.stringify(rows(sized('fill', 24, { x: 8, y: 4, end: 8, bottom: 4 }), sized('fill', 28, { x: 6, y: 4, end: 6, bottom: 4 }))) === '["dot.width"]'
         && JSON.stringify(rows(sized(40, 'S/24', { x: 8, y: 4, end: 8, bottom: 4 }), sized(44, 'S/24', { x: 10, y: 4, end: 10, bottom: 4 }))) === '["root.width"]'
         && JSON.stringify(rows(sized(40, 24, { x: 8, y: 4, end: 8, bottom: 4 }), sized(40, 24, { x: 6, y: 4, end: 9, bottom: 4 }))) === '["dot.absolute.xFromCentre"]'); }
-    ok('centred in an odd room on the pixel grid (19 and 18) compares as centred; two units of room off the middle does not',
-      !roundTrip(placed('fill', mid, { x: 19, y: 4, end: 18, bottom: 4 }), placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 })).rows.length
-      && roundTrip(placed('fill', mid, { x: 20, y: 4, end: 17, bottom: 4 }), placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 })).rows.length === 1);
-    // (a drawing read back from Figma is on the pixel grid as the library is: an odd room put at 134 and 133 is centred in both,
-    // never 0 on one side and half a pixel on the other; a slot-component's centred text, material3, 2026-12-09)
-    ok('a drawing read back from Figma is on the pixel grid too: 134 and 133 in an odd room is the middle on both sides, the half pixel off it a row',
-      !roundTrip(placed('fill', mid, { x: 134, y: 4, end: 133, bottom: 4 }), placed('fill', mid, { x: 134, y: 4, end: 133, bottom: 4 })).rows.length
-      && !roundTrip(placed('fill', mid, { x: 134, y: 4, end: 133, bottom: 4 }), placed('fill', mid, { x: 133.5, y: 4, end: 133.5, bottom: 4 })).rows.length
-      && roundTrip(placed('fill', mid, { x: 134, y: 4, end: 133, bottom: 4 }), placed('fill', mid, { x: 135, y: 4, end: 132, bottom: 4 })).rows.length === 1);
-    ok('only the design is on the pixel grid: code that draws the half pixel, or a reading of code it is compared with, keeps it',
-      roundTrip(placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 }), { ...placed('fill', mid, { x: 19, y: 4, end: 18, bottom: 4 }), code: { from: 'code' } }).rows.length === 1
-      && roundTrip({ ...placed('fill', mid, { x: 19, y: 4, end: 18, bottom: 4 }), code: { from: 'code' } }, placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 })).rows.length === 1
-      && roundTrip(placed('fill', mid, { x: 18, y: 4, end: 19, bottom: 4 }), placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 })).rows.length === 1);
+    // (no-guess row 89: an odd room's edges, 19 and 18, are half a pixel off the middle as stated, on every side: no pixel
+    // grid assumed for a design, a drawing or code)
+    const odd = (a, b) => roundTrip(placed('fill', mid, a), placed('fill', mid, b)).rows.length;
+    ok('centred in an odd room is half a pixel off the middle, on every side alike: 19 and 18 against 18.5 and 18.5 is a row, against 19 and 18 none',
+      odd({ x: 19, y: 4, end: 18, bottom: 4 }, { x: 18.5, y: 4, end: 18.5, bottom: 4 }) === 1 && odd({ x: 19, y: 4, end: 18, bottom: 4 }, { x: 19, y: 4, end: 18, bottom: 4 }) === 0
+      && odd({ x: 134, y: 4, end: 133, bottom: 4 }, { x: 133.5, y: 4, end: 133.5, bottom: 4 }) === 1 && odd({ x: 134, y: 4, end: 133, bottom: 4 }, { x: 135, y: 4, end: 132, bottom: 4 }) === 1
+      && roundTrip(placed('fill', mid, { x: 18.5, y: 4, end: 18.5, bottom: 4 }), { ...placed('fill', mid, { x: 19, y: 4, end: 18, bottom: 4 }), code: { from: 'code' } }).rows.length === 1);
     // (the walk stores a layer's point and size at six decimals, the drawing is read at two: held at the two a reading keeps, a
     // point 18.6640625 drawn and read 18.66 is the same, and a centre worked out from the fine edges is the drawn one's)
     { const rows = (a, b) => roundTrip(placed(100, { horizontal: 'min', vertical: 'min' }, a), placed(100, { horizontal: 'min', vertical: 'min' }, b)).rows.map((r) => r.at);

@@ -1264,7 +1264,7 @@ function mainSize(flat, id, axis, q) {
 const UNSPELT = { unspelt: true };
 const SPELL = "an instance's props its main's contract cannot spell";
 // the fields a placed instance says of itself, never its main's
-const OWN = ['kind', 'component', 'key', 'with', 'swappedBy'];
+const OWN = ['kind', 'component', 'key', 'with', 'withKeys', 'swappedBy'];
 // an instance's styling, unsaid where it is its own component's root's (derive's ownStyling)
 const { OWN: STYLED, atProps } = require('./derive.cjs');
 // a value as JSON with every object's keys in order

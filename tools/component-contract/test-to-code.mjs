@@ -1092,7 +1092,8 @@ const require = createRequire(import.meta.url);
     variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, radius: 20, border: { color: 'Focus', width: 2 }, shape: 'rectangle', order: 0 } } }] };
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'to-code-ring-'));
   try {
-    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    // (its parity mappings declared as a project declares them, a module per folder: what each markup holds)
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } }, parity: { mappings: { components: { module: 'components/*/parity.mjs' } } } }));
     const own = path.join(repo, 'components', 'ring-btn');
     fs.mkdirSync(own, { recursive: true });
     fs.writeFileSync(path.join(own, 'contract.json'), JSON.stringify(btn));
@@ -1109,16 +1110,24 @@ const require = createRequire(import.meta.url);
     fs.rmSync(path.join(own, 'parity.mjs'));
     fs.writeFileSync(path.join(own, 'ring-btn.tsx'), `/* ${MARKUP_BANNER} */\nexport const RingBtn = () => null;\n`);
     ok('the toolkit\'s own markup (to-markup\'s banner) holds the element: the ring is drawn as one', element(sheet()));
-    // (the one decision, ringSettings, which from-code's reading of a project's code takes too: review, 2026-12-11)
+    // (the one decision, ringSettings, which from-code's reading of a project's code takes too: review, 2026-12-11), read
+    // off the project's own parity mapping by each part's layer path, never off the markup's text (no-guess row 82)
     const { ringSettings } = await import('./to-code.mjs');
-    const held = (files, o = {}) => { fs.rmSync(own, { recursive: true, force: true }); fs.mkdirSync(own, { recursive: true }); for (const [f, x] of Object.entries(files)) fs.writeFileSync(path.join(own, f), x); return ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'ring-btn', contract: btn, naming: { kind: 'class', prefix: 'ds-', part: '__' }, ...o }).ringElements !== false; };
-    const el = { kind: 'element', prefix: 'ds-' };
-    ok('…markup written by hand that carries the ring part\'s class holds the element', held({ 'ring-btn.tsx': 'x = <span className="ds-ring-btn__focus-ring" />;' }) && !held({ 'ring-btn.tsx': 'x = <span className="ds-ring-btn__focus-ring-glow" />;' }) && !held({ 'ring-btn.tsx': 'x = <span className="my-ds-ring-btn__focus-ring" />;' }));
-    ok('…a mapping as to-markup writes it for element naming, its quotes escaped by JSON, names the hook; written by hand with single quotes too',
-      held({ 'parity.mjs': 'export const parity = {"layers": {"Focus ring": "ds-ring-btn > [data-part=\\"focus-ring\\"]"}};' }, { naming: el })
-      && held({ 'ring-btn.js': "h('span', { 'data-part': 'focus-ring' })" }, { naming: el }) && !held({ 'ring-btn.js': "h('span', { 'data-part': 'focus-ring-x' })" }, { naming: el }));
-    ok('…a hook named only in a comment holds nothing', !held({ 'ring-btn.tsx': '/* no .ds-ring-btn__focus-ring here */\n// nor ds-ring-btn__focus-ring\nexport const B = 1;' }));
-    ok('…a draft where the repo names a framework is drawn for the markup to-markup writes next; one where it names none is not', held({}, { draft: true, framework: 'react' }) && !held({}, { draft: true }));
+    const cls = { kind: 'class', prefix: 'ds-', part: '__' }, el = { kind: 'element', prefix: 'ds-' }, paths = { focusRing: 'Focus ring' };
+    const held = (mapping, o = {}) => { fs.rmSync(own, { recursive: true, force: true }); fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, 'ring-btn.tsx'), 'export const B = 1;\n'); return ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'ring-btn', contract: btn, naming: cls, mapping, paths, ...o }).ringElements !== false; };
+    const at = (sel) => ({ root: '.ds-ring-btn', layers: { 'Focus ring': sel } });
+    ok('…markup written by hand holds the element where its mapping reads the ring part\'s layer by that part\'s own hook, ending there',
+      held(at('.ds-ring-btn__focus-ring')) && held(at('.ds-ring-btn > .ds-ring-btn__focus-ring')) && !held(at('.ds-ring-btn')) && !held(at('.ds-ring-btn__focus-ring-glow')) && !held(at('.my-ds-ring-btn__focus-ring'))
+      && !held(at('.ds-ring-btn__focus-ring path')) && !held(at(null)) && !held({ root: '.ds-ring-btn', layers: {} }));
+    ok('…a compound that chains the hook holds it too (review)', held(at('.ds-ring-btn > span.ds-ring-btn__focus-ring')) && held(at('.x.ds-ring-btn__focus-ring')));
+    ok('…element naming alike: a mapping as to-markup writes it names the hook, in any quotes or none', held(at('ds-ring-btn > [data-part="focus-ring"]'), { naming: el }) && held(at("ds-ring-btn > [data-part='focus-ring']"), { naming: el }) && held(at('ds-ring-btn > [data-part=focus-ring]'), { naming: el }) && !held(at('ds-ring-btn > [data-part="focus-ring-x"]'), { naming: el }));
+    ok('…a ruling names its selector; a layer each layersWhen also reads holds only where every one of them ends at the hook (review)',
+      held(at({ selector: '.ds-ring-btn__focus-ring', why: 'x' })) && held({ ...at('.ds-ring-btn__focus-ring'), layersWhen: [{ when: {}, layers: { 'Focus ring': '.ds-ring-btn > .ds-ring-btn__focus-ring' } }] })
+      && !held({ ...at('.ds-ring-btn__focus-ring'), layersWhen: [{ when: {}, layers: { 'Focus ring': '.ds-ring-btn' } }] }));
+    ok('…no mapping of its own keeps the ring the box\'s outline; none handed in at all, or no paths beside one, is the caller\'s fault, thrown',
+      !held(null) && /needs the project's parity mapping/.test((() => { try { held(undefined); return ''; } catch (e) { return e.message; } })()) && /needs/.test((() => { try { held(at('.x'), { paths: null }); return ''; } catch (e) { return e.message; } })()));
+    ok('…a draft where the repo names a framework is drawn for the markup to-markup writes next; one where it names none is not', (fs.rmSync(own, { recursive: true, force: true }), ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'ring-btn', contract: btn, naming: cls, draft: true, framework: 'react' }).ringElements !== false)
+      && ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'ring-btn', contract: btn, naming: cls, draft: true, mapping: null, paths: null }).ringElements === false);
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 }
 
@@ -1148,11 +1157,11 @@ const require = createRequire(import.meta.url);
     const mine = rule(sheet());
     ok('…under the toolkit\'s own markup the sheet gives the svg\'s path its fill and stroke, and no box stroke', /fill: none/.test(mine) && /stroke: var\(/.test(mine) && /stroke-width: 2px/.test(mine) && !/outline|box-shadow/.test(mine), mine);
     ok('…one decision, ringSettings, which from-code\'s reading of a project\'s code takes too', ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'vec-pin', contract: pin, naming: { kind: 'class', prefix: 'ds-', part: '__' } }).vectorSvg !== false
-      && (fs.writeFileSync(path.join(own, 'vec-pin.tsx'), 'export const X = 1;\n'), ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'vec-pin', contract: pin, naming: { kind: 'class', prefix: 'ds-', part: '__' } }).vectorSvg === false));
+      && (fs.writeFileSync(path.join(own, 'vec-pin.tsx'), 'export const X = 1;\n'), ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'vec-pin', contract: pin, naming: { kind: 'class', prefix: 'ds-', part: '__' }, mapping: null, paths: null }).vectorSvg === false));
     // (review: no markup yet where the repo names a framework is to-markup's, written next; with none named, hand-written)
     fs.rmSync(own, { recursive: true, force: true });
     ok('…and a component with no markup yet where the repo names a framework is drawn for to-markup\'s, written next', ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'vec-pin', contract: pin, naming: { kind: 'class', prefix: 'ds-', part: '__' }, framework: 'react' }).vectorSvg !== false
-      && ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'vec-pin', contract: pin, naming: { kind: 'class', prefix: 'ds-', part: '__' } }).vectorSvg === false);
+      && ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'vec-pin', contract: pin, naming: { kind: 'class', prefix: 'ds-', part: '__' }, mapping: null, paths: null }).vectorSvg === false);
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 }
 
@@ -2133,21 +2142,29 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   try {
     const own = path.join(repo, 'components', 'tick');
     fs.mkdirSync(own, { recursive: true });
-    const held = (files) => { fs.rmSync(own, { recursive: true, force: true }); fs.mkdirSync(own, { recursive: true }); for (const [f, x] of Object.entries(files)) fs.writeFileSync(path.join(own, f), x); return ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'tick', contract: tick, naming: N.naming, library: N.library }).foreignLayers !== false; };
-    ok('…ringSettings: markup written by hand with no stand-in\'s hook holds none; one that carries it, or the toolkit\'s own, holds them',
-      !held({ 'tick.tsx': 'x = <svg className="ds-tick__mark" />;' }) && held({ 'tick.tsx': 'x = <span className="ds-tick__icon" />;' }) && held({ 'tick.tsx': `/* ${MARKUP_BANNER} */\nexport const T = 1;` }));
-    ok('…no markup it reads (none yet, or a form it does not read) keeps the stand-ins: a rule that matches nothing draws nothing, one dropped that matches loses the glyph (review)', held({}) && held({ 'tick.vue': '<svg class="ds-tick__mark" />' }));
-    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: N.naming } }));
-    held({ 'tick.tsx': 'x = <svg className="ds-tick__mark" />;', 'contract.json': JSON.stringify(tick) });
+    // (what the markup holds, its own parity mapping by each part's layer path: never its text; no-guess row 82)
+    const { toParity } = await import('./to-markup.mjs');
+    const paths = toParity(tick, 'tick', { naming: N.naming, library: N.library }).paths, glyphAt = paths['mark/icon'], markAt = paths.mark;
+    const held = (mapping) => { fs.rmSync(own, { recursive: true, force: true }); fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, 'tick.tsx'), 'export const T = 1;\n'); return ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'tick', contract: tick, naming: N.naming, library: N.library, mapping, paths }).foreignLayers !== false; };
+    ok('…ringSettings: markup written by hand whose mapping reads no stand-in by its hook holds none; one whose mapping does, or the toolkit\'s own, holds them',
+      !!glyphAt && !held({ layers: { [markAt]: '.ds-tick__mark', [glyphAt]: '.ds-tick__mark svg' } }) && held({ layers: { [markAt]: '.ds-tick__mark', [glyphAt]: '.ds-tick__mark > .ds-tick__icon' } })
+      && (fs.writeFileSync(path.join(own, 'tick.tsx'), `/* ${MARKUP_BANNER} */\nexport const T = 1;`), ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'tick', contract: tick, naming: N.naming, library: N.library }).foreignLayers !== false), JSON.stringify(paths));
+    ok('…no mapping of its own keeps the stand-ins: a rule that matches nothing draws nothing, one dropped that matches loses the glyph (review)', held(null));
+    // (the mapping, never the markup's text: a file naming the stand-in's hook in a string holds nothing the mapping does not)
+    fs.rmSync(own, { recursive: true, force: true }); fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, 'tick.tsx'), 'const x = "ds-tick__icon"; // <span className="ds-tick__icon" />\n');
+    ok('…a hook the markup\'s text names, which its mapping does not read the layer by, holds nothing (review)', ringSettings(HOUSE, { dir: path.join(repo, 'components'), folder: 'tick', contract: tick, naming: N.naming, library: N.library, mapping: { layers: { [markAt]: '.ds-tick__mark', [glyphAt]: '.ds-tick__mark svg' } }, paths }).foreignLayers === false);
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: N.naming }, parity: { mappings: { components: { module: 'components/*/parity.mjs' } } } }));
+    held(null);
+    fs.writeFileSync(path.join(own, 'contract.json'), JSON.stringify(tick));
+    fs.writeFileSync(path.join(own, 'parity.mjs'), `export const parity = { root: '.ds-tick', layers: ${JSON.stringify({ [markAt]: '.ds-tick__mark', [glyphAt]: '.ds-tick__mark svg' })} };\nexport default parity;\n`);
     execFileSync(process.execPath, [new URL('./to-code.mjs', import.meta.url).pathname, '--repo', repo], { stdio: 'pipe' });
     const hand = fs.readFileSync(path.join(repo, 'styles', 'tick.css'), 'utf8');
-    ok('…and the command writes the hand-written markup\'s sheet so', !/__icon\b/.test(hand) && /\.ds-tick__mark \{[^}]*color: var\(--icon-strong\)/.test(hand), hand);
+    ok('…and the command writes the hand-written markup\'s sheet so, reading the project\'s mapping', !/__icon\b/.test(hand) && /\.ds-tick__mark \{[^}]*color: var\(--icon-strong\)/.test(hand), hand);
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 }
 { // a layer scaled with its parent is written as shares of it (rules.mjs share); a variant whose shares differ from the
-  // base's only by the design's float noise (1.9999994 of 24 against 2.6666667 of 32: 8.333331% and 8.333334%) draws the
-  // same box to the hundredth of a pixel a reading holds (sameAsRead): no override is written for it; one that moves
-  // the box by more than that is (report 35a3674b: overrides moving 8.333331% to 8.333333%)
+  // base's only by the design's float noise (1.9999994 of 24 against 2.6666667 of 32: 8.333331% and 8.333333%) is still
+  // written at its own (rules.mjs sameDecl, exact), as is one that moves the box by more
   const mk = (x) => ({ kind: 'graphic', parent: 'root', background: 'Fill', absolute: { x, y: x }, width: 20, height: 20, constraints: { horizontal: 'scale', vertical: 'scale' } });
   const c = { component: 'Dot', folder: 'dot', props: { size: { type: 'enum', values: ['sm', 'lg', 'xl'], default: 'sm' } },
     anatomy: { root: { kind: 'container', width: 24, height: 24 }, g: mk(1.9999994) },
@@ -2155,7 +2172,8 @@ ok('a placed component stretched by its insets takes no size from its main', dec
       { when: { size: 'xl' }, set: { 'root.width': 32, 'root.height': 32, 'g.absolute': { x: 2.7, y: 2.7 }, 'g.width': 26.666666, 'g.height': 26.666666 } }] };
   const css = toCss(c, 'dot', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
   const lg = ruleAt(css, '.ds-dot:where([data-size="lg"]) > .ds-dot__g'), xl = ruleAt(css, '.ds-dot:where([data-size="xl"]) > .ds-dot__g');
-  ok('a variant whose shares differ from the base\'s by float noise alone writes none; one that moves the box does', !Object.keys(lg).some((p) => /inset|size/.test(p)) && /^8\.4375%$/.test(xl['inset-inline-start'] || '') && selfCheck(c).length === 0, css);
+  // (no-guess row 89: the design's own number is written, never dropped as near enough to the base's)
+  ok('a variant whose shares differ from the base\'s by float noise alone writes them as the design states them; one that moves the box does too', /^8\.333333%$/.test(lg['inset-inline-start'] || '') && /^8\.4375%$/.test(xl['inset-inline-start'] || '') && selfCheck(c).length === 0, css);
 }
 { // review of the opened icon's colour (2026-12-01): a glyph's literal colour stays a literal on the icon, open or closed; its
   // opacity goes on the icon too, times the icon's own (rules.mjs heldOpacity), and off the glyph, so a project's svg takes it

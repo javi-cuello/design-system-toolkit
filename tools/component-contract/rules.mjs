@@ -134,18 +134,11 @@ export const UNBLENDED = 'normal';
    It holds an authored length too, which Chrome serves at six significant digits (from-code lengthOf): off by at most
    five in the seventh digit, inside half a hundredth for any length below 1,000 px. */
 export const sameAsRead = (a, b) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 0.005 + 1e-9;
-/* Two declarations of one property the same as a reading holds them: the same value, or two shares of the parent (share,
-   below) that draw the same box at the parent's length the later is written for (`room`, css.mjs declarations' rooms),
-   within sameAsRead: a variant whose shares differ from the base's by the design's float noise alone (1.9999994 of 24,
-   2.6666667 of 32: 8.333331% and 8.333334%) draws the box from-code reads back (shareOf) to the same hundredth. One
-   tolerance, sameAsRead's, for to-code's cascade and the readers (report 35a3674b). Tested by test-to-code.mjs. */
-const SHARE = /^(-?\d*\.?\d+)%$/;
-export const sameDecl = (a, b) => {
-  if (!a || !b) return a === b;
-  if (a.v === b.v) return true;
-  const room = b.room, x = SHARE.exec(String(a.v)), y = SHARE.exec(String(b.v));
-  return typeof room === 'number' && !!x && !!y && sameAsRead((+x[1] * room) / 100, (+y[1] * room) / 100);
-};
+/* Two declarations of one property the same: the same value, as written. A variant's share that differs from the base's by
+   the design's float noise alone (8.333331% and 8.333333%) is still written as the design states it, never dropped as
+   near enough: what the code says is the design's own number (no-guess row 89). The reader's tolerance is sameAsRead's
+   alone. Tested by test-rules.mjs. */
+export const sameDecl = (a, b) => (!a || !b ? a === b : a.v === b.v);
 
 /* A colour written as itself (no variable): css.mjs writes it so, and the editor's preview draws it so. */
 /* A colour written as a literal, never a token's name: hex or a colour function (rgb, hsl, hwb, lab, lch, oklab, oklch,
@@ -184,10 +177,11 @@ export const ALIGN_DATA = { toFigma: Object.fromEntries(ALIGN_ROWS.map((r) => [r
 
 /* Sizing words: the contract's hug and fill are Figma's HUG and FILL (layoutSizingHorizontal/Vertical); anything else
    is a fixed size, a number or a token. */
-/* How far a centred part's centre stands from its parent's in a design, from its two edges. Figma places it on a whole
-   pixel, rounding up as to-figma does, so in an odd room the near edge is one more (a 24 box in 61: 19 and 18): that is
-   the middle, not an offset of half a pixel. Any other difference is the design's; what code draws has no such grid. */
-export const centreOffset = (near, far) => (Number.isInteger(near) && Number.isInteger(far) && near - far === 1 ? 0 : +((near - far) / 2).toFixed(2));
+/* How far a centred part's centre stands from its parent's, from its two edges, as they are: half the near edge less the
+   far, at the two decimals a reading keeps. In an odd room a design's edges differ by one (a 24 box in 61: 19 and 18):
+   that is half a pixel off the middle as stated, written so and read so on every side, never taken for the middle (no
+   source says Figma rounds a centred place; no-guess row 89). One reading for the design, the drawing and the code. */
+export const centreOffset = (near, far) => +((near - far) / 2).toFixed(2);
 export const SIZE_ROWS = [['hug', 'HUG'], ['fill', 'FILL']];
 export const sizeFromFigma = (v) => (SIZE_ROWS.find((r) => r[1] === v) || [])[0];
 export const sizeToFigma = (w) => (SIZE_ROWS.find((r) => r[0] === w) || [])[1];
@@ -694,11 +688,12 @@ export function gradientCss(g, box, colour) {
   const [a, b, c] = Array.isArray(g.transform) ? g.transform[0] : [null, null, null];
   let deg;
   if (a === null) { if (g.angle % 90 !== 0) return { unread: ['background (a diagonal gradient recorded without its transform)'] }; deg = g.angle; }
-  // (the snapshot rounds a transform to six places, and a handle dragged by hand is near, not exact: within a thousandth)
-  else if (Math.abs(a) < 1e-3 * Math.abs(b) || Math.abs(b) < 1e-3 * Math.abs(a)) deg = (Math.atan2(a, -b) * 180) / Math.PI;
+  // (along an axis exactly, the same angle on any box; a handle near an axis, not on it, is a diagonal and takes the box's
+  // sizes below, never snapped to the axis: no-guess row 89)
+  else if (a === 0 || b === 0) deg = (Math.atan2(a, -b) * 180) / Math.PI;
   // isolines along a corner-to-corner diagonal on every box: CSS's corner keyword draws them so on any box (CSS
-  // Images 3 §3.1.1: the line perpendicular to the diagonal through the other two corners)
-  else if (Math.abs(Math.abs(a) - Math.abs(b)) < 1e-3 * Math.max(Math.abs(a), Math.abs(b))) deg = `to ${b < 0 ? 'top' : 'bottom'} ${a > 0 ? 'right' : 'left'}`;
+  // Images 3 §3.1.1: the line perpendicular to the diagonal through the other two corners); exactly so, never near it
+  else if (Math.abs(a) === Math.abs(b)) deg = `to ${b < 0 ? 'top' : 'bottom'} ${a > 0 ? 'right' : 'left'}`;
   else if (box && typeof box.w === 'number' && typeof box.h === 'number' && box.w > 0 && box.h > 0) deg = (Math.atan2(a / box.w, -b / box.h) * 180) / Math.PI;
   else return { unread: ['background (a diagonal gradient on a box whose size is not a fixed number)'] };
   const corners = a === null ? [0, 1] : [c, a + c, b + c, a + b + c], t0 = Math.min(...corners), t1 = Math.max(...corners);
