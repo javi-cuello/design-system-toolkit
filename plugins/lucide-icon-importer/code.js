@@ -1,4 +1,4 @@
-// Lucide Icon Importer — v1.15.3 · plugin-standard v1.4.0
+// Lucide Icon Importer — v1.15.4 · plugin-standard v1.4.0
 // @ts-check
 
 var SETTINGS_KEY = 'lucideIconImporterSettings';
@@ -17,7 +17,9 @@ function tagPluginNode(node, iconName, svgString, tags, rtl) {
     node.setPluginData('lucideSvgSource', svgString);
     node.setPluginData('lucideTags', JSON.stringify(tags || []));
     node.setRelaunchData({ 'update-icon': '' });
-  } catch (e) {}
+  } catch (e) {
+    console.error('Lucide Icon Importer: could not tag "' + iconName + '" for Update icon —', e);
+  }
 }
 
 function setPadding(node, v) {
@@ -85,7 +87,7 @@ async function loadSettings() {
   var raw = figma.root.getPluginData(SETTINGS_KEY);
   var stored = null;
   if (raw) {
-    try { stored = JSON.parse(raw); } catch (e) {}
+    try { stored = JSON.parse(raw); } catch (e) { console.error('Lucide Icon Importer: stored settings unreadable, using the defaults —', e); }
   }
   if (!stored) return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
 
@@ -236,7 +238,7 @@ function buildIconNode(iconName, masterIcon, fillPaint, bgPaint, settings, tags,
         variantComps.push(buildVariantComponent(sizes[s], masterIcon, fillPaint));
       }
     } catch (e) {
-      variantComps.forEach(function(vc) { try { vc.remove(); } catch (err) {} });
+      variantComps.forEach(function(vc) { try { vc.remove(); } catch { /* already gone: the error rethrown below is the one to report */ } });
       throw e;
     }
 
@@ -253,7 +255,7 @@ function buildIconNode(iconName, masterIcon, fillPaint, bgPaint, settings, tags,
     try {
       componentSet = figma.combineAsVariants(variantComps, parent);
     } catch (e) {
-      variantComps.forEach(function(vc) { try { vc.remove(); } catch (err) {} });
+      variantComps.forEach(function(vc) { try { vc.remove(); } catch { /* already gone: the error rethrown below is the one to report */ } });
       throw e;
     }
 
@@ -286,7 +288,9 @@ function buildIconNode(iconName, masterIcon, fillPaint, bgPaint, settings, tags,
       // so it always gets Updated behavior automatically -- no special
       // handling needed. Do not force an explicit height here; Hug is
       // correct.
-    } catch (e) {}
+    } catch (e) {
+      console.error('Lucide Icon Importer: could not lay out the variant set of "' + iconName + '" —', e);
+    }
 
     node = componentSet;
     publishable = componentSet;
@@ -296,11 +300,11 @@ function buildIconNode(iconName, masterIcon, fillPaint, bgPaint, settings, tags,
   if (publishable !== node) publishable.name = iconName;
   var description = describeIcon(tags, rtl);
   if (description) {
-    try { publishable.description = description; } catch (e) {}
+    try { publishable.description = description; } catch (e) { console.error('Lucide Icon Importer: could not write the description of "' + iconName + '" —', e); }
   }
   try {
     publishable.documentationLinks = [{ uri: 'https://lucide.dev/icons/' + iconName }];
-  } catch (e) {}
+  } catch { /* a documentation link is optional: the icon stands without it */ }
 
   return node;
 }
@@ -362,7 +366,9 @@ function buildMasterIcon(svgString, strokeWeight) {
           filled.strokes = [];
           figma.currentPage.appendChild(filled);
           toProcess.push(filled);
-        } catch (e) {}
+        } catch (e) {
+          console.error('Lucide Icon Importer: could not keep the fill of a filled-and-stroked path —', e);
+        }
       }
       /*
        * The Settings field for stroke weight was stored, shown and never
@@ -375,7 +381,7 @@ function buildMasterIcon(svgString, strokeWeight) {
        * nothing already in a library moves unless someone asks it to.
        */
       if (typeof strokeWeight === 'number' && isFinite(strokeWeight) && strokeWeight > 0) {
-        try { child.strokeWeight = strokeWeight; } catch (e) {}
+        try { child.strokeWeight = strokeWeight; } catch (e) { console.error('Lucide Icon Importer: could not set the stroke weight, the SVG\'s own width stands —', e); }
       }
       toProcess.push(child.outlineStroke());
     } else {
@@ -395,8 +401,8 @@ function buildMasterIcon(svgString, strokeWeight) {
   svgGroup.remove();
 
   toProcess.forEach(function(node) {
-    try { node.fills = []; } catch (e) {}
-    try { node.strokes = []; } catch (e) {}
+    try { node.fills = []; } catch { /* masterIcon's paints are cleared again after flatten */ }
+    try { node.strokes = []; } catch { /* masterIcon's paints are cleared again after flatten */ }
   });
 
   var unioned;
@@ -406,7 +412,7 @@ function buildMasterIcon(svgString, strokeWeight) {
     // drawn as one filled path, which is what a custom icon usually is.
     unioned = toProcess.length > 1 ? figma.union(toProcess, figma.currentPage) : toProcess[0];
   } catch (e) {
-    toProcess.forEach(function(node) { try { node.remove(); } catch (err) {} });
+    toProcess.forEach(function(node) { try { node.remove(); } catch { /* already gone: the union error below is the one to report */ } });
     throw new Error('Union failed: ' + e.message);
   }
 
@@ -414,7 +420,7 @@ function buildMasterIcon(svgString, strokeWeight) {
   try {
     masterIcon = figma.flatten([unioned]);
   } catch (e) {
-    try { unioned.remove(); } catch (err) {}
+    try { unioned.remove(); } catch { /* already gone: the flatten error below is the one to report */ }
     throw new Error('Flatten failed: ' + e.message);
   }
 
@@ -477,7 +483,7 @@ async function addIcon(iconName, svgString, tags, rtl) {
     if (!settings.rtlMarks) rtl = '';
     node = buildIconNode(iconName, masterIcon, fillPaint, bgPaint, settings, tags, insertParent, rtl);
   } catch (e) {
-    try { masterIcon.remove(); } catch (err) {}
+    try { masterIcon.remove(); } catch { /* already gone: the build error below is the one to report */ }
     return { success: false, error: 'Failed to build icon: ' + e.message };
   }
   masterIcon.remove();
@@ -486,7 +492,7 @@ async function addIcon(iconName, svgString, tags, rtl) {
     finalizeAndInsert(node, iconsFrame);
     tagPluginNode(node, iconName, svgString, tags, rtl);
   } catch (e) {
-    try { node.remove(); } catch (err) {}
+    try { node.remove(); } catch { /* already gone: the finalize error below is the one to report */ }
     return { success: false, error: 'Failed to finalize icon: ' + e.message };
   }
 
@@ -523,7 +529,7 @@ async function runUpdateIcon() {
 
     var tagsRaw = oldNode.getPluginData('lucideTags');
     var tags = [];
-    try { tags = tagsRaw ? JSON.parse(tagsRaw) : []; } catch (e) {}
+    try { tags = tagsRaw ? JSON.parse(tagsRaw) : []; } catch (e) { console.error('Lucide Icon Importer: stored tags of "' + iconName + '" unreadable, rebuilt without them —', e); }
 
     // A decision once made is kept on replace, whether the setting is on now or not.
     var rtl = keptRtl(oldNode);
@@ -544,7 +550,7 @@ async function runUpdateIcon() {
     try {
       newNode = buildIconNode(iconName, masterIcon, fillPaint, bgPaint, settings, tags, parent, rtl);
     } catch (e) {
-      try { masterIcon.remove(); } catch (err) {}
+      try { masterIcon.remove(); } catch { /* already gone: the icon is counted as skipped */ }
       skipped++;
       continue;
     }
@@ -552,7 +558,7 @@ async function runUpdateIcon() {
 
     newNode.x = x;
     newNode.y = y;
-    try { parent.insertChild(index, newNode); } catch (e) {}
+    try { parent.insertChild(index, newNode); } catch { /* built inside the same parent: it stays there, at the end */ }
     tagPluginNode(newNode, iconName, svgSource, tags, rtl);
 
     oldNode.remove();
@@ -669,7 +675,7 @@ figma.ui.onmessage = async function(msg) {
   // Powers the custom color-variable picker dropdown.
   if (msg.type === 'GET_COLOR_VARIABLES') {
     var list = [];
-    try { list = await getAllColorVariables(); } catch (e) {}
+    try { list = await getAllColorVariables(); } catch (e) { console.error('Lucide Icon Importer: could not list color variables —', e); }
     figma.ui.postMessage({ type: 'COLOR_VARIABLES', variables: list });
   }
 
