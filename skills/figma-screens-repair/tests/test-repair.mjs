@@ -229,6 +229,27 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   ok('H1: the snapshot holds the template\'s listing of the library Card\'s title', kept.length === 1 && kept[0].fields.some((e) => e.id === 'I71:1;c;t' && e.f === 'fills'), JSON.stringify(kept));
   ok('H1: …a failed write restores it from the snapshot and stops the run', r.error && r.restored === true && r.stop && card.children[0].fills[0].color.r === 1 && keptOf(fig, screen) === '', JSON.stringify(r));
 }
+// the reached rule (the review of 1.13.13): a template's listing of a label in a Button its Card holds in a slot is
+// reached by the Button's own reset, between the template and the label, nothing set alone; the same label listed by
+// the Card is not, since the Card holds the slot's content and is never reset (the Button's reset clears only its own
+// list), so it is set alone
+{
+  const make = (id, byCard) => {
+    const label = F('FRAME', 'Label', `I${id}:1;c;s;b;l`, { fills: solid(1), base: { fills: solid(0) } });
+    const button = F('INSTANCE', 'Button', `I${id}:1;c;s;b`, { comp: comp('bt', 'Button'), componentProperties: {}, children: [label], overrides: [], alsoReset: byCard ? [] : [[`I${id}:1;c;s;b;l`, 'fills']] });
+    const listing = [{ id: `I${id}:1;c;s;b;l`, overriddenFields: ['fills'] }];
+    const card = F('INSTANCE', 'Card', `I${id}:1;c`, { comp: comp('cc', 'Card'), componentProperties: {}, children: [F('SLOT', 'Body', `I${id}:1;c;s`, { children: [button] })], overrides: byCard ? listing : [] });
+    const tpl = F('INSTANCE', 'Home', `${id}:1`, { comp: comp('tp', '_Home'), componentProperties: {}, children: [card], overrides: byCard ? [] : listing });
+    const screen = F('FRAME', 'Home', `${id}:0`, { fills: [], strokes: [], children: [tpl] });
+    return { screen, label, button, card, tpl };
+  };
+  const t = make('97', false), ft = fileOf(t.screen), Lt = load(ft);
+  const dt = await Lt.R.repairScreen(t.screen, {}), wt = await Lt.R.repairScreen(t.screen, { write: true, hash: dt.hash });
+  ok('reached: a template\'s listing across its Card\'s slot is reached by the Button\'s reset, nothing set alone, the label reverted', dt.alonePredicted === 0 && wt.written && wt.alone === 0 && t.button.resets && !t.card.resets && !t.tpl.resets && t.label.fills[0].color.r === 0, JSON.stringify({ dt, wt }));
+  const c = make('98', true), fc = fileOf(c.screen), Lc = load(fc);
+  const dc = await Lc.R.repairScreen(c.screen, {}), wc = await Lc.R.repairScreen(c.screen, { write: true, hash: dc.hash });
+  ok('reached: …the Card\'s own listing across its slot is not, so it is set alone, the label reverted', dc.alonePredicted === 1 && wc.written && wc.alone === 1 && !c.card.resets && c.label.fills[0].color.r === 0, JSON.stringify({ dc, wc }));
+}
 // a text styled in parts (the live copy's first three screens, 2026-12-13: each left whole over one such text): its
 // words, set by the Card's text prop, and both ranges put back as they were; the title's change still reverted. A
 // change the write reverts on such a text is left to a step by hand, since putting its ranges back would undo it.

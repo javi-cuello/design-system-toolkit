@@ -336,13 +336,19 @@ async function repairScreen(screen, opts) {
   // (a field stays listed where an instance never reset lists it: each removeOverrides clears only its own list)
   const listers = listedOn(plan.all);
   const pre = (a, b) => a.length <= b.length && a.every((k, i) => b[i] === k);
-  const Rp = [...R].map(pathOf);
+  // (an id the read tree lacks has no path to climb: never counted as reached, so its change is set alone)
+  const Rp = [...R].filter((id) => paths.has(id)).map(pathOf);
   // (a change the write's reset reaches: every list holding it reset, each by an instance in the set at or above its
-  // lister, or, for a template's listing, by one between the template and the layer; climbing the read tree as the
-  // judge does, never across a slot above the starting layer. A change no list holds, a swap by hand, is reached by its
-  // owner's reset. Anything else is set alone)
-  const noSlot = (fromId, toPath) => { const fp = pathOf(fromId); for (let d = fp.length - 1; d > toPath.length; d--) { const x = inst.tree.at(fp.slice(0, d)); if (x && x.type === "SLOT") return false; } return true; };
-  const reached = (e) => { const ls = listers.get(e.id + "|" + e.field) || []; if (!ls.length) return R.has(e.owner); return ls.every((L) => { const lp = pathOf(L), ep = pathOf(e.id); return R.has(L) || Rp.some((rp) => (pre(rp, lp) && noSlot(templates.has(L) ? e.id : L, rp)) || (templates.has(L) && pre(lp, rp) && pre(rp, ep) && noSlot(e.id, rp))); }); };
+  // lister, or, for a template's listing, by one between the template and the layer, as the judge climbs. No reset in
+  // the set sits above a slot on that climb: a slot on it holds a layer, and an instance holding slot content is never
+  // in the set. A change no list holds, a swap by hand, is reached by its owner's reset. Anything else is set alone)
+  const resets = (L, e) => {
+    if (R.has(L)) return true;
+    if (!paths.has(L) || !paths.has(e.id)) return false;
+    const lp = pathOf(L), ep = pathOf(e.id);
+    return Rp.some((rp) => pre(rp, lp) || (templates.has(L) && pre(lp, rp) && pre(rp, ep)));
+  };
+  const reached = (e) => { const ls = listers.get(e.id + "|" + e.field) || []; return ls.length ? ls.every((L) => resets(L, e)) : R.has(e.owner); };
   const outside = (e) => !!e.owner && !reached(e);
   const listedOutside = (e) => (listers.get(e.id + "|" + e.field) || []).length > 0 && !reached(e);
   const holders = new Set(want.filter((w) => w.placed && !R.has(w.id)).map((w) => w.id));

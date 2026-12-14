@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.13.14 (2026-12-14): the reached rule written plainly; an id the read tree lacks is never counted as reached; the slot check no reset could meet removed.
 - 1.13.13 (2026-12-14): the reached rule climbs the read tree as the judge does, from above the layer, a template's listing checked from the layer.
 - 1.13.12 (2026-12-14): a change counts as reached only when every list holding it is reset, never across a slot; the dry run's kept count uses the same rule.
 - 1.13.11 (2026-12-14): a change set alone only where no reset in the set reaches its listing; a guard refusal only for a layer it can read; a clone-only refused binding key passed over.
