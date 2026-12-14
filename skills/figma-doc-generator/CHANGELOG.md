@@ -1,6 +1,6 @@
 # Changelog — figma-doc-generator
 
-- 1.27.4 (2026-12-14): every empty catch in the scripts says why; a shadow swatch whose effect style will not link takes the style's values, as one with no id does, where it kept the template's; a text sample whose style will not link reads "(style not linked)" on its label, which verify reads against the row. Scripts' code hash changes: one paste again.
+- 1.27.4 (2026-12-14): every empty catch says why; a shadow swatch whose effect style will not link takes its values, and a text sample whose style will not link says so on its label, which verify reads.
 - 1.27.3 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
 - 1.27.2 (2026-12-04): decisions are read from and written to decisions.md beside the context document, not its §6 (report 76a11917).
 - 1.27.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
