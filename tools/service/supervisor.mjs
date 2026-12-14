@@ -56,7 +56,7 @@ export function supervise({ children, logs, review = null, hour = 3, every = 600
   const timer = review && setInterval(() => {
     if (now() < due || reviewing) return;
     due = nextAt(now(), hour);
-    let last = null; try { last = fs.readFileSync(tried, 'utf8'); } catch {}
+    let last = null; try { last = fs.readFileSync(tried, 'utf8'); } catch { /* no marker yet: no review tried today */ }
     if (last === day(now())) return;
     // unwritable (disk full, a folder in the way) or unstartable: this run's review is skipped until the next 03:00
     // (a restart may try once more that day, the marker unwritten); a throw here would take both children down and
