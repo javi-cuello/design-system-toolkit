@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.113] - 2026-12-14
+### Changed
+- Carries figma-components-audit 2.68.2, the scanner's measures written out key by key; what it raises and measures is unchanged.
+
 ## [0.25.112] - 2026-12-14
 ### Fixed
 - Carries figma-components-audit 2.68.1: a slow library's colours are waited for while they keep arriving, and the zero-gap count reads variants only.

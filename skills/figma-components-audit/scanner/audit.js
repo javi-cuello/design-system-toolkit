@@ -1474,35 +1474,33 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         z.candidates.push({sev:"review",rule:"annotations",key:"annotations|copied|"+h.toString(36),
           text:'The Dev Mode note "'+quote+'" on '+on+(paths.length>1?" and "+(paths.length-1)+" other layer"+(paths.length===2?"":"s"):"")+" is also on "+others.join(", ")+", so a developer reading one component is handed another's spec",
           advice:"Keep the note on the component it describes and rewrite or remove it here, or record why "+(others.length===1?"both components share":"these components share")+" it."}); } } }
-  const counted={
+  // Every key written out here: tools/docs-site's check reads this literal for the metrics the scanner records.
+  const colls=file.collections;
+  let measures={
     sets:M.sets, variants:M.variants, described:M.described, nodes:M.nodes,
     groups:M.groups, hidden:M.hidden, bound:M.bound, unbound:M.unbound,
     autoNamed:M.autoNamed, layers:M.layers, named:M.layers-M.autoNamed, frames:M.frames, staticFrames:M.staticFrames, framesAuto:M.frames-M.staticFrames,
     guidable:M.guidable, guided:M.guided, contrastTotal:M.contrastTotal, contrastPass:M.contrastPass,
-    coverage: (M.bound+M.unbound) ? Math.round(M.bound/(M.bound+M.unbound)*1000)/10 : null };
-  let measures=null, scopeMeasures=null;
-  // A scoped run still owes the report its Coverage line (report d2f987af): the same counts over the sets it walked,
-  // apart from `measures` and labelled with the scope, so nothing takes them for the library's.
-  if(skipped>0) scopeMeasures={scope:walked.length+" of "+(walked.length+skipped)+" components on the pages read: "+walked.join(", "), ...counted};
-  if(skipped===0){
-    const colls=file.collections;
-    measures={
-      ...counted,
-      collections:colls.length, variables:file.variables,
-      modes:colls.map(c=>c.modes.map(m=>m.name).join("/")).join(" \u00b7 "),
-      pages:file.pages,
-      textStyles:file.textStyles,
-      effectStyles:file.effectStyles,
-      ...(RTL?{rtlSets:M.rtlSets,rtlVariants:M.rtlVariants}:{}),
-      ...(RV.length?{rtlVerdicts:RV.map(r=>({set:r.set,page:r.page,variants:r.variants,verdict:r.verdict,why:r.why,...(r.by?{by:r.by}:{})}))}:{})
-    };
-  }
+    coverage: (M.bound+M.unbound) ? Math.round(M.bound/(M.bound+M.unbound)*1000)/10 : null,
+    collections:colls.length, variables:file.variables,
+    modes:colls.map(c=>c.modes.map(m=>m.name).join("/")).join(" \u00b7 "),
+    pages:file.pages,
+    textStyles:file.textStyles,
+    effectStyles:file.effectStyles,
+    ...(RTL?{rtlSets:M.rtlSets,rtlVariants:M.rtlVariants}:{}),
+    ...(RV.length?{rtlVerdicts:RV.map(r=>({set:r.set,page:r.page,variants:r.variants,verdict:r.verdict,why:r.why,...(r.by?{by:r.by}:{})}))}:{})
+  };
+  // A scoped run still owes the report its Coverage line (report d2f987af): the walk's own counts, without the file's,
+  // apart from `measures` (which stays null) and labelled with the scope, so nothing takes them for the library's.
+  let scoped=null;
+  if(skipped>0){ const {collections,variables,modes,pages,textStyles,effectStyles,rtlSets,rtlVariants,rtlVerdicts,...walk}=measures;
+    scoped={scope:walked.length+" of "+(walked.length+skipped)+" components on the pages read: "+walked.join(", "), ...walk}; measures=null; }
   // contrast over the page, where a component draws no surface of its own and the settings name none: undetermined, never a pass
   const named=Array.isArray(TOK.pageSurfaces)?TOK.pageSurfaces:[], unfound=named.filter(x=>!SURFACES.some(s=>s.name===x));
   for(const x of unfound) settingsNotes.push("pageSurfaces: "+x+" is no colour variable this file can read, so nothing is measured over it");
   if(!Object.keys(KB).length) settingsNotes.push("KBLOCKS not given: the knowledge base's component pages did not reach the scan, so form-control borders and the Accessibility section were not checked");
   if(A11Y_UNDETERMINED.length) settingsNotes.push((named.length?"pageSurfaces not found":"pageSurfaces unset")+": "+A11Y_UNDETERMINED.reduce((a,x)=>a+x.layers,0)+" layers in "+A11Y_UNDETERMINED.length+" component"+(A11Y_UNDETERMINED.length===1?"":"s")+" draw on no surface of their own, so their contrast over the page is undetermined (e.g. "+A11Y_UNDETERMINED.slice(0,3).map(x=>x.set).join(", ")+")");
-  return {audited:out, measures:measures, ...(scopeMeasures?{scopeMeasures}:{}), ran:ran, ...(settingsNotes.length?{settings:settingsNotes}:{}), at:new Date().toISOString()};
+  return {audited:out, measures:measures, ...(scoped?{scopeMeasures:scoped}:{}), ran:ran, ...(settingsNotes.length?{settings:settingsNotes}:{}), at:new Date().toISOString()};
 }
 if (typeof figma === "undefined") return checkFacts;
 

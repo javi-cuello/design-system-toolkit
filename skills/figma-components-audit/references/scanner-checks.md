@@ -545,7 +545,9 @@ A paint toggled off in the panel stays in the array with its own `visible: false
 
 **Walked, three directions**. It is silent across 55 real components, whose type census holds no `GROUP`. It fires on a probe holding one. It ignores a probe whose only container is a `BOOLEAN_OPERATION`.
 
-**The set frame has auto layout too** (`structure|no-autolayout|set`, a review). The variant walk reads each variant's frames, never the component set that holds them. A set of two or more variants with `layoutMode` `NONE` keeps them where they were dropped. One library had a single such set among 137, which no row named (report 92643de8). The advice is a grid, one variant axis per dimension, or wrap. A grid placement can reorder the variant options, so they are compared before and after. A stored snapshot keeps no set layout, so the stored run neither raises nor closes it.
+**The set frame has auto layout too** (`structure|no-autolayout|set`, a review). The variant walk reads each variant's frames, never the component set that holds them. A set of two or more variants with `layoutMode` `NONE` keeps them where they were dropped. One library had a single such set among 137, which no row named (report 92643de8).
+
+The advice is a grid, one variant axis per dimension, or wrap. A grid placed by hand can reorder the variant options, so the fix is §4f's recipe. A stored snapshot keeps no set layout, so the stored run neither raises nor closes it.
 
 ## 3.10c Unused component properties
 
@@ -903,7 +905,7 @@ So the row this audit files is the finding, and the fix is a hand-off. Report th
 **Engine:** `FCA.fix.gridLayout(setId, rowAxis, colAxis)` in `scripts/probes.js`, for `structure|no-autolayout|set`. Never set a set's `layoutMode` to `GRID` by hand. Figma reads the option order back from where the variants sit, and §4b says the API cannot set it. One library's set came back with Colour and Size sorted after a hand placement, which only a drag in the Variants panel undoes (report da8c7a09).
 
 - `FCA.gridPlan` gives each variant its cell, rows by one axis and columns by the other, in the recorded option order.
-- It refuses before writing when the order or the default cannot be kept. That is a variant in no option, a variant spanning more than one cell, two variants in one cell (a third axis), or a first row or column missing an option. It is also a default variant that is not first on both axes: the default is the top-left variant.
+- It refuses before writing when the order or the default cannot be kept. That is a variant in no option or spanning more than one cell, or two variants in one cell (a third axis). It is also a first row or column missing an option. It is also a default variant that is not first on both axes: the default is the top-left variant.
 - The write places every variant once, straight into its cell. It uses rows below the ones Figma's own flow filled, never an occupied cell. Then it moves the emptied rows to the end and drops them.
 - It returns the options and the default before and after. Where Figma's options differ, it says so and gives the drag as the step.
 - A write that throws partway returns the error and how far it got, with an undo as the first step. It never leaves a half-laid set unsaid.

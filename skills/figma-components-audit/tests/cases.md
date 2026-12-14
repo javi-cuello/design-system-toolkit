@@ -1,5 +1,7 @@
 # Eval cases — figma-components-audit (v2.64.1)
 
+**Walked: 2026-12-14 for 2.68.2** — no case changed: `measures` is one literal again for the docs site's check, `scopeMeasures` drawn from it; `node tests/test-audit.mjs` 216 of 216 holds A157 and the full run's measures, and `tools/docs-site/src/dashboard/check.mjs` passes.
+
 **Walked: 2026-12-14 for 2.68.1** — the review's four points, each with an assertion failing first on 2.68.0: A156 a slow library loses none, A159 the count skips set frames, A160 a spanning variant is refused and a write that throws partway is reported; A157's label reads "components on the pages read". `node tests/test-audit.mjs` 216 of 216, `test-probes.mjs` 79 of 79.
 
 **Walked: 2026-12-14 for 2.68.0** — A160 added and executed: `node tests/test-probes.mjs` 77 of 77; on 2.67.0 it stops at the missing `FCA.gridPlan`. `test-audit.mjs` 214 of 214 (A158's advice now names the recipe; its assertion reads the text, not the advice).
