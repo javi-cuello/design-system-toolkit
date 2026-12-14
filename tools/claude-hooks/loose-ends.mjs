@@ -346,6 +346,7 @@ export function stopCheck(message, { wrote, turn = '', seen = new Set(), ctx = d
 /* ── state ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const LAND = re(VOCAB.state.land, 'i');
+const NO_VERIFY = MARKERS.find((m) => m.kind === 'no-verify').re;
 const SCRATCH = re(VOCAB.state.scratchpad);
 
 /* The state checks (LE3's second piece), over sessionState's findings and the last message's Open: section (openItems).
@@ -360,6 +361,8 @@ export function stateFindings(state, open, wrote) {
   if (wrote) {
     for (const m of state.made || []) if (!named(m.names)) out.push({ key: `made|${m.kind}|${m.id}`, say: `a ${m.kind} this session made still exists and no Open: item names it: ${m.id}. Remove it, or name it under Open: with what blocks it` });
     for (const u of state.unlanded || []) if (!u.landing && !open.items.some((it) => LAND.test(it.text))) out.push({ key: `unlanded|${u.repo}|${u.sha}`, say: `this session's commits on ${u.branch || 'a detached HEAD'} in ${u.repo} (to ${u.sha.slice(0, 8)}) are not on origin/main and no land is queued or running: land them (bin/land), or name the land under Open: with what blocks it` });
+    for (const h of state.added || []) out.push({ key: `added|${h.kind}|${h.file}|${h.text}`, say: `${h.kind} in a line this session added, ${h.file === 'message' ? `commit ${h.commit}'s message` : `${h.file}:${h.line}${h.commit ? ` (commit ${h.commit})` : ''}`}: ${h.text.slice(0, 120)}. Close it, or waive it on its line: keep(${h.kind}): <reason> — <owner>` });
+    for (const b of state.bypass || []) out.push({ key: `bypass|${b}`, say: `a hook bypassed by this session's own command (--no-verify): ${b}. Run it again through its hooks` });
     for (const t of state.temps || []) out.push({ key: `temp|${t}`, say: `a temp file this session wrote outside its repos and the scratchpad: ${t}. Delete it, or move what is worth keeping to ${VOCAB.state.keep}` });
   }
   if (open.clear) for (const r of state.running || []) out.push({ key: `running|${r.id}`, say: `"Open: nothing" while this session's background ${r.kind} ${r.id} (${r.what.slice(0, 80)}) still runs: name it under Open: with what it waits on, or stop it` });
@@ -423,11 +426,11 @@ const inside = (f, dirs) => dirs.some((d) => f === d || f.startsWith(d.endsWith(
    subagent's) is never its own. `repos`: the folders a commit, branch or worktree counts in (the toolkit and the
    registered projects, their worktrees inside them). No transcript: nothing. */
 export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(), session = path.basename(String(transcript || '')).replace(/\.jsonl$/, '') } = {}) {
-  const none = { made: [], running: [], unlanded: [], temps: [] };
+  const none = { made: [], running: [], unlanded: [], temps: [], added: [], bypass: [] };
   if (!transcript || !fs.existsSync(transcript)) return none;
   const { transcriptLines, written, backgroundId, backgroundEnds, mayEnd } = await import('./stop-items.mjs');
   const pending = new Map(); // tool_use id → what its result says
-  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map();
+  const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Set(), bypass = new Set();
   const tmpRoots = [...new Set([tmpdir, ...VOCAB.state.tmp])].map((d) => (d.endsWith('/') ? d : d + '/'));
   const isTemp = (f) => tmpRoots.some((d) => f.startsWith(d)) && !SCRATCH.test(f) && !inside(f, repos);
   for (const line of transcriptLines(fs, transcript)) {
@@ -461,13 +464,15 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       if (c.type !== 'tool_use') continue;
       const input = c.input || {};
       const cwd = rec.cwd || process.cwd();
-      for (const f of written(c, cwd)) if (isTemp(f)) temps.add(f);
+      for (const f of written(c, cwd)) { if (isTemp(f)) temps.add(f); else if (inside(f, repos)) edited.add(f); }
       const wait = [];
       if (c.name === 'Agent' || c.name === 'Task') wait.push({ kind: 'background', type: 'agent', what: input.description || '', command: '' });
       if (c.name === 'Bash') wait.push({ kind: 'background', type: 'task', what: input.description || input.command || '', command: input.command || '', lazy: true });
       if (['TaskStop', 'KillShell'].includes(c.name)) running.delete(input.task_id || input.shell_id);
       if (c.name === 'Bash') {
         for (const part of shellParts(input.command, cwd)) {
+          // (a hook bypassed by the session's own command, its quoted text taken out: a message that names the flag is none)
+          if (NO_VERIFY.test(part.text)) bypass.add(String(input.command).trim().split('\n')[0].slice(0, 160));
           const m = makes(part);
           if (!m || !inside(m.dir, repos)) continue;
           if (m.kind === 'worktree') worktrees.set(m.path, { path: m.path, branch: m.branch, dir: m.dir });
@@ -527,7 +532,47 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       unlanded.push({ repo: t.repo.replace(/\/\.git$/, ''), branch: t.branch, sha: t.sha, landing });
     }
   }
-  return { made, running: run, unlanded, temps: [...temps].filter((f) => fs.existsSync(f)) };
+  return { made, running: run, unlanded, temps: [...temps].filter((f) => fs.existsSync(f)), added: turnAdded(edited, commits, repos), bypass: [...bypass] };
+}
+
+/* The loose ends in the lines this session added (finding 1 of the whole-work review): in each repo it touched (the
+   toolkit, a registered project, a worktree of either), the uncommitted lines of the files it edited, and its own
+   commits still on a local branch and not on origin/main, their messages and their added lines, through the same
+   detectors as bin/check (scanAdded, scanMessage). Each git call is bounded at 3 s; one that fails reads nothing.
+   → [{ kind, file, line, text, commit }] */
+export function turnAdded(edited, commits, repos, ctx = defaultCtx()) {
+  const git = (dir, args) => { try { return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', timeout: 3000, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
+  const tops = new Map();
+  const top = (dir) => { if (!tops.has(dir)) tops.set(dir, (git(dir, ['rev-parse', '--show-toplevel']) || '').trim() || null); return tops.get(dir); };
+  const near = (f) => { let d = path.dirname(f); while (d !== path.dirname(d) && !fs.existsSync(d)) d = path.dirname(d); return d; };
+  const byRepo = new Map();
+  const at = (r) => { if (!byRepo.has(r)) byRepo.set(r, { files: new Set(), shas: new Set() }); return byRepo.get(r); };
+  for (const f of edited) { const r = top(near(f)); if (r && inside(f, [r])) at(r).files.add(path.relative(r, f)); }
+  for (const c of commits) { const r = fs.existsSync(c.dir) && top(c.dir); if (r) at(r).shas.add(c.sha); }
+  const out = [];
+  for (const [repo, { files, shas }] of byRepo) {
+    if (files.size) {
+      const rel = [...files];
+      const lines = addedLines(git(repo, ['diff', 'HEAD', '-U0', '--no-color', '--no-ext-diff', '--', ...rel]) || '');
+      for (const f of (git(repo, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...rel]) || '').split('\0').filter(Boolean)) {
+        let text = ''; try { text = fs.readFileSync(path.join(repo, f), 'utf8'); } catch { continue; /* gone since listed */ }
+        if (!text.includes('\0')) text.split('\n').forEach((t, i) => lines.push({ file: f, line: i + 1, text: t }));
+      }
+      for (const h of scanAdded(lines, ctx, atDisk(repo))) out.push({ ...h, commit: '' });
+    }
+    if (!shas.size || git(repo, ['rev-parse', '--verify', '-q', 'origin/main']) === null) continue;
+    // (its commits a local branch still holds and origin/main lacks: one amended away, rebased or landed is not read)
+    const live = new Set((git(repo, ['rev-list', '--branches', 'HEAD', '--not', 'origin/main']) || '').split('\n').filter(Boolean));
+    const mine = [...live].filter((x) => [...shas].some((s) => x.startsWith(s)));
+    if (!mine.length) continue;
+    for (const rec of (git(repo, ['show', '--no-walk', '-U0', '--no-color', '--no-ext-diff', '--format=%x1e%H%x1f%B%x1d', ...mine]) || '').split('\x1e').slice(1)) {
+      const [head, diff = ''] = rec.split('\x1d');
+      const [sha, body = ''] = head.split('\x1f');
+      for (const h of scanMessage(body, ctx)) out.push({ ...h, file: 'message', commit: sha.slice(0, 8) });
+      for (const h of scanAdded(addedLines(diff), ctx, atCommit(repo, sha))) out.push({ ...h, commit: sha.slice(0, 8) });
+    }
+  }
+  return out;
 }
 
 /* ── replay ────────────────────────────────────────────────────────────────────────────────────────────────────────── */

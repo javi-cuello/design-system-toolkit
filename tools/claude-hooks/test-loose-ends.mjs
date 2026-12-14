@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, checkAll, sessionState, shellParts, makes, VOCAB } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded } from './loose-ends.mjs';
 import { lastTurn } from './stop-items.mjs';
 
 // owners resolved by stubs: one open report, one stage not yet passed
@@ -604,4 +604,44 @@ test('a mid-line "Open:", a blocker that needs credentials, and a closing label 
   // (seen live, 2026-12-14: a Docs: line straight after the Open: bullets was read as an item)
   assert.equal(said('Done.\nOpen:\n- LE4, waits on the land\nDocs: the hooks README is updated\n- tools/shared/README.md still right\nNeeded from you: nothing'), null);
   assert.deepEqual(openItems('Open:\n- a, waits on b\nToolkit: none\nMeasure: 3 → 0').items.map((i) => i.text), ['a, waits on b']);
+});
+
+// finding 1: the Stop hook read the message and the session's state, never the lines its turn added
+test('at Stop, the lines this session added are scanned: uncommitted, in its commits not landed, and a bypassed hook', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'loose-added-')));
+  try {
+    const g = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const origin = path.join(dir, 'origin.git'), repo = path.join(dir, 'repo');
+    g(dir, 'init', '-q', '--bare', '-b', 'main', origin);
+    g(dir, 'init', '-q', '-b', 'main', repo);
+    fs.writeFileSync(path.join(repo, 'a.mjs'), 'export const a = 1;\n'); fs.writeFileSync(path.join(repo, 'other.mjs'), 'x\n');
+    g(repo, 'add', '.'); g(repo, 'commit', '-qm', 'one'); g(repo, 'remote', 'add', 'origin', origin); g(repo, 'push', '-q', '-u', 'origin', 'main');
+    // a commit of its own adding a silent catch, with a deferral in its message
+    fs.writeFileSync(path.join(repo, 'b.mjs'), 'try { f(); } catch {' + '}\n'); g(repo, 'add', 'b.mjs');
+    const out = g(repo, 'commit', '-m', 'b, the docs for now');
+    // an uncommitted TODO in a file it edited, and one in a file it never touched (another session's)
+    fs.appendFileSync(path.join(repo, 'a.mjs'), '// TO' + 'DO tidy\n'); fs.appendFileSync(path.join(repo, 'other.mjs'), '// TO' + 'DO theirs\n');
+    const lines = [];
+    const call = (id, name, input) => lines.push({ type: 'assistant', cwd: repo, message: { content: [{ type: 'tool_use', id, name, input }] } });
+    const result = (id, content) => lines.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+    call('e1', 'Edit', { file_path: path.join(repo, 'a.mjs') });
+    call('c1', 'Bash', { command: 'git add b.mjs && git commit -m "b, the docs for now"' }); result('c1', out);
+    call('c2', 'Bash', { command: 'git push --no-verify' }); result('c2', '');
+    call('c3', 'Bash', { command: 'git commit -m "say --no-verify is refused"' }); result('c3', 'nothing to commit');
+    const t = path.join(dir, 't.jsonl');
+    fs.writeFileSync(t, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    const st = await sessionState(t, { repos: [repo] });
+    assert.deepEqual(st.added.map((h) => `${h.kind} ${h.file}${h.commit ? ' ' + h.commit.length : ''}`).sort(), ['deferral message 8', 'empty-catch b.mjs 8', 'todo a.mjs']);
+    assert.deepEqual(st.bypass, ['git push --no-verify'], 'a quoted mention is no bypass');
+    const found = stopCheck('Done.\nOpen: the land, waits on the queue', { wrote: true, turn: 't1', ctx, state: st });
+    assert.deepEqual(found.keys.map((k) => k.split('|').slice(0, 2).join('|')).sort(), ['added|deferral', 'added|empty-catch', 'added|todo', 'bypass|git push --no-verify']);
+    assert.equal(stopCheck('Done.\nOpen: the land, waits on the queue', { wrote: true, turn: 't2', ctx, state: st, seen: new Set(found.keys) }), null, 'each once a session');
+    // fixed and landed: nothing is said
+    fs.writeFileSync(path.join(repo, 'a.mjs'), 'export const a = 1;\n');
+    g(repo, 'push', '-q', 'origin', 'main');
+    assert.deepEqual((await sessionState(t, { repos: [repo] })).added, [], 'landed commits and a clean file add nothing');
+    // a waiver whose owner resolves passes, as at bin/check
+    fs.appendFileSync(path.join(repo, 'a.mjs'), '// TO' + 'DO tidy keep(todo): the API lands first — report abcdef12\n');
+    assert.deepEqual(turnAdded(new Set([path.join(repo, 'a.mjs')]), [], [repo], ctx), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
