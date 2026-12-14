@@ -57,7 +57,8 @@ function snapshotEntry(x, e, plan, fields) {
   const take = (x, f, of) => { if (!fields.some((q) => q.id === x.id && q.f === f)) fields.push({ id: x.id, name: x.name, f, v: W.readValue(x, f), of }); };
   try {
     if (e.field === "boundVariables") {
-      const keys = new Set([...Object.keys(x.boundVariables || {}), ...Object.keys((e.expected && typeof e.expected === "object" && e.expected) || {})]);
+      // (and every key the clone's reset binds, so a key the screen unbound, its own, is held unbound after a reset)
+      const keys = new Set([...Object.keys(x.boundVariables || {}), ...Object.keys((e.expected && typeof e.expected === "object" && e.expected) || {}), ...(e.truthKeys || [])]);
       // (a key Figma's setBoundVariable refuses on this node is never set: the read back holds the whole binding)
       for (const k of keys) if (!PAINT_BINDINGS.includes(k)) { if (NEVER_BOUND.includes(k)) return { why: x.name + "'s " + k + " binding cannot be set back" }; if (OVERRIDES.bindableOn(x, k)) take(x, BOUND + k, of); }
       return null;

@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.100] - 2026-12-14
+### Fixed
+- Its screens stage compares every rebuilt reset set, probes slots with live lookups, and judges a binding half the screen's own key by key.
+
 ## [0.25.99] - 2026-12-14
 ### Fixed
 - Its screens stage judges each listed change by the reset of the instance that lists it, never by its layer's outermost owner.

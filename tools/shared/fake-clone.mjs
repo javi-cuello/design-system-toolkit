@@ -23,6 +23,7 @@ export function tree(n, parent = null) {
   // (a field bound to a variable, or unbound with null, as Figma's setBoundVariable does)
   n.setBoundVariable = function (k, v) { if (!OV.bindableOn(this, k)) throw new Error(`in setBoundVariable: invalid variable field for ${this.type === 'TEXT' ? 'text' : 'non-text'} node: '${k}'`); const b = { ...(this.boundVariables || {}) }; if (v) b[k] = { type: 'VARIABLE_ALIAS', id: v.id }; else delete b[k]; this.boundVariables = b; };
   n.setExplicitVariableModeForCollection = function (c, m) { this.explicitVariableModes = { ...(this.explicitVariableModes || {}), [c.id]: m }; };
+  n.clearExplicitVariableModeForCollection = function (c) { const o = { ...(this.explicitVariableModes || {}) }; delete o[c.id]; this.explicitVariableModes = o; };
   n.remove = function () { this.removed = true; if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); };
   if (!n.appendChild) n.appendChild = function (c) { if (c.parent && c.parent.children) c.parent.children = c.parent.children.filter((x) => x !== c); c.parent = this; this.children = [...(this.children || []), c]; };
   n.clone = function () {

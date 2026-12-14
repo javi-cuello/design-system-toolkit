@@ -537,6 +537,19 @@ for (const refuse of [false, true]) {
   const w = await writeOf(R, screen);
   ok('a layer Figma refuses by id is still written and read back: found by the walk of its screen', w.written && !w.error && JSON.stringify(toast.children[0].fills) === JSON.stringify(solid(0)), JSON.stringify(w).slice(0, 300));
 }
+// a card whose width's variable the screen unbound (its own) and whose padding's was rebound by hand (a change): the
+// write reverts the padding alone and keeps the width unbound (whole-branch review, walk #6)
+{
+  const al = (id) => ({ type: 'VARIABLE_ALIAS', id });
+  const card = F('INSTANCE', 'Card', '93:1', { comp: comp('cm93', 'Card'), componentProperties: {}, width: 320, height: 40, resize(w, h) { this.width = w; this.height = h; },
+    boundVariables: { paddingLeft: al('vP2') }, base: { boundVariables: { width: al('vW'), paddingLeft: al('vP1') } }, children: [],
+    overrides: [{ id: '93:1', overriddenFields: ['boundVariables'] }] });
+  const screen = F('FRAME', 'Grid', '93:0', { fills: [], strokes: [], children: [card] });
+  const fig = fileOf(screen), { R } = load(fig);
+  const w = await writeOf(R, screen);
+  const bv = card.boundVariables || {};
+  ok('a binding half the screen\'s own: the padding\'s variable reverted, the width left unbound', w.written && !w.error && !bv.width && bv.paddingLeft && bv.paddingLeft.id === 'vP1', JSON.stringify({ ...w, reverts: undefined, judged: undefined }).slice(0, 400) + ' ' + JSON.stringify(bv));
+}
 // a reset that drops a layer the dry run did not see dropped, its id throwing when read (review of 40b200c7, High): the
 // walk passes over it: the read back names the loss, the restore brings back all it can (the width, the label), says the
 // dropped layer is not back and stops the run, its snapshot kept

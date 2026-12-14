@@ -201,6 +201,13 @@ async function setValue(x, f, v) {
   const asyncSetter = { fillStyleId: "setFillStyleIdAsync", strokeStyleId: "setStrokeStyleIdAsync", effectStyleId: "setEffectStyleIdAsync", gridStyleId: "setGridStyleIdAsync", reactions: "setReactionsAsync" }[f];
   if (asyncSetter && typeof x[asyncSetter] === "function") { await x[asyncSetter](v); return; }
   if (f === "width" || f === "height") { x.resize(f === "width" ? v : x.width, f === "height" ? v : x.height); return; }
+  // (each collection's mode set or cleared through the setters Figma documents for it, never by assigning the map)
+  if (f === "explicitVariableModes") {
+    const want = v || {};
+    for (const c of Object.keys(x.explicitVariableModes || {})) if (!(c in want)) { const col = await figma.variables.getVariableCollectionByIdAsync(c); if (col) x.clearExplicitVariableModeForCollection(col); }
+    for (const [c, m] of Object.entries(want)) if ((x.explicitVariableModes || {})[c] !== m) { const col = await figma.variables.getVariableCollectionByIdAsync(c); if (!col) throw new Error("the variable collection " + c + " is not in the file"); x.setExplicitVariableModeForCollection(col, m); }
+    return;
+  }
   x[f] = v;
 }
 // a text's words and style ranges set back as read (readValue "textRanges"): its fonts and each range's loaded, the
@@ -399,16 +406,18 @@ async function judgeScreen(screen, opts) {
     const kept = new Set();
     const probe = candidates.filter((w) => slots.some((sp) => strict(w.p, sp)));
     if (probe.length) {
-      const { clone, C } = await makeClone();
-      const kids = (sp) => { const s = C.at(sp); try { return s ? (s.children || []).map((k) => k.id).join(",") : "gone"; } catch (e) { return "dead"; } };
+      const { clone } = await makeClone();
+      // (places looked up live, forgotten below each reset and props set back: a swap back replaces the layers there)
+      const P = placesOf(clone);
+      const kids = (sp) => { const s = P.at(sp); try { return s ? (s.children || []).map((k) => k.id).join(",") : "gone"; } catch (e) { return "dead"; } };
       for (const w of [...probe].reverse()) {
         overTime();
-        const c = C.at(w.p); if (!c || c.type !== "INSTANCE") continue;
+        const c = P.at(w.p); if (!c || c.type !== "INSTANCE") continue;
         const mine = slots.filter((sp) => strict(w.p, sp)), before = mine.map(kids).join("|");
-        OVERRIDES.resetOverridesOf(c);
+        OVERRIDES.resetOverridesOf(c); P.changed(w.p);
         // (its props and those of the instances beneath it set back, top down, as the write sets them: a prop can
         // bring a slot's default content back)
-        for (const q of want) { if (!prefix(w.p, q.p)) continue; const n = C.at(q.p); try { if (n && n.type === "INSTANCE" && !n.removed) await setPropsBack(n, q.props); } catch (e) { /* compared as it is */ } }
+        for (const q of want) { if (!prefix(w.p, q.p)) continue; const n = P.at(q.p); try { if (n && n.type === "INSTANCE" && !n.removed && await setPropsBack(n, q.props)) P.changed(q.p); } catch (e) { /* compared as it is */ } }
         if (mine.map(kids).join("|") !== before) kept.add(w.id);
       }
       // (and every candidate around one kept: its reset reaches the same slots)
@@ -466,7 +475,9 @@ async function judgeScreen(screen, opts) {
     const rOwner = (n) => { for (let x = n; x; x = up(x)) { if (x !== n && x.type === "SLOT") return null; if (x.type === "INSTANCE" && R.has(x.id)) return x; } return null; };
     const A = await judged((w) => w.placed);
     let B = R.size ? await judged((w) => R.has(w.id)) : null;
-    for (let round = 0; B && round < 3; round++) {
+    for (let round = 0; B; round++) {
+      // (each B rebuilt is compared again; a set that never settles leaves the screen unjudged, said)
+      if (round === 4) throw new Error("the reset set did not settle in four rounds: the screen is not judged");
       const off = new Set();
       for (const o of all) {
         let ovs = []; try { ovs = o.overrides || []; } catch (e) { ovs = []; }
@@ -555,9 +566,16 @@ async function planOf(screen, verdicts) {
     let cls = field === "mainComponent" ? "judged" : !owner ? "own" : OVERRIDES.classOf(field, owner === node, refs);
     // (a binding listed beside the screen's own fields is the screen's when every key that moved is one of them)
     if (field === "boundVariables" && owner && OVERRIDES.bindingOwn(v.now, v.truth, owner === node, refs)) cls = "own";
+    // (a binding whose moved keys are mixed: each key the screen may set kept as the screen has it, the rest the clone's)
+    let expectedB;
+    if (field === "boundVariables" && cls === "judged" && owner && v.now && v.truth && typeof v.now === "object" && typeof v.truth === "object") {
+      const keys = [...new Set([...Object.keys(v.now), ...Object.keys(v.truth)])], mix = {};
+      for (const k of keys) { const src = OVERRIDES.classOf(k, owner === node, refs) === "own" ? v.now : v.truth; if (src[k] !== undefined) mix[k] = src[k]; }
+      if (JSON.stringify(mix) !== JSON.stringify(v.truth)) expectedB = mix;
+    }
     const fv = verdicts.get(id + "|fills");
     if (cls === "judged" && OVERRIDES.screenContent(field, v.now, v.truth, fv ? [fv.now, fv.truth] : null)) cls = "own";
-    entries.push({ id, field, cls, verdict: v.verdict, now: v.now, expected: cls === "judged" ? v.truth : v.now, ...(cls === "judged" && v.raw !== undefined && { raw: v.raw }), ...(cls === "judged" && v.truthBound !== undefined && { truthBound: v.truthBound }), owner: owner ? owner.id : null, ...(field === "mainComponent" && { expectedId: v.truthId, nowId: v.nowId, ...(v.sameKey && { sameKey: true }) }) });
+    entries.push({ id, field, cls, verdict: v.verdict, now: v.now, expected: cls === "judged" ? (expectedB !== undefined ? expectedB : v.truth) : v.now, ...(field === "boundVariables" && v.truth && typeof v.truth === "object" && { truthKeys: Object.keys(v.truth) }), ...(cls === "judged" && v.raw !== undefined && { raw: v.raw }), ...(cls === "judged" && v.truthBound !== undefined && { truthBound: v.truthBound }), owner: owner ? owner.id : null, ...(field === "mainComponent" && { expectedId: v.truthId, nowId: v.nowId, ...(v.sameKey && { sameKey: true }) }) });
   }
   return { entries, unread, dropped, underSwap, all };
 }
