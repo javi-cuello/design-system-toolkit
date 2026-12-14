@@ -289,15 +289,49 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   ok('sync-header: a layer named like the header inside a component is never written', decoy.children[0].characters === 'inner');
   ok('sync-header: a virtual set writes its shared sentence once, and replaced text is reported as drift', out.filter((r) => r.page === 'Top bar').length === 1 && topHeader.children[0].characters === 'A top bar sits at the top of a screen.' && row('Top bar').drift === 'Something else entirely.');
   ok('sync-header: no header and mixed fonts are report lines, not writes', row('Lone').status === 'no header' && row('Mixed').status === 'mixed font' && mixedHeader.children[0].characters === 'x');
-  ok('sync-header: the font is loaded before each write', figma.fonts.length === 2);
+  ok('sync-header: the font is loaded before the first write, once a run', figma.fonts.length === 1);
   const decoy2 = node({ id: '5:1', type: 'COMPONENT', name: 'Two' });
   p1.children.push(decoy2); decoy2.parent = p1;
   const conflict = await run(config(read('sync-header.js'), { headerName: 'Header', headerBodyLayer: 'Body', docs: [['1:1', 'One.'], ['5:1', 'Two.']] }), fakeFigma([p1]));
   ok('sync-header: two components on one page with different sentences write nothing', conflict[0].status === 'not written' && header.children[0].characters === 'Buttons start actions in a Form.');
   decoy.children[0].characters = 'inner';
-  const unguarded = plant(src, '.find(h => !inComponent(h))', '.find(() => true)');
+  const unguarded = plant(src, "if (n.type === 'COMPONENT' || n.type === 'COMPONENT_SET') return;", '');
   await run(unguarded, fakeFigma([p1]));
-  ok('sync-header: (planted) without the inComponent guard the component\'s own layer is written', decoy.children[0].characters !== 'inner');
+  ok('sync-header: (planted) without the component guard the component\'s own layer is written', decoy.children[0].characters !== 'inner');
+}
+{ // e031d072: a batch of docs on many pages never returned. Every wait on Figma is bounded, the deadline kept,
+  // and the walk for the header never enters a component (a library page's mass is inside its sets).
+  const within = (p) => Promise.race([p, new Promise((ok) => setTimeout(() => ok('hung'), 1500))]);
+  const never = () => new Promise(() => {});
+  const mk = (pid, cid, family) => {
+    let reads = 0;
+    const variant = node({ id: cid + 'v', type: 'COMPONENT', name: 'Size=S' }, [node({ id: cid + 'x', type: 'TEXT', name: 'Label' })]);
+    const set = node({ id: cid, type: 'COMPONENT_SET', name: 'C' + cid }, [variant]);
+    const kids = set.children;
+    Object.defineProperty(set, 'children', { get: () => { reads++; return kids; } });
+    const h = node({ id: cid + 'h', type: 'INSTANCE', name: 'Header' }, [node({ id: cid + 'b', type: 'TEXT', name: 'Body', characters: 'old', fontName: { family, style: 'Regular' } })]);
+    const p = node({ id: pid, type: 'PAGE', name: 'P' + pid }, [set, node({ id: pid + 'f', type: 'FRAME', name: 'Docs' }, [h])]);
+    return { p, h, reads: () => reads };
+  };
+  const pages = [mk('0:1', '1:1', 'Slow'), mk('0:2', '2:1', 'Inter'), mk('0:3', '3:1', 'Slow')];
+  const docs = [['1:1', 'One.'], ['2:1', 'Two.'], ['3:1', 'Three.']];
+  const src = 'const WAIT_MS = 30;\n' + config(read('sync-header.js'), { headerName: 'Header', headerBodyLayer: 'Body', docs });
+  const quiet = fakeFigma(pages.map((x) => x.p));
+  const asked = [];
+  quiet.loadFontAsync = (f) => { asked.push(f.family); return f.family === 'Slow' ? never() : Promise.resolve(); };
+  const readsBefore = pages.map((x) => x.reads());
+  const out = await within(run(src, quiet));
+  ok('sync-header: a font Figma never answers ends the run, its pages said, the rest written', Array.isArray(out) && out.filter((r) => r.status === 'font not loaded' && r.why === 'no answer').length === 2 && pages[1].h.children[0].characters === 'Two.' && pages[0].h.children[0].characters === 'old');
+  ok('sync-header: …and that font is asked once, not per page', asked.filter((f) => f === 'Slow').length === 1);
+  ok('sync-header: the walk for the header never enters a component set', pages.every((x, i) => x.reads() === readsBefore[i]));
+  const busy = fakeFigma(pages.map((x) => x.p));
+  const byId = busy.getNodeByIdAsync;
+  busy.getNodeByIdAsync = (id) => (id === '2:1' ? never() : byId(id));
+  const stalled = await within(run(src, busy));
+  ok('sync-header: a lookup Figma never answers ends the run with nothing written, every doc said', Array.isArray(stalled) && stalled[0].id === '2:1' && stalled[0].status === 'no answer' && JSON.stringify(stalled[1].ids) === '["1:1","3:1"]' && pages[0].h.children[0].characters === 'old');
+  globalThis.__toolkitDeadline = Date.now() - 1;
+  let late; try { late = await within(run(src, fakeFigma(pages.map((x) => x.p)))); } finally { delete globalThis.__toolkitDeadline; }
+  ok('sync-header: past the service\'s deadline nothing more is asked, every doc said not reached', Array.isArray(late) && late.length === 2 && late[0].status === 'not reached' && late[0].id === '1:1' && JSON.stringify(late[1].ids) === '["2:1","3:1"]');
 }
 
 // ── sections.mjs: the Accessibility section, from the KB's kind ──────────────

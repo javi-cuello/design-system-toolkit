@@ -182,9 +182,13 @@ Send it with `headerName` and `headerBodyLayer` from the rulebook, and `CONFIG.d
 | `no body layer` | The header has no body layer |
 | `mixed font` | The body is mixed-font text, which throws; skipped rather than aborting the batch |
 | `not written` | Components on one page carry different first sentences |
+| `font not loaded` | The body's font failed or went unanswered for 30 s (`why`); asked once a run |
+| `no answer` | Figma left this doc's lookup unanswered for 11 s: nothing was written; send it and the `not reached` ids again |
+| `not reached` | Not asked: a lookup went unanswered, or the service's deadline (`globalThis.__toolkitDeadline`) came; its `ids` (or `id`) are sent again |
 
 - Only touch pages that already have a header. Never create one: a missing header or body layer is a report line, not a repair job.
-- The `inComponent` guard is not optional. A real component can contain a layer sharing the header's name. A plain lookup by name matches it, and writes the purpose sentence into the component's own internals.
+- The walk for the header never enters a component or a set. That guard is not optional. A real component can contain a layer sharing the header's name. A plain lookup by name matches it, and writes the purpose sentence into the component's own internals. It also keeps the walk off most of a library page, which sits inside its sets.
+- Every wait on Figma is bounded, so a batch always returns. A batch of 20 docs once held the file for over 13 minutes. A row `no answer` or `not reached` is the only thing to send again.
 - For a virtual set, the header takes the shared first sentence. It names the group ("A top bar sits at the top of a screen"), never one subpart. The script writes it once per page.
 - A `drift` row is drift that was already there between canvas and panel. Report it.
 

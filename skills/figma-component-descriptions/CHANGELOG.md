@@ -1,5 +1,6 @@
 # Changelog — figma-component-descriptions
 
+- 1.28.0 (2026-12-14): sync-header.js bounds every wait on Figma, keeps the service's deadline and never walks into a component; rows `no answer`, `not reached`, `font not loaded` (report e031d072, case D30).
 - 1.27.1 (2026-12-09): verify.js's stale-name check also knows the described component's own layers and the file's top-level frames, so a correct cited layer is no longer reported and a renamed layer or screen is (reports 8afe16f8, 6b30dc65, case D29).
 - 1.27.0 (2026-12-08): a nested label part names a field, and a Component kinds Name may name a part (report 5d6dd555); Kind `none` or a dash gives no section (report d75252a5); sources named as APG, HTML-AAM, WCAG, never `KB`; Name `aria-label`. D28.
 - 1.26.1 (2026-12-07): review of 1.26.0: focus-less parts, Component kinds row first (reader in kb-facts.mjs), every non-rest value mapped or a gap, implicit roles left out, `a11yTarget` from `TOKENS`. Case D27.

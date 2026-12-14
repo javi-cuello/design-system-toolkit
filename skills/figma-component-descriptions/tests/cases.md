@@ -1,4 +1,6 @@
-# Eval cases — figma-component-descriptions (v1.27.0)
+# Eval cases — figma-component-descriptions (v1.28.0)
+
+**Walked: 2026-12-14 for 1.28.0** — D30 added and walked: `node tests/test-engines.mjs` 107/107; on 1.27.1's script the five new D30 assertions and the reworded font assertion fail (the first three by hanging, cut at 1.5 s). D3 and D15 re-read against the walk that replaces `inComponent`: the planted control now removes the component guard and still fails. D1, D2, D4–D14, D16–D29 unchanged: no other script moved.
 
 **Walked: 2026-12-08 for 1.27.0** — D28 added and walked: `node tests/test-engines.mjs` 97/97 (two planted controls, and the dash read failing on kb-facts before its fix); D27 re-read against the new Name and `none` rules and still holds; a project's real run (25 sets): Name lines 15 → 23, Search input, with no label part, still a gap.
 
@@ -238,7 +240,7 @@ Runs: node tests/test-verify.mjs — "a broken instance layer does not end the c
 ## D15 · The workflow's Figma calls are the shipped scripts, and they report what the prose says to report — 2026-10-03
 Fixture: a fake file (`tests/test-engines.mjs`) holding a set wrapped in a frame, a component alone in a wrapper frame on a bare page, slash-siblings public and private, a consumer page whose instances point at a set's variant and at a main that does not exist, a set whose icon only one variant holds, and documentation headers beside a component that contains a layer named like the header.
 Assert: `enumerate.js` lists sets, never variants; flags the bare page `alone` and the documented ones not; groups two public slash-siblings and neither the private pair nor a lone slashed name. `consumer-usage.js` returns plain arrays with a count and screens per component, a variant counted as its set; a main that does not exist is counted as `broken`, and any other error ends the read. `apply.js` clears both fields on `""` and reports a missing id without stopping. `sync-header.js` writes the backtick-free first sentence into the header outside any component, once per virtual set, reports replaced text as `drift`, and makes no header, mixed font and two different sentences on one page report lines rather than writes.
-Assert the negative: with the `inComponent` guard planted out, `enumerate.js` reads the bare page as documented and `sync-header.js` writes into the component's own layer. The 1.10.5 prose block for step 2f, run as written, returns nothing.
+Assert the negative: with the `inComponent` guard planted out, `enumerate.js` reads the bare page as documented; with its walk's component guard planted out (1.28.0), `sync-header.js` writes into the component's own layer. The 1.10.5 prose block for step 2f, run as written, returns nothing.
 
 Runs: node tests/test-engines.mjs — all 24 assertions, the three "(planted)" ones among them. Syntax only for the live half: no assertion here has met a real Figma file, so the bridge's handling of each body is what D1–D14's live walks proved for the prose they came from.
 
@@ -344,3 +346,10 @@ Fixture: `Card` holding a `Content header` frame, and a top-level `Settings - Em
 Assert: a description citing `Content header` and `Settings - Empty` reports nothing; one citing `App header` and `Settings - Full` (both renamed since) reports both in `unknownNames`.
 Negative: before, a correct backticked layer name was reported and a renamed one could not be told apart; a screen's name was never checked (reports 8afe16f8, 6b30dc65).
 Runs: node tests/test-verify.mjs, the two D29 assertions; control: without the layers and frames, the first fails.
+
+## D30 · A multi-page `sync-header.js` batch always returns — *executed* 2026-12-14
+Fixture: three pages, each a component set (its `children` reads counted) and a `Header` instance in a frame; two bodies in a font Figma never answers, one in Inter; then a lookup by id that never answers; then the service's deadline already past.
+Assert: the run returns; the two silent-font pages are `font not loaded` (`no answer`), the Inter page is written; the silent font is asked once; the walk reads no component set's children; a silent lookup returns `no answer` for its id and `not reached` with the other ids, nothing written; past the deadline every doc is `not reached` and nothing is asked.
+Assert the negative: on 1.27.1's script each of these hangs or fails; planted without the component guard, the component's own layer is written.
+Recorded: 2026-12-14, from report e031d072: a 20-doc batch never returned (its run mark held the file for over 13 minutes) and a 6-doc batch timed out at 280 s, while one doc a call took about 1 s. Which wait stalled live is unprobed: the fix bounds every candidate (the lookup, the font load) and the walk.
+Runs: node tests/test-engines.mjs — the "sync-header:" assertions.
