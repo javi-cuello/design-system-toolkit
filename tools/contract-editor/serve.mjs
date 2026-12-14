@@ -29,6 +29,7 @@ import { parityMode, libraryOf } from '../parity/project.mjs';
 import { codeComponents, compare } from '../shared/code-inventory.mjs';
 import { officials, readings, behind, figmaBrief, same, switchTo, PENDING } from '../component-contract/official.mjs';
 import { samePath } from '../shared/real-path.mjs';
+import { drawRoute } from '../shared/figma-route.mjs';
 import { HOSTNAME } from '../figma-audit/dashboards.mjs';
 import { namingFault, NAMING, FRAMEWORKS } from '../component-contract/to-markup.mjs';
 
@@ -345,7 +346,8 @@ async function sync(body) {
       r = await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--patch', id, '--base', was, '--project', label, '--into', libKey], clears);
       v = r.ok ? await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--verify', '--patch', id, '--project', label, '--into', libKey], clears) : null;
     } finally {
-      if (process.env.TOOLKIT_DRAW_ROUTE === 'cloud') {
+      // (the route the drawing went by, as its one owner says it: report 4067e459; an unreadable setting is no cloud run)
+      if ((() => { try { return drawRoute() === 'cloud'; } catch { return false; /* the draw itself refused that setting, said there */ } })()) {
         try { const { cloudRunner } = await import(path.join(CONTRACT, 'lend.mjs')); const { FORGET } = await import(path.join(CONTRACT, '..', 'snapshot', 'mcp.mjs')); await (await cloudRunner(where.repo, libKey, { into: libKey, keep: false }))(FORGET, 60000); } catch (e) { console.error(`what the patch kept in ${libKey} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
       }
     }

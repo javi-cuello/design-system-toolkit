@@ -827,6 +827,7 @@ tools/project-check/test-commit-msg.mjs                          -
 tools/project-check/test-split-decisions.mjs                     -
 tools/service/test-supervisor.mjs                                -
 tools/shared/test-figma-route.mjs                                -
+tools/toolkit-check/test-route-callers.mjs                       -
 tools/shared/test-busy.mjs                                       -
 tools/shared/test-screens-diff.mjs                               -
 tools/shared/test-cdp.mjs                                        chrome

@@ -35,6 +35,7 @@ bin/closing                                            # what is open across the
 | `research-index.mjs` | `research/index.html` lists every article in `research/`, in step with its text. |
 | `review.md` | What the fourteen-day independent review checks (§D 11), point by point. |
 | `closing.mjs` | The end-of-work pass (§D 13). `--queue` prints, as JSON, what was left for later since the last periodic review. Its slow reads (each project's gate plan, main's CI) start together, for the hook's 20 s. |
+| `route-callers.mjs` | The places that read the route to Figma themselves instead of asking `tools/shared/figma-route.mjs` (report 4067e459's R3 measure); exit 1 while any is left. |
 | `multigrep.mjs` | Which tracked files name which fixed strings, all needles in one pass. It says what `git grep -l -F` says for each; `closing.mjs` asks it which deleted files are still named. |
 | `review-run.mjs` | The periodic review run without the maintainer (§D 11), behind `bin/review`. |
 | `route-probe.mjs` | Which skill a request reaches (`review.md` point 22). |
