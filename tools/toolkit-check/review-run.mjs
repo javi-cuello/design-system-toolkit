@@ -145,7 +145,7 @@ export function land(tree, branch, date, repo = TOOLKIT) {
     const r = run(process.env.CLAUDE_BIN || 'claude', ['-p', reviewerBrief({ branch, base }), '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config',
       '--permission-mode', 'default', '--max-budget-usd', '3', '--max-turns', '80', '--tools', 'Read', 'Grep', 'Glob', 'Bash', '--allowedTools', ...REVIEWER_TOOLS], clean, { TOOLKIT_GATES: 'off' });
     let j = {};
-    try { j = JSON.parse(r.stdout); } catch {}
+    try { j = JSON.parse(r.stdout); } catch { /* no JSON: verdict() reads no result and holds, "the reviewer gave no verdict" */ }
     const v = verdict(j.result);
     say(`reviewer: ${v.land ? 'land' : `hold — ${v.why}`} ($${(j.total_cost_usd ?? 0).toFixed(2)})`);
     if (!v.land) return hold(`the reviewer found a High issue: ${v.why}`);
@@ -203,10 +203,10 @@ export function takeLock(dir) {
   const claim = () => { try { fs.mkdirSync(dir); return true; } catch { return false; } };
   if (!claim()) {
     let pid = 0, age = 0;
-    try { pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8')); } catch {}
+    try { pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8')); } catch { /* no pid written: the lock is read by its age alone */ }
     try { age = Date.now() - fs.statSync(dir).mtimeMs; } catch { return null; }
     let alive = false;
-    try { if (pid) { process.kill(pid, 0); alive = true; } } catch {}
+    try { if (pid) { process.kill(pid, 0); alive = true; } } catch { /* no such process (or not ours to signal): taken as dead */ }
     // past twelve hours the pid may be another process's by now; no run lasts that long
     if (age < 12 * 3600_000 && (alive || (!pid && age < 60_000))) return null;
     // a run that died left it: moved aside, so of two runners taking it over only one rename wins
@@ -265,7 +265,7 @@ if ((() => { try { return fs.realpathSync(process.argv[1]) === fileURLToPath(imp
       if (DRY) {
         say(`dry run: the agent would run in ${tree} with ${prompt.length} characters of brief, budget $${BUDGET}`);
         let items = null;
-        try { items = JSON.parse(q.stdout).items.length; } catch {}
+        try { items = JSON.parse(q.stdout).items.length; } catch { /* items stays null: the next line says the queue was not read */ }
         say(`queue: ${items === null ? `not read — ${tail(q.stderr || q.stdout, 1)}` : `${items} item(s)`}`);
       } else {
         say('agent: started');
@@ -273,7 +273,7 @@ if ((() => { try { return fs.realpathSync(process.argv[1]) === fileURLToPath(imp
         // it commits as the run (AS), so a later run can tell the run's branch from one a person added to
         const r = run(process.env.CLAUDE_BIN || 'claude', args, tree, { TOOLKIT_GATES: 'off', GIT_AUTHOR_NAME: 'toolkit review', GIT_AUTHOR_EMAIL: 'review@localhost', GIT_COMMITTER_NAME: 'toolkit review', GIT_COMMITTER_EMAIL: 'review@localhost' });
         let j = {};
-        try { j = JSON.parse(r.stdout); } catch {}
+        try { j = JSON.parse(r.stdout); } catch { /* no JSON: the turns read "?" and a failed exit prints its output below */ }
         say(`agent: exit ${r.status}, ${j.num_turns ?? '?'} turns, $${(j.total_cost_usd ?? 0).toFixed(2)}${j.is_error ? `, error: ${String(j.result || '').slice(0, 200)}` : ''}`);
         if (r.status !== 0 && !j.result) say(tail(r.stderr || r.stdout, 6));
         const after = run(path.join(tree, 'bin/check'), ['--no-fix'], tree);
@@ -302,7 +302,7 @@ if ((() => { try { return fs.realpathSync(process.argv[1]) === fileURLToPath(imp
     if (created && fs.existsSync(tree)) run('git', ['-C', TOOLKIT, 'worktree', 'remove', '--force', tree]);
     // a landed branch is in main now; it goes once no worktree holds it
     if (landed) run('git', ['-C', TOOLKIT, 'branch', '-D', branch]);
-    if (DRY && created) { try { if (Number(git(TOOLKIT, ['rev-list', '--count', `origin/main..${branch}`])) === 0) git(TOOLKIT, ['branch', '-D', branch]); } catch {} }
+    if (DRY && created) { try { if (Number(git(TOOLKIT, ['rev-list', '--count', `origin/main..${branch}`])) === 0) git(TOOLKIT, ['branch', '-D', branch]); } catch { /* no such branch: nothing to delete */ } }
     fs.rmSync(lock, { recursive: true, force: true });
   }
   process.exit(code);

@@ -430,7 +430,7 @@ for (const { label, doc } of projectDocs) {
   }
   body = body.replace(/,(\s*\n\s*[}\]])/g, "$1").replace(/\n[ \t]*"(?:optionOrder|variants|naming|pages|tokens|components)": \{\s*\},?/g, "").replace(/,(\s*\n\s*[}\]])/g, "$1");
   let parsed = null;
-  try { parsed = JSON.parse(body); } catch {}
+  try { parsed = JSON.parse(body); } catch { /* still not JSON after the cuts: rewritten from the settings below */ }
   if (!parsed || !same(parsed, settings)) body = format(settings) + "\n";
   writeFileSync(doc, md.slice(0, start) + body + md.slice(end));
   for (const r of removed) healed.push(r[3].replace("restates", "removed, it restated"));
