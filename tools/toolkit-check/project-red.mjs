@@ -51,7 +51,10 @@ function list(text, dirs = []) {
   const tmp = [...new Set([os.tmpdir(), real(os.tmpdir())])].sort((a, b) => b.length - a.length);
   return String(text || '').split('\n')
     // the step's own result line, and a stack trace's frames (the code's place, never what the step found)
-    .filter((l) => !/\s(ok|FAIL|warn|skip) \(\d+s\)$/.test(l) && !/^\s*(at\s.*:\d+:\d+\)?|Stack trace:)\s*$/.test(l)).map((l) => {
+    .filter((l) => !/\s(ok|FAIL|warn|skip) \(\d+s\)$/.test(l) && !/^\s*(at\s.*:\d+:\d+\)?|Stack trace:)\s*$/.test(l))
+    // progress, never a failure: a docs build waiting on the engine's lock, a build's timed progress line that reports
+    // no error (two runs of one red print them differently)
+    .filter((l) => !/^\s*docs build: another build holds the engine; waiting\s*$/.test(l) && !(/^\s*\d\d:\d\d:\d\d \[(build|vite)\] /.test(l) && !/error|fail|✗/i.test(l))).map((l) => {
       for (const d of subs) l = l.replace(pathAt(d), '<toolkit>');
       for (const d of tmp) l = l.replace(pathAt(d), '<tmp>');
       // a temp folder's random name, a clock time, a duration in a build log's own forms ("(4s)", "in 74ms"): never a

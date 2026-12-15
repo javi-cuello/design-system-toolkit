@@ -214,4 +214,15 @@ assert.match(s.out, /main's toolkit at [0-9a-f]{8} skipped s_structure/, 'said w
 const self = spawnSync('sh', ['-c', `FAIL=0; . "${LIB}"; STEP_FN=s_x; step "page structure: acme"; project_bad "boom"; echo "FAIL=$FAIL"`], { encoding: 'utf8', env: { ...process.env, TOOLKIT_CHECK_ON_BASE: '1', CI: '' } });
 assert.match(self.stdout, /FAIL \(\d+s\)\nboom\nFAIL=1/, 'on main\'s toolkit itself, project_bad is bad');
 
-console.log('test-project-red: 16 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain)');
+// Progress lines are never failure lines: a docs build waiting on the engine's lock, or a build's timed progress line
+// with no error in it, differs between two runs of the same red (a land, 2026-12-15: page structure judged "not the same
+// red" on one wait line). A build line that reports an error still counts.
+{
+  const { lines } = await import('./project-red.mjs');
+  const a = lines('docs build: another build holds the engine; waiting\n05:10:42 [build] mode: "static"\nthe real failure\n');
+  const b = lines('05:11:07 [build] Collecting build info...\nthe real failure\n');
+  assert.deepEqual([...a.keys()], [...b.keys()], 'progress lines dropped on both sides');
+  assert.ok([...lines('05:10:42 [vite] error: x not found\n').keys()].some((l) => /error/.test(l)), 'a build line reporting an error is kept');
+}
+
+console.log('test-project-red: 17 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain)');
