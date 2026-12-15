@@ -3596,6 +3596,40 @@ export const blendLook = (n, e) => {
   n.blendMode = want === 'NORMAL' && ['FRAME', 'INSTANCE', 'GROUP', 'COMPONENT', 'COMPONENT_SET', 'SECTION'].includes(n.type) ? 'PASS_THROUGH' : want;
 };
 
+/* A text's ranges given their library text styles back, where a swap left only its fills (report 9ab420f0): `wants` is
+   [[words, [[start, end, styleKey, decoration]]]], each on every text of the current page that reads exactly those words,
+   since a range is a place in them. Each style is imported by key once; one that does not import is said and its ranges
+   left as drawn, never another style put in its place. The style first, then the decoration (null: as the style has it).
+   Each failure is said with Figma's reason. Runs in Figma (rangeStylesSource), so it names nothing outside itself. */
+export const rangeStyles = async (figma, wants) => {
+  const missing = new Set(), styles = new Map(), why = (err) => String((err && err.message) || err).split('\n')[0];
+  for (const key of new Set(wants.flatMap(([, rs]) => rs.map((r) => r[2]).filter(Boolean)))) {
+    try { const st = await figma.importStyleByKeyAsync(key); if (st && st.type === 'TEXT') styles.set(key, st); else missing.add(`text style ${key} (not a text style: its ranges left as drawn)`); } catch (err) { missing.add(`text style ${key} (${why(err)}: its ranges left as drawn)`); }
+  }
+  const texts = figma.currentPage.findAllWithCriteria({ types: ['TEXT'] });
+  let applied = 0;
+  for (const [words, all] of wants) {
+    const inWords = ([start, end]) => Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start < end && end <= words.length;
+    for (const [start, end] of all.filter((r) => !inWords(r))) missing.add(`range ${start}-${end} of "${words.slice(0, 40)}" (outside its words: not set)`);
+    const ranges = all.filter(inWords);
+    const hits = texts.filter((n) => !n.removed && n.characters === words);
+    if (!hits.length) { missing.add(`no text on the page reads "${words.slice(0, 40)}" (its ranges not set)`); continue; }
+    for (const n of hits) for (const [start, end, key, decoration] of ranges) {
+      // (a range whose style did not import is left whole as drawn, its decoration too: said above)
+      const st = key ? styles.get(key) : null;
+      if ((key && !st) || (!st && !decoration)) continue;
+      try {
+        if (st) { await figma.loadFontAsync(st.fontName); await n.setRangeTextStyleIdAsync(start, end, st.id); }
+        if (decoration) { for (const f of n.getRangeAllFontNames(start, end)) await figma.loadFontAsync(f); n.setRangeTextDecoration(start, end, decoration); }
+        applied++;
+      } catch (err) { missing.add(`range ${start}-${end} of ${n.id} (${why(err)})`); }
+    }
+  }
+  return { applied, missing: [...missing] };
+};
+/* rangeStyles as a plugin runs it: the bridge or the cloud, by the route figma-route chooses (figma-standard rule 63). */
+export const rangeStylesSource = (wants) => `return (${rangeStyles.toString()})(figma, ${JSON.stringify(wants)});`;
+
 /* The styles a layer uses, any kind of layer: its text style, effect, fill and stroke styles, a text's per run where
    they are mixed. One reading for both walks that look for them, the drawing's own-file scan (RUNTIME) and the library
    lookup (LOOKUP), written into each one's plugin code. */

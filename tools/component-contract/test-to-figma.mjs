@@ -4758,4 +4758,32 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const rt = roundTrip(g, asRow, { layoutUnit: true });
   ok('…and a reading from code, which lays a grid out as a row, is counted on its direction, never a drift row', !rt.rows.some((x) => /layout\.direction$/.test(x.at)) && (rt.notCompared || []).some((m) => /^grid direction, tracks and cells not read from code/.test(m)), JSON.stringify({ rows: rt.rows.map((x) => x.at), notCompared: rt.notCompared }));
 }
+// (report 9ab420f0) a text's ranges take their library text styles back, by key, on every text that reads the words they
+// were recorded on, then their decoration; each style imported once, one missing said and never stood in for
+{
+  const { rangeStyles, rangeStylesSource } = await import('./to-figma.mjs');
+  const log = [];
+  const text = (id, characters, fonts = [{ family: 'Inter', style: 'Regular' }]) => ({ id, type: 'TEXT', removed: false, characters,
+    getRangeAllFontNames: () => fonts,
+    async setRangeTextStyleIdAsync(s, e, sid) { log.push(`${id} style ${s}-${e} ${sid}`); },
+    setRangeTextDecoration(s, e, d) { log.push(`${id} deco ${s}-${e} ${d}`); } });
+  const words = 'Read the guide or run npm test.';
+  const nodes = [text('a', words), text('b', words), text('c', 'Other words')];
+  const imported = [];
+  const styles = { 'k-link': { id: 'S:link', type: 'TEXT', fontName: { family: 'Inter', style: 'Medium' } }, 'k-code': { id: 'S:code', type: 'TEXT', fontName: { family: 'Mono', style: 'Regular' } } };
+  const fake = { loaded: [], async loadFontAsync(f) { this.loaded.push(`${f.family} ${f.style}`); log.push(`load ${f.family} ${f.style}`); },
+    async importStyleByKeyAsync(k) { imported.push(k); if (!styles[k]) throw new Error(`no style with key ${k}`); return styles[k]; },
+    currentPage: { findAllWithCriteria: ({ types }) => nodes.filter((x) => types.includes(x.type)) } };
+  const wants = [[words, [[9, 14, 'k-link', 'UNDERLINE'], [22, 30, 'k-code', null], [0, 4, 'k-gone', 'UNDERLINE']]], ['Words no text reads', [[0, 5, 'k-link', null], [3, 99, 'k-link', null]]]];
+  const r = await rangeStyles(fake, wants);
+  ok('range styles: each style imported once by key, however many ranges and texts use it', imported.length === 3 && new Set(imported).size === 3, JSON.stringify(imported));
+  ok('…every text reading the words takes each range\'s style, then its decoration', ['a', 'b'].every((id) => log.includes(`${id} style 9-14 S:link`) && log.includes(`${id} deco 9-14 UNDERLINE`) && log.includes(`${id} style 22-30 S:code`)) && log.indexOf('a style 9-14 S:link') < log.indexOf('a deco 9-14 UNDERLINE') && !log.some((l) => l.startsWith('c ')), JSON.stringify(log));
+  ok('…a style the key does not import is said, its range left as drawn, never another style put in its place', r.missing.some((m) => /k-gone/.test(m) && /no style with key/.test(m)) && !log.some((l) => / 0-4 /.test(l)), JSON.stringify({ r, log }));
+  ok('…words no text on the page reads are said, a range outside them too', r.missing.some((m) => /^no text on the page reads "Words no text reads/.test(m)) && r.missing.some((m) => /3-99/.test(m)), JSON.stringify(r));
+  const before = (load, write) => log.indexOf(`load ${load}`) >= 0 && log.indexOf(`load ${load}`) < log.indexOf(write);
+  ok('…the fonts each write needs are loaded before it', before('Inter Medium', 'a style 9-14 S:link') && before('Mono Regular', 'a style 22-30 S:code') && before('Inter Regular', 'a deco 9-14 UNDERLINE'), JSON.stringify(log));
+  ok('…the ranges set are counted', r.applied === 4, JSON.stringify(r));
+  ok('…a range outside the words is said, never clipped', (await rangeStyles(fake, [[words, [[20, 99, 'k-link', null]]]])).missing.some((m) => /20-99/.test(m)));
+  ok('…and its plugin source names nothing outside itself', (await new Function('figma', `return (async () => { ${rangeStylesSource([[words, [[9, 14, 'k-link', null]]]])} })();`)(fake)).applied === 2);
+}
 console.log(`${n}/${n} passed`);
