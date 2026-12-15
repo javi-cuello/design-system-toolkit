@@ -291,6 +291,35 @@ const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { retu
   assert.equal(recordsIn(ro), 2, 'main\'s re-run recorded its result (and the branch its own)');
   const m2 = frozenStep(fx.repo, other, { TOOLKIT_PROJECT_RED_RECORDS: ro });
   assert.match(m2.out, /no re-run/, `the next judge reads what the re-run recorded\n${m2.out}`);
+  // (the review of PS3) a file of the copy outside the label's folder (its code repo under _repos) or the roots file
+  // beside the root, changed: another key, so no record is read; the same content in another folder keys the same
+  const { rootKey } = await import('./project-red.mjs');
+  const keyed = (files, extra = {}, roots = '') => {
+    const r = frozenRoot(files);
+    for (const [f, v] of Object.entries(extra)) { fs.mkdirSync(path.dirname(path.join(r, f)), { recursive: true }); fs.writeFileSync(path.join(r, f), v); }
+    git(r, 'add', '-A'); git(r, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'more', '--allow-empty');
+    if (roots) fs.writeFileSync(`${r}.roots`, `${r}\n${roots}`);
+    return rootKey(r);
+  };
+  const k0 = keyed({ 'a.txt': '1' }, { '_repos/acme/code/x.js': 'old' }, 'public');
+  assert.equal(keyed({ 'a.txt': '1' }, { '_repos/acme/code/x.js': 'old' }, 'public'), k0, 'the same copies in another folder key the same');
+  assert.notEqual(keyed({ 'a.txt': '1' }, { '_repos/acme/code/x.js': 'new' }, 'public'), k0, 'a code repo under _repos changed keys apart');
+  assert.notEqual(keyed({ 'a.txt': '1' }, { '_repos/acme/code/x.js': 'old' }, 'another'), k0, 'the roots file changed keys apart');
+  // (the review of PS3) a merge base a step prints, each side its own: never a finding
+  { const { lines } = await import('./project-red.mjs');
+    const a = lines('stale against 1234567abcdef: x\n', [], ['1234567abcdef', 'fedcba7654321']), b = lines('stale against fedcba7654321: x\n', [], ['1234567abcdef', 'fedcba7654321']);
+    assert.deepEqual([...a.keys()], [...b.keys()], 'each side\'s merge base taken out'); }
+  // (the review of PS3) a tree moved under the step (a lander in the integration worktree): not recorded
+  { const mx = fixture('rec-moved', {}), rm = path.join(tmp, 'records-moved');
+    frozenStep(mx.repo, clean, { TOOLKIT_PROJECT_RED_RECORDS: rm });
+    const before = recordsIn(rm);
+    const { record } = await import('./project-red.mjs');
+    const prev = { ...process.env };
+    Object.assign(process.env, { TOOLKIT_PROJECTS_ROOT: clean, TOOLKIT_PROJECT_RED_RECORDS: path.join(tmp, 'records-moved-2'), TOOLKIT_RECORD_HEAD: '0'.repeat(40) });
+    const why = record(mx.repo, 's_structure', ['acme', path.join(clean, 'acme'), clean], 'green');
+    for (const k of ['TOOLKIT_PROJECTS_ROOT', 'TOOLKIT_PROJECT_RED_RECORDS', 'TOOLKIT_RECORD_HEAD']) { if (k in prev) process.env[k] = prev[k]; else delete process.env[k]; }
+    assert.equal(why, 'the tree moved during the step', 'a moved tree is said, not recorded');
+    assert.equal(before, 1, 'the step\'s own run, its tree still, was recorded'); }
   // a tree with uncommitted changes is never a base: not recorded
   const dx = fixture('rec-dirty', {}), rd = path.join(tmp, 'records-dirty');
   fs.writeFileSync(path.join(dx.repo, 'loose.txt'), 'uncommitted\n');
@@ -303,4 +332,4 @@ const recordsIn = (d) => { try { return fs.readdirSync(d).length; } catch { retu
   assert.equal(recordsIn(rl), 0, 'a root that is not a freeze records nothing');
 }
 
-console.log('test-project-red: 24 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain)');
+console.log('test-project-red: 28 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain; over a frozen copy, the base's record with no re-run: the same, a new line, green, another folder, a miss that records itself; the key over _repos and the roots file, each side's merge base; an uncommitted tree, a moved tree and a live root never recorded)');
