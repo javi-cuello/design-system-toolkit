@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+/* Tests for pin.mjs (PS4): a stand-in toolkit whose main turns a stand-in project red; the project pinned at the
+   commit before stays green through its check and its push hook, its input and exit code passed through; unpinned,
+   red. Run: node tools/project-check/test-pin.mjs */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url)), REAL = path.resolve(HERE, '../..');
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pin-')));
+const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+let passed = 0;
+const ok = (name, cond, got) => { assert.ok(cond, `${name}${got === undefined ? '' : `\n  got: ${JSON.stringify(got)}`}`); passed++; };
+try {
+  // the stand-in toolkit: the real pin.mjs and repo-config, and two entries that say which commit ran them
+  const origin = path.join(tmp, 'origin.git'), tk = path.join(tmp, 'toolkit'), proj = path.join(tmp, 'project'), pins = path.join(tmp, 'pins');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  execFileSync('git', ['clone', '-q', origin, tk], { stdio: 'ignore' });
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(tk, rel)), { recursive: true }); fs.writeFileSync(path.join(tk, rel), text); };
+  put('tools/project-check/pin.mjs', fs.readFileSync(path.join(REAL, 'tools/project-check/pin.mjs'), 'utf8'));
+  for (const f of ['tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs']) put(f, fs.readFileSync(path.join(REAL, f), 'utf8'));
+  const entry = (code) => `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nhandOff(path.resolve(process.argv[2]), 'tools/project-check/check.mjs');\nconst input = process.argv[3] === '--stdin' ? fs.readFileSync(0, 'utf8') : '';\nif (process.argv[3] === '--nested') { const r = (await import('node:child_process')).spawnSync(process.execPath, [process.env.TK_LIVE, process.argv[2]], { encoding: 'utf8' }); console.log('nested: ' + r.stdout.trim()); }\nconsole.log('ran at ' + fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim() + (input ? ' read ' + input.trim() : ''));\nprocess.exit(${code});\n`;
+  put('tools/project-check/check.mjs', entry(0)); put('VERSION', 'A\n');
+  git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'A: green'); git(tk, 'push', '-q', 'origin', 'main');
+  const A = git(tk, 'rev-parse', 'HEAD');
+  put('tools/project-check/check.mjs', entry(1)); put('VERSION', 'B\n');
+  git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'B: a change that turns the project red'); git(tk, 'push', '-q', 'origin', 'main');
+  fs.mkdirSync(proj); fs.writeFileSync(path.join(proj, 'snapshot.config.json'), '{\n  "name": "stand-in"\n}\n');
+  const env = { ...process.env, TOOLKIT_PINS: pins, TK_LIVE: path.join(tk, 'tools/project-check/check.mjs') };
+  const run = (args, input) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/check.mjs'), proj, ...args], { encoding: 'utf8', env, input });
+  const pin = (...a) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), ...a], { encoding: 'utf8', env });
+
+  const live = run([]);
+  ok('unpinned, the project runs on the live toolkit: main\'s change turns it red', live.status === 1 && /ran at B/.test(live.stdout), live);
+
+  const set = pin(proj, A.slice(0, 10));
+  const cfg = JSON.parse(fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8'));
+  ok('pin.mjs writes the full commit as toolkitPin, the file\'s indent kept', set.status === 0 && cfg.toolkitPin === A && cfg.name === 'stand-in' && fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8').includes('\n  "toolkitPin"'), set);
+
+  const pinned = run([]);
+  ok('pinned at the commit before, the same entry runs from the pinned copy: green while main is red', pinned.status === 0 && /ran at A/.test(pinned.stdout) && fs.existsSync(path.join(pins, A)), pinned);
+  const piped = run(['--stdin'], 'refs/heads/main abc\n');
+  ok('…its input passed through, as a push hook\'s is', piped.status === 0 && /ran at A read refs\/heads\/main abc/.test(piped.stdout), piped);
+
+  const nested = run(['--nested']);
+  ok('a pinned run that starts the live toolkit\'s entry again (a push hook\'s bin/check, through the project\'s shim) stays at the pin', nested.status === 0 && /nested: ran at A/.test(nested.stdout), nested);
+  execFileSync('git', ['init', '-q', proj]);
+  const hooked = spawnSync(process.execPath, [path.join(tk, 'tools/project-check/check.mjs'), proj], { encoding: 'utf8', env: { ...env, GIT_DIR: path.join(proj, '.git'), GIT_WORK_TREE: proj } });
+  ok('a hook\'s GIT_DIR (a commit from a subfolder or a project\'s worktree) never points the pin\'s own git at the project', hooked.status === 0 && /ran at A/.test(hooked.stdout), hooked);
+  const pins2 = path.join(tmp, 'pins2'), both = await Promise.all([0, 1].map(() => new Promise((res) => {
+    const c = spawn(process.execPath, [path.join(tk, 'tools/project-check/check.mjs'), proj], { env: { ...env, TOOLKIT_PINS: pins2 } });
+    let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; }); c.on('close', (code) => res({ code, out }));
+  })));
+  ok('two first runs of one pin at once make it once, both green', both.every((b) => b.code === 0 && /ran at A/.test(b.out)) && fs.readdirSync(pins2).filter((f) => !f.startsWith('.')).length === 1, both);
+  git(path.join(pins, A), 'checkout', '-q', '--detach', `${A}`); fs.writeFileSync(path.join(pins, A, 'VERSION'), 'tampered\n'); git(path.join(pins, A), 'commit', '-qam', 'not the pin');
+  const remade = run([]);
+  ok('a copy whose HEAD is not the pin is made again, never trusted', remade.status === 0 && /ran at A/.test(remade.stdout), remade);
+
+  git(tk, 'checkout', '-q', '--detach', A);
+  const here = run([]);
+  fs.rmSync(path.join(pins, A), { recursive: true, force: true });
+  const here2 = run([]);
+  ok('a toolkit already at the pin runs the entry itself, making no copy', here.status === 0 && here2.status === 0 && /ran at A/.test(here2.stdout) && !fs.existsSync(path.join(pins, A)), here2);
+  git(tk, 'checkout', '-q', 'main');
+
+  git(tk, 'commit', '-q', '--allow-empty', '-m', 'local, never landed');
+  const notLanded = pin(proj, git(tk, 'rev-parse', 'HEAD'));
+  ok('a commit not on origin/main is refused as a pin', notLanded.status === 2 && /not on the toolkit's origin\/main/.test(notLanded.stderr), notLanded);
+  const toMain = pin(proj, 'main');
+  ok('`main` pins origin/main\'s commit, said with the one it replaces', toMain.status === 0 && JSON.parse(fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8')).toolkitPin === git(tk, 'rev-parse', 'origin/main') && /was /.test(toMain.stdout), toMain);
+
+  // an install the pin cannot make: its package.json differs from the main checkout's, with no lockfile to install from
+  put('.gitignore', 'node_modules/\n'); put('pkg/package.json', '{"v":1}\n'); git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'D'); git(tk, 'push', '-q', 'origin', 'main');
+  const D = git(tk, 'rev-parse', 'HEAD');
+  put('pkg/package.json', '{"v":2}\n'); git(tk, 'commit', '-qam', 'E'); git(tk, 'push', '-q', 'origin', 'main'); fs.mkdirSync(path.join(tk, 'pkg/node_modules')); fs.writeFileSync(path.join(tk, 'pkg/node_modules/x'), '');
+  const pd = pin(proj, D); assert.equal(pd.status, 0, pd.stderr);
+  const uninstalled = run([]);
+  ok('a copy whose install failed is never put in place: the entry stops, saying so, and the next run tries again', uninstalled.status !== 0 && /could not be installed/.test(uninstalled.stderr) && !fs.existsSync(path.join(pins, D)), uninstalled);
+  fs.writeFileSync(path.join(proj, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in', toolkitPin: 'f'.repeat(40) }));
+  const unknown = run([]);
+  ok('a pin no toolkit holds stops the entry, saying how to set a landed one', unknown.status === 2 && /do not hold/.test(unknown.stderr), unknown);
+} finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+console.log(`${passed} passed`);

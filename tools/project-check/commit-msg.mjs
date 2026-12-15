@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { where, pages } from './loop.mjs';
 import { uiFile } from '../shared/knowledge.mjs';
+import { handOff } from './pin.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -48,6 +49,7 @@ export function messageProblems(message, staged, { exempt = [], toolkit = TOOLKI
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
+  handOff(process.argv[3] ? path.resolve(process.argv[3]) : null, 'tools/project-check/commit-msg.mjs'); // a project's pinned toolkit reads its messages (PS4)
   const [file, repoArg] = process.argv.slice(2);
   const REPO = path.resolve(repoArg || '.');
   const git = (args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });

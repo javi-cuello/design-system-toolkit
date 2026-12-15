@@ -20,6 +20,8 @@ import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { handOff } from './pin.mjs';
+handOff(path.resolve(process.argv[2] || '.'), 'tools/project-check/pre-push.mjs'); // a project's pinned toolkit runs its push hook (PS4)
 
 const REPO = path.resolve(process.argv[2] || '.');
 const git = (args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });

@@ -49,6 +49,8 @@ import { realPath } from '../shared/real-path.mjs';
 import { checkBranch, said } from '../claude-hooks/loose-ends.mjs';
 // code the validate gate reads: what an agent writes a screen in
 import { inScope, unwaived } from '../system-mcp/validate.mjs';
+import { handOff } from './pin.mjs';
+handOff(process.argv.includes('--repo') ? path.resolve(process.argv[process.argv.indexOf('--repo') + 1] || '.') : null, 'tools/project-check/check.mjs'); // a project's pinned toolkit runs its gates (PS4)
 
 // run from a git hook, git exports where the repo is, and a step that makes a scratch
 // repo would write into the project's instead (toolkit's bin/check clears the same)
