@@ -403,6 +403,24 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     git('reset', '-q', '--hard', 'HEAD~1');
     fs.rmSync(vDir, { recursive: true, force: true });
     ok('a project whose layout its base reads and this change cannot is this change\'s: red, naming it by alias, never a skip', headUnread.status === 1 && new RegExp(`^${aliasOf('v')}: this change cannot read its layout \\(this change reads no layout for ${aliasOf('v')}\\); its base reads it`, 'm').test(headUnread.stdout) && !new RegExp(`^skip: ${aliasOf('v')}:`, 'm').test(headUnread.stdout), said(headUnread));
+    // (review 2026-12-15, findings 2-4: this change cannot read v's layout, its error naming a repo under the home directory,
+    // its held-out set readable beside it: no home path printed, a Reading trailer naming a held-out component refused, and
+    // the red's advice its own, never "add a Reading: trailer")
+    fs.mkdirSync(vDir, { recursive: true });
+    fs.mkdirSync(path.join(vHome, 'round-trip'), { recursive: true });
+    fs.writeFileSync(path.join(vHome, 'design-system-context.md'), '# v\n');
+    fs.writeFileSync(path.join(vHome, 'round-trip', 'accepted.json'), JSON.stringify({ browser: { bx: 1 } }));
+    fs.writeFileSync(path.join(vHome, 'round-trip', 'held-out.json'), JSON.stringify({ components: ['vx'] }));
+    spawnSync('git', ['-C', vDir, 'init', '-q', '-b', 'main']); spawnSync('git', ['-C', vDir, 'add', '.']); spawnSync('git', ['-C', vDir, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'v']);
+    const secret = path.join(os.homedir(), 'Private-Client', 'repo');
+    fs.writeFileSync(pjFile, pjWas.replace(/^function layout\(projectsDir, label\) \{\n/m, (m) => `${m}  if (label === 'v') return { error: 'names repo ${secret} outside the root', projectDir: ${JSON.stringify(vHome)} };\n`));
+    git('commit', '-qam', `this change cannot read v\n\nReading: ${aliasOf('v')}/vx: the reader moved`);
+    const heldUnread = gate(bcache('held-unread'));
+    git('reset', '-q', '--hard', 'HEAD~1');
+    fs.rmSync(vDir, { recursive: true, force: true });
+    ok('a layout error naming a path under the home directory prints no part of it', heldUnread.status === 1 && !said(heldUnread).includes('Private-Client') && !said(heldUnread).includes(os.homedir()) && /<path>/.test(said(heldUnread)), said(heldUnread));
+    ok('…a Reading trailer naming a held-out component of an unreadable project is refused', /^refused: Reading: .*held-out components are measured, never fixed by name/m.test(heldUnread.stdout), said(heldUnread));
+    ok('…and the layout red says what fixes it, never to add a Reading trailer for it', /a layout this change cannot read: no Reading: trailer excuses it/.test(heldUnread.stdout) && !/^a reading moved/m.test(heldUnread.stdout), said(heldUnread));
     // (a change that rewords projects.cjs's own error, the project unreadable at both sides: still its own data, a skip,
     // never this change's red for the wording alone)
     fs.mkdirSync(path.join(uHome, 'round-trip'), { recursive: true });

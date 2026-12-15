@@ -425,6 +425,8 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { 
 function makeFrozen(root, plan, under, base, deadline) {
   const P = require('../snapshot/projects.cjs'), unfrozen = [];
   for (const { h } of plan.at) {
+    // (every out-of-time exit here says "ran over": the one word bin/land reads to leave bin/check no second freeze)
+    if (Date.now() >= deadline) throw new Error(`the freeze ran over its ${FREEZE_BUDGET_S()} s budget while copying its reference copies, and was stopped`);
     // (as the key names it: a repo off its default branch at that branch's tip, judgedAt, else its HEAD)
     const no = under(h.root, () => { try { copy(h.name, { into: root, judged: true, committed: true }); return null; } catch (e) { return e; } });
     if (!no) continue;
@@ -453,7 +455,7 @@ function makeFrozen(root, plan, under, base, deadline) {
     // (what is left of the budget, less the commit after: past it, the re-derive's whole group is stopped and no root is
     // made, so none is returned half re-derived; check-specs is told the same end, so its write.cjs stops first)
     const left = deadline - COMMIT_MS - Date.now();
-    if (left <= 0) throw new Error(`its contracts' re-derive had no time left of the freeze's ${FREEZE_BUDGET_S()} s budget`);
+    if (left <= 0) throw new Error(`its contracts' re-derive ran over the freeze's ${FREEZE_BUDGET_S()} s budget before it began (no time left)`);
     env.TOOLKIT_REDERIVE_DEADLINE = String(Date.now() + left - 5000);
     // (its process group's id kept in the run folder while it runs, the shell that writes it becoming the child: a sweep
     // leaves the folder while that group runs, and check-specs stops when the folder is gone)

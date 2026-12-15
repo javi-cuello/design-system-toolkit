@@ -223,6 +223,11 @@ assert.match(self.stdout, /FAIL \(\d+s\)\nboom\nFAIL=1/, 'on main\'s toolkit its
   const b = lines('05:11:07 [build] Collecting build info...\nthe real failure\n');
   assert.deepEqual([...a.keys()], [...b.keys()], 'progress lines dropped on both sides');
   assert.ok([...lines('05:10:42 [vite] error: x not found\n').keys()].some((l) => /error/.test(l)), 'a build line reporting an error is kept');
+  // (review 2026-12-15, finding 5: a build line that carries a result is a finding, not progress)
+  const kept = (t) => [...lines(`05:10:42 ${t}\n`).keys()].length === 1;
+  assert.ok(kept('[build] 12 page(s) built') && !lines('05:10:42 [build] 12 page(s) built').has([...lines('05:10:42 [build] 11 page(s) built').keys()][0]), 'a page count is kept, so 12 and 11 differ');
+  assert.ok(kept('[vite] [postcss] Unexpected }'), 'a problem line from vite is kept');
+  assert.ok(!kept('[vite] built in 348ms') && !kept('[build] mode: "static"') && !kept('[build] Building static entrypoints...'), 'pure progress is dropped');
 }
 
 console.log('test-project-red: 17 cases passed (red on both warns, an older main, a plain-bad main and main\'s own tree too; branch only, a new line, one above the window, one fewer, both silent, main cannot run, main skips, main past its time block; every per-project red judged; a Linux temp folder\'s random name taken out; on main itself plain)');

@@ -320,9 +320,11 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     const baseSaid = baseLayoutError(await baseTools(), root, label), at = baseSaid && baseSaid.error;
     // (the label as a word alone, never inside one: a short label turned "routing" into nonsense)
     const word = new RegExp(`(?<![\\w-])${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g');
-    const hide = (e) => e && e.split(root).join('<root>').replace(word, name);
+    // (a path under the home directory, its repo outside the root included (projects.cjs, repo-config.cjs name one), is never printed)
+    const homes = [...new Set([os.homedir(), (() => { try { return fs.realpathSync(os.homedir()); } catch { return null; } })()].filter((h) => h && h !== '/'))].sort((a, b) => b.length - a.length);
+    const hide = (e) => e && homes.reduce((t, h) => t.replace(new RegExp(`${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])[^\\s'"),;]*`, 'g'), '<path>'), e.split(root).join('<root>')).replace(word, name);
     if (at) return { lines: [`skip: ${name}: its own data, which its base cannot read either (${sentence(hide(layoutError))}${at === layoutError ? '' : `; the base: ${sentence(hide(at))}`}): not judged`], skipped: true };
-    return { lines: [`${name}: this change cannot read its layout (${sentence(hide(layoutError))}); ${baseSaid && baseSaid.broke ? hide(baseSaid.broke) : 'its base reads it'}`], failed: true };
+    return { lines: [`${name}: this change cannot read its layout (${sentence(hide(layoutError))}); ${baseSaid && baseSaid.broke ? hide(baseSaid.broke) : 'its base reads it'}`], failed: true, layoutRed: true };
   }
   const lines = [], t = Date.now(), dir = path.join(work, sha(`${root}\0${label}`).slice(0, 12)), headRoot = path.join(dir, 'head'), baseRoot = path.join(dir, 'base');
   // (each copy as a land judges the project, trial.cjs judgedAt: a repo a session left off its default branch is taken at
@@ -527,7 +529,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       const privateLabels = new Set(all.map((h) => h.name));
       // (a private project is named by its alias, never its label)
       const aliases = new Map(labels.map((l) => [aliasOf(l), l])), named = (l) => aliasOf(l);
-      const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => privateLabels.has(lib), 'Reading');
+      const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); if (!w.error) return readHeldOut(w.projectDir); try { return (w.projectDir && readHeldOut(w.projectDir)) || []; } catch { return []; } }, (lib) => aliases.get(lib) || lib, (lib) => privateLabels.has(lib), 'Reading');
       // (a refused trailer is said without the held-out names it gave: maskHeld, every project's set under this root)
       const heldHere = labels.flatMap((l) => { try { return readHeldOut(projects.layout(null, l).projectDir) || []; } catch { return []; } });
       for (const r of refused) say(maskHeld(`refused: ${r}`, heldHere));
@@ -562,7 +564,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
     execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' });
     return path.join(to, 'tools');
   })());
-  let judged = 0, failed = false, warned = 0;
+  let judged = 0, failed = false, layoutRed = false, warned = 0;
   // (the projects this change moves and the run judged whole, nothing moved unsaid: those owing a re-pin)
   const moved = [];
   try {
@@ -572,7 +574,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       for (const l of r.lines) say(l);
       if (r.judged) judged++;
       if (r.judged && !r.failed && !r.skipped) moved.push(task.name);
-      if (r.failed) failed = true;
+      if (r.failed) { if (r.layoutRed) layoutRed = true; else failed = true; }
       // (a project the base cannot read is warned, neither judged nor a skip: the project's own)
       if (r.baseBroke) { warned++; return; }
       if (r.skipped || !r.judged) skippedAny = true;
@@ -589,7 +591,8 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   for (const name of moved.sort()) say(`re-pin owed: ${name}: its readings stay pinned to the toolkit they were read on until read again on this change once landed (eval.mjs --refresh)`);
   // (a skip is green to the land, so a browser leg this change's code could move and nothing judged is refused outright)
   if (browserUnjudged.length) { for (const n of browserUnjudged.sort()) say(`refused: ${n}: its browser readings were not judged (each skip said above) and this change moves the browser read's code: judge them (Chrome installed, every accepted component read at the base), then land`); return 1; }
-  if (failed) { say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…)'); return 1; }
+  if (layoutRed) say('a layout this change cannot read: no Reading: trailer excuses it; fix what this change did to the layout read (projects.cjs, repo-config.cjs), or the project\'s routing it names');
+  if (failed || layoutRed) { if (failed) say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…)'); return 1; }
   if (!judged) { say(`skip: no project with accepted self, second or browser readings could be judged here${warned ? ` (${warned} warned above: the base cannot read it)` : ''}`); return 77; }
   if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, unjudgedComponents && `${unjudgedComponents} component(s)`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;

@@ -133,6 +133,9 @@ try {
   ok('a re-derive past the budget fails the freeze, said why, within its budget', hr.status === 2 && /ran over/.test(hr.stderr) && Date.now() - t0 < 60000, `${hr.status} ${hr.signal} ${hr.stderr} ${Date.now() - t0} ms`);
   ok('…every process it started stopped: the write.cjs\'s own child is gone', kid > 0 && !kidAlive, `child ${kid}`);
   ok('…and no root returned nor any folder left', !hr.stdout.trim() && fs.readdirSync(JD).every((e) => before.has(e)), fs.readdirSync(JD).join(' '));
+  // (review 2026-12-15, finding 1: a freeze out of time while copying says "ran over" too, the word bin/land reads, and stops copying)
+  { const beforeCopy = new Set(fs.readdirSync(JD)), late = freezeAt(base, { TOOLKIT_FREEZE_BUDGET_S: '0.001' });
+    ok('a freeze out of time while copying exits 2 saying "ran over", no root and no folder left', late.status === 2 && /ran over/.test(late.line) && !late.root && fs.readdirSync(JD).every((e) => beforeCopy.has(e)), JSON.stringify(late)); }
   // (the re-derive writes the frozen root alone: a store outside it, or a root outside the frozen copies' folder, refused)
   const outside = spawnSync(process.execPath, [path.join(ROOT, 'tools/snapshot/check-specs.cjs'), '--rederive-at', base, live], { encoding: 'utf8', env: { ...env, TOOLKIT_PROJECTS_ROOT: h2.root } });
   ok('a store outside the frozen root is refused, nothing written (a TOOLKIT_WORKTREE pointing at a live checkout among them)', /refused: .* lies outside the frozen root/.test(outside.stdout) && !fs.existsSync(path.join(live, 'x', 'contract.json')), outside.stdout + outside.stderr);
