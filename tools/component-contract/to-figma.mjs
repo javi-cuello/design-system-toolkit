@@ -2262,6 +2262,24 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     locals.set(name, hit);
     return hit;
   };
+  // a walked contract's component whose key does not import (one the library hides from publishing): the drawing this
+  // tool made of it in this file, by the library key it stamped on it ('library-key'), never one of its name. Looked for
+  // on the page of its name, where this tool draws it; of two stamped there (one superseded but in use), the one that
+  // page's record holds as current. None, or two the record does not tell apart: null, the stand-in said
+  const stamped = new Map();
+  const stampedOf = async (e) => {
+    if (stamped.has(e.key)) return stamped.get(e.key);
+    let hit = null;
+    const pg = figma.root.children.find((x) => x.name === e.component && x !== page);
+    if (pg && await read(`the page ${e.component}`, () => pg.loadAsync().then(() => true))) {
+      let xs = pg.children.filter((c) => (c.type === 'COMPONENT_SET' || c.type === 'COMPONENT') && c.getSharedPluginData(DATA_NS, 'library-key') === e.key);
+      if (xs.length > 1) { let rec = {}; try { rec = JSON.parse(pg.getSharedPluginData(DATA_NS, 'drawings') || '{}'); } catch (err) { rec = {}; } const cur = Object.values(rec.by || {}); xs = xs.filter((c) => cur.includes(c.id)); }
+      if (xs.length === 1) hit = xs[0];
+      else if (xs.length > 1) missing.add(`${e.component} (${xs.length} drawings in this file stamped with its key ${e.key}: which one is not stated)`);
+    }
+    stamped.set(e.key, hit);
+    return hit;
+  };
   // (a component the library hides from publishing imports nowhere: one drawn here is placed without trying,
   // hiddenFromPublishing)
   // a placed component's set and variants, as its name finds them, where its key does not say it is another (an icon
@@ -2878,18 +2896,27 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           // (a walked contract's: the one its props state every value of, never the nearest size or the first, no-guess audit row 57)
           // (its set imported by the key its walk recorded, e.key, the set's where the main is a variant: every variant of it
           // is there to choose from by name, not only those the store's instances met)
+          // (what is said from here on, the key's refusal among it, taken back where a drawing in this file is placed instead)
+          const before = new Set(missing);
           const whole = byIds && e.key ? await importMain(`${e.component}`, e.key, e.component) : null;
           const unreached = byIds && !!e.key && !whole;
           const exact = byIds && !unreached ? exactVariants(whole.type === 'COMPONENT_SET' ? whole.children.map((c) => c.name) : [whole.name], e) : null;
           const name = unreached ? null : exact ? (exact.length === 1 ? exact[0] : null) : px(e.width) && sized.length ? sized.reduce((a, b) => (Math.abs(sizeOf(b) - e.width) < Math.abs(sizeOf(a) - e.width) ? b : a)) : Object.keys(vs)[0];
           // the key is the component set's when the main is a variant, the component's when it stands alone
-          const before = new Set(missing);
           const got = name === null ? null : whole || await importMain(`${e.component} ${name}`, vs[name], e.component);
           const main = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || (byIds ? null : got.defaultVariant) : got;
           if (main) n = unplaced(await born(main, e, nodes.root));
           // its own props as the contract sets them (a feedback message's Danger, a label's words), by Figma's names
           if (main) await withProps(n, e);
           else if (name === null && !unreached) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${exact.length ? `${exact.length} variants` : 'no variant'} of the values its props state)`); }
+          // (a walked contract's: the drawing stamped with its key, at the variant its props state every value of; never one
+          // of its name, nor that drawing's default)
+          else if (byIds && e.key && unreached && await stampedOf(e)) {
+            const l = await stampedOf(e), ex = l.type === 'COMPONENT_SET' ? exactVariants(l.children.map((c) => c.name), e) : null;
+            const m = l.type === 'COMPONENT' ? l : ex.length === 1 ? l.children.find((c) => c.name === ex[0]) : null;
+            if (m) { for (const x of [...missing]) if (!before.has(x)) missing.delete(x); n = unplaced(await born(m, e, nodes.root)); await withProps(n, e); }
+            else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${ex.length ? `${ex.length} variants` : 'no variant'} of the values its props state, in the drawing stamped with its key)`); }
+          }
           else if (!byIds && await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component); n = unplaced(await born(l.type === 'COMPONENT_SET' ? l.defaultVariant : l, e, nodes.root)); await withProps(n, e); }
           else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (its key would not import)`); }
         } else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (not found in the library)`); }
@@ -3340,6 +3367,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   if (!set) try { set = figma.combineAsVariants(comps.map((c) => c.node), page); } catch (err) { if (comps.length !== 1) throw err; single = true; set = comps[0].node; missing.add(`the set of one variant (${String(err.message || err).split('\n')[0]}): drawn as a component`); }
   // (a screen keeps its stored name verbatim)
   set.name = P.screen ? P.screen.name : P.name;
+  // (stamped with the library key its contract records, 'library-key' in the shared data: a component hidden from
+  // publishing imports nowhere, so a walked contract placing it finds this drawing by that key, never by its name)
+  if (P.figmaKey && !P.screen) set.setSharedPluginData(DATA_NS, 'library-key', P.figmaKey);
   // (the variants placed in it; the set itself loose until the drawing returns it, recorded)
   unplaced(set); if (!single) for (const c of comps) placed(c.node);
   mine(set.id);

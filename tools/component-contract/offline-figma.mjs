@@ -100,7 +100,7 @@ const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBot
    arguments, and nothing done. Any other method the stand-in lacks throws, so a new call is met, never passed by. */
 /* A text's list formatting as the stand-in holds it (setRangeListOptions), apart from what the drawing's shape keeps. */
 const LISTS = new WeakMap();
-export const STUBBED = new Set(['setGridChildPosition', 'loadAsync', 'setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration',
+export const STUBBED = new Set(['setGridChildPosition', 'setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration',
   'setRangeBoundVariable', 'setRelaunchData', 'setReactionsAsync', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
 /* The properties the shape leaves out: identity, plugin bookkeeping, what the shape says its own way. */
 const SKIP = new Set(['id', 'parent', 'children', 'removed', 'mainComponent', 'componentPropertyDefinitions', 'variantProperties', 'componentProperties', 'defaultVariant', 'key', 'boundVariables']);
@@ -450,6 +450,12 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       if (!/^layoutSizing(Horizontal|Vertical)$/.test(k)) return;
       if (v === 'FILL' && !(vals.parent && vals.parent.layoutMode && vals.parent.layoutMode !== 'NONE')) throw new Error(`${k} FILL can only be set on children of auto-layout frames (${type} ${vals.name})`);
       if (v === 'HUG' && !(type === 'TEXT' || (vals.layoutMode && vals.layoutMode !== 'NONE'))) throw new Error(`${k} HUG can only be set on auto-layout frames and text nodes (${type} ${vals.name})`);
+      // (any value, FIXED among them, only on an auto layout frame, its child or a text: "Applicable only on auto-layout
+      // frames, their children, and text nodes … Setting these values when they don't apply will throw an error",
+      // https://developers.figma.com/docs/plugins/api/properties/nodes-layoutsizinghorizontal/; worded as a live drawing
+      // met it, report e8c8e429; an instance left out, as
+      // for BOUNDS: its main here is a stub with no layout of its own to tell)
+      if (type !== 'TEXT' && type !== 'INSTANCE' && !flows() && !(vals.parent && vals.parent.layoutMode && vals.parent.layoutMode !== 'NONE')) throw new Error(`in set_${k}: node must be an auto-layout frame or a child of an auto-layout frame (${type} ${vals.name})`);
     };
     // (`drawn`: a write the drawing made, held to what the typings let it write; else the stand-in's own, a method's)
     // (a FIXED or NONE landing on a hug keeps the size it has, said only where measure knows it now; else said with
@@ -551,6 +557,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       editComponentProperty(k, x) { const d = defs[k]; if (!d) return k; const nk = x.name ? `${x.name}#${k.split('#')[1] || ''}` : k; delete defs[k]; defs[nk] = { ...d, ...x }; delete defs[nk].name; return nk; },
       deleteComponentProperty(k) { delete defs[k]; },
       createInstance(__id) { const i = parented(mk('INSTANCE', { ...(typeof __id === 'string' && { id: __id }), name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); for (const c of vals.children) i.appendChild(cloneOf(c, i.id)); vals.__instances = [...(vals.__instances || []), i]; i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
+      // (a page's content loaded, as Figma's PageNode.loadAsync resolves: the stand-in holds every page's already)
+      async loadAsync() {},
       // (the instances made of it, as Figma lists a component's instances in the file)
       async getInstancesAsync() { return (vals.__instances || []).filter((i) => !i.removed); },
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },

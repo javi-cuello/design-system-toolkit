@@ -5006,4 +5006,28 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const at = (from) => roundTrip(reading, st('State'), { layoutUnit: true, pointerFrom: from }).rows[0];
     ok('a reading\'s pointer state is the design\'s prop of its Figma name exactly; one spelt in another case is not it', at(st('State')).pointer === true && at(st('state')).pointer === undefined, JSON.stringify([at(st('State')), at(st('state'))])); }
 }
+// (2026-12-15: a walked contract placing a component hidden from publishing drew a 100-high stand-in for it, where it had
+// placed the copy drawn in the scratch file: NG-d's by-id path had dropped that copy's lookup by name, and put nothing in
+// its place. The drawing now stamps itself with its library key, and that copy is found by the key alone)
+{
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const label = { contract: 1, component: 'Card', figma: { name: 'Card', id: '1:1' }, props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, l: { kind: 'instance', parent: 'root', order: 0, component: '_Label', key: 'k-label', with: { Size: 'md' } } } };
+  const keys = { variants: { _Label: { _Label: 'k-label' } }, idsRecorded: true, records: { '': { root: { id: '1:1' }, l: { id: '1:2' } } } };
+  // (the scratch file: a page of the component's name holding a drawing of it, Size=sm and Size=md, stamped or not)
+  const scratch = (...stamps) => { const f = fakeFigma(), pg = f.figma.createPage(); pg.name = '_Label';
+    for (const st of stamps) { const vs = ['Size=sm', 'Size=md'].map((nm) => { const c = f.figma.createComponent(); c.name = nm; return c; }); const set = f.figma.combineAsVariants(vs, pg); set.name = '_Label'; if (st) set.setSharedPluginData(DATA_NS, 'library-key', st); }
+    return f; };
+  const draw = async (f) => { const r = await runOffline(pluginCode(label, keys), f); if (r.error) throw new Error(r.error); const at = Object.entries(r.shape).find(([k]) => k === 'Card/L'); return { ...r, l: at && at[1] }; };
+  const keyed = await draw(scratch('k-label'));
+  ok('a walked contract places a component hidden from publishing from the drawing in this file stamped with its key, at the variant its props state',
+    keyed.l && keyed.l.type === "INSTANCE" && keyed.l.main === 'Size=md' && !keyed.missing.some((m) => /^_Label /.test(m)), JSON.stringify([Object.keys(keyed.shape), keyed.l, keyed.missing]));
+  const bare = await draw(scratch(''));
+  ok('…a drawing of its name with no stamp is never taken: a stand-in, said', bare.l && bare.l.type === 'FRAME' && bare.missing.some((m) => m === '_Label (its key would not import)'), JSON.stringify([bare.l, bare.missing]));
+  const other = await draw(scratch('k-other'));
+  ok('…nor one of its name stamped with another key', other.l && other.l.type === 'FRAME' && other.missing.some((m) => m === '_Label (its key would not import)'), JSON.stringify([other.l, other.missing]));
+  // (the drawing itself carries the stamp: the library key its contract records)
+  const priv = { contract: 1, component: '_Label', figma: { name: '_Label', id: '5:1', key: 'k-label' }, props: {}, variants: [], anatomy: { root: { kind: 'container', width: 10, height: 10 } } };
+  const f = fakeFigma(), r = await runOffline(pluginCode(priv, { idsRecorded: true }), f), made = f.byId.get(r.set) || f.nodes.find((x) => x.type === 'COMPONENT' || x.type === 'COMPONENT_SET');
+  ok('a drawing is stamped with the library key its contract records', !r.error && made && made.getSharedPluginData(DATA_NS, 'library-key') === 'k-label', JSON.stringify([r.error, made && made.name]));
+}
 console.log(`${n}/${n} passed`);

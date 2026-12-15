@@ -401,6 +401,12 @@ try {
   ok('…a method the stand-in does not act out throws, naming it', /does not act out FRAME\.outlineStroke/.test(thrown(() => f.outlineStroke()) || ''));
   ok('…a FILL where the parent has no auto layout throws, as in Figma; in one with it, it holds', /FILL can only be set/.test(thrown(() => { kid.layoutSizingHorizontal = 'FILL'; }) || '') && thrown(() => { f.layoutMode = 'VERTICAL'; kid.layoutSizingHorizontal = 'FILL'; }) === null);
   ok('…a HUG on a frame with no auto layout throws', /HUG can only be set/.test(thrown(() => { figma.createFrame().layoutSizingVertical = 'HUG'; }) || ''));
+  // (Figma's rule for the rest: any value, FIXED too, only on an auto layout frame, its child or a text; the message as
+  // a live drawing met it, report e8c8e429)
+  { const loose = figma.createFrame(), inner = figma.createFrame(), al = figma.createFrame(), t = figma.createText(); loose.appendChild(inner); al.layoutMode = 'HORIZONTAL';
+    ok('…a FIXED on a frame neither in nor with auto layout throws; on an auto layout frame, its child or a text it holds',
+      /node must be an auto-layout frame or a child of an auto-layout frame/.test(thrown(() => { inner.layoutSizingHorizontal = 'FIXED'; }) || '') && thrown(() => { al.layoutSizingVertical = 'FIXED'; }) === null
+      && thrown(() => { kid.layoutSizingVertical = 'FIXED'; }) === null && thrown(() => { t.layoutSizingHorizontal = 'FIXED'; }) === null); }
 }
 
 // the drawing code by content: each file by its blob id as the working tree holds it, and at a commit
