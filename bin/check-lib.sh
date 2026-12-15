@@ -43,7 +43,7 @@ project_bad() {
   PB=$?; rm -f "$PB_WHOLE"
   # (exit 0: the same red seen on a run beside this one, so kept for later lands, record_step; exit 3: warned with nothing
   # run beside it, this tree being main's toolkit itself, so seen once and never kept)
-  [ $PB -eq 0 ] && PB_REC=1
+  PB_REC=; [ $PB -eq 0 ] && PB_REC=1
   if [ $PB -eq 0 ] || [ $PB -eq 3 ]; then
     echo "warn $(took)"; WARNED="${WARNED}${CUR}
 "; printf '%s\n' "$J" | sed 's/^/  /'; [ -n "${1:-}" ] && printf '%s\n' "$1"; return 0
