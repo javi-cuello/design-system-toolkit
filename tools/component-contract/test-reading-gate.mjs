@@ -88,10 +88,20 @@ import { fileURLToPath } from 'node:url';
 export const BIAS = ${JSON.stringify(bias)};
 const req = createRequire(import.meta.url);
 const file = (where) => path.join(where.projectDir, 'round-trip', 'read.json');
+const rowsFile = (where) => path.join(where.projectDir, 'round-trip', 'read-rows.json');
 export async function todayOf() { return {}; }
-export function measure(where) { return { legs: JSON.parse(fs.readFileSync(file(where), 'utf8')) }; }
-export const counts = (legs) => legs;
-export { worseRows } from './eval-real.mjs';
+// (ROWS_BASE, ROWS_HEAD: { leg: { component: [row] } }, a component's rows at each side, its count kept beside them)
+export function measure(where) {
+  const legs = JSON.parse(fs.readFileSync(file(where), 'utf8'));
+  let rows = {}; try { rows = JSON.parse(fs.readFileSync(rowsFile(where), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; /* no rows given: counts alone */ }
+  for (const [leg, cs] of Object.entries(rows)) for (const [c, rs] of Object.entries(cs)) if (legs[leg] && c in legs[leg]) legs[leg][c] = { n: legs[leg][c], rows: rs };
+  return { legs };
+}
+export const counts = (legs) => Object.fromEntries(Object.entries(legs).map(([k, cs]) => [k, Object.fromEntries(Object.entries(cs).map(([c, x]) => [c, x && typeof x === 'object' ? x.n : x]))]));
+// (a row's kind, as eval.mjs's rowKinds tags it from the store's facts, never from the row's move: here STORE_KINDS
+// stands in for the store, { at: kind })
+export const rowKinds = (where, folder, rows) => { const k = JSON.parse(process.env.STORE_KINDS || '{}'); return rows.map((r) => k[r.at] || null); };
+export { worseRows, ROW_KINDS } from './eval-real.mjs';
 // (BIAS: one number for every count, or one per count key with a default)
 const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default ?? 0);
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
@@ -119,6 +129,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   if (a.includes('--outcomes')) fs.writeFileSync(a[a.indexOf('--outcomes') + 1], JSON.stringify(said));
   for (const [key, cs] of Object.entries(acc)) if (key === leg || key.startsWith(leg + ' ')) was[key] = Object.fromEntries(Object.entries(cs).filter(([c]) => c !== process.env.MISS && !(c in refuse)).map(([c, k]) => [c, k + biasOf(key)]));
   fs.writeFileSync(file(where), JSON.stringify(was));
+  const given = head ? process.env.ROWS_HEAD : process.env.ROWS_BASE;
+  if (given) fs.writeFileSync(rowsFile(where), given);
 }
 `;
   fs.writeFileSync(evalFile, stub(0));
@@ -225,6 +237,31 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // counts are kept where the next land's base looks them up)
   const again = gate();
   ok('the same tree landed again reads neither side: both sides\' counts reused', again.status === 0 && /the base's counts reused, this change's counts reused/.test(again.stdout), said(again));
+  // (round-trip's ruling, 2026-12-15: a held-out component's move passes by mechanism, never by name. rule held out: a
+  // Reading trailer naming it is refused, and its falls are judged by the kinds of the rows they moved by, as eval.mjs's
+  // rowKinds tags them, against the kinds a Reading-cause trailer names; the output says counts per kind, never its name)
+  {
+    const heldFile = path.join(home, 'round-trip', 'held-out.json'), msgWas = git('log', '-1', '--format=%B').stdout;
+    fs.writeFileSync(heldFile, JSON.stringify({ components: ['rule'] }));
+    const row = (at) => ({ at, library: '{title}', drawn: 'Title' });
+    const rows = (extra) => ({ STORE_KINDS: JSON.stringify({ 'title.content': 'text-default-unrecorded' }), ROWS_BASE: JSON.stringify({ self: { rule: [row('a.color')] }, second: { rule: [row('a.color')] } }), ROWS_HEAD: JSON.stringify({ self: { rule: [row('a.color'), row('title.content'), ...extra] }, second: { rule: [row('a.color'), row('title.content')] } }) });
+    const hcache = (k) => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-held-${k}`) });
+    const noName = (r) => !/[ /]rule\b/.test(r.stdout.replace(/eval\.mjs's own rule|a fall's rule/g, ''));
+    git('commit', '-q', '--amend', '-m', `every reading one row more\n\nReading: ${aliasOf('p')}/box: the reader now reads one more row\nReading-cause: text-default-unrecorded: the walk records no text default`);
+    const byKind = gate({ ...hcache('named'), ...rows([]) });
+    ok('a held-out move whose every moved row is of a kind a Reading-cause trailer names passes', byKind.status === 0 && new RegExp(`^${aliasOf('p')}: held-out: this change moves 2 accepted reading\\(s\\) of held-out components, 0 not by a cause .*text-default-unrecorded 2, as the change says`, 'm').test(byKind.stdout), said(byKind));
+    ok('…and its lines never name the held-out component', noName(byKind), said(byKind));
+    const other = gate({ ...hcache('other'), ...rows([row('b.width')]) });
+    ok('one that moved by any row of no named kind is refused, counted per kind', other.status === 1 && /held-out: this change moves 2 accepted reading\(s\) of held-out components, 1 not by a cause/.test(other.stdout) && /no kind 1/.test(other.stdout) && /^ {2}1 row\(s\) of no kind/m.test(other.stdout), said(other));
+    ok('…its lines naming no held-out component either', noName(other), said(other));
+    git('commit', '-q', '--amend', '-m', `every reading one row more\n\nReading: ${aliasOf('p')}/box: the reader now reads one more row\nReading-cause: slot-layers-unrecorded: the walk records no slot layers`);
+    const unnamed = gate({ ...hcache('unnamed'), ...rows([]) });
+    ok('…as is one whose rows are of a kind no trailer names, the trailer it wants said by kind', unnamed.status === 1 && /^ {2}the trailer, where each is meant: Reading-cause: text-default-unrecorded: <why>$/m.test(unnamed.stdout) && noName(unnamed), said(unnamed));
+    git('commit', '-q', '--amend', '-m', `every reading one row more\n\nReading: ${aliasOf('p')}/box, ${aliasOf('p')}/rule: the reader now reads one more row\nReading-cause: made-up-kind: a reason`);
+    const byName = gate({ ...hcache('name'), ...rows([]) });
+    ok('…and a trailer naming the held-out component, or a kind eval.mjs does not tag, is refused and excuses nothing', byName.status === 1 && /^refused: Reading: .*held-out components are measured, never fixed by name/m.test(byName.stdout) && /^refused: Reading-cause: made-up-kind: a reason \(made-up-kind: no kind eval\.mjs tags/m.test(byName.stdout), said(byName));
+    fs.rmSync(heldFile); git('commit', '-q', '--amend', '-m', msgWas.trim());
+  }
   const mainWas = git('rev-parse', 'main').stdout.trim();
   git('branch', '-f', 'main', 'work'); git('checkout', '-q', '-b', 'next');
   fs.appendFileSync(evalFile, '\n// the next change to the reader\n'); git('commit', '-qam', 'the next change');

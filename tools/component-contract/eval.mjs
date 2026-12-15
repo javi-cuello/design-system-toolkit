@@ -1158,6 +1158,52 @@ export const isSameApartFromLibrary = (x) => compared(x) && (x.left || []).every
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
 const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x);
 
+/* The kinds a row is tagged with, each from a fact the stored snapshot gives the reader, never from how a row moved: what
+   the land's reading gate (reading-gate.mjs) excuses a held-out component's move by, named in a `Reading-cause:` trailer,
+   since a held-out component is never named (panel.mjs readHeldOut). */
+export const ROW_KINDS = {
+  'text-default-unrecorded': 'a row at a text a text property sets, or at a placed instance whose component has a text property, where the stored figma.json records no default for that property (no textDefaults entry: a walk before snapshot 0.136.0)',
+  'slot-layers-unrecorded': 'a row at a slot layer or inside one, or a props row differing in slot properties alone, of a component whose stored figma.json records no slot property\'s layers (no slots[].layers: a walk before snapshot 0.137.0)',
+};
+/* Each row's kind (a ROW_KINDS key) or null, in order: `rows` a component's entries, `folder` its folder in the store
+   `where` routes to, read with its official contract and the stored figma.json of it and of each component it places. */
+export function rowKinds(where, folder, rows) {
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+  const all = contracts(where), own = all.find((x) => x.folder === folder), specOf = (f) => read(path.join(where.paths.components, f, 'figma.json'));
+  const spec = specOf(folder);
+  if (!own || !spec) return rows.map(() => null);
+  const contract = own.contract;
+  // (the text properties whose default a spec does not record, by their Figma names; whether it records no slot's layers)
+  const textUnrecorded = (s) => new Set(Object.entries((s && s.props) || {}).filter(([p, t]) => t === 'TEXT' && typeof ((s.textDefaults || {})[p]) !== 'string').map(([p]) => p));
+  const slotsUnrecorded = (s) => Object.entries((s && s.props) || {}).some(([p, t]) => t === 'SLOT' && !Array.isArray(((s.slots || {})[p] || {}).layers));
+  const parts = new Map();
+  for (const A of [contract.anatomy || {}, ...(contract.variants || []).map((v) => v.add || {})]) for (const [id, e] of Object.entries(A)) if (e && typeof e === 'object' && !parts.has(id)) parts.set(id, e);
+  // (this component's texts set by a text property whose default the spec does not record: by the prop's `sets`, or a
+  // text whose words are that prop's reference)
+  const unrecorded = textUnrecorded(spec), ownText = new Set();
+  for (const [id, p] of Object.entries(contract.props || {})) if (p && p.type === 'string' && unrecorded.has(p.figma)) {
+    for (const s of p.sets || []) ownText.add(s);
+    for (const [pid, e] of parts) if (e.content === `{${id}}`) ownText.add(pid);
+  }
+  const slots = slotsUnrecorded(spec), slotParts = new Set(slots ? [...parts].filter(([, e]) => e.kind === 'slot').map(([id]) => id) : []);
+  const folderOf = new Map(all.map((x) => [x.contract.component, x.folder])), placed = new Map();
+  const placedText = (e) => { const f = e && e.kind === 'instance' && folderOf.get(e.component); if (!f) return false; if (!placed.has(f)) placed.set(f, textUnrecorded(specOf(f)).size > 0); return placed.get(f); };
+  return rows.map((r) => {
+    if (!r || typeof r.at !== 'string') return null;
+    if (r.at === 'props') {
+      // (each side as the row holds it: an object, or its key, restKey's JSON)
+      const side = (v) => { if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return {}; } } return v && typeof v === 'object' ? v : {}; };
+      const l = side(r.library), d = side(r.drawn);
+      const moved = [...new Set([...Object.keys(l), ...Object.keys(d)])].filter((k) => l[k] !== d[k]);
+      return slots && moved.length && moved.every((k) => (l[k] ?? d[k]) === 'slot') ? 'slot-layers-unrecorded' : null;
+    }
+    const el = r.at.split('.')[0], segs = el.split('/');
+    if (segs.some((_, i) => slotParts.has(segs.slice(0, i + 1).join('/')))) return 'slot-layers-unrecorded';
+    if (ownText.has(el) || placedText(parts.get(el))) return 'text-default-unrecorded';
+    return null;
+  });
+}
+
 /* The counts a measure stands at, and what rose or went against the accepted ones. A stale reading is not measured, so it
    has no count: against an accept it is a reading gone, until it is read again. */
 // (what is left to code is held too, as its own leg: a part that comes to be drawn only at a pointer state moves its rows

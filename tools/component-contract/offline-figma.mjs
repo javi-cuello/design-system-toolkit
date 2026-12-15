@@ -865,7 +865,7 @@ export const aliasOf = (label) => `p-${createHmac('sha256', aliasKey()).update(l
    with no component named, or a why that is empty or a placeholder, excuses nothing and is said, and so does one that
    names by its label a library `aliasOnly` says is named by its alias alone. `key`: the trailer read, Figma-shape here,
    Reading for the self legs' gate (reading-gate.mjs), one grammar for both. */
-const PLACEHOLDER = /^(<.*>|\.+|-+|why|todo|tbd|tk|fixme|xxx|placeholder|n\/?a|none|see above|\?+)$/i;
+export const PLACEHOLDER = /^(<.*>|\.+|-+|why|todo|tbd|tk|fixme|xxx|placeholder|n\/?a|none|see above|\?+)$/i;
 export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) => lib, aliasOnly = () => false, key = 'Figma-shape') {
   const excused = new Map(), refused = [], sets = new Map();
   let out = '';

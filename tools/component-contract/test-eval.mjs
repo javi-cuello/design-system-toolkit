@@ -129,6 +129,34 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a row the placed component\'s current reading has is counted there; with that reading stale, the placing component keeps it',
     !current.rows.length && (current.owned || []).length === 1 && stale.rows.length === 1 && !stale.owned, JSON.stringify([current, stale]));
 }
+// rowKinds: a row's kind from what the stored figma.json records, never from how the row moved (round-trip's ruling,
+// 2026-12-15: a held-out move passes the land's reading gate by mechanism, never by name)
+{
+  const { rowKinds, ROW_KINDS } = await import('./eval.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-kinds-'));
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(x)); };
+  const field = { contract: 1, component: 'Field', props: { value: { type: 'string', default: 'Label', figma: 'Value', sets: ['box/value'] }, more: { type: 'boolean', default: false, figma: 'More' } },
+    anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' }, label: { kind: 'instance', parent: 'root', component: 'Label', with: { Text: 'Name' } }, list: { kind: 'slot', parent: 'root' } },
+    variants: [{ when: { more: true }, add: { 'box/value': { kind: 'text', parent: 'box', content: '{value}' } } }] };
+  put(path.join(home, 'components', 'field', 'contract.json'), field);
+  put(path.join(home, 'components', 'field', 'figma.json'), { name: 'Field', props: { Value: 'TEXT', More: 'BOOLEAN', List: 'SLOT' }, slots: { List: { settings: {} } } });
+  put(path.join(home, 'components', 'label', 'contract.json'), { contract: 1, component: 'Label', props: { text: { type: 'string', default: 'Label', figma: 'Text' } }, anatomy: { root: { kind: 'text', content: '{text}' } }, variants: [] });
+  put(path.join(home, 'components', 'label', 'figma.json'), { name: 'Label', props: { Text: 'TEXT' } });
+  const where = { projectDir: home, paths: { components: path.join(home, 'components') } };
+  const rows = [{ at: 'box/value.color', library: 'C/a', drawn: 'C/b' }, { at: 'box/value', library: null, drawn: { kind: 'text' } }, { at: 'label.with.Text', library: 'Name', drawn: null },
+    { at: 'list.content', library: null, drawn: '{list}' }, { at: 'list/item', library: { kind: 'instance' }, drawn: null }, { at: 'props', library: JSON.stringify({ List: 'slot', More: 'boolean' }), drawn: JSON.stringify({ More: 'boolean' }) },
+    { at: 'box.width', library: 'fill', drawn: 'hug' }, { at: 'props', library: { More: 'boolean' }, drawn: {} }];
+  const k = rowKinds(where, 'field', rows);
+  ok('rowKinds: a text a text property sets, and a placed instance whose component has a text property, with no default recorded, are text-default-unrecorded', k[0] === 'text-default-unrecorded' && k[1] === 'text-default-unrecorded' && k[2] === 'text-default-unrecorded', k);
+  ok('…a slot layer, a part inside it and a props row differing in slot properties alone, with no slot layers recorded, are slot-layers-unrecorded', k[3] === 'slot-layers-unrecorded' && k[4] === 'slot-layers-unrecorded' && k[5] === 'slot-layers-unrecorded', k);
+  ok('…and any other row has no kind: a field of a part no property sets, a props row differing in another property', k[6] === null && k[7] === null, k);
+  // (the walk records the default and the slot's layers: the same rows are of no kind, so nothing in the rows decides it)
+  put(path.join(home, 'components', 'field', 'figma.json'), { name: 'Field', props: { Value: 'TEXT', More: 'BOOLEAN', List: 'SLOT' }, textDefaults: { Value: 'Label' }, slots: { List: { settings: {}, layers: ['4:1'] } } });
+  put(path.join(home, 'components', 'label', 'figma.json'), { name: 'Label', props: { Text: 'TEXT' }, textDefaults: { Text: 'Label' } });
+  ok('…while the same rows of a component whose figma.json records its text defaults and its slots\' layers have no kind: the fact is the store\'s, never the row\'s', rowKinds(where, 'field', rows).every((x) => x === null), rowKinds(where, 'field', rows));
+  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 2 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
+  fs.rmSync(home, { recursive: true, force: true });
+}
 // measure: a reading from code compared with the official contract by value; no reading, not measured and said
 {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-'));
