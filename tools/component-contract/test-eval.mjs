@@ -2219,6 +2219,11 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     isSameApartFromGaps(gap, proven) && !isStrict(gap) && isSameApartFromGaps(listOnly, proven) && !isStrict(listOnly) && isSame(listOnly), { gap, listOnly });
   ok('S2 tier: no kind is proven unstatable yet, so every gap counts: the same components are out of the tier today, and a gap of a kind not proven keeps one out',
     !Object.keys(NAMED_GAPS).length && !isSameApartFromGaps(gap) && !isSameApartFromGaps(listOnly) && !isSameApartFromGaps(listOnly, { element: 'x' }), NAMED_GAPS);
+  // (review of bb3af663: a gap list's own entry kept as a row is tagged generator-unsaid whatever the list allows; its own kind must be allowed)
+  const entryRow = { rows: [{ at: 'a', unsaid: true }], kinds: ['generator-unsaid'], unsaid: [], assisted: {}, combinations: 2 };
+  const entryRowKind = { ...entryRow, rows: [{ at: 'a', unsaid: true, kind: 'element' }] };
+  ok('S2 tier: a gap list entry kept as a row counts only when its own kind is proven: with no kind proven, the tier is strict',
+    !isSameApartFromGaps(entryRow) && !isSameApartFromGaps(entryRow, proven) && !isSameApartFromGaps(entryRowKind) && isSameApartFromGaps(entryRowKind, proven), { entryRow });
   const src = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8');
   ok('S2 tier: each kind set aside names the test in this file that proves no source states it', Object.values(NAMED_GAPS).every((t) => typeof t === 'string' && src.includes(`ok('${t}'`)), NAMED_GAPS);
   const other = { ...gap, rows: [...gap.rows, { at: 'box.width', library: 'fill', drawn: 'hug' }], kinds: ['generator-unsaid', null] };
