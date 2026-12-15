@@ -2,6 +2,8 @@
 // the last lines is enough to know what blocked a push. Run by bin/check.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,6 +46,36 @@ const ci = run('step "browser suite"; skip "skip: no Chrome"; [ "$FAIL" = 1 ] &&
 assert.match(ci, /browser suite\s+FAIL/, 'in CI a skip is a failure');
 assert.match(ci, /== 1 FAILED/, '…and is counted as one');
 
+// The serial run splits each step line with tab_run, never `IFS=<tab> read`: a tab is IFS white space, so read collapsed an
+// empty middle field and the next argument took its place (a step given "" then a root read the root as the empty one).
+assert.equal(run(`a() { printf '<%s>' "$@"; }; tab_run a "$(printf 's_x\\t\\tthird\\t')"`), '<s_x><><third><>', 'tab_run keeps an empty field empty, in its place');
+// …as the serial run does, step by step: each line's empty field kept in its place, and the frozen root a step exports put
+// back after it (judged_in), so the next step reads its own (bin/check --serial runs serial_steps).
+const serial = run(`s_x() { judged_in "$3"; printf '<%s>' "$@"; printf ' root=%s\\n' "\${TOOLKIT_PROJECTS_ROOT-unset}"; }
+  serial_steps 3<<EOF
+$(printf -- '-\ts_x\tlabel\t\t/frozen\n-\ts_x\t\tsecond\t')
+EOF`, { TOOLKIT_PROJECTS_ROOT: '' }).trim().split('\n');
+assert.deepEqual(serial, ['<label><></frozen> root=/frozen', '<><second><> root='], 'the serial run keeps an empty field in its place and puts the root back after each step');
+// project_bad hands main's re-run the step's own arguments, an empty one kept: a stand-in project-red.mjs echoes them
+{
+  const fake = mkdtempSync(join(tmpdir(), 'pb-')); mkdirSync(join(fake, 'tools', 'toolkit-check'), { recursive: true });
+  writeFileSync(join(fake, 'tools', 'toolkit-check', 'project-red.mjs'), "console.log(JSON.stringify(process.argv.slice(3))); process.exit(1);\n");
+  const pb = run(`s_p() { step "p"; project_bad "red"; }; call_step s_p "lbl" "" "/frozen"; call_step s_p`, { REPO: fake });
+  assert.match(pb, /\["s_p","lbl","","\/frozen"\]/, 'project_bad passes the step\'s arguments, an empty one in its place');
+  assert.match(pb, /\["s_p"\]/, '…and none where the step took none');
+  rmSync(fake, { recursive: true, force: true });
+}
+// a gate's long red keeps its verdict, printed last: the middle is cut, never the end
+const cut = run(`seq 1 100 | ends`).trim().split('\n');
+assert.deepEqual([cut[0], cut[29], cut[30], cut[31], cut.at(-1), cut.length], ['1', '30', '  … 40 line(s) left out …', '71', '100', 61], 'a long output keeps its first and last 30 lines');
+assert.equal(run(`seq 1 60 | ends`).trim().split('\n').length, 60, 'a short one is shown whole');
+
+// a crashed tool's reason is its error line, never node's version line it ends on, nor a stack frame or caret (PS2 re-review:
+// a crashed freeze was said as "Node.js v26")
+const crash = "/x/trial.cjs:3\n  throw new Error('boom');\n  ^\n\nError: the copies could not be read\n    at Object.<anonymous> (/x/trial.cjs:3:9)\n    at node:internal/main:1:1\n\nNode.js v26.14.0\n";
+assert.equal(run(`printf '%s' "$C" | last_words`, { C: crash }).trim(), 'Error: the copies could not be read', 'a crash says its error line');
+assert.equal(run(`printf 'one line said\\n' | last_words`).trim(), 'one line said', 'a plain last line as it is');
+
 // A suite with nothing to run without Chrome exits 77, never 0: run with no Chrome, each says skip to bin/check, not ok
 // (2026-12-05: component-contract/test-forced-colors.mjs exited 0 there, and bin/check printed it as a pass).
 import { spawnSync } from 'node:child_process';
@@ -69,5 +101,5 @@ import('node:fs').then(({ default: fs }) => {
   assert.match(died[0], /check-parallel\.mjs\) exited 1/, 'a scheduler that died says so, as a failed step\'s detail');
   assert.deepEqual(died.slice(1), ['== 1 FAILED (detail above each):', '  - the scheduler (tools/toolkit-check/check-parallel.mjs)'], '…and is the failure the summary names');
   fs.rmSync(st, { recursive: true, force: true });
-  console.log('ok check summary: 22 assertions');
+  console.log('ok check summary: 30 assertions');
 });

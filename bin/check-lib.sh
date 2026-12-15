@@ -37,7 +37,8 @@ project_bad() {
     bad "${1:-}"; return 0
   fi
   PB_WHOLE=$(mktemp); printf '%s' "${2:-}" > "$PB_WHOLE"
-  J=$(IFS=$(printf '\t'); set -f; printf '%s\n' "${1:-}" | TOOLKIT_CHECK_WHOLE="$PB_WHOLE" TOOLKIT_STEP_STARTED="$T_STEP" node "$REPO/tools/toolkit-check/project-red.mjs" "$REPO" "$STEP_FN" $STEP_ARGS 2>&1)
+  # (the step's arguments one each, an empty one kept in its place: tab_run, never a split on IFS, which collapses it)
+  J=$(export TOOLKIT_CHECK_WHOLE="$PB_WHOLE" TOOLKIT_STEP_STARTED="$T_STEP"; printf '%s\n' "${1:-}" | tab_run pb_judge "$STEP_ARGS" 2>&1)
   PB=$?; rm -f "$PB_WHOLE"
   if [ $PB -eq 0 ]; then
     echo "warn $(took)"; WARNED="${WARNED}${CUR}
@@ -45,8 +46,52 @@ project_bad() {
   fi
   bad "$(printf '%s\n' "$J"; printf '%s' "${1:-}")"
 }
-# One step, its function and arguments kept for project_bad: $1 the function, the rest its arguments.
-call_step() { STEP_FN=$1; shift; STEP_ARGS=$(printf '%s\t' "$@"); "$STEP_FN" "$@"; STEP_FN=; }
+# The root a land judges in (tools/shared/trial.cjs freeze: round-trip's reference copies frozen at their commits, one
+# root per land), given as a per-project step's last argument: the step reads its projects there, and the round-trip roots
+# file beside it, which names the registered public roots alone, so neither the live projects root nor a copy's own
+# checkout is read (project-separation PS2). project_bad's re-run on main inherits both, so it reads the same copy. Here,
+# beside the other step helpers, so a step's body taken out of bin/check alone (test-check-specs, test-land-contracts) runs.
+judged_in() { [ -n "${1:-}" ] || return 0; export TOOLKIT_PROJECTS_ROOT="$1" TOOLKIT_ROUND_TRIP_ROOTS="$1.roots"; }
+# project-red.mjs over the step's own arguments ($@, as tab_run splits STEP_ARGS; none where the step took none).
+pb_judge() { [ "$STEP_N" = 0 ] && set --; node "$REPO/tools/toolkit-check/project-red.mjs" "$REPO" "$STEP_FN" "$@"; }
+# One step, its function and arguments kept for project_bad: $1 the function, the rest its arguments, tab-separated.
+call_step() { STEP_FN=$1; shift; STEP_N=$#; STEP_ARGS=; CS_SEP=; for a in "$@"; do STEP_ARGS="$STEP_ARGS$CS_SEP$a"; CS_SEP=$(printf '\t'); done; "$STEP_FN" "$@"; STEP_FN=; }
+# $2, a tab-separated line, run as $1 with each field one argument, an empty one kept in its place. `IFS=<tab> read`
+# collapses an empty field (a tab is IFS white space), so the serial run gave the next argument an empty one's place.
+tab_run() {
+  TR_C=$1; TR_L=$2; TR_T=$(printf '\t'); shift 2
+  while :; do case "$TR_L" in *"$TR_T"*) set -- "$@" "${TR_L%%"$TR_T"*}"; TR_L=${TR_L#*"$TR_T"} ;; *) set -- "$@" "$TR_L"; break ;; esac; done
+  "$TR_C" "$@"
+}
+# A failed step's function and arguments, one tab-separated line, appended where TOOLKIT_CHECK_RERUN_FILE names: bin/land
+# re-runs exactly those steps once before it calls a red, and maps them to the branches that touched them.
+rerun_note() { [ -n "${TOOLKIT_CHECK_RERUN_FILE:-}" ] || return 0; RN=$1; shift; for a in "$@"; do RN="$RN$(printf '\t')$a"; done; printf '%s\n' "$RN" >> "$TOOLKIT_CHECK_RERUN_FILE"; }
+# The serial run (--serial, one worker): each step line on fd 3 ("<shares><tab><function><tab><args>…") run in this shell,
+# each field one argument (tab_run). A step's judged_in exports the frozen root into this one shell: put back after each,
+# as a step run in a shell of its own would leave it.
+serial_steps() {
+  SR_R=${TOOLKIT_PROJECTS_ROOT-}; SR_RSET=${TOOLKIT_PROJECTS_ROOT+1}; SR_T=${TOOLKIT_ROUND_TRIP_ROOTS-}; SR_TSET=${TOOLKIT_ROUND_TRIP_ROOTS+1}
+  while IFS= read -r SR_LINE <&3; do [ -z "$SR_LINE" ] || tab_run serial_step "$SR_LINE"; done
+}
+serial_step() {
+  shift; SR_F0=$FAILED; call_step "$@"; [ "$FAILED" = "$SR_F0" ] || rerun_note "$@"
+  if [ -n "$SR_RSET" ]; then export TOOLKIT_PROJECTS_ROOT="$SR_R"; else unset TOOLKIT_PROJECTS_ROOT; fi
+  if [ -n "$SR_TSET" ]; then export TOOLKIT_ROUND_TRIP_ROOTS="$SR_T"; else unset TOOLKIT_ROUND_TRIP_ROOTS; fi
+}
+# A command's output and exit code into OUT and the return, written as it runs to the step's held file beside its state
+# (TOOLKIT_CHECK_STATE.held): a step the scheduler kills at its ceiling still shows what it had said (check-parallel.mjs).
+held() {
+  HELD="${TOOLKIT_CHECK_STATE:-${TMPDIR:-/tmp}/check-step-$$}.held"
+  "$@" > "$HELD" 2>&1; HELD_RC=$?
+  OUT=$(cat "$HELD"); [ -n "${TOOLKIT_CHECK_STATE:-}" ] || rm -f "$HELD"
+  return $HELD_RC
+}
+# A long output cut to its first and last 30 lines, what lies between counted: a gate prints its verdict last, and a cut
+# to the first lines alone lost it.
+# a tool's reason from its stderr on stdin: the last line that is no stack frame, caret, brace or node's own version
+# footer, so a crash says its error, never "Node.js v26" (land.mjs judgeIn reads a freeze's the same way)
+last_words() { grep -v '^[[:space:]]' | grep -Ev '^(Node\.js v[0-9]|\^|[{}]|$)' | tail -1; }
+ends() { awk '{ l[NR] = $0 } END { if (NR <= 60) { for (i = 1; i <= NR; i++) print l[i]; exit } for (i = 1; i <= 30; i++) print l[i]; print "  … " NR - 60 " line(s) left out …"; for (i = NR - 29; i <= NR; i++) print l[i] }'; }
 # The skips, one line each, a project's step folded to its count: a step run per project is named "<step>: <label>"
 # (a label is one word, no space), and these closing lines are what a commit message quotes ("Tested: bin/check green,
 # 7 skipped: …"), where a project is never named (toolkit-standard §D 6). bin/review's run of 2026-12-09 was held for

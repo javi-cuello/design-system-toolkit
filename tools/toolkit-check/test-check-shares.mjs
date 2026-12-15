@@ -303,4 +303,9 @@ for (const e of list.filter((x) => x.fn === 's_editor')) for (const r of list.fi
 // the stranger get another), and the editor's project list sweeps the kept snapshots under ~/.toolkit.
 assert.ok(list.find((x) => x.args[0] === 'tools/contract-editor/test-serve.mjs').shares.includes('home:toolkit'), 'test-serve declares the home folder it shares');
 
+// PS2's exit runs at every land: test-separation --live, a suite step of its own with its argument, its shares the suite's.
+const sep = list.find((x) => x.fn === 's_suite' && x.args[0] === 'tools/toolkit-check/test-separation.mjs' && x.args[1] === '--live');
+assert.ok(sep, 'bin/check lists test-separation.mjs --live');
+assert.deepEqual(sep.shares, list.find((x) => x.fn === 's_suite' && x.args[0] === 'tools/toolkit-check/test-separation.mjs' && x.args.length === 1).shares, '…sharing what test-separation.mjs declares');
+
 console.log(`ok check shares: ${list.length} steps, every use declared`);

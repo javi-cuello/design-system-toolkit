@@ -218,7 +218,10 @@ export function temp(anyDir, rev) {
   const main = mainOf(anyDir);
   sweepTemp(main); // each new one clears what killed runs left
   // under the checkout's own .claude/worktrees, where a full check was proved to run every step (2026-11-20)
-  const dir = path.join(main, '.claude', 'worktrees', `.at-${String(rev).slice(0, 8)}-${process.pid}-${Date.now()}`);
+  // (named by the commit's sha, never the rev as given: `origin/main` made a folder `.at-origin` holding the worktree, left
+  // behind by its removal, and one sweepTemp's name never matched)
+  const sha = git(main, 'rev-parse', '--verify', `${rev}^{commit}`);
+  const dir = path.join(main, '.claude', 'worktrees', `.at-${sha.slice(0, 8)}-${process.pid}-${Date.now()}`);
   git(main, 'worktree', 'add', '-q', '--detach', dir, rev);
   for (const l of link(main, dir, null)) console.error(`worktree: ${l}`); // installs nothing: made afresh for each check
   return { dir, remove: () => { try { git(main, 'worktree', 'remove', '--force', dir); } catch { fs.rmSync(dir, { recursive: true, force: true }); try { git(main, 'worktree', 'prune'); } catch { /* next prune */ } } } };

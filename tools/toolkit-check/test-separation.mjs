@@ -7,6 +7,9 @@
  *
  *   node tools/toolkit-check/test-separation.mjs          the assertions: each path does today what the map says
  *   node tools/toolkit-check/test-separation.mjs --map    the map as a table; exit 0 only when every path's stand-in ran
+ *   node tools/toolkit-check/test-separation.mjs --live   PS2's exit: a land reads round-trip's reference copies alone,
+ *                                                          frozen into one root, each label once; the live projects root a
+ *                                                          sentinel whose every context document fails if read
  *
  * Nothing here reads or writes a live project: TOOLKIT_PROJECTS_ROOT and TOOLKIT_ROUND_TRIP_ROOTS name the stand-in
  * root and roots file, every cache a step keeps under ~/.toolkit is moved into the temp folder, and the stand-in root
@@ -29,7 +32,7 @@ import { temp } from '../shared/worktree.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const req = createRequire(import.meta.url);
-const MAP = process.argv.includes('--map');
+const MAP = process.argv.includes('--map'), LIVE = process.argv.includes('--live');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'separation-')));
 const ROOT = path.join(tmp, 'projects'), ROOTS = path.join(tmp, 'round-trip-roots');
 const moved = [];
@@ -144,6 +147,21 @@ function brokenDir() {
   return t.dir;
 }
 
+/* …and one whose projects.cjs cannot read one project's layout that its base reads: a red of this change's alone, which the
+   reading gate must still refuse, the stand-ins' own unreadable data aside (PS2 review, 2026-12-15: the map's row for the
+   gate had turned from "red: blocks" to "skip", and nothing showed a head-only red still blocked). */
+function headUnreadDir() {
+  const sha = git(REPO, 'rev-parse', 'HEAD');
+  const quiet = console.error; console.error = () => {};
+  let t; try { t = temp(REPO, sha); } finally { console.error = quiet; }
+  moved.push(t);
+  const f = path.join(t.dir, 'tools/snapshot/projects.cjs'), src = fs.readFileSync(f, 'utf8');
+  const head = /^function layout\(projectsDir, label\) \{\n/m;
+  if (!head.test(src)) throw new Error('the separation map: layout\'s head moved; update headUnreadDir');
+  fs.writeFileSync(f, src.replace(head, (m) => `${m}  if (label === 'redlog') return { error: 'the separation map: this change reads no layout for it' };\n`));
+  return t.dir;
+}
+
 /* Where a path is: its file and the line a pattern first matches, read now, so the map never names a moved line. */
 function at(rel, re) {
   const src = fs.readFileSync(path.join(REPO, rel), 'utf8'), m = re.exec(src);
@@ -190,7 +208,7 @@ const PATHS = [
     } },
   { where: at('bin/check', /^s_offline_figma\(\) \{/m), step: 's_offline_figma', reads: 'draw sets, specs, roots file', via: 'projects.cjs + roots file', standin: 'unread, redlog', blocks: false, how: 'skip',
     run: () => step('s_offline_figma', [], { tree: movedDir() }) },
-  { where: at('bin/check', /^s_reading_gate\(\) \{/m), step: 's_reading_gate', reads: 'accepted readings', via: 'projects.cjs privateRoots', standin: 'unread, redlog', blocks: true, how: 'red: blocks',
+  { where: at('bin/check', /^s_reading_gate\(\) \{/m), step: 's_reading_gate', reads: 'accepted readings', via: 'projects.cjs privateRoots', standin: 'unread, redlog', blocks: false, how: 'skip',
     run: () => step('s_reading_gate', [], { tree: movedDir() }) },
   { where: at('bin/check', /^s_stale_accepted\(\) \{/m), step: 's_stale_accepted', reads: 'accepted browser readings', via: 'projects.cjs privateRoots', standin: 'unread', blocks: false,
     run: () => step('s_stale_accepted') },
@@ -219,6 +237,70 @@ const PATHS = [
       return { ran: s.ran, blocks: false, how: s.v && s.v.broken.includes('unread') && !s.v.wanted.includes('unread') ? 'not healed' : 'healed', secs: s.secs, out: s.out };
     } },
 ];
+
+/* PS2's exit (--live): what a land judges, read from the steps bin/check lists and runs. The stand-ins unread and redlog
+   again as round-trip's reference copies (one repo of their own, registered), the live projects root holding all three
+   a sentinel: each context document there unreadable, so a step that reads one fails loud (EACCES), and none may name
+   the live root at all. Measured: the per-project step lines reading a live checkout, and the labels judged in two
+   roots, both 0; each step that reads projects run against the frozen root, none naming the live root. */
+if (LIVE) {
+  const COPIES = path.join(tmp, 'copies'), JUDGED_DIR = path.join(tmp, 'judged');
+  for (const label of ['unread', 'redlog']) for (const [f, body] of Object.entries(STANDINS[label])) write(path.join(COPIES, label, 'figma-design-system', f), body);
+  git(COPIES, 'init', '-q', '-b', 'main'); git(COPIES, '-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '-A'); git(COPIES, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'copies');
+  const copiesAt = git(COPIES, 'rev-parse', 'HEAD');
+  fs.writeFileSync(ROOTS, `${COPIES}\n`);
+  for (const label of Object.keys(STANDINS)) fs.chmodSync(path.join(home(label), 'design-system-context.md'), 0);
+  process.on('exit', () => { for (const label of Object.keys(STANDINS)) try { fs.chmodSync(path.join(home(label), 'design-system-context.md'), 0o644); } catch { /* gone */ } });
+  const LENV = { ...ENV, TOOLKIT_JUDGED_DIR: JUDGED_DIR, TOOLKIT_FREEZE_OWNER: String(process.pid) };
+  let k = 0;
+  const ok = (name, cond, why = '') => { k++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
+  // (bin/check --list names the steps and freezes nothing: a land or a full run freezes, never a listing)
+  const bare = await run('sh', [path.join(REPO, 'bin', 'check'), '--list'], { env: LENV });
+  const bareLines = bare.out.split('\n').map((l) => l.split('\t')).filter((c) => c.length > 1);
+  ok('bin/check --list freezes nothing, its per-project steps given a placeholder root', bare.code === 0 && !fs.existsSync(JUDGED_DIR) && bareLines.some((c) => c[1] === 's_specs' && c[c.length - 1] === '<frozen at run>'), `${fs.existsSync(JUDGED_DIR) ? fs.readdirSync(JUDGED_DIR).join(' ') : 'none'}\n${bare.out.split('\n').slice(-10).join('\n')}`);
+  // (frozen as bin/land freezes it, then named to the listing, TOOLKIT_JUDGED_ROOT)
+  const frozen = await run(process.execPath, [path.join(REPO, 'tools', 'shared', 'trial.cjs'), 'freeze'], { env: LENV });
+  const J = frozen.out.trim().split('\n').pop();
+  const listed = await run('sh', [path.join(REPO, 'bin', 'check'), '--list'], { env: { ...LENV, TOOLKIT_JUDGED_ROOT: J } });
+  const lines = listed.out.split('\n').map((l) => l.split('\t')).filter((c) => c.length > 1);
+  const PER = ['s_structure', 's_mcp', 's_specs', 's_rebuild', 's_editor'], GATES = ['s_offline_figma', 's_reading_gate', 's_stale_accepted'];
+  const per = lines.filter((c) => PER.includes(c[1])), gates = lines.filter((c) => GATES.includes(c[1]));
+  const liveAt = (x) => x.includes(ROOT) || x.includes(COPIES);
+  const liveLines = per.filter((c) => c.slice(2).some(liveAt) || c[c.length - 1] !== J);
+  const twice = PER.flatMap((fn) => { const ls = per.filter((c) => c[1] === fn).map((c) => c[2]); return ls.filter((l, i) => ls.indexOf(l) !== i); });
+  // (a label in the copies and the live root alike: judged once, in the frozen copy)
+  console.log(`per-project step lines reading a live checkout: ${liveLines.length} of ${per.length}; labels judged twice: ${new Set(twice).size}`);
+  ok('the copies froze, and bin/check --list ran over the frozen root', frozen.code === 0 && listed.code === 0 && path.isAbsolute(J) && J.startsWith(JUDGED_DIR), `${frozen.out}\n${listed.out.split('\n').slice(-20).join('\n')}`);
+  ok('its line names the copies\' commit', frozen.out.includes(`reference copies judged at ${copiesAt.slice(0, 8)}`), frozen.out);
+  ok('every per-project step reads the frozen root: 0 lines name a live checkout', per.length > 0 && liveLines.length === 0, liveLines.map((c) => c.join(' ')).join('\n'));
+  ok('each label once: the copies\' two, never the label only the live root holds', twice.length === 0 && [...new Set(per.map((c) => c[2]))].sort().join() === 'redlog,unread', per.map((c) => c.slice(1, 3).join(' ')).join('\n'));
+  ok('the three gates are given the same frozen root', GATES.every((fn) => gates.some((c) => c[1] === fn && c[2] === J)), gates.map((c) => c.join(' ')).join('\n'));
+  // (the system MCP runs on every copy, its site built from the frozen copy: a copy holds no built site, and a step run only
+  // where one was built ran on none at a land)
+  ok('the system MCP is listed for every judged copy, never dropped for want of a built site', ['redlog', 'unread'].every((l) => per.some((c) => c[1] === 's_mcp' && c[2] === l)), per.filter((c) => c[1] === 's_mcp').map((c) => c.join(' ')).join('\n'));
+  // (what the land judges is a step of its own: ok over the two copies; a skip where none is frozen; red, naming every
+  // step left unrun, where the freeze failed: never a green that judged nothing)
+  const judged = lines.filter((c) => c[1] === 's_judged_copies');
+  ok('what the land judges is one step, given the frozen root', judged.length === 1 && judged[0][2] === J, judged.map((c) => c.join(' ')).join('\n'));
+  const jOk = await step('s_judged_copies', judged[0].slice(2));
+  ok('…ok over the frozen copies, naming their commit', jOk.how === 'ok' && jOk.out.includes(copiesAt.slice(0, 8)), jOk.out);
+  const noneRoots = path.join(tmp, 'no-copies-roots'); fs.writeFileSync(noneRoots, '');
+  const none = await run(process.execPath, [path.join(REPO, 'tools', 'shared', 'trial.cjs'), 'freeze'], { env: { ...LENV, TOOLKIT_ROUND_TRIP_ROOTS: noneRoots } });
+  const jNone = await step('s_judged_copies', [none.out.trim().split('\n').pop()]);
+  ok('…a skip, said why, where no reference copy is registered: never a silent green', jNone.how === 'skip' && /no reference copy is judged/.test(jNone.out), `${none.out}\n${jNone.out}`);
+  const jFailed = await step('s_judged_copies', ['', 'git could not be run']);
+  ok('…red where the freeze failed, naming why and every step it leaves unrun', jFailed.blocks && /could not be frozen \(git could not be run\)/.test(jFailed.out) && ['page structure', 'system MCP', 'stored specs', 'contracts rebuild', 'contract editor', 'offline', 'readings'].every((w) => jFailed.out.includes(w)) && !/projects\.cjs homes/.test(jFailed.out), jFailed.out);
+  // (each step run as the land runs it: the gates in a tree whose gate code moved, so they read the projects)
+  for (const c of [...per, ...gates]) {
+    const got = await step(c[1], c.slice(2), { tree: GATES.includes(c[1]) ? movedDir() : REPO });
+    const read = /EACCES|permission denied/i.test(got.out) || got.out.includes(ROOT) || got.out.includes(COPIES);
+    ok(`${c[1]} ${c[2] === J ? '' : `${c[2]} `}ran on the frozen root and read nothing live (${got.how}, ${got.secs.toFixed(1)} s)`, got.ran && !read, got.out.split('\n').slice(-25).join('\n'));
+    // (redlog's site does not build: the system MCP says so as a skip, the page structure step judging the build's red)
+    if (c[1] === 's_mcp' && c[2] === 'redlog') ok('s_mcp builds the copy\'s site, and one that does not build is a skip naming why, never a second red', got.how === 'skip' && /its site does not build/.test(got.out), got.out.split('\n').slice(-25).join('\n'));
+  }
+  console.log(`${k} passed`);
+  process.exit(0);
+}
 
 const rows = [];
 for (const p of PATHS) {
@@ -274,6 +356,10 @@ const ok = (name, cond, why = '') => { k++; assert.ok(cond, `${name}${why ? `\n$
 {
   const got = await step('s_offline_figma', [], { tree: brokenDir() });
   ok('s_offline_figma: a change that cannot draw is still refused, whatever the projects\' data', got.blocks && /this change cannot draw it/.test(got.out), got.out.split('\n').slice(-12).join('\n'));
+}
+{
+  const got = await step('s_reading_gate', [], { tree: headUnreadDir() });
+  ok('s_reading_gate: a layout only this change cannot read is still refused (red: blocks), whatever the other stand-in\'s data', got.blocks && got.how === 'red: blocks' && /this change cannot read its layout/.test(got.out), got.out.split('\n').slice(-12).join('\n'));
 }
 // (the guard a blocking path names holds: the stand-in's label is refused where a project is made)
 {

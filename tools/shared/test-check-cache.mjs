@@ -110,5 +110,36 @@ r = check(['--quick'], { TOOLKIT_CHECK_FRESH: '1' });
 assert.ok(Date.now() - t0 < 1500 && !/waiting for/.test(r.stderr), 'a quick run does not wait for the lock');
 await new Promise((res) => (slow.exitCode !== null ? res() : slow.on('close', res)));
 
+// A full run judges the frozen reference copies too (trial.cjs key): a green over the same tree is replayed only while
+// they are the same; a quick run judges none, so their key never touches it (PS2 review, 2026-12-15)
+const keyFile = path.join(tmp, 'judged-key');
+fs.mkdirSync(path.join(repo, 'tools', 'shared'), { recursive: true });
+fs.writeFileSync(path.join(repo, 'tools', 'shared', 'trial.cjs'), `if (process.argv[2] !== 'key') process.exit(2); const fs = require('fs'); if (!fs.existsSync(${JSON.stringify(keyFile)})) process.exit(2); console.log(fs.readFileSync(${JSON.stringify(keyFile)}, 'utf8').trim());\n`);
+git('-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '.'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'eight');
+fs.writeFileSync(keyFile, 'copies-at-one\n');
+const k0 = runs();
+check(); check();
+assert.equal(runs(), k0 + 1, 'the same tree over the same copies is answered from the record');
+fs.writeFileSync(keyFile, 'copies-at-two\n');
+r = check();
+assert.equal(runs(), k0 + 2, 'the same tree over copies that moved runs again, never a green replayed');
+check(['--quick']); fs.writeFileSync(keyFile, 'copies-at-three\n'); check(['--quick']);
+assert.equal(runs(), k0 + 3, 'a quick run is keyed by the tree alone');
+fs.rmSync(keyFile);
+check(); check();
+assert.equal(runs(), k0 + 5, 'copies whose key cannot be read are neither reused nor recorded');
+
+// --commit keys the copies by the commit's own freezing code, never the working tree's: a working tree's trial.cjs that
+// names a key already recorded for that commit's tree must not replay it when the commit's own names another (PS2 re-review)
+fs.writeFileSync(keyFile, 'commit-key-one\n');
+r = at();
+assert.equal(r.status, 0, r.stdout + r.stderr);
+const k1 = runs();
+fs.writeFileSync(path.join(repo, 'tools', 'shared', 'trial.cjs'), "console.log('commit-key-one');\n");
+fs.writeFileSync(keyFile, 'commit-key-two\n');
+r = at();
+assert.equal(runs(), k1 + 1, "the commit's own trial.cjs names another key: run again, never replayed by the working tree's");
+git('checkout', '-q', '--', 'tools/shared/trial.cjs');
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-check-cache: passed');

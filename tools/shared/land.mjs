@@ -175,6 +175,7 @@ function replay(dir, base, branches) {
 }
 
 export const unqueueForTest = unqueue;
+export const judgeInForTest = (dir, base) => judgeIn(dir, base);
 export const settledForTest = (main, me) => settled(main, me);
 
 /* What became of this bin/land's own branch at its own commit, when a holder before it handled it. */
@@ -255,6 +256,32 @@ function readsOf(dir, base) {
   const r = spawnSync(process.execPath, [gate, '--reads', base, 'HEAD'], { cwd: dir, encoding: 'utf8', timeout: 120000 });
   return r.status === 0 ? new Set(r.stdout.split('\n').filter(Boolean)) : null;
 }
+/* The one root a land's check judges projects in: round-trip's reference copies frozen at their commits by the batch's
+   own trial.cjs freeze (project-separation PS2), named to bin/check and every step run again after it
+   (TOOLKIT_JUDGED_ROOT), so every step, its base and head sides alike, reads the same copy. Fresh for each land and
+   owned by it (TOOLKIT_FREEZE_OWNER): removed once its step is done (trial.cjs release). Its line (the copies'
+   commits, no label) said, and returned for the landed line; '' where it could not be frozen, said, and bin/check
+   freezes its own. */
+function judgeIn(dir, base) {
+  delete process.env.TOOLKIT_JUDGED_ROOT; delete process.env.TOOLKIT_FREEZE_RAN_OVER;
+  // (the freeze's own budget, its re-derive included, as trial.cjs owns it, given to it and a margin after: so this
+  // kill never lands while its re-derive runs; past it, its whole group stopped, the reason said (PS2 re-review: 600 s
+  // here against up to 2700 s there, and a kill that left a half-made copy and said "exit null"))
+  const budget = createRequire(import.meta.url)('./trial.cjs').FREEZE_BUDGET_S(), limit = budget + Math.min(60, budget);
+  const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'shared', 'trial.cjs'), 'freeze', base], { cwd: dir, encoding: 'utf8', timeout: limit * 1000, killSignal: 'SIGKILL', detached: true, env: { ...process.env, TOOLKIT_FREEZE_BUDGET_S: String(budget), TOOLKIT_FREEZE_OWNER: String(process.pid) } });
+  if (r.pid) try { process.kill(-r.pid, 'SIGKILL'); } catch { /* the group is gone */ }
+  const root = (r.stdout || '').trim(), err = (r.stderr || '').trim(), line = err.split('\n').pop();
+  // (a crash's own message, never node's version line it ends on: the last line that is no stack frame, caret or footer)
+  const why = r.error && r.error.code === 'ETIMEDOUT' ? `its freeze ran over its ${limit} s and was stopped, with every process it started`
+    : r.signal ? `its freeze was stopped (${r.signal})` : err.split('\n').filter((l) => l.trim() && !/^\s/.test(l) && !/^(Node\.js v\d|\^|[{}])/.test(l)).pop() || line;
+  // (a freeze that ran over its budget is named to bin/check, which freezes no second time: it reports this as the reason)
+  // (its own over-budget path too: trial.cjs exits 2 saying "ran over", its re-derive stopped, with no timeout here)
+  if ((r.error && r.error.code === 'ETIMEDOUT') || (r.status === 2 && /ran over/.test(err))) process.env.TOOLKIT_FREEZE_RAN_OVER = why;
+  if (r.status !== 0 || !path.isAbsolute(root)) { say(`the reference copies were not frozen (${why || `exit ${r.status}`}): ${process.env.TOOLKIT_FREEZE_RAN_OVER ? 'bin/check does not freeze again' : 'bin/check freezes its own'}`); return ''; }
+  process.env.TOOLKIT_JUDGED_ROOT = root;
+  say(line);
+  return line;
+}
 /* The branches to suspect for these failed steps: null when some step covers no branch's files (unexplained: halve). */
 export function blame(failed, applied, homes = {}) {
   const hit = (a, s) => a.files.some((f) => covers(s, f, { homes }));
@@ -271,6 +298,8 @@ function stepAgain(dir, line) {
   } finally { fs.rmSync(st, { recursive: true, force: true }); }
 }
 const stepName = (line) => line.split('\t').slice(1).join(' ') || line.split('\t')[0];
+/* A step's re-run output as a land says it: its last 30 lines, indented, never none (a red always prints its reason). */
+export const againTail = (out) => (String(out || '').trimEnd().split('\n').filter((l) => l.trim()).slice(-30).map((l) => `  ${l}`).join('\n') || '  (it printed nothing)');
 function setGroups(main, g) { if (g.length) writeJSON(splitFile(main), g); else fs.rmSync(splitFile(main), { force: true }); }
 
 /* Why a branch's own messages refuse it, or null: only the commits a land would replay (fresh: new to main by content),
@@ -341,7 +370,7 @@ async function step(main, me, state) {
   }
   // the failed steps, as bin/check records them, for running again and for blame
   const rec = fs.mkdtempSync(path.join(os.tmpdir(), 'land-failed-')), got = {};
-  let code, failed = [], load = null;
+  let code, failed = [], load = null, judgedLine = '';
   try {
     if (known) code = 1;
     else if (!applied.some((a) => a.commits)) code = 0;
@@ -351,6 +380,7 @@ async function step(main, me, state) {
       // machine's 10 cores: one full check at four took 768 s, against 15 to 25 minutes at two that day, nothing red from load)
       load = loadNote();
       if (load) say(`measuring on a swamped machine: ${load}`);
+      judgedLine = judgeIn(dir, base);
       stepChecked = true;
       try { code = await check(dir, ['--no-fix', '--workers=4'], got); } finally { delete process.env.TOOLKIT_CHECK_RERUN_FILE; }
       try { failed = fs.readFileSync(path.join(rec, 'steps'), 'utf8').split('\n').filter(Boolean); } catch { failed = []; }
@@ -371,7 +401,9 @@ async function step(main, me, state) {
   const reach = (l) => blame([l], applied, homes) !== null;
   const recorded = failed.length === count;
   if (code !== 0 && failed.length && recorded && !failed.some(reach)) {
-    const still = failed.filter((l) => !stepAgain(dir, l).ok);
+    // (a step still red run again says why, its re-run's own last lines: the full run's detail may be a kill's or cut)
+    const again = failed.map((l) => ({ l, r: stepAgain(dir, l) })), still = again.filter((x) => !x.r.ok).map((x) => x.l);
+    for (const { l, r } of again.filter((x) => !x.r.ok)) say(`${stepName(l)}, run again alone, still red:\n${againTail(r.out)}`);
     if (!still.length) { say(`${applied.map((a) => a.branch).join(', ')}: ${failed.map(stepName).join(', ')} failed, then passed run again alone, and no branch here touches ${failed.length === 1 ? 'it' : 'them'}: a flake, landed past it`); code = 0; }
     else failed = still;
   }
@@ -424,7 +456,7 @@ async function step(main, me, state) {
   if (applied.some((a) => same(a, me))) state.said = true;
   for (const a of applied) {
     unqueue(main, a, 'landed', said);
-    say(`landed ${a.branch} (${a.commits} commit${a.commits === 1 ? '' : 's'}) at ${sha.slice(0, 8)}`);
+    say(`landed ${a.branch} (${a.commits} commit${a.commits === 1 ? '' : 's'}) at ${sha.slice(0, 8)}${judgedLine ? `, ${judgedLine}` : ''}`);
     const wt = worktreeOf(main, a.branch);
     // a branch not moved since it was queued now is main; one committed on since keeps its work for the next landing
     if (wt && tryGit(wt, 'rev-parse', 'HEAD').out === a.sha) {
@@ -773,7 +805,9 @@ export async function land(from, target, { again = false, after = null } = {}) {
       continue; // queued again at this commit by a second bin/land of it: wait on
     }
     let out;
-    try { out = await step(main, { branch, sha }, state); } finally { heldSince = null; stepChecked = false; if (!outer) release(); }
+    // (the frozen root is one step's: never left to a later step or an in-process caller's own bin/check, and removed, with
+    // any a freeze stopped past its budget left, once the step is done)
+    try { out = await step(main, { branch, sha }, state); } finally { heldSince = null; stepChecked = false; delete process.env.TOOLKIT_JUDGED_ROOT; delete process.env.TOOLKIT_FREEZE_RAN_OVER; try { createRequire(import.meta.url)('./trial.cjs').release(process.pid); } catch (e) { say(`a frozen folder could not be removed (${e.message.split('\n')[0]}): the next freeze's sweep takes it, the lock is released as ever`); } if (!outer) release(); }
     if (out === 'held') { say(`${branch} stays queued, held back until ${readJSON(mine)?.after} is on origin/main`); return 1; }
     out ||= settled(main, { branch, sha }, state); // its own landing is read without another turn of the lock
     if (out) return out === 'landed' ? 0 : 1;

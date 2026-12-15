@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, gapsSaid, maskHeld } from './reading-gate.mjs';
+import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, maskHeld } from './reading-gate.mjs';
 import { worse } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
@@ -379,6 +379,56 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok('a base that cannot read the project (its own data) warns, naming the project, the cause and the fix, and never refuses the land', broke.status !== 1 && new RegExp(`^warn: ${aliasOf('p')}: the base \\([0-9a-f]{9}\\) cannot read it, the project's own .*not what their specs derive now.*: fix it in the project`, 'm').test(broke.stdout) && !/^refused:/m.test(broke.stdout) && !/as at the base/.test(broke.stdout), said(broke));
     const killed = gate({ ...bcache('base-killed'), BREAK_BASE: 'signal' });
     ok('…while a base reading killed by a signal (the machine, not the project) stays a skip, and with the browser code moved, refused', killed.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: the base .*broke`, 'm').test(killed.stdout) && !/^warn:/m.test(killed.stdout), said(killed));
+    // (report 37cce45b: a project whose routing does not parse, its browser readings accepted, with the browser read's code
+    // moved: its own data, which the base cannot read either, so a skip naming it; never a refusal, the other still judged)
+    const uDir = path.join(R, 'u'), uHome = path.join(uDir, 'figma-design-system');
+    fs.mkdirSync(path.join(uHome, 'round-trip'), { recursive: true });
+    fs.writeFileSync(path.join(uHome, 'design-system-context.md'), '# u\n\n```json snapshot-routing\n{ not json\n```\n');
+    fs.writeFileSync(path.join(uHome, 'round-trip', 'accepted.json'), JSON.stringify({ browser: { bx: 1 } }));
+    spawnSync('git', ['-C', uDir, 'init', '-q', '-b', 'main']); spawnSync('git', ['-C', uDir, 'add', '.']); spawnSync('git', ['-C', uDir, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'u']);
+    const unreadGate = gate(bcache('unread'));
+    fs.rmSync(uDir, { recursive: true, force: true });
+    ok('a project whose routing does not parse, at the base too, is a skip naming it by alias, never a refusal of the land (report 37cce45b)', unreadGate.status === 77 && new RegExp(`^skip: ${aliasOf('u')}: its own data, which its base cannot read either `, 'm').test(unreadGate.stdout) && !/^refused:/m.test(unreadGate.stdout) && !/^u:/m.test(unreadGate.stdout) && !unreadGate.stdout.includes(uDir), said(unreadGate));
+    ok('…and the other project is still judged', new RegExp(`^${aliasOf('p')}: every accepted self and browser reading as at the base`, 'm').test(unreadGate.stdout), said(unreadGate));
+    // (the other side of it: a layout its base reads and this change cannot is this change's, red, never a skip)
+    const vDir = path.join(R, 'v'), vHome = path.join(vDir, 'figma-design-system');
+    fs.mkdirSync(path.join(vHome, 'round-trip'), { recursive: true });
+    fs.writeFileSync(path.join(vHome, 'design-system-context.md'), '# v\n');
+    fs.writeFileSync(path.join(vHome, 'round-trip', 'accepted.json'), JSON.stringify({ browser: { bx: 1 } }));
+    spawnSync('git', ['-C', vDir, 'init', '-q', '-b', 'main']); spawnSync('git', ['-C', vDir, 'add', '.']); spawnSync('git', ['-C', vDir, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'v']);
+    const pjFile = path.join(repo, 'tools', 'snapshot', 'projects.cjs'), pjWas = fs.readFileSync(pjFile, 'utf8');
+    fs.writeFileSync(pjFile, pjWas.replace(/^function layout\(projectsDir, label\) \{\n/m, (m) => `${m}  if (label === 'v') return { error: 'this change reads no layout for v' };\n`));
+    git('commit', '-qam', 'this change cannot read v');
+    const headUnread = gate(bcache('head-unread'));
+    git('reset', '-q', '--hard', 'HEAD~1');
+    fs.rmSync(vDir, { recursive: true, force: true });
+    ok('a project whose layout its base reads and this change cannot is this change\'s: red, naming it by alias, never a skip', headUnread.status === 1 && new RegExp(`^${aliasOf('v')}: this change cannot read its layout \\(this change reads no layout for ${aliasOf('v')}\\); its base reads it`, 'm').test(headUnread.stdout) && !new RegExp(`^skip: ${aliasOf('v')}:`, 'm').test(headUnread.stdout), said(headUnread));
+    // (a change that rewords projects.cjs's own error, the project unreadable at both sides: still its own data, a skip,
+    // never this change's red for the wording alone)
+    fs.mkdirSync(path.join(uHome, 'round-trip'), { recursive: true });
+    fs.writeFileSync(path.join(uHome, 'design-system-context.md'), '# u\n\n```json snapshot-routing\n{ not json\n```\n');
+    fs.writeFileSync(path.join(uHome, 'round-trip', 'accepted.json'), JSON.stringify({ browser: { bx: 1 } }));
+    spawnSync('git', ['-C', uDir, 'init', '-q', '-b', 'main']); spawnSync('git', ['-C', uDir, 'add', '.']); spawnSync('git', ['-C', uDir, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'u']);
+    fs.writeFileSync(pjFile, pjWas.replace(/^function layout\(projectsDir, label\) \{\n/m, (m) => `${m}  if (label === 'u') return { error: 'reworded: its routing does not read' };\n`));
+    git('commit', '-qam', 'this change rewords the error');
+    const reworded = gate(bcache('reworded'));
+    git('reset', '-q', '--hard', 'HEAD~1');
+    fs.rmSync(uDir, { recursive: true, force: true });
+    ok('a project unreadable at both sides, its error reworded by this change, stays a skip naming both, never a red', reworded.status === 77 && new RegExp(`^skip: ${aliasOf('u')}: its own data, which its base cannot read either \\(reworded: its routing does not read; the base: `, 'm').test(reworded.stdout) && !new RegExp(`^${aliasOf('u')}: this change`, 'm').test(reworded.stdout), said(reworded));
+    // (a base whose layout read itself breaks says its own last words, never only "Command failed")
+    const brokeTools = path.join(R, 'broke-tools'); fs.mkdirSync(path.join(brokeTools, 'snapshot'), { recursive: true });
+    fs.writeFileSync(path.join(brokeTools, 'snapshot', 'projects.cjs'), "process.stderr.write('the base cannot load its own routing reader\\n'); process.exit(3);\n");
+    const broken = baseLayoutError(brokeTools, R, 'p');
+    // (PS2 re-review: a crash's reason is its error line, never node's version footer; and a broken read is the base's
+    // tooling, never the project's own data, so the head's red stays red: told apart from an error the base gives)
+    fs.writeFileSync(path.join(brokeTools, 'snapshot', 'projects.cjs'), "throw new Error('the base reader crashed');\n");
+    const crashed = baseLayoutError(brokeTools, R, 'p');
+    fs.writeFileSync(path.join(brokeTools, 'snapshot', 'projects.cjs'), "exports.layout = () => ({ error: 'its routing does not parse' });\n");
+    const dataErr = baseLayoutError(brokeTools, R, 'p');
+    fs.rmSync(brokeTools, { recursive: true, force: true });
+    ok('a base layout read that breaks says why, from its own stderr', broken && /its base's layout read broke \(the base cannot load its own routing reader/.test(broken.broke) && !broken.error, JSON.stringify(broken));
+    ok('…a crash its error line, never node\'s version footer', crashed && /the base reader crashed/.test(crashed.broke) && !/Node\.js v/.test(crashed.broke), JSON.stringify(crashed));
+    ok('…and an error the base gives is its data\'s, told apart from a read that broke', dataErr && dataErr.error === 'its routing does not parse' && !dataErr.broke, JSON.stringify(dataErr));
     // (the same refusal at both sides: the component is unmoved, said stale, and the gate is not a skip nor refused)
     const same = gate({ ...bcache('stale'), REFUSE: 'bx=unsaid-why' });
     ok('a browser component both sides refuse by one kind is stale, one line naming project, kind and component, and neither a skip nor a refusal', same.status === 0 && new RegExp(`^stale: ${aliasOf('p')}: accepted browser readings the base cannot read \\(unsaid-why: bx\\): re-accept them or fix what refuses$`, 'm').test(same.stdout) && !/^skip:|^refused:/m.test(same.stdout), said(same));

@@ -1430,28 +1430,53 @@ function privateRoots() {
   return all.filter((r, i) => all.indexOf(r) === i);
 }
 
-module.exports = { homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+/* What a toolkit land judges: round-trip's reference copies alone, each label once. A label a registered private root
+   holds (~/Projects/temp/round-trip-products) is judged in that copy, the first root to hold it; a label only the
+   projects root holds is not judged by a land at all: the real project is its own, kept to the standard by its own gates
+   at the toolkit it pins, so its state never gates a toolkit land (the person's ruling of 2026-12-11: one project's state
+   impacts nothing outside it; project-separation PS2). The projects root and the default one are never a copy root, nor
+   is a public root (its libraries are the toolkit's own, read where they are). [{ name, home, root }], each label once,
+   in the roots file's order. trial.cjs freeze() takes these at their commits into the one root a land reads. */
+function judgedHomes() {
+  const live = new Set([root(), defaultRoot()].map(realOf)), seen = new Map();
+  for (const r of registeredRoots().map(realOf)) {
+    if (live.has(r) || publicRoot(r) || !fs.existsSync(r)) continue;
+    for (const h of homes(r)) if (!seen.has(h.name)) seen.set(h.name, { ...h, root: r });
+  }
+  return [...seen.values()];
+}
+
+module.exports = { judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
-//   node tools/snapshot/projects.cjs homes    → <label><TAB><home>
+//   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>
+// --judged (either list): what a land would judge, judgedHomes, each read in the copy root that holds it, nothing frozen:
+// bin/check --list names its per-project steps by it, never freezing the copies to list them.
+const judgedOnly = process.argv[3] === '--judged';
+/* Each project of the list, `f` run under the root that holds it: the judged copies' roots, else this projects root. */
+function listed(f) {
+  if (!judgedOnly) { for (const h of homes()) f(h); return; }
+  const was = process.env.TOOLKIT_PROJECTS_ROOT;
+  try { for (const h of judgedHomes()) { process.env.TOOLKIT_PROJECTS_ROOT = h.root; f(h); } } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; }
+}
 if (require.main === module && process.argv[2] === 'homes') {
   // a root that is not there is said, so a mistyped TOOLKIT_PROJECTS_ROOT does not read as "no projects" (the list stays on stdout)
   if (!fs.existsSync(root())) console.error(`no folder ${root()}: set TOOLKIT_PROJECTS_ROOT to the folder that holds the projects`);
-  for (const h of homes()) console.log(`${h.name}\t${h.home}`);
+  listed((h) => console.log(`${h.name}\t${h.home}`));
 }
 // Every project's components store, one per line, where its layout puts it (a repo's snapshot.config.json `paths`,
 // else the canonical one: the resolver the store and check-specs read), for bin/check's stored-specs steps and bin/land's
 // re-derive. A project whose store cannot be checked is a line too, never left out (2026-12-01: one with a malformed
 // routing dropped out, said on stderr alone, and the check went green): its second field is then a note, never a path,
 // "layout not read: <why>" (bin/check's step fails) or "no store at <dir>" (its step skips):
-//   node tools/snapshot/projects.cjs stores   → <label><TAB><components dir | note>
+//   node tools/snapshot/projects.cjs stores [--judged]   → <label><TAB><components dir | note>
 if (require.main === module && process.argv[2] === 'stores') {
-  for (const h of homes()) {
+  listed((h) => {
     const w = layout(null, h.name);
     const dir = w && !w.error && w.paths && typeof w.paths.components === 'string' ? w.paths.components : null;
     const note = !dir ? `layout not read: ${String((w && w.error) || 'no components path').replace(/\s+/g, ' ')}` : fs.existsSync(dir) ? null : `no store at ${dir}`;
     console.log(`${h.name}\t${note || dir}`);
-  }
+  });
 }
 // Every name that identifies a project, one per line, for the check that no
 // toolkit file names one (bin/check): each label, the Figma file keys and ids
@@ -1503,6 +1528,6 @@ if (require.main === module && process.argv[2] === 'settings') {
 
 // No subcommand, or one this file does not know: the usage, never a silent exit 0.
 if (require.main === module && !['homes', 'stores', 'names', 'settings'].includes(process.argv[2])) {
-  console.error('usage: node tools/snapshot/projects.cjs homes | stores | names | settings <project> [fileKey]');
+  console.error('usage: node tools/snapshot/projects.cjs homes [--judged] | stores [--judged] | names | settings <project> [fileKey]');
   process.exit(2);
 }

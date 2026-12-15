@@ -15,12 +15,14 @@
  * worktree, never a working tree, so another session's uncommitted files cannot decide a push. --quick takes no
  * lock. A run is recorded only when the tree was clean before it and unchanged after, and only a green that ran to
  * its end: a red may be a flake a re-run should retry. TOOLKIT_CHECK_FRESH=1 always runs. Ignored files
- * (node_modules) are not in the key. What it cannot see: state outside the repo (another project's files, a running
- * dashboard).
+ * (node_modules) are not in the key. A full run also judges round-trip's reference copies, frozen (trial.cjs freeze), so
+ * its record is keyed by them too (judgedKey: their commits, the base and the freezing code): a green is never replayed
+ * over copies that moved since (PS2 review, 2026-12-15). What it cannot see: other state outside the repo (a project's
+ * own files, a running dashboard).
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hold, release, lockDir } from './lock.mjs';
 import { temp } from './worktree.mjs';
@@ -41,12 +43,23 @@ export function treeKey(repo) {
 const mode = (args) => (args.includes('--quick') ? 'quick' : 'full');
 const reusable = (args) => !process.env.TOOLKIT_CHECK_FRESH && args.every((a) => a === '--quick' || a === '--no-fix' || a === '--serial' || /^--workers=\d+$/.test(a));
 const read = () => { try { const a = JSON.parse(fs.readFileSync(cacheFile(), 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; } };
-export function lookup(tree, args, now = Date.now()) {
-  if (!tree) return null;
-  return read().find((e) => e.tree === tree && e.mode === mode(args) && now - e.at < MAX_AGE) || null;
+/* What a full run judges beyond the tree: the key of the reference copies it freezes, as `trial.cjs key` names it (the one
+   TOOLKIT_JUDGED_ROOT was made for, where a land froze them first). '' for a quick run, which judges none, and for a repo
+   with no trial.cjs; null where it cannot be read, so the run is neither reused nor recorded. */
+export function judgedKey(repo, args) {
+  if (mode(args) === 'quick') return '';
+  const trial = path.join(repo, 'tools', 'shared', 'trial.cjs');
+  if (!fs.existsSync(trial)) return '';
+  let base = ''; try { base = execFileSync('git', ['-C', repo, 'merge-base', 'HEAD', 'origin/main'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* none: trial.cjs's own default */ }
+  const r = spawnSync(process.execPath, [trial, 'key', ...(base ? [base] : [])], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 120000 });
+  return (r.status === 0 && r.stdout.trim()) || null;
+}
+export function lookup(tree, args, now = Date.now(), judged = '') {
+  if (!tree || judged === null) return null;
+  return read().find((e) => e.tree === tree && e.mode === mode(args) && (e.judged || '') === judged && now - e.at < MAX_AGE) || null;
 }
 function store(entry) {
-  const all = [entry, ...read().filter((e) => e.mode && !(e.tree === entry.tree && e.mode === entry.mode))].slice(0, 20);
+  const all = [entry, ...read().filter((e) => e.mode && !(e.tree === entry.tree && e.mode === entry.mode && (e.judged || '') === (entry.judged || '')))].slice(0, 20);
   const tmp = cacheFile() + '.' + process.pid;
   try { fs.writeFileSync(tmp, JSON.stringify(all)); fs.renameSync(tmp, cacheFile()); } catch { /* unrecorded: the next run runs */ }
 }
@@ -59,8 +72,8 @@ function replay(e) {
 
 // `got`, where a caller passes one, is given the run's last lines (got.tail): bin/land reads its closing summary
 export async function run(repo, args, got = {}) {
-  const can = reusable(args);
-  let hit = can && lookup(treeKey(repo), args);
+  const can = reusable(args), judged = can ? judgedKey(repo, args) : null;
+  let hit = can && lookup(treeKey(repo), args, Date.now(), judged);
   if (hit) { got.tail = hit.tail; return replay(hit); }
   // --quick (under a minute, no suites) takes no lock: it was waiting behind six-minute runs for nothing. Unlocked
   // (no python3) a run is still marked held, or the child bin/check would come back here without end.
@@ -69,7 +82,7 @@ export async function run(repo, args, got = {}) {
   const let_go = () => { if (!outer) release(); };
   if (!outer && (mode(args) === 'quick' || !(await hold(`bin/check${args.length ? ' ' + args.join(' ') : ''}`, { first: true })))) process.env.TOOLKIT_LOCK_HELD = String(process.pid);
   const before = can ? treeKey(repo) : null;
-  hit = before && lookup(before, args);
+  hit = before && lookup(before, args, Date.now(), judged);
   if (hit) { let_go(); got.tail = hit.tail; return replay(hit); }
   const result = await new Promise((resolve) => {
     let tail = '';
@@ -80,19 +93,18 @@ export async function run(repo, args, got = {}) {
     c.on('close', (code, signal) => resolve({ code: code ?? 1, signal, tail }));
   });
   // only a green that ran to its end: a red may be a flake that a plain re-run should retry, and a killed run proves nothing
-  if (before && result.code === 0 && !result.signal && treeKey(repo) === before) store({ tree: before, mode: mode(args), status: result.code, tail: result.tail, at: Date.now() });
+  if (before && judged !== null && result.code === 0 && !result.signal && treeKey(repo) === before) store({ tree: before, mode: mode(args), judged, status: result.code, tail: result.tail, at: Date.now() });
   let_go();
   got.tail = result.tail;
   return result.code;
 }
 
 /* One commit, read as committed: its recorded full green, else a full --no-fix check in a clean temporary worktree
-   of it, so nothing uncommitted in any checkout (another session's half-written file) can turn it red or green. */
+   of it, so nothing uncommitted in any checkout (another session's half-written file) can turn it red or green. The
+   record is asked in that worktree (run's own lookup), so the copies' key is the commit's own freezing code's, never
+   the working tree's (PS2 re-review). */
 export async function atCommit(repo, rev) {
-  let tree;
-  try { tree = execFileSync('git', ['-C', repo, 'rev-parse', `${rev}^{tree}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { console.error(`check-cache: no commit ${rev}`); return 2; }
-  const hit = !process.env.TOOLKIT_CHECK_FRESH && lookup(tree, []);
-  if (hit) return replay(hit);
+  try { execFileSync('git', ['-C', repo, 'rev-parse', `${rev}^{tree}`], { stdio: 'ignore' }); } catch { console.error(`check-cache: no commit ${rev}`); return 2; }
   const t = temp(repo, rev);
   try { return await run(t.dir, ['--no-fix']); } finally { t.remove(); }
 }

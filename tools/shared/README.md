@@ -12,6 +12,11 @@ Most files are libraries that other tools import. A few also run as commands beh
 # a trial: from a toolkit branch not on origin/main, every command that writes refuses a real project (trial.cjs);
 # copy the project's tracked files (every repo it spans; no node_modules, no built Storybook) under ~/Projects/temp/trial/<branch>/ and run under the root this prints
 node tools/shared/trial.cjs copy <label>
+# a fresh root a land judges in: round-trip's reference copies frozen at their commits (bin/check and bin/land run it)
+node tools/shared/trial.cjs freeze [<base>]
+node tools/shared/trial.cjs release <owner pid>  # every root that owner froze removed (bin/land and bin/check, when done)
+node tools/shared/trial.cjs judged <root>      # what a frozen root judges, its line; exit 77 where not every copy whole
+node tools/shared/trial.cjs key [<base>]       # the key of what a freeze would make, nothing made (check-cache's)
 node tools/shared/check-cache.mjs <repo> [--quick] [--no-fix] [--serial | --workers=N]   # bin/check's front door
 node tools/shared/check-cache.mjs --commit <repo> <commit>         # the pre-push check of one commit
 node tools/shared/lock.mjs --run <what> -- <command…>              # run a command under the measuring lock
@@ -58,7 +63,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `figma-rest.cjs` | the one rule for a Figma REST call that is rate-limited (429) |
 | `real-path.mjs` | a path in its on-disk spelling |
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
-| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy |
+| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy; `--build-site` always builds one |
 | `output.mjs` | the same written file for the same input |
 | `import-closure.mjs` | the files a module runs through |
 | `stale-self.mjs` | a service restarting once a file it bound changes |

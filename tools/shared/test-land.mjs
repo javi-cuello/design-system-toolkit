@@ -16,12 +16,13 @@ const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-'))
 process.env.TOOLKIT_ROUND_TRIP_ROOTS = path.join(tmp, 'round-trip-roots');
 process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'no-projects'); fs.mkdirSync(process.env.TOOLKIT_PROJECTS_ROOT);
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock');
+process.env.TOOLKIT_JUDGED_DIR = path.join(tmp, 'judged');
 process.env.TOOLKIT_LOCK_SLOTS = '1'; // one run at a time, what these cases measure
 process.env.TOOLKIT_LAND_AFTER_POLL = '30'; process.env.TOOLKIT_LAND_AFTER_MAX = '300'; // (--after: polled fast, given up soon)
 delete process.env.TOOLKIT_LOCK_HELD; delete process.env.TOOLKIT_CHECK_FRESH;
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 't';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 't@t';
-const { land, queued } = await import('./land.mjs');
+const { land, queued, judgeInForTest } = await import('./land.mjs');
 
 const remote = path.join(tmp, 'remote.git'), main = path.join(tmp, 'main'), count = path.join(tmp, 'runs');
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -48,6 +49,57 @@ const edit = (dir, file, text, msg) => { fs.writeFileSync(path.join(dir, file), 
 const remoteHas = (file) => git(remote, 'show', `main:${file}`);
 const quiet = async (f) => { const log = console.log; const out = []; console.log = (l) => out.push(l); try { return { code: await f(), out: out.join('\n') }; } finally { console.log = log; } };
 
+// (PS2 re-review M2) a freeze past its budget is stopped with every process it started, the root unset and the reason said:
+// never "not frozen (exit null)" with a child of it still writing
+{ const F = path.join(tmp, 'freeze-hang'), pidFile = path.join(tmp, 'freeze-hang.pid');
+  fs.mkdirSync(path.join(F, 'tools', 'shared'), { recursive: true });
+  fs.writeFileSync(path.join(F, 'tools', 'shared', 'trial.cjs'), `const k = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(k.pid)); setInterval(() => {}, 1000);\n`);
+  const was = process.env.TOOLKIT_FREEZE_BUDGET_S; process.env.TOOLKIT_FREEZE_BUDGET_S = '1';
+  const t0 = Date.now(), h = await quiet(() => judgeInForTest(F, 'HEAD'));
+  if (was === undefined) delete process.env.TOOLKIT_FREEZE_BUDGET_S; else process.env.TOOLKIT_FREEZE_BUDGET_S = was;
+  const kid = fs.existsSync(pidFile) ? +fs.readFileSync(pidFile, 'utf8') : 0;
+  await new Promise((res) => setTimeout(res, 200));
+  const alive = kid > 0 && (() => { try { process.kill(kid, 0); return true; } catch { return false; } })();
+  if (alive) process.kill(kid, 'SIGKILL');
+  assert.equal(h.code, '', h.out);
+  assert.match(h.out, /not frozen \(its freeze ran over its 2 s and was stopped, with every process it started\)/, h.out);
+  assert.ok(Date.now() - t0 < 30000, `${Date.now() - t0} ms`);
+  assert.ok(kid > 0 && !alive, `the freeze's own child ${kid} still ran`);
+  assert.equal(process.env.TOOLKIT_JUDGED_ROOT, undefined);
+  // (and named to bin/check, which freezes no second time and gives it as s_judged_copies' reason)
+  assert.match(process.env.TOOLKIT_FREEZE_RAN_OVER || '', /^its freeze ran over its 2 s/);
+  assert.match(h.out, /bin\/check does not freeze again/, h.out);
+  delete process.env.TOOLKIT_FREEZE_RAN_OVER; }
+
+// (review 2026-12-15, finding 1) trial.cjs's own over-budget path exits 2 saying "ran over", with no timeout here: named to
+// bin/check all the same, which freezes no second time
+{ const F = path.join(tmp, 'freeze-over'), was = process.env.TOOLKIT_FREEZE_RAN_OVER;
+  fs.mkdirSync(path.join(F, 'tools', 'shared'), { recursive: true });
+  fs.writeFileSync(path.join(F, 'tools', 'shared', 'trial.cjs'), `console.error("its contracts' re-derive ran over the freeze's 1 s budget and was stopped, with every process it started"); process.exit(2);\n`);
+  const h = await quiet(() => judgeInForTest(F, 'HEAD'));
+  assert.match(process.env.TOOLKIT_FREEZE_RAN_OVER || '', /ran over the freeze's 1 s budget/, h.out);
+  assert.match(h.out, /bin\/check does not freeze again/, h.out);
+  // (and a plain failure is not that: bin/check freezes its own)
+  fs.writeFileSync(path.join(F, 'tools', 'shared', 'trial.cjs'), `console.error("no copies"); process.exit(2);\n`);
+  await quiet(() => judgeInForTest(F, 'HEAD'));
+  assert.equal(process.env.TOOLKIT_FREEZE_RAN_OVER, undefined);
+  if (was !== undefined) process.env.TOOLKIT_FREEZE_RAN_OVER = was; }
+// (finding 2) a suite's own nested bin/check never reads the land's over-budget word
+{ const chk = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'check'), 'utf8');
+  assert.equal((chk.match(/unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER;/g) || []).length, 3, "s_suite unsets TOOLKIT_FREEZE_RAN_OVER beside TOOLKIT_JUDGED_ROOT in each runner"); }
+
+// (a freeze is made fresh for each land, owned by the land: its pid given to the freeze, and every root it owns removed
+// once its step is done, whatever the outcome)
+{ const F = path.join(tmp, 'freeze-owned'), JD = process.env.TOOLKIT_JUDGED_DIR;
+  fs.mkdirSync(path.join(F, 'tools', 'shared'), { recursive: true });
+  fs.writeFileSync(path.join(F, 'tools', 'shared', 'trial.cjs'), `const p = require('path').join(process.env.TOOLKIT_JUDGED_DIR, 'frozen-' + process.env.TOOLKIT_FREEZE_OWNER + '-x', 'copies'); require('fs').mkdirSync(p, { recursive: true }); console.error('frozen'); console.log(p);\n`);
+  const h = await quiet(() => judgeInForTest(F, 'HEAD'));
+  assert.equal(process.env.TOOLKIT_JUDGED_ROOT, path.join(JD, `frozen-${process.pid}-x`, 'copies'), h.out);
+  delete process.env.TOOLKIT_JUDGED_ROOT; }
+
+// (finding 3) a frozen folder that cannot be removed (EACCES stands for EBUSY/EPERM): said, the land still lands and its lock is released
+const locked = path.join(tmp, 'judged', `frozen-${process.pid}-a-locked`);
+fs.mkdirSync(path.join(locked, 'sub'), { recursive: true }); fs.writeFileSync(path.join(locked, 'sub', 'f'), 'x'); fs.chmodSync(path.join(locked, 'sub'), 0o555);
 // (a) A lands while B has an uncommitted file: B's dirt decides nothing, and A's worktree and the main checkout follow
 const A = wt('a'), B = wt('b');
 edit(A, 'a.txt', 'a1\n');
@@ -56,6 +108,10 @@ let r = await quiet(() => land(A));
 assert.equal(r.code, 0, r.out);
 assert.equal(remoteHas('a.txt'), 'a1', 'A is on the remote main');
 assert.equal(runs(), 1, 'one full check');
+assert.ok(!fs.existsSync(path.join(tmp, 'judged', `frozen-${process.pid}-x`)), 'the root the land owned is removed once its step is done');
+assert.match(r.out, /a frozen folder could not be removed/, r.out);
+assert.ok(fs.existsSync(locked), 'the folder that could not go is left for the sweep');
+fs.chmodSync(path.join(locked, 'sub'), 0o755); fs.rmSync(locked, { recursive: true, force: true });
 assert.equal(git(A, 'rev-parse', 'HEAD'), git(remote, 'rev-parse', 'main'), "A's branch now is main");
 assert.equal(git(main, 'rev-parse', 'HEAD'), git(remote, 'rev-parse', 'main'), 'the main checkout was fast-forwarded');
 // its history line carries when it was queued and how long the deciding step held the lock (S0b's measure)
@@ -628,6 +684,15 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.notEqual(step('tools/none/test-none.mjs').status, 0);
   assert.equal(step('tools/toolkit-check/test-dependabot.mjs').status, 0);
   assert.equal(fs.readFileSync(rec, 'utf8'), 's_suite\ttools/none/test-none.mjs\n'); }
+
+// (z2) a step no branch touches, red again run alone: its re-run's own output is said, never dropped (PS2 review,
+// 2026-12-15: a red re-run printed nothing of why)
+{ const Z = wt('z2'); fs.writeFileSync(path.join(Z, 'z2.txt'), 'BAD STEP=s_suite:tools/far3/test-far3.mjs STEPRED=s_suite:tools/far3/test-far3.mjs\n'); git(Z, 'add', '.'); git(Z, 'commit', '-qm', 'z2');
+  r = await quiet(() => land(Z));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /tools\/far3\/test-far3\.mjs, run again alone, still red:\n +tools\/far3\/test-far3\.mjs FAIL/, r.out);
+  // (a freeze that crashed says its error, never node's version line)
+  assert.doesNotMatch(r.out, /not frozen \(Node\.js v/, r.out); }
 
 // (z) a red whose failed steps all pass run again alone is a flake: said, and landed past, never a red pinned on the
 // branch at that commit (2026-12-03: two branches red for good on steps their files never reach). Last: it lands BAD.

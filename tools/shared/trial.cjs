@@ -266,6 +266,14 @@ function judgedAt(dir) {
   if (!head && git(top, 'rev-parse', 'HEAD').stdout.trim() === tip.stdout.trim()) return null;
   return { top, sha: tip.stdout.trim(), def, head: head || 'a detached HEAD' };
 }
+/* A repo at its HEAD commit, as copy() takes one `committed`: { top, sha, def: null, head }; null where it has none. */
+function committedAt(dir) {
+  let at = path.resolve(dir); while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
+  if (!fs.statSync(at).isDirectory()) at = path.dirname(at);
+  const t = git(at, 'rev-parse', '--show-toplevel'), h = git(at, 'rev-parse', '--verify', '-q', 'HEAD^{commit}');
+  if (t.status !== 0 || h.status !== 0) return null;
+  return { top: real(t.stdout.trim()), sha: h.stdout.trim(), def: null, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD' };
+}
 /* A judged repo said in a line: which branch's tip was read, and which checkout was left alone. */
 const judgedNote = (j) => `judged at its default branch ${j.def} (${j.sha.slice(0, 8)}), not the checkout's ${j.head}`;
 /* A file as a land judges it (judgedAt): its bytes on disk, or its default branch's where the checkout is off it; null
@@ -285,7 +293,8 @@ function judgedRead(file) {
    gates): each repo as a land judges it (judgedAt), its default branch's tip taken out (git archive, nothing written to
    the repo) where its checkout is off that branch; a trial takes the working tree, whatever is checked out.
    { root, dest, judged, at }: root is the TOOLKIT_PROJECTS_ROOT to run under; judged, each repo taken at its default
-   branch ({ top, sha, def, head }); at(p), where a real path of the project lies in the copy. */
+   branch ({ top, sha, def, head }); at(p), where a real path of the project lies in the copy. `committed` (freeze): every repo
+   taken at a commit, its HEAD's where judgedAt does not move it, never its uncommitted edits; each in `judged` then. */
 /* A project's repos, each as the folder a copy lists it from: its folder, a home that is its own repo, a code repo
    routed elsewhere, every "repo" the routing block names (code.repo nested too); a project folder inside a larger repo
    gives that repo's files under its own folder only. { where, src, froms, routedIn }; throws where a path lies in no repo. */
@@ -320,7 +329,7 @@ function offDefault(label) {
 const homeOf = (p) => (typeof p === 'string' && /^~(?=$|\/)/.test(p) ? path.join(os.homedir(), p.slice(1)) : p);
 const ROUTING = /(```json snapshot-routing\s*\n)([\s\S]*?)(\n```)/;
 
-function copy(label, { into = null, judged = false } = {}) {
+function copy(label, { into = null, judged = false, committed = false } = {}) {
   const { where, src, froms } = reposOf(label);
   const root = into || path.join(TRIAL, standing().branch.replace(/[^\w.-]+/g, '-'));
   const dest = path.join(root, path.basename(src));
@@ -332,7 +341,7 @@ function copy(label, { into = null, judged = false } = {}) {
   const taken = [];
   for (const [top, to] of tops) {
     if (to !== dest && !inside(dest, to)) fs.rmSync(to, { recursive: true, force: true });
-    const j = judged && judgedAt(top);
+    const j = (judged && judgedAt(top)) || (committed && committedAt(top));
     if (j) {
       // (the folder's own tree at the default branch's tip: its files only, as ls-files lists them from it)
       const sub = path.relative(j.top, top).split(path.sep).join('/');
@@ -372,11 +381,216 @@ function copy(label, { into = null, judged = false } = {}) {
   return { root, dest, judged: taken, at };
 }
 
-module.exports = { refuseProjectWrite, projectWriteRefusal, refuseLabelWrite, labelRefusal, standing, newRun, copy, judgedAt, judgedNote, judgedRead, offDefault, real, underTemp, DEFAULT_ROOT };
+/* The reference copies a land judges, frozen (project-separation PS2): each label projects.cjs judgedHomes names, taken at
+   its commit (copy() `committed`: a repo off its default branch at that branch's tip, judgedAt, else its HEAD; never a
+   copy's uncommitted edits) into a fresh root of this freeze's own, never one reused: every step of one land reads it,
+   its base and head sides and main's re-run of a step alike. The root lies in a run folder under the frozen copies'
+   folder (judgedDir), `frozen-<owner pid>-…`, its owner the land or bin/check that reads it (TOOLKIT_FREEZE_OWNER, else
+   the parent): the owner removes it when done (release), and the next freeze's sweep removes any whose owner is gone. A
+   freeze that fails or runs past its budget (FREEZE_BUDGET_S) removes its own folder, its re-derive stopped with every
+   process it started (runGroup). Reusing a root across lands needed keys, a verify, generations, waits on another maker
+   and a failure memory, each a defect found in review (2026-12-15); a fresh freeze and its re-derive took 15 s.
+   The root is a git repo of one commit, so a gate's own copy of a project (copy()) reads it as any; what it holds is said
+   in `.git/toolkit-frozen.json` (metaOf), written last. Beside it, `<root>.roots`, the round-trip roots file a land's
+   steps read (TOOLKIT_ROUND_TRIP_ROOTS): the registered public roots alone, so neither the copies' own root nor the live
+   projects root is read again. A label whose layout does not read is taken as its folder alone, at its repo's commit:
+   its own red is its steps' to say. A copy with no commit, or one that cannot be taken at all, is left out and counted
+   (unfrozen), never a freeze that fails. Each copy's contracts are then re-derived under `base`'s derive (the land's
+   origin/main; else this tree's merge base with it), in the frozen root alone, by the base's own write.cjs
+   (check-specs.cjs rederiveAt), as a land's push leaves a live project's: a derive change landed is never red on the
+   copies at every land after. TOOLKIT_WORKTREE is set aside while a root is made: a project pointed at a live worktree
+   is never listed, copied or written from it. Its key (freezePlan) names what it froze, for check-cache.mjs's record.
+   { root, roots, key, commits: [{ label, sha }], unjudged: [label], unfrozen: [label], rederived } (unjudged: the
+   projects root's labels no copy holds). */
+const judgedDir = () => process.env.TOOLKIT_JUDGED_DIR || path.join(real(os.tmpdir()), 'toolkit-judged');
+const sha1 = (x) => require('crypto').createHash('sha1').update(x).digest('hex');
+const META = path.join('.git', 'toolkit-frozen.json');
+/* A freeze's whole budget, its re-derive included (TOOLKIT_FREEZE_BUDGET_S): bin/land
+   gives the freeze it runs this and a margin (land.mjs judgeIn), so its kill never lands while a re-derive runs. */
+const FREEZE_BUDGET_S = () => Number(process.env.TOOLKIT_FREEZE_BUDGET_S) || 1200;
+// (kept from the budget for what follows a re-derive: the root's one commit and its meta)
+const COMMIT_MS = 30000;
+/* A child run in a process group of its own and, once it ends or runs past `timeout`, that whole group SIGKILLed: a
+   child stopped alone left its own children rewriting contract.json in a root already returned (PS2 re-review).
+   spawnSync's result, with `over` where it ran past `timeout`. */
+function runGroup(file, args, opts) {
+  const r = spawnSync(file, args, { ...opts, detached: true, killSignal: 'SIGKILL' });
+  if (r.pid) try { process.kill(-r.pid, 'SIGKILL'); } catch { /* the group is gone */ }
+  return { ...r, over: !!(r.error && r.error.code === 'ETIMEDOUT') };
+}
+/* What a made root holds, or null where it is not made (yet). */
+function metaOf(root) { try { return JSON.parse(fs.readFileSync(path.join(root, META), 'utf8')); } catch { return null; } }
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+/* The frozen root's files, its one commit and its meta, made in `root` (freeze's); the meta returned. */
+function makeFrozen(root, plan, under, base, deadline) {
+  const P = require('../snapshot/projects.cjs'), unfrozen = [];
+  for (const { h } of plan.at) {
+    // (as the key names it: a repo off its default branch at that branch's tip, judgedAt, else its HEAD)
+    const no = under(h.root, () => { try { copy(h.name, { into: root, judged: true, committed: true }); return null; } catch (e) { return e; } });
+    if (!no) continue;
+    // (its layout does not read: its folder alone, at the commit the key names, for its steps to say why)
+    const c = judgedAt(path.dirname(h.home)) || committedAt(path.dirname(h.home));
+    const sub = c && path.relative(c.top, real(path.dirname(h.home))).split(path.sep).join('/');
+    const to = path.join(root, h.name), tar = `${to}.tar`;
+    fs.rmSync(to, { recursive: true, force: true });
+    fs.mkdirSync(to, { recursive: true });
+    const a = c && spawnSync('git', ['-C', c.top, 'archive', `--output=${tar}`, sub ? `${c.sha}:${sub}` : `${c.sha}^{tree}`], { stdio: 'ignore' });
+    const x = a && a.status === 0 && spawnSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' });
+    fs.rmSync(tar, { force: true });
+    // (one copy that cannot be taken at all is left out and counted, never a freeze that fails every land)
+    if (!x || x.status !== 0) { fs.rmSync(to, { recursive: true, force: true }); unfrozen.push(h.name); continue; }
+    // (its folder named in its own files, as a routing names it, pointed at the frozen one: never back at the copy)
+    const doc = path.join(to, path.relative(path.dirname(h.home), h.home), P.CONTEXT);
+    try { let md = fs.readFileSync(doc, 'utf8'); for (const d of [...new Set([real(path.dirname(h.home)), path.dirname(h.home)])].sort((a, b) => b.length - a.length)) md = md.split(d).join(to); fs.writeFileSync(doc, md); } catch { /* no document: its steps say so */ }
+  }
+  // (each copy's contracts as its base's derive makes them, as a land's push leaves a live project's: rederiveAt)
+  const stores = under(root, () => P.homes().map((h) => { const w = P.layout(null, h.name); return w && !w.error && w.paths && typeof w.paths.components === 'string' && fs.existsSync(w.paths.components) ? w.paths.components : null; }).filter(Boolean));
+  // (a child, as land.mjs runs check-specs: a require would make freeze an input of the derive, check-specs --inputs)
+  let rederived = { written: [] };
+  if (stores.length) {
+    const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root };
+    delete env.TOOLKIT_WORKTREE;
+    // (what is left of the budget, less the commit after: past it, the re-derive's whole group is stopped and no root is
+    // made, so none is returned half re-derived; check-specs is told the same end, so its write.cjs stops first)
+    const left = deadline - COMMIT_MS - Date.now();
+    if (left <= 0) throw new Error(`its contracts' re-derive had no time left of the freeze's ${FREEZE_BUDGET_S()} s budget`);
+    env.TOOLKIT_REDERIVE_DEADLINE = String(Date.now() + left - 5000);
+    // (its process group's id kept in the run folder while it runs, the shell that writes it becoming the child: a sweep
+    // leaves the folder while that group runs, and check-specs stops when the folder is gone)
+    const pgf = path.join(path.dirname(root), '.rederive-pgid');
+    env.TOOLKIT_REDERIVE_RUN = path.dirname(root);
+    const c = runGroup('/bin/sh', ['-c', 'printf \'{"pgid":%s}\' $$ > "$1"; shift; exec "$@"', 'sh', pgf, process.execPath, path.join(TOOLKIT, 'tools', 'snapshot', 'check-specs.cjs'), '--rederive-at', base, ...stores], { encoding: 'utf8', env, timeout: left, maxBuffer: 1 << 26 });
+    fs.rmSync(pgf, { force: true });
+    if (c.over) throw new Error(`its contracts' re-derive ran over the freeze's ${FREEZE_BUDGET_S()} s budget and was stopped, with every process it started`);
+    if (c.signal) throw new Error(`its contracts' re-derive was stopped (${c.signal})`);
+    try { rederived = JSON.parse(c.stdout); } catch { rederived = { why: (c.stderr || '').trim().split('\n').filter((l) => l.trim() && !/^\s/.test(l) && !/^(Node\.js v\d|\^|[{}])/.test(l)).pop() || `exit ${c.status}` }; }
+    // (check-specs stopped its own write.cjs at the end it was given: as over its budget)
+    if (rederived.over) throw new Error(`its contracts' re-derive ran over the freeze's ${FREEZE_BUDGET_S()} s budget and was stopped (${rederived.why})`);
+  }
+  const g = (...a) => { const r = spawnSync('git', ['-C', root, '-c', 'user.name=toolkit', '-c', 'user.email=toolkit@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { stdio: 'ignore' }); if (r.status !== 0) throw new Error(`the frozen root could not be made (git ${a[0]})`); };
+  g('init', '-q', '-b', 'main'); g('add', '-A', '-f'); g('commit', '-q', '--allow-empty', '-m', `frozen reference copies ${plan.key}`);
+  // (written last, whole: a root is made once this is there)
+  const meta = { key: plan.key, base, commits: plan.commits, uncommitted: plan.uncommitted, unjudged: plan.unjudged, unfrozen, rederived };
+  const tmp = `${path.join(root, META)}.${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(meta)); fs.renameSync(tmp, path.join(root, META));
+  return meta;
+}
+const defaultBase = () => (git(TOOLKIT, 'merge-base', 'HEAD', 'origin/main').stdout || '').trim() || (git(TOOLKIT, 'rev-parse', 'HEAD').stdout || '').trim();
+/* `f` with TOOLKIT_PROJECTS_ROOT at `r` and no TOOLKIT_WORKTREE, both put back after. */
+function under(r, f) {
+  const was = process.env.TOOLKIT_PROJECTS_ROOT, wt = process.env.TOOLKIT_WORKTREE;
+  process.env.TOOLKIT_PROJECTS_ROOT = r; delete process.env.TOOLKIT_WORKTREE;
+  try { return f(); } finally {
+    if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was;
+    if (wt !== undefined) process.env.TOOLKIT_WORKTREE = wt;
+  }
+}
+/* What a freeze over `base` would make, and its key, nothing written: { key, at, commits, uncommitted, unjudged }. */
+function freezePlan(base = defaultBase()) {
+  const P = require('../snapshot/projects.cjs');
+  return under(process.env.TOOLKIT_PROJECTS_ROOT || P.root(), () => {
+    const homes = P.judgedHomes(), held = new Set(homes.map((h) => h.name));
+    const unjudged = P.homes().map((h) => h.name).filter((n) => !held.has(n));
+    // (each label's repos at their commits: the root's name; a copy in no repo with a commit has none to freeze at: left
+    // out, counted)
+    const all = homes.map((h) => {
+      const dir = path.dirname(h.home);
+      const froms = under(h.root, () => { try { return reposOf(h.name).froms; } catch { return [dir]; } });
+      return { h, shas: froms.map((f) => { const j = judgedAt(f) || committedAt(f); return j ? j.sha : null; }) };
+    });
+    const at = all.filter((x) => x.shas.every(Boolean)), uncommitted = all.filter((x) => !x.shas.every(Boolean)).map((x) => x.h.name);
+    // (the copies left out are in it too: the root's account of what it judges is then its key's)
+    const key = sha1(JSON.stringify([base, at.map((x) => [x.h.name, x.h.root, x.shas]), uncommitted])).slice(0, 16);
+    return { key, at, commits: at.map((x) => ({ label: x.h.name, sha: x.shas[0] })), uncommitted, unjudged };
+  });
+}
+/* When `pid`'s process started, as ps says it ('' where it is gone or ps cannot say): a pid a later process reuses has another. */
+const startOf = (pid) => { try { return (spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).stdout || '').trim(); } catch { return ''; } };
+const readJSON = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+/* The run folders under judgedDir whose owner is gone removed: a freeze's (frozen-<pid>-…, its .owner file naming the
+   owner and when it started: a pid a live process reuses is not the owner; any older than two days goes whoever holds the
+   pid) and a judged run's (run-<pid>-…, judged-run.mjs: a step's ceiling SIGKILLs it before its exit handler). A folder
+   whose re-derive's process group (.rederive-pgid) still runs is left until it ends. A root the reusing freeze left (a
+   key, its .roots, .making and the rest, before 2026-12-15) goes once two days old. */
+function sweep(dir) {
+  let names = []; try { names = fs.readdirSync(dir); } catch { return; }
+  for (const e of names) {
+    const p = path.join(dir, e), m = /^(?:frozen|run)-(\d+)-/.exec(e), frozen = e.startsWith('frozen-');
+    try {
+      const g = frozen && readJSON(path.join(p, '.rederive-pgid'));
+      if (g && alive(-g.pgid)) continue;
+      const o = frozen && readJSON(path.join(p, '.owner')), began = o && o.start && m ? startOf(+m[1]) : '';
+      const old = Date.now() - fs.statSync(p).mtimeMs > 2 * 86400000;
+      if (m ? !alive(+m[1]) || (frozen && (old || (began && began !== o.start))) : old) fs.rmSync(p, { recursive: true, force: true });
+    } catch { /* gone */ }
+  }
+}
+/* Every run folder `owner` froze removed (a land's step and bin/check, once done with the root). */
+function release(owner) {
+  const dir = judgedDir();
+  let names = [], bad = null; try { names = fs.readdirSync(dir); } catch { return; }
+  // (each folder tried: one that cannot go, EBUSY or EPERM, never leaves the rest, and is thrown once they are done)
+  for (const e of names) if (e.startsWith(`frozen-${owner}-`)) try { fs.rmSync(path.join(dir, e), { recursive: true, force: true }); } catch (x) { bad ||= x; }
+  if (bad) throw bad;
+}
+function freeze(base = defaultBase(), owner = Number(process.env.TOOLKIT_FREEZE_OWNER) || process.pid) {
+  const P = require('../snapshot/projects.cjs');
+  const deadline = Date.now() + FREEZE_BUDGET_S() * 1000;
+  const plan = freezePlan(base);
+  const dir = judgedDir();
+  fs.mkdirSync(dir, { recursive: true });
+  sweep(dir);
+  const pub = P.registeredRoots().filter((r) => P.publicRoot(r));
+  const run = real(fs.mkdtempSync(path.join(dir, `frozen-${owner}-`))), root = path.join(run, 'copies');
+  fs.writeFileSync(path.join(run, '.owner'), JSON.stringify({ pid: owner, start: startOf(owner) }));
+  let meta;
+  // (one this freeze could not finish is its own to remove: nothing half made is left to read)
+  try {
+    fs.mkdirSync(root);
+    meta = makeFrozen(root, plan, under, base, deadline);
+    fs.writeFileSync(`${root}.roots`, pub.map((r) => `${r}\n`).join(''));
+  } catch (e) { fs.rmSync(run, { recursive: true, force: true }); throw e; }
+  // (the projects no copy holds as this run reads them)
+  return summaryOf(root, { ...meta, unjudged: plan.unjudged });
+}
+/* A made root's account, as freeze returns it. */
+function summaryOf(root, m) {
+  const unfrozen = [...(m.uncommitted || []), ...(m.unfrozen || [])], out = new Set(unfrozen);
+  return { root, roots: `${root}.roots`, key: m.key, commits: (m.commits || []).filter((c) => !out.has(c.label)), unjudged: m.unjudged || [], unfrozen, rederived: m.rederived || { written: [] } };
+}
+/* The frozen root said in a line, as a land says it: each copy's commit, never a label (a private one is never printed in
+   a land's line), and how many projects no copy holds. */
+const frozenLine = (f) => `reference copies judged at ${[...new Set(f.commits.map((c) => c.sha.slice(0, 8)))].join(', ') || 'none (none registered here)'}${f.unfrozen && f.unfrozen.length ? `; ${f.unfrozen.length} reference copy(ies) not frozen, no commit to take or none could be taken, not judged` : ''}${f.rederived && f.rederived.why ? `; their contracts not re-derived under the base (${f.rederived.why})` : f.rederived && f.rederived.written.length ? `; ${f.rederived.written.length} contract(s) re-derived under the base's derive` : ''}${f.unjudged.length ? `; ${f.unjudged.length} project(s) with no reference copy not judged, held by their own gates` : ''}`;
+/* Whether a frozen root judges every reference copy whole: null where it does, else why not (none frozen, some left
+   out, or their contracts not re-derived), for bin/check's step to say as a skip. */
+const frozenShort = (f) => [!f.commits.length && 'no reference copy is judged: none is registered here, or none could be frozen', f.unfrozen.length && `${f.unfrozen.length} reference copy(ies) not frozen, so not judged`, f.rederived.why && 'the copies\' contracts were not re-derived under the base, so they are judged as committed'].filter(Boolean).join('; ') || null;
+
+module.exports = { sweep, FREEZE_BUDGET_S, runGroup, release, refuseProjectWrite, projectWriteRefusal, refuseLabelWrite, labelRefusal, standing, newRun, copy, freeze, freezePlan, frozenLine, frozenShort, metaOf, summaryOf, judgedDir, committedAt, judgedAt, judgedNote, judgedRead, offDefault, real, inside, underTemp, DEFAULT_ROOT };
 
 if (require.main === module) {
   const [cmd, label] = process.argv.slice(2);
-  if (cmd !== 'copy' || !label) { console.error('usage: node tools/shared/trial.cjs copy <label>'); process.exit(2); }
+  // (freeze: the root a land judges in on stdout, its line on stderr: bin/check's per-project steps and gates read it)
+  if (cmd === 'freeze') {
+    try { const f = label ? freeze(label) : freeze(); console.error(frozenLine(f)); console.log(f.root); process.exit(0); } catch (e) { console.error(e.message); process.exit(2); }
+  }
+  // (release <owner pid>: every root that owner froze removed)
+  if (cmd === 'release' && /^\d+$/.test(label || '')) { release(+label); process.exit(0); }
+  // (judged <root>: what a made root judges, its line; exit 77 where it does not judge every copy whole, said why)
+  if (cmd === 'judged' && label) {
+    const m = metaOf(label);
+    if (!m) { console.error(`no frozen reference copies at ${label}: it was never made, or not finished`); process.exit(2); }
+    const f = summaryOf(label, m), why = frozenShort(f);
+    console.log(frozenLine(f)); if (why) console.log(`skip: ${why}`);
+    process.exit(why ? 77 : 0);
+  }
+  // (key [<base>]: the key of what a freeze over this tree would make, nothing made: check-cache.mjs keys a run by it)
+  // (under TOOLKIT_JUDGED_ROOT, the key that root was made for: a land froze the copies first)
+  if (cmd === 'key') {
+    const given = process.env.TOOLKIT_JUDGED_ROOT;
+    if (given) { const m = metaOf(given); if (!m) { console.error(`no frozen reference copies at ${given}`); process.exit(2); } console.log(m.key); process.exit(0); }
+    try { console.log((label ? freezePlan(label) : freezePlan()).key); process.exit(0); } catch (e) { console.error(e.message); process.exit(2); }
+  }
+  if (cmd !== 'copy' || !label) { console.error('usage: node tools/shared/trial.cjs copy <label> | freeze [<base>] | release <owner pid> | judged <root> | key [<base>]'); process.exit(2); }
   try {
     const { root, dest } = copy(label);
     console.log(`copied ${label}'s tracked files to ${dest}`);

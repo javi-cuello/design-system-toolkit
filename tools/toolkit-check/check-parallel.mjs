@@ -22,7 +22,7 @@
  * and every step before it ended, so the output reads as a serial run's. At the end <dir>/failed, <dir>/skipped and
  * <dir>/warned hold every step's names in list order; a step that exited non-zero and named nothing is named there, never lost.
  * A step that runs past a ceiling is killed, its whole process group (a headless Chrome child included), and named a
- * failure with the ceiling and the elapsed time; it is noted for bin/land's one re-run like any red step
+ * failure with the ceiling and the elapsed time and the last lines it held (<state>.held, check-lib.sh held); it is noted for bin/land's one re-run like any red step
  * (TOOLKIT_CHECK_RERUN_FILE). The ceiling is 30 min, the same for every step: the durations kept only order the start
  * (2026-12-05: a step hung 5 h 20 min at 0% CPU and held the measuring lock). TOOLKIT_CHECK_STEP_CEILING_MS overrides it.
  * Every live step's group pid is a file in <dir>/pids, so bin/check's EXIT trap kills what a crashed or signalled
@@ -125,7 +125,9 @@ export function schedule({ steps, workers, limits, state, runner, last = null, c
           const read = (f) => { try { return fs.readFileSync(st + f, 'utf8'); } catch { return ''; } };
           let failed = read('.failed');
           if (killed !== null) {
-            failed = `step ${s.i + 1} (${s.fields.join(' ')}) killed: past its ${fmt(ceilingMs)} ceiling, ran ${fmt(killed)}\n` + failed;
+            // (what it had said so far, held as it ran by check-lib.sh held: a kill never leaves its reason unprinted)
+            const said = read('.held').trimEnd().split('\n').filter(Boolean).slice(-40);
+            failed = `step ${s.i + 1} (${s.fields.join(' ')}) killed: past its ${fmt(ceilingMs)} ceiling, ran ${fmt(killed)}\n` + (said.length ? `  its last ${said.length} line(s) before the kill:\n${said.map((l) => `    ${l}`).join('\n')}\n` : '') + failed;
             const rf = process.env.TOOLKIT_CHECK_RERUN_FILE; // the step died before it could note itself
             if (rf) try { fs.appendFileSync(rf, s.fields.join('\t') + '\n'); } catch { /* the re-run is a courtesy */ }
           } else if (code !== 0 && !failed) failed = `step ${s.i + 1} (${s.fields.join(' ')}) ended with exit ${code} and no result\n`;

@@ -310,7 +310,20 @@ const underRoot = (root, f) => {
 /* One project judged: copied twice into the run's temp folder (trial.cjs copy), the base's counts from the cache or its own read,
    this change's read, and the falls. Its lines, kept to be said together: { lines, judged, failed, skipped } (skipped:
    it, or one of its components, could not be judged, so the gate is a skip at best). */
-async function judgeProject({ root, label, name, acc, excused, browserMoved, held = [], causes = new Map() }, { base, baseCode, headCode, baseTools, work, limit }) {
+async function judgeProject({ root, label, name, acc, excused, browserMoved, held = [], causes = new Map(), unread: layoutError }, { base, baseCode, headCode, baseTools, work, limit }) {
+  // (its layout does not read under this change: the project's own data where its base cannot read it either, whatever
+  // words each gives (a change that rewords projects.cjs's errors is no red on it), a skip that never refuses the land, the
+  // rest still judged; this change's where the base reads it, or where the base's read itself broke: its tooling, never
+  // the project's data, so no skip (PS2 re-review). As the offline Figma step judges a library it cannot draw.
+  // Report 37cce45b: one project's routing that did not parse refused every land that moved the browser read)
+  if (layoutError) {
+    const baseSaid = baseLayoutError(await baseTools(), root, label), at = baseSaid && baseSaid.error;
+    // (the label as a word alone, never inside one: a short label turned "routing" into nonsense)
+    const word = new RegExp(`(?<![\\w-])${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g');
+    const hide = (e) => e && e.split(root).join('<root>').replace(word, name);
+    if (at) return { lines: [`skip: ${name}: its own data, which its base cannot read either (${sentence(hide(layoutError))}${at === layoutError ? '' : `; the base: ${sentence(hide(at))}`}): not judged`], skipped: true };
+    return { lines: [`${name}: this change cannot read its layout (${sentence(hide(layoutError))}); ${baseSaid && baseSaid.broke ? hide(baseSaid.broke) : 'its base reads it'}`], failed: true };
+  }
   const lines = [], t = Date.now(), dir = path.join(work, sha(`${root}\0${label}`).slice(0, 12)), headRoot = path.join(dir, 'head'), baseRoot = path.join(dir, 'base');
   // (each copy as a land judges the project, trial.cjs judgedAt: a repo a session left off its default branch is taken at
   // that branch's tip, said once)
@@ -414,6 +427,13 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
   }
 }
 
+/* The base's own word on a project's layout under `root`: its projects.cjs (from the base's tools) asked in a node of its
+   own. { error } the error it gives (the project's data), { broke } a read that broke, said in its own words (its whole
+   stderr to sentence(), which takes the error line, never node's version footer), null where it reads the layout. */
+export function baseLayoutError(tools, root, label) {
+  const code = `const w = require(${JSON.stringify(path.join(tools, 'snapshot', 'projects.cjs'))}).layout(null, ${JSON.stringify(label)}); process.stdout.write(JSON.stringify(w && w.error ? String(w.error) : null));`;
+  try { const error = JSON.parse(execFileSync(process.execPath, ['-e', code], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root }, stdio: ['ignore', 'pipe', 'pipe'] })); return error ? { error } : null; } catch (e) { return { broke: `its base's layout read broke (${sentence(String(e.stderr || '').trim() || String(e.message))})` }; }
+}
 /* The entries `now` holds beyond `base` (a reading's rows, rows left to code and fields guessed, as the runner keeps them),
    each as many times as it is there beyond the base's: what a held-out reading moved by. */
 const entryKey = (e) => JSON.stringify([e.at, e.library ?? null, e.drawn ?? null, e.gap ?? null, e.assisted ?? null]);
@@ -512,7 +532,17 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       const heldHere = labels.flatMap((l) => { try { return readHeldOut(projects.layout(null, l).projectDir) || []; } catch { return []; } });
       for (const r of refused) say(maskHeld(`refused: ${r}`, heldHere));
       for (const label of labels) {
-        const acc = acceptedOf(projects.layout(null, label).projectDir);
+        // (a project whose layout does not read cannot be copied to read: judged by its base's code, never left to refuse
+        // every land on its own data, report 37cce45b)
+        const w = projects.layout(null, label);
+        // (its error said with the alias for the label and the root for its folder: a private label is never printed; a
+        // project that accepted browser readings alone is read only where the browser read's code moved, as below)
+        if (w.error) {
+          const a = acceptedOf(all.find((h) => h.name === label).home);
+          if (!browserMoved && a && !withoutBrowser(a)) continue;
+          tasks.push({ root, label, name: named(label), unread: String(w.error), browserMoved }); continue;
+        }
+        const acc = acceptedOf(w.projectDir);
         // (a project that accepted browser readings alone has no leg left to read: it is not judged, and nothing is said of it as skipped)
         const kept = browserMoved || !acc.legs.includes('browser') ? acc : withoutBrowser(acc);
         // (its held-out set, judged by mechanism; one that cannot be read holds none, as its Reading trailers are refused)

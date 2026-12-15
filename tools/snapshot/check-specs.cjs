@@ -233,20 +233,64 @@ function againstBase(dirs, base, { contracts = false, repo = TOOLKIT, main = 'or
   return Array.isArray(dirs) ? res : res[list[0]];
 }
 
-module.exports = { checkSpecs, againstBase, deriveInputs };
+/* Each store's contracts re-derived under `base`'s derive, by the base's own write.cjs (the one writer of a contract,
+   taken out with its tools, treeAt), into a land's frozen reference copies alone (shared/trial.cjs freeze), which no
+   land's push re-derives as it does a live project's (land.mjs rederive), held to the land's base the same way, so a
+   derive change landed is never red on them at every land after (PS2). `root`, the frozen root, must lie in the frozen
+   copies' folder (trial.cjs judgedDir) and hold every store: anything else is refused, nothing written (a store a
+   TOOLKIT_WORKTREE pointed at a live worktree among them). A spec the base cannot derive keeps its contract, for the
+   check to say. { written: ['<dir>/<folder>'] } or { why }. */
+function rederiveAt(dirs, base, { repo = TOOLKIT, root = process.env.TOOLKIT_PROJECTS_ROOT } = {}) {
+  const T = require('../shared/trial.cjs');
+  if (!root || !T.inside(T.judgedDir(), root) || T.real(root) === T.real(T.judgedDir())) return { why: `refused: ${root || 'no root'} is not a frozen root in ${T.judgedDir()}` };
+  const out = dirs.map((x) => path.resolve(x)).filter((d) => !T.inside(root, d));
+  if (out.length) return { why: `refused: ${out.join(', ')} lies outside the frozen root ${root}` };
+  const sha = shaOf(repo, base);
+  if (!sha) return { why: `${base} is no commit here` };
+  let tree; try { tree = treeAt(repo, sha); } catch (e) { return { why: `git archive refused it: ${String(e.stderr || e.message).trim().split('\n').pop()}` }; }
+  const write = path.join(tree, 'tools', 'component-contract', 'write.cjs');
+  if (!fs.existsSync(write)) return { why: `${base} has no component-contract/write.cjs` };
+  // (the write guard allowed this one repo alone, the frozen root, which no real project is: trial.cjs TOOLKIT_WRITE_REPO)
+  const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_WRITE_REPO: root };
+  delete env.TOOLKIT_WORKTREE; delete env.TOOLKIT_WRITE_PROJECT;
+  const written = [];
+  for (const dir of dirs.map((x) => path.resolve(x))) {
+    // (its run folder swept or removed while it ran, its owner gone: nothing is written into what is no longer there)
+    if (process.env.TOOLKIT_REDERIVE_RUN && !fs.existsSync(path.join(process.env.TOOLKIT_REDERIVE_RUN, '.owner'))) return { why: 'its frozen root was removed', over: true };
+    const folders = fs.readdirSync(dir).filter((f) => fs.existsSync(path.join(dir, f, 'figma.json'))).sort();
+    if (!folders.length) continue;
+    const text = (f) => { try { return fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8'); } catch { return null; } };
+    const before = Object.fromEntries(folders.map((f) => [f, text(f)]));
+    // (exit 1: a spec it cannot derive, named, its contract kept; anything else is no answer. Stopped, SIGKILL, by the end
+    // freeze gives (TOOLKIT_REDERIVE_DEADLINE), before freeze stops this run's whole group, its own children included: a
+    // write.cjs stopped alone was left rewriting contract.json in a root freeze returned (PS2 re-review). `over`: ran out of
+    // time, which freeze never keeps for its key)
+    const end = Number(process.env.TOOLKIT_REDERIVE_DEADLINE) || Date.now() + 600000, left = end - Date.now();
+    if (left <= 0) return { why: 'no time was left for its write.cjs', over: true };
+    const c = spawnSync(process.execPath, [write, dir], { encoding: 'utf8', env, timeout: left, killSignal: 'SIGKILL', maxBuffer: 1 << 26 });
+    if (c.error && c.error.code === 'ETIMEDOUT') return { why: `its write.cjs ran over ${Math.round(left / 1000)} s and was stopped`, over: true };
+    if (c.status !== 0 && c.status !== 1) return { why: c.error ? c.error.message : `its write.cjs exited ${c.status} (${(c.stderr || c.stdout || '').trim().split('\n').pop()})` };
+    for (const f of folders) if (text(f) !== before[f]) written.push(path.join(dir, f));
+  }
+  return { written };
+}
+
+module.exports = { checkSpecs, againstBase, deriveInputs, rederiveAt };
 
 if (require.main === module) {
   // --against <base>: the land's reading (againstBase), of one store or several; --json gives { [dir]: { specs,
   // rederive, bad } } for land.mjs, and --contracts asks only of the contracts, as its post-push re-derive does.
-  // --inputs: the files this tree's derive reads (deriveInputs).
+  // --inputs: the files this tree's derive reads (deriveInputs). --rederive-at <base> <dir>...: rederiveAt, its JSON
+  // (trial.cjs freeze runs it as a child, never a require: freeze is no input of the derive).
   const args = process.argv.slice(2);
   if (args[0] === '--inputs') { console.log(deriveInputs().join('\n')); process.exit(0); }
+  if (args[0] === '--rederive-at' && args[1] && args.length > 2) { console.log(JSON.stringify(rederiveAt(args.slice(2), args[1]))); process.exit(0); }
   const at = args.findIndex((a) => a.startsWith('--'));
   const dirs = at < 0 ? args : args.slice(0, at), rest = at < 0 ? [] : args.slice(at);
   const opt = (k) => { const i = rest.indexOf(k); return i < 0 ? null : rest[i + 1]; };
   const base = opt('--against');
   if (!dirs.length || (rest.includes('--against') && !base) || (dirs.length > 1 && !(base && rest.includes('--json')))) {
-    console.error('usage: check-specs.cjs <components dir> [--against <base rev> [--label <project>]]\n       check-specs.cjs <components dir>... --against <base rev> [--contracts] --json\n       check-specs.cjs --inputs');
+    console.error('usage: check-specs.cjs <components dir> [--against <base rev> [--label <project>]]\n       check-specs.cjs <components dir>... --against <base rev> [--contracts] --json\n       check-specs.cjs --inputs\n       check-specs.cjs --rederive-at <base rev> <components dir>...');
     process.exit(2);
   }
   if (rest.includes('--json')) {
