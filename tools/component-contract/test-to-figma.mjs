@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lendable, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds } from './to-figma.mjs';
+import { lendable, lentSince, hiddenVarKeys, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds } from './to-figma.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
@@ -5129,5 +5129,62 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('…a drawing that keeps no library ids: neither set, each said with its remedy, never found by name',
     !JSON.stringify((old.avatar || {}).props || {}).includes('Star') && (old.value || {}).characters !== '2 selected'
     && old.r.missing.some((m) => /^Avatar inside S \(its instance is placed from the drawing of _Switch in this file, which keeps no library layer ids: draw _Switch again\)/.test(m)), JSON.stringify([old.avatar, old.value, old.r.missing]));
+}
+// (2026-12-15 review) lend's `since`, each lent key's own library's publish: the snapshot's _meta.version is its first
+// library's alone, so a key of a second library published later was checked against the first's; none recorded is said
+{
+  const at = (d) => ({ at: `2026-12-${d}T00:00:00.000Z` }), ms = (d) => Date.parse(`2026-12-${d}T00:00:00.000Z`);
+  const want = [{ key: 'k-var' }, { key: 'k-st' }, { key: 'k-btn' }, { key: 'k-ic' }, { key: 'k-mode' }, { key: 'k-what' }];
+  const keys = { vars: { 'Space/1': 'k-var' }, styles: { Body: 'k-st' }, variants: { Button: { 'Size=md': 'k-btn' } }, icons: { star: 'k-ic' }, modes: { theme: [{ collection: 'Theme', key: 'k-mode' }] }, iconContainer: 'k-what' };
+  const tokenFile = { _meta: { version: at('01'), sources: {
+    FOUND: { file: 'Foundations', version: at('01'), owns: { collections: ['Space', 'Theme'], textStyles: ['Body'] } },
+    COMPS: { file: 'Components', version: at('10'), owns: { collections: [] } },
+    ICONS: { file: 'Icons', version: at('05'), owns: { icons: ['star'] } } } },
+    collections: { Space: { keys: { 'Space/1': 'k-var' } } }, textStyles: [{ name: 'Body', key: 'k-st' }] };
+  const index = { components: { button: { name: 'Button', file: 'COMPS' } } };
+  const r = lentSince(want, keys, tokenFile, index), got = Object.fromEntries(want.map(({ key }) => [key, r.since(key)]));
+  ok('lentSince: each key checked against its own library\'s publish (a variable and a mode by collection, a style by its list, a component by its index file, an icon by its owner)',
+    got['k-var'] === ms('01') && got['k-st'] === ms('01') && got['k-mode'] === ms('01') && got['k-btn'] === ms('10') && got['k-ic'] === ms('05'), JSON.stringify(got));
+  ok('…a key of no source the snapshot names against the newest publish, said', got['k-what'] === ms('10') && r.said.some((x) => /^1 lent id\(s\) of no source the snapshot names checked against its newest publish, 2026-12-10/.test(x)), JSON.stringify([got, r.said]));
+  const one = lentSince(want, keys, { _meta: { version: null, sources: { FOUND: { version: null } } } }, index);
+  ok('…no version recorded: none checked, said, never silently the old behaviour', one.since('k-var') === 0 && one.said.includes('library version unknown: lent ids not checked against a publish'), JSON.stringify(one.said));
+  const none = lentSince(want, keys, {}, index);
+  ok('…no _meta at all: the same', none.since('k-btn') === 0 && none.said.includes('library version unknown: lent ids not checked against a publish'), JSON.stringify(none.said));
+  const part = lentSince(want, keys, { ...tokenFile, _meta: { ...tokenFile._meta, sources: { ...tokenFile._meta.sources, COMPS: { file: 'Components', version: null, owns: {} } } } }, index);
+  ok('…one source of several unversioned: its keys said by its file, the rest checked', part.since('k-btn') === 0 && part.since('k-ic') === ms('05') && part.said.some((x) => /^library version unknown \(Components\): 1 lent id\(s\) not checked/.test(x)), JSON.stringify(part.said));
+  ok('…one source, versioned: its stamp for every key, nothing said', (() => { const x = lentSince(want, keys, { _meta: { version: at('03'), sources: { A: {} } } }); return x.since('k-what') === ms('03') && !x.said.length; })());
+}
+// (2026-12-15 review) the drawing's library-ids: two parts of one recorded id keep neither, said where an instance placed
+// from it looks one up, never the last silently; a map naming a layer the drawing no longer holds (one replaced, or a
+// nested instance swapped, after the map was written) is said with its remedy
+{
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const lib = { 'k-av': { name: 'Avatar', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: 'none' } } }, 'k-star': { name: 'Star' } };
+  const sw = { contract: 1, component: '_Switch', figma: { name: '_Switch', id: '5:1', key: 'k-sw' }, props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } },
+    avatar: { kind: 'instance', parent: 'root', order: 0, component: 'Avatar', key: 'k-av', with: {} }, value: { kind: 'text', parent: 'root', order: 1, name: 'Value', content: 'Value' } } };
+  const card = { contract: 1, component: 'Card', figma: { name: 'Card', id: '1:1' }, props: {}, variants: [], anatomy: { root: { kind: 'container', width: 200, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } },
+    s: { kind: 'instance', parent: 'root', order: 0, component: '_Switch', key: 'k-sw', with: {} },
+    's/value': { kind: 'text', parent: 's', order: 1, name: 'Value', content: '2 selected' } } };
+  const cardKeys = { variants: { _Switch: { _Switch: 'k-sw' } }, idsRecorded: true, records: { '': { root: { id: '1:1' }, s: { id: '1:2' }, 's/value': { id: 'I1:2;5:3' } } } };
+  const both = async (recs, after = () => {}) => {
+    const f = fakeFigma({ known: lib }), d = await runOffline(pluginCode(sw, { variants: { Avatar: { Avatar: 'k-av' } }, idsRecorded: true, records: { '': recs } }), f);
+    if (d.error) throw new Error(d.error);
+    const set = f.nodes.find((x) => x.type === 'COMPONENT' && x.name === '_Switch');
+    after(set, f);
+    const pg = f.figma.createPage(); pg.name = '_Switch'; pg.appendChild(set);
+    const r = await runOffline(pluginCode(card, cardKeys), f);
+    if (r.error) throw new Error(r.error);
+    return { set, r, value: Object.entries(r.shape).filter(([k]) => /^Card\/S\/Value$/.test(k)).map(([, x]) => x)[0] };
+  };
+  const twice = await both({ root: { id: '5:1' }, avatar: { id: '5:3' }, value: { id: '5:3' } });
+  ok('library-ids: two parts of one recorded id keep null, never the last', JSON.parse(twice.set.getSharedPluginData(DATA_NS, 'library-ids'))['5:3'] === null, twice.set.getSharedPluginData(DATA_NS, 'library-ids'));
+  ok('…and the text inside a placed instance looked up by it is not set, said as two, never the last silently',
+    (twice.value || {}).characters !== '2 selected' && twice.r.missing.some((m) => /^Value inside S \(two layers of the drawing of _Switch in this file answer to the recorded id I1:2;5:3: which one is not stated\)/.test(m)), JSON.stringify([twice.value, twice.r.missing]));
+  const swapped = await both({ root: { id: '5:1' }, avatar: { id: '5:2' }, value: { id: '5:3' } }, (set, f) => {
+    // (the drawing's Value replaced after its map was written, as a swap replaces a nested instance's layers: a new id)
+    const old = set.children.find((x) => x.name === 'Value'), t = f.figma.createText(); t.name = 'Value'; set.appendChild(t); old.remove();
+  });
+  ok('…a map naming a layer the drawing no longer holds: not found, said as changed since it was drawn, with its remedy',
+    (swapped.value || {}).characters !== '2 selected' && swapped.r.missing.some((m) => /^Value inside S \(the drawing of _Switch in this file no longer holds the layer its library ids name for I1:2;5:3, changed since it was drawn: draw _Switch again\)/.test(m)), JSON.stringify([swapped.value, swapped.r.missing]));
 }
 console.log(`${n}/${n} passed`);

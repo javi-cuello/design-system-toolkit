@@ -90,6 +90,18 @@ const read = (at) => JSON.parse(fs.readFileSync(at, 'utf8'));
   const none = await lend([{ key: 'B' }], { at, exec: f.exec, cloud: cloudOf({}).cloud, now: NOW, sleep: async () => {} });
   ok(none.lent.B.id === '1:2' && !none.said.length, '…no version given: every live id taken, as before', none); }
 
+// (2026-12-15 review) an id taken as lent before is checked against the snapshot's publish alone: said with its date, as a
+// library published after the snapshot is not seen. And `since` per key (to-figma lentSince), each its own library's
+// version: one lent between two libraries' publishes is lent again against the later one's alone
+{ const at = lentFile('F7'), P1 = NOW - 3 * DAY, P2 = NOW - DAY;
+  put('F7', { A: { id: '1:1', at: NOW - 1000, lentAt: NOW - 2 * DAY }, B: { id: '1:2', at: NOW - 1000, lentAt: NOW - 2 * DAY } });
+  const f = file({ '1:1': { key: 'A' }, '1:2': { key: 'B' }, '9:2': { key: 'B' } });
+  const c = cloudOf({ B: { id: '9:2' } });
+  const r = await lend([{ key: 'A' }, { key: 'B' }], { at, exec: f.exec, cloud: c.cloud, since: (k) => (k === 'A' ? P1 : P2), now: NOW, sleep: async () => {} });
+  ok(JSON.stringify(c.asked) === '[[{"key":"B"}]]' && r.lent.A.id === '1:1' && r.lent.B.id === '9:2', 'since per key: an id lent after its own library\'s version is taken, one lent before its own (another library\'s later) is lent again', { asked: c.asked, lent: r.lent });
+  ok(r.said.some((x) => x === `1 id(s) lent before taken, checked against the snapshot's publish of ${new Date(P1).toISOString()}; retake the snapshot to check a later one`)
+    && r.said.some((x) => x.startsWith(`1 id(s) lent before the library's version of ${new Date(P2).toISOString()} lent again`)), '…the one taken said with the publish it was checked against, and to retake for a later one', r.said); }
+
 // the cloud refusing: nothing lent, said, and the drawing imports them itself
 { const at = lentFile('F5'), f = file({});
   const r = await lend([{ key: 'A' }], { at, exec: f.exec, cloud: async () => { throw new Error('refused: no token\nmore'); }, now: NOW, sleep: async () => {} });

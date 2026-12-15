@@ -2304,7 +2304,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const idsOf = (m) => { try { const j = JSON.parse(m.getSharedPluginData(DATA_NS, 'library-ids') || 'null'); return j && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch (err) { return null; } };
   // (the recorded address below the instance, `a;b;c`, by its longest start the map holds: a layer inside a nested
   // instance of the drawing keeps that instance's own ids after it, a library component's carrying across files)
-  const throughDrawn = (map, rest) => { const segs = rest.split(';'); for (let k = segs.length; k > 0; k--) { const to = map[segs.slice(0, k).join(';')]; if (typeof to === 'string') return [to, ...segs.slice(k)].join(';'); } return null; };
+  // (false where two parts of the drawing answer to that start, the map keeping null: which one is not stated)
+  const throughDrawn = (map, rest) => { const segs = rest.split(';'); for (let k = segs.length; k > 0; k--) { const at = segs.slice(0, k).join(';'); if (at in map && map[at] === null) return false; const to = map[at]; if (typeof to === 'string') return [to, ...segs.slice(k)].join(';'); } return null; };
   const stampedOf = async (e) => {
     if (stamped.has(e.key)) return stamped.get(e.key);
     let hit = null;
@@ -2695,7 +2696,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!(e.rec && typeof e.rec.id === 'string') || !(he && he.rec && typeof he.rec.id === 'string')) return 'no layer id recorded for it or its instance';
       const H = nodes[h];
       if (H && drawnIds.has(H.id) && !drawnIds.get(H.id)) return `its instance is placed from the drawing of ${he.component} in this file, which keeps no library layer ids: draw ${he.component} again`;
-      if (H && drawnIds.has(H.id)) return `the drawing of ${he.component} in this file holds no layer of the recorded id ${e.rec.id}`;
+      if (H && drawnIds.has(H.id)) {
+        const there = throughDrawn(drawnIds.get(H.id), e.rec.id.replace(/^I/, '').slice(he.rec.id.replace(/^I/, '').length + 1));
+        if (there === false) return `two layers of the drawing of ${he.component} in this file answer to the recorded id ${e.rec.id}: which one is not stated`;
+        // (its map names a layer the drawing no longer holds: one replaced, or a nested instance swapped, since it was drawn)
+        if (there) return `the drawing of ${he.component} in this file no longer holds the layer its library ids name for ${e.rec.id}, changed since it was drawn: draw ${he.component} again`;
+        return `the drawing of ${he.component} in this file holds no layer of the recorded id ${e.rec.id}`;
+      }
       return `no layer of the recorded id ${e.rec.id} in the drawn instance`;
     };
     const live = (id) => {
@@ -3347,13 +3354,22 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (again) q[i] = [again, ...q[i].slice(1)]; else { gone(id); q.splice(i--, 1); }
     }
     // (the library's id of each part drawn, as its walk recorded it, beside this drawing's: an instance placed from this
-    // drawing finds a layer inside it by the library's id through this map, drawnIds)
-    if (K.idsRecorded && !P.screen) {
+    // drawing finds a layer inside it by the library's id through this map, drawnIds. Written once the set is done, after
+    // every swap, prop and link the drawing makes, each part found again (live): one props rebuilt is kept by the id it
+    // has then, one not found again left out. Two parts of one recorded id keep null, never the last: which one an
+    // instance placed from it means is not stated, and its lookup says so)
+    const libraryIds = !K.idsRecorded || P.screen ? null : () => {
       const map = {};
-      for (const id of ids) { const r = (variant.anatomy[id].rec || {}).id; if (typeof r === 'string' && nodes[id] && !lost.has(id) && !boxed.has(id)) map[r.replace(/^I/, '')] = String(nodes[id].id).replace(/^I/, ''); }
+      for (const id of ids) {
+        const r = (variant.anatomy[id].rec || {}).id;
+        if (typeof r !== 'string' || lost.has(id) || boxed.has(id)) continue;
+        const n = live(id), at = r.replace(/^I/, '');
+        if (!n || !alive(n)) continue;
+        map[at] = at in map ? null : String(n.id).replace(/^I/, '');
+      }
       if (Object.keys(map).length) nodes.root.setSharedPluginData(DATA_NS, 'library-ids', JSON.stringify(map));
-    }
-    comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place, order: variant.order });
+    };
+    comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place, order: variant.order, libraryIds });
   }
   doing.variant = 'the set'; doing.part = ''; step('text, effect and colour styles', true);
   await Promise.all([...toStyle.map(([n, st, t]) => tried(t, () => n.setTextStyleIdAsync(st.id))), ...toEffect.map(([n, st, t]) => tried(t, () => n.setEffectStyleIdAsync(st.id))), ...toFill.map(([n, st, t]) => tried(t, () => n.setFillStyleIdAsync(st.id)))]);
@@ -3674,6 +3690,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     for (const m of [...missing]) if (/^an image fill/.test(m)) missing.delete(m);
     if (put < P.screen.pictures.length) missing.add(`${P.screen.pictures.length - put} picture(s) with no place in the drawing`);
   }
+  for (const c of comps) if (c.libraryIds) c.libraryIds();
   if (screenTarget) {
     await screenInto(set, screenTarget); set.remove(); set = screenTarget;
   } else placed(set);
@@ -5220,6 +5237,39 @@ export function hiddenVarKeys(tokenFile, wanted) {
   for (const col of Object.values((tokenFile && tokenFile.collections) || {})) for (const n of col.hidden || []) { const k = (col.keys || {})[n]; if (k && want.has(k)) out.add(k); }
   return [...out];
 }
+/* When each key `want` lends was last published (ms), for lend's `since`, and what to say of it: { since: key → ms, said }.
+   The snapshot's _meta.version is its first library's alone; where it reads several, each key is checked against the
+   publish of the source it comes from (_meta.sources[file].version, which repin writes per file): a variable by its
+   collection, a style by its list, a component by the file its index entry names, an icon by the file that owns it. A key
+   of no source the snapshot names is checked against the newest of them. A version the snapshot does not record checks
+   nothing, said, never taken as no publish since. Tested by test-to-figma.mjs. */
+export function lentSince(want, keys = {}, tokenFile = {}, index = {}) {
+  const meta = (tokenFile && tokenFile._meta) || {}, sources = meta.sources && typeof meta.sources === 'object' ? meta.sources : {};
+  const stamp = (v) => Date.parse((v && v.at) || '') || 0, ids = Object.keys(sources), said = [], wanted = want.map((x) => x.key);
+  if (ids.length < 2) {
+    const t = stamp(meta.version) || (ids.length ? stamp(sources[ids[0]].version) : 0);
+    if (!t && wanted.length) said.push('library version unknown: lent ids not checked against a publish');
+    return { since: () => t, said };
+  }
+  const owner = (kind, name) => ids.find((s) => ((sources[s] && sources[s].owns && sources[s].owns[kind]) || []).includes(name)) || null;
+  const of = new Map(), put = (k, s) => { if (typeof k === 'string' && k && s && !of.has(k)) of.set(k, s); };
+  for (const [c, col] of Object.entries(tokenFile.collections || {})) { const s = owner('collections', c); for (const k of Object.values((col && col.keys) || {})) put(k, s); }
+  for (const kind of ['textStyles', 'paintStyles', 'effects']) for (const st of tokenFile[kind] || []) if (st) put(st.key, owner(kind, st.name));
+  for (const [list, kind] of [['styles', 'textStyles'], ['fillStyles', 'paintStyles'], ['effects', 'effects']]) for (const [n, k] of Object.entries(keys[list] || {})) put(k, owner(kind, n));
+  const fileOf = {}; for (const e of Object.values(index.components || {})) if (e && e.name && e.file && sources[e.file]) fileOf[e.name] = e.file;
+  const component = (n, k) => put(k, fileOf[n] || owner('icons', n));
+  for (const [n, k] of Object.entries(keys.icons || {})) component(n, k);
+  for (const [n, k] of Object.entries(keys.sets || {})) component(n, k);
+  for (const [n, vs] of Object.entries(keys.variants || {})) for (const k of Object.values(vs || {})) component(n, k);
+  for (const props of Object.values(keys.swapKeys || {})) for (const vals of Object.values(props || {})) for (const [n, k] of Object.entries(vals && typeof vals === 'object' ? vals : {})) component(n, k);
+  for (const m of Object.values(keys.modes || {}).flat()) if (m) put(m.key, owner('collections', m.collection));
+  const newest = Math.max(0, ...ids.map((s) => stamp(sources[s] && sources[s].version)));
+  const since = (k) => (of.has(k) ? stamp(sources[of.get(k)].version) : newest);
+  const unknown = wanted.filter((k) => !since(k)), unowned = wanted.filter((k) => !of.has(k) && since(k));
+  if (unknown.length) said.push(`library version unknown${(() => { const f = [...new Set(unknown.map((k) => of.get(k)).filter(Boolean).map((s) => sources[s].file || s))]; return f.length ? ` (${f.join(', ')})` : ''; })()}: ${unknown.length} lent id(s) not checked against a publish`);
+  if (unowned.length) said.push(`${unowned.length} lent id(s) of no source the snapshot names checked against its newest publish, ${new Date(newest).toISOString()}`);
+  return { since, said };
+}
 export function lendable(c, keys, hidden = new Set()) {
   const comps = new Set(), styles = new Set(), vars = new Set();
   const add = (set, k) => { if (typeof k === 'string' && k) set.add(k); };
@@ -5718,9 +5768,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const want = lendable(c, keys, new Set(Object.values(tokenFile.collections || {}).flatMap((col) => col.hidden || [])));
     // (a screen waits up to three minutes for the app's copy to hold what the cloud imported: drawn without them, its
     // text styles answered nothing and the props of the instances set in them were skipped, 2026-12-11)
-    // (an id lent before the library's last version, as its snapshot records it, is lent again: lend's `since`)
-    const since = Date.parse((((tokenFile._meta || {}).version) || {}).at || '') || 0;
-    const r = await L.lend(want, { at: L.lentFile(into), exec: (code, timeout) => exec(code, into, timeout), cloud: await cloudFor(into), since, ...(screenAt && { tries: 36 }) });
+    // (an id lent before its library's last version, as its snapshot records it per source, is lent again: lend's `since`)
+    const since = lentSince(want, keys, tokenFile, index);
+    const r = await L.lend(want, { at: L.lentFile(into), exec: (code, timeout) => exec(code, into, timeout), cloud: await cloudFor(into), since: since.since, ...(screenAt && { tries: 36 }) });
+    r.said.unshift(...since.said);
     // (a key the cloud imported that the desktop app's copy still does not hold is refused here: its import in the
     // drawing is the one that may never answer)
     // (a screen draws on: the few keys the app's copy has not caught up on are imported in the drawing itself, each

@@ -83,12 +83,15 @@ export async function cloudRunner(repo, fileKey, { libKey = null, into = fileKey
    copy's id no more once the library publishes (a fresh import gives the published one under a new id: Figma forum,
    "Is there any way to check if a instance is up to date"); a page header placed the Button the cloud had lent before the
    publish, its 36 against the library's 32, 2026-12-15. `lentAt` is when each id was lent; `at` when it was last found
-   alive. */
+   alive. `since` may be a function, key → ms, where the keys come from libraries published apart (to-figma lentSince).
+   The version is the snapshot's: a library published again after it is not seen, so an id lent between the two publishes
+   is still taken, and said so with the date it was checked against. */
 export async function lend(want, { at, exec, cloud, since = 0, now = Date.now(), tries = 6, wait = 5000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
-  const have = {}, said = [];
-  let older = 0;
-  for (const [k, x] of Object.entries(readJson(at))) if (x && typeof x.id === 'string' && now - (x.at || 0) < LENT_DAYS * DAY) { if ((x.lentAt || 0) < since && want.some((w) => w.key === k)) older++; else have[k] = x; }
-  if (older) said.push(`${older} id(s) lent before the library's version of ${new Date(since).toISOString()} lent again: the file's older copy is never drawn`);
+  const have = {}, said = [], sinceOf = typeof since === 'function' ? since : () => since, wanted = new Set(want.map((w) => w.key));
+  const dates = (ks) => [...new Set(ks.map(sinceOf))].sort((a, b) => a - b).map((t) => new Date(t).toISOString()).join(', ');
+  const older = [];
+  for (const [k, x] of Object.entries(readJson(at))) if (x && typeof x.id === 'string' && now - (x.at || 0) < LENT_DAYS * DAY) { if (wanted.has(k) && (x.lentAt || 0) < (sinceOf(k) || 0)) older.push(k); else have[k] = x; }
+  if (older.length) said.push(`${older.length} id(s) lent before the library's version of ${dates(older)} lent again: the file's older copy is never drawn`);
   const pairsOf = (ks, from) => ks.map((k) => { const { at: _, lentAt: __, ...x } = from[k]; return [k, x]; });
   const aliveOf = async (ks, from) => { try { const a = await exec(aliveCode(pairsOf(ks, from)), 60000); return Array.isArray(a) ? new Set(a) : null; } catch { return null; } };
   const earlier = want.map((x) => x.key).filter((k) => have[k]);
@@ -98,6 +101,9 @@ export async function lend(want, { at, exec, cloud, since = 0, now = Date.now(),
     if (!alive) said.push(`the file did not answer which of ${earlier.length} id(s) lent before it holds: kept, each checked by its key as it is taken`);
     else for (const k of earlier) if (alive.has(k)) have[k] = { ...have[k], at: now }; else delete have[k];
   }
+  // (one taken as lent before was checked against the snapshot's publish only: a later one is not seen until it is retaken)
+  const checked = want.map((x) => x.key).filter((k) => have[k] && sinceOf(k) > 0);
+  if (checked.length) said.push(`${checked.length} id(s) lent before taken, checked against the snapshot's publish of ${dates(checked)}; retake the snapshot to check a later one`);
   const ask = want.filter((x) => !have[x.key]);
   let fresh = {}, missing = [];
   if (ask.length) {
