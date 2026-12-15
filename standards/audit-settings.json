@@ -305,7 +305,7 @@
       "emphasisAxes": "the axes that sit between the size axis and the disabled axis, in order (figma-standard rule 1's Appearance → Feedback/…)",
       "imageVariant": "the variant a placed component takes where the code shows an image (`Axis=Option`); absent, a Content axis with one photo or image option is taken by its name and the drawing says it guessed (tools/component-contract/to-figma.mjs; project)",
       "textEntry": "a text entry's two text props, by Figma prop name: `{ placeholder, value }`; absent, no text entry: its texts are drawn as texts, never taken by their names, and where props named Placeholder and Value exist the drawing's gap list names this setting (to-code entryOf, to-markup unsaidOf)",
-      "checkedAxis": "the boolean that is a component's checked state, by Figma prop name; absent, none: drawn as an attribute, never taken by its name, and where a boolean named Selected or Checked exists the drawing's gap list names this setting (to-code controlsOf, to-markup unsaidOf)"
+      "checkedAxis": "the boolean that is a component's checked state, by Figma prop name: one name for the whole library (`\"Selected\"`), or by component name (`{ \"Checkbox\": \"Selected\", \"Tabs item\": null }`, null for none, a component left out unsaid); absent, none: drawn as an attribute, never taken by its name, and where a boolean named Selected or Checked exists the drawing's gap list names this setting (to-code controlsOf, to-markup unsaidOf)"
     },
     "pages": {
       "statusMarker": "leading page and component marker of work in progress, stripped from generated text (figma-standard rule 13)",

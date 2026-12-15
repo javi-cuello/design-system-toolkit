@@ -900,7 +900,7 @@ export function unsaidSettings(c) {
   const t = settingsOfContract(c), out = [];
   if (!(t.elements && Object.prototype.hasOwnProperty.call(t.elements, c.component)) && buttonByName(c)) out.push({ at: 'root', kind: 'element', why: 'its element: its name reads as a button, which says no element; drawn as a box until audit-settings components.elements says which' });
   const fig = (k) => c.props[k].figma || k;
-  if (!t.checkedAxis) { const k = namedLike(c, /^(selected|checked)$/i, (p) => p.type === 'boolean'); if (k) out.push({ at: `props.${k}`, kind: 'checked-axis', why: `${fig(k)}: whether it is the checked state (:checked, the control's own) audit-settings variants.checkedAxis says; drawn as an attribute until it does` }); }
+  if (checkedAxisOf(c) === undefined) { const k = namedLike(c, /^(selected|checked)$/i, (p) => p.type === 'boolean'); if (k) out.push({ at: `props.${k}`, kind: 'checked-axis', why: `${fig(k)}: whether it is the checked state (:checked, the control's own) audit-settings variants.checkedAxis says (for the library, or by component name, null for none); drawn as an attribute until it does` }); }
   const filled = (p) => (p.sets || []).length > 0;
   if (!(t.textEntry && (t.textEntry.placeholder || t.textEntry.value))) { const ph = namedLike(c, /^placeholder$/i, filled), val = namedLike(c, /^value$/i, filled); if (ph && val) out.push({ at: `props.${ph}`, kind: 'text-entry', why: `${fig(ph)} and ${fig(val)}: whether they are a text entry's placeholder and value (an <input>) audit-settings variants.textEntry says; drawn as texts until it does` }); }
   return out;
@@ -921,9 +921,16 @@ const through = (n, x, placed = [], main = null) => { const el = n.element && co
 
 /* The controls a component's state is its: the instances whose props its Selected (or Checked) layers set, and a
    field's Value text. */
-/* The boolean a component's checked state is (audit-settings variants.checkedAxis; unsaid, Selected or Checked): its key,
-   or null. */
-const checkedKey = (c) => conventionProp(c, settingsOfContract(c).checkedAxis, /^(selected|checked)$/i, 'variants.checkedAxis', (p) => p.type === 'boolean');
+/* The checked state's Figma prop name a component's library states (audit-settings variants.checkedAxis): one name for
+   the library, or by component name `{ "Checkbox": "Selected", "Tabs item": null }` (null, none); undefined where
+   nothing states it, the gap unsaidSettings names. */
+export function checkedAxisOf(c) {
+  const a = settingsOfContract(c).checkedAxis;
+  if (a && typeof a === 'object') return Object.prototype.hasOwnProperty.call(a, c.component) ? a[c.component] : undefined;
+  return a || undefined;
+}
+/* The boolean a component's checked state is (audit-settings variants.checkedAxis; unsaid, none): its key, or null. */
+const checkedKey = (c) => conventionProp(c, checkedAxisOf(c), /^(selected|checked)$/i, 'variants.checkedAxis', (p) => p.type === 'boolean');
 const CONTROLS = new WeakMap();
 function controlsOf(c) {
   const t = settingsOfContract(c);

@@ -145,6 +145,15 @@ ok('a name reads as a button in any spelling, and a radio, a group or a bar of b
       && unsaidSettings(house.sel).map((u) => u.kind).join() === 'element,checked-axis' && /components\.elements/.test(unsaidSettings(house.sel)[0].why) && /variants\.checkedAxis/.test(unsaidSettings(house.sel)[1].why)
       && unsaidSettings(house.entry).map((u) => `${u.kind} ${u.at}`).join() === 'text-entry props.placeholder' && /variants\.textEntry/.test(unsaidSettings(house.entry)[0].why)
       && !unsaidSettings(house.g).length && !said.some((x) => /guess/.test(x)), JSON.stringify([unsaidSettings(house.sel), unsaidSettings(house.entry), said]));
+    // the checked state by component name: a library whose Selected is :checked on one component and aria-selected on
+    // another states each, null for none; a component the map leaves out stays unsaid
+    const sel = (component) => ({ component, props: { selected: { type: 'boolean', default: false, figma: 'Selected' } }, anatomy: { root: { kind: 'container' } }, variants: [] });
+    const byName = { ...HOUSE, checkedAxis: { Radio: 'Selected', 'Tabs item': null } };
+    const per = { r: { ...sel('Radio'), folder: 'r' }, t: { ...sel('Tabs item'), folder: 't' }, o: { ...sel('Chip'), folder: 'o' } };
+    record(per, () => byName);
+    ok('variants.checkedAxis by component name: each one stated is read (null, none, said), one left out is unsaid',
+      /:checked/.test(condition(per.r, n, 'selected', true, byName)) && !/:checked/.test(condition(per.t, n, 'selected', true, byName)) && !/:checked/.test(condition(per.o, n, 'selected', true, byName))
+      && !unsaidSettings(per.r).length && !unsaidSettings(per.t).length && unsaidSettings(per.o).map((u) => u.kind).join() === 'checked-axis', JSON.stringify(Object.values(per).map(unsaidSettings)));
     // a placed component is read under its own library's settings, not its holder's
     const main = { ...tick('Big button'), folder: 'main' }, holder = { component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, go: { kind: 'instance', component: 'Big button', parent: 'root' } }, variants: [], folder: 'holder' };
     record({ main, holder }, (f) => (f === 'main' ? { ...HOUSE, elements: { 'Big button': 'button' } } : own));
