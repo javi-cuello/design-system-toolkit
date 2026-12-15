@@ -2065,7 +2065,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const off = (want, live) => !(want === 0 && live === 0) && apart(px(want), live);
   // a resize on one axis that keeps the other's sizing: Figma fixes an auto layout's axis a resize changes (figma-fact
   // resize-pins-fixed-sizing), so the other's is said again where it moved
-  const resizeKeeping = (n, k, at) => { const other = k === 'width' ? 'layoutSizingVertical' : 'layoutSizingHorizontal', was = other in n ? n[other] : null; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); if (was && n[other] !== was) { try { n[other] = was; } catch { /* refused: kept as sized */ } } };
+  // a layer's sizing, written only where Figma takes it: "Applicable only on auto-layout frames, their children, and text
+  // nodes … Setting these values when they don't apply will throw an error" (developers.figma.com, layoutSizingHorizontal),
+  // a fill only under an auto layout and a hug only on one or a text; elsewhere the layer is left fixed and said, never
+  // thrown (report e8c8e429). True where it holds what was asked
+  const sizeAs = (n, axis, want, label = n.name) => {
+    if (!want || !(axis in n) || n[axis] === want) return true;
+    const flowing = (x) => !!x && 'layoutMode' in x && x.layoutMode !== 'NONE', own = flowing(n) || n.type === 'TEXT', under = flowing(n.parent);
+    const why = !own && !under ? 'it is neither an auto layout, nor in one, nor a text' : want === 'FILL' && !under ? 'its parent has no auto layout' : want === 'HUG' && !own ? 'it has no auto layout of its own' : null;
+    if (!why) { n[axis] = want; return true; }
+    missing.add(`${label}'s ${axis === 'layoutSizingHorizontal' ? 'width' : 'height'} set ${want.toLowerCase()} (${why}: Figma refuses any sizing there; drawn at its size)`);
+    return false;
+  };
+  const resizeKeeping = (n, k, at) => { const other = k === 'width' ? 'layoutSizingVertical' : 'layoutSizingHorizontal', was = other in n ? n[other] : null; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); if (was && n[other] !== was) sizeAs(n, other, was); };
   // (an opacity variable holds a percent, 50, where a layer's opacity is 0 to 1: a token's value drawn unbound is scaled;
   // a raw number in the contract is already 0 to 1)
   // (a number written where a variable is bound unbinds it first: the number is the value, not the variable's)
@@ -2565,7 +2577,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // a text's font is loaded only where something about it changes: a library's text is a slow load where one fails
     if (n.type === 'TEXT' && (sizes.length || resize) && n.fontName === figma.mixed) return;
     if (n.type === 'TEXT' && (sizes.length || resize) && !(await loadFont(n.fontName))) { missing.add(`${e.name || n.name}'s sizing (its font did not load: not set)`); return; }
-    for (const [axis, want] of sizes) n[axis] = want;
+    for (const [axis, want] of sizes) sizeAs(n, axis, want, e.name || n.name);
     if (resize) n.textAutoResize = e.autoResize.toUpperCase();
     // a length the design gives the layer there that its component's differs from (a focus ring 24 across, its
     // component's 16): resized, as a size override is; a text's box is its words', a line's its path's, a turned
@@ -2594,7 +2606,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           // the drawing hides are hidden, heldInside)
           // (one sized here is set fixed too: a resize to the size the layer has may leave its hug, figma-fact:resize-pins-fixed-sizing)
           const want = (k === 'width' ? w : h) != null ? 'FIXED' : said && fits(said) ? said : was[axis];
-          if (want && n[axis] !== want) n[axis] = want;
+          sizeAs(n, axis, want, e.name || n.name);
         }
       }
     }
@@ -3127,16 +3139,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       }
       for (const [k, axis] of sizingAxes(e, P.turned.includes(id))) {
         const sz = e[k];
-        if (sz === 'fill') { if (id !== 'root' && flows(nodes[e.parent]) && !e.absolute && e.position !== 'absolute') n[axis] = SIZE.fill; else if (n.type === 'LINE' || n.type === 'VECTOR') missing.add(`${e.name || id}'s ${k} (it fills where no auto layout gives it room: left at its placeholder)`); }
-        else if (sz === 'hug') { if (flows(n) || n.type === 'TEXT') n[axis] = SIZE.hug; }
+        if (sz === 'fill') { if (id !== 'root' && flows(nodes[e.parent]) && !e.absolute && e.position !== 'absolute') sizeAs(n, axis, SIZE.fill, e.name || id); else if (n.type === 'LINE' || n.type === 'VECTOR') missing.add(`${e.name || id}'s ${k} (it fills where no auto layout gives it room: left at its placeholder)`); }
+        else if (sz === 'hug') { if (flows(n) || n.type === 'TEXT') sizeAs(n, axis, SIZE.hug, e.name || id); }
         // a number in an auto layout, which would hug what it holds: fixed at that size
         // (one Figma hugs at that size, holding only layers placed out of its flow (derive's hugHeld), a token's value
         // too, unbound: fixed until its layers are placed, then hugging, toHold)
         else if ((e.hugHeld || []).includes(k) && flows(n) && (typeof sz === 'number' || typeof (K.values || {})[sz] === 'number')) {
           const at = typeof sz === 'number' ? px(sz) : K.values[sz];
-          n[axis] = 'FIXED'; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); toHold.push([n, k, at, axis]);
+          sizeAs(n, axis, 'FIXED', e.name || id); n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); toHold.push([n, k, at, axis]);
         }
-        else if (typeof sz === 'number' && flows(n)) { n[axis] = 'FIXED'; n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height); }
+        else if (typeof sz === 'number' && flows(n)) { sizeAs(n, axis, 'FIXED', e.name || id); n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height); }
         // an instance at another size than its component's (a 16 icon drawn at 12): resized, its layers following
         else if (typeof sz === 'number' && n.type === 'INSTANCE' && off(sz, n[k])) resizeKeeping(n, k, px(sz));
         else if (typeof sz === 'string') { const v = await V(sz); const raw = (K.values || {})[sz]; if (v) { try { n.setBoundVariable(k, v); } catch (err) { missing.add(refusedBinding(n, k, sz, v, err)); } } else if (typeof raw === 'number') { n.resize(k === 'width' ? raw : n.width, k === 'height' ? raw : n.height); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); } }
@@ -3275,7 +3287,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (up.type !== 'FRAME') continue;
       if (up.layoutMode && up.layoutMode !== 'NONE') for (const k of ['width', 'height']) {
         const axis = k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical';
-        if (up[axis] === SIZE.hug) { up[axis] = 'FIXED'; heldInside.push([id, k, up[k]]); }
+        if (up[axis] === SIZE.hug && sizeAs(up, axis, 'FIXED', e.name || id)) heldInside.push([id, k, up[k]]);
       }
       for (const c of up.children) c.visible = false;
     }
@@ -3294,7 +3306,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!n.layoutMode || n.layoutMode === 'NONE') { missing.add(`${e.name || id}'s ${k} hugging (no auto layout of its own: Figma hugs none there; drawn fixed)`); continue; }
       if ((n.children || []).some((x) => x.visible !== false && x.layoutPositioning !== 'ABSOLUTE')) { missing.add(`${e.name || id}'s ${k} hugging (a layer in its flow still shows, which it would take: drawn fixed)`); continue; }
       if (apart(n[k], at)) resizeKeeping(n, k, at);
-      n[axis] = SIZE.hug;
+      sizeAs(n, axis, SIZE.hug, e.name || id);
     }
     // placed out of the flow with no point given (a focus ring round its box, read from code): centred on its parent,
     // above the rest; one whose point the walk did not record (placeUnrecorded) out of the flow, not placed
@@ -3341,7 +3353,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   const at_ = (n, e) => { const [x, y] = placeOf(n, e); n.x = x; n.y = y; };
   // (sized again first: a frame fixed holds it, but nothing else may have moved it since)
-  for (const [n, k, at, axis] of toHold) { if (apart(n[k], at)) resizeKeeping(n, k, at); n[axis] = SIZE.hug; }
+  for (const [n, k, at, axis] of toHold) { if (apart(n[k], at)) resizeKeeping(n, k, at); sizeAs(n, axis, SIZE.hug); }
   for (const [n, e] of toPlace) {
     if (e.absolute) {
       // its size: stretched, its parent's less both offsets; else its own
@@ -3356,7 +3368,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase();
         // (and an auto layout's axis that hugs, and is not stretched, hugs again: a resize fixes both, so a popover stretched across its tag kept
         // the 0.01 its empty content hugged to, fixed, where the library's hugs (carbon's Tag operational, 2026-12-08))
-        if (n.layoutMode && n.layoutMode !== 'NONE') for (const [k, axis] of [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']]) if (e[k] === 'hug' && !(k === 'width' ? c.horizontal === 'stretch' && at.end != null : c.vertical === 'stretch' && at.bottom != null)) { try { n[axis] = SIZE.hug; } catch { /* Figma refuses: kept as sized */ } }
+        if (n.layoutMode && n.layoutMode !== 'NONE') for (const [k, axis] of [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']]) if (e[k] === 'hug' && !(k === 'width' ? c.horizontal === 'stretch' && at.end != null : c.vertical === 'stretch' && at.bottom != null)) sizeAs(n, axis, SIZE.hug, e.name || n.name);
       }
       // a line unturned that stretches along its length: its path that long (a divider across its box, drawn 1 px long
       // and read back 159 px short of its end)
@@ -3398,10 +3410,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const room = root[k] === 'fill' && (root.canvas || {})[k];
     if (!room) continue;
     const other = k === 'width' ? 'layoutSizingVertical' : 'layoutSizingHorizontal', was = n.layoutMode && n.layoutMode !== 'NONE' ? n[other] : null;
-    if (was) n[axis] = 'FIXED';
+    if (was) sizeAs(n, axis, 'FIXED');
     n.resize(k === 'width' ? room : n.width, k === 'height' ? room : n.height);
     // a resize fixes both axes: the other goes back to what it was (a hug stays a hug)
-    if (was) n[other] = was;
+    if (was) sizeAs(n, other, was);
   } };
   if (single) fitRoom(set, comps[0].anatomy.root);
   step('placing the variants', true);

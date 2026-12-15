@@ -4595,6 +4595,20 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const exposed = await draw(row({ exposed: true }, {}, { figma: { id: '1:1' } })), plain = await draw(row({}, {}, { figma: { id: '1:1' } }));
   ok('an instance a walk records as exposed is exposed, and one it does not is left unexposed', exposed.at('Btn').isExposedInstance === true && plain.at('Btn').isExposedInstance === undefined);
 }
+{ // report e8c8e429: Figma takes layoutSizing* only on an auto layout frame, its child or a text, and throws elsewhere (the
+  // stand-in refuses as Figma does); a frame inside a placed instance, under a frame with no auto layout and with none of
+  // its own, given a number, is drawn and said, never thrown. Its main's layer reads HUG, the read the live drawing met
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const lib = { 'k-btn': { name: 'Btn', layers: [{ type: 'FRAME', name: 'box', layers: [{ type: 'FRAME', name: 'inner', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }] }] } };
+  const c = { contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Btn', key: 'k-btn' },
+    box: { kind: 'container', parent: 'btn', name: 'box' }, inner: { kind: 'container', parent: 'box', name: 'inner', width: 50 } } };
+  const r = await runOffline(pluginCode(c, { variants: { Btn: { Btn: 'k-btn' } } }), fakeFigma({ known: lib }));
+  const inner = r.shape && Object.entries(r.shape).find(([k]) => k.endsWith('/inner'));
+  ok('a layer Figma takes no sizing on (no auto layout of its own or round it), given a width, is drawn at that width, its sizing said, never thrown',
+    !r.error && inner && inner[1].width === 50 && (r.missing || []).includes("inner's width set fixed (it is neither an auto layout, nor in one, nor a text: Figma refuses any sizing there; drawn at its size)"), JSON.stringify([r.error, r.missing]));
+  const runtime = toFigmaSource().slice(toFigmaSource().indexOf('const RUNTIME'), toFigmaSource().indexOf('export function variantKeys'));
+  ok('…every layoutSizing write in the drawing goes through the one setter, sizeAs', (runtime.match(/\.layoutSizing(Horizontal|Vertical) = |\[(axis|other)\] = /g) || []).length === 1 && runtime.includes('if (!why) { n[axis] = want; return true; }'));
+}
 { // an instance's border stated none, against a walk that records none: the same; a border the walk lacks is still a row
   const inst = (border) => ({ contract: 1, component: 'Ring', props: {}, variants: [], anatomy: { root: { kind: 'container' }, r: { kind: 'instance', parent: 'root', component: 'Ring', key: 'k', order: 0, ...(border !== undefined && { border }) } } });
   // covers to-figma: instance-cleared
