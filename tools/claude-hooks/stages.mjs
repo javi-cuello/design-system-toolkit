@@ -197,6 +197,26 @@ export function orderWarning(text) {
   return `no ${ORDER_COLUMNS.join(', ')} columns: order not checked (§D 28)`;
 }
 
+/* A stage row in the head (above # Log or # Archive) named with another prefix (P1, M2), or numbered below the row
+   before it across the stage table and the Backlog: one gap each (§D 28). */
+export function numberingGaps(text) {
+  const head = String(text || '').split(/^# (?:Log|Archive)\b/m)[0], gaps = [];
+  let last = null, inStages = false;
+  for (const line of head.split('\n')) {
+    if (!line.trim().startsWith('|')) { inStages = false; continue; }
+    const first = (cellsOf(line)[0] || '').replace(/[`*_]/g, '').trim();
+    if (/^stage$/i.test(first)) { inStages = true; continue; }
+    if (!inStages) continue;
+    const other = first.match(/^([A-RT-Z])(\d+)[a-z]?\b/);
+    if (other) { gaps.push(`stage "${first.split(/\s/)[0]}": every stage is S<n>, one prefix for the whole plan (§D 28)`); continue; }
+    const m = first.match(new RegExp(`^(${ID})\\b`));
+    if (!m) continue;
+    const n = Number(m[1].match(/\d+/)[0]);
+    if (last && n < last.n) gaps.push(`${m[1]} comes after ${last.id}: number the stages in the order they run, the Backlog after the table (§D 28)`);
+    last = { id: m[1], n };
+  }
+  return gaps;
+}
 /* What a staged plan lacks before full-size work: one "Current stage:" line; a "Stage: Sx" line under the Goal naming
    it, or a dated "Deviation (YYYY-MM-DD): <why>" there for a piece of another stage; and a logged exit 0 for every stage
    the plan has passed (each row before the current one) or calls done (its Today cell), unless a line waives that
@@ -236,6 +256,10 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
   const ahead = at < 0 ? [] : order.shaped ? order.stages.filter((s) => !s.done && s.id !== now).map((s) => s.row) : rows.slice(at + 1);
   const unexited = ahead.filter((r) => !exitCommand(r)).map((r) => r.id);
   if (unexited.length) gaps.push(`an exit command (\`backticked\` in its Exit cell) for ${unexited.join(', ')}, or move each to a Backlog list: a stage ahead without one is backlog, not a stage (§D 28)`);
+  // one numbering, read in the order the stages run (§D 28, the person 2026-12-15: "you have a mix of ps and s thats
+  // unclear", "numbers 1 and then 0? … make it readable"): every stage row in the head's tables is S<n>, and n never
+  // goes down from one row to the next, the stage table and the Backlog read as one list
+  gaps.push(...numberingGaps(text));
   // the head, what every gate and reader reads, stays short: history goes below a top-level heading (# Archive, # Log)
   const head = headLines(text);
   if (head > HEAD_LINES) gaps.push(`a head of at most ${HEAD_LINES} lines (it has ${head}): move history, closed pieces and parked detail below a top-level "# Log" heading (§D 28)`);

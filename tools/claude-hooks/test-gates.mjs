@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
-import { stageOrder, orderWarning, reportState, exitCommand } from './stages.mjs';
+import { stageOrder, orderWarning, reportState, exitCommand, numberingGaps } from './stages.mjs';
 import { fold } from './reports.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
@@ -274,6 +274,13 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   fs.writeFileSync(planPath(s.id), STAGED('x\nStage: S0'));
   assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'an old plan without the columns is not refused');
   assert.match(orderWarning(fs.readFileSync(planPath(s.id), 'utf8')), /no Needs, Unblocks, Impact, Size columns: order not checked/, 'an old plan warns');
+  // one numbering in run order (§D 28, the person 2026-12-15): another prefix, or a number going down, is refused
+  assert.deepEqual(numberingGaps('| Stage | G |\n|---|---|\n| S0 a | x |\n| S1 b | x |\n\n## Backlog\n| Stage | G |\n|---|---|\n| S2 c | x |\n# Log\n| Stage | G |\n| S0 old | x |\n'), [], 'S0, S1, then the Backlog\'s S2 passes, and the Log is not read');
+  assert.match(numberingGaps('| Stage | G |\n|---|---|\n| S0 a | x |\n| P1 b | x |\n').join(), /stage "P1": every stage is S<n>/, 'a stage with another prefix is refused');
+  assert.match(numberingGaps('| Stage | G |\n|---|---|\n| S2 a | x |\n\n## Backlog\n| Stage | G |\n|---|---|\n| S1 b | x |\n').join(), /S1 comes after S2: number the stages in the order they run/, 'a number going down, across the table and the Backlog, is refused');
+  assert.deepEqual(numberingGaps('| Front | G |\n|---|---|\n| F2 a | x |\n| F1 b | x |\n'), [], 'a table not headed Stage is not read');
+  fs.writeFileSync(planPath(s.id), ORDER(PAIR.replace('| S1 next |', '| P1 next |'), 'S0'));
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /stage "P1": every stage is S<n>/, 'the plan gate refuses it');
   // a report it needs, while open, blocks a stage: skipped, never ranked lower
   const REPORTED = ORDER(ORDERED('| S0 base | a | m | `true` | report abcdef12 | – | aim | 1 |\n| S1 next | b | m | `false` | – | – | upkeep | 10 |\n'), 'S0');
   assert.equal(stageOrder(REPORTED, planPath(s.id), [], () => 'open').top, 'S1', 'a stage whose report is open is blocked');

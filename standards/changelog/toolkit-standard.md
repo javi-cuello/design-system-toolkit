@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.84.0 (2026-12-15): §D 28 the Aim is the end state in the world; stages general, projects their references; one numbering S0, S1… in run order, enforced by stages.mjs numberingGaps.
 - 2.83.0 (2026-12-15): §D 28 Tokens: a model and effort per agent, fan-out only for breadth, long logs trimmed, one script over many reads, a long session cleared, a lean CLAUDE.md, idle MCP servers named; economy.mjs and check.sh [CL].
 - 2.82.0 (2026-12-15): §D 0 a section of the standard opened before an area's first change, a `Rules:` trailer on toolkit commits, rule lists to the push's review; §D 21 `Knowledge:` on toolkit interface commits.
 - 2.81.0 (2026-12-15): §D 28 Tokens: an agent's report is at most 15 lines; a mechanical follow-up never resumes a long-context agent; enforced by economy.mjs at SubagentHandback, SubagentStop and SendMessage.
