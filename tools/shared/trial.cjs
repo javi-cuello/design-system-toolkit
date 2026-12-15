@@ -112,6 +112,10 @@ function readPaths() {
 }
 function readStanding() {
   const branch = (git(TOOLKIT, 'rev-parse', '--abbrev-ref', 'HEAD').stdout || '').trim() || 'HEAD';
+  // (a project's pinned toolkit, project-check/pin.mjs: the commit the project chose, behind main by design; it stands
+  // where it is that commit, as committed: its marker, toolkit.pin, the HEAD, and nothing edited in what writers read)
+  const pin = (git(TOOLKIT, 'config', '--get', 'toolkit.pin').stdout || '').trim();
+  if (pin) return pin === headOf() && clean() ? { branch, upstream: null, on: true, pinned: pin } : { branch, upstream: null, on: false, why: `this pinned toolkit copy is not its pin ${pin.slice(0, 10)} as committed: remove it and let the next run make it again` };
   // (main's, never a branch's own remote: a pushed branch is no more landed than one that is not)
   const upstream = ['origin/main', 'origin/HEAD'].find((r) => git(TOOLKIT, 'rev-parse', '--verify', '-q', `${r}^{commit}`).status === 0) || null;
   if (!upstream) return { branch, upstream, on: false, why: `this toolkit checkout (${branch}) has no main to hold it to (no origin/main or origin/HEAD)` };

@@ -84,7 +84,10 @@ function runInstall(cwd, cmd, args) {
    failed or skipped. */
 export function link(main, dir, install = runInstall, own = false) {
   if (fs.realpathSync(main) === fs.realpathSync(dir)) return [];
-  const list = installs(main);
+  // (`own`: the folders the tree itself installs, each one holding a lockfile there, beside the main checkout's
+  // ignored executables, linked as for any worktree)
+  const list = own ? [...git(dir, 'ls-files', ...LOCKS.map(([f]) => `:(glob)**/${f}`)).split('\n').filter((f) => f && !f.startsWith('.claude')).map((f) => path.join(path.dirname(f), 'node_modules')), ...installs(main).filter((p) => path.basename(p) !== 'node_modules')]
+    : installs(main);
   exclude(main, list);
   return locked(path.join(git(dir, 'rev-parse', '--path-format=absolute', '--git-dir'), 'worktree-mjs-link.lock'), () => pass(main, dir, list, install, own));
 }
@@ -96,7 +99,7 @@ function pass(main, dir, list, install, own) {
     const to = path.join(dir, p), from = path.join(main, p), st = lstat(to);
     if (!fs.existsSync(path.dirname(to))) continue; // the branch has no such folder: nothing to serve
     if (path.basename(p) !== 'node_modules') { if (!st) fs.symlinkSync(from, to); continue; }
-    const pkg = path.dirname(p), lock = LOCKS.find(([f]) => read(path.join(main, pkg, f)) !== null);
+    const pkg = path.dirname(p), lock = LOCKS.find(([f]) => read(path.join(own ? dir : main, pkg, f)) !== null);
     const file = lock ? lock[0] : 'package.json', ours = read(path.join(dir, pkg, file));
     const real = st && !st.isSymbolicLink(), stamp = real ? read(path.join(to, STAMP)) : null;
     if (!own && ours !== null && ours === read(path.join(main, pkg, file))) {

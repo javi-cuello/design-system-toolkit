@@ -81,15 +81,15 @@ try {
 
   // installs: a fake pnpm on PATH stands in for the install, marking the folder it made
   const bin = path.join(tmp, 'bin'); fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, 'pnpm'), '#!/bin/sh\nmkdir -p node_modules && echo installed > node_modules/marker\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'pnpm'), '#!/bin/sh\ngrep -q BAD pnpm-lock.yaml && exit 1\nmkdir -p node_modules && echo installed > node_modules/marker\n', { mode: 0o755 });
   const envI = { ...env, PATH: `${bin}:${process.env.PATH}` };
   const runI = () => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/check.mjs'), proj], { encoding: 'utf8', env: envI });
   put('.gitignore', 'node_modules/\n'); put('pkg/package.json', '{"v":1}\n'); put('pkg/pnpm-lock.yaml', 'L1\n');
   git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'D'); git(tk, 'push', '-q', 'origin', 'main');
   const D = git(tk, 'rev-parse', 'HEAD');
-  git(tk, 'rm', '-q', 'pkg/pnpm-lock.yaml'); git(tk, 'commit', '-qm', 'F: no lockfile'); git(tk, 'push', '-q', 'origin', 'main');
+  put('pkg/pnpm-lock.yaml', 'BAD\n'); git(tk, 'commit', '-qam', 'F: a lockfile that will not install'); git(tk, 'push', '-q', 'origin', 'main');
   const F = git(tk, 'rev-parse', 'HEAD');
-  put('pkg/pnpm-lock.yaml', 'L1\n'); git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'G'); git(tk, 'push', '-q', 'origin', 'main');
+  put('pkg/pnpm-lock.yaml', 'L1\n'); git(tk, 'commit', '-qam', 'G'); git(tk, 'push', '-q', 'origin', 'main');
   fs.mkdirSync(path.join(tk, 'pkg/node_modules')); fs.writeFileSync(path.join(tk, 'pkg/node_modules/x'), 'main\n');
   pin(proj, D);
   const own = runI();
@@ -100,13 +100,14 @@ try {
   ok('…and left alone after: main\'s later lockfile changes nothing under the pin', later.status === 1 && fs.readFileSync(path.join(nm, 'marker'), 'utf8').trim() === 'installed' && !/pin /.test(later.stderr), later);
   pin(proj, F);
   const uninstalled = runI();
-  ok('a copy whose install failed (no lockfile at the pin to install from) is never put in place: the entry stops, saying so', uninstalled.status === 2 && /could not be installed/.test(uninstalled.stderr) && !fs.existsSync(path.join(pins, F)), uninstalled);
+  ok('a copy whose install failed is never put in place: the entry stops, saying so', uninstalled.status === 2 && /could not be installed/.test(uninstalled.stderr) && !fs.existsSync(path.join(pins, F)), uninstalled);
 
   // nothing of the live checkout but pin.mjs is loaded before a hand-off: the real entries import only node and pin.mjs statically
   for (const f of ['tools/project-check/check.mjs', 'tools/project-check/pre-push.mjs', 'tools/project-check/commit-msg.mjs', 'tools/tokens/build.mjs']) {
     const statics = [...fs.readFileSync(path.join(REAL, f), 'utf8').matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]).filter((m) => !m.startsWith('node:') && !/pin\.mjs$/.test(m));
     ok(`${f} loads no toolkit module but pin.mjs before its hand-off`, !statics.length, statics);
   }
+  ok('a pinned copy is a local clone marked with its pin, its objects its own', git(path.join(pins, D), 'config', '--get', 'toolkit.pin') === D && !fs.existsSync(path.join(pins, D, '.git/objects/info/alternates')));
   fs.writeFileSync(path.join(proj, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in', toolkitPin: 'f'.repeat(40) }));
   const unknown = run([]);
   ok('a pin no toolkit holds stops the entry, saying how to set a landed one', unknown.status === 2 && /do not hold/.test(unknown.stderr), unknown);

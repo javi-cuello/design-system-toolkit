@@ -402,6 +402,17 @@ try {
   fs.appendFileSync(path.join(cc, 'derive.cjs'), '\n// a later main\n'); git(tk, 'commit', '-qam', 'main moves tools/'); git(tk, 'push', '-q', 'origin', 'main');
   const wb = node([path.join(behind, 'tools', 'component-contract', 'write.cjs'), compsOf(repo)]);
   ok('a worktree behind main with tools/ changed since: refused, saying to rebase on main', wb.status === 2 && /is behind origin\/main in what the writers read .*git rebase origin\/main/.test(wb.stderr) && status() === '', said(wb));
+  // a project's pinned toolkit (project-check/pin.mjs): a clone at the commit behind main, marked toolkit.pin, stands
+  // as committed; an edit in what the writers read, or a marker that is not its HEAD, does not
+  const old = git(behind, 'rev-parse', 'HEAD');
+  const pinned = path.join(tmp, 'toolkit-pinned');
+  execFileSync('git', ['clone', '-q', '--no-checkout', tk, pinned], { env }); git(pinned, 'checkout', '-q', '--detach', old); git(pinned, 'config', 'toolkit.pin', old);
+  const wp = node([path.join(pinned, 'tools', 'component-contract', 'write.cjs'), compsOf(repo)]);
+  ok('a project\'s pinned toolkit, behind main by design, writes: a clean copy at its own pin stands', wp.status === 0, said(wp));
+  git(repo, 'clean', '-qfdx');
+  fs.appendFileSync(path.join(pinned, 'tools', 'component-contract', 'derive.cjs'), '\n// edited in the copy\n');
+  const wpe = node([path.join(pinned, 'tools', 'component-contract', 'write.cjs'), compsOf(repo)]);
+  ok('…but not with an edit in what the writers read: refused, saying it is not its pin as committed', wpe.status === 2 && /is not its pin .* as committed/.test(wpe.stderr) && status() === '', said(wpe));
   git(behind, 'merge', '-q', '--ff-only', 'origin/main');
   const wf2 = node([path.join(behind, 'tools', 'component-contract', 'write.cjs'), compsOf(repo)]);
   ok('…and once fast-forwarded, it writes', wf2.status === 0 && fs.existsSync(path.join(compsOf(repo), 'button', 'contract.json')), said(wf2));
