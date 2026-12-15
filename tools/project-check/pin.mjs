@@ -100,6 +100,8 @@ export async function handOff(repo, entry) {
     const marker = tryGit(TOOLKIT, 'config', '--get', 'toolkit.pin');
     if (marker === sha && !atPin(sha)) { console.error(`the toolkit copy pinned at ${sha.slice(0, 10)} (${TOOLKIT}) has been edited since it was made: remove it, and the next run makes it again`); process.exit(2); }
     if (!atPin(sha)) dir = await pinnedCopy(sha);
+    // (and never to the toolkit already running, however it got there: a copy unmarked or made by hand, edited)
+    if (dir && fs.realpathSync(dir) === fs.realpathSync(TOOLKIT)) { console.error(`the toolkit copy at ${sha.slice(0, 10)} (${TOOLKIT}) is not that commit as committed: remove it, and the next run makes it again`); process.exit(2); }
     // (the projects root is the live checkout's parent, as projects.cjs reads it there: the copy's own parent is the
     // pins folder, where no project lives; read while the hook's variables are set aside, which would name the project)
     if (dir) root = process.env.TOOLKIT_PROJECTS_ROOT || path.dirname(path.dirname(git(TOOLKIT, 'rev-parse', '--path-format=absolute', '--git-common-dir')));

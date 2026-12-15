@@ -48,6 +48,10 @@ try {
   fs.writeFileSync(path.join(pins, A, 'VERSION'), 'edited in the copy\n');
   const edited = run([]);
   ok('a copy edited since it was made is refused, never handed off to itself again', edited.status === 2 && /has been edited since it was made/.test(edited.stderr), edited);
+  git(path.join(pins, A), 'config', '--unset', 'toolkit.pin');
+  const unmarked = spawnSync(process.execPath, [path.join(pins, A, 'tools/project-check/check.mjs'), proj], { encoding: 'utf8', env, timeout: 20000 });
+  ok('…and an unmarked edited copy run directly refuses too, never handing off to itself', unmarked.status === 2 && /not that commit as committed/.test(unmarked.stderr), unmarked);
+  git(path.join(pins, A), 'config', 'toolkit.pin', A);
   git(path.join(pins, A), 'checkout', '-q', '--', 'VERSION');
   const cfgNow = fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8');
   fs.writeFileSync(path.join(proj, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in', toolkitPin: A.slice(0, 8) }));
