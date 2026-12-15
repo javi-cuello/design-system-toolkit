@@ -84,10 +84,8 @@ function runInstall(cwd, cmd, args) {
    failed or skipped. */
 export function link(main, dir, install = runInstall, own = false) {
   if (fs.realpathSync(main) === fs.realpathSync(dir)) return [];
-  // (`own`: the folders the tree itself installs, each one holding a lockfile there, beside the main checkout's
-  // ignored executables, linked as for any worktree)
-  const list = own ? [...git(dir, 'ls-files', ...LOCKS.map(([f]) => `:(glob)**/${f}`)).split('\n').filter((f) => f && !f.startsWith('.claude')).map((f) => path.join(path.dirname(f), 'node_modules')), ...installs(main).filter((p) => path.basename(p) !== 'node_modules')]
-    : installs(main);
+  // (`own`: the folders the main checkout installs, each installed from the tree's own lockfile, never linked)
+  const list = installs(main);
   exclude(main, list);
   return locked(path.join(git(dir, 'rev-parse', '--path-format=absolute', '--git-dir'), 'worktree-mjs-link.lock'), () => pass(main, dir, list, install, own));
 }

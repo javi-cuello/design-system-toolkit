@@ -407,12 +407,16 @@ try {
   const old = git(behind, 'rev-parse', 'HEAD');
   const pinned = path.join(tmp, 'toolkit-pinned');
   execFileSync('git', ['clone', '-q', '--no-checkout', tk, pinned], { env }); git(pinned, 'checkout', '-q', '--detach', old); git(pinned, 'config', 'toolkit.pin', old);
+  const wo = node([path.join(pinned, 'tools', 'component-contract', 'write.cjs'), compsOf(repo)]);
+  ok('a pinned copy writes no project that does not pin it', wo.status === 2 && /pinned copy .* writes only a project that pins it/.test(wo.stderr) && status() === '', said(wo));
+  fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkitPin: old }) + '\n'); git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'pin the toolkit');
   const wp = node([path.join(pinned, 'tools', 'component-contract', 'write.cjs'), compsOf(repo)]);
-  ok('a project\'s pinned toolkit, behind main by design, writes: a clean copy at its own pin stands', wp.status === 0, said(wp));
+  ok('…and writes the project that pins it, behind main by design: a clean copy at its own pin stands', wp.status === 0, said(wp));
   git(repo, 'clean', '-qfdx');
   fs.appendFileSync(path.join(pinned, 'tools', 'component-contract', 'derive.cjs'), '\n// edited in the copy\n');
   const wpe = node([path.join(pinned, 'tools', 'component-contract', 'write.cjs'), compsOf(repo)]);
   ok('…but not with an edit in what the writers read: refused, saying it is not its pin as committed', wpe.status === 2 && /is not its pin .* as committed/.test(wpe.stderr) && status() === '', said(wpe));
+  git(repo, 'rm', '-q', 'snapshot.config.json'); git(repo, 'commit', '-qm', 'unpin');
   git(behind, 'merge', '-q', '--ff-only', 'origin/main');
   const wf2 = node([path.join(behind, 'tools', 'component-contract', 'write.cjs'), compsOf(repo)]);
   ok('…and once fast-forwarded, it writes', wf2.status === 0 && fs.existsSync(path.join(compsOf(repo), 'button', 'contract.json')), said(wf2));

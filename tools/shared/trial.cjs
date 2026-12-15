@@ -212,12 +212,14 @@ function projectWriteRefusal(where, opts = {}) {
   }
   // (main's code first: a write on main pays nothing, and no project's setup can block it)
   const s = standing();
-  if (s.on) return null;
+  if (s.on && !s.pinned) return null;
   const allowed = process.env.TOOLKIT_WRITE_REPO;
-  const hits = pathsOf(where).map((p) => ({ p, of: projectOf(p, opts) })).filter((x) => x.of && !(allowed && inside(allowed, x.p)));
+  // (a pinned copy writes only a project that pins it: its snapshot.config.json names this very commit)
+  const pinsThis = (of) => s.pinned && (of.paths || []).some((d) => { try { return JSON.parse(fs.readFileSync(path.join(d, 'snapshot.config.json'), 'utf8')).toolkitPin === s.pinned; } catch { return false; } });
+  const hits = pathsOf(where).map((p) => ({ p, of: projectOf(p, opts) })).filter((x) => x.of && !(allowed && inside(allowed, x.p)) && !pinsThis(x.of));
   if (!hits.length) return null;
   const { p, of } = hits[0];
-  return `refused: ${s.why}, and ${p} is in ${of.label}, a real project: a branch writes nothing into a project's tree.\n` +
+  return `refused: ${s.pinned ? `this toolkit is a project's pinned copy (${s.pinned.slice(0, 10)}), which writes only a project that pins it` : s.why}, and ${p} is in ${of.label}, a real project: a branch writes nothing into a project's tree.\n` +
     `  run against a copy: node tools/shared/trial.cjs copy ${of.label}, then run again under the TOOLKIT_PROJECTS_ROOT it prints\n` +
     '  or, to write the real project on purpose: TOOLKIT_WRITE_PROJECT=1';
 }
@@ -225,7 +227,7 @@ function projectWriteRefusal(where, opts = {}) {
 /* The guard by a project's label: its layout, or, where that cannot be read, the folder its home would be in, refused
    anywhere under a real projects root (a project whose setup is broken is still a real one). */
 function labelRefusal(label) {
-  if (process.env.TOOLKIT_WRITE_PROJECT !== '1' && standing().on) return null;
+  if (process.env.TOOLKIT_WRITE_PROJECT !== '1' && standing().on && !standing().pinned) return null;
   const P = require('../snapshot/projects.cjs');
   const w = P.layout(null, label);
   return w.error ? projectWriteRefusal(P.homeOf(label), { newProject: true }) : projectWriteRefusal(w);
