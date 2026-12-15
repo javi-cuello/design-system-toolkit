@@ -7,8 +7,9 @@
  * it: S0 F6). The browser leg needs Chrome and has no read cache (about 90 s for 32 components), so it has a trigger of
  * its own, BROWSER_READER (from-code.mjs's closure, parity and shared/cdp among it, without eval.mjs): it is read
  * only where that code moved, and on every such land where a project accepted browser readings. A browser leg it
- * could not judge then (no Chrome, a component the base gave no count, a reading stopped for its time) is red, not a
- * skip: land takes a skip as green, and a moved reading would pass unsaid. A component the base REFUSED as a finding
+ * could not judge then (no Chrome, a component the base gave no count that this change counts, a reading stopped for its
+ * time) is red, not a skip: land takes a skip as green, and a moved reading would pass unsaid. A component neither side
+ * counts, refused by neither, is unmoved: said `stale:` (PS3b, round-trip's ruling). A component the base REFUSED as a finding
  * (from-code's exit 3, read at once, recorded by eval.mjs --outcomes as kind and message) that this change refuses the same
  * way, kind and message, is unmoved: said once per project as `stale:` (re-accept it or fix what refuses), never a skip, and
  * kept in the counts' cache beside them; another kind or message, or a count now, is judged as any gap. A project the
@@ -140,16 +141,19 @@ export const unmeasured = (counts, accepted) => gapsOf(Object.keys(accepted).fil
    derived count (left, predicted, strict) that neither side gave (worseRows sees neither, so it would pass unsaid). */
 export const notJudged = (base, now, accepted) => gapsOf([...unmeasured(base, accepted), ...Object.keys(accepted).filter((k) => !LEGS.includes(k))
   .flatMap((k) => Object.keys(accepted[k]).filter((c) => (base[k] || {})[c] === undefined && (now[k] || {})[c] === undefined).map((c) => ({ key: k, component: c })))]);
-/* A refusal both sides make is unmoved. Of the gaps (`notJudged`), those a side's refusal explains at both sides, by the same
-   kind and the same message (the refused mapping's own words) and with no count from this change either, are stale: the
-   acceptance cannot be read at the base nor now. The refusals are given, never looked up: { [leg]: { [component]:
+/* A gap neither side gives a count for is unmoved. Of the gaps (`notJudged`), those with no count from this change either,
+   refused at both sides by the same kind and the same message (the refused mapping's own words) or refused by neither,
+   are stale: the acceptance cannot be read at the base nor now. The refusals are given, never looked up: { [leg]: { [component]:
    { kind, message } } }. { stale, open } (open: judged as any gap, a skip). */
 export function staleOf(gaps, baseRefusals, headRefusals, headCounts) {
   const refused = (r, g) => ((r || {})[legOf(g.key)] || {})[g.component];
   const stale = [], open = [];
   for (const g of gaps) {
     const b = refused(baseRefusals, g), h = refused(headRefusals, g);
-    (b && h && b.kind === h.kind && b.message === h.message && (headCounts[g.key] || {})[g.component] === undefined ? stale : open).push(g);
+    // (neither side counts it: refused the same way, kind and message, or refused by neither: unmoved, so stale. A count
+    // now, or a refusal at one side only or in other words, moved: a gap. PS3b, round-trip's ruling, 2026-12-15)
+    const none = (headCounts[g.key] || {})[g.component] === undefined;
+    (none && ((b && h && b.kind === h.kind && b.message === h.message) || (!b && !h)) ? stale : open).push(g);
   }
   return { stale, open };
 }
@@ -164,7 +168,7 @@ export const maskHeld = (line, held = []) => held.reduce((l, c) => l.replace(new
 /* The one line a project's stale gaps are said in, by leg, kind and components (the held-out ones counted). */
 export function staleLine(name, stale, baseRefusals, held = []) {
   const legs = [...new Set(stale.map((g) => legOf(g.key)))].sort(), by = {}, h = new Set(held);
-  for (const g of stale) (by[baseRefusals[legOf(g.key)][g.component].kind] ||= new Set()).add(g.component);
+  for (const g of stale) (by[(((baseRefusals || {})[legOf(g.key)] || {})[g.component] || { kind: 'no count either side' }).kind] ||= new Set()).add(g.component);
   const names = (cs) => { const n = [...cs].filter((c) => h.has(c)).length; return [...[...cs].filter((c) => !h.has(c)).sort(), ...(n ? [`${n} held-out`] : [])].join(', '); };
   return `stale: ${name}: accepted ${legs.join('/')} readings the base cannot read (${Object.entries(by).sort().map(([k, cs]) => `${k}: ${names(cs)}`).join('; ')}): re-accept them or fix what refuses`;
 }
@@ -349,25 +353,15 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // a side that could not be read leaves the other unstarted: the project is a skip whatever it would read.
     // 2026-12-03: a land spent 2703 s here judging nothing, three readings stopped at 900 s, one of them this change's
     // read after its project's base had been stopped)
-    let lost = false, doomed = null;
+    let lost = false;
     const unread = { error: 'not read: its other side could not be', unread: true };
-    // (a browser component the base gave no count and did not refuse is an open gap whatever this change reads (staleOf
-    // needs the base's refusal), and with the browser read's code moved checkRegistered refuses the land on it: this
-    // change's side, not yet started, is left unstarted. 2026-12-11: a land spent 719 s of 1203 s reading a change side
-    // whose project was refused on its base's gap either way, four gate runs in one land)
-    const doom = (r) => {
-      if (!browserMoved || !r.counts) return r;
-      const open = new Set(unmeasured(r.counts, acc.accepted).filter((g) => g.key === 'browser' && !((r.refusals || {}).browser || {})[g.component]).map((g) => g.component));
-      if (open.size) { doomed = notJudged(r.counts, {}, acc.accepted).filter((g) => legOf(g.key) === 'browser' && open.has(g.component)); lost = true; }
-      return r;
-    };
     const side = async (f) => { if (lost) return unread; const r = await f(); if (r.error) lost = true; return r; };
     const [b, now] = await Promise.all([
       baseSide ? null : (() => {
         // (a copy of its own: the copy's routing names the folder it was copied into)
         const n = copyInto(baseRoot);
         if (n) { lost = true; return { error: n.replace(/^skip: [^:]+: /, '') }; }
-        return limit(() => side(async () => doom(await readSide(await baseTools(), baseRoot, label, acc.components, { work, legs: acc.legs, held }))));
+        return limit(() => side(async () => readSide(await baseTools(), baseRoot, label, acc.components, { work, legs: acc.legs, held })));
       })(),
       // (the re-derive and the reading one task in one slot, each under its own limit: REDERIVE_TIMEOUT, then TIMEOUT)
       limit(() => side(async () => {
@@ -396,12 +390,11 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     const was = baseSide && baseSide.counts;
     // (where the time went, each side's legs: what a slow land is read from)
     const spent = (side, r) => (r && r.times ? [`${side} ${Object.entries(r.times).map(([l, s]) => `${l} ${s.toFixed(1)}s`).join(', ')}`] : []);
-    if (doomed && now.unread) return { lines: [...lines, `${name}: read times: ${spent('base', b).join('; ')}`, `skip: ${name}: not judged, the base (${base.slice(0, 9)}) gave no count: ${gapsSaid(doomed, held)}; this change's reading not started, the browser read's code moved so the land is refused on it whatever that reads`], skipped: true, browserSkip: true };
     // (one stopped for its time is not judged, said; one that broke is this change's to answer)
     if (now.error && now.slow) return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}`], skipped: true, browserSkip: acc.legs.includes('browser') };
     if (now.error) return { lines: [...lines, `${name}: this change's reading failed: ${now.error}`], failed: true };
     // (an accepted component the base gave no count is not judged, each named: a fall nothing can see)
-    // (a component both sides refuse the same way, kind and message, is unmoved, said as stale; any other gap is judged as any gap)
+    // (one neither side counts, refused the same way or by neither, is unmoved, said as stale; any other gap is judged as any gap)
     const everyGap = notJudged(was, now.counts, acc.accepted), { open: openGaps, lines: staleLines } = staleSplit(name, everyGap, baseSide, { counts: now.counts, refusals: now.refusals || {} }, held), skipped = openGaps.length > 0;
     lines.push(...staleLines);
     if (skipped) lines.push(`skip: ${name}: not judged, the base (${base.slice(0, 9)}) gave no count: ${gapsSaid(openGaps, held)}`);

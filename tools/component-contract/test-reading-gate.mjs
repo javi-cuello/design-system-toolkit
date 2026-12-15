@@ -59,7 +59,10 @@ const { aliasOf } = await import('./offline-figma.mjs');
   const R1 = { kind: 'unsaid-why', message: 'bx: say why' }, gp = [['browser', 'bx'], ['browser predicted', 'bx'], ['browser', 'bz'], ['browser', 'by'], ['browser', 'bw'], ['browser', 'bm']].map(([key, component]) => ({ key, component }));
   const sg = staleOf(gp, { browser: { bx: R1, bz: { kind: 'no-story', message: 'm' }, by: R1, bw: R1, bm: R1 } }, { browser: { bx: R1, bz: { kind: 'other', message: 'm' }, bw: R1, bm: { kind: 'unsaid-why', message: 'bm: other words' } } }, { browser: { bw: 1 } });
   ok('the same kind and message at both sides with no count now is stale (its derived counts too); another kind, another message, none said at the head, or a count now is still a gap', JSON.stringify(sg.stale.map(gapText)) === '["browser bx","browser predicted bx"]' && JSON.stringify(sg.open.map(gapText)) === '["browser bz","browser by","browser bw","browser bm"]', sg);
-  ok('…and no refusals at all (a time stop, a broken run) leaves every gap', staleOf(gp, undefined, undefined, {}).stale.length === 0);
+  // (PS3b, round-trip's ruling: neither side counts it and neither refuses it: unmoved, stale; a count now is still a gap, so a
+  // moved reading never passes unsaid. A time stop or a broken run never reaches here: its side is a skip or a failure)
+  ok('…and a gap neither side refuses nor counts is stale; one this change counts is still a gap', staleOf(gp, undefined, undefined, {}).stale.length === gp.length && JSON.stringify(staleOf(gp, undefined, undefined, { browser: { bx: 1 } }).open.map(gapText)) === '["browser bx"]');
+  ok('…its stale line says neither side counts it', staleLine('p-1', [{ key: 'self', component: 'a' }], {}) === 'stale: p-1: accepted self readings the base cannot read (no count either side: a): re-accept them or fix what refuses');
   ok('the stale line: one per project, leg, kind and components', staleLine('p-1', sg.stale, { browser: { bx: R1 } }) === 'stale: p-1: accepted browser readings the base cannot read (unsaid-why: bx): re-accept them or fix what refuses');
   // (a held-out component is never named in any line the gate prints, skip and stale lines too: counted, never named)
   const hg = [['self', 'hx'], ['self left', 'hx'], ['self', 'ay'], ['browser', 'hz']].map(([key, component]) => ({ key, component }));
@@ -121,7 +124,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   if (old.length) { console.error(\`\${old.length} official contract(s) are not what their specs derive now (\${old.join(', ')})\`); process.exit(2); }
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
   let was = {}; try { was = JSON.parse(fs.readFileSync(file(where), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; /* no counts kept yet: this project's first read */ }
-  // (every count of the leg accepted, the rows and the derived ones; MISS: a component neither side counts)
+  // (every count of the leg accepted, the rows and the derived ones; MISS: a component neither side counts; MISS_BASE: one
+  // only the base gives no count for, which this change counts)
   // (REFUSE: \`component=kind\`s the base and this change both refuse, as from-code's exit 3, written to --outcomes as eval writes it;
   // REFUSE_HEAD: this change's own instead, '-' none; REFUSE_WORDS_HEAD: the words this change's refusal says)
   const root = process.env.TOOLKIT_PROJECTS_ROOT || '', head = root.endsWith(path.sep + 'head');
@@ -132,7 +136,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const said = {};
   for (const [c, k] of Object.entries(refuse)) if (acc[leg] && c in acc[leg]) { said[c] = { kind: k, message: \`\${c}: the mapping says no why\${head ? process.env.REFUSE_WORDS_HEAD || '' : ''}\` }; process.exitCode = 1; }
   if (a.includes('--outcomes')) fs.writeFileSync(a[a.indexOf('--outcomes') + 1], JSON.stringify(said));
-  for (const [key, cs] of Object.entries(acc)) if (key === leg || key.startsWith(leg + ' ')) was[key] = Object.fromEntries(Object.entries(cs).filter(([c]) => c !== process.env.MISS && !(c in refuse)).map(([c, k]) => [c, k + biasOf(key)]));
+  for (const [key, cs] of Object.entries(acc)) if (key === leg || key.startsWith(leg + ' ')) was[key] = Object.fromEntries(Object.entries(cs).filter(([c]) => c !== process.env.MISS && !(!head && c === process.env.MISS_BASE) && !(c in refuse)).map(([c, k]) => [c, k + biasOf(key)]));
   fs.writeFileSync(file(where), JSON.stringify(was));
   const given = head ? process.env.ROWS_HEAD : process.env.ROWS_BASE;
   if (given) fs.writeFileSync(rowsFile(where), given);
@@ -209,7 +213,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('…and its checkout is left on that branch, nothing written', pgit('symbolic-ref', '--short', 'HEAD').stdout.trim() === 'local/redraw' && untouched(), pgit('status', '--porcelain').stdout);
   pgit('checkout', '-q', 'main');
   fs.writeFileSync(accFile, JSON.stringify({ ...JSON.parse(accWas), self: { ...JSON.parse(accWas).self, ghost: 0 } }));
-  const ownGate = gate({ MISS: 'ghost', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-own') });
+  // (the base gives it no count, this change does: a gap, the skip; neither counting it would be stale, PS3b)
+  const ownGate = gate({ MISS_BASE: 'ghost', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-own') });
   ok('…while on its default branch its uncommitted acceptance is judged as it stands: the component the base gives no count is a skip', ownGate.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self ghost`, 'm').test(ownGate.stdout) && !/judged at its default branch/.test(ownGate.stdout), said(ownGate));
   fs.writeFileSync(accFile, accWas); pgit('branch', '-q', '-D', 'local/redraw');
 
@@ -315,7 +320,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('a land whose reader raises an accepted predicted count while the rows fall is refused (every accepted count judged)', predicted.status === 1 && /self predicted cell: 0 → 1/.test(predicted.stdout) && !/ self cell:/.test(predicted.stdout) && /1 not named/.test(predicted.stdout), said(predicted));
   ok('…the project\'s accepted.json moved, so the base was read again, not served counts kept for the old one', /the base's read/.test(predicted.stdout), said(predicted));
   // (a cache of its own: the base's counts kept above are whole)
-  const miss = { MISS: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-miss') };
+  // (the base gives it no count, this change does: a moved reading, never passed unsaid)
+  const miss = { MISS_BASE: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-miss') };
   // (the limit, said in the README: a trailer names a component, not a leg or a commit, so in a land of several
   // branches one branch's trailer excuses another's fall of that component, on either leg)
   git('commit', '-q', '--allow-empty', '-m', `another branch\n\nReading: ${aliasOf('p')}/cell: another branch's reason`);
@@ -323,7 +329,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('a trailer anywhere since the base excuses its component on every leg, whichever commit moved it', batched.status === 0 && /self predicted cell: 0 → 1, as the change says: another branch's reason/.test(batched.stdout), said(batched));
   const missing = gate(miss);
   ok('an accepted component the base gives no count is a skip naming it, and the gate a skip, never a pass', missing.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self cell`, 'm').test(missing.stdout) && /^skip: not judged, each said above: 1 component\(s\); the rest as at the base/m.test(missing.stdout), said(missing));
-  ok('…and those partial counts are not kept: the next land reads the base again', /the base's read/.test(gate(miss).stdout) && !fs.existsSync(miss.TOOLKIT_READING_GATE_CACHE));
+  // (this change's side, whole, is kept where the next land's base looks it up: only the base's partial one is not)
+  ok('…and the base\'s partial counts are not kept: the next land reads the base again', /the base's read/.test(gate(miss).stdout));
+  // (PS3b, round-trip's ruling: neither side gives it a count, neither refusing it: unmoved, said stale, and the gate passes)
+  const neither = gate({ MISS: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-neither') });
+  ok('an accepted component neither side counts is stale, said, and the gate passes', neither.status === 0 && new RegExp(`^stale: ${aliasOf('p')}: accepted self readings the base cannot read \\(no count either side: cell\\)`, 'm').test(neither.stdout) && !/^skip: /m.test(neither.stdout), said(neither));
 
   const late = path.join(R, 'late');
   // (a cache of its own: every side above is kept, so nothing would be read)
@@ -353,7 +363,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const bnot = gate({ ...bcache('not'), CHROME: path.join(R, 'no-such-chrome') });
   ok('a change that leaves the browser read\'s code as its base\'s does not read the browser leg: only the self reading is judged, with no Chrome too', bnot.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self reading as at the base \\(1 of 1`, 'm').test(bnot.stdout) && !/every accepted[^\n]*browser|refused/.test(bnot.stdout), said(bnot));
   // (a self gap with no browser leg read: the skip it always was, the 77)
-  const sgap = gate({ ...bcache('not'), MISS: 'box', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-browser-sgap') });
+  const sgap = gate({ ...bcache('not'), MISS_BASE: 'box', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-browser-sgap') });
   ok('…and a self component the base gives no count there is still a skip, 77, naming it', sgap.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self box`, 'm').test(sgap.stdout), said(sgap));
   // (the browser read's own code moved: from-code.mjs)
   fs.appendFileSync(fcFile, '\n// the browser read, touched\n'); git('commit', '-qam', 'from-code touched, reading the same');
@@ -367,13 +377,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   if (chrome) {
     const bsame = gate(bcache('same'));
     ok('a change that moves the browser read\'s code but no browser reading passes: the accepted browser readings as at the base, the project owing a re-pin', bsame.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and browser reading as at the base \\(3 of 3`, 'm').test(bsame.stdout) && new RegExp(`^re-pin owed: ${aliasOf('p')}: `, 'm').test(bsame.stdout), said(bsame));
-    // (a project's shape: the base gives no browser count for a component it refuses to read; neither side counts it)
+    // (the base gives no browser count for a component, this change does: a moved reading, refused with the browser code moved)
     const nobaseStarts = path.join(R, 'starts-nobase');
-    const nobase = gate({ ...bcache('miss'), MISS: 'bx', STARTS: nobaseStarts });
-    ok('a browser component the base gives no count (an unsaid-why refusal) is a skip line naming it, and with the browser code moved the gate refuses (1), never passes', nobase.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: browser bx, browser predicted bx`, 'm').test(nobase.stdout) && new RegExp(`^refused: ${aliasOf('p')}: its browser readings were not judged`, 'm').test(nobase.stdout), said(nobase));
-    // (2026-12-11: a land spent 719 s of 1203 s reading the change side of a project its base's gap refused either way)
+    const nobase = gate({ ...bcache('miss'), MISS_BASE: 'bx', STARTS: nobaseStarts });
+    ok('a browser component the base gives no count (an unsaid-why refusal) is a skip line naming it, and with the browser code moved the gate refuses (1), never passes', nobase.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: browser bx$`, 'm').test(nobase.stdout) && new RegExp(`^refused: ${aliasOf('p')}: its browser readings were not judged`, 'm').test(nobase.stdout), said(nobase));
+    // (PS3b: this change's side is always read, since it decides stale (no count there either) or a gap (a count there).
+    // The 719 s a land once spent on such a side, 2026-12-11, is paid again where the base gives no count)
     const nobaseSides = fs.readFileSync(nobaseStarts, 'utf8').trim().split('\n');
-    ok('…and this change\'s side is never read: the refusal stands whatever it reads, so only the base\'s legs are started', nobaseSides.length === 2 && nobaseSides.every((s) => /\/base$/.test(s)) && /this change's reading not started/.test(nobase.stdout) && new RegExp(`^${aliasOf('p')}: read times: base self [0-9.]+s, browser [0-9.]+s$`, 'm').test(nobase.stdout), `${nobaseSides.join(', ')}\n${said(nobase)}`);
+    ok('…and this change\'s side is read: it decides stale or a gap', nobaseSides.some((s) => /\/head$/.test(s)) && !/this change's reading not started/.test(nobase.stdout), `${nobaseSides.join(', ')}\n${said(nobase)}`);
     // (a base that refuses it is not doomed: this change may refuse it the same way, stale, so its side is read)
     const refusedStarts = path.join(R, 'starts-refused');
     gate({ ...bcache('stale-starts'), REFUSE: 'bx=unsaid-why', STARTS: refusedStarts });
