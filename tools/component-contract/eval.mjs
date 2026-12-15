@@ -75,7 +75,7 @@ import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf, unsaidIn } from './to-markup.mjs';
 import { expand, variantDefaults, foreignOpened, placedOf, hiddenFromPublishing, contractLibrary } from './layers.mjs';
-import { tokenNames, pointerModesOf, pointerNamesOf, pointerWithOf, ownPointerOf, placedPseudo, settingsOfContract } from './to-code.mjs';
+import { tokenNames, pointerModesOf, pointerNamesOf, pointerWithOf, ownPointerOf, placedPseudo, settingFor } from './to-code.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { panelFile, readPanel, heldOutFile, readHeldOut } from './panel.mjs';
@@ -725,7 +725,7 @@ const splitLeft = (rows, gap) => { const out = { rows: [], left: [] }; for (cons
    guess, and only guesses hold a component out of strictly the same. These lists change only through review. */
 // (whether the library of the design a page was drawn from rules that a root laid out at a drawn number takes its
 // container's width: the official contract's settings, the last of a second leg's designs)
-const fluidRoots = (design) => { const d = Array.isArray(design) ? design[design.length - 1] : design; return !!d && typeof d === 'object' && settingsOfContract(d).rootWidth === 'fill'; };
+const fluidRoots = (design) => { const d = Array.isArray(design) ? design[design.length - 1] : design; return !!d && typeof d === 'object' && settingFor(d, 'rootWidth') === 'fill'; };
 export const INPUTS = [
   // the canvas a fill root is placed in: the harness's own width, given the page and the reading (from-code roomTaken);
   // the root's width taken from that room is still a guess, since the renderer is not given that number (but for a
@@ -737,8 +737,8 @@ export const INPUTS = [
 ];
 export const COMPLEMENT = [
   // the width of a root laid out in auto layout at a drawn number (from-code roomTaken), where its library rules that such
-  // a root takes its container's width (audit-settings components.rootWidth "fill", read from the design the page was
-  // drawn from): to-code writes it `inline-size: 100%` whatever its number, so a holder's stretch is obeyed, and reads
+  // a root takes its container's width (audit-settings components.rootWidth "fill", for the library or by component
+  // name, read from the design the page was drawn from): to-code writes it `inline-size: 100%` whatever its number, so a holder's stretch is obeyed, and reads
   // it in a room that wide: two roots differing only in that number draw one page. Only a root every form of which lays
   // out at a number or hugs; one with no layout is written at its own length (rootSaysWidth), as is one under a library
   // that rules nothing (S2 NG-b: the number, the design's), and a fill's width is its canvas's

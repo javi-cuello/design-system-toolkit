@@ -2199,7 +2199,11 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       at(root({ ...laid, width: 48 }), 'self') === 'complement' && at(root({ ...laid, width: 'hug' }, { 'root.width': 109 }), 'second', [{}, fill]) === 'complement'
       && at(root({ ...laid, width: 48 }), 'self', stated) === 'guess' && at(root({ ...laid, width: 48 }), 'self', null) === 'guess'
       && at(root({ ...laid, width: 48 }), 'browser') === 'guess' && at(root({ width: 48 }), 'self') === 'guess'
-      && at(root({ ...laid, width: 48 }, { 'root.layout': null }), 'self') === 'guess' && at(root(laid), 'self') === 'guess' && at(root({ ...laid, width: 'fill' }, { 'root.width': 48 }), 'self') === 'guess'); }
+      && at(root({ ...laid, width: 48 }, { 'root.layout': null }), 'self') === 'guess' && at(root(laid), 'self') === 'guess' && at(root({ ...laid, width: 'fill' }, { 'root.width': 48 }), 'self') === 'guess');
+    // (and by component name, 2026-12-15: the design's component stated "fill" is the complement; stated null, or left out, a guess)
+    const named = (component) => P.recordSettings({ component }, { ...HOUSE_FLAT, rootWidth: { D: 'fill', E: null } });
+    ok('classes: …and where the library rules it by component name, only for a design whose component it says fills',
+      at(root({ ...laid, width: 48 }), 'self', named('D')) === 'complement' && at(root({ ...laid, width: 48 }), 'self', named('E')) === 'guess' && at(root({ ...laid, width: 48 }), 'self', named('F')) === 'guess'); }
   // 2026-12-03: a placed Label's words, which a date input's own label passes down, are the story's words echoed
   { const placed = { component: 'Field', props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'instance', parent: 'root', component: '_Label' }, 'label/label': { kind: 'text', parent: 'label', content: 'Label' } }, variants: [] };
     ok('classes: the words a placed instance\'s text draws through a code prop no design prop joins are an input echo',

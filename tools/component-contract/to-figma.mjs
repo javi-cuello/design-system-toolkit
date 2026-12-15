@@ -2914,7 +2914,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${!K.idsRecorded ? 'not recorded by id: retake at 0.135.0' : !mid ? 'no main id recorded and no key' : !K.ownFile ? 'a local component, reached by its id in the library\'s own file alone' : !m ? `its main ${mid} not in this file` : picked ? `${picked.length ? `${picked.length} variants` : 'no variant'} of the values its props state` : `its main ${mid} is no component`})`); }
       } else if (e.kind === 'instance' && e.component) {
         // another component of the library: its instance, at the size nearest the code's (the settings' size axis,
-        // valued in pixels), a photo where the code shows an image (a Content axis whose options name one); not in the library, a plain frame
+        // valued in pixels), a photo where the code shows an image (the settings' imageVariant for it); not in the library, a plain frame
         // the library's, else one drawn in this file (a component the library hides from publishing, `_`, imports
         // nowhere; drawn from its own code on its own page here, it is placed rather than a frame standing in)
         // (a walked contract's never by a page or component of its name: by its key, or above by its main's id)
@@ -2928,7 +2928,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
             // a value the contract sets for it (the props its markup shows) chooses; else by size, then the default
             if (e.with && k in e.with) return val === String(e.with[k]);
             if (P.sizeAxis && k.toLowerCase() === P.sizeAxis.toLowerCase() && d.variantOptions.every((o) => /^\d+$/.test(o)) && typeof e.width === 'number') return val === d.variantOptions.reduce((a, b) => (Math.abs(+b - e.width) < Math.abs(+a - e.width) ? b : a));
-            const img = imageOptionOf(k, d.variantOptions, P.imageVariant);
+            const img = imageOptionOf(k, d.variantOptions, P.imageVariants && Object.prototype.hasOwnProperty.call(P.imageVariants, e.component) ? P.imageVariants[e.component] : undefined);
             if (img.said && e.image) missing.add(`${set.name}: ${img.said}`);
             if (img.option) return (val === img.option) === !!e.image;
             return val === d.defaultValue || val === set.defaultVariant.variantProperties[k];
@@ -3817,9 +3817,10 @@ export function keptWhole(anatomy, mains) {
 
 /* The plan as the plugin gets it: each distinct element once, a variant's anatomy its indices. */
 /* The option of a placed component's variant axis `k` that shows an image where the code does: the settings'
-   `imageVariant` ([axis, option]) where they say; unsaid, a Content axis's one photo or image option, a guess said as
-   one; two of them, none, said with the setting to add. Run in the drawing (pluginCode): { option, said }. */
+   `imageVariant` for that component ([axis, option]; null, none) where they say; unsaid, none, and a Content axis with
+   a photo or image option is said with the setting to add. Run in the drawing (pluginCode): { option, said }. */
 export function imageOptionOf(k, options, given) {
+  if (given === null) return { option: null };
   if (given) return { option: k === given[0] && options.includes(given[1]) ? given[1] : null };
   // (unsaid, none: an option is never taken for an image by its name, no-guess audit row 65)
   const imgs = /^content$/i.test(k) ? options.filter((o) => /photo|image/i.test(o)) : [];
@@ -3901,7 +3902,17 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
       .filter((k) => !kept.includes(k) && v.anatomy[k] && v.anatomy[k].kind === 'instance' && !v.anatomy[k].open) : [];
     return { whole: kept, ...(cutHere.length && { cut: cutHere }) };
   };
-  const packed = { ...p, ...(screen && { screen: { ...screen, name: contract.component, ...(Array.isArray(contract.pictures) && { pictures: contract.pictures }), ...(contract.screenPage && { page: contract.screenPage }), ...(contract.templateProps && { props: contract.templateProps }) }, frameProps: req('./figma-nodes.json').types.FRAME.props }), weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(!screen && contract.figma && typeof contract.figma.id === 'string' && { figmaId: contract.figma.id, ...(contract.figma.key && { figmaKey: contract.figma.key }) }), ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...wholeOf(v), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])) })) };
+  const packed = { ...p, ...(screen && { screen: { ...screen, name: contract.component, ...(Array.isArray(contract.pictures) && { pictures: contract.pictures }), ...(contract.screenPage && { page: contract.screenPage }), ...(contract.templateProps && { props: contract.templateProps }) }, frameProps: req('./figma-nodes.json').types.FRAME.props }), weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(!screen && contract.figma && typeof contract.figma.id === 'string' && { figmaId: contract.figma.id, ...(contract.figma.key && { figmaKey: contract.figma.key }) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...wholeOf(v), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])) })) };
+  // the image variant of each component placed, [axis, option] (null, none), as its library states it for that
+  // component (projects.cjs forComponent); one it leaves unsaid is not listed
+  if (imageVariant) {
+    const shown = Object.entries(Object.fromEntries(table.filter((e) => e.kind === 'instance' && e.component).map((e) => [e.component, req('../snapshot/projects.cjs').forComponent(imageVariant, e.component)])))
+      .filter(([, v]) => v !== undefined);
+    // (each an `Axis=Option` or null, else refused naming the setting: never a crash in the plugin, nor an entry that picks nothing)
+    const bad = shown.filter(([, v]) => v !== null && !(typeof v === 'string' && /^[^=]+=[^=]+$/.test(v)));
+    if (bad.length) throw new Error(`audit-settings variants.imageVariant: ${bad.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')}, each must be "Axis=Option" or null`);
+    if (shown.length) packed.imageVariants = Object.fromEntries(shown.map(([k, v]) => [k, v && v.split('=').map((x) => x.trim())]));
+  }
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin
   // before (the update's live read, the audit), leaves Figma skipping them
   return `figma.skipInvisibleInstanceChildren = false;\n${DEADLINES}\nconst DATA_NS = ${DQ};\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};

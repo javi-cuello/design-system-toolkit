@@ -230,13 +230,29 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
       && setOf(laid).layoutMode === 'VERTICAL' && setOf(laid).width === 344 && setOf(laid).layoutSizingHorizontal === 'FIXED' && setOf(laid).layoutSizingVertical === 'HUG' && setOf(laid).itemSpacing === 10 && setOf(laid).paddingTop === 20, JSON.stringify([hand, laid])); }
   // the image variant is the context document's (variants.imageVariant); unsaid, none, an option that names an image said
   // with the setting to add (2026-12-11, no-guess audit row 65: one such option was taken by its name)
+  // (for the library, or by component name, 2026-12-15: one library's image option sits on four different axes, a list
+  // item's Leading, a leading element's Type, an avatar's size, an app bar's Configuration: null, none, one left out unsaid)
   const iv = drawSettings({ lib: { tokens: { imageVariant: 'Media=Picture' } } }).imageVariant;
-  ok('the image variant a placed component takes is the settings\', carried to the drawing; unsaid, none, never one taken by its name',
-    /"imageVariant":\["Media","Picture"\]/.test(pluginCode(gc, {}, { imageVariant: iv }))
+  const holds = { contract: 1, component: 'Holder', props: {}, anatomy: { root: { kind: 'container' }, ...Object.fromEntries(['List item', 'Avatar', 'Chip', 'Card'].map((x, i) => [`p${i}`, { kind: 'instance', component: x, parent: 'root' }])) }, variants: [] };
+  const packedIv = (given) => { const m = /"imageVariants":(\{[^}]*\})/.exec(pluginCode(holds, {}, { imageVariant: given })); return m ? JSON.parse(m[1]) : null; };
+  ok('the image variant a placed component takes is the settings\', carried to the drawing, for the library or by component name; unsaid, none, never one taken by its name',
+    isDeepStrictEqual(packedIv(iv), { 'List item': ['Media', 'Picture'], Avatar: ['Media', 'Picture'], Chip: ['Media', 'Picture'], Card: ['Media', 'Picture'] })
+    && isDeepStrictEqual(packedIv({ 'List item': 'Leading=Image', Avatar: 'size=Image', Chip: null }), { 'List item': ['Leading', 'Image'], Avatar: ['size', 'Image'], Chip: null })
+    && packedIv(null) === null && isDeepStrictEqual(imageOptionOf('Content', ['Text', 'Photo'], null), { option: null })
     && isDeepStrictEqual(imageOptionOf('Media', ['None', 'Picture'], ['Media', 'Picture']), { option: 'Picture' }) && imageOptionOf('Content', ['Photo'], ['Media', 'Picture']).option === null
     && imageOptionOf('Content', ['Text', 'Photo']).option === null && /no image variant is taken unsaid.*variants\.imageVariant/.test(imageOptionOf('Content', ['Text', 'Photo']).said)
     && imageOptionOf('Content', ['Photo', 'Image']).option === null && /say which in audit-settings variants\.imageVariant/.test(imageOptionOf('Content', ['Photo', 'Image']).said)
     && !('imageVariant' in drawSettings({ lib: {} })));
+  // (an entry that is not `Axis=Option` or null is refused naming the setting, never a crash in the plugin; and the drawing
+  // places the variant it names, review 2026-12-15)
+  ok('…an entry neither "Axis=Option" nor null is refused, naming the setting',
+    ['Leading', true, 'Leading=Image=x'].every((bad) => { try { pluginCode(holds, {}, { imageVariant: { 'List item': bad } }); return false; } catch (e) { return /variants\.imageVariant: List item: /.test(e.message); } }));
+  { const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+    const li = bare({ p: { kind: 'instance', parent: 'root', component: 'List item', key: 'k-li', image: true } });
+    const known = { 'k-li': { name: 'List item', key: 'k-li', variants: { 'Leading=None': 'k-n', 'Leading=Image': 'k-i' }, defaultVariant: 'Leading=None', props: { Leading: { type: 'VARIANT', variantOptions: ['None', 'Image'], defaultValue: 'None' } } } };
+    const placed = async (iv) => { const f = fakeFigma({ known }), r = await runOffline(pluginCode(li, { sets: { 'List item': 'k-li' } }, { imageVariant: iv }), f); if (r.error) throw new Error(r.error); return f.nodes.filter((n) => n.type === 'INSTANCE').map((n) => n.mainComponent && n.mainComponent.name).join(); };
+    const [named, unsaid] = [await placed({ 'List item': 'Leading=Image' }), await placed(null)];
+    ok('…and a placed component showing an image takes the variant its entry names; unsaid, its default', named === 'Leading=Image' && unsaid === 'Leading=None', JSON.stringify([named, unsaid])); }
   const node = () => ({ x: 0, y: 0 });
   const set = { layoutMode: 'GRID', width: 0, height: 0, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; } };
   const comps = [{ node: node(), place: { x: 20, y: 20 } }, { node: node(), place: { x: 300, y: 100 } }];

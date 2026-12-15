@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // tools/component-contract/to-code.mjs and css.mjs: a contract as the stylesheet that rebuilds every variant.
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, entryOf, selectorOf } from './to-code.mjs';
+import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -154,6 +155,25 @@ ok('a name reads as a button in any spelling, and a radio, a group or a bar of b
     ok('variants.checkedAxis by component name: each one stated is read (null, none, said), one left out is unsaid',
       /:checked/.test(condition(per.r, n, 'selected', true, byName)) && !/:checked/.test(condition(per.t, n, 'selected', true, byName)) && !/:checked/.test(condition(per.o, n, 'selected', true, byName))
       && !unsaidSettings(per.r).length && !unsaidSettings(per.t).length && unsaidSettings(per.o).map((u) => u.kind).join() === 'checked-axis', JSON.stringify(Object.values(per).map(unsaidSettings)));
+    // the text entry by component name (2026-12-15: one library's search field is an <input>, its select field a <select>
+    // whose empty first option is the placeholder): each stated is read (null, none, said), one left out is unsaid
+    const entryNamed = (component) => ({ ...house.entry, component });
+    const entries = { ...HOUSE, textEntry: { 'Search input': { placeholder: 'Placeholder', value: 'Value' }, 'Select input': null } };
+    const fields = { s: { ...entryNamed('Search input'), folder: 's' }, l: { ...entryNamed('Select input'), folder: 'l' }, m: { ...entryNamed('Text field'), folder: 'm' } };
+    record(fields, () => entries);
+    ok('variants.textEntry by component name: each one stated is read (null, none, said), one left out is unsaid',
+      entryOf(fields.s) && entryOf(fields.s).placeholder === 'hint' && entryOf(fields.l) === null && entryOf(fields.m) === null
+      && !unsaidSettings(fields.s).length && !unsaidSettings(fields.l).length && unsaidSettings(fields.m).map((u) => u.kind).join() === 'text-entry', JSON.stringify(Object.values(fields).map(unsaidSettings)));
+    // (the library's own form with one prop null is still the library's, never read as a map by name: review 2026-12-15)
+    const halfOwn = { ...HOUSE, textEntry: { placeholder: 'Hint text', value: null } }, half = { h: { ...field('Hint field'), folder: 'h' } };
+    record(half, () => halfOwn);
+    ok('…and the library\'s own form with a null prop stays the library\'s', isDeepStrictEqual(entryProps(half.h), { ph: 'hintText', val: null }), JSON.stringify(entryProps(half.h)));
+    // the root's width by component name (2026-12-15: one library's code keeps its empty state at the drawn width and
+    // fills its fields): "fill" where stated, the design's number where null or left out
+    const wide = (component) => under({ component, props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 320, height: 40 } }, variants: [] }, { rootWidth: { Field: 'fill', 'Empty state': null } });
+    const rootRule = (c) => toCss(c, 'w', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }).split('\n').filter((l) => /inline-size/.test(l)).join();
+    ok('components.rootWidth by component name: a root stated "fill" takes its container\'s width, one stated null or left out keeps the design\'s',
+      /inline-size: 100%/.test(rootRule(wide('Field'))) && /inline-size: 20rem/.test(rootRule(wide('Empty state'))) && /inline-size: 20rem/.test(rootRule(wide('Card'))), [rootRule(wide('Field')), rootRule(wide('Empty state')), rootRule(wide('Card'))]);
     // a placed component is read under its own library's settings, not its holder's
     const main = { ...tick('Big button'), folder: 'main' }, holder = { component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, go: { kind: 'instance', component: 'Big button', parent: 'root' } }, variants: [], folder: 'holder' };
     record({ main, holder }, (f) => (f === 'main' ? { ...HOUSE, elements: { 'Big button': 'button' } } : own));

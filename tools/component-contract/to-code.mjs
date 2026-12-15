@@ -208,6 +208,9 @@ const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs');
 /* A component's library settings, as its loader recorded them (projects.cjs contractSettings): the house's, said, for a
    contract handed in with none. */
 export const settingsOfContract = (c) => PROJECTS.contractSettings(c);
+/* One of those settings for this component (projects.cjs forComponent): its entry where the library states the setting
+   by component name, else the library-wide value. */
+export const settingFor = (c, key, byName) => PROJECTS.forComponent(settingsOfContract(c)[key], c.component, byName);
 /* The prop a library convention names (`given`, a Figma prop name or its key, from the settings): its key, or null.
    Unsaid, none: a prop is never taken by its name (the person's rule, 2026-12-11: no guess); `re`, the name the house
    would have read, is what unsaidOf asks to name the setting that decides it. */
@@ -219,10 +222,14 @@ function conventionProp(c, given, re, setting, keep = () => true) {
 }
 // (the prop a setting would decide, unsaid: what unsaidOf names, never what is drawn)
 const namedLike = (c, re, keep = () => true) => Object.keys(c.props || {}).find((k) => keep(c.props[k]) && (re.test(k) || re.test(String(c.props[k].figma || '')))) || null;
-/* A text entry's two props (audit-settings variants.textEntry `{ placeholder, value }`; unsaid, none: unsaidOf names
-   the setting): { ph, val }, each a key or null. */
+/* A component's text entry (audit-settings variants.textEntry): `{ placeholder, value }` for the library, or by
+   component name `{ "Search input": { placeholder, value }, "Select input": null }` (null, none; a map's entries are
+   objects or null, the library's own form strings); undefined where nothing states it. A map is one keyed by anything
+   but `placeholder` and `value`: the library's own form may leave either null (review 2026-12-15). */
+const textEntryOf = (c) => settingFor(c, 'textEntry', (v) => Object.keys(v).some((k) => k !== 'placeholder' && k !== 'value'));
+/* A text entry's two props (unsaid, none: unsaidOf names the setting): { ph, val }, each a key or null. */
 export function entryProps(c) {
-  const t = settingsOfContract(c).textEntry || {}, filled = (p) => (p.sets || []).length > 0;
+  const t = textEntryOf(c) || {}, filled = (p) => (p.sets || []).length > 0;
   return { ph: conventionProp(c, t.placeholder, /^placeholder$/i, 'variants.textEntry', filled), val: conventionProp(c, t.value, /^value$/i, 'variants.textEntry', filled) };
 }
 const ENTRY = new WeakMap();
@@ -902,7 +909,8 @@ export function unsaidSettings(c) {
   const fig = (k) => c.props[k].figma || k;
   if (checkedAxisOf(c) === undefined) { const k = namedLike(c, /^(selected|checked)$/i, (p) => p.type === 'boolean'); if (k) out.push({ at: `props.${k}`, kind: 'checked-axis', why: `${fig(k)}: whether it is the checked state (:checked, the control's own) audit-settings variants.checkedAxis says (for the library, or by component name, null for none); drawn as an attribute until it does` }); }
   const filled = (p) => (p.sets || []).length > 0;
-  if (!(t.textEntry && (t.textEntry.placeholder || t.textEntry.value))) { const ph = namedLike(c, /^placeholder$/i, filled), val = namedLike(c, /^value$/i, filled); if (ph && val) out.push({ at: `props.${ph}`, kind: 'text-entry', why: `${fig(ph)} and ${fig(val)}: whether they are a text entry's placeholder and value (an <input>) audit-settings variants.textEntry says; drawn as texts until it does` }); }
+  const te = textEntryOf(c);
+  if (te === undefined || (te && !te.placeholder && !te.value)) { const ph = namedLike(c, /^placeholder$/i, filled), val = namedLike(c, /^value$/i, filled); if (ph && val) out.push({ at: `props.${ph}`, kind: 'text-entry', why: `${fig(ph)} and ${fig(val)}: whether they are a text entry's placeholder and value (an <input>) audit-settings variants.textEntry says (for the library, or by component name, null for none); drawn as texts until it does` }); }
   return out;
 }
 export const placedIn = (c) => Object.values(c.anatomy || {}).filter((e) => e.kind === 'instance').map((e) => e.component);
@@ -925,9 +933,8 @@ const through = (n, x, placed = [], main = null) => { const el = n.element && co
    the library, or by component name `{ "Checkbox": "Selected", "Tabs item": null }` (null, none); undefined where
    nothing states it, the gap unsaidSettings names. */
 export function checkedAxisOf(c) {
-  const a = settingsOfContract(c).checkedAxis;
-  if (a && typeof a === 'object') return Object.prototype.hasOwnProperty.call(a, c.component) ? a[c.component] : undefined;
-  return a || undefined;
+  const a = settingFor(c, 'checkedAxis');
+  return a === null ? null : a || undefined;
 }
 /* The boolean a component's checked state is (audit-settings variants.checkedAxis; unsaid, none): its key, or null. */
 const checkedKey = (c) => conventionProp(c, checkedAxisOf(c), /^(selected|checked)$/i, 'variants.checkedAxis', (p) => p.type === 'boolean');
@@ -1851,10 +1858,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     }
     const parent = e.parent ? a[e.parent] : null;
     // an outer box laid out at a drawn width keeps that width, the design's; one that takes its container's instead (a
-    // parent that stretches it obeyed) is the library's ruling, audit-settings components.rootWidth "fill", never taken
-    // unsaid (no-guess row 15: it was written so for every such root)
+    // parent that stretches it obeyed) is the library's ruling, audit-settings components.rootWidth "fill" (for the library,
+    // or by component name), never taken unsaid (no-guess row 15: it was written so for every such root)
     // (read from the contract's own library settings, as its element, checked state and text entry are, and as eval reads it)
-    const fluid = id === 'root' && settingsOfContract(c).rootWidth === 'fill' && e.layout && e.layout.direction && typeof e.width === 'number';
+    const fluid = id === 'root' && settingFor(c, 'rootWidth') === 'fill' && e.layout && e.layout.direction && typeof e.width === 'number';
     if (fluid) e = { ...e, width: 'fill' };
     const anchors = Object.values(a).some((x) => x.parent === id && (x.position === 'absolute' || x.absolute) && !ringOf(c, when, Object.keys(a).find((k) => a[k] === x), x, a, t));
     // the parent's own size, where it is a number: what a part that scales with it is a share of
