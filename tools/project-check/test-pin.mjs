@@ -22,7 +22,7 @@ try {
   const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(tk, rel)), { recursive: true }); fs.writeFileSync(path.join(tk, rel), text); };
   put('tools/project-check/pin.mjs', fs.readFileSync(path.join(REAL, 'tools/project-check/pin.mjs'), 'utf8'));
   for (const f of ['tools/shared/repo-config.cjs', 'tools/shared/worktree.mjs']) put(f, fs.readFileSync(path.join(REAL, f), 'utf8'));
-  const entry = (code) => `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nhandOff(path.resolve(process.argv[2]), 'tools/project-check/check.mjs');\nconst input = process.argv[3] === '--stdin' ? fs.readFileSync(0, 'utf8') : '';\nif (process.argv[3] === '--nested') { const r = (await import('node:child_process')).spawnSync(process.execPath, [process.env.TK_LIVE, process.argv[2]], { encoding: 'utf8' }); console.log('nested: ' + r.stdout.trim()); }\nconsole.log('ran at ' + fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim() + (input ? ' read ' + input.trim() : ''));\nprocess.exit(${code});\n`;
+  const entry = (code) => `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nawait handOff(path.resolve(process.argv[2]), 'tools/project-check/check.mjs');\nif (process.argv[3] === '--root') console.log('root ' + process.env.TOOLKIT_PROJECTS_ROOT);\nconst input = process.argv[3] === '--stdin' ? fs.readFileSync(0, 'utf8') : '';\nif (process.argv[3] === '--nested') { const r = (await import('node:child_process')).spawnSync(process.execPath, [process.env.TK_LIVE, process.argv[2]], { encoding: 'utf8' }); console.log('nested: ' + r.stdout.trim()); }\nconsole.log('ran at ' + fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim() + (input ? ' read ' + input.trim() : ''));\nprocess.exit(${code});\n`;
   put('tools/project-check/check.mjs', entry(0)); put('VERSION', 'A\n');
   git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'A: green'); git(tk, 'push', '-q', 'origin', 'main');
   const A = git(tk, 'rev-parse', 'HEAD');
@@ -76,20 +76,37 @@ try {
   const toMain = pin(proj, 'main');
   ok('`main` pins origin/main\'s commit, said with the one it replaces', toMain.status === 0 && JSON.parse(fs.readFileSync(path.join(proj, 'snapshot.config.json'), 'utf8')).toolkitPin === git(tk, 'rev-parse', 'origin/main') && /was /.test(toMain.stdout), toMain);
 
-  // an install the pin cannot make: its package.json differs from the main checkout's, with no lockfile to install from
-  put('.gitignore', 'node_modules/\n'); put('pkg/package.json', '{"v":1}\n'); git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'D'); git(tk, 'push', '-q', 'origin', 'main');
+  const rooted = run(['--root']);
+  ok('the pinned run is given the live checkout\'s projects root, never the pins folder', rooted.stdout.includes(`root ${path.dirname(tk)}`), rooted);
+
+  // installs: a fake pnpm on PATH stands in for the install, marking the folder it made
+  const bin = path.join(tmp, 'bin'); fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'pnpm'), '#!/bin/sh\nmkdir -p node_modules && echo installed > node_modules/marker\n', { mode: 0o755 });
+  const envI = { ...env, PATH: `${bin}:${process.env.PATH}` };
+  const runI = () => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/check.mjs'), proj], { encoding: 'utf8', env: envI });
+  put('.gitignore', 'node_modules/\n'); put('pkg/package.json', '{"v":1}\n'); put('pkg/pnpm-lock.yaml', 'L1\n');
+  git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'D'); git(tk, 'push', '-q', 'origin', 'main');
   const D = git(tk, 'rev-parse', 'HEAD');
-  put('pkg/package.json', '{"v":2}\n'); git(tk, 'commit', '-qam', 'E'); git(tk, 'push', '-q', 'origin', 'main'); fs.mkdirSync(path.join(tk, 'pkg/node_modules')); fs.writeFileSync(path.join(tk, 'pkg/node_modules/x'), '');
-  const pd = pin(proj, D); assert.equal(pd.status, 0, pd.stderr);
-  const uninstalled = run([]);
-  ok('a copy whose install failed is never put in place: the entry stops, saying so, and the next run tries again', uninstalled.status !== 0 && /could not be installed/.test(uninstalled.stderr) && !fs.existsSync(path.join(pins, D)), uninstalled);
-  // the main checkout's package.json back to the pin's: the copy is made, its node_modules linked to main's; then main
-  // moves its package.json, and the next hand-off sees the copy's no longer matches (no lockfile here to install from)
-  fs.writeFileSync(path.join(tk, 'pkg/package.json'), '{"v":1}\n');
-  const linked = run([]);
-  fs.writeFileSync(path.join(tk, 'pkg/package.json'), '{"v":3}\n');
-  const moved = run([]);
-  ok('installs are given on every hand-off: a package.json main moves after the copy was made is seen, never main\'s packages run at the pin', /ran at B/.test(linked.stdout) && fs.existsSync(path.join(pins, D)) && moved.status === 2 && /could not be installed/.test(moved.stderr), { linked, moved });
+  git(tk, 'rm', '-q', 'pkg/pnpm-lock.yaml'); git(tk, 'commit', '-qm', 'F: no lockfile'); git(tk, 'push', '-q', 'origin', 'main');
+  const F = git(tk, 'rev-parse', 'HEAD');
+  put('pkg/pnpm-lock.yaml', 'L1\n'); git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'G'); git(tk, 'push', '-q', 'origin', 'main');
+  fs.mkdirSync(path.join(tk, 'pkg/node_modules')); fs.writeFileSync(path.join(tk, 'pkg/node_modules/x'), 'main\n');
+  pin(proj, D);
+  const own = runI();
+  const nm = path.join(pins, D, 'pkg/node_modules');
+  ok('a pin\'s node_modules is installed from its own lockfile, never linked to the main checkout\'s, even where the lockfiles match', own.status === 1 && /ran at B/.test(own.stdout) && fs.existsSync(nm) && !fs.lstatSync(nm).isSymbolicLink() && fs.readFileSync(path.join(nm, 'marker'), 'utf8').trim() === 'installed', own);
+  fs.writeFileSync(path.join(tk, 'pkg/pnpm-lock.yaml'), 'L2\n');
+  const later = runI();
+  ok('…and left alone after: main\'s later lockfile changes nothing under the pin', later.status === 1 && fs.readFileSync(path.join(nm, 'marker'), 'utf8').trim() === 'installed' && !/pin /.test(later.stderr), later);
+  pin(proj, F);
+  const uninstalled = runI();
+  ok('a copy whose install failed (no lockfile at the pin to install from) is never put in place: the entry stops, saying so', uninstalled.status === 2 && /could not be installed/.test(uninstalled.stderr) && !fs.existsSync(path.join(pins, F)), uninstalled);
+
+  // nothing of the live checkout but pin.mjs is loaded before a hand-off: the real entries import only node and pin.mjs statically
+  for (const f of ['tools/project-check/check.mjs', 'tools/project-check/pre-push.mjs', 'tools/project-check/commit-msg.mjs', 'tools/tokens/build.mjs']) {
+    const statics = [...fs.readFileSync(path.join(REAL, f), 'utf8').matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]).filter((m) => !m.startsWith('node:') && !/pin\.mjs$/.test(m));
+    ok(`${f} loads no toolkit module but pin.mjs before its hand-off`, !statics.length, statics);
+  }
   fs.writeFileSync(path.join(proj, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in', toolkitPin: 'f'.repeat(40) }));
   const unknown = run([]);
   ok('a pin no toolkit holds stops the entry, saying how to set a landed one', unknown.status === 2 && /do not hold/.test(unknown.stderr), unknown);

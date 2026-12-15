@@ -168,7 +168,7 @@ function collisionLine(props, snapshot, collisionNames, ruled = {}) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
-  handOff(process.argv.includes('--repo') ? resolve(process.argv[process.argv.indexOf('--repo') + 1] || '.') : null, 'tools/tokens/build.mjs'); // a project's pinned toolkit builds its tokens (PS4)
+  await handOff(process.argv.includes('--repo') ? resolve(process.argv[process.argv.indexOf('--repo') + 1] || '.') : null, 'tools/tokens/build.mjs'); // a project's pinned toolkit builds its tokens (PS4)
   const argv = process.argv.slice(2);
   // Without --repo, indexOf is -1 and argv[0] (say --check) became the repo.
   const at = argv.indexOf('--repo');

@@ -82,13 +82,15 @@ function runInstall(cwd, cmd, args) {
    a folder whose lockfile differs is linked to the main checkout's as it stands, and said. A failed install leaves no
    folder behind. The whole pass holds a lock in the worktree's own git folder. Returns one line per install made,
    failed or skipped. */
-export function link(main, dir, install = runInstall) {
+export function link(main, dir, install = runInstall, own = false) {
   if (fs.realpathSync(main) === fs.realpathSync(dir)) return [];
   const list = installs(main);
   exclude(main, list);
-  return locked(path.join(git(dir, 'rev-parse', '--path-format=absolute', '--git-dir'), 'worktree-mjs-link.lock'), () => pass(main, dir, list, install));
+  return locked(path.join(git(dir, 'rev-parse', '--path-format=absolute', '--git-dir'), 'worktree-mjs-link.lock'), () => pass(main, dir, list, install, own));
 }
-function pass(main, dir, list, install) {
+/* (`own`: every node_modules installed from the tree's own lockfile, never linked to the main checkout's, for a tree
+   that must not follow the main checkout's later installs: a project's pinned toolkit, project-check/pin.mjs) */
+function pass(main, dir, list, install, own) {
   const said = [];
   for (const p of list) {
     const to = path.join(dir, p), from = path.join(main, p), st = lstat(to);
@@ -97,7 +99,7 @@ function pass(main, dir, list, install) {
     const pkg = path.dirname(p), lock = LOCKS.find(([f]) => read(path.join(main, pkg, f)) !== null);
     const file = lock ? lock[0] : 'package.json', ours = read(path.join(dir, pkg, file));
     const real = st && !st.isSymbolicLink(), stamp = real ? read(path.join(to, STAMP)) : null;
-    if (ours !== null && ours === read(path.join(main, pkg, file))) {
+    if (!own && ours !== null && ours === read(path.join(main, pkg, file))) {
       if (real && stamp !== null) fs.rmSync(to, { recursive: true, force: true }); // our install from another lockfile
       if (!lstat(to)) fs.symlinkSync(from, to);
       continue;

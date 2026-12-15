@@ -40,17 +40,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { pushHookProblem } from '../shared/push-hook.mjs';
-import { freePort } from '../shared/free-port.mjs';
 import { fileURLToPath } from 'node:url';
-import { undeclared, renderChanged, pipedVerdicts, trailerReport, unread, knowledgeReport } from './loop.mjs';
-import { realPath } from '../shared/real-path.mjs';
-// the loose ends a branch adds (toolkit-standard §D 10): the one owner, as the toolkit's own bin/check reads it
-import { checkBranch, said } from '../claude-hooks/loose-ends.mjs';
-// code the validate gate reads: what an agent writes a screen in
-import { inScope, unwaived } from '../system-mcp/validate.mjs';
 import { handOff } from './pin.mjs';
-handOff(process.argv.includes('--repo') ? path.resolve(process.argv[process.argv.indexOf('--repo') + 1] || '.') : null, 'tools/project-check/check.mjs'); // a project's pinned toolkit runs its gates (PS4)
+// a project's pinned toolkit runs its gates (PS4), before any other toolkit module of this checkout is loaded
+await handOff(process.argv.includes('--repo') ? path.resolve(process.argv[process.argv.indexOf('--repo') + 1] || '.') : null, 'tools/project-check/check.mjs');
+const { pushHookProblem } = await import('../shared/push-hook.mjs');
+const { freePort } = await import('../shared/free-port.mjs');
+const { undeclared, renderChanged, pipedVerdicts, trailerReport, unread, knowledgeReport } = await import('./loop.mjs');
+const { realPath } = await import('../shared/real-path.mjs');
+// the loose ends a branch adds (toolkit-standard §D 10): the one owner, as the toolkit's own bin/check reads it
+const { checkBranch, said } = await import('../claude-hooks/loose-ends.mjs');
+// code the validate gate reads: what an agent writes a screen in
+const { inScope, unwaived } = await import('../system-mcp/validate.mjs');
 
 // run from a git hook, git exports where the repo is, and a step that makes a scratch
 // repo would write into the project's instead (toolkit's bin/check clears the same)
