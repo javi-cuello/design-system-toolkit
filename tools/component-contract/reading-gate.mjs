@@ -145,11 +145,16 @@ export const notJudged = (base, now, accepted) => gapsOf([...unmeasured(base, ac
    refused at both sides by the same kind and the same message (the refused mapping's own words) or refused by neither,
    are stale: the acceptance cannot be read at the base nor now. The refusals are given, never looked up: { [leg]: { [component]:
    { kind, message } } }. { stale, open } (open: judged as any gap, a skip). */
+export const NOT_READ = 'not read';
 export function staleOf(gaps, baseRefusals, headRefusals, headCounts) {
   const refused = (r, g) => ((r || {})[legOf(g.key)] || {})[g.component];
+  // (a side whose refusals on the leg are unknown (null: none recorded or none readable) leaves every gap there open)
+  const known = (r, g) => !!r && !!r[legOf(g.key)];
   const stale = [], open = [];
   for (const g of gaps) {
     const b = refused(baseRefusals, g), h = refused(headRefusals, g);
+    // (a component a side did not read (NOT_READ: its read failed, or it was not asked) is never unmoved: its failure is no reading)
+    if (!known(baseRefusals, g) || !known(headRefusals, g) || (b && b.kind === NOT_READ) || (h && h.kind === NOT_READ)) { open.push(g); continue; }
     // (neither side counts it: refused the same way, kind and message, or refused by neither: unmoved, so stale. A count
     // now, or a refusal at one side only or in other words, moved: a gap. PS3b, round-trip's ruling, 2026-12-15)
     const none = (headCounts[g.key] || {})[g.component] === undefined;
@@ -170,7 +175,8 @@ export function staleLine(name, stale, baseRefusals, held = []) {
   const legs = [...new Set(stale.map((g) => legOf(g.key)))].sort(), by = {}, h = new Set(held);
   for (const g of stale) (by[(((baseRefusals || {})[legOf(g.key)] || {})[g.component] || { kind: 'no count either side' }).kind] ||= new Set()).add(g.component);
   const names = (cs) => { const n = [...cs].filter((c) => h.has(c)).length; return [...[...cs].filter((c) => !h.has(c)).sort(), ...(n ? [`${n} held-out`] : [])].join(', '); };
-  return `stale: ${name}: accepted ${legs.join('/')} readings the base cannot read (${Object.entries(by).sort().map(([k, cs]) => `${k}: ${names(cs)}`).join('; ')}): re-accept them or fix what refuses`;
+  const refuses = Object.keys(by).some((k) => k !== 'no count either side');
+  return `stale: ${name}: accepted ${legs.join('/')} readings the base cannot read (${Object.entries(by).sort().map(([k, cs]) => `${k}: ${names(cs)}`).join('; ')}): ${refuses ? 're-accept them or fix what refuses' : 'find why neither side reads them'}`;
 }
 
 /* Where a fall is: eval.mjs's own worse() rule (worseRows), with the base's counts in the place of the accepted ones,
@@ -205,7 +211,10 @@ for (const leg of legs.split(',')) for (const h of heldArg.split(',').filter(Boo
   (held[leg] ||= {})[h] = e.map((r, i) => (kinds[i] ? { ...r, kind: kinds[i] } : r));
 }
 // (every count of the legs read: the rows and the derived ones, left, predicted, strict)
-fs.writeFileSync(out, JSON.stringify({ counts: Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' ')))), held }));
+// (each component a leg did not read, and why (eval's stale or skipped): a gap it explains is never unmoved, PS3b's review)
+const notRead = {};
+for (const leg of legs.split(',')) for (const [c, x] of Object.entries(m.legs[leg] || {})) if (names.includes(c) && x && (x.stale || x.skipped)) (notRead[leg] ||= {})[c] = String(x.stale || x.skipped);
+fs.writeFileSync(out, JSON.stringify({ counts: Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' ')))), held, notRead }));
 `;
 export const TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_TIMEOUT_S) || 900;
 /* The copy's re-derive (check-specs --against, then write.cjs) has a limit of its own, never the reading's: two steps
@@ -236,7 +245,7 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   // (t0: when the side's budget began; the head's re-derive before it has its own, REDERIVE_TIMEOUT)
   const left = () => Math.max(1, TIMEOUT() * 1000 - (Date.now() - t0));
   const times = {}, refusals = {};
-  // (a side whose eval.mjs is from before --outcomes is read without it: it has no refusals to say, so none is stale)
+  // (a side whose eval.mjs is from before --outcomes is read without it: its refusals are unknown (null), so none is stale)
   const records = fs.readFileSync(evalFile, 'utf8').includes("'--outcomes'");
   for (const leg of legs) {
     const tl = Date.now();
@@ -249,12 +258,18 @@ export async function readSide(tools, root, label, components, { work, legs = LE
     // project gives it, as a contract its derive no longer makes: `broke`, the project's own at the base; a signal or
     // another code is the machine's, a skip)
     if (r.status == null || r.status >= 2) return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}`, broke: r.status === 2 };
-    try { refusals[leg] = JSON.parse(fs.readFileSync(outcomes, 'utf8')); } catch { refusals[leg] = {}; }
+    // (none recorded, or none readable: unknown, so no gap of this leg is unmoved)
+    try { refusals[leg] = records ? JSON.parse(fs.readFileSync(outcomes, 'utf8')) : null; } catch { refusals[leg] = null; }
   }
   const runner = path.join(work, 'measure.mjs'), out = path.join(work, `counts-${process.hrtime.bigint()}.json`);
   if (!fs.existsSync(runner)) fs.writeFileSync(runner, RUNNER); // not-shared: the gate's own temp folder
   const r = await run([runner, evalFile, label, components.join(','), legs.join(','), out, held.filter((h) => components.includes(h)).join(',')], { env, timeout: left() });
-  try { const o = JSON.parse(fs.readFileSync(out, 'utf8')); return { counts: o.counts, held: o.held || {}, refusals, times }; } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}` }; }
+  try {
+    const o = JSON.parse(fs.readFileSync(out, 'utf8'));
+    // (a component not read, and why, kept beside the refusals as kind NOT_READ: never unmoved)
+    for (const [leg, cs] of Object.entries(o.notRead || {})) if (refusals[leg]) for (const [c, why] of Object.entries(cs)) refusals[leg][c] ||= { kind: NOT_READ, message: why };
+    return { counts: o.counts, held: o.held || {}, refusals, times };
+  } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}` }; }
 }
 
 /* The head copy as the land leaves the project: bin/land re-derives each store after its push (shared/land.mjs

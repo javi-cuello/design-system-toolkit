@@ -61,8 +61,8 @@ const { aliasOf } = await import('./offline-figma.mjs');
   ok('the same kind and message at both sides with no count now is stale (its derived counts too); another kind, another message, none said at the head, or a count now is still a gap', JSON.stringify(sg.stale.map(gapText)) === '["browser bx","browser predicted bx"]' && JSON.stringify(sg.open.map(gapText)) === '["browser bz","browser by","browser bw","browser bm"]', sg);
   // (PS3b, round-trip's ruling: neither side counts it and neither refuses it: unmoved, stale; a count now is still a gap, so a
   // moved reading never passes unsaid. A time stop or a broken run never reaches here: its side is a skip or a failure)
-  ok('…and a gap neither side refuses nor counts is stale; one this change counts is still a gap', staleOf(gp, undefined, undefined, {}).stale.length === gp.length && JSON.stringify(staleOf(gp, undefined, undefined, { browser: { bx: 1 } }).open.map(gapText)) === '["browser bx"]');
-  ok('…its stale line says neither side counts it', staleLine('p-1', [{ key: 'self', component: 'a' }], {}) === 'stale: p-1: accepted self readings the base cannot read (no count either side: a): re-accept them or fix what refuses');
+  ok('…and a gap neither side refuses nor counts is stale; one this change counts is still a gap; with no refusals known (a time stop, a broken run) every gap stays open', staleOf(gp, { browser: {} }, { browser: {} }, {}).stale.length === gp.length && JSON.stringify(staleOf(gp, { browser: {} }, { browser: {} }, { browser: { bx: 1 } }).open.map(gapText)) === '["browser bx"]' && staleOf(gp, undefined, undefined, {}).stale.length === 0);
+  ok('…its stale line says neither side counts it', staleLine('p-1', [{ key: 'self', component: 'a' }], {}) === 'stale: p-1: accepted self readings the base cannot read (no count either side: a): find why neither side reads them');
   ok('the stale line: one per project, leg, kind and components', staleLine('p-1', sg.stale, { browser: { bx: R1 } }) === 'stale: p-1: accepted browser readings the base cannot read (unsaid-why: bx): re-accept them or fix what refuses');
   // (a held-out component is never named in any line the gate prints, skip and stale lines too: counted, never named)
   const hg = [['self', 'hx'], ['self left', 'hx'], ['self', 'ay'], ['browser', 'hz']].map(([key, component]) => ({ key, component }));
@@ -103,6 +103,8 @@ export function measure(where) {
   const legs = JSON.parse(fs.readFileSync(file(where), 'utf8'));
   let rows = {}; try { rows = JSON.parse(fs.readFileSync(rowsFile(where), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; /* no rows given: counts alone */ }
   for (const [leg, cs] of Object.entries(rows)) for (const [c, rs] of Object.entries(cs)) if (legs[leg] && c in legs[leg]) legs[leg][c] = { n: legs[leg][c], rows: rs.filter((r) => !r.unsaid), unsaid: rs.filter((r) => r.unsaid).map((r) => ({ at: r.at, kind: r.unsaid })) };
+  // (FAILED_READ: a component each side reads and fails on, said as eval says it (skipped, its read failed): no count, no refusal)
+  for (const c of (process.env.FAILED_READ || '').split(',').filter(Boolean)) for (const leg of Object.keys(legs)) if (!leg.includes(' ')) legs[leg][c] = { skipped: 'its read failed (a stand-in)' };
   return { legs };
 }
 export const counts = (legs) => Object.fromEntries(Object.entries(legs).map(([k, cs]) => [k, Object.fromEntries(Object.entries(cs).map(([c, x]) => [c, x && typeof x === 'object' ? x.n : x]))]));
@@ -333,6 +335,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('…and the base\'s partial counts are not kept: the next land reads the base again', /the base's read/.test(gate(miss).stdout));
   // (PS3b, round-trip's ruling: neither side gives it a count, neither refusing it: unmoved, said stale, and the gate passes)
   const neither = gate({ MISS: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-neither') });
+  // (PS3b's review: a component each side tried to read and failed on is not unmoved: its failure is no reading, so a gap)
+  const failed = gate({ MISS: 'cell', FAILED_READ: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-failed') });
+  ok('…while one each side failed to read is a gap, a skip, never stale', failed.status === 77 && !/^stale: /m.test(failed.stdout) && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self cell`, 'm').test(failed.stdout), said(failed));
+  // (round-trip's note: a refusals record that names other components but not this one is "no count either side" too)
+  ok('…a refusals record that does not name the component counts as refused by neither', staleOf([{ key: 'self', component: 'q' }], { self: { other: { kind: 'unsaid-why', message: 'other: say why' } } }, { self: {} }, {}).stale.length === 1);
+  // (PS3b's review: a side whose refusals are unknown (an eval from before --outcomes, an unreadable record) leaves the gap open)
+  ok('…and a side whose refusals are unknown leaves it open', staleOf([{ key: 'self', component: 'q' }], { self: null }, { self: {} }, {}).open.length === 1);
   ok('an accepted component neither side counts is stale, said, and the gate passes', neither.status === 0 && new RegExp(`^stale: ${aliasOf('p')}: accepted self readings the base cannot read \\(no count either side: cell\\)`, 'm').test(neither.stdout) && !/^skip: /m.test(neither.stdout), said(neither));
 
   const late = path.join(R, 'late');
