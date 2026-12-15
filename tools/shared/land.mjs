@@ -351,7 +351,7 @@ async function step(main, me, state) {
   const rest = g.slice(1);
   const base = tryGit(dir, 'rev-parse', 'origin/main').out;
   const { applied, conflicted } = replay(dir, 'origin/main', batch);
-  for (const c of conflicted) { say(c.gone ? `${c.branch}: commit ${c.sha.slice(0, 8)} no longer exists: dropped` : `${c.branch} does not apply on main (${c.files.join(', ') || 'conflict'}): rebase it on origin/main, then land again`); unqueue(main, c, 'conflict'); }
+  for (const c of conflicted) { say(c.gone ? `${c.branch}: commit ${c.sha.slice(0, 8)} no longer exists: dropped` : `${c.branch} does not apply on main (${c.files.join(', ') || 'conflict'}): land replays each commit, so a merge of main does not settle it; rebase it on origin/main, or squash it to one commit there (git commit-tree HEAD^{tree} -p origin/main, its trailers kept), then land again`); unqueue(main, c, 'conflict'); }
   if (conflicted.length) { setGroups(main, g); return null; } // the rest of its group is tried next, without it
   if (!applied.length) return settled(main, me) || 'landed';
   const tree = git(dir, 'rev-parse', 'HEAD^{tree}'), checked = git(dir, 'rev-parse', 'HEAD');
@@ -748,7 +748,7 @@ export async function land(from, target, { again = false, after = null } = {}) {
   // the lock, so the full check under it only judges them (2026-11-24: stale dashboards failed a land unrelated to them)
   const [quick, healed] = await Promise.all([quickCheck(main, sha), healServices(main)]);
   if (healed) say(healed);
-  if (quick.conflict) { say(`${branch} does not apply on main (${quick.conflict.join(', ')}): rebase it on origin/main, then land again`); return 1; }
+  if (quick.conflict) { say(`${branch} does not apply on main (${quick.conflict.join(', ')}): land replays each commit, so a merge of main does not settle it; rebase it on origin/main, or squash it to one commit there (git commit-tree HEAD^{tree} -p origin/main, its trailers kept), then land again`); return 1; }
   if (quick.code !== 0) {
     say(`${branch} at ${sha.slice(0, 8)}: the quick check's run:\n${quick.out.trimEnd().split('\n').map((l) => `  ${l}`).join('\n')}`);
     say(`${branch} not queued: the quick check is red: ${quick.failed.join(', ') || 'see its run above'}. Fix it, commit, then land again`);
