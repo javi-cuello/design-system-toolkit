@@ -627,6 +627,12 @@ test('feedback gate: a background review is waited on until its notification com
     { type: 'attachment', attachment: { type: 'queued_command', prompt: '<task-notification>\n<tool-use-id>r2</tool-use-id>\n<status>completed</status>' } }]);
   assert.match(stopGate(m.id, m.file, REPOS, 'Done.'), /^Reviewed full-size work ends/);
   m.clean();
+  // one stopped and resumed by a message reports under the resume's call: its agent id closes it (2026-12-15: a push refused for a review long done)
+  const r = session([user('build it'), edit('a.mjs', 200), withId(review(), 'r3'), { ...launched, message: { content: [{ ...launched.message.content[0], tool_use_id: 'r3', content: [{ type: 'text', text: 'Async agent launched successfully.\nagentId: a1b2c3' }] }] } }]);
+  assert.equal(stopGate(r.id, r.file, REPOS, 'Reviewers are running.'), null);
+  fs.appendFileSync(r.file, JSON.stringify({ type: 'user', origin: { kind: 'task-notification' }, message: { content: '<task-notification>\n<task-id>a1b2c3</task-id>\n<tool-use-id>resume9</tool-use-id>\n<status>completed</status>' } }) + '\n');
+  assert.match(stopGate(r.id, r.file, REPOS, 'Done.'), /^Reviewed full-size work ends/, 'the resumed review closes by its agent id');
+  r.clean();
 });
 
 test('worktrees: each is its own repo; bin/land is its push; its reviewers diff from where it left main', () => {

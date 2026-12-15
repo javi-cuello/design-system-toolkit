@@ -756,6 +756,8 @@ function record(st, line, repos, sub) {
     : rec.type === 'attachment' ? String(rec.attachment?.prompt || '') : rec.type === 'queue-operation' ? String(rec.content || '') : '';
   if (note.includes('<task-notification>')) {
     const text = note;
+    // a resumed review's notice names the resume's call, never its launch's: its agent id, the task id, closes it too
+    for (const m of text.matchAll(/<task-id>([^<]+)<\/task-id>/g)) st.reviewing = st.reviewing.filter((r) => !r.agent || r.agent !== m[1]);
     for (const m of text.matchAll(/<tool-use-id>([^<]+)<\/tool-use-id>/g)) {
       st.reviewing = st.reviewing.filter((r) => r.id !== m[1]);
       if (m[1] in st.checks && /<status>completed<\/status>|exit code (?:\d|[1-9]\d|1[01]\d|12[0-7])\b/.test(text)) checked(st, m[1], rec); // over 127 a signal ended it: no run
@@ -793,7 +795,9 @@ function record(st, line, repos, sub) {
       // the repo's check, run and its closing line come back (a background run's comes with its notification, and so
       // does a foreground run sent to the background, by a timeout, its length, a message or the person, each worded differently, after any output so far)
       if (r.tool_use_id in st.checks) { if (CHECK_END.test(out)) checked(st, r.tool_use_id, rec); else if (backgroundId('Bash', out) === null) delete st.checks[r.tool_use_id]; }
-      if (backgroundId('Agent', out) === null) st.reviewing = st.reviewing.filter((x) => x.id !== r.tool_use_id);
+      const agent = backgroundId('Agent', out);
+      if (agent === null) st.reviewing = st.reviewing.filter((x) => x.id !== r.tool_use_id);
+      else if (agent) for (const x of st.reviewing) if (x.id === r.tool_use_id) x.agent = agent;
     }
     return;
   }
