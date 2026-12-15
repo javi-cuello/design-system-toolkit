@@ -79,7 +79,17 @@ const PLACED = /^(flex|align-self|justify-self|grid-row|grid-column|order|(min-|
 /* What every sheet here assumes and none says: Figma's box is the border box, and a pressable component is a bare frame
    (its root draws no fill, padding, border or face of its own) around what the contract paints, where the browser gives a
    <button> all of them, and a text field its border, padding and background. Layered below the components' sheets, so any value a contract states wins, and above the tokens (code-standard rule 4's order), so a mode a pointer state re-declares in a component's sheet wins over the token build's (pointerModesOf). A project includes it
-   once, before the sheets (the toolkit's own rendering of a library does: site.mjs). */
+   once, before the sheets (the toolkit's own rendering of a library does: site.mjs).
+   What the hooks rest on (report f0002698): a hook a placer empties, `var(<hook>,)`, substitutes nothing, so the property
+   is invalid at computed-value time and computes as `unset` (https://www.w3.org/TR/css-variables-1/#invalid-at-computed-value-time):
+   the base layer below is passed over, not gone back to. That draws as this layer does only where each value here is the
+   property's initial value, or `inherit` on an inherited one: padding 0, border 0, background none, margin 0, appearance
+   none (https://www.w3.org/TR/css-ui-4/#appearance-switching), font and color inherit. Not so for `box-sizing:
+   border-box` (initial content-box, https://www.w3.org/TR/css-sizing-3/#box-sizing) and `cursor: pointer` (inherited:
+   unset takes the parent's); the sheets write no cursor, and box-sizing only on a mark keeping room about its glyph
+   (markRoom), so a placer emptying that one hook draws the mark's box content-box, not border-box. A hook's `revert-layer`
+   fallback does go back to this layer (https://www.w3.org/TR/css-cascade-5/#revert-layer), so what is set here stands
+   there. A value added here that is neither initial nor inherited is checked against what the sheets hook. */
 export const BASE = `@layer tokens, base, components;
 @layer base {
   *, *::before, *::after { box-sizing: border-box; }
@@ -2162,8 +2172,17 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // markup the sheet serves holds none of them (ringSettings' foreignLayers), no rule for them, as none would match; the
   // icon's own rule, its colour, stays
   if (t && t.foreignLayers === false) for (const k of Object.keys(out)) if (standIn(a, k.split('::')[0].replace(/\/\*$/, ''))) delete out[k];
+  // a part the markup written by hand carries no hook of (ringSettings' absentParts), and every layer under it: no rule,
+  // as none would match
+  if (t && t.absentParts && t.absentParts.length) { const gone = new Set(t.absentParts); for (const k of Object.keys(out)) if (underAbsent(a, k.split('::')[0].replace(/\/\*$/, ''), gone)) delete out[k]; }
   return out;
 }
+/* Whether a part, or a layer it lies under, is one of `gone`: up its parent chain in anatomy `a`, and for a part no layer
+   records there (a text entry's input, `<box>/input`), up its id's own path. */
+const underAbsent = (a, id, gone) => {
+  for (let p = id; p; p = a[p] ? a[p].parent : (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : null)) if (gone.has(p)) return true;
+  return false;
+};
 /* Whether a layer lies inside another library's instance drawn open (layers.mjs openForeign, its frame `foreign`), at
    any depth, in anatomy `a` (one combination's, or every layer any combination records): to-markup draws such layers as
    a stand-in (a glyph as a box of its size and colour) and asks frontend-build to draw the icon as the project draws
@@ -2675,11 +2694,30 @@ export function edgeDemandsOf(c, library, settingsOf = null, t = (settingsOf && 
     const qs = [...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v).map(([q]) => q));
     for (const q of [...qs, ...(forcedOutline(opened, r, decls) ? ['outline'] : [])]) for (const [P, kind] of E.paths) {
       const I = P[P.length - 1];
+      // (a placed component's root that is the part of the one holding it, which writes that property on the part in
+      // its own base rule: the holder's part rule, a child chain, always outweighs the root's own, so the root's hook is
+      // never what draws; not demanded (report f0002698: an avatar given an order twice, the root's always beaten). Kept
+      // where the root draws on a control inside its host (through), another element)
+      if (P.length > 1 && I.key === 'root' && !controlOf(I.m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, library, settingsOf)) continue;
       put([kind, folderOfC(I.m), I.key, q]);
       for (let i = 0; i < P.length - 1; i++) put(['forward', folderOfC(P[i].m), P[i].key, q, P.slice(i + 1).map((x) => [folderOfC(x.m), x.key])]);
     }
   }
   return [...out.values()];
+}
+/* Whether component `m`'s own base rule (no condition) writes property `q` on its part `key`, as its sheet would. */
+const BASE_WRITES = new WeakMap();
+function baseWrites(m, key, q, library, settingsOf) {
+  const L = BASE_WRITES.get(library || BASE_WRITES) || BASE_WRITES.set(library || BASE_WRITES, new WeakMap()).get(library || BASE_WRITES);
+  if (!L.has(m)) {
+    const t = (settingsOf && settingsOf(m.folder)) ?? HOUSE, was = writing; writing = null;
+    let rules;
+    try { rules = rulesOf(openForeign(m, library), heldOf(library, settingsOf), t).rules; } finally { writing = was; }
+    const base = rules.find((r) => !Object.keys(r.when).length && !r.except), by = new Map();
+    for (const [id, decls] of Object.entries((base && base.parts) || {})) by.set(id, new Set([...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v).map(([x]) => x))));
+    L.set(m, by);
+  }
+  return !!(L.get(m).get(key) || new Set()).has(q);
 }
 /* Every hook a library's components set, by the folder of the component that reads it: its edgeDemandsOf rows.
    `demands`, each component's where the caller keeps them (site.mjs drawnAll, from its cache; to-code's command, under
@@ -2742,6 +2780,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const nested = (id) => chain(c, n, id, '', mains, library).split(' > ').pop();
   const named = (id) => (hostIn(c, id, mains) || hostIn(c, id, mains, false, true) ? `${nested(id)} (the placed component's own part)` : id.endsWith('/*') ? `${n.part(partSeg(c, id.slice(0, -2)))} > * (any child)` : entryOf(c) && id.startsWith(entryOf(c).input) ? `${n.part('input')} (an <input>; ${entryOf(c).placeholder} is its ::placeholder)` : n.part(partSeg(c, id)));
   if (parts.length) lines.push(`/* Parts: ${said([...new Set(parts.map((id) => id.split('::')[0]))].map((id) => `${id} ${named(id)}`).join(', '))}. */`);
+  // (the parts the markup written by hand carries no hook of, ringSettings' absentParts: said, as no rule names them)
+  if (settings && (settings.absentParts || []).length) lines.push(`/* Not in the markup, so no rule for them or the layers under them: ${said(settings.absentParts.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);
   if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...new Set([...ids].map((id) => id.replace(EDGE, '')))].join(', ')}`).join('; '))}. */`);
   lines.push('', `@layer ${layer} {`);
   // each boolean variable a part shows or hides by, declared per mode (booleanDecls)
@@ -2782,6 +2822,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   }
   // (every one it reads declared on the base rule, so a hook stands where no rule of its own writes that property)
   const baseRule = rules.find((r) => !Object.keys(r.when).length && !r.except);
+  // (each part and property a rule sizes while the part is empty)
+  const emptied = new Set(rules.flatMap((r) => Object.entries(r.parts).filter(([k]) => k.endsWith('::empty')).flatMap(([k, d]) => [...d.keys()].map((q) => `${k.slice(0, -'::empty'.length)}\0${q}`))));
   const unsaid = [...reads].flatMap(([id, ps]) => [...ps].filter((q) => !placeOnly.has(`${id}\0${q}`)).filter((q) => { const has = (((baseRule || {}).parts || {})[id] || new Map()); return !has.has(q) && !(/^padding-(block|inline)$/.test(q) && has.has('padding')); }).map((q) => [id, q]));
   for (const r of rules) {
     // each condition weighs nothing (:where), so rules meet by source order alone, the order selfCheck replays: a
@@ -2798,7 +2840,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         const at = edges.get(E.sel) || edges.set(E.sel, { own: [], forced: [] }).get(E.sel);
         // (the placed component's hook for its part, or, two deep, its forward for the inner one's; each value giving way
         // to this component's own forward, which a component placing this one sets: forwardHook)
-        const set = (q, text) => E.paths.map(([P]) => { const fw = forwardHook(prefix, me, E.host, P, q), v = text === '' ? `var(${fw},)` : text === 'initial' ? `var(${fw})` : `var(${fw}, ${text})`;
+        // (never a placed root's hook its holder's own part rule always outweighs: edgeDemandsOf)
+        const set = (q, text) => E.paths.filter(([P]) => !(P.length > 1 && P[P.length - 1].key === 'root' && !controlOf(P[P.length - 1].m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, library, settingsOf))).map(([P]) => { const fw = forwardHook(prefix, me, E.host, P, q), v = text === '' ? `var(${fw},)` : text === 'initial' ? `var(${fw})` : `var(${fw}, ${text})`;
           return `${nextHook(prefix, P, q)}: ${v};`; });
         for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob)) at.own.push(...set(q, text).map((x) => `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`));
         // (forced colours: the outline an interaction state's fill takes, through the same hooks: edgeDemandsOf asks them)
@@ -2823,7 +2866,10 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         // only where disabled: elsewhere the knob a holder set is the holder's dim, and its parts keep it
         undimmed ||= id === 'root' && p === 'opacity' && dis && r.when[dis] === true && v === 'unset';
         const text = k && v !== 'unset' ? knob(k, v) : dims ? knob('dim', v) : v;
-        if (readOf(id, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(id, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
+        // (a size kept only while the part is empty, `::empty`, is the part's own and reads its hook too: a placer that
+        // sets it, or takes it away, has it so while empty as well (report f0002698))
+        const hid = id.endsWith('::empty') ? id.slice(0, -'::empty'.length) : id;
+        if (readOf(hid, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(hid, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         const logical = p === 'padding' ? paddingLines(text) : null;
         if (logical) { for (const [lp, lv] of logical) own.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         own.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
@@ -2853,7 +2899,10 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     // (falling back to revert-layer, a CSS-wide keyword a var()'s fallback may give, CSS Values 5,
     // https://drafts.csswg.org/css-values-5/#substitution: the property as if this layer said nothing of it, so an
     // element's own, the user agent's, stands where no hook is set)
-    if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)} {`, `    ${q}: ${hooked(id, q, 'revert-layer')};`, '  }');
+    // (where a rule sizes the part while it is empty, that rule reads the hook there, and this one holds only while it
+    // holds an element: as one selector weight, the later would roll the empty size back, revert-layer undoing every
+    // declaration of this layer, https://drafts.csswg.org/css-cascade-5/#revert-layer)
+    if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)}${emptied.has(`${id}\0${q}`) ? ':has(*)' : ''} {`, `    ${q}: ${hooked(id, q, 'revert-layer')};`, '  }');
   }
   lines.push('}', '');
   return lines.join('\n');
@@ -2880,13 +2929,13 @@ export function ringSettings(settings, { dir, folder, contract, naming, library 
   const all = { ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})), ...(c.anatomy || {}) };
   for (const v of c.variants || []) for (const [k, x] of Object.entries(v.set || {})) { const m = /^(.+)\.foreign$/.exec(k); if (m && x === true && all[m[1]]) all[m[1]] = { ...all[m[1]], foreign: true }; }
   const standIns = Object.keys(all).filter((id) => standIn(all, id));
-  if ((!covered.size && !vectors && !standIns.length) || (draft && framework)) return settings;
+  if (draft && framework) return settings;
   // (and a vector the toolkit's markup draws as an SVG of its paths, vectorSvgOf: markup written by hand holds no such
   // svg, and the sheet's fill and stroke on its element would draw nothing, so there the box draws it as before)
   // (and the stand-in layers of an icon drawn open, standIn: markup written by hand renders the icon as its own drawing,
   // so where it carries no hook of any of them the sheet writes none of their rules, `foreignLayers: false` (report
   // 35a3674b); one that carries a hook draws the stand-in, and keeps them)
-  const handWritten = (ringOk, standInsOk) => ({ ...settings, ...(covered.size && !ringOk && { ringElements: false }), ...(vectors && { vectorSvg: false }), ...(standIns.length && !standInsOk && { foreignLayers: false }) });
+  const handWritten = (ringOk, standInsOk) => { const add = { ...(covered.size && !ringOk && { ringElements: false }), ...(vectors && { vectorSvg: false }), ...(standIns.length && !standInsOk && { foreignLayers: false }) }; return Object.keys(add).length ? { ...settings, ...add } : settings; };
   if (!markupByHand(dir, folder, framework)) return settings;
   // (markup written by hand: what holds each part is what the project's parity mapping says, a selector for its layer
   // path, null where it says the code draws none; never its text searched for a hook name, which a hook built at run time
@@ -2903,7 +2952,17 @@ export function ringSettings(settings, { dir, folder, contract, naming, library 
   const sels = (id) => [mapping.layers || {}, ...(mapping.layersWhen || []).map((w) => (w && w.layers) || {})].filter((L) => paths[id] in L).map((L) => L[paths[id]]).map((x) => (x && typeof x === 'object' ? x.selector : x));
   const ends = (id, sel) => typeof sel === 'string' && hookOf(id).test(sel.trim().split(/\s*[>+~]\s*|\s+/).pop());
   const mapped = (id) => { const all = sels(id), held = all.map((x) => ends(id, x)); if (new Set(held).size > 1) PROJECTS.saidOnce(`to-code: ${folder}'s parity mapping reads ${paths[id]} by its own element in some combinations and not in others: held by none`); return held.length > 0 && held.every(Boolean); };
-  return handWritten([...covered].every(mapped), standIns.some(mapped));
+  const out = handWritten([...covered].every(mapped), standIns.some(mapped));
+  // (and a part of its own the mapping reads by no element, null in `layers` and in every `layersWhen` that names it (the
+  // code draws none): no rule for it, nor for any layer under it, as each chains through its hook and would match nothing
+  // (report f0002698); `absentParts`, said in the sheet. Only null says so: a selector the mapping gives finds an element,
+  // never says which classes it carries (a card's badge read as `__badge-container .ds-badge` carries `__badge` too), so a
+  // part read by another selector keeps its rules. A part the mapping does not name is not decided, nor is one inside a
+  // placed instance (that component's own hook), one inside a stand-in (foreignLayers'), or a text entry's value and
+  // placeholder (its input's)
+  const entry = entryOf(c), entered = new Set(entry ? [entry.value, entry.placeholder] : []);
+  const absent = Object.keys(all).filter((id) => id !== 'root' && paths[id] && !entered.has(id) && !insidePlaced(all, id) && !standIn(all, id) && sels(id).length && sels(id).every((x) => x === null)).sort();
+  return absent.length ? { ...out, absentParts: absent } : out;
 }
 
 /* Whether a component's markup is written by hand: some markup in its folder (`<folder>/*.tsx|jsx|js|php|mjs`, its stories
@@ -2914,6 +2973,8 @@ export function markupByHand(dir, folder, framework = null) {
   const files = own && fs.existsSync(own) ? fs.readdirSync(own).filter((x) => /\.(tsx|jsx|js|php|mjs)$/.test(x) && !/\.(stories|test)\./.test(x)).map((x) => fs.readFileSync(path.join(own, x), 'utf8')) : [];
   return !(files.some((x) => x.includes(MARKUP_BANNER)) || (!files.length && framework));
 }
+// (whether a layer lies inside a placed instance, at any depth, in anatomy `a`)
+const insidePlaced = (a, id) => { for (let p = a[id] && a[id].parent; p && a[p]; p = a[p].parent) if (a[p].kind === 'instance') return true; return false; };
 
 /* ── the command ─────────────────────────────────────────────────────── */
 
@@ -2975,7 +3036,9 @@ if (isMain) (async () => {
   const handMap = (x, s) => { const mapping = parityMaps.get(x.folder) || null; return { mapping, paths: mapping ? toParity(x, x.folder, { naming: styles.naming, library, settings: s }).paths : null }; };
   // the hooks each component reads, which its placers set (edgeHooks), each placer's under the settings its sheet is
   // written with; a placer written alone writes the components it sets hooks on too, so they read them (S2 F31)
-  const sheetSettings = (x) => ringSettings(settingsOf(x.folder), { dir, folder: x.folder, contract: x, naming: styles.naming, library, framework: config.framework, ...handMap(x, settingsOf(x.folder)) });
+  // (the hooks a placed component reads stay as they were where its placer's part is absent: its sheet is the same
+  // whichever placer's markup draws it, and a hook nothing sets reads its own value)
+  const sheetSettings = (x) => { const { absentParts, ...kept } = ringSettings(settingsOf(x.folder), { dir, folder: x.folder, contract: x, naming: styles.naming, library, framework: config.framework, ...handMap(x, settingsOf(x.folder)) }); return kept; };
   const demands = new Map(), demandsOf = (x) => { if (!demands.has(x.folder)) demands.set(x.folder, edgeDemandsOf(x, library, settingsOf, sheetSettings(x))); return demands.get(x.folder); };
   const hooks = edgeHooks(library, settingsOf, demandsOf);
   if (only.length && !draft) for (const f of [...folders]) { const x = Object.values(library).find((y) => y.folder === f); for (const row of x ? demandsOf(x) : []) if (!folders.includes(row[1]) && !gone.has(row[1]) && fs.existsSync(path.join(dir, row[1], 'contract.json'))) folders.push(row[1]); }

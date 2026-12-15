@@ -2199,6 +2199,45 @@ export function instanceInsides(elements, contract, ownerOf = () => null) {
   return { elements: out, skipped, unowned };
 }
 
+/* The design enum's value a code boolean draws by the mapping's own table (`axes`, by Figma prop name): the one option
+   of one enum that sets that boolean true and nothing else (a button's State Loading as { args: { loading: true } }, a
+   multiselect's State Focus as { defaultOpen: true }), as [design key, value]; null where no option, or more than one,
+   says so. The table is the person's; nothing is matched by name here. One owner for booleansAsEnumValues and
+   designDraws. Tested by test-from-code.mjs. */
+export function axisOptionOf(design, axes, code) {
+  const squash = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+  // (an option's word as the design's value: its figmaValues where it keeps them, else the same letters)
+  const valueOf = (dp, o) => ((dp.figmaValues || []).indexOf(o) >= 0 ? dp.values[dp.figmaValues.indexOf(o)] : dp.values.find((v) => squash(v) === squash(o)));
+  const hits = Object.entries(design || {}).filter(([, dp]) => dp.type === 'enum').flatMap(([dk, dp]) => Object.entries((axes || {})[dp.figma || dk] || {}).filter(([, x]) => {
+    if (!x || typeof x !== 'object' || x.pseudo) return false;
+    const a = x.args || x, ks = Object.keys(a).filter((k) => k !== 'on');
+    return ks.length === 1 && ks[0] === code && a[code] === true;
+  }).map(([o]) => [dk, valueOf(dp, o)]).filter((h) => h[1] !== undefined));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/* Whether the design draws a combination of the code's props (`list`, [prop, value] pairs off the defaults): each prop
+   moves a design prop (`comboOf`, designCombo's words), or is a boolean the mapping sets as one option of a design enum
+   (axisOptionOf: a button's loading as State Loading); two that move one design prop to different values (loading while
+   focused) are no combination it draws, nor is one the design marks invalid. A combination of five props or more is read
+   only where this holds (combinationsToRead); before the mapping's options were asked, every one that set a loading
+   button's boolean was left to the layers, and read back wrong (report c937c452). Tested by test-from-code.mjs. */
+export function designDraws(design, props, defaults, list, comboOf, axes) {
+  // (each prop alone: one the design's words move, else a boolean set true that the mapping makes one enum's option)
+  const opts = new Map();
+  for (const [k, v] of list) {
+    if (Object.keys(comboOf({ [props[k].code]: v })).length) continue;
+    const opt = props[k].type === 'boolean' && v === true ? axisOptionOf(design.props, axes, props[k].code) : null;
+    if (!opt) return false;
+    opts.set(k, opt);
+  }
+  const moved = comboOf(Object.fromEntries(list.filter(([k]) => !opts.has(k)).map(([k, v]) => [props[k].code, v])));
+  for (const [dk, dv] of opts.values()) { if (dk in moved) return false; moved[dk] = dv; }
+  if (Object.keys(moved).length < list.length) return false;
+  const c = { ...variantDefaults(design), ...comboOf(defaults), ...moved };
+  return !(design.invalid || []).some((w) => Object.entries(w).every(([k, v]) => String(c[k]) === String(v)));
+}
+
 /* A code boolean that is a value of one of the design's enums: the enum takes the value, and the boolean goes; a
    combination the design cannot draw (loading while hovered) goes with it. The value is found by name (a button's
    Loading, which the design draws as State=Loading), else by the mapping's own table (`axes`, by Figma prop name): the
@@ -2209,17 +2248,10 @@ export function instanceInsides(elements, contract, ownerOf = () => null) {
 export function booleansAsEnumValues(reading, design, axes = null, add = () => {}) {
   const squash = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
   const enums = Object.entries(design || {}).filter(([, fp]) => fp.type === 'enum');
-  // (an option's word as the design's value: its figmaValues where it keeps them, else the same letters)
-  const valueOf = (dp, o) => ((dp.figmaValues || []).indexOf(o) >= 0 ? dp.values[dp.figmaValues.indexOf(o)] : dp.values.find((v) => squash(v) === squash(o)));
-  const byMap = (code) => enums.flatMap(([dk, dp]) => Object.entries((axes || {})[dp.figma || dk] || {}).filter(([, x]) => {
-    if (!x || typeof x !== 'object' || x.pseudo) return false;
-    const a = x.args || x, ks = Object.keys(a).filter((k) => k !== 'on');
-    return ks.length === 1 && ks[0] === code && a[code] === true;
-  }).map(([o]) => [dk, dp, valueOf(dp, o)]).filter((h) => h[2] !== undefined));
   for (const [bk, bp] of Object.entries(reading.props)) {
     if (bp.type !== 'boolean' || (design || {})[bk]) continue;
     let hits = enums.filter(([, fp]) => fp.values.some((v) => squash(v) === squash(bp.figma || bk))).map(([dk, dp]) => [dk, dp, dp.values.find((v) => squash(v) === squash(bp.figma || bk))]);
-    if (!hits.length && axes) hits = byMap(bp.code);
+    if (!hits.length && axes) { const m = axisOptionOf(design, axes, bp.code); hits = m ? [[m[0], design[m[0]], m[1]]] : []; }
     if (hits.length !== 1) continue;
     const [[dk, dp, value]] = hits;
     const ck = Object.keys(reading.props).find((k) => reading.props[k].type === 'enum' && (k === dk || squash(reading.props[k].figma || k) === squash(dp.figma || dk)));
@@ -5812,12 +5844,7 @@ async function main() {
     // (counted and said with the self-check: layers kept from one read each, not a check passed)
     // (a prop the design has no counterpart for is never varied by the comparison, which draws its default alone: a
     // combination that moves one is not compared, and not read)
-    const drawsIt = figmaContract && ((list) => {
-      const moved = comboOf(Object.fromEntries(list.map(([k, v]) => [props[k].code, v])));
-      if (Object.keys(moved).length < list.length || list.some(([k, v]) => !Object.keys(comboOf({ [props[k].code]: v })).length)) return false;
-      const c = { ...variantDefaults(figmaContract), ...comboOf(defaults), ...moved };
-      return !(figmaContract.invalid || []).some((w) => Object.entries(w).every(([k, v]) => String(c[k]) === String(v)));
-    });
+    const drawsIt = figmaContract && ((list) => designDraws(figmaContract, props, defaults, list, comboOf, (L.m || {}).axes));
     const beyond = combinationsToRead(keys, (k) => valuesOf(props[k]), drawsIt);
     let fourLayers = 0;
     const { read: readBeyond } = await readCombinations(beyond, (four, lane) => readOn(askOf(four), lane), (four, got) => {

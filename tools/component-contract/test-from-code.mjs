@@ -3934,6 +3934,27 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const two = booleansAsEnumValues(reading(), design, { State: { Focus: { defaultOpen: true, size: 'md' } } }), none = booleansAsEnumValues(reading(), design, null);
   ok('…and an option that sets more than the boolean, or no mapping, leaves it a prop of its own', !!two.props.defaultOpen && !!none.props.defaultOpen && none.variants.length === 3);
 }
+{ // a combination of five props or more is read where the design draws it, a code boolean the mapping sets as a design
+  // state's option (State Loading: { args: { loading: true } }) moving that state (report c937c452: a loading button's
+  // five-prop combinations never read, predicted from the layers, read back without the minimum height its code writes)
+  const { designDraws, axisOptionOf } = await import('./from-code.mjs');
+  const design = { props: { size: { type: 'enum', values: ['lg', 'sm'], default: 'lg', figma: 'Size' }, state: { type: 'enum', values: ['rest', 'focus', 'loading'], default: 'rest', role: 'interaction', figma: 'State' }, showIcon: { type: 'boolean', default: false, figma: 'Show icon' } },
+    invalid: [{ size: 'sm', state: 'focus', showIcon: true }] };
+  const props = { size: { type: 'enum', code: 'size' }, loading: { type: 'boolean', code: 'loading' }, state: { type: 'enum', code: '__state', role: 'interaction' }, icon: { type: 'swap', code: 'icon' } };
+  const axes = { State: { Rest: {}, Focus: { pseudo: 'focus-visible' }, Loading: { args: { loading: true } } } };
+  // (the design's words for each arg, as designCombo gives them, the boolean's none)
+  const comboOf = (a) => Object.fromEntries(Object.entries(a).flatMap(([k, v]) => (k === 'size' ? [['size', v]] : k === '__state' ? [['state', v]] : k === 'icon' ? [['showIcon', v !== 'null']] : [])));
+  const draws = (list, m = axes) => designDraws(design, props, {}, list, comboOf, m);
+  ok('a code boolean the mapping sets as one state option names that option, and nothing else does',
+    JSON.stringify(axisOptionOf(design.props, axes, 'loading')) === '["state","loading"]' && axisOptionOf(design.props, axes, 'size') === null && axisOptionOf(design.props, null, 'loading') === null
+    && axisOptionOf(design.props, { State: { Loading: { args: { loading: true, size: 'sm' } } } }, 'loading') === null);
+  ok('…so a combination that sets it is one the design draws, at that state',
+    draws([['size', 'sm'], ['loading', true], ['icon', 'house']]) === true, String(draws([['size', 'sm'], ['loading', true], ['icon', 'house']])));
+  ok('…one that sets it beside another value of the same state is not (loading while focused), nor one the design marks invalid',
+    draws([['size', 'sm'], ['loading', true], ['state', 'focus']]) === false && draws([['size', 'sm'], ['state', 'focus'], ['icon', 'house']]) === false && draws([['size', 'sm'], ['icon', 'house']]) === true);
+  ok('…and with no mapping that states it, a boolean the design has no prop for is not read beyond four props, as before',
+    draws([['size', 'sm'], ['loading', true], ['icon', 'house']], null) === false);
+}
 { // a design boolean the mapping draws false by a text left empty (a card's status line, False: { status: '' }) is read as that boolean
   const { emptyShows, emptiedArgs, onlyInCode, stateHidden, designCombo, subjectOf, forcedFocus } = await import('./from-code.mjs');
   const design = { showStatus: { type: 'boolean', default: true, figma: 'Show status', shows: ['status'] } };

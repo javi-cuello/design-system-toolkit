@@ -1693,6 +1693,35 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('a slot\'s sample frame gives its empty size to nothing a caller places, only to itself', !sets(css, 'min-block-size', /> \*(:not\(:has\(\*\)\))?$/) && has(css, /sheet__sample:not\(:has\(\*\)\)$/, { 'min-block-size': '12.5rem' }));
   ok('a combination that sets its own minimum keeps it when empty, never unset', has(css, /lg[^{]*sheet__body:not\(:has\(\*\)\)$/, { 'min-block-size': '6.25rem' }) && !holds(css, 'min-block-size', /^unset/));
 }
+// a size a placed component keeps only while its part is empty (derive's whileEmpty, written under :not(:has(*))) reads the
+// placer's hook too: a placer that takes the size away has it gone while empty as well (report f0002698: a menu's empty
+// footer kept its minimum inside a sidebar that draws none, the hook rule losing to the empty one by source order)
+{ const menu = { contract: 1, component: 'Menu', folder: 'menu', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } },
+    footer: { kind: 'container', parent: 'root', layout: { direction: 'row' }, minHeight: 45, whileEmpty: ['minHeight'] } }, variants: [] };
+  const bar = { contract: 1, component: 'Bar', folder: 'bar', props: {}, anatomy: { root: { kind: 'container' }, menu: { kind: 'instance', parent: 'root', component: 'Menu', with: {} },
+    'menu/footer': { kind: 'container', parent: 'menu', layout: { direction: 'row' } } }, variants: [] };
+  const library = { Menu: menu, Bar: bar }, naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const theirs = toCss(menu, 'menu', { naming, library }), mine = toCss(bar, 'bar', { naming, library });
+  const empty = sheetRules(theirs).find((r) => r.sel.endsWith('.ds-menu__footer:not(:has(*))'));
+  ok('a size kept only while empty reads the placer\'s hook, its own value the fallback, where a placer sets that hook',
+    /--ds-menu__footer__min-block-size/.test(mine) && !!empty && empty.raw['min-block-size'] === 'var(--ds-menu__footer__min-block-size, 2.8125rem)', `${mine}\n${theirs}`);
+  ok('…and the rule that reads it where nothing else does holds only while the part holds an element, so its revert-layer never rolls the empty size back',
+    sheetRules(theirs).some((r) => r.sel.endsWith('.ds-menu__footer:has(*)') && r.raw['min-block-size'] === 'var(--ds-menu__footer__min-block-size, revert-layer)')
+    && !sheetRules(theirs).some((r) => r.sel.endsWith('.ds-menu__footer') && 'min-block-size' in r.raw), theirs);
+  ok('…and a component no one places writes it plain', /min-block-size: 2\.8125rem/.test(toCss(menu, 'menu', { naming, library: { Menu: menu } })));
+}
+// a placed component's root that is the part of the one holding it: where the holder's own base rule writes the property
+// on that part, its part rule (a child chain) always outweighs the root's own rule, so the root's hook is neither demanded
+// nor set (report f0002698: an avatar inside a switcher inside a sidebar given its order twice, the root's always beaten)
+{ const { edgeDemandsOf } = await import('./to-code.mjs');
+  const leaf = { contract: 1, component: 'Leaf', folder: 'leaf', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 20, height: 20, background: 'C/a' } }, variants: [] };
+  const mid = { contract: 1, component: 'Mid', folder: 'mid', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, av: { kind: 'instance', parent: 'root', component: 'Leaf', with: {}, width: 20, height: 20 } }, variants: [] };
+  const out = { contract: 1, component: 'Out', folder: 'out', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, mid: { kind: 'instance', parent: 'root', component: 'Mid', with: {} }, 'mid/av': { kind: 'instance', parent: 'mid', component: 'Leaf', with: {}, width: 32, height: 32 } }, variants: [] };
+  const library = { Leaf: leaf, Mid: mid, Out: out }, naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const rows = edgeDemandsOf(out, library), css = toCss(out, 'out', { naming, library }), midCss = toCss(mid, 'mid', { naming, library });
+  ok('a placed root\'s hook its holder\'s base part rule always outweighs is not demanded, nor set; the holder\'s part hook is',
+    JSON.stringify(rows) === '[["place","mid","av","inline-size"],["place","mid","av","block-size"]]' && !/av-root__/.test(css) && /--ds-mid__av__inline-size: var\(--ds-out__mid-av__inline-size, 2rem\)/.test(css) && !/--ds-leaf__root__/.test(midCss), `${JSON.stringify(rows)}\n${css}`);
+}
 // code-standard rule 5 (S2 F31): an override inside a placed component is set through that component's hooks, custom
 // properties on the instance's own element under this one's conditions, and the placed component's own sheet reads each
 // at its part, `var(<hook>, <its own value>)`; no selector of this sheet goes past the instance. A padding is two hooks
@@ -2160,6 +2189,48 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     execFileSync(process.execPath, [new URL('./to-code.mjs', import.meta.url).pathname, '--repo', repo], { stdio: 'pipe' });
     const hand = fs.readFileSync(path.join(repo, 'styles', 'tick.css'), 'utf8');
     ok('…and the command writes the hand-written markup\'s sheet so, reading the project\'s mapping', !/__icon\b/.test(hand) && /\.ds-tick__mark \{[^}]*color: var\(--icon-strong\)/.test(hand), hand);
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+}
+{ // a part the project's parity mapping maps to no element gets no rule, nor any layer under it, as none would match; said
+  // in the sheet (report f0002698). Decided by the mapping alone, never the markup's text, and only by its null
+  const { execFileSync } = await import('node:child_process');
+  const os = await import('node:os');
+  const { MARKUP_BANNER, ringSettings } = await import('./to-code.mjs');
+  const { toParity } = await import('./to-markup.mjs');
+  const card = { contract: 1, component: 'Card', props: { open: { type: 'boolean', default: false } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column' }, background: 'Bg' }, title: { kind: 'text', parent: 'root', color: 'Ink' },
+      status: { kind: 'container', parent: 'root', layout: { direction: 'row' }, background: 'Warn' }, 'status/label': { kind: 'text', parent: 'status', color: 'Ink' } },
+    variants: [{ when: { open: true }, set: { 'status.background': 'Ok', 'title.color': 'Bright' } }] };
+  const N = { naming: { kind: 'class', prefix: 'ds-', part: '__' } };
+  const paths = toParity(card, 'card', { naming: N.naming }).paths, T = paths.title, S = paths.status, L = paths['status/label'];
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'to-code-absent-'));
+  try {
+    const dir = path.join(repo, 'components'), own = path.join(dir, 'card');
+    fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, 'card.tsx'), 'x = <div className="ds-card"><p className="ds-card__status" /></div>;');
+    const held = (mapping, x = {}) => ringSettings(HOUSE, { dir, folder: 'card', contract: card, naming: N.naming, mapping, paths, ...x }).absentParts || null;
+    ok('a part the mapping maps to no element is absent, and the layers under it with it',
+      !!T && !!S && !!L && JSON.stringify(held({ layers: { [T]: '.ds-card__title', [S]: null, [L]: null } })) === '["status","status/label"]'
+      && JSON.stringify(held({ layers: { [T]: '.ds-card__title', [S]: null } })) === '["status"]', JSON.stringify(paths));
+    ok('…one read by any selector is there, its own hook or another (a selector says nothing of the element\'s other classes); one the mapping names nowhere, or maps to none in one combination only, is not decided',
+      held({ layers: { [T]: '.ds-card__title', [S]: '.ds-card > .ds-card__status', [L]: '.ds-card__status > .ds-card__label' } }) === null
+      && held({ layers: { [T]: '.ds-card__title', [S]: '.ds-card__note', [L]: '.ds-card__note > b' } }) === null
+      && held({ layers: { [T]: '.ds-card__title' } }) === null
+      && held({ layers: { [T]: '.ds-card__title', [S]: null }, layersWhen: [{ layers: { [S]: '.ds-card__status' } }] }) === null);
+    ok('…no mapping, or the toolkit\'s own markup, decides nothing',
+      held(null) === null && (fs.writeFileSync(path.join(own, 'card.tsx'), `/* ${MARKUP_BANNER} */\nexport const C = 1;`), held(undefined, { paths: undefined })) === null);
+    fs.writeFileSync(path.join(own, 'card.tsx'), 'x = <div className="ds-card"><p className="ds-card__title" /></div>;');
+    const css = (absentParts) => toCss(card, 'card', { ...N, settings: { ...HOUSE, ...(absentParts && { absentParts }) } });
+    const all = css(null), off = css(['status', 'status/label']);
+    ok('…its sheet writes no rule naming it or a layer under it, says so, and every other rule as before (the hand-written markup draws the same)',
+      !/__status|__label \{/.test(off.replace(/\/\*[\s\S]*?\*\//g, '')) && /Not in the markup, so no rule for them or the layers under them: status \.ds-card__status, status\/label \.ds-card__label\./.test(off)
+      && ruleAt(off, '.ds-card > .ds-card__title').color === ruleAt(all, '.ds-card > .ds-card__title').color && ruleAt(off, '.ds-card:where([data-open]:not([data-open="false"])) > .ds-card__title').color === 'var(--bright)'
+      && /__status/.test(all) && selfCheck(card, undefined, undefined, { ...HOUSE, absentParts: ['status', 'status/label'] }).length === 0, off);
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'components', componentStyles: 'styles' }, styles: N, parity: { mappings: { components: { module: 'components/*/parity.mjs' } } } }));
+    fs.writeFileSync(path.join(own, 'contract.json'), JSON.stringify(card));
+    fs.writeFileSync(path.join(own, 'parity.mjs'), `export const parity = { root: '.ds-card', layers: ${JSON.stringify({ [T]: '.ds-card__title', [S]: null, [L]: null })} };\nexport default parity;\n`);
+    execFileSync(process.execPath, [new URL('./to-code.mjs', import.meta.url).pathname, '--repo', repo], { stdio: 'pipe' });
+    const sheet = fs.readFileSync(path.join(repo, 'styles', 'card.css'), 'utf8');
+    ok('…and the command writes the hand-written markup\'s sheet so, reading the project\'s mapping', !/\.ds-card__status \{/.test(sheet) && /\.ds-card__title \{[^}]*color/.test(sheet) && /Not in the markup/.test(sheet), sheet);
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 }
 { // a layer scaled with its parent is written as shares of it (rules.mjs share); a variant whose shares differ from the
