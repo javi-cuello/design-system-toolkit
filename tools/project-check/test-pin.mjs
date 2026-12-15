@@ -29,7 +29,8 @@ try {
   put('tools/project-check/check.mjs', entry(1)); put('VERSION', 'B\n');
   git(tk, 'add', '-A'); git(tk, 'commit', '-qm', 'B: a change that turns the project red'); git(tk, 'push', '-q', 'origin', 'main');
   fs.mkdirSync(proj); fs.writeFileSync(path.join(proj, 'snapshot.config.json'), '{\n  "name": "stand-in"\n}\n');
-  const env = { ...process.env, TOOLKIT_PINS: pins, TK_LIVE: path.join(tk, 'tools/project-check/check.mjs') };
+  // (a projects root the caller set, as CI does, is passed through as is: cleared here, so the root read is the checkout's)
+  const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: '', TOOLKIT_PINS: pins, TK_LIVE: path.join(tk, 'tools/project-check/check.mjs') };
   const run = (args, input) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/check.mjs'), proj, ...args], { encoding: 'utf8', env, input });
   const pin = (...a) => spawnSync(process.execPath, [path.join(tk, 'tools/project-check/pin.mjs'), ...a], { encoding: 'utf8', env });
 
