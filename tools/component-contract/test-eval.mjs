@@ -155,7 +155,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   put(path.join(home, 'components', 'field', 'figma.json'), { name: 'Field', props: { Value: 'TEXT', More: 'BOOLEAN', List: 'SLOT' }, textDefaults: { Value: 'Label' }, slots: { List: { settings: {}, layers: ['4:1'] } } });
   put(path.join(home, 'components', 'label', 'figma.json'), { name: 'Label', props: { Text: 'TEXT' }, textDefaults: { Text: 'Label' } });
   ok('…while the same rows of a component whose figma.json records its text defaults and its slots\' layers have no kind: the fact is the store\'s, never the row\'s', rowKinds(where, 'field', rows).every((x) => x === null), rowKinds(where, 'field', rows));
-  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 3 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
+  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 5 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
   // (S2 NG-b: a row at a place the generated file's gap list holds, as the reading's `unsaid` says (to-markup unsaidIn),
   // is generator-unsaid: a props row differing only in props the list leaves without a default, a row at or inside a part
   // the list names, a text such a prop sets, and the list's own entries; never a row the list does not reach)
@@ -165,6 +165,15 @@ ok('a component measured since the accept is held until accepted; one that came 
   const g = rowKinds(where, 'field', gen, unsaid);
   ok('…a row the generated file\'s gap list reaches (a props row of its unsaid props alone, a part it names and its insides, a text its unsaid prop sets, its own entry) is generator-unsaid', g.slice(0, 5).every((x) => x === 'generator-unsaid'), g);
   ok('…while a props row moved by another prop too, and a part it does not name, are not; and with no gap list given, none but the list\'s own entry is', g[5] === null && g[6] === null && rowKinds(where, 'field', gen).every((x, i) => (x === 'generator-unsaid') === (i === 4)), g);
+  // (S2 NG-a: a reading keeps a value the code wrote raw, so a row of a token against a plain number or colour is
+  // raw-against-token, and an entry assisted by design-zero-token is zero-token-assisted, each from the row alone, with
+  // or without a stored spec; a token against a token, a var() or an assisted entry of another rule is neither)
+  const shapes = [{ at: 'ring.radius', library: 'Corner radius/full', drawn: 995 }, { at: 'box.background', library: 'rgba(1, 2, 3, 1)', drawn: 'C/a' }, { at: 'variants.1.add.ring.radius', assisted: 'design-zero-token' },
+    { at: 'box.color', library: 'C/a', drawn: 'C/b' }, { at: 'box.radius', library: 'R/4', drawn: 'var(--r-4)' }, { at: 'root.width', assisted: 'design-room' }, { at: 'box.width', library: 'fill', drawn: 4 }];
+  const sk = rowKinds(where, 'field', shapes), skGone = rowKinds(where, 'gone', shapes);
+  ok('…a token against a plain number or colour is raw-against-token and a design-zero-token entry is zero-token-assisted, with or without a stored spec',
+    sk[0] === 'raw-against-token' && sk[1] === 'raw-against-token' && sk[2] === 'zero-token-assisted' && JSON.stringify(skGone.slice(0, 3)) === JSON.stringify(sk.slice(0, 3)), [sk, skGone]);
+  ok('…while a token against a token, against a var(), another rule\'s assisted entry and a word against a number are neither', sk.slice(3).every((x) => x === null) && skGone.slice(3).every((x) => x === null), sk);
   fs.rmSync(home, { recursive: true, force: true });
 }
 // measure: a reading from code compared with the official contract by value; no reading, not measured and said

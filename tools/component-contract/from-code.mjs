@@ -501,6 +501,10 @@ export function alignedOf(n, s) {
 /* What a mark (to-markup's data-icon, a component the library does not hold) keeps of its own box's styling as read: its
    corners, stroke, ring, clipping, shadow and layout (the room about its glyph its frame keeps, which to-code writes on
    the mark). Read in the page, so passed in by name; tested by test-from-code.mjs. */
+/* A full focus ring's corner from what tok read at the box's corner (`named`): the token the code's var names there, a
+   full corner staying full however far out the ring is drawn; else the box's corner grown by the ring's clearance, as
+   to-code's ringOf writes it the other way (the box's corner the ring's less its clearance). */
+export const ringCorner = (named, radius, clear) => (typeof named === 'string' ? named : +(radius + clear).toFixed(2));
 export const MARK_FIELDS = ['radius', 'full', 'outline', 'ownOutline', 'border', 'overflow', 'shadow', 'shadowAll', 'ringsUsed', 'layout', 'rtl'];
 /* Whether a mark draws no glyph of its own: no child element, no text of its own (an icon font's ligature, home), and no
    pseudo-element with content (`pseudo` each one's computed content), so the colour it is read at is no glyph's. `text`
@@ -5546,8 +5550,10 @@ async function main() {
             // (its corner: a full one, rounder than its box, stays full however far out it is drawn, so it is the token the
             // code writes that corner with, where its var names one holding it; else the box's radius grown by the ring's
             // offset as read, a token only where a var holds that number)
-            ...(o.radius > 0 && { radius: await (o.full ? tok('radius', o.radius, `${id}.ring-radius`, o.after ? ['border-top-left-radius::after', 'border-radius::after'] : ['border-top-left-radius', 'border-radius'])
-              : tok('radius', o.radius + clear, `${id}.ring-radius`, o.after ? ['border-top-left-radius::after', 'border-radius::after'] : [])) }) }, { after: !!o.after }]);
+            // (a full one the code wrote raw is grown too: to-code's ringOf writes the box's corner as the ring's less its
+            // clearance, so the box's own corner read as the ring's lost that clearance at each round, 999 to 995 to 991)
+            ...(o.radius > 0 && { radius: o.full ? ringCorner(await tok('radius', o.radius, `${id}.ring-radius`, o.after ? ['border-top-left-radius::after', 'border-radius::after'] : ['border-top-left-radius', 'border-radius']), o.radius, clear)
+              : await tok('radius', o.radius + clear, `${id}.ring-radius`, o.after ? ['border-top-left-radius::after', 'border-radius::after'] : []) }) }, { after: !!o.after }]);
           delete x.outline;
         }
         // a shadow is the library's effect style that draws it (layers matched by what they draw); none, its css

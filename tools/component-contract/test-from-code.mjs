@@ -620,6 +620,10 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
 ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a full round of 60, 10% a corner of 12',
   JSON.stringify(cornerOf('50%', 120, 120)) === '{"radius":60,"full":true}' && JSON.stringify(cornerOf('10%', 120, 120)) === '{"radius":12}'
   && cornerOf('999px', 32, 32).full === true && !cornerOf('8px', 32, 32).full);
+// (2026-12-15, NG-a at its land: a full ring's corner the code wrote raw is the box's grown by the ring's clearance, the
+// inverse of to-code's ringOf, never the box's own, which lost 4 px a round, 999 to 995 to 991; a token named stays)
+{ const { ringCorner } = await import('./from-code.mjs');
+  ok('a full ring\'s raw corner is the box\'s grown by its clearance; a token the code names there stays the token', ringCorner(995, 995, 4) === 999 && ringCorner('Corner radius/full', 995, 4) === 'Corner radius/full' && ringCorner(7.5, 7.5, 0.25) === 7.75); }
 {
   // the corners to-code writes one per corner (top-left, top-right, bottom-right, bottom-left: Figma's order and CSS's)
   // read back in that order, a square corner 0, a full one marked; four alike are one radius, as the design says them

@@ -672,6 +672,18 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (a colour's alpha as both store it, a byte: Figma's 0.1216 is the 31/255 a browser serialises 0.12)
       const byte = (c) => c && [c[0], c[1], c[2], Math.round(c[3] * 255)].join();
       if (held !== undefined && (typeof v === 'number' ? typeof held === 'number' && (held === v || (layoutUnit && PX_FIELD.test(at) && sameAsRead(held, v))) : !!raw(held) && byte(raw(held)) === byte(raw(v)))) { if (!probe) byValue.add(at); return; }
+      // (and a stroke's weight per side the code wrote raw, which derive's normalForm keeps as its sides alone, plain numbers
+      // as Figma says a weight no variable binds, against a weight the other side binds per side: each side's token held to
+      // that side's number the same way, the weight then compared no further; any side another, a row as before)
+      if (/(^|\.)border$/.test(at) && a && b && typeof a === 'object' && typeof b === 'object') {
+        const perSide = (x) => ['top', 'end', 'bottom', 'start'].map((k) => x.sides[k] ?? 0);
+        const [w, s] = Array.isArray(a.width) && a.width.length === 4 && b.width === undefined && b.sides ? [a.width, perSide(b)] : Array.isArray(b.width) && b.width.length === 4 && a.width === undefined && a.sides ? [b.width, perSide(a)] : [];
+        if (w && w.every((t, i) => t === s[i] || (typeof t === 'string' && tokenValueAt(tokens, t, anatNow, at.split('.')[0]) === s[i]))) {
+          if (!probe) byValue.add(`${at}.width`);
+          const { width: _a, ...ra } = a, { width: _b, ...rb } = b;
+          diff(ra, rb, at); return;
+        }
+      }
     }
     const bool = (v) => (typeof v === 'boolean' ? v : typeof v === 'string' && /^(true|false)$/i.test(v) ? v.toLowerCase() === 'true' : undefined);
     if (/\.with\.[^.]+$/.test(at) && bool(a) !== undefined && bool(a) === bool(b)) return;

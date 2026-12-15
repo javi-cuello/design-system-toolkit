@@ -1185,7 +1185,14 @@ export const ROW_KINDS = {
   'text-default-unrecorded': 'a row at a text a text property sets, or at a placed instance whose component has a text property, where the stored figma.json records no default for that property (no textDefaults entry: a walk before snapshot 0.136.0)',
   'slot-layers-unrecorded': 'a row at a slot layer or inside one, or a props row differing in slot properties alone, of a component whose stored figma.json records no slot property\'s layers (no slots[].layers: a walk before snapshot 0.137.0)',
   'generator-unsaid': 'a row at a place the generated file\'s gap list holds, as the reading\'s `unsaid` gives it (to-markup unsaidIn, S2 NG-b): one of its own entries, a row at or inside a part it names, a text a prop it names sets, or a props row differing only in props it names',
+  'raw-against-token': 'a row where one side names a token and the other holds a plain number or colour, the value the code wrote with no var naming that token (from-code keeps it raw, S2 NG-a), which the compare could not hold to the token by its value there',
+  'zero-token-assisted': 'an entry the reading marks assisted by design-zero-token (from-code: a zero the code wrote raw, given the design\'s zero token at that place, counted in the strict count, never a value of its own)',
 };
+/* (a row's own shape, the kinds that need no stored fact: a token name against a plain value, an assisted zero token) */
+const looksRaw = (v) => typeof v === 'number' || (typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()));
+const namesToken = (v) => typeof v === 'string' && v.includes('/') && !/^(#|rgba?\(|var\(|calc\(|\{)/i.test(v.trim());
+const shapeKind = (r) => (!r ? null : r.assisted === 'design-zero-token' ? 'zero-token-assisted'
+  : !r.assisted && !r.unsaid && !r.gap && ((namesToken(r.library) && looksRaw(r.drawn)) || (namesToken(r.drawn) && looksRaw(r.library))) ? 'raw-against-token' : null);
 /* Each row's kind (a ROW_KINDS key) or null, in order: `rows` a component's entries, `folder` its folder in the store
    `where` routes to, read with its official contract and the stored figma.json of it and of each component it places;
    `unsaid` the reading's gap list (measure's `unsaid`: what the generated code left unwritten, to-markup unsaidIn), none
@@ -1194,7 +1201,7 @@ export function rowKinds(where, folder, rows, unsaid = []) {
   const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   const all = contracts(where), own = all.find((x) => x.folder === folder), specOf = (f) => read(path.join(where.paths.components, f, 'figma.json'));
   const spec = specOf(folder);
-  if (!own || !spec) return rows.map(() => null);
+  if (!own || !spec) return rows.map(shapeKind);
   const contract = own.contract;
   // (the text properties whose default a spec does not record, by their Figma names; whether it records no slot's layers)
   const textUnrecorded = (s) => new Set(Object.entries((s && s.props) || {}).filter(([p, t]) => t === 'TEXT' && typeof ((s.textDefaults || {})[p]) !== 'string').map(([p]) => p));
@@ -1219,6 +1226,7 @@ export function rowKinds(where, folder, rows, unsaid = []) {
     if (!r || typeof r.at !== 'string') return null;
     // (an entry of the gap list itself, as the gate's runner keeps it beside the rows)
     if (r.unsaid) return 'generator-unsaid';
+    if (shapeKind(r)) return shapeKind(r);
     if (r.at === 'props') {
       // (each side as the row holds it: an object, or its key, restKey's JSON)
       const side = (v) => { if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return {}; } } return v && typeof v === 'object' ? v : {}; };

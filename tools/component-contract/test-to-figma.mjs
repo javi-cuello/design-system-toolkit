@@ -456,7 +456,21 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
       ok('…a one-mode collection with no default recorded is its one mode; an axis set on another collection (modeIn) is not this one\'s; an alpha at its byte',
         tokenValueAt({ collections: { S: { modes: ['Only'], values: { Only: { s: 4 } } } } }, 's', { root: {} }, 'root') === 4
         && tokenValueAt(shared, 'b', { root: { modes: { theme: 'dark' }, modeIn: { theme: 'A' } } }, 'root') === '#222222' && tokenValueAt(shared, 'a', { root: { modes: { theme: 'dark' }, modeIn: { theme: 'A' } } }, 'root') === '#111111'
-        && rt(c('bg/x', 'space/8'), c('rgba(1, 2, 3, 0.12)', 8), { tokens: { collections: { ...tokens.collections, Theme: { ...tokens.collections.Theme, values: { ...tokens.collections.Theme.values, Light: { ...tokens.collections.Theme.values.Light, 'bg/x': '#0102031f' } } } } } }).rows.length === 0); }
+        && rt(c('bg/x', 'space/8'), c('rgba(1, 2, 3, 0.12)', 8), { tokens: { collections: { ...tokens.collections, Theme: { ...tokens.collections.Theme, values: { ...tokens.collections.Theme.values, Light: { ...tokens.collections.Theme.values.Light, 'bg/x': '#0102031f' } } } } } }).rows.length === 0);
+      // (2026-12-15: a bottom rule the code writes through a knob var, var(--list-divider, var(--stroke-1)), is read raw, and
+      // derive keeps a raw weight per side as its sides alone: held to the design's per-side tokens by value)
+      const ruled = (border) => ({ contract: 1, component: 'P', props: {}, variants: [], anatomy: { root: { kind: 'container', border } } });
+      const sides = { top: 0, end: 0, bottom: 1, start: 0 };
+      const st = { collections: { ...tokens.collections, Stroke: { modes: ['Mode 1'], defaultMode: 'Mode 1', values: { 'Mode 1': { 'stroke/1': 1, 'stroke/2': 2 } } } } };
+      const br = (lib, drawn, o = {}) => roundTrip(ruled(lib), ruled(drawn), { layoutUnit: true, tokens: st, ...o });
+      ok('a weight per side the code wrote raw, kept as its sides alone, is the design\'s per-side tokens where each holds that side\'s number; counted, never a row',
+        br({ color: '#000000', width: [0, 0, 'stroke/1', 0], sides }, { color: 'rgba(0, 0, 0, 1)', sides }).rows.length === 0
+        && JSON.stringify(br({ color: '#000000', width: [0, 0, 'stroke/1', 0], sides }, { color: 'rgba(0, 0, 0, 1)', sides }).byValue) === '["root.border.width"]'
+        && br({ color: 'rgba(0, 0, 0, 1)', sides }, { color: '#000000', width: [0, 0, 'stroke/1', 0], sides }).rows.length === 0);
+      ok('…and a row where a side\'s token holds another number, the tokens are not given, or the sides differ',
+        br({ color: '#000000', width: [0, 0, 'stroke/2', 0], sides }, { color: '#000000', sides }).rows.length === 1
+        && br({ color: '#000000', width: [0, 0, 'stroke/1', 0], sides }, { color: '#000000', sides }, { tokens: null }).rows.length === 1
+        && br({ color: '#000000', width: [0, 0, 'stroke/1', 0], sides }, { color: '#000000', sides: { ...sides, top: 1 } }).rows.length >= 1); }
     // (review of 2026-11-30: a gap below 0 on a box with one child in the flow draws nothing, a token's by its value; the
     // second leg's library is a reading parsed from JSON, which carries no settings: the names given, or the pointer
     // states' contract's, say it)
