@@ -2270,8 +2270,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const stampedOf = async (e) => {
     if (stamped.has(e.key)) return stamped.get(e.key);
     let hit = null;
-    const pg = figma.root.children.find((x) => x.name === e.component && x !== page);
-    if (pg && await read(`the page ${e.component}`, () => pg.loadAsync().then(() => true))) {
+    // (every page of its name: two pages may share one, and the stamp, never the page, says which drawing it is)
+    for (const pg of figma.root.children.filter((x) => x.name === e.component && x !== page)) {
+      if (hit || !await read(`the page ${e.component}`, () => pg.loadAsync().then(() => true))) continue;
       let xs = pg.children.filter((c) => (c.type === 'COMPONENT_SET' || c.type === 'COMPONENT') && c.getSharedPluginData(DATA_NS, 'library-key') === e.key);
       if (xs.length > 1) { let rec = {}; try { rec = JSON.parse(pg.getSharedPluginData(DATA_NS, 'drawings') || '{}'); } catch (err) { rec = {}; } const cur = Object.values(rec.by || {}); xs = xs.filter((c) => cur.includes(c.id)); }
       if (xs.length === 1) hit = xs[0];

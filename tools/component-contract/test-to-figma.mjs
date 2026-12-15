@@ -5025,6 +5025,10 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('…a drawing of its name with no stamp is never taken: a stand-in, said', bare.l && bare.l.type === 'FRAME' && bare.missing.some((m) => m === '_Label (its key would not import)'), JSON.stringify([bare.l, bare.missing]));
   const other = await draw(scratch('k-other'));
   ok('…nor one of its name stamped with another key', other.l && other.l.type === 'FRAME' && other.missing.some((m) => m === '_Label (its key would not import)'), JSON.stringify([other.l, other.missing]));
+  // (two pages of its name: the stamped drawing is found on whichever holds it, never only the first)
+  const twoPages = scratch(''); { const pg = twoPages.figma.createPage(); pg.name = '_Label'; const vs = ['Size=sm', 'Size=md'].map((nm) => { const c = twoPages.figma.createComponent(); c.name = nm; return c; }); const set = twoPages.figma.combineAsVariants(vs, pg); set.name = '_Label'; set.setSharedPluginData(DATA_NS, 'library-key', 'k-label'); }
+  const second = await draw(twoPages);
+  ok('…on the second of two pages of its name', second.l && second.l.type === 'INSTANCE' && second.l.main === 'Size=md', JSON.stringify([second.l, second.missing]));
   // (the drawing itself carries the stamp: the library key its contract records)
   const priv = { contract: 1, component: '_Label', figma: { name: '_Label', id: '5:1', key: 'k-label' }, props: {}, variants: [], anatomy: { root: { kind: 'container', width: 10, height: 10 } } };
   const f = fakeFigma(), r = await runOffline(pluginCode(priv, { idsRecorded: true }), f), made = f.byId.get(r.set) || f.nodes.find((x) => x.type === 'COMPONENT' || x.type === 'COMPONENT_SET');
